@@ -312,6 +312,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   company; it gives no right).
 - `platform/admin/rules` (`GET /admin/rules?companyId&siteId`, `SIGNED_IN`): every rule with the answer that holds and the usual one, each from its own
   module's read (`sources.ts`: that read asks the right and hides the money; refused: the rule is not in the answer), who changed it from the audit trail.
+  `POST /admin/rules/back` gives one rule the usual answer again, or undoes the reader's own press: `sources.ts` `save` is the rule's own part's save (its right, code, trail),
+  the answer of an undo comes from the audit trail, never from the request. `save: null`: only on its page.
 - `platform/admin/parts` (factory-domain `org/parts`): which parts of the app a company uses (`CompanyPart`). `partsOn(db, companyId)` is THE read for every module that asks;
   `GET /auth/office/me` answers it as `partsOn`. Nobody chose: on exactly while the company has a record of the part. It says what is SHOWN, never what somebody may do.
 - `platform/auth/roles/who.ts` `whoMay(db, rights, companyId, now)`: the names of who may do a thing, for "Otto can do this"; it gives no right.

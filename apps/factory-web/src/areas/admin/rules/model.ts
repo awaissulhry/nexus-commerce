@@ -16,6 +16,7 @@ type Said = 'yesNo' | 'words' | 'text' | 'percent' | 'days' | 'hours' | 'minutes
 
 const SAID: Readonly<Record<RuleId, Said>> = {
   quoteDiscount: 'percent', quoteMargin: 'percent', quoteDays: 'days', quoteDeposit: 'percent', quoteReminders: 'yesNo', fittingReminders: 'yesNo',
+  cancelUntil: 'words', cancelDays: 'days', changeUntil: 'words', cancelFee: 'percent', invoiceQuantity: 'percent', invoicePrice: 'percent', smallRest: 'text', costKeeper: 'yesNo',
   returnDays: 'days', returnGoodsDays: 'days', returnFreight: 'words', returnFee: 'percent',
   supplierReminders: 'yesNo', supplierAnswerHours: 'hours', supplierReminderDays: 'days',
   paymentMail: 'yesNo', moneyInMail: 'yesNo',
@@ -31,8 +32,8 @@ const SAID: Readonly<Record<RuleId, Said>> = {
   leatherReport: 'words',
 }
 /** Which rules have words of their own for "nothing set", and for the figure 0. */
-export const NOTHING: ReadonlySet<RuleId> = new Set(['quoteDeposit', 'returnFee', 'supplierAnswerHours', 'scrapLimit', 'backDays', 'adjustYes', 'cutOff', 'morningRun', 'closeOpenClock'])
-export const ZERO: ReadonlySet<RuleId> = new Set(['lateMinutes', 'roundTimes', 'checkUndo', 'productStates', 'backDays'])
+export const NOTHING: ReadonlySet<RuleId> = new Set(['quoteDeposit', 'returnFee', 'supplierAnswerHours', 'scrapLimit', 'backDays', 'adjustYes', 'cutOff', 'morningRun', 'closeOpenClock', 'cancelUntil', 'cancelDays', 'changeUntil', 'cancelFee', 'smallRest'])
+export const ZERO: ReadonlySet<RuleId> = new Set(['lateMinutes', 'roundTimes', 'checkUndo', 'productStates', 'backDays', 'invoiceQuantity', 'invoicePrice'])
 
 export function answerWords(id: RuleId, value: RuleAnswer, t: Translate, locale: Locale): string {
   if (value === null) return t(NOTHING.has(id) ? `none.${id}` : 'none.any')
@@ -50,6 +51,10 @@ export function answersOf(fact: RuleFact, t: Translate, locale: Locale): { reado
   if (fact.cost) {
     const { now, currency } = fact.cost
     return { now: now == null ? t(`none.${fact.id}`) : t('above', { amount: formatMoney(now / 10 ** currencyPlaces(currency ?? 'EUR'), currency ?? 'EUR', locale) }), usual: t(`none.${fact.id}`) }
+  }
+  if (fact.price) {
+    const { now, currency } = fact.price
+    return { now: now == null ? t(`none.${fact.id}`) : t('upTo', { amount: formatMoney(now / 10 ** currencyPlaces(currency ?? 'EUR'), currency ?? 'EUR', locale) }), usual: t(`none.${fact.id}`) }
   }
   if (fact.margin) return { now: answerWords(fact.id, fact.margin.nowPct ?? null, t, locale), usual: answerWords(fact.id, fact.margin.usualPct ?? null, t, locale) }
   return { now: answerWords(fact.id, fact.now, t, locale), usual: answerWords(fact.id, fact.usual, t, locale) }

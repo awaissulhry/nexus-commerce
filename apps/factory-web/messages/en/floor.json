@@ -305,7 +305,6 @@
     "page": "Page {n} of {total}",
     "next": "Next",
     "previous": "Back",
-    "firstPage": "This is the first page.",
     "acknowledge": "I have read it",
     "sending": "Sending…",
     "means": "This records that you saw this notice. It does not sign anything else.",

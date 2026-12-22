@@ -88,10 +88,10 @@ describe('SCR-275 draws in both languages with no key left on screen', () => {
 
   it('a viewer reads the rules as text; the warehouse sees no card', () => {
     const viewer = draw(designScreen.cases.find((item) => item.id === 'supervisor')!.model, 'en')
-    expect(viewer).toContain('Shade rule: One shade lot per garment.')
+    expect(viewer).toContain('Colour lots: One colour lot for each piece.')
     expect(viewer).not.toContain('Leather area tolerance')
     const none = draw(designScreen.cases.find((item) => item.id === 'no-permission')!.model, 'en')
-    expect(none).not.toContain('Shade rule')
+    expect(none).not.toContain('Colour lots')
   })
 
   it('every literal key of the card exists in both catalogues', () => {

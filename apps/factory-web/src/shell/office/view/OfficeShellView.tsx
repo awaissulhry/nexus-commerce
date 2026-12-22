@@ -3,10 +3,10 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bell, Eye, EyeOff, Home, Languages, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
-import { Banner, DetailPopover, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, DetailPopover, Menu, SearchTrigger, Tabs, type MenuItemDef, type TabLinkComponent } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
-import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
@@ -25,8 +25,10 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import type { Locale } from '../../../lib/i18n/locales'
 import '../bell/bell.css'
+import { BELL_NUMBER } from '../bell/number'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
+import { areaDoorOf, placeTabs, shortHeadOf, shortMenuOf, shortSubKey } from '../../nav/short-menu'
 import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming row opens its "to answer" rows
 import '../office-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
@@ -105,6 +107,8 @@ export interface OfficeShellViewModel {
   stale?: boolean
   /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
   lastPages?: LastPages
+  /** The short menu (nav/short-menu) with the parts the company uses (null: not known, nothing is hidden). Absent: the rows of today. */
+  short?: { readonly rights: readonly string[]; readonly parts: readonly string[] | null }
   switcher: CompanySwitcherViewModel
   user: { displayName: string; email: string }
   /** The signed-in tenant's label tag (the palette refuses another factory's labels). */
@@ -149,6 +153,8 @@ export interface OfficeShellViewModel {
    * follow). Absent or null: no bell (a person who does not reach Home). An unknown count shows no badge, never 0.
    */
   bell?: BellState | null
+  /** The bell with its number (absent: bell/number.ts says it for everybody). */
+  bellNumber?: boolean
   /**
    * gh-b-23 (VS10): the whole office manifest (OFFICE_NAV, before any person's filter; labels are message keys): a page the
    * person's menu does not show still names itself in the band (office-nav `officePageHead`). Absent: only the person's own.
@@ -189,6 +195,23 @@ export interface OfficeShellViewProps {
   onRefresh?: () => void
   /** gh-b-23 (VS10): Dismiss on the "You cannot see <area>" note (the live shell drops `?refused=` from the address). */
   onDismissRefused?: () => void
+}
+
+/** How many pages an area has for this person: with one, no button opens them. */
+const pagesOf = (area: AreaNavArea): number => (area.sections ?? []).reduce((sum, section) => sum + section.items.reduce((rows, item) => rows + 1 + (item.children?.length ?? 0), 0), 0)
+
+/** The small words under each row of the short menu. */
+const withSmallWords = (groups: WorkspaceSubheaderProps['groups'], words: ((key: string) => string) | null): WorkspaceSubheaderProps['groups'] =>
+  words ? groups.map((group) => ({ ...group, items: group.items.map((item) => (item.id.startsWith('short-') ? { ...item, description: words(`shell:${shortSubKey(item.id)}`) } : item)) })) : groups
+
+/** A tab of a page is a link; a page that is a window of its own (the planning board) opens in a new tab. */
+const TabLink: TabLinkComponent = ({ href, children, ...rest }) => {
+  const apart = isWindowPage(href.replace(/^\/w\/[^/]+/, ''))
+  return (
+    <Link href={href} {...rest} {...(apart ? { target: '_blank', rel: 'noopener' } : {})}>
+      {children}
+    </Link>
+  )
 }
 
 /** Next's Link for the DS rail and bottom bar (they take the app's link). */
@@ -242,16 +265,33 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // the whole manifest (office-nav `officePageHead`); the pages button opens the person's own rows of that area, else the band holds the
   // title alone (`alone`: no button that opens nothing).
   const catalogue = useMemo(() => (model.catalogue ? translateNav(model.catalogue, named) : null), [model.catalogue, named])
-  const head = officePageHead(places, catalogue, model.path)
+  // The menu that is drawn: today's rows, or the short menu made from them (nav/short-menu.ts). Pages, search and phone tabs stay today's.
+  const { short } = model
+  const holds = (right: string) => short?.rights.includes(right) ?? false
+  const uses = (part: string) => short?.parts == null || short.parts.includes(part)
+  const menu = useMemo(() => (short ? translateNav(shortMenuOf(model.nav, holds, uses), named) : nav), [short, model.nav, nav, named])
+  const menuPlaces = useMemo(() => (short && model.places ? translateNav(shortMenuOf(model.places, holds, uses), named) : short ? menu : places), [short, model.places, menu, places, named])
+  const lit = short ? findAreaNavPlace(menuPlaces, model.path) : place
+  const head = short ? shortHeadOf(menuPlaces, catalogue ?? places, model.path) : officePageHead(places, catalogue, model.path)
+  const tabs = short ? placeTabs(model.places ?? model.nav, uses, model.path) : []
+  // An icon opens the page the person used last in that area; the icon of the area they are in opens its first page.
+  const doorOf = (area: AreaNavArea): string => (area.id === lit?.area.id ? area.href : short ? areaDoorOf(menu, nav, model.lastPages ?? {}, area) : areaTabHref(nav, model.lastPages ?? {}, area.href))
   const here = head?.title ?? ''
   const headArea = head?.area ?? null
-  const alone = head !== null && headArea === null
+  const alone = head !== null && (headArea === null || pagesOf(headArea) === 1)
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const finds = useMemo(() => (model.finds ?? []).map((entry) => ({ ...entry, href: `${prefix}${entry.href}` })), [model.finds, prefix])
   const frame = model.frame ?? 'office'
   // owr-b-3 (R2 B): the phone's four fixed page tabs (the ones the person may open) and the areas they leave to the person menu.
   const phone = useMemo(() => phoneBarOf(nav, named, model.ownWork), [nav, named, model.ownWork])
+  // The areas the phone's four tabs do not hold, each with the page used last in it.
+  const phonePlaces = useMemo(() => {
+    if (!short) return phone.places.map((entry) => ({ ...entry, href: areaTabHref(nav, model.lastPages ?? {}, entry.href) }))
+    const held = new Set(phone.bar.areas.map((entry) => findAreaNavPlace(menu, entry.href)?.area.id))
+    return menu.areas.filter((entry) => !held.has(entry.id)).map((entry) => ({ id: entry.id, label: entry.label, icon: entry.icon, href: areaDoorOf(menu, nav, model.lastPages ?? {}, entry) }))
+  }, [short, phone, menu, nav, model.lastPages])
+  const pageTabs = tabs.length > 0 ? <Tabs ariaLabel={t('short.tabs', { row: here })} active={tabs.find((entry) => entry.active)?.id ?? ''} linkAs={TabLink} tabs={tabs.map((entry) => ({ id: entry.id, label: named(entry.label), href: toHref(entry.href) }))} /> : undefined
   const companyFree = (href: string) => (href.startsWith(`${prefix}/`) ? href.slice(prefix.length) : href === prefix ? '/' : href)
   // A window may close itself only when it is the tab's first page (opened from a row, or by ⌘-click).
   const [closable, setClosable] = useState(false)
@@ -304,6 +344,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     />
   ) : null
   const bell = model.bell ? bellWords(model.bell) : null
+  const bellNumber = model.bellNumber ?? BELL_NUMBER
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
   // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
@@ -391,11 +432,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         { id: 'search', label: t('topbar.searchPlaceholder'), icon: <Search size={15} aria-hidden />, onSelect: () => setPaletteOpen(true) },
         { id: 'sep-search', separator: true },
         // owr-b-3 (R2 B): the areas the phone bar does not hold (no More), each opening its page used last.
-        ...phone.places.map((place) => {
+        ...phonePlaces.map((place) => {
           const Icon = place.icon
-          return { id: `place-${place.id}`, label: place.label, icon: <Icon size={15} aria-hidden />, href: toHref(areaTabHref(nav, model.lastPages ?? {}, place.href)) }
+          return { id: `place-${place.id}`, label: place.label, icon: <Icon size={15} aria-hidden />, href: toHref(place.href) }
         }),
-        ...(phone.places.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
+        ...(phonePlaces.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
       ]
     : []
   // owr-b-9 (O13): Approvals and My tasks for a person whose rail holds no row for them (the designer), before the profile.
@@ -464,12 +505,12 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
             <OfficeChatButton />
             {bell && bellList && (
-              // The bell with how many are not read; it opens what is new here, and the person keeps their page.
+              // The bell; it opens what is new here, and the person keeps their page.
               <DetailPopover
                 trigger={
                   <>
                     <Bell size={16} aria-hidden />
-                    {bell.badge ? (
+                    {bellNumber && bell.badge ? (
                       <span className="nds-tbtn-badge" aria-hidden="true">
                         {bell.badge > 99 ? '99+' : bell.badge}
                       </span>
@@ -483,7 +524,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {bell && !bellList && (
               <ToolbarButton
                 icon={<Bell size={16} />}
-                badge={bell.badge ?? undefined}
+                badge={bellNumber ? (bell.badge ?? undefined) : undefined}
                 label={t(bell.key, { count: bell.count })}
                 description={t('topbar.bell.open')}
                 onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
@@ -540,27 +581,33 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       <div ref={body} className="fw-office-body">
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
-          navItems={areaRailItems(nav, count).map((item, at) => ({ ...item, href: toHref(item.href), ...(nav.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
+          navItems={areaRailItems(menu, count).map((item, at) => ({ ...item, href: toHref(doorOf(menu.areas[at]!)), ...(menu.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
           /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
              longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
              ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before.
              A page whose area is not on the person's rail (the designer on Approvals) lights no row. */
-          pathname={place ? toHref(place.area.href) : fullPath}
+          pathname={lit ? toHref(lit.area.href) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />
         <div className="fw-office-page">
-          {headArea?.sections?.length ? (
+          {headArea && pagesOf(headArea) > 1 ? (
             <div className="fw-office-subheader">
               <WorkspaceSubheader
                 chrome={chrome}
                 navigationLabel={t('subnav.label', { area: headArea.label })}
                 title={headArea.label}
-                groups={areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count }) /* FR-12 (R2 #20): a counted row's link opens what its number counts (Incoming › To answer); its address stays the row's */}
+                groups={withSmallWords(areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count }), short ? named : null) /* FR-12 (R2 #20): a counted row's link opens what its number counts (Incoming › To answer); its address stays the row's */}
                 onNavigate={(event, item) => openRow(event, item.href)}
                 navigationOpen={areaNavOpen}
                 onNavigationOpenChange={setAreaNavOpen}
                 labels={ds.workspaceSubheader} /* B-W2b-F41 */
+                tabs={pageTabs}
+                footer={
+                  <button type="button" className="fw-nav-another" onClick={() => { setAreaNavOpen(false); setPaletteOpen(true) }}>
+                    <Search size={14} aria-hidden /> <span>{t('short.another')}</span> <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>K</Kbd>
+                  </button>
+                }
                 header={
                   // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
                   band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print; owr-b-12: no area word */ />
@@ -571,6 +618,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             // gh-b-23 (VS10): a page outside the person's areas keeps its title band — the same dense DetailHeader, no pages button.
             <div className="fw-office-subheader fw-office-band">
               {band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} />}
+              {pageTabs}
             </div>
           ) : null}
           <main id="main-content" tabIndex={-1} className="fw-office-main">

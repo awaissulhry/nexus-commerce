@@ -154,6 +154,13 @@ span.fw-rep-muted[role='status'] {
   font-weight: 600;
 }
 
+.fw-rep-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  font-size: var(--nds-font-size-sm);
+}
+
 @media print {
   .fw-topbar,
   .h10-rail,

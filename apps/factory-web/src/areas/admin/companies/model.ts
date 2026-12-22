@@ -67,8 +67,11 @@ export function treeRows(companies: readonly CompanyWithSites[], query: string, 
   return rows
 }
 
+/** Whether the company's papers follow Italian law: its address says so, else its country (factory-domain documents/legal `inItaly`). */
+export const italianCompany = (company: Pick<Company, 'address' | 'country'>, typed = ''): boolean => (typed.trim() || company.address?.country || company.country || 'IT').toUpperCase() === 'IT'
+
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
-export const issueKey = (path: string) => `org.issue.${path.replace(/^company\//, '')}`
+export const issueKey = (path: string, italian = true) => `org.issue.${path.replace(/^company\//, '')}${italian ? '' : 'Abroad'}`
 export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
@@ -98,6 +101,8 @@ export interface NewSiteDraft {
   postalCode: string
   city: string
   province: string
+  /** Where the site stands: its company's country until another one is chosen. */
+  country: string
 }
 
 /** Field → message key of what is wrong (empty: ready). */
@@ -117,9 +122,9 @@ export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): 
   return out
 }
 
-export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province'>, country = 'IT'): Address | null {
+export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>): Address | null {
   if ([draft.line1, draft.postalCode, draft.city].every((part) => part.trim() === '')) return null
-  return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.province.trim() || null, country }
+  return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.country === 'IT' ? draft.province.trim() || null : null, country: draft.country }
 }
 
 /** An address on one line ("Via Esempio 1, 00000 Demoville MI"). */

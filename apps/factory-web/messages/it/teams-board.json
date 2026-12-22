@@ -24,7 +24,7 @@
     "people_one": "{count} persona",
     "people_other": "{count} persone",
     "empty": "Nessun ordine ora.",
-    "noneEmpty": "Ogni ordine ha una squadra.",
+    "noneEmpty": "Nessun ordine aspetta una squadra.",
     "orders": "Ordini di {team}",
     "open": "Apri il profilo di {team}",
     "edit": "Modifica il profilo di {team}"

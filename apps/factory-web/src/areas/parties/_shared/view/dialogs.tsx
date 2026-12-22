@@ -133,12 +133,13 @@ export function CountrySelect({ value, onChange, onBlur, id }: { value: string; 
   )
 }
 
-export function LanguageSelect({ value, onChange, empty }: { value: string; onChange: (value: string) => void; empty?: string }) {
+/** `field`: what the Field around it gives (its id and what describes it), so the label names the select for a screen reader too. */
+export function LanguageSelect({ value, onChange, empty, ...field }: { value: string; onChange: (value: string) => void; empty?: string; id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' }) {
   const locale = useLocale()
   const hydrated = useHydrated()
   const choices = LANGUAGE_CHOICES.includes(value as (typeof LANGUAGE_CHOICES)[number]) || value === '' ? LANGUAGE_CHOICES : [value, ...LANGUAGE_CHOICES]
   return (
-    <Select value={value} onChange={(event) => onChange(event.target.value)}>
+    <Select {...field} value={value} onChange={(event) => onChange(event.target.value)}>
       {empty !== undefined && <option value="">{empty}</option>}
       {choices.map((code) => (
         <option key={code} value={code}>

@@ -80,7 +80,7 @@ describe('VS10 — a page names itself even when the person\'s menu does not sho
 
   it('a window page outside the person\'s menu names itself in the window bar too (the shell\'s one `here`)', () => {
     const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('const head = officePageHead(places, catalogue, model.path)')
+    expect(view).toContain('officePageHead(places, catalogue, model.path)')
     expect(view).toContain("const here = head?.title ?? ''")
     expect(view).toContain('<h1 className="fw-window-title">{here}</h1>')
   })

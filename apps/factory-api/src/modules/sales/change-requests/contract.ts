@@ -481,7 +481,7 @@ export const settingsContract = defineContract({ querystring: input({ companyId:
 export const saveSettingsContract = defineContract({
   body: input({
     companyId: id().nullable().optional(),
-    version,
+    version: z.number().int().min(0),
     cancelCutoffStatus: z.enum(CUTOFF_STATUSES).nullable(),
     cancelCutoffDays: z.number().int().min(1).max(MAX_CUTOFF_DAYS).nullable(),
     changeCutoffStatus: z.enum(CUTOFF_STATUSES).nullable(),

@@ -9,7 +9,7 @@ import type { RuleRow } from './model'
 import { RuleWindowView } from './view/RuleWindowView'
 
 /** What a settings page needs from here: only the company (the pages of today read the rest from the session and the address). */
-type Shown = ComponentType<{ readonly companyId: string }>
+type Shown = ComponentType<{ readonly companyId: string; /** The company's money, for a card of the list itself. */ readonly currency?: string | null }>
 const page = (load: () => Promise<Shown>): LazyExoticComponent<Shown> => lazy(() => load().then((component) => ({ default: component })))
 
 const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
@@ -24,6 +24,8 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
   shipping: page(() => import('../../warehouse/shipping/ShippingSettingsPage').then((module) => module.ShippingSettingsPage)),
   planning: page(() => import('../../planning/settings/PlanningSettingsPage').then((module) => module.PlanningSettingsPage)),
   people: page(() => import('../../people/settings/PeopleSettingsPage').then((module) => module.PeopleSettingsPage)),
+  orders: page(() => import('./own/OrderCutoffs').then((module) => module.OrderCutoffs)),
+  invoices: page(() => import('./own/InvoiceTolerance').then((module) => module.InvoiceTolerance)),
   compliance: page(() => import('../../compliance/settings/RulesMarketsPage').then((module) => module.RulesMarketsPage)),
 }
 
@@ -32,7 +34,7 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
  * asks for the code, warns and refuses as on its page. It waits until the address names the tab and the site the card needs (the pages
  * read them there). Something typed and not saved is said once before the window closes.
  */
-export function RuleWindow({ row, siteId, onClose }: { row: RuleRow; siteId: string | null; onClose: () => void }) {
+export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; siteId: string | null; currency: string | null; onClose: () => void }) {
   const session = useOfficeSession()
   const params = useSearchParams()
   const { page: name, card, tab } = cardOf(row.id)
@@ -63,7 +65,7 @@ export function RuleWindow({ row, siteId, onClose }: { row: RuleRow; siteId: str
       {ready && session.company && (
         <Suspense>
           <ShowOneCard card={card}>
-            <Page companyId={session.company.id} />
+            <Page companyId={session.company.id} currency={currency} />
           </ShowOneCard>
         </Suspense>
       )}

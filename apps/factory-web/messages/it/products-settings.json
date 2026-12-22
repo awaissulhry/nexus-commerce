@@ -78,7 +78,7 @@
   "rules": {
     "title": "Regole di modifica per fase",
     "description": "Cosa si può cambiare in un prodotto in ogni fase della sua vita. Ogni modifica a un prodotto chiede la regola della fase del suo prodotto.",
-    "table": "Regola di modifica per fase",
+    "table": "Che cosa può cambiare in ogni fase",
     "unknown": "Non ancora nota",
     "failed": "Impossibile caricare le regole di modifica",
     "col": {
@@ -127,7 +127,7 @@
     "RELEASE": "Rilasciare una revisione in bozza"
   },
   "tolerance": {
-    "title": "Tolleranza di consumo",
+    "title": "Materiale usato rispetto al piano",
     "description": "Quanto il materiale usato davvero al banco di taglio può scostarsi dalla stima del piazzamento.",
     "failed": "Impossibile caricare le tolleranze",
     "generalLabel": "La regola generale",
@@ -150,7 +150,7 @@
     "percent": "Avvisa oltre",
     "percentHint": "Una percentuale sopra 0 e al massimo 100, come 3 o 2,5.",
     "applies": "Vale dopo il salvataggio:",
-    "table": "Tolleranza per tipo di materiale",
+    "table": "Per ogni tipo di materiale",
     "col": {
       "kind": "Tipo di materiale",
       "own": "Regola propria",
@@ -164,7 +164,7 @@
       "percent": "Scrivi una percentuale sopra 0 e al massimo 100, con al massimo 4 decimali."
     },
     "where": "Il banco di taglio legge la regola del materiale dell’ordine di taglio: quella propria del suo tipo, altrimenti la regola generale, poi quella di tutte le aziende.",
-    "apply": "Salva la tolleranza"
+    "apply": "Salva"
   },
   "itemKind": {
     "LEATHER": "Pelle",
@@ -417,7 +417,7 @@
   "done": {
     "rules": "Regole di modifica salvate.",
     "rulesLoosened": "Regole di modifica salvate: la regola meno restrittiva e il suo perché sono nel registro delle modifiche.",
-    "tolerance": "Tolleranza di consumo salvata.",
+    "tolerance": "Salvato: quanto può differire il materiale usato.",
     "typeSaved": "Tipo di prodotto {code} salvato.",
     "typeAdded": "Tipo di prodotto {code} aggiunto.",
     "archived_one": "1 tipo archiviato. I suoi prodotti lo tengono.",

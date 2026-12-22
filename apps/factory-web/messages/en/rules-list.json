@@ -38,7 +38,9 @@
     "planning": "Planning",
     "hours": "Hours",
     "figures": "Figures about people",
-    "leather": "Leather"
+    "leather": "Leather",
+    "orders": "Orders",
+    "sums": "Sums and costs"
   },
   "groupLine_one": "{count} rule",
   "groupLine_other": "{count} rules",
@@ -56,6 +58,16 @@
   "someone": "We do not know who",
   "change": "Change…",
   "look": "Look…",
+  "toUsual": "Back to the usual",
+  "usualOf": "Back to the usual answer: {question}",
+  "undo": "Undo",
+  "undoOf": "Undo: {question}",
+  "saving": "It is being saved",
+  "refused": {
+    "changed": "Somebody changed it just now. It was read again.",
+    "right": "Your role may not change this.",
+    "other": "It was not saved. Try again."
+  },
   "changeOf": "Change: {question}",
   "lookOf": "Look: {question}",
   "technician": "For a technician",
@@ -108,14 +120,21 @@
     "adjustYes": "None",
     "cutOff": "No time set",
     "morningRun": "Only by hand",
-    "closeOpenClock": "Never"
+    "closeOpenClock": "Never",
+    "cancelUntil": "No limit",
+    "cancelDays": "No limit",
+    "changeUntil": "No limit",
+    "cancelFee": "Nothing",
+    "smallRest": "None"
   },
   "zero": {
     "lateMinutes": "None",
     "roundTimes": "No",
     "checkUndo": "Never",
     "productStates": "As usual in every state",
-    "backDays": "None"
+    "backDays": "None",
+    "invoiceQuantity": "Not one piece",
+    "invoicePrice": "Not a cent"
   },
   "is": {
     "returnFreight": {
@@ -184,6 +203,44 @@
     "leatherReport": {
       "SUPPLIER_REPORT_ACCEPTED": "The one of the supplier",
       "LOT_REPORT_REQUIRED": "One for each lot"
+    },
+    "cancelUntil": {
+      "CONFIRMED": "Until we confirm it",
+      "IN_PRODUCTION": "Until the work begins",
+      "READY": "Until it is ready"
+    },
+    "changeUntil": {
+      "CONFIRMED": "Until we confirm it",
+      "IN_PRODUCTION": "Until the work begins",
+      "READY": "Until it is ready"
     }
+  },
+  "upTo": "Up to {amount}",
+  "onlyShown": "Kept in Finance",
+  "own": {
+    "none": "No limit",
+    "percent": "Percent",
+    "days": "Days",
+    "cutoffs": {
+      "title": "When a customer cancels or changes an order",
+      "body": "After that the customer writes to you, and you decide. You can always cancel or change an order yourself.",
+      "followed": "This company has no answer of its own yet: it follows what holds for every company."
+    },
+    "invoices": {
+      "title": "When a supplier’s invoice asks more than the order",
+      "body": "Inside these limits an invoice can be paid. Above them somebody has to say yes first.",
+      "amount": "A difference up to this sum is always fine",
+      "amountHint": "For rounding on a long invoice. In {currency}."
+    },
+    "save": "Save",
+    "saved": "Saved.",
+    "unsaved_one": "{count} change not saved",
+    "unsaved_other": "{count} changes not saved",
+    "wrong": {
+      "percent": "Give a percent from 0 to 100.",
+      "days": "Give 1 to 365 days, or leave it empty.",
+      "amount": "Give a sum of 0 or more."
+    },
+    "failed": "This could not be read."
   }
 }

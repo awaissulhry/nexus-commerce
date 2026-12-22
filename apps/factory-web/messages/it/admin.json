@@ -309,7 +309,9 @@
       "vatNumber": "Partita IVA",
       "regimeFiscale": "Regime fiscale",
       "address": "Indirizzo della sede legale",
-      "pec": "PEC o codice SDI per ricevere le fatture elettroniche"
+      "pec": "PEC o codice SDI per ricevere le fatture elettroniche",
+      "vatNumberAbroad": "Numero fiscale",
+      "addressAbroad": "Indirizzo"
     },
     "field": {
       "legalName": "Ragione sociale",
@@ -348,6 +350,8 @@
       "identity": "Identità legale",
       "identityHint": "Ciò che ogni documento e fattura riporta (c.c. art. 2250).",
       "invoicing": "Fatturazione elettronica",
+      "identityHintAbroad": "Quello che ogni documento di questa società stampa: nome, indirizzo e numero fiscale.",
+      "invoicingHintAbroad": "Le sue fatture hanno bisogno dell’indirizzo e del numero fiscale. Fuori dall’Italia non serve altro.",
       "invoicingHint": "Ciò che serve allo SDI per consegnare e ricevere le fatture.",
       "look": "Piè di pagina dei documenti",
       "lookHint": "Stampato in fondo a preventivi, ordini, DDT e fatture.",
@@ -368,6 +372,8 @@
       "line2": "Indirizzo, seconda riga",
       "pec": "PEC",
       "sdi": "Codice destinatario SDI",
+      "taxNumber": "Numero fiscale",
+      "taxNumberHome": "Altro numero fiscale",
       "sdiHint": "Le 7 lettere o cifre fornite dal tuo intermediario.",
       "currency": "Valuta",
       "currencyHint": "Euro per tutte le società, per ora.",
@@ -440,8 +446,9 @@
     },
     "archivedBanner": "Archiviato: questo stabilimento resta per la sua cronologia; non si può creare nulla di nuovo qui.",
     "structure": {
-      "empty": "Aggiungi la prima linea, poi le sue postazioni",
-      "emptyCentres": "Ogni postazione fa parte di un centro di lavoro: aggiungi anche i centri (Taglio, Cucito, Collaudo…).",
+      "empty": "Questa sede non ha ancora linee né postazioni",
+      "emptyCentres": "L’app può creare per te i centri di lavoro abituali, oppure li aggiungi a mano.",
+      "fill": "Inserisci le cose abituali…",
       "hint": "Tablet, persone e avvisi sono legati a queste postazioni.",
       "label": "Linee e postazioni di {name}"
     },
@@ -1247,6 +1254,7 @@
       "REVOKED": "Revocato"
     },
     "kind": {
+      "PHONE": "Telefono",
       "TABLET": "Tablet",
       "HANDHELD": "Palmare",
       "PC": "PC"
@@ -1274,7 +1282,7 @@
     },
     "step": {
       "where": "Dove lavorerà?",
-      "scan": "Inquadra sul tablet",
+      "scan": "Inquadra questo codice",
       "ready": "Pronto"
     },
     "enrolCreate": "Crea il codice di registrazione",
@@ -1294,7 +1302,7 @@
     "scanBody": "Su {name} apri la fotocamera o la pagina iniziale di Nexus Factory e inquadra questo codice. Funziona una volta, per 15 minuti.",
     "qrLabel": "Codice di registrazione per {name}",
     "expiresIn": "Valido ancora {left}",
-    "waiting": "In attesa del tablet…",
+    "waiting": "In attesa che venga inquadrato…",
     "codeExpired": "Il codice è scaduto. Creane uno nuovo.",
     "codeRepeat": "Questo codice è già stato mostrato e non viene conservato. Creane uno nuovo.",
     "newCode": "Nuovo codice di registrazione",

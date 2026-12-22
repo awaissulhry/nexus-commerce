@@ -16,12 +16,13 @@ import type { OfficeShellViewModel } from './view/OfficeShellView'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { permissionCheck } from '../../lib/session/session'
 import { officeNavFor, officePlacesFor, personMenuPages } from '../nav/office-nav'
+import { BELL_NUMBER } from './bell/number'
 
 /**
  * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
  * `chatTopBtn`, v2.css .otop / .chatbtn / :1340):
  *   A1 Chat with its word and a red count (S1's count slot `useChatCount`, S1's panel through its slot) — no Chat without a panel;
- *   A2 the bell with how many are not read (its name says it in words too);
+ *   A2 a plain bell (no number; its name keeps the count in words);
  *   A3 the person = the letters avatar + the name (ONE `initialsOf`, both doors);
  *   A4 the theme left the top bar: a "Theme" row in the person menu (a window page keeps its button: it has no person menu);
  *   A5 the design's search words;
@@ -94,10 +95,12 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
   })
 })
 
-describe('A2 — the bell', () => {
-  it('says how many are not read, as a number and in words; with none, or while it is not known, no number (never a 0)', () => {
-    for (const id of ['bell', 'bell-many']) expect(topBar(draw(id)), id).toMatch(/nds-tbtn-badge"[^>]*>\d/)
-    for (const id of ['bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+describe('A2 — a plain bell', () => {
+  it('no number on the bell in any state; its name keeps the count in words; it still opens Today › Notifications', () => {
+    expect(BELL_NUMBER).toBe(false)
+    for (const id of ['bell', 'bell-many', 'bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+    // The other look, for the Owner to choose: one switch.
+    expect(topBar(draw('bell-number'))).toMatch(/nds-tbtn-badge"[^>]*>4/)
     expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
     expect(view).toContain("const notificationsHref = toHref('/home/notifications')")
   })
@@ -288,7 +291,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/warehouse/stock')).toEqual(['Warehouse'])
     expect(current('/home/design-desk')).toEqual(['Design'])
     expect(current('/home/approvals')).toEqual(['Today'])
-    expect(view).toContain('pathname={place ? toHref(place.area.href) : fullPath}')
+    expect(view).toContain('pathname={lit ? toHref(lit.area.href) : fullPath}')
   })
 
   it('the designer: her rail is Design + Products; Approvals (from the person menu) keeps its head and Today\'s pages, and lights no rail row', () => {

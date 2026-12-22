@@ -12,6 +12,8 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OFFICE_NAV, OFFICE_PAGES } from '../../../shell/nav/office-nav'
+import { areaReportPages } from '../../../shell/nav/short-menu'
+import { LibraryView } from './view/LibraryView'
 import { NUMBER_UNITS, TARGET_WORDS } from '../today/numbers/api'
 import { OWNER_NUMBERS } from '../today/numbers/demo'
 import { numberHref, numbersOfLens, problemKey, targetText, valueText } from '../today/numbers/model'
@@ -235,5 +237,20 @@ describe('every design case draws in both languages with no key left on screen',
     expect(owner).toContain('Above target')
     expect(render(todayScreen as unknown as DesignScreen<unknown>, cases[2]!.model, 'it')).toContain('Senza materiale')
     expect(render(todayScreen as unknown as DesignScreen<unknown>, cases[6]!.model, 'en')).not.toContain('My numbers')
+  })
+})
+
+describe('the report page of each area is one press from the library', () => {
+  it('links what the person may open, in words of both languages; nobody without one reads the line', () => {
+    const pages = areaReportPages(OFFICE_NAV)
+    expect(pages.map((page) => page.id)).toEqual(expect.arrayContaining(['home-kpis', 'sales-reports', 'quality-reports']))
+    for (const locale of LOCALES) {
+      const draw = (model: object) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'ds-words']) }, createElement(LibraryView as ComponentType<{ model: object }>, { model })))
+      const model = { can: { view: true }, prefix: '/w/DEMO', address: { q: '', area: null, outside: false }, library: { value: OWNER_LIBRARY, problem: null } }
+      const html = draw({ ...model, pages })
+      for (const page of pages) expect(html, page.href).toContain(`href="/w/DEMO${page.href}"`)
+      expect(html).not.toContain('nav.')
+      expect(draw({ ...model, pages: [] })).not.toContain('fw-rep-pages')
+    }
   })
 })

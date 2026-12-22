@@ -23,6 +23,7 @@ import {
   companyProblems,
   DEFAULT_FIELDS,
   issueKey,
+  italianCompany,
   LEGAL_FIELDS,
   REGIMES,
   type CompanyDraft,
@@ -191,6 +192,10 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
     </Field>
   )
 
+  // Italy's own facts (codice fiscale, REA, regime, PEC, SDI) are asked of a company in Italy; of another one only what it already gave.
+  const italian = italianCompany(company, draft.addressCountry)
+  const asked = (value: unknown) => italian || Boolean(value)
+
   if (!editable) {
     return (
       <div className="fw-adm-stack">
@@ -201,13 +206,13 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             items={[
               { label: t('org.field.legalName'), value: company.legalName },
               { label: t('company.field.tradeName'), value: dash(company.tradeName) },
-              { label: t('org.field.vatNumber'), value: dash(company.vatNumber) },
-              { label: t('company.field.fiscalCode'), value: dash(company.fiscalCode) },
-              { label: t('company.field.regimeFiscale'), value: company.regimeFiscale ? t(`company.regime.${company.regimeFiscale}`) : '—' },
-              { label: t('company.field.rea'), value: company.reaOffice && company.reaNumber ? `${company.reaOffice} ${company.reaNumber}` : '—' },
-              { label: t('company.field.shareCapital'), value: dash(company.shareCapital) },
-              { label: t('company.field.soleShareholder'), value: t(company.soleShareholder ? 'common.yes' : 'common.no') },
-              { label: t('company.field.inLiquidation'), value: t(company.inLiquidation ? 'common.yes' : 'common.no') },
+              { label: t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), value: dash(company.vatNumber) },
+              ...(asked(company.fiscalCode) ? [{ label: t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'), value: dash(company.fiscalCode) }] : []),
+              ...(asked(company.regimeFiscale) ? [{ label: t('company.field.regimeFiscale'), value: company.regimeFiscale ? t(`company.regime.${company.regimeFiscale}`) : '—' }] : []),
+              ...(asked(company.reaNumber) ? [{ label: t('company.field.rea'), value: company.reaOffice && company.reaNumber ? `${company.reaOffice} ${company.reaNumber}` : '—' }] : []),
+              ...(asked(company.shareCapital) ? [{ label: t('company.field.shareCapital'), value: dash(company.shareCapital) }] : []),
+              ...(asked(company.soleShareholder) ? [{ label: t('company.field.soleShareholder'), value: t(company.soleShareholder ? 'common.yes' : 'common.no') }] : []),
+              ...(asked(company.inLiquidation) ? [{ label: t('company.field.inLiquidation'), value: t(company.inLiquidation ? 'common.yes' : 'common.no') }] : []),
               { label: t('company.field.address'), value: dash(addressLine(company.address)) },
             ]}
           />
@@ -217,8 +222,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             columns={2}
             labelCase="sentence"
             items={[
-              { label: t('company.field.pec'), value: dash(company.pec) },
-              { label: t('company.field.sdi'), value: dash(company.sdiReceiverCode) },
+              ...(asked(company.pec) ? [{ label: t('company.field.pec'), value: dash(company.pec) }] : []),
+              ...(asked(company.sdiReceiverCode) ? [{ label: t('company.field.sdi'), value: dash(company.sdiReceiverCode) }] : []),
               { label: t('org.field.country'), value: company.country },
               { label: t('company.field.currency'), value: company.currency },
             ]}
@@ -239,13 +244,13 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         event.preventDefault()
       }}
     >
-      <Card header={t('company.legal.identity')} description={t('company.legal.identityHint')} headingLevel={2} padded>
+      <Card header={t('company.legal.identity')} description={t(italian ? 'company.legal.identityHint' : 'company.legal.identityHintAbroad')} headingLevel={2} padded>
         <div className="fw-adm-form">
           {text('legalName', t('org.field.legalName'), { wide: true })}
           {text('tradeName', t('company.field.tradeName'))}
-          {text('vatNumber', t('org.field.vatNumber'), { placeholder: 'IT00000000000' })}
-          {text('fiscalCode', t('company.field.fiscalCode'))}
-          <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
+          {text('vatNumber', t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), italian ? { placeholder: 'IT00000000000' } : {})}
+          {asked(company.fiscalCode) && text('fiscalCode', t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'))}
+          {asked(company.regimeFiscale) && <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
             <Select id="company-regimeFiscale" value={draft.regimeFiscale} onChange={(event) => set('regimeFiscale', event.target.value)}>
               <option value="">{t('company.regime.none')}</option>
               {REGIMES.map((regime) => (
@@ -254,11 +259,11 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
                 </option>
               ))}
             </Select>
-          </Field>
-          {text('reaOffice', t('company.field.reaOffice'), { placeholder: 'MI' })}
-          {text('reaNumber', t('company.field.reaNumber'))}
-          {text('shareCapital', t('company.field.shareCapital'), { hint: t('company.field.shareCapitalHint'), placeholder: '10000.00' })}
-          <div className="fw-adm-toggles fw-adm-form-wide">
+          </Field>}
+          {asked(company.reaOffice) && text('reaOffice', t('company.field.reaOffice'), { placeholder: 'MI' })}
+          {asked(company.reaNumber) && text('reaNumber', t('company.field.reaNumber'))}
+          {asked(company.shareCapital) && text('shareCapital', t('company.field.shareCapital'), { hint: t('company.field.shareCapitalHint'), placeholder: '10000.00' })}
+          {asked(company.soleShareholder || company.inLiquidation) && <div className="fw-adm-toggles fw-adm-form-wide">
             <label className="fw-adm-toggle-row">
               <span>{t('company.field.soleShareholder')}</span>
               <Toggle checked={draft.soleShareholder} onChange={(next) => set('soleShareholder', next)} aria-label={t('company.field.soleShareholder')} />
@@ -267,7 +272,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
               <span>{t('company.field.inLiquidation')}</span>
               <Toggle checked={draft.inLiquidation} onChange={(next) => set('inLiquidation', next)} aria-label={t('company.field.inLiquidation')} />
             </label>
-          </div>
+          </div>}
           {text('line1', t('org.field.line1'), { wide: true, id: 'company-address' })}
           {text('line2', t('company.field.line2'), { wide: true })}
           {text('postalCode', t('org.field.postalCode'))}
@@ -276,10 +281,10 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           {text('addressCountry', t('org.field.country'))}
         </div>
       </Card>
-      <Card header={t('company.legal.invoicing')} description={t('company.legal.invoicingHint')} headingLevel={2} padded>
+      <Card header={t('company.legal.invoicing')} description={t(italian ? 'company.legal.invoicingHint' : 'company.legal.invoicingHintAbroad')} headingLevel={2} padded>
         <div className="fw-adm-form">
-          {text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
-          {text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
+          {asked(company.pec) && text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
+          {asked(company.sdiReceiverCode) && text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
           <Field label={t('company.field.currency')} hint={t('company.field.currencyHint')}>
             <Input id="company-currency" value={company.currency} readOnly />
           </Field>
@@ -320,7 +325,7 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path, italianCompany(company)))}</a>
             </li>
           )
         })}

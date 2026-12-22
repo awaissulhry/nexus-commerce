@@ -30,6 +30,7 @@ import { useOwnMenu } from './use-own-menu'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
+import { lastInMenu, SHORT_MENU, shortMenuOf } from '../nav/short-menu'
 import { lastPageOf, ownWorkOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
 import { useBell } from './use-bell'
 // F-SA-210 (sales plan N1): the sub-sidebar's counts (owb-fl-lm9: the baskets on the Baskets board; owr-b-4: the menu's numbers in one read).
@@ -63,6 +64,7 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 // The windows an act of the search opens over the page the person is on; loaded at the first press. Every other act opens its own page.
 const ACT_WINDOWS = {
   newBrand: lazy(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => ({ default: module.NewBrand }))),
+  askToBuy: lazy(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => ({ default: module.AskAnywhere }))),
   newCompany: lazy(() => import('../../areas/admin/new-company/NewCompany').then((module) => ({ default: module.NewCompany }))),
 } as const
 type ActWindow = keyof typeof ACT_WINDOWS
@@ -159,7 +161,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   const [lastPages, setLastPages] = useState<LastPages>({})
   useEffect(() => setLastPages(readLastPages(personKey)), [personKey])
   useEffect(() => {
-    const here = lastPageOf(nav, path)
+    const here = SHORT_MENU ? lastInMenu(shortMenuOf(nav, permissionCheck(session.permissions), (part) => usesPart(session, part)), nav, path) : lastPageOf(nav, path)
     if (!here || isWindowPage(path)) return
     setLastPages((current) => {
       if (current[here.area] === here.page) return current
@@ -167,7 +169,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
       writeLastPages(personKey, next)
       return next
     })
-  }, [nav, path, personKey])
+  }, [nav, path, personKey, session])
 
   // B-W2b-05: the frame — a window page (WINDOW_PAGES) or the Office (owr-b-21: the print view went).
   const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
@@ -215,6 +217,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210
+          short: SHORT_MENU ? { rights: session.permissions, parts: session.partsOn ?? null } : undefined,
           catalogue: OFFICE_NAV, // gh-b-23 (VS10)
           refusedArea: search.get(REFUSED_AREA_PARAM), // gh-b-23 (VS10)
           moneyEye, // N18

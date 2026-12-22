@@ -78,7 +78,7 @@
   "rules": {
     "title": "Edit rules per lifecycle state",
     "description": "What may change in a product in each state of its life. Every product write asks the rule of its product’s state.",
-    "table": "Edit rule per state",
+    "table": "What may change in each state",
     "unknown": "Not known yet",
     "failed": "Couldn’t load the edit rules",
     "col": {
@@ -127,7 +127,7 @@
     "RELEASE": "Release a draft revision"
   },
   "tolerance": {
-    "title": "Consumption tolerance",
+    "title": "Material used against the plan",
     "description": "How far the material really used at the cutting table may differ from the marker’s estimate.",
     "failed": "Couldn’t load the tolerances",
     "generalLabel": "The general rule",
@@ -150,7 +150,7 @@
     "percent": "Warn above",
     "percentHint": "A percent above 0 and at most 100, as 3 or 2,5.",
     "applies": "Applies once saved:",
-    "table": "Tolerance per material kind",
+    "table": "For each kind of material",
     "col": {
       "kind": "Material kind",
       "own": "Its own rule",
@@ -164,7 +164,7 @@
       "percent": "Write a percent above 0 and at most 100, with at most 4 decimals."
     },
     "where": "The cutting table reads the rule of the cut order’s material: its kind’s own rule, else the general rule, then every company’s.",
-    "apply": "Save tolerance"
+    "apply": "Save"
   },
   "itemKind": {
     "LEATHER": "Leather",
@@ -417,7 +417,7 @@
   "done": {
     "rules": "Edit rules saved.",
     "rulesLoosened": "Edit rules saved: the looser rule and its reason are in the audit trail.",
-    "tolerance": "Consumption tolerance saved.",
+    "tolerance": "Saved: how much the used material may differ.",
     "typeSaved": "Product type {code} saved.",
     "typeAdded": "Product type {code} added.",
     "archived_one": "1 type archived. Its products keep it.",

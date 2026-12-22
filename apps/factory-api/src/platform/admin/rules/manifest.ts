@@ -6,4 +6,6 @@ import { defineManifest, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /admin/rules': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
+  // One rule back to the usual answer, or undone: each part's own save asks its own right, and a fresh code where it asks one.
+  'POST /admin/rules/back': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
 })

@@ -71,11 +71,13 @@ describe('SCR-008 Companies & sites', () => {
   })
 
   it('a new site: an address is all or nothing', () => {
-    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', postalCode: '', city: '', province: '' }
+    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', postalCode: '', city: '', province: '', country: 'IT' }
     expect(newSiteProblems(draft, [])).toEqual({ postalCode: 'form.required', city: 'form.required' })
     expect(newSiteProblems({ ...draft, line1: '' }, ['NN1'])).toEqual({ code: 'form.codeTaken' })
-    expect(siteAddress({ line1: '', postalCode: '', city: '', province: '' })).toBeNull()
-    expect(siteAddress({ line1: ' Via 1 ', postalCode: '20100', city: 'Milano', province: '' })).toEqual({ line1: 'Via 1', postalCode: '20100', city: 'Milano', province: null, country: 'IT' })
+    expect(siteAddress({ line1: '', postalCode: '', city: '', province: '', country: 'IT' })).toBeNull()
+    expect(siteAddress({ line1: ' Via 1 ', postalCode: '20100', city: 'Milano', province: '', country: 'IT' })).toEqual({ line1: 'Via 1', postalCode: '20100', city: 'Milano', province: null, country: 'IT' })
+    // The site stands in the country that was chosen, never in Italy by itself.
+    expect(siteAddress({ line1: '12 Mill Road', postalCode: '51310', city: 'Sialkot', province: 'X', country: 'PK' })).toEqual({ line1: '12 Mill Road', postalCode: '51310', city: 'Sialkot', province: null, country: 'PK' })
   })
 
   it('the Legal & tax form sends only what changed, a cleared field as null and the address whole, with the version read', () => {

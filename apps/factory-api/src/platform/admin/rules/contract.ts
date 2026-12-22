@@ -12,11 +12,12 @@ const answer = z.union([z.string(), z.number(), z.boolean()]).nullable()
 
 export const ruleView = output({
   id: z.enum(RULE_IDS),
-  /** The answer that holds, and the usual one. Both null for a rule about money: it stands in `cost` or `margin`. */
+  /** The answer that holds, and the usual one. Both null for a rule about money: it stands in `cost`, `margin` or `price`. */
   now: answer,
   usual: answer,
   cost: money.cost(output({ now: amountMinor().nullable(), currency: currency().nullable() })).optional(),
   margin: money.margin(output({ nowPct: z.string(), usualPct: z.string() })).optional(),
+  price: money.price(output({ now: amountMinor().nullable(), currency: currency().nullable() })).optional(),
   /** It is not the usual answer. */
   changed: z.boolean(),
   /** Who gave it this answer and when (null: usual, or nobody recorded it). */
@@ -24,6 +25,8 @@ export const ruleView = output({
   changedBy: output({ id: id(), name: z.string() }).nullable(),
   /** The reader may change it on its page. */
   mayChange: z.boolean(),
+  /** It is not the usual answer, and one press here gives it that one again (./back). */
+  mayGoBack: z.boolean(),
 })
 
 export const rulesContract = defineContract({
@@ -31,3 +34,10 @@ export const rulesContract = defineContract({
   response: { 200: output({ rules: z.array(ruleView), changed: z.number().int().min(0) }) },
 })
 export type RuleView = z.infer<typeof ruleView>
+
+/** One rule back to the usual answer, or (`undo`) to the answer the reader's own press just took away. The answers now. */
+export const backContract = defineContract({
+  body: input({ rule: z.enum(RULE_IDS), companyId: id(), siteId: id().optional(), undo: z.boolean().default(false) }),
+  response: { 200: output({ rule: ruleView }) },
+})
+export type BackBody = z.output<typeof backContract.body>

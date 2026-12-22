@@ -93,8 +93,9 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     expect(view).toContain('nav={phone.bar}')
     expect(view).toMatch(/nav=\{phone\.bar\}\s*pathname=\{model\.path\}\s*LinkComponent=\{ShellLink\}\s*href=\{toHref\}/)
     const rows = view.slice(view.indexOf('const phoneRows: MenuItemDef[] = model.phoneMenu'), view.indexOf('const personItems'))
-    expect(rows.indexOf("{ id: 'search'")).toBeLessThan(rows.indexOf('...phone.places.map((place) =>'))
-    expect(rows).toContain('href: toHref(areaTabHref(nav, model.lastPages ?? {}, place.href))')
+    expect(rows.indexOf("{ id: 'search'")).toBeLessThan(rows.indexOf('...phonePlaces.map((place) =>'))
+    expect(rows).toContain('href: toHref(place.href)')
+    expect(view).toContain('phone.places.map((entry) => ({ ...entry, href: areaTabHref(nav, model.lastPages ?? {}, entry.href) }))')
   })
 
   it('the words: Baskets / Cesti, Shipping / Spedizioni; Today and Orders are their pages\' own words', () => {

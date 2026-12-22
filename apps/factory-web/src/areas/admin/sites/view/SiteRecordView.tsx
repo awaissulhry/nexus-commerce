@@ -205,9 +205,16 @@ function StructureTab({ model, structure, manage, open, actions }: { model: Site
                 title: t('site.structure.empty'),
                 body: structure.workCentres.length === 0 ? t('site.structure.emptyCentres') : undefined,
                 action: manage ? (
-                  <Button variant="primary" onClick={() => open({ kind: 'line' })}>
-                    {t('site.addLine')}
-                  </Button>
+                  <>
+                    {structure.workCentres.length === 0 && (
+                      <Button variant="primary" asChild>
+                        <Link href={`${adminHref(model.prefix, '')}?show=fill`}>{t('site.structure.fill')}</Link>
+                      </Button>
+                    )}
+                    <Button variant={structure.workCentres.length === 0 ? undefined : 'primary'} onClick={() => open({ kind: 'line' })}>
+                      {t('site.addLine')}
+                    </Button>
+                  </>
                 ) : undefined,
               }}
             />

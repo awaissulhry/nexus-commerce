@@ -16,7 +16,7 @@ import { drillsOf } from './drills'
  *   integrationFailing  integrations.view  an active connection whose last call failed after its last success
  *   mailDomain          email.send         a sending domain whose verification or DKIM records are not confirmed
  *   tabletUnseen        devices.view       an enrolled tablet not seen for 3 days or more
- *   drill               security.view      no restore drill yet, the last one failed, or one is due within 14 days
+ *   drill               security.view      no restore drill yet (to do, nothing failed), the last one failed, or one is due within 14 days
  *   jobsFailed          security.view      background events that failed for good (the outbox's DEAD)
  *   twoFactorMissing    roles.view         people whose role asks for two-factor and who have not set it up
  */
@@ -97,7 +97,7 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
     if (may('drill')) {
       const { status } = await drillsOf(client, now, 20)
       if (status.state !== 'ok') {
-        items.push(item('drill', '/admin/security#backups', { state: status.state, since: status.lastOn, days: status.daysLeft, severity: status.state === 'due_soon' ? 'warning' : 'critical' }))
+        items.push(item('drill', '/admin/security#backups', { state: status.state, since: status.lastOn, days: status.daysLeft, severity: status.state === 'failed' || status.state === 'overdue' ? 'critical' : 'warning' }))
       }
     }
     if (may('jobsFailed')) {

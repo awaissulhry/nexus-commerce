@@ -641,6 +641,203 @@
     "now": "Now you start with {page}",
     "said": "You start with {page} from the next time."
   },
+  "short": {
+    "another": "Another page? Type its name",
+    "tabs": "Pages of {row}",
+    "area": {
+      "home": "Today",
+      "sales": "Sales",
+      "products": "Products",
+      "production": "Production",
+      "design": "Design",
+      "finance": "Finance",
+      "people": "People",
+      "shipping": "Shipping",
+      "warehouse": "Stock",
+      "quality": "Quality",
+      "admin": "Admin"
+    },
+    "row": {
+      "today": {
+        "label": "Today",
+        "sub": "what needs you now"
+      },
+      "reports": {
+        "label": "Reports",
+        "sub": "how it went, in numbers"
+      },
+      "orders": {
+        "label": "Orders",
+        "sub": "all orders, and offers"
+      },
+      "incoming": {
+        "label": "Incoming",
+        "sub": "what customers sent"
+      },
+      "customers": {
+        "label": "Customers",
+        "sub": "brands, their people, logins"
+      },
+      "afterSales": {
+        "label": "After-sales",
+        "sub": "something is wrong with a suit"
+      },
+      "riderFiles": {
+        "label": "Rider files",
+        "sub": "measurements and fittings"
+      },
+      "products": {
+        "label": "Products",
+        "sub": "what we make"
+      },
+      "materials": {
+        "label": "Materials & trims",
+        "sub": "what we make it from"
+      },
+      "productSetup": {
+        "label": "Product set-up",
+        "sub": "sizes, colours, choices"
+      },
+      "samples": {
+        "label": "Samples & projects",
+        "sub": "made once, before the order"
+      },
+      "production": {
+        "label": "Production",
+        "sub": "late, why, who, what now"
+      },
+      "waysOfWorking": {
+        "label": "Ways of working",
+        "sub": "departments, routes, rules"
+      },
+      "workOrders": {
+        "label": "Work orders",
+        "sub": "material, cost, papers"
+      },
+      "machinesSafety": {
+        "label": "Machines & safety",
+        "sub": "broken, a check is due"
+      },
+      "chains": {
+        "label": "Production lines",
+        "sub": "who works where, the plan of a line"
+      },
+      "cuttingRoom": {
+        "label": "Cutting room",
+        "sub": "what is cut, and from which leather"
+      },
+      "designDesk": {
+        "label": "Design desk",
+        "sub": "pictures to draw and to approve"
+      },
+      "prices": {
+        "label": "Prices",
+        "sub": "do we both say the same"
+      },
+      "invoices": {
+        "label": "Invoices",
+        "sub": "make, send, who did not pay"
+      },
+      "money": {
+        "label": "Money",
+        "sub": "came in, bank, we must pay"
+      },
+      "costs": {
+        "label": "Costs & margins",
+        "sub": "did we earn on it"
+      },
+      "bookkeeper": {
+        "label": "Files for the bookkeeper",
+        "sub": "what they need each month"
+      },
+      "structure": {
+        "label": "Factory structure",
+        "sub": "who leads, who does what"
+      },
+      "people": {
+        "label": "People",
+        "sub": "everybody who works here"
+      },
+      "piecePay": {
+        "label": "Pay for each piece",
+        "sub": "rates, work done, pay days"
+      },
+      "clock": {
+        "label": "Clock, shifts and skills",
+        "sub": "who is here, who can do what"
+      },
+      "shipping": {
+        "label": "Shipping",
+        "sub": "to send, on the way, arrived"
+      },
+      "boxLabels": {
+        "label": "Box labels",
+        "sub": "what stands on a box"
+      },
+      "stock": {
+        "label": "Stock",
+        "sub": "what we have, what came"
+      },
+      "buying": {
+        "label": "Buying",
+        "sub": "to buy, ordered, suppliers"
+      },
+      "outsideWork": {
+        "label": "Other workshops",
+        "sub": "work given to other workshops"
+      },
+      "giveOut": {
+        "label": "Give-out lists",
+        "sub": "material to the floor and to another site"
+      },
+      "check": {
+        "label": "Quality check",
+        "sub": "waiting, not good, released"
+      },
+      "problems": {
+        "label": "Problems",
+        "sub": "to decide, on hold, again"
+      },
+      "certificates": {
+        "label": "Certificates & papers",
+        "sub": "missing, certificates, labels"
+      },
+      "fullQuality": {
+        "label": "Full quality",
+        "sub": "causes, plans, instructions"
+      },
+      "settings": {
+        "label": "Settings",
+        "sub": "companies, logins, rules"
+      }
+    },
+    "tab": {
+      "byArea": "By area",
+      "offers": "Offers",
+      "now": "Now",
+      "byCustomer": "By customer",
+      "repairs": "Repairs",
+      "checksDue": "Checks due",
+      "safetyPapers": "Safety papers",
+      "doWeAgree": "Do we agree?",
+      "notPaid": "Not paid",
+      "cameIn": "Came in",
+      "weMustPay": "We must pay",
+      "planAgainstReal": "Plan against real",
+      "everybody": "Everybody",
+      "toSend": "To send",
+      "inOurWarehouse": "In our warehouse",
+      "deliveries": "Deliveries",
+      "history": "History",
+      "toBuy": "To buy",
+      "asked": "Asked for",
+      "ordered": "Ordered",
+      "badDeliveries": "Bad deliveries",
+      "toDecide": "To decide",
+      "onHold": "On hold",
+      "missing": "Missing"
+    }
+  },
   "bell": {
     "title": "New for you",
     "allRead": "All read",

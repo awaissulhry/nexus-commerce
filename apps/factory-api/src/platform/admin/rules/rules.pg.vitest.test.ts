@@ -4,13 +4,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ROLE_TEMPLATES, templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { FACTORY_RULES, RULE_IDS } from '@nexus/factory-domain/org/rules'
+import { FACTORY_RULES, RULE_IDS, sameAnswer, type RuleId } from '@nexus/factory-domain/org/rules'
+import { DEFAULT_MINIMUM_GROUP } from '@nexus/factory-domain/people/privacy/groups'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
+import { backToUsual } from './back'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
 /**
@@ -145,7 +148,18 @@ describe('who finds what', () => {
     expect(none).toBeGreaterThan(20)
   }, 240_000)
 
-  it('no amount for somebody who may not see that money: the rule is not there at all', async () => {
+  it('no rule about money for somebody who may not see that money: not its name, not its amount, not that or by whom it was changed', async () => {
+    // Each of the money rules has another answer than the usual one, given by the owner.
+    await ok('owner', 'PUT', '/sales/settings', { companyId: A, marginFloorPct: '31', discountLimitPct: '15', defaultValidityDays: 30, defaultDepositPct: null })
+    await admin(`UPDATE "SalesSettings" SET "marginFloorPct" = 32 WHERE id = $1`, [A])
+    const MONEY = { quoteMargin: 'margin', adjustYes: 'cost', costKeeper: 'cost', smallRest: 'price' } as const
+    for (const role of officeRoles) {
+      const answer = await list(role.key)
+      const held = new Set<string>(role.grains)
+      for (const [id, grain] of Object.entries(MONEY)) if (!held.has(grain)) expect(rule(answer, id), `${role.key} ${id}`).toBeUndefined()
+      expect(answer.changed, `${role.key}: the count says no more than the rows`).toBe(answer.rules.filter((entry: Json) => entry.changed).length)
+    }
+    expect(rule(await list('owner'), 'quoteMargin')).toMatchObject({ changed: true, margin: { nowPct: '32' } })
     for (const role of officeRoles) {
       const text = JSON.stringify(await list(role.key))
       const grains = new Set<string>(role.grains)
@@ -161,5 +175,69 @@ describe('who finds what', () => {
     expect((await list('onlyB', B, otherSite)).rules.length).toBe(RULE_IDS.length)
     expect(rule(await list('onlyB', B, otherSite), 'lateMinutes').now).toBe(0)
     expect(await list('nobody')).toEqual({ rules: [], changed: 0 })
+  })
+})
+
+describe('back to the usual', () => {
+  let codes = 0
+  const how = () => ({ stepUp: () => void (codes += 1), key: newId() })
+  const press = (who: string, ruleId: string, undo: boolean, companyId = B, at = otherSite) =>
+    backToUsual(callerFor(h.database, { ...sessions[who]!, requestId: newId() } as RequestContext), { rule: ruleId as RuleId, companyId, siteId: at, undo }, how())
+
+  it('every rule the list may take back gets the usual answer through its own part, and Undo gives the one before', async () => {
+    // Company B gave every rule another answer, in its own rows.
+    const row = (table: string, id: string, values: Record<string, unknown>) =>
+      admin(`INSERT INTO "${table}" (id, "tenantId", ${Object.keys(values).map((name) => `"${name}"`).join(', ')}) VALUES ($1, $2, ${Object.keys(values).map((_, index) => `$${index + 3}`).join(', ')})`, [id, T, ...Object.values(values)])
+    const company = { companyId: B }
+    const ofSite = { companyId: B, siteId: otherSite }
+    await row('SalesSettings', B, { ...company, marginFloorPct: 25, discountLimitPct: 5, defaultValidityDays: 10, defaultDepositPct: 40, quoteRemindersEnabled: true, fittingRemindersEnabled: true, returnWindowDays: 14, returnGoodsDueDays: 10, returnFreightPaidBy: 'COMPANY', returnRestockingFeePct: 10 })
+    await row('PurchasingSettings', B, { ...company, confirmationRemindersEnabled: true, leatherAreaTolerancePct: 7, confirmByHours: 24, reminderCadenceDays: 3 })
+    await row('PayablesSettings', B, { ...company, remittanceMailOn: true })
+    await row('ReceivablesSettings', B, { ...company, paymentNoticeToCustomerOn: true })
+    await row('QualitySettings', B, { ...company, crViEvidenceRule: 'LOT_REPORT_REQUIRED', releaseFourEyes: 'ALWAYS', placerMayRelease: true, stopAtRejectNumber: true, benchUndoSeconds: 30 })
+    await row('InventorySettings', B, { ...company, backDatingDays: 3, lowStockAlerts: false, counterNotApprover: false, receiverNotMatcher: false, separationOffReason: 'One person at night', adjustmentApprovalAmount: 70_000 })
+    await row('PeopleSettings', B, { ...company, earlyClockInFromShiftStart: false, lateGraceMinutes: 5, overtimeUnitMinutes: 30, roundingMinutes: 15, autoClockOutAfterMinutes: 60, fixedBreaks: true, minimumGroupSize: DEFAULT_MINIMUM_GROUP + 2, standardReviewPercent: 40, standardReviewMinBundles: 9 })
+    await admin('DELETE FROM "ProductionSettings" WHERE id = $1', [otherSite])
+    await row('ProductionSettings', otherSite, { ...ofSite, standardBundleSize: 5, quantityGuard: 'WARN', skippedOperationRule: 'WARN', scrapApprovalLimit: 3, bundleCodeMode: 'COUPON_PER_OPERATION', stuckBundleHours: 9, qualificationRule: 'STRICT', shadeRule: 'OFF', hidePhotoRequired: true, basketsAtPrint: false })
+    await row('PlantSettings', otherSite, { ...ofSite, hazardReportOnLock: false })
+    await row('PlanningSettings', otherSite, { ...ofSite, horizonWeeks: 20, dayBucketWeeks: 3, weekBucketWeeks: 10, defaultEfficiencyPct: 70, scheduledRunTime: '03:15' })
+
+    const start = await list('owner', B, otherSite)
+    const able = start.rules.filter((entry: Json) => entry.mayGoBack).map((entry: Json) => entry.id)
+    // Not from the list: more than one value, an amount, or a rule its page keeps with an address.
+    expect(start.rules.filter((entry: Json) => entry.changed && !entry.mayGoBack).map((entry: Json) => entry.id).sort()).toEqual(['adjustYes', 'quoteMargin'])
+    expect(able.length).toBeGreaterThan(35)
+    for (const id of able) {
+      const before = rule(await list('owner', B, otherSite), id)
+      const gone = await press('owner', id, false)
+      expect(gone, id).toMatchObject({ changed: false, mayGoBack: false })
+      expect(sameAnswer(gone.now, before.usual), id).toBe(true)
+      const again = await press('owner', id, true)
+      expect(again, `undo ${id}`).toMatchObject({ changed: true, changedBy: { name: 'Seed owner' } })
+      expect(sameAnswer(again.now, before.now), `undo ${id}: ${JSON.stringify(again.now)}`).toBe(true)
+    }
+    // Everything else of each row stayed: the list is as it was, but for who changed it last.
+    const end = await list('owner', B, otherSite)
+    const answers = (from: Json) => from.rules.map((entry: Json) => [entry.id, entry.now === null ? null : String(entry.now), entry.cost?.now ?? entry.margin?.nowPct ?? null])
+    expect(answers(end)).toEqual(answers(start))
+    // A safety rule or a switch that lets more through asked for a fresh code, as on its page.
+    expect(codes).toBeGreaterThan(5)
+  }, 240_000)
+
+  it('over the route: who may only read is refused; nobody takes back the press of another person, or an old answer', async () => {
+    const ask = { rule: 'lateMinutes', companyId: B, siteId: otherSite }
+    const reader = officeRoles.find((role) => role.permissions.includes('people.attendance.view' as never) && !role.permissions.includes('people.attendance.settings' as never))!
+    expect((await call(reader.key, 'POST', '/admin/rules/back', ask)).statusCode).toBe(403)
+    expect((await call('nobody', 'POST', '/admin/rules/back', ask)).statusCode).toBe(404)
+    expect((await ok('owner', 'POST', '/admin/rules/back', ask)).rule).toMatchObject({ now: 0, changed: false, mayGoBack: false })
+    // Not theirs to undo: the last change is the owner's.
+    expect((await call('onlyB', 'POST', '/admin/rules/back', { ...ask, undo: true })).statusCode).toBe(409)
+    expect((await ok('owner', 'POST', '/admin/rules/back', { ...ask, undo: true })).rule).toMatchObject({ now: 5, changed: true })
+    expect((await call('owner', 'POST', '/admin/rules/back', { ...ask, undo: true })).statusCode).toBe(409)
+    // A rule that is usual already: nothing is written.
+    const trail = async () => (await admin(`SELECT count(*)::int AS n FROM "AuditLog"`))[0]!.n
+    const n = await trail()
+    await ok('owner', 'POST', '/admin/rules/back', { rule: 'planWeekly', companyId: A, siteId: site })
+    expect(await trail()).toBe(n)
   })
 })

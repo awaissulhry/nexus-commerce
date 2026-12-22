@@ -124,9 +124,9 @@ function Page({ model, actions }: { model: ProductSettingsModel; actions?: Produ
         <RuleCard id="tolerance">
           <ToleranceCard model={model} actions={actions} shortcut={!dialogOpen && rulesCount === 0 && toleranceCount > 0} />
         </RuleCard>
-        <PageOnly>
+        <RuleCard id="keeper">
           <CostingCard model={model} actions={actions} />
-        </PageOnly>
+        </RuleCard>
       </div>
 
       <TypeDialog model={model} actions={actions} />

@@ -33,17 +33,23 @@ async function gather(reads: ReadonlyArray<() => Promise<readonly Found[]>>): Pr
   return found.flat()
 }
 
-const isChanged = (found: Found): boolean => (found.cost ? found.cost.now !== null : found.margin ? !sameAnswer(found.margin.nowPct, found.margin.usualPct) : !sameAnswer(found.now, found.usual))
+export const isChanged = (found: Found): boolean => (found.cost ? found.cost.now !== null : found.price ? found.price.now !== null : found.margin ? !sameAnswer(found.margin.nowPct, found.margin.usualPct) : !sameAnswer(found.now, found.usual))
 
-export async function rulesOf(caller: CommandCaller, query: { readonly companyId: string; readonly siteId?: string | undefined }): Promise<{ rules: RuleView[]; changed: number }> {
-  const context = caller.factoryContext
-  if (!context || context.audience !== 'office') throw new ForbiddenError()
+/** Every rule the reader may read there, as its part answers it. */
+export async function foundOf(caller: CommandCaller, query: { readonly companyId: string; readonly siteId?: string | undefined }): Promise<Found[]> {
   const { companyId, siteId } = query
   if (siteId !== undefined) {
     const site = await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { companyId: true } }))
     if (site?.companyId !== companyId) throw new NotFoundError('Site not found.')
   }
-  const found = await gather([...COMPANY_READS.map((read) => () => read(caller, companyId)), ...(siteId === undefined ? [] : SITE_READS.map((read) => () => read(caller, siteId, companyId)))])
+  return gather([...COMPANY_READS.map((read) => () => read(caller, companyId)), ...(siteId === undefined ? [] : SITE_READS.map((read) => () => read(caller, siteId, companyId)))])
+}
+
+export async function rulesOf(caller: CommandCaller, query: { readonly companyId: string; readonly siteId?: string | undefined }): Promise<{ rules: RuleView[]; changed: number }> {
+  const context = caller.factoryContext
+  if (!context || context.audience !== 'office') throw new ForbiddenError()
+  const { companyId, siteId } = query
+  const found = await foundOf(caller, query)
   const changed = found.filter(isChanged)
   const trail = changed.length === 0 ? null : await trailOf(caller, [context.tenantId, companyId, ...(siteId === undefined ? [] : [siteId])], [...new Set(changed.map((rule) => rule.trail.type))])
 
@@ -60,10 +66,12 @@ export async function rulesOf(caller: CommandCaller, query: { readonly companyId
         usual: rule.usual,
         ...(rule.cost ? { cost: asMoney('cost', { ...rule.cost }) } : {}),
         ...(rule.margin ? { margin: asMoney('margin', { ...rule.margin }) } : {}),
+        ...(rule.price ? { price: asMoney('price', { ...rule.price }) } : {}),
         changed: isChanged(rule),
         changedAt: last ? toUtcIso(last.at) : null,
         changedBy: last?.actorId && name ? { id: last.actorId, name } : null,
         mayChange: rule.mayChange,
+        mayGoBack: isChanged(rule) && rule.mayChange && rule.save !== null,
       },
     ]
   })
@@ -71,7 +79,7 @@ export async function rulesOf(caller: CommandCaller, query: { readonly companyId
 }
 
 /** The newest changes of these settings rows (the company's, the site's and the one for every company), with the names of who made them. */
-async function trailOf(caller: CommandCaller, recordIds: string[], types: string[]) {
+export async function trailOf(caller: CommandCaller, recordIds: string[], types: string[]) {
   return caller.withClient(async (client) => {
     const changes = await client.auditLog.findMany({
       where: { recordType: { in: types }, recordId: { in: recordIds } },

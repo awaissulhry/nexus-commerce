@@ -335,6 +335,17 @@ function QueueContainer() {
       void loadCounts()
     },
   })
+  // `?new=1` (the search's "Ask to buy…" in a new tab) opens the window once; the address forgets it.
+  const askNow = useRef(ask.open)
+  askNow.current = ask.open
+  const wantsNew = params.get('new') === '1'
+  useEffect(() => {
+    if (!wantsNew) return
+    askNow.current(null)
+    const rest = new URLSearchParams(window.location.search)
+    rest.delete('new')
+    router.replace(rest.size > 0 ? `${base}?${rest.toString()}` : base, { scroll: false })
+  }, [wantsNew, router, base])
 
   const model: RequestsModel = {
     prefix,

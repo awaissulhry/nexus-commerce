@@ -89,6 +89,6 @@ describe('FR-12 (R2 #20) — the badge\'s words say "{n} to answer" (en + it)', 
 
   it('the office shell draws the sub-sidebar through the door (source pin)', () => {
     const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('groups={areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count })')
+    expect(view).toContain('areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count })')
   })
 })

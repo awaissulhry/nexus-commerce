@@ -52,7 +52,7 @@ interface Held {
  * `company`: the sign-in name remembered on this device (the page reads its cookie on the server). `next`: the office page
  * a signed-out person asked for (`/sign-in?next=`, glitch hunt B25): a session the sign-in opens goes there.
  */
-export function OfficeAuth({ start, company = '', next = null }: { start: AuthStart; company?: string; next?: string | null }) {
+export function OfficeAuth({ start, company = '', next = null, reads = null }: { start: AuthStart; company?: string; next?: string | null; /** The language the reader chose (an invitation): the app stays in it. */ reads?: string | null }) {
   const api = useMemo(() => browserApi(), [])
   const [model, setModel] = useState<OfficeAuthViewModel>(() => ({ screen: firstScreen(start, company), autoFocus: true }))
   const held = useRef<Held>({})
@@ -176,7 +176,7 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
       }
       case 'accept': {
         wait()
-        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password }, scope)
+        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password, locale: reads }, scope)
         if (answer.kind === 'link-invalid') return show({ kind: 'link-invalid', link: 'invite' })
         // B31: joined (the link is used now), only the read after it failed: the form does not come back.
         if (answer.kind === 'joined') {

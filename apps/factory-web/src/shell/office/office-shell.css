@@ -299,6 +299,30 @@ body:has(.fw-office) > .fw-skip {
   z-index: var(--nds-z-sticky);
 }
 
+/* The foot of the pages list: every other page by its name (the search). */
+.fw-nav-another {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  width: 100%;
+  padding: var(--nds-space-8);
+  border: 0;
+  border-radius: var(--nds-radius-md);
+  background: none;
+  color: var(--nds-text-muted);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.fw-nav-another > span {
+  flex: 1 1 auto;
+}
+.fw-nav-another:hover {
+  background: var(--nds-surface-hover);
+  color: var(--nds-text);
+}
+
 /* gh-b-23 (VS10): "You cannot see <area>" above the page an area's own address landed on. */
 .fw-office-refused {
   margin-bottom: var(--nds-space-16);

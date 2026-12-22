@@ -252,8 +252,8 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const sitesOf = (entry: (typeof active)[number]) => entry.sites.filter((each) => each.status === 'ACTIVE')
     const without = active.find((entry) => sitesOf(entry).length === 0)
     const sites = active.flatMap(sitesOf)
-    if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies/${without.id}?tab=sites`, '/companies/[companyId]')) }, admin('/companies'))
-    if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies/${active[0]!.id}?tab=sites`, '/companies/[companyId]')) }, admin('/companies'))
+    if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies?new=site&company=${without.id}`, '/companies')) }, admin('/companies'))
+    if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies?new=site&company=${active[0]!.id}`, '/companies')) }, admin('/companies'))
     return point('site', said('done', 'detail.site.done', { names: namesOf(sites.map((each) => each.name)) }), admin('/companies'))
   }
 

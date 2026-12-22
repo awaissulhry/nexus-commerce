@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { COMPANIES_MANAGE, COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -107,10 +108,18 @@ const addressOf = (value: Prisma.JsonValue | null): PostalAddress | null => {
   return { line1: text('line1'), line2: optional('line2'), postalCode: text('postalCode'), city: text('city'), province: optional('province'), country: text('country') || 'IT' }
 }
 
-/** What stops the company from issuing invoices: FatturaPA's seller data (sellerOf) and an address to receive at. */
+/**
+ * What stops the company from issuing invoices. In Italy: FatturaPA's seller data (sellerOf) and an address to receive at. In another country
+ * the e-invoice office asks nothing of it: only what every paper of it prints, its address and one tax number.
+ */
 export function invoicingReadiness(row: CompanyRow): CompanyView['invoicing'] {
   const shareCapital = row.shareCapital === null ? null : row.shareCapital.toFixed(2)
-  const { issues } = sellerOf({ ...row, shareCapital, address: addressOf(row.address) })
+  const address = addressOf(row.address)
+  if (!inItaly({ address, country: row.country })) {
+    const lacks = legalProblems({ ...row, shareCapital, address })
+    return { ready: lacks.length === 0, issues: lacks.map((issue) => ({ path: issue.path, message: issue.message })) }
+  }
+  const { issues } = sellerOf({ ...row, shareCapital, address })
   const all = [...issues]
   if (!row.pec?.trim() && !row.sdiReceiverCode?.trim()) all.push({ path: 'company/pec', message: 'The company needs a PEC address or an SDI code to receive e-invoices.' })
   return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }

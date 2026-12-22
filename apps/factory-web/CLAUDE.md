@@ -891,6 +891,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `/plant/health/copy?judgement=&file=` (a COPY view, the bytes in the tab's memory; generic title). The safety officer and a
   views-only DPO open the page through `alsoOpens` without its person sections. Names and values never in the address (ids only),
   browser storage, a saved view (`listKey={null}`), an export or a search index. `RECORD_PAGES.HealthVisit|FitnessJudgement|HealthPlan`.
+- The short menu (`src/shell/nav/short-menu.ts`): the ONE file that says where each row of `areas/<area>/nav.ts` goes in the menu of 11 areas and 28 rows, what is a tab of
+  a page and which rows need a part. `SHORT_MENU` switches it; while it is false the rows of today are drawn. A new row of a `nav.ts` must get its place there (the test says
+  so). It gives and takes no right: the search and an address open every page as before.
 - The stock screens (catalogue `stock` shared + one per page; shared parts `areas/_shared/stock/`: api (every inventory read and
   write, zod), model (abilities with the cost grain, words for API faults, units never added across, leather's two numbers
   and both area units, state tones, `movesHref`), parts (pills, Qty, Dual, NoAccess, ReadFailed), made-up fixtures):
@@ -908,7 +911,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   its answer now and the usual one, read by ONE `GET /admin/rules`. "Change…" shows the card of today alone in a window: `cards.ts` names the
   settings page and the card, `lib/one-card` (`RuleCard`, `PageOnly`) marks them in that page's view; the page's own container saves. A new
   rule adds its line in factory-domain `org/rules`, the API's `platform/admin/rules/sources.ts`, `cards.ts`, `model.ts` and the words; a
-  settings page never reads its prefix from the pathname (it also runs on this page). Parts we use (`src/areas/admin/parts/`, `/admin?show=parts`, catalogue `company-parts`):
+  settings page never reads its prefix from the pathname (it also runs on this page). Two cards are the list's own (`rules/own/`); a rule its own page keeps is `onlyShown` in `cards.ts`. Parts we use (`src/areas/admin/parts/`, `/admin?show=parts`, catalogue `company-parts`):
   `usesPart(session, part)` (`lib/session/session.ts`) hides what belongs to a part that is off (a rule names its `part` in `org/rules`, a setting in `find-list.ts`);
   what is not known hides nothing, and a page always opens by its address. Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
