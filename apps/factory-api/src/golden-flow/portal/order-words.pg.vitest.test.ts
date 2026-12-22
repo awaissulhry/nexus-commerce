@@ -30,8 +30,6 @@ import { admin, call, ok, person, QUIET, startWorld, type Person, type World } f
  * Every name and word is made up. Run with `node scripts/factory/golden-flow.mjs portal`.
  */
 
-type Json = Record<string, any>
-
 /** The one word no seed, route or other test holds. */
 const WORD = 'zqvorderword'
 
