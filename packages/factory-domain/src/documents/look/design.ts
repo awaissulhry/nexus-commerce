@@ -440,13 +440,31 @@ const ordered = (value: unknown): unknown =>
 /** Whether two designs are the same, whatever the order of their keys. */
 export const sameDesign = (a: unknown, b: unknown): boolean => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b))
 
-/** The ready look a design still is: its places, sheets and letters untouched (the colour, and words a company wrote before, aside); else null. */
+/**
+ * A sheet with the columns a person fills in (Rider, Team) of another one: beside what the line is, as wide as they were or as the
+ * words of the line can give.
+ */
+function withOwnColumns(paper: Paper, sheet: DesignLines, brought: readonly DesignColumn[]): DesignLines {
+  const main = mainColumnOf(paper)
+  const own = brought.slice(0, Math.max(0, DESIGN_LIMITS.columns - sheet.columns.length))
+  if (own.length === 0) return sheet
+  const room = (sheet.columns.find((entry) => entry.key === main)?.width ?? 0) - Math.max(150, smallestWidth(paper, main))
+  const asked = own.reduce((total, entry) => total + entry.width, 0)
+  const fitting = asked <= room ? own : own.map((entry) => ({ ...entry, width: Math.max(smallestWidth(paper, entry.key), Math.floor((entry.width * room) / asked)) }))
+  const place = Math.max(...sheet.columns.map((entry, index) => (entry.key === 'size' || entry.key === main ? index : -1))) + 1
+  return { ...sheet, columns: fittedWidths([...sheet.columns.slice(0, place), ...fitting, ...sheet.columns.slice(place)], main, (key) => smallestWidth(paper, key)) }
+}
+const ownColumnsOf = (design: PaperDesign, paper: Paper): DesignColumn[] => design.papers[paper].lines.columns.filter((entry) => isOwnColumn(entry.key))
+
+/** The ready look a design still is: its places, sheets and letters untouched (the colour, words brought along and columns of one's own aside); else null. */
 export function readyOf(design: PaperDesign): ReadyLook | null {
   const style = READY_LOOKS.find((ready) => ready === design.style)
   if (!style) return null
   const brought = (row: Row): boolean => /^[hft]w\d+x\d+$/.test(row.id)
   const bare = { ...design, colour: null, top: design.top.filter((row) => !brought(row)), foot: design.foot.filter((row) => !brought(row)), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...design.papers[paper], after: design.papers[paper].after.filter((row) => !brought(row)) }])) }
-  return sameDesign(bare, readyDesign(style)) ? style : null
+  const ready = readyDesign(style)
+  const expected = { ...ready, papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...ready.papers[paper], lines: withOwnColumns(paper, ready.papers[paper].lines, ownColumnsOf(design, paper)) }])) }
+  return sameDesign(bare, expected) ? style : null
 }
 
 /** The paper as it was before there were looks, as a design: what prints while no look is in use. */
@@ -531,8 +549,9 @@ export function withTemplateWords(design: PaperDesign, templates: readonly Layou
 }
 
 /**
- * A design with the words people wrote into the look that dresses each paper now (`worn`: its design), at the same height and on the
- * same steps: another ready look changes how a paper looks, never what a customer is told. A text several papers share stays one.
+ * A design with what people wrote into the look that dresses each paper now (`worn`: its design): their texts, at the same height and
+ * on the same steps, and the columns they fill in. Another ready look changes how a paper looks, never what a customer is told. A
+ * text several papers share stays one.
  */
 export function withWordsOf(design: PaperDesign, worn: Readonly<Partial<Record<Paper, PaperDesign>>>): PaperDesign {
   const shared = (part: 'top' | 'foot', letter: 'h' | 'f'): Row[] => {
@@ -553,7 +572,9 @@ export function withWordsOf(design: PaperDesign, worn: Readonly<Partial<Record<P
   const papers = Object.fromEntries(
     PAPERS.map((paper, index) => {
       const said = textCells(worn[paper]?.papers[paper].after ?? []).map((cell, part) => one(`tw${index}x${part}`, { ...cell, thing: { ...cell.thing, id: `tw${index}x${part}t` } }))
-      return [paper, said.length > 0 ? { ...design.papers[paper], after: underLines(design.papers[paper].after, said) } : design.papers[paper]]
+      const own = worn[paper] ? ownColumnsOf(worn[paper], paper) : []
+      if (said.length + own.length === 0) return [paper, design.papers[paper]]
+      return [paper, { lines: withOwnColumns(paper, design.papers[paper].lines, own), after: underLines(design.papers[paper].after, said) }]
     }),
   ) as PaperDesign['papers']
   return { ...design, top: [...design.top, ...shared('top', 'h')], foot: [...shared('foot', 'f'), ...design.foot], papers }

@@ -72,17 +72,18 @@ export function ownWordKeys(lines: readonly { readonly code?: string | null; rea
 }
 
 /**
- * A person's own words after the lines of a draft were written again: a line that is the same keeps them; one whose text, size or code
- * was changed takes them along, when it is plainly that line (as many lines went as came, and it has the same code or the same text).
- * Words of a line that is gone go with it: they never move to another garment.
+ * A person's own words after the lines of a draft were written again: a line that is the same keeps them; one whose text or code was
+ * changed takes them along, when it is plainly that line (as many lines went as came, it has the same size, and the same code or the
+ * same text). Another size is another garment, maybe another rider's: its place is empty and asks for new words. Words of a line that
+ * is gone go with it.
  */
 export function carriedWords(words: Readonly<Record<string, Readonly<Record<string, string>>>>, before: readonly string[], after: readonly string[]): Record<string, Record<string, string>> {
   const gone = before.filter((key) => !after.includes(key))
   const fresh = after.filter((key) => !before.includes(key))
   const alike = (a: string, b: string): boolean => {
-    const [codeA = '', , ...textA] = a.split('|')
-    const [codeB = '', , ...textB] = b.split('|')
-    return (codeA !== '' && codeA === codeB) || textA.join('|') === textB.join('|')
+    const [codeA = '', sizeA, ...textA] = a.split('|')
+    const [codeB = '', sizeB, ...textB] = b.split('|')
+    return sizeA === sizeB && ((codeA !== '' && codeA === codeB) || textA.join('|') === textB.join('|'))
   }
   const now = new Map(after.filter((key) => before.includes(key)).map((key) => [key, key]))
   if (gone.length === fresh.length) gone.forEach((key, index) => (alike(key, fresh[index]!) ? now.set(key, fresh[index]!) : undefined))

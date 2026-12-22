@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { composeDocument } from '../compose'
 import { attachDocumentLogo, DOCUMENT_TYPES, type CompanyLegal, type DocumentInput } from '../model'
 import { DOCUMENT_LAYOUTS, MANDATORY_COLUMNS } from '../layouts'
-import { ibansIn, strangeAccounts, wordsOfDesign } from './accounts'
+import { ibansIn, speaksOfPaying, strangeAccounts, wordsOfColumns, wordsOfDesign } from './accounts'
 import { arrangePaper, cellBox, factRows, sayWords, type ArrangedPaper, type ArrangedRow, type Content } from './arrange'
 import { attachLooks, lookOf } from './attached'
-import { BEFORE_DESIGN, designProblems, fittedWidths, footUnderLines, lockOf, missingThings, paperDesign, READY_LOOKS, readyDesign, readyOf, requiredThings, smallestSpan, smallestWidth, withHiddenColumns, withRequired, withTemplateWords, withWordsOf, type PaperDesign, type Row } from './design'
-import { carriedWords, documentTypeOf, OFFERED_COLUMNS, ownWordKeys, paperOf, PAPERS, type Paper } from './papers'
+import { BEFORE_DESIGN, designProblems, fittedWidths, footUnderLines, lockOf, missingThings, paperDesign, READY_LOOKS, readyDesign, readyOf, requiredThings, smallestSpan, smallestWidth, withHiddenColumns, withRequired, withTemplateWords, withWordsOf, type DesignColumn, type PaperDesign, type Row } from './design'
+import { carriedWords, documentTypeOf, isOwnColumn, OFFERED_COLUMNS, ownWordKeys, paperOf, PAPERS, type Paper } from './papers'
 import { lookSample } from './sample'
 import { contrast, inkOn, readableOnWhite } from './theme'
 
@@ -285,11 +285,29 @@ describe('the sheet of a look', () => {
 
   it('words go along when a line is said differently, and never to another garment', () => {
     const words = { 'own:rider': { 'A|52|Suit': 'No. 27', 'B|50|Suit two': 'No. 5' } }
-    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['A|54|Suit', 'B|50|Suit two'])).toEqual({ 'own:rider': { 'A|54|Suit': 'No. 27', 'B|50|Suit two': 'No. 5' } })
+    // Another size may be another rider: its place is empty, never filled with somebody else's words.
+    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['A|54|Suit', 'B|50|Suit two'])).toEqual({ 'own:rider': { 'B|50|Suit two': 'No. 5' } })
     expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['A|52|Suit, black', 'B|50|Suit two'])['own:rider']).toEqual({ 'A|52|Suit, black': 'No. 27', 'B|50|Suit two': 'No. 5' })
     // Gone, or another one in its place: its words go with it.
     expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['B|50|Suit two'])).toEqual({ 'own:rider': { 'B|50|Suit two': 'No. 5' } })
     expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['C|10|Gloves', 'B|50|Suit two'])).toEqual({ 'own:rider': { 'B|50|Suit two': 'No. 5' } })
+  })
+
+  it('brings the columns a person fills in to another ready look, and it is still that ready look', () => {
+    const own = (index: number, width: number): DesignColumn => ({ key: `own:c${index}`, width, label: { it: 'Pilota', en: 'Rider' } })
+    for (const from of READY_LOOKS) {
+      for (const to of READY_LOOKS) {
+        for (const [count, width] of [[1, 100], [2, 80], [3, 300]] as const) {
+          const worn = readyDesign(from)
+          const mine: PaperDesign = { ...worn, papers: { ...worn.papers, INVOICE: { ...worn.papers.INVOICE, lines: { ...worn.papers.INVOICE.lines, columns: [...worn.papers.INVOICE.lines.columns, ...Array.from({ length: count }, (_, index) => own(index + 1, width))] } } } }
+          const next = withWordsOf(readyDesign(to), Object.fromEntries(PAPERS.map((paper) => [paper, mine])))
+          expect(designProblems(next), `${from} ${to} ${count}`).toEqual([])
+          expect(next.papers.INVOICE.lines.columns.filter((column) => isOwnColumn(column.key))).toHaveLength(count)
+          expect(readyOf(next)).toBe(to)
+          expect(next.papers.QUOTE).toEqual(readyDesign(to).papers.QUOTE)
+        }
+      }
+    }
   })
 
   it('makes the widths add up, whatever was taken or put back', () => {
@@ -390,6 +408,8 @@ describe('a bank account in words of one’s own', () => {
     expect(ibansIn('Pay to our new account: DE89 3704 0044 0532 0130 00, please')).toEqual([strange])
     expect(ibansIn('de89-3704-0044-0532-0130-00')).toEqual([strange])
     expect(ibansIn('IBAN:DE89\n37040044\n0532013000')).toEqual([strange])
+    expect(ibansIn('DE  89 3704 0044 0532 0130 00')).toEqual([strange])
+    expect(ibansIn('Conto: DE\n\n89.3704.0044 – 0532/0130/00 (Seed)')).toEqual([strange])
     expect(ibansIn('DE88 3704 0044 0532 0130 00')).toEqual([])
     expect(ibansIn('Order AT20 of 22 December 2026, no. 12345, suit 52')).toEqual([])
   })
@@ -398,9 +418,22 @@ describe('a bank account in words of one’s own', () => {
     const design: PaperDesign = { ...clear, top: [...clear.top, { id: 'x', cells: [{ at: 0, span: 12, thing: { id: 'xt', kind: 'text', words: { it: `Paga a ${strange}`, en: `Pay to ${ours}` }, size: 9, bold: false, italic: false, ink: 'TEXT' } }] }] }
     expect(strangeAccounts(wordsOfDesign(design), ['IT60 X054 2811 1010 0000 0123 456', null])).toEqual([strange])
     expect(strangeAccounts(wordsOfDesign(design), [ours], [`before: ${strange}`])).toEqual([])
+    // Cut in two: over two texts, over two lines of a column, over two columns of a line.
+    const half = (id: string, at: number, words: string) => ({ at, span: 6, thing: { id, kind: 'text' as const, words: { it: words, en: '' }, size: 9, bold: false, italic: false, ink: 'TEXT' as const } })
+    const cut: PaperDesign = { ...clear, top: [...clear.top, { id: 'x', cells: [half('b', 6, strange.slice(9)), half('a', 0, `Paga a ${strange.slice(0, 9)}`)] }] }
+    expect(strangeAccounts(wordsOfDesign(cut), [ours])).toEqual([strange])
+    expect(strangeAccounts(wordsOfColumns({ 'own:a': { one: strange.slice(0, 9), two: strange.slice(9) } }), [ours])).toEqual([strange])
+    expect(strangeAccounts(wordsOfColumns({ 'own:a': { one: strange.slice(0, 9), two: 'Rossi' }, 'own:b': { one: strange.slice(9) } }), [ours])).toEqual([strange])
     // The name of a column is words too.
     const column: PaperDesign = { ...clear, papers: { ...clear.papers, INVOICE: { ...clear.papers.INVOICE, lines: { ...clear.papers.INVOICE.lines, columns: [...clear.papers.INVOICE.lines.columns, { key: 'own:x', width: 100, label: { it: '', en: strange } }] } } } }
     expect(strangeAccounts(wordsOfDesign(column), [ours])).toEqual([strange])
+  })
+})
+
+describe('words that speak of paying', () => {
+  it('are known in both languages; what stands in the paper by itself, and other words, are not', () => {
+    for (const said of ['Please pay within 30 days', 'PayPal: seed@example.com', 'Our bank account has changed', 'Pagamento a 30 giorni', 'Bonifico sul conto 123', 'IBAN']) expect(speaksOfPaying(said), said).toBe(true)
+    for (const said of ['Thank you for riding with us', 'Dear {{party.name}}, {{payment.terms}}', 'Discount for the team', 'Guarda il contorno', '']) expect(speaksOfPaying(said), said).toBe(false)
   })
 })
 
