@@ -50,6 +50,8 @@ export const waitOut = output({
   paper: z.boolean(),
   people: z.array(clearerOut),
   toldAt: instant().nullable(),
+  /** This reader's own role clears it: their screen gives the way to it. */
+  mine: z.boolean(),
 })
 
 export const passAndReleaseAnswer = output({

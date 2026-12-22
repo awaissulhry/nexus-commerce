@@ -46,6 +46,7 @@ import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '
 import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
+import { clearsIt } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 
@@ -384,7 +385,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null }
+      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
     replayed,

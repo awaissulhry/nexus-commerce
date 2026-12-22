@@ -368,6 +368,10 @@ afterAll(async () => {
 describe('a paper is missing: the check is signed and kept, nothing is released', () => {
   it('passes the basket, names what is missing and who adds it; the paper added, the next press only releases', async () => {
     const basket = BASKETS.papers[0]!
+    // Said before anybody signs: what will be missing, who adds it, and that this reader is not one of them.
+    const before = (await basketRead(bench, basket)).check.rights
+    expect(before.waits.map((wait: Json) => [wait.code, wait.paper, wait.mine, wait.toldAt])).toEqual([['DOCUMENTS', true, false, null]])
+    expect(before.waits[0].people.length).toBeGreaterThan(0)
     await tickAll(basket)
     const answer = await pressBench(basket)
     expect(answer).toMatchObject({ released: false, resumed: false, release: null, labels: { printed: 0 }, replayed: false })
@@ -403,7 +407,7 @@ describe('at the bench: tick, tick, passed and released', () => {
   it('a tile is ticked with the points that stood on the screen; a tick comes off again; an open point holds the press', async () => {
     const basket = BASKETS.floor[0]!
     const { quality, check } = await basketRead(bench, basket)
-    expect(check).toMatchObject({ way: { way: 'TILES' }, rights: { mayPass: true, statementNeeded: false, secondName: false }, standing: null })
+    expect(check).toMatchObject({ way: { way: 'TILES' }, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [] }, standing: null })
     const tiles = (quality.steps as Json[]).filter((step) => step.points.length > 0)
     expect(tiles.flatMap((step) => step.points.map((point: Json) => point.code)).sort()).toEqual([...POINTS].sort())
     // Without its points a tick says nothing about them: refused, and what is not there is not taken off.
@@ -520,7 +524,7 @@ describe('at the bench: tick, tick, passed and released', () => {
     const rule = async (parties: string[], version: number) => ok('rules', 'PUT', '/quality/release-rule', { companyId: A.companyA, releaseFourEyes: null, secondPersonPartyIds: parties, version, ...(parties.length ? {} : { reason: 'The test is over.' }) })
     await rule([A.brand], 0)
     // Known before the press, so the button says it.
-    expect((await basketRead(bench, basket)).check.rights).toMatchObject({ mayPass: true, secondName: true })
+    expect((await basketRead(bench, basket)).check.rights).toMatchObject({ mayPass: true, secondName: true, waits: [] })
     await tickAll(basket)
     const answer = await pressBench(basket)
     expect(answer.waits.map((wait: Json) => [wait.code, wait.paper])).toEqual([['SECOND_PERSON', false]])
