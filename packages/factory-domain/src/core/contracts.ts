@@ -67,13 +67,18 @@ export const input = <Shape extends z.ZodRawShape>(shape: Shape) => z.strictObje
 /** A response: unknown keys are stripped. */
 export const output = <Shape extends z.ZodRawShape>(shape: Shape) => z.object(shape)
 
+const BOTH = z.object({ en: z.string(), it: z.string() })
+/** A text in both languages of the office and the portal (`{ en, it }`). */
+export const bothWords = () => BOTH
+
 /** The body of every error answer. */
 export const errorBody = z.object({
   error: z.object({
     code: z.enum(ERROR_CODES),
     message: z.string(),
     requestId: z.string(),
-    issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    // `label`, `words`: what stands on a taken-back act, by its number and in both languages (core/take-back.ts); absent elsewhere.
+    issues: z.array(z.object({ path: z.string(), message: z.string(), label: z.string().optional(), words: BOTH.optional() })).optional(),
   }),
 })
 export type ErrorBody = z.infer<typeof errorBody>
