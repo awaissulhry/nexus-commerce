@@ -1223,49 +1223,101 @@ describe('ten garments: one bad at the second step, back to the first, one more 
 describe('baskets that wait for a final inspection on a page of its own', () => {
   let one: Json
   let two: Json
+  let late: Json
   let past: Json
   let inspection: Json
+  const LOT = { sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }
+  const open = (more: Json) => inspector1.browser.post('/quality/inspections', { workOrderId: WO.lots.id, ...LOT, ...more })
+  const pass = async (of: Json, more: Json = {}) => {
+    await stepped(inspector1)
+    return as(inspector1.browser, 'POST', `/quality/inspections/${of.id}/decide`, { version: of.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })), ...more })
+  }
+  /** Garments of the order that this passed inspection may release now. */
+  const toRelease = async (of: Json) => {
+    const read = await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${of.id}`)
+    return (read.cells as Json[]).reduce((sum, cell) => sum + cell.releasable, 0)
+  }
+  const stateOf = async (basket: Json) => {
+    const read = await basketRead(bench, basket)
+    return [read.place.operationId === opOf('lots', 30) ? 'QUALITY' : read.place.operationId === opOf('lots', 40) ? 'PACKING' : 'BEFORE', read.inspection]
+  }
+
   beforeAll(async () => {
     await addLot('LOTS', ['H16'])
-    await sewnOrder('lots', await salesOrderLine(14, 'SO-LOTS'), 3, 'H16', { untouched: 1 })
-    ;[one, two, past] = BASKETS.lots as [Json, Json, Json]
+    await sewnOrder('lots', await salesOrderLine(14, 'SO-LOTS'), 4, 'H16', { untouched: 2 })
+    ;[one, two, late, past] = BASKETS.lots as [Json, Json, Json, Json]
     await stepped(inspector1)
   })
 
-  it('the garments that stand at the quality step count: the inspection opens for them with no Done before and no reason', async () => {
-    const opened = await inspector1.browser.post('/quality/inspections', { workOrderId: WO.lots.id, lotSize: 2, sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 })
+  it('the garments that stand at the quality step count: it opens for the basket the inspector names, with no Done before and no reason', async () => {
+    const opened = await open({ lotSize: 1, basketIds: [two.id] })
     expect(opened.status, JSON.stringify(opened.body)).toBe(201)
     inspection = (opened.body as Json).inspection
-    // One more than what is there is still asked about.
-    const more = await inspector1.browser.post('/quality/inspections', { workOrderId: WO.lots.id, lotSize: 3, sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 })
+    expect(inspection.baskets).toEqual([{ bundleId: two.id, code: two.code, garments: 1 }])
+    // A basket that is not at Quality, and more garments than the lot: said in words.
+    expect(pathsOf((await open({ lotSize: 1, basketIds: [late.id] })).body.error)).toEqual(['body/basketIds'])
+    expect(pathsOf((await open({ lotSize: 1, basketIds: [one.id, two.id] })).body.error)).toEqual(['body/basketIds'])
+    // More than what is there is still asked about.
+    const more = await open({ lotSize: 3 })
     expect([more.status, pathsOf(more.body.error)[0]]).toEqual([409, 'override/INSPECTION_LOT_OVER_FINISHED'])
   })
 
   it('until it passed no Done takes a basket out of Quality, and Packing takes none that was carried past it', async () => {
-    expect((await basketRead(bench, one)).inspection).toBe('WAITS')
-    const done = await bench.send('POST', '/production/scans', { clientScanId: press(), code: one.code, workOrderOperationId: opOf('lots', 30), good: 1 })
+    expect(await stateOf(two)).toEqual(['QUALITY', 'WAITS'])
+    const done = await bench.send('POST', '/production/scans', { clientScanId: press(), code: two.code, workOrderOperationId: opOf('lots', 30), good: 1 })
     expect([done.status, pathsOf(done.body.error)[0]]).toEqual([409, 'refusal/WAITS_INSPECTION'])
     await leaderMoves('lots', past, 40, 'FORWARD')
-    expect((await basketRead(bench, past)).inspection).toBe('NOT_CHECKED')
+    expect(await stateOf(past)).toEqual(['PACKING', 'NOT_CHECKED'])
     const packed = await call('pack', 'POST', '/production/scans', { clientScanId: press(), code: past.code, workOrderOperationId: opOf('lots', 40), good: 1 })
     expect([packed.statusCode, pathsOf(packed.json().error)[0]]).toEqual([409, 'refusal/NOT_CHECKED'])
   })
 
-  it('passed: both go on with it, their Done written by it; the one carried past stays unchecked', async () => {
-    await stepped(inspector1)
-    await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
-    for (const basket of [one, two]) {
-      expect(await reportsOf(basket, 'lots')).toBe(1)
-      const read = await basketRead(bench, basket)
-      expect([read.place.operationId, read.inspection]).toEqual([opOf('lots', 40), null])
-    }
-    expect(await reportsOf(past, 'lots')).toBe(0)
-    expect((await basketRead(bench, past)).inspection).toBe('NOT_CHECKED')
+  it('passed: the basket that was looked at goes on, and no other: not the older one beside it, not one that came while it ran', async () => {
+    await report('cutter', 'lots', late, 10)
+    await report('sew1', 'lots', late, 20)
+    expect(await stateOf(late)).toEqual(['QUALITY', 'WAITS'])
+    const passed = await pass(inspection)
+    expect(passed.inspection).toMatchObject({ status: 'PASSED', baskets: [{ bundleId: two.id }] })
+    expect(await Promise.all([one, two, late, past].map(stateOf))).toEqual([['QUALITY', 'WAITS'], ['PACKING', null], ['QUALITY', 'WAITS'], ['PACKING', 'NOT_CHECKED']])
+    expect(await Promise.all([one, two, late].map((basket) => reportsOf(basket, 'lots')))).toEqual([0, 1, 0])
+    // What was signed stays: the database keeps the baskets of a decided inspection.
+    await expect(admin(`UPDATE "Inspection" SET "lotBaskets" = '[]'::jsonb WHERE id = $1`, [inspection.id])).rejects.toThrow(/never changes/)
   })
 
-  it('one of them comes back to be mended: it waits for an inspection signed since, not for the one before', async () => {
+  it("a basket's own ticket opens the inspection of that basket: the same one again, and another for the basket beside it", async () => {
+    const scan = async (basket: Json) => (await as(inspector1.browser, 'POST', '/quality/queue/scan', { code: basket.code, stage: 'FINAL' })).open.id as string
+    // The company's own sampling table (made up): a lot opened from a ticket takes its sample from it.
+    await admin(`INSERT INTO "AqlProfile" (id, "tenantId", "companyId", code, name, "inspectionLevel", "aqlMajor", "aqlMinor", "isDefault") VALUES ($1, $2, $3, $4, 'Made up', 'II', 2.5, 4.0, true)`, [newId(), A.tenant, A.companyA, `T-${run}-AQL`])
+    const [first, again, beside] = [await scan(one), await scan(one), await scan(late)]
+    expect([again, beside === first]).toEqual([first, false])
+    const read = async (id: string) => (await as(inspector1.browser, 'GET', `/quality/inspections/${id}`)).inspection as Json
+    expect(await Promise.all([first, beside].map(async (id) => ((await read(id)).baskets as Json[]).map((basket) => basket.bundleId)))).toEqual([[one.id], [late.id]])
+    // The bench's row says that both are looked at already.
+    const { workOrders } = await as(inspector1.browser, 'GET', `/quality/final/work-orders?number=${WO.lots.number}`)
+    expect((workOrders[0].waiting.baskets as Json[]).map((basket) => [basket.bundleId, basket.open]).sort()).toEqual([[one.id, true], [late.id, true]].sort())
+    for (const id of [first, beside]) await as(inspector1.browser, 'POST', `/quality/inspections/${id}/cancel`, { version: (await read(id)).version, reason: 'Opened to look (made up).' })
+  })
+
+  it('a lot as large as all that waits needs no names; one of them that was sent back while it ran, and is there again, waits for a new one', async () => {
+    const opened = await open({ lotSize: 2 })
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+    const both = (opened.body as Json).inspection
+    expect((both.baskets as Json[]).map((basket) => basket.bundleId).sort()).toEqual([one.id, late.id].sort())
+    // Sent back while the inspection ran, and back at Quality: what was changed in it nobody saw.
+    await leaderMoves('lots', late, 20, 'BACK')
+    await leaderMoves('lots', late, 30, 'FORWARD')
+    // The team leader moved a basket by hand, so the inspector says that they made none of it.
+    await pass(both, { notMakerStatement: true })
+    expect(await Promise.all([one, late].map(stateOf))).toEqual([['PACKING', null], ['QUALITY', 'WAITS']])
+    // Its lot was two; one garment of it stands as it was looked at, and no more is released from it.
+    expect(await toRelease(both)).toBe(1)
+  })
+
+  it('one that passed comes back to be mended: it waits for an inspection opened since, not for the one before', async () => {
+    expect(await toRelease(inspection)).toBe(1)
     await leaderMoves('lots', two, 30, 'BACK')
-    expect((await basketRead(bench, two)).inspection).toBe('WAITS')
+    expect(await stateOf(two)).toEqual(['QUALITY', 'WAITS'])
+    expect(await toRelease(inspection)).toBe(0)
   })
 })
 

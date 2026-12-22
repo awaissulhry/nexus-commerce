@@ -7,7 +7,7 @@ import type { Reader } from '../scans/store'
  * `helpedTeamOf`: a basket of that team is then as one of the own team. A basket of a restricted order stays with the people it was given to.
  */
 export async function helpedTeamOf(db: Reader, context: Pick<FloorContext, 'siteId' | 'actorId'>, day: string): Promise<string | null> {
-  const said = await db.floorSession.findFirst({ where: { siteId: context.siteId, workerId: context.actorId, helpDay: new Date(`${day}T00:00:00.000Z`) }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], select: { helpTeamId: true } })
+  const said = await db.floorSession.findFirst({ where: { siteId: context.siteId, workerId: context.actorId, helpDay: new Date(`${day}T00:00:00.000Z`) }, orderBy: [{ helpSaidAt: 'desc' }, { id: 'desc' }], select: { helpTeamId: true } })
   return said?.helpTeamId ?? null
 }
 

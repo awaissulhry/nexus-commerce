@@ -35,7 +35,7 @@ async function said(caller: CommandCaller, context: FloorContext, word: { readon
   const sessionId = device?.currentSessionId
   if (!sessionId) throw new ForbiddenError('Sign in on this device first.')
   await command(caller, { name: ACTION, idempotencyKey: word.key, input: word.input }, async (tools) => {
-    await tools.tx.floorSession.update({ where: { id: sessionId }, data: { helpTeamId: word.teamId, helpDay: new Date(`${word.day}T00:00:00.000Z`) }, select: { id: true } })
+    await tools.tx.floorSession.update({ where: { id: sessionId }, data: { helpTeamId: word.teamId, helpDay: new Date(`${word.day}T00:00:00.000Z`), helpSaidAt: tools.now }, select: { id: true } })
     tools.audit({ action: ACTION, recordType: 'FloorSession', recordId: sessionId, companyId: word.companyId, siteId: context.siteId, after: { helpTeamId: word.teamId, day: word.day } })
     return { sessionId }
   })

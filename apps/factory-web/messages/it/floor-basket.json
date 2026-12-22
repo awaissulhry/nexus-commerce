@@ -522,7 +522,7 @@
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
     "waitsInspection": "Prima il Collaudo finale",
-    "waitsInspectionLine": "Guarda tutti i capi di questo ordine che aspettano qui. Quando è superato, il cesto va avanti da solo.",
+    "waitsInspectionLine": "Premi il pulsante grande per controllarlo. Se passa, il cesto va avanti da solo.",
     "notChecked": "Non ancora controllato",
     "notCheckedLine": "Questo prodotto ha un Collaudo finale. Riporta il cesto alla Qualità.",
     "countNo": "Il capo squadra ha detto no al nuovo conteggio",

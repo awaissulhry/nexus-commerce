@@ -12,6 +12,16 @@
   "offline": {
     "held": "Inspections and releases take their number from the office at once: they wait for the network."
   },
+  "picks": {
+    "open": "in another inspection",
+    "title": "Which baskets do you check?",
+    "lead": "Tap one to leave it out. Only these go on when they pass.",
+    "garments_one": "{count} garment",
+    "garments_other": "{count} garments",
+    "past_one": "{count} garment that went on before",
+    "past_other": "{count} garments that went on before",
+    "looks": "You check:"
+  },
   "pick": {
     "scan": "Scan the work order's traveller",
     "hint": "Or pick one of the work orders with finished garments below.",
@@ -88,6 +98,8 @@
     "customer": "This customer's garments always need a second person: another inspector releases them."
   },
   "gate": {
+    "next_one": "Check the next basket ({count} waits)",
+    "next_other": "Check the next baskets ({count} wait)",
     "cells": "Colour and size",
     "start": "Start the inspection",
     "continue": "Continue the inspection",

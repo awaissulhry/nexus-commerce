@@ -811,8 +811,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         // The Operation screen takes the basket's code as a scan of its ticket (its card opens at once).
         return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
       case 'inspect':
-        // The inspection of its order, opened with the order's number: it looks at every garment that waits at Quality.
-        return view ? store.openWith(TASK_ROUTES.final, view.basket.workOrderNumber) : undefined
+        // The inspection of this basket: its code opens the one that looks at it, or starts one for it alone.
+        return view ? store.openWith(TASK_ROUTES.final, view.basket.code) : undefined
       case 'override':
         return openOverride()
       case 'release':

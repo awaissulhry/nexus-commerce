@@ -1,36 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { lotCovers, lotTakes } from './lots'
+import { basketsOfLot, lookedAt, lotBasketsOf } from './lots'
 
-/** Made-up lots of one work order: baskets of ten, and inspections that looked at a number of garments. */
-const lot = (lotSize: number, day: number) => ({ lotSize, decidedAt: new Date(Date.UTC(2026, 11, day)) })
+/** Made-up baskets that wait at the quality step. */
+const waiting = [{ bundleId: 'a', garments: 10 }, { bundleId: 'b', garments: 12 }, { bundleId: 'c', garments: 5 }]
+const ids = (choice: ReturnType<typeof basketsOfLot>) => (choice.ok ? choice.baskets.map((basket) => (basket as { bundleId: string }).bundleId) : choice.why)
 
-describe('is a basket one of the garments a passed inspection looked at?', () => {
-  it('no inspection yet: no; one of all that went on and of this basket: yes; one that is used up by the others: no', () => {
-    expect(lotCovers({ lots: [], since: null, others: 0, garments: 10 })).toBe(false)
-    expect(lotCovers({ lots: [lot(20, 1)], since: null, others: 10, garments: 10 })).toBe(true)
-    expect(lotCovers({ lots: [lot(20, 1)], since: null, others: 20, garments: 10 })).toBe(false)
-    expect(lotCovers({ lots: [lot(20, 1), lot(10, 3)], since: null, others: 20, garments: 10 })).toBe(true)
+describe('which baskets an inspection of a lot looks at, when it is opened', () => {
+  it('the ones the inspector names; never one that is not there, never more garments than the lot', () => {
+    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['b'] }))).toEqual(['b'])
+    expect(ids(basketsOfLot({ lotSize: 17, past: 0, waiting, named: ['c', 'b'] }))).toEqual(['b', 'c'])
+    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['b', 'gone'] }))).toBe('NOT_HERE')
+    expect(ids(basketsOfLot({ lotSize: 12, past: 0, waiting, named: ['a', 'b'] }))).toBe('MORE_THAN_LOT')
+    // A lot larger than its baskets (and what had gone on before) would release garments that nobody looked at.
+    expect([0, 3].map((past) => ids(basketsOfLot({ lotSize: 13, past, waiting, named: ['a'] })))).toEqual(['LESS_THAN_LOT', ['a']])
   })
 
-  it('it came back to be mended: only an inspection signed since speaks of what its garments are now', () => {
-    const since = new Date(Date.UTC(2026, 11, 2))
-    expect(lotCovers({ lots: [lot(30, 1)], since, others: 10, garments: 10 })).toBe(false)
-    expect(lotCovers({ lots: [lot(20, 1), lot(10, 3)], since, others: 10, garments: 10 })).toBe(true)
+  it('nobody named any: all that waits, when the lot is as many with what went on unchecked; a smaller lot names none', () => {
+    expect(ids(basketsOfLot({ lotSize: 27, past: 0, waiting }))).toEqual(['a', 'b', 'c'])
+    expect(ids(basketsOfLot({ lotSize: 26, past: 0, waiting }))).toEqual([])
+    expect(ids(basketsOfLot({ lotSize: 27, past: 1, waiting }))).toEqual([])
+    expect(ids(basketsOfLot({ lotSize: 3, past: 3, waiting: [] }))).toEqual([])
   })
 })
 
-describe('which baskets a passed inspection takes along', () => {
-  const baskets = [{ id: 'a', garments: 10 }, { id: 'b', garments: 12 }, { id: 'c', garments: 5 }]
-  const takes = (lotSize: number, looked = 0) => lotTakes(lotSize, looked, baskets).map((basket) => basket.id)
+describe('did the inspection look at this basket as it stands now?', () => {
+  const lot = [{ bundleId: 'b', garments: 12, at: '2026-12-10T09:00:00.000Z' }]
+  const at = (bundleId: string, garments: number, since: string | null = null) => lookedAt(lot, { bundleId, garments, since: since === null ? null : new Date(since) })
 
-  it('the oldest first, whole baskets only, as far as its number goes', () => {
-    expect(takes(27)).toEqual(['a', 'b', 'c'])
-    expect(takes(16)).toEqual(['a', 'c'])
-    expect(takes(4)).toEqual([])
+  it('it names it, with as many garments or more; a basket it does not name was seen by nobody, whatever its size', () => {
+    expect([at('b', 12), at('b', 11), at('a', 12), at('c', 1)]).toEqual([true, true, false, false])
+    expect(at('b', 13)).toBe(false)
   })
 
-  it('garments that had gone on before, unchecked, are looked at first', () => {
-    expect(takes(27, 12)).toEqual(['a', 'c'])
-    expect(takes(27, 27)).toEqual([])
+  it('sent back to be mended since: what was changed in it nobody saw', () => {
+    expect(at('b', 12, '2026-12-10T10:00:00.000Z')).toBe(false)
+    expect(at('b', 12, '2026-12-09T10:00:00.000Z')).toBe(true)
+  })
+
+  it('an inspection of before the baskets were kept names none, and a broken row is none', () => {
+    expect([lotBasketsOf(null), lotBasketsOf({}), lotBasketsOf([{ bundleId: 'b' }, null, 7])]).toEqual([[], [], []])
+    expect(lotBasketsOf(lot)).toEqual(lot)
   })
 })
