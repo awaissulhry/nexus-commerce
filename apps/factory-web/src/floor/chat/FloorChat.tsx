@@ -392,7 +392,10 @@ export function FloorChatPage() {
     async (kind: CallGroup) => {
       const code = key && chatKindOf(key) === 'BASKET' ? (chat.rows?.find((one) => one.key === key)?.title ?? null) : null
       const answer = code ? await fetchBasket(api, code, false) : null
-      if (answer?.ok && answer.value.basket) return setHelp({ kind, read: { ...answer.value, basket: answer.value.basket } })
+      if (answer?.ok && answer.value.basket) {
+        const { basket, picture, here, flags, notes } = answer.value
+        return setHelp({ kind, read: { basket, picture: picture ?? null, here: here ?? null, flags: flags ?? { problem: null, ask: null, answer: null }, notes: notes ?? [] } })
+      }
       if (answer && !answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
       router.push(TASK_ROUTES.help)
     },
