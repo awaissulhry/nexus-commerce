@@ -235,6 +235,34 @@ export function buyingOf(facts: {
 }
 
 /**
+ * A material without lots has no lot to hold: what of it is not good lies at the site's hold place (a QUARANTINE place), and that is what
+ * holds it. Such stock leaves the material's usable line for a held line of its own, under a stand-in lot the plan has no facts of, as a held
+ * hide below. Lots and hides are held by their own state, wherever they lie.
+ */
+async function withHoldPlace(db: Reader, siteId: string, stock: readonly PlanStockOf[]): Promise<readonly PlanStockOf[]> {
+  const itemIds = [...new Set(stock.flatMap((entry) => (entry.lotId === null ? [entry.itemId] : [])))]
+  if (itemIds.length === 0) return stock
+  const places = await db.location.findMany({ where: { siteId, kind: 'QUARANTINE' }, select: { id: true } })
+  if (places.length === 0) return stock
+  const at = { in: places.map((place) => place.id) }
+  const where = { siteId, itemId: { in: itemIds }, lotId: null }
+  const into = await db.stockMove.groupBy({ by: ['itemId', 'itemColourId'], where: { ...where, toLocationId: at }, _sum: { baseQuantity: true } })
+  const outOf = await db.stockMove.groupBy({ by: ['itemId', 'itemColourId'], where: { ...where, fromLocationId: at }, _sum: { baseQuantity: true } })
+  const next: PlanStockOf[] = [...stock]
+  for (const row of into) {
+    const out = outOf.find((entry) => entry.itemId === row.itemId && entry.itemColourId === row.itemColourId)
+    const held = new Dec(row._sum.baseQuantity?.toString() ?? '0').minus(out?._sum.baseQuantity?.toString() ?? '0')
+    const index = next.findIndex((entry) => entry.lotId === null && entry.itemId === row.itemId && entry.itemColourId === row.itemColourId)
+    if (!held.gt(0) || index < 0) continue
+    const entry = next[index]!
+    const left = new Dec(entry.quantity.toString()).minus(held)
+    next[index] = { ...entry, quantity: (left.gt(0) ? left : new Dec(0)).toFixed(4) }
+    next.push({ itemId: row.itemId, itemColourId: row.itemColourId, lotId: `hold-place:${row.itemId}:${row.itemColourId ?? ''}`, quantity: held.toFixed(4), hides: 0 })
+  }
+  return next.filter((entry) => new Dec(entry.quantity.toString()).gt(0))
+}
+
+/**
  * Quality holds (B-W2a-26) in the plan (B-W2a-58, the lead's follow-up of #973): the stock of a lot or a hide under an
  * ACTIVE quality hold is not usable, exactly as a lot that is not RELEASED is not (W1). A held lot reads as one in
  * QUARANTINE (reason QUALITY_HOLD: held, it may still become usable). A held hide of a lot that is not held leaves its
@@ -243,6 +271,12 @@ export function buyingOf(facts: {
  * on the next read. The stand-in never leaves the plan: no lot id of a stock line is written anywhere.
  */
 export async function withQualityHolds(db: Reader, siteId: string, stock: readonly PlanStockOf[], lots: readonly LotFacts[]): Promise<{ stock: PlanStockOf[]; lots: LotFacts[] }> {
+  const held = await withLotHolds(db, siteId, stock, lots)
+  // Last: the stand-in of the hold place is no lot id a query could take.
+  return { stock: [...(await withHoldPlace(db, siteId, held.stock))], lots: held.lots }
+}
+
+async function withLotHolds(db: Reader, siteId: string, stock: readonly PlanStockOf[], lots: readonly LotFacts[]): Promise<{ stock: PlanStockOf[]; lots: LotFacts[] }> {
   const lotIds = [...new Set(stock.flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))]
   if (lotIds.length === 0) return { stock: [...stock], lots: [...lots] }
   // The hides an ACTIVE hold of the site names (few), not every hide of the site's lots.
