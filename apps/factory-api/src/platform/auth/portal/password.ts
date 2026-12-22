@@ -14,7 +14,7 @@ import { assertCsrf, csrfCookieOf, newCsrfToken } from '../sessions/cookies'
 import { sessionPlaceOf } from '../sessions/place'
 import { portalSessionOf } from './authenticator'
 import { mayHavePassword, NO_PASSWORD_HERE, refuseWeakPassword, setPasswordInCommand } from './password-set'
-import { answerFloor, portalOf, type PortalServices } from './service'
+import { evenAnswer, portalOf, type PortalServices } from './service'
 import { emailOf, refusal, signedInAnswer, subjectOf, targetOf, type SignedInAnswer, type StartBody } from './sign-in'
 import { createPortalSession, partnerById, partyOf, portalOn } from './store'
 import { requirePortalStepUp } from './step-up'
@@ -36,6 +36,7 @@ import { portalTermsInForce } from './terms'
  */
 
 export const WRONG_PASSWORD = 'The e-mail or the password is wrong. After 5 wrong tries the login waits for a minute or longer.'
+
 /** Counts a wrong password on the person and locks them from the fifth on, in a command of its own (the request itself fails). */
 async function countWrong(p: PortalServices, context: OfficeContext, action: 'portal.passwordFailed' | 'portal.passwordCheckFailed', companyId: string): Promise<void> {
   await p.auth.command(context, { name: action, input: null }, async ({ tx, now, audit }) => {
@@ -57,6 +58,7 @@ export interface PasswordBody extends StartBody {
 }
 
 export async function signInWithPassword(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: PasswordBody): Promise<SignedInAnswer> {
+  const startedAt = Date.now()
   const p = portalOf(app)
   assertCsrf(request)
   const email = emailOf(body.email)
@@ -67,26 +69,23 @@ export async function signInWithPassword(app: FastifyInstance, request: FastifyR
   const known = target && mayHavePassword(target.person) && target.person.status !== 'INVITED' ? target : null
   const secret = known ? await p.auth.inTenant(known.tenantId, known.person.id, (client) => client.user.findUnique({ where: { id: known.person.id }, select: SECRET_SELECT })) : null
 
-  /** The wait starts after the scrypt work, so the rows a known person's wrong try writes are inside it. */
-  const wrong = async (checkedAt: number): Promise<never> => {
+  const wrong = async (): Promise<never> => {
     await p.guard.failed(request, 'portal.signin.password')
-    await answerFloor(checkedAt, p.answerFloorMs)
+    await evenAnswer(startedAt, p.answerFloorMs)
     throw passwordError('password', WRONG_PASSWORD)
   }
   if (!known || !secret?.passwordHash || isLocked(secret, now)) {
     await verifyPassword(body.password, null)
-    const checkedAt = Date.now()
     portalSignInRefused(p.auth, request, body.tenant, target ? { id: target.person.id, partyId: target.person.partyId } : null, !target ? 'UNKNOWN_ACCOUNT' : secret?.passwordHash ? 'LOCKED' : 'NO_PASSWORD')
-    return wrong(checkedAt)
+    return wrong()
   }
   const passwordHash = secret.passwordHash
   const { tenantId, company, person } = known
   const context = p.auth.contextFor(request, tenantId, person.id)
   const check = await verifyPassword(body.password, passwordHash)
   if (!check.ok) {
-    const checkedAt = Date.now()
     await countWrong(p, context, 'portal.passwordFailed', company.id)
-    return wrong(checkedAt)
+    return wrong()
   }
   const rehash = check.needsRehash ? { passwordHash: await hashPassword(body.password) } : {}
 

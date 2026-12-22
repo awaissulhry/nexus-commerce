@@ -42,6 +42,15 @@ export function portalOf(app: FastifyInstance): PortalServices {
   return { ...base, guard, mailer: options.mailer ?? base.mailer, answerFloorMs: options.answerFloorMs ?? base.answerFloorMs }
 }
 
+/**
+ * Waits until the whole answer took a whole number of steps, two at least: what was looked up before a check, and what was written after
+ * it, both vanish in the step. For an answer whose work is a slow hash (a password), where a fixed floor alone would be passed by it.
+ */
+export async function evenAnswer(startedAt: number, stepMs: number): Promise<void> {
+  if (stepMs <= 0) return
+  await answerFloor(startedAt, Math.max(2, Math.ceil((Date.now() - startedAt) / stepMs)) * stepMs)
+}
+
 /** Waits until `floorMs` passed since `startedAt` (wall clock: the answer's timing, not the business clock). */
 export async function answerFloor(startedAt: number, floorMs: number): Promise<void> {
   const wait = startedAt + floorMs - Date.now()
