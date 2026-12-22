@@ -9,12 +9,14 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedTechfiles } from '../../../../../../packages/factory-db/seed/techfiles'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useDeclarationsClock } from '../declarations/common'
+import { papersOfOrder } from './of-order'
 
 /**
  * The papers missing for what people ordered, through the app's real routes on a throwaway PostgreSQL 17 database from the migrations
@@ -141,6 +143,22 @@ describe('the papers that are missing', () => {
     expect(paperOf(early, jacket.style, 'DECLARATION_OF_CONFORMITY')).toMatchObject({ stops: ['SHIPPING'], who: [{ name: 'Quinn Quality' }] })
     await no('planner', 'GET', '/compliance/missing?styleIds=not-an-id', undefined, 400)
     await no('sales', 'GET', `/compliance/missing?salesOrderId=${orderId}`, undefined, 403)
+  })
+
+  it('gives the order’s own page the fact, and nothing of the paper, to a reader without the right to the papers', async () => {
+    const sales = callerFor(h.database, SESSIONS.sales!)
+    const orderId = beforeAny.products[0].orders[0].id
+    const facts = await papersOfOrder(sales, { salesOrderId: orderId })
+    const declaration = facts.find((fact) => fact.styleId === jacket.style && fact.paper === 'DECLARATION_OF_CONFORMITY')
+    expect(declaration).toEqual({ styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', urgency: expect.stringMatching(/^(NOW|SOON|LATER)$/), stops: ['SHIPPING'], day: '2027-01-15', who: ['Quinn Quality'] })
+    // The same papers the route names for this order, no more and no less.
+    const route = (await ok('planner', 'GET', `/compliance/missing?salesOrderId=${orderId}`)).products as Json[]
+    expect(facts.map((fact) => `${fact.styleId}|${fact.paper}`).sort()).toEqual(route.flatMap((product) => product.papers.map((paper: Json) => `${product.style.id}|${paper.paper}`)).sort())
+    // An order still being written: its products and its day.
+    expect(await papersOfOrder(sales, { styleIds: [jacket.style], neededBy: '2027-03-01' })).toContainEqual({ ...declaration, day: '2027-03-01', urgency: 'LATER' })
+    expect(await papersOfOrder(sales, { styleIds: [] })).toEqual([])
+    // The person's own rights did not change with the question.
+    await no('sales', 'GET', '/compliance/missing', undefined, 403)
   })
 
   it('shows an order only to who sees orders, and only the customers a person reaches', async () => {
