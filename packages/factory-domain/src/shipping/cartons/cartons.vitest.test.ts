@@ -130,7 +130,10 @@ describe('the size grid, the cartons and what packing still needs', () => {
     expect(renumbered(parcels)).toEqual([{ id: 'p1', cartonNumber: 1, cartonCount: 2 }])
     expect(marksCurrent(parcels[0]!, 1)).toBe(true)
     expect(marksCurrent(parcels[0]!, 2)).toBe(false)
-    expect(benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })))).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    const problems = (status: 'DRAFT' | 'SHIPPED') => benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })), status)
+    expect(problems('DRAFT')).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    // The goods left: nothing prints a numbered box's label there.
+    expect(problems('SHIPPED')).not.toContain('MARKS_NOT_PRINTED')
   })
 
   it('a scan without a carton goes into the last open one without a label', () => {

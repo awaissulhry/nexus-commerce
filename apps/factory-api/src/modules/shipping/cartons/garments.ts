@@ -107,15 +107,16 @@ export async function changeContents(tools: CommandTools, shipment: ShipmentHead
 /**
  * One garment of `from` moves to `toParcelId` (a carton, or null: loose): the line itself (`whole`), onto the cell's line
  * there (`into`), or as a new line of one garment. The source shrinks or goes first (the cell's caps are counted over the
- * lines). Answers the line that now holds the garment. Its contents and serial are the caller's.
+ * lines). Answers the line that now holds the garment. Its contents and serial are the caller's. `floorReason`: cells.ts
+ * floorUnreleasedReason.
  */
-export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader, from: BenchLine, into: BenchLine | null, toParcelId: string | null, whole: boolean): Promise<{ readonly id: string; readonly parcelId: string | null; readonly size: string }> {
+export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader, from: BenchLine, into: BenchLine | null, toParcelId: string | null, whole: boolean, floorReason: string | null): Promise<{ readonly id: string; readonly parcelId: string | null; readonly size: string }> {
   if (whole) {
     await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { parcelId: toParcelId, version: { increment: 1 } }, select: { id: true } })
     return { id: from.id, parcelId: toParcelId, size: from.size }
   }
   // owr-ov-d (BLOCKS D22): garments beyond their releases move with the shipment's own passed reason (cells.ts).
-  await passStoredUnreleased(tools, shipment.id, from.workOrderSizeId)
+  await passStoredUnreleased(tools, shipment.id, from.workOrderSizeId, floorReason)
   if (from.quantity === 1) await tools.tx.shipmentLine.delete({ where: { id: from.id }, select: { id: true } })
   else await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { quantity: from.quantity - 1, version: { increment: 1 } }, select: { id: true } })
   if (into) {

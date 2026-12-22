@@ -349,17 +349,17 @@ export const labelPrintable = (
   asked: { readonly status: ShipmentStatus; readonly office: boolean },
 ): boolean => parcel.cartonNumber !== null || (parcel.garments > 0 && (asked.status !== 'DRAFT' || (asked.office && parcel.scanned === 0)))
 
-/** What the bench still has to do before the shipment is packed, as codes the screens word (empty: nothing). */
+/** What the bench still has to do before the shipment is packed, as codes the screens word (empty: nothing); no numbered box's label once the goods left. */
 export const BENCH_PROBLEMS = ['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'] as const
 export type BenchProblem = (typeof BENCH_PROBLEMS)[number]
 
-export function benchProblems(lines: readonly CartonLine[], parcels: readonly (NumberedParcel & { readonly hasContents: boolean })[]): BenchProblem[] {
+export function benchProblems(lines: readonly CartonLine[], parcels: readonly (NumberedParcel & { readonly hasContents: boolean })[], status: ShipmentStatus): BenchProblem[] {
   const problems: BenchProblem[] = []
   if (lines.some((line) => unscanned(line) > 0)) problems.push('NOT_SCANNED')
   // The move to PACKED wants each serial of a line with carton contents in its carton.
   if (lines.some((line) => line.scanned > 0 && line.serialIds.length > line.serialsInCarton)) problems.push('SERIALS_NOT_IN_CARTONS')
   if (parcels.some((parcel) => parcel.hasContents && parcel.cartonNumber === null)) problems.push('CARTON_OPEN')
-  if (parcels.some((parcel) => parcel.cartonNumber !== null && !marksCurrent(parcel, parcels.length))) problems.push('MARKS_NOT_PRINTED')
+  if ((status === 'DRAFT' || status === 'PACKED') && parcels.some((parcel) => parcel.cartonNumber !== null && !marksCurrent(parcel, parcels.length))) problems.push('MARKS_NOT_PRINTED')
   return problems
 }
 

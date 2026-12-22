@@ -40,6 +40,8 @@ const cartonSchema = z.object({
   cartonCount: z.number().nullable(),
   marksPrintedAt: instant.nullable(),
   marksCurrent: z.boolean(),
+  /** A label of it was printed at some time (so an outdated one is printed again). */
+  marksPrintedBefore: z.boolean(),
   labelled: z.boolean(),
   packagingType: z.object({ id: z.string(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
   grossWeightKg: z.string().nullable(),

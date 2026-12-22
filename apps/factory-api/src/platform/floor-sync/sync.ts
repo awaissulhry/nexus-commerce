@@ -95,7 +95,14 @@ const recorded = (event: SentEvent, row: LedgerRow, status: 'accepted' | 'duplic
   refusal: null,
 })
 
-export async function syncQueue(caller: CommandCaller, body: SyncBody, idempotencyKey: string | undefined) {
+/** The device, and its tenant acting as the system (platform/files systemCallerOf) for what a module reads beyond the floor's role. */
+export interface SyncCallers {
+  readonly caller: CommandCaller
+  readonly system: (tenantId: string) => CommandCaller
+}
+
+export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotencyKey: string | undefined) {
+  const { caller } = callers
   const context = floorOf(caller)
   const ordered = inDeviceOrder(body.events)
   if (!ordered.ok) throw new ValidationError(`One send names each event once: ${ordered.problem}`, [{ path: 'body/events', message: ordered.problem }])
@@ -106,7 +113,7 @@ export async function syncQueue(caller: CommandCaller, body: SyncBody, idempoten
   const known = await caller.withClient((db) => readLedger(db, context.deviceId, ordered.events.map((event) => event.clientEventId)))
 
   const answers: Answer[] = []
-  for (const event of ordered.events) answers.push(await one(caller, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt))
+  for (const event of ordered.events) answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt))
 
   let blocks: Awaited<ReturnType<typeof myBlocks>> | null = null
   if (body.blocks) {
@@ -118,7 +125,7 @@ export async function syncQueue(caller: CommandCaller, body: SyncBody, idempoten
   return { serverTime: toUtcIso(serverClock.now()), clock, events: answers, blocks }
 }
 
-async function one(caller: CommandCaller, context: FloorContext, facts: Facts, known: ReadonlyMap<string, LedgerRow>, event: SentEvent, skew: number | null, sentAt: string | undefined): Promise<Answer> {
+async function one({ caller, system }: SyncCallers, context: FloorContext, facts: Facts, known: ReadonlyMap<string, LedgerRow>, event: SentEvent, skew: number | null, sentAt: string | undefined): Promise<Answer> {
   const before = known.get(event.clientEventId)
   if (before) return before.kind === event.kind ? recorded(event, before, 'duplicate') : refusedAnswer(event, await keep(caller, context, facts, event, clientIdReusedRefusal(), null))
   if (!isFloorSyncKind(event.kind)) return refusedAnswer(event, await keep(caller, context, facts, event, unknownKindRefusal(event.kind), null))
@@ -131,7 +138,7 @@ async function one(caller: CommandCaller, context: FloorContext, facts: Facts, k
     return refusedAnswer(event, await keep(caller, context, facts, event, notAllowedRefusal(), null))
   }
   const queued: QueuedEvent = { clientEventId: event.clientEventId, kind: event.kind, occurredAt: event.occurredAt, workerId: event.workerId, payload: event.payload }
-  const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt })
+  const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system })
   if (applied.status === 'refused') return refusedAnswer(event, await keep(caller, context, facts, event, applied.refusal, applied.moduleRefusal))
   const row = await recordEvent(caller, {
     companyId: facts.companyId,

@@ -3,9 +3,9 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { cartonRefusal, cellsOfPiece, openCarton, takeInto, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
 import { MAX_PARCELS, nextParcelSeq } from '@nexus/factory-domain/shipping/shipments'
-import { command, type CommandCaller } from '../../../core/command'
+import { command } from '../../../core/command'
 import { holdOnPacking } from '../../quality/holds/checks'
-import { lockCells, tenantOf } from '../cells'
+import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { actorIdOf, benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from '../cartons/garments'
 import { benchView, cartonLinesOf, cartonParcelsOf, readBench, renumberCartons } from '../cartons/store'
@@ -35,8 +35,10 @@ export interface ScanBody {
   readonly occurredAt?: string | undefined
 }
 
-export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, body: ScanBody, idempotencyKey?: string) {
+export async function scanIntoCarton(callers: PackCallers, shipmentId: string, body: ScanBody, idempotencyKey?: string) {
+  const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
+  const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const { result } = await command(
     caller,
     { name: 'shipping.scanIntoCarton', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
@@ -95,7 +97,7 @@ export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, 
       }
       const holder =
         take.kind === 'MOVE'
-          ? await moveGarment(tools, current, source, take.intoLineId ? bench.lines.find((line) => line.id === take.intoLineId)! : null, cartonId, take.whole)
+          ? await moveGarment(tools, current, source, take.intoLineId ? bench.lines.find((line) => line.id === take.intoLineId)! : null, cartonId, take.whole, floorReason)
           : { id: source.id, parcelId: cartonId, size: source.size }
       // An ATTACH only gives the serial its carton: the garment is counted there already.
       if (take.kind !== 'ATTACH') await changeContents(tools, current, { id: holder.id, parcelId: cartonId, size: holder.size }, 1)

@@ -16,10 +16,10 @@ import { marksPdfOf, printMarks } from './marks'
 export default defineRoutes('shipping.cartons', manifest, async (app) => {
   app.get('/shipping/packing/:shipmentId/cartons', { schema: benchContract }, async (request) => getBench(request, request.params.shipmentId))
 
-  app.post('/shipping/packing/:shipmentId/scan', { schema: scanContract }, async (request) => scanIntoCarton(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
+  app.post('/shipping/packing/:shipmentId/scan', { schema: scanContract }, async (request) => scanIntoCarton({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/shipping/packing/:shipmentId/cartons/:parcelId/take-out', { schema: takeOutContract }, async (request) =>
-    takeOut(request, request.params.shipmentId, request.params.parcelId, request.body, idempotencyKeyFrom(request)),
+    takeOut({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.params.parcelId, request.body, idempotencyKeyFrom(request)),
   )
 
   app.post('/shipping/packing/:shipmentId/cartons/:parcelId/close', { schema: closeContract }, async (request) =>
