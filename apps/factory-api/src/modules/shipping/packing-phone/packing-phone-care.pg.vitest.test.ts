@@ -51,6 +51,36 @@ describe('a basket whose pieces leave in two shipments', () => {
   })
 })
 
+describe('the number on a basket\'s card, typed without its "B-"', () => {
+  it('is the card: in, and out again, in small letters and in capitals; a number of no basket is refused', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 2)
+    const [one, two] = order.baskets as [Json, Json]
+    const numberOf = (basket: Json): string => basket.code.split('-')[2]
+    const put = (await scan('pia', box.id, numberOf(one).toLowerCase())).scan
+    expect(put).toMatchObject({ kind: 'BASKET', quantity: 1 })
+    expect((await scan('pia', box.id, `b-${numberOf(two).toLowerCase()}`)).scan).toMatchObject({ kind: 'BASKET', quantity: 1, parcelId: put.parcelId })
+    await takeOut('pia', box.id, put.parcelId, numberOf(one).toUpperCase())
+    expect((await boxOf('pia', box.id)).box.contents.reduce((sum: number, piece: Json) => sum + piece.packed, 0)).toBe(1)
+    const none = await w.call('pia', 'POST', `/shipping/packing/${box.id}/scan`, { code: '9999ZZ' })
+    expect(none.status).toBe(409)
+    expect(JSON.stringify(none.body)).toContain('refusal/UNKNOWN_CODE')
+  })
+
+  it('a batch with that very number wins: the typed text is what is printed on the label', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const number: string = order.baskets[0]!.code.split('-')[2]
+    const [row] = await w.admin<{ id: string; batchNumber: string | null }>('SELECT o.id, o."batchNumber" FROM "Bundle" b JOIN "WorkOrder" o ON o.id = b."workOrderId" WHERE b.code = $1', [order.baskets[0]!.code])
+    await w.force('UPDATE "WorkOrder" SET "batchNumber" = $1 WHERE id = $2', [number, row!.id])
+    try {
+      expect((await scan('pia', box.id, number)).scan.kind).toBe('BATCH')
+    } finally {
+      await w.force('UPDATE "WorkOrder" SET "batchNumber" = $1 WHERE id = $2', [row!.batchNumber, row!.id])
+    }
+  })
+})
+
 describe('two open boxes, and one emptied again', () => {
   it('a scan goes into the box it names; an emptied box goes away by itself and the packing ends without it', { timeout: SLOW }, async () => {
     const order = await w.order(3)
