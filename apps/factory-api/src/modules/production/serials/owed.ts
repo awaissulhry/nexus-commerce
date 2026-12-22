@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledReleased, labelsOwed, labelsToLookAt, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At, type BareRelease, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
+import { labelledReleased, labelsOfBasket, labelsOwed, labelsToLookAt, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At, type BareRelease, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -203,9 +203,7 @@ async function looksOf(db: Reader, cellIds: readonly string[], since: ReadonlyMa
 }
 /** Those of a cell that somebody can look at now. */
 function toLookAt(looks: readonly Look[], tally: LabelTally, unlabelled: number): Look[] {
-  const failed = openFailures(tally)
-  const own = (basketId: string) => tally.log.filter((entry) => entry.basketId === basketId).reduce((sum, entry) => sum + entry.quantity, 0) - failed.filter((job) => job.basketId === basketId).reduce((sum, job) => sum + job.quantity, 0)
-  const ready = labelsToLookAt({ releases: looks, unlabelled, hasOwn: (release) => release.basketId !== null && own(release.basketId) >= release.garments })
+  const ready = labelsToLookAt({ releases: looks, unlabelled, hasOwn: (release) => release.basketId !== null && labelsOfBasket(tally, release.basketId) >= release.garments })
   return looks.filter((look) => ready.some((one) => one.releaseId === look.releaseId))
 }
 

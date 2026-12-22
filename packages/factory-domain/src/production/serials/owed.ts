@@ -7,7 +7,8 @@ import { LABEL_REASONS } from '../../quality/release/basket'
  *
  *   labelled   the labels printed here, less those the printer did not print and nobody printed again, less the ones noted as missing,
  *              more the garments that carry a label from elsewhere, and what stood before labels were counted here (labelledThen); a label
- *              that was printed for a basket counts once that basket is released (onReleased)
+ *              that was printed for a basket counts once that basket is released (onReleased), and goes with its garments into another
+ *              basket (labelsOnBaskets)
  *   owed       what is released (less what was taken back) and has none
  */
 export const LABEL_NOTE_KINDS = ['ELSEWHERE', 'MISSING', 'LOOKED'] as const
@@ -25,6 +26,14 @@ export interface OfBasket extends At {
 export interface FailedPrint extends OfBasket {
   readonly id: string
 }
+/** Garments that went from one basket into another: off into a basket of their own (a rework, a recut, a hold), or back when that one was voided. */
+export interface BasketSplit {
+  readonly at: number
+  readonly from: string
+  readonly to: string
+  /** The garments that stay in `from`. */
+  readonly stays: number
+}
 export interface LabelTally {
   /** The labels since labels are counted here, one by one with their moment: a first print and one from elsewhere more, a missing one less. */
   readonly log: readonly OfBasket[]
@@ -34,6 +43,8 @@ export interface LabelTally {
   readonly failed: readonly FailedPrint[]
   /** Garments that count as labelled from the time before labels were counted here (labelledThen); 0 for a new work order. */
   readonly then: number
+  /** The splits of its baskets. */
+  readonly splits: readonly BasketSplit[]
 }
 
 const sumOf = (events: readonly At[]): number => events.reduce((sum, event) => sum + event.quantity, 0)
@@ -72,28 +83,52 @@ export function openFailures(tally: Pick<LabelTally, 'again' | 'failed'>): Faile
 export const labelledOf = (tally: LabelTally): number => Math.max(0, tally.then + sumOf(tally.log) - sumOf(openFailures(tally)))
 
 /**
+ * The labels of a cell with their baskets, less the ones that did not print. Garments that go off into a basket of their own take the labels that
+ * are on them along: as many as cannot be on the ones that stay (nobody wrote down which garment had its label already).
+ */
+export function labelsOnBaskets(tally: LabelTally): OfBasket[] {
+  const labels: OfBasket[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId }))]
+  for (const split of [...tally.splits].sort((a, b) => a.at - b.at)) {
+    const took = labels.filter((event) => event.basketId === split.from && event.at <= split.at).reduce((sum, event) => sum + event.quantity, 0) - split.stays
+    if (took > 0) labels.push({ at: split.at, quantity: -took, basketId: split.from }, { at: split.at, quantity: took, basketId: split.to })
+  }
+  return labels
+}
+/** The labels that are on one basket now. */
+export const labelsOfBasket = (tally: LabelTally, basketId: string): number => sumOf(labelsOnBaskets(tally).filter((event) => event.basketId === basketId))
+
+/**
  * The labels that are on RELEASED garments, as they came: a label printed for a basket is on that basket, so it counts from the moment the
  * basket is released, and never for another one. Basket B with its ten labels, still waiting for its paper, does not hide that basket A went
- * without. Labels of no basket count for any garment; and where a whole lot was released, nobody can say which baskets it was: all count.
+ * without. Labels of no basket count for any garment. Garments that were released without saying of which basket (a lot) take the labels of
+ * the baskets that wait, for nobody can say which ones they were; at most one for each of them.
  */
 export function onReleased(tally: LabelTally, released: readonly OfBasket[]): At[] {
-  const labels: OfBasket[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId }))]
-  if (released.some((event) => event.basketId === null)) return labels
-  const out: At[] = labels.filter((event) => event.basketId === null)
-  for (const basketId of new Set(labels.flatMap((event) => event.basketId ?? []))) {
-    let garments = 0
-    let printed = 0
-    let on = 0
-    const events = [...released.map((event) => ({ ...event, label: false })), ...labels.map((event) => ({ ...event, label: true }))].filter((event) => event.basketId === basketId).sort((a, b) => a.at - b.at)
-    for (const event of events) {
-      if (event.label) printed += event.quantity
-      else garments += event.quantity
-      const now = Math.max(0, Math.min(garments, printed))
-      if (now !== on) out.push({ at: event.at, quantity: now - on })
-      on = now
+  const events = [...released.map((event) => ({ ...event, label: false })), ...labelsOnBaskets(tally).map((event) => ({ ...event, label: true }))].sort((a, b) => a.at - b.at)
+  const garments = new Map<string | null, number>()
+  const labels = new Map<string | null, number>()
+  const of = (counts: ReadonlyMap<string | null, number>, basketId: string | null) => Math.max(0, counts.get(basketId) ?? 0)
+  const now = (): number => {
+    let own = 0
+    let waiting = 0
+    for (const basketId of labels.keys()) {
+      if (basketId === null) continue
+      const on = Math.min(of(garments, basketId), of(labels, basketId))
+      own += on
+      waiting += of(labels, basketId) - on
     }
+    return own + (labels.get(null) ?? 0) + Math.min(of(garments, null), waiting)
   }
-  return out.sort((a, b) => a.at - b.at)
+  const out: At[] = []
+  let before = 0
+  for (const event of events) {
+    const counts = event.label ? labels : garments
+    counts.set(event.basketId, (counts.get(event.basketId) ?? 0) + event.quantity)
+    const after = now()
+    if (after !== before) out.push({ at: event.at, quantity: after - before })
+    before = after
+  }
+  return out
 }
 
 /** The released garments of a cell that have their label. */

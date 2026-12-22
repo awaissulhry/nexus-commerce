@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -7,6 +7,7 @@ const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<La
   again: [],
   failed: [],
   then: 0,
+  splits: [],
   ...extra,
 })
 const owed = (released: number, extra: Parameters<typeof tally>[0] = {}) => labelsOwed(released, labelledOf(tally(extra)))
@@ -107,6 +108,27 @@ describe('labels still to print', () => {
     it('a label of no basket is good for any; where a whole lot was released, every label counts', () => {
       expect(owedOf([lot(10, 4)], [of('A', 20, 10)])).toBe(6)
       expect(owedOf([of('B', 10, 10)], [lot(20, 10)])).toBe(0)
+    })
+
+    it('one garment released without its basket takes one label of a basket that waits, and hides no other debt', () => {
+      expect(owedOf([of('B', 10, 10)], [of('A', 20, 10), lot(21, 1)])).toBe(10)
+      expect(owedOf([of('B', 10, 10)], [of('A', 20, 10), lot(21, 1), lot(22, -1)])).toBe(10)
+      expect(owedOf([of('B', 10, 1)], [lot(20, 4)])).toBe(3)
+    })
+
+    it('garments that go off into a basket of their own take their labels along; back from there they bring them', () => {
+      const labels = [of('A', 10, 10)]
+      const off = { at: 15, from: 'A', to: 'C', stays: 8 }
+      expect(owedOf(labels, [of('A', 20, 8), of('C', 21, 2)], { splits: [off] })).toBe(0)
+      expect(owedOf(labels, [of('C', 21, 2)], { splits: [off] })).toBe(0)
+      expect(labelsOfBasket(tally({ log: labels, splits: [off] }), 'C')).toBe(2)
+      // Printed after they went off: the labels are on the ones that stayed.
+      expect(owedOf([of('A', 16, 8)], [of('A', 20, 8), of('C', 21, 2)], { splits: [off] })).toBe(2)
+      // Half of them had a label: it may be on the ones that stay, so the others are asked for theirs. The sum is right.
+      expect(owedOf([of('A', 10, 5)], [of('A', 20, 8), of('C', 21, 2)], { splits: [off] })).toBe(5)
+      expect(owedOf(labels, [of('A', 20, 10)], { splits: [off, { at: 18, from: 'C', to: 'A', stays: 0 }] })).toBe(0)
+      // Off again from there.
+      expect(owedOf(labels, [of('D', 30, 1)], { splits: [off, { at: 17, from: 'C', to: 'D', stays: 1 }] })).toBe(0)
     })
 
     it('garments taken back leave their labels with them: they pay for no other basket, and count again when it is released again', () => {

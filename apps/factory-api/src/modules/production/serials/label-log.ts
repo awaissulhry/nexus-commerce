@@ -1,4 +1,4 @@
-import { labelledOf, labelledReleased, labelledThen, openFailures, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
+import { labelledOf, labelledReleased, labelledThen, labelsOwed, openFailures, type BasketSplit, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
 import { derivedId } from '../../inventory/unplanned/store'
@@ -156,6 +156,7 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
   const noted = new Set(log.filter((row) => row.kind === 'MISSING').map((row) => row.id))
   const basketOfJob = new Map(log.map((row) => [jobOfEntry(row.id), row.bundleId]))
   const jobs = (await db.printJob.findMany({ where: { ...CELL_JOBS, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true, status: true, reprints: { where: { status: { not: 'FAILED' } }, select: { id: true }, take: 1 } } })).filter((job) => counts(job.recordId, job.createdAt))
+  const splits = await splitsOf(db, ids)
   // A failed job that a new print paid for: its labels were missing from its own moment on.
   const paidAt = new Map(jobs.filter((job) => noted.has(failureNoteId(job.id))).map((job) => [failureNoteId(job.id), job.createdAt.getTime()]))
   const failed = jobs.filter((job) => job.status === 'FAILED' && job.reprints.length === 0 && !noted.has(failureNoteId(job.id)))
@@ -169,10 +170,28 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
           again: own.filter((row) => row.kind === 'REPRINT').map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })),
           failed: failed.filter((job) => job.recordId === id).map((job) => ({ id: job.id, at: job.createdAt.getTime(), quantity: job.copies, basketId: basketOfJob.get(job.id) ?? null })),
           then: then.get(id) ?? 0,
+          splits: splits.get(id) ?? [],
         },
       ]
     }),
   )
+}
+
+/** The garments of each cell that went into a basket of their own, and back when that one was voided (production/bundles/split). */
+async function splitsOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, BasketSplit[]>> {
+  const off = await db.bundle.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, parentBundleId: { not: null } }, select: { id: true, workOrderSizeId: true, parentBundleId: true, quantity: true, createdAt: true, voidedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  if (off.length === 0) return new Map()
+  const whole = new Map((await db.bundle.findMany({ where: { id: { in: off.map((basket) => basket.parentBundleId!) } }, select: { id: true, quantity: true } })).map((basket) => [basket.id, basket.quantity]))
+  const out = new Map<string, BasketSplit[]>()
+  off.forEach((basket, index) => {
+    const parentId = basket.parentBundleId!
+    // A basket keeps the quantity it was cut with: what is in it is that, less what went off it and was not voided by then.
+    const gone = off.slice(0, index + 1).filter((other) => other.parentBundleId === parentId && (other.voidedAt === null || other.voidedAt > basket.createdAt)).reduce((sum, other) => sum + other.quantity, 0)
+    const own: BasketSplit[] = [{ at: basket.createdAt.getTime(), from: parentId, to: basket.id, stays: Math.max(0, (whole.get(parentId) ?? 0) - gone) }]
+    if (basket.voidedAt) own.push({ at: basket.voidedAt.getTime(), from: basket.id, to: parentId, stays: 0 })
+    out.set(basket.workOrderSizeId, [...(out.get(basket.workOrderSizeId) ?? []), ...own])
+  })
+  return out
 }
 
 /** Per cell of a BATCH style: the garments that have their label, printed here or from elsewhere, released or not. */
@@ -195,13 +214,19 @@ export async function releaseEvents(db: Reader, cellIds: readonly string[]): Pro
 }
 
 /**
- * Of a cell's garments after `press` more are released (of one basket, or of a lot): how many are released, and how many of them have their
- * label. The LABELS check of a release, the basket's press and every page that says what is owed count with this one.
+ * The labels of a cell when `press` more of its garments are released (of one basket, or of a lot).
+ *
+ *   lacks   what these garments lack themselves: the release asks for these, and for no label that another basket was released without
+ *   owed    all that is owed then, theirs and the others': a press with a printer prints them together
+ *
+ * The LABELS check of a release, the basket's press and every page that says what is owed count with this one.
  */
-export async function labelledAfter(db: Reader, cellId: string, press: { readonly basketId: string | null; readonly garments: number }): Promise<{ readonly released: number; readonly labelled: number }> {
+export async function labelsAfter(db: Reader, cellId: string, press: { readonly basketId: string | null; readonly garments: number }): Promise<{ readonly lacks: number; readonly owed: number }> {
   const tally = (await labelTallies(db, [cellId])).get(cellId)!
-  const released = [...(await releaseEvents(db, [cellId])).get(cellId)!, { at: Number.MAX_SAFE_INTEGER, quantity: press.garments, basketId: press.basketId }]
-  return { released: released.reduce((sum, event) => sum + event.quantity, 0), labelled: labelledReleased(tally, released) }
+  const released = (await releaseEvents(db, [cellId])).get(cellId)!
+  const owedOf = (events: readonly OfBasket[]) => labelsOwed(events.reduce((sum, event) => sum + event.quantity, 0), labelledReleased(tally, events))
+  const owed = owedOf([...released, { at: Number.MAX_SAFE_INTEGER, quantity: press.garments, basketId: press.basketId }])
+  return { lacks: Math.max(0, owed - owedOf(released)), owed }
 }
 
 /**

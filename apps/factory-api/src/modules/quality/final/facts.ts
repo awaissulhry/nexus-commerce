@@ -17,7 +17,7 @@ import {
 } from '@nexus/factory-domain/quality/release/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { readDocuments, readLabel, STYLE_SELECT, styleFactsOf } from '../../product/compliance/read'
-import { labelledAfter } from '../../production/serials/label-log'
+import { labelsAfter } from '../../production/serials/label-log'
 import { readCells, readSerials, readStyle, type CellRow, type LabelHeader } from '../../production/serials/store'
 import type { Signer } from './access'
 import { outdatedCheckOf } from './basket-check'
@@ -214,8 +214,8 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     quantity: input.quantity,
     tracking,
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },
-    // Counted as they will stand after it: the labels of a basket that is not released say nothing of this one.
-    labels: { printed: tracking === 'BATCH' ? (await labelledAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).labelled : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
+    // What these garments lack themselves: the label another basket was released without is not theirs to wait for (production/serials/owed).
+    labels: { printed: tracking === 'BATCH' ? netReleased + (input.quantity ?? 1) - (await labelsAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).lacks : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
     documents: input.documents.map((check) => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),

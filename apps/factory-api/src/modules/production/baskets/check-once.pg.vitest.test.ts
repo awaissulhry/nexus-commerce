@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { labelsAfter } from '../serials/label-log'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -228,7 +229,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'ahead' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
+type Orders = 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1340,6 +1341,8 @@ describe('a label is on the basket it was printed for', () => {
     await tickAll(bare)
     expect(await pressBench(bare, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true, labels: { printed: 0 } })
     expect([(await owedOf({ workOrderId: WO.ahead.id })).total, (await owedOf({ bundleId: bare.id })).total, (await owedOf({ bundleId: ahead.id })).total]).toEqual([1, 1, 0])
+    // The other one has its own label: it waits for nobody else's.
+    expect((await basketRead(bench, ahead)).check.rights.waits).toEqual([])
   })
 
   it('the second one is released with its own label, and the same press prints the one that the first is owed', async () => {
@@ -1378,6 +1381,17 @@ describe('a label is on the basket it was printed for', () => {
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = '${WO.ahead.id}'; COMMIT;`)
     // It counts no label: nothing is owed more or less.
     expect((await owedOf({ workOrderId: WO.ahead.id })).total).toBe(0)
+  })
+
+  it('a garment that goes off into a basket of its own takes its label along', async () => {
+    await addLot('PARTED', ['H24'])
+    await sewnOrder('parted', await salesOrderLine(12, 'SO-PARTED'), 2, 'H24', { bundleSize: 2 })
+    const whole = BASKETS.parted[0]!
+    await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, $2, 'PRINT', 'BATCH', 2, w."batchNumber", $3 FROM "WorkOrder" w WHERE w.id = $4`, [newId(), cellOf('parted'), whole.id, WO.parted.id])
+    const off = await call('sew1', 'POST', `/production/bundles/${whole.id}/split`, { quantity: 1, reason: 'REWORK', printerId: null }, freshKey())
+    expect(off.statusCode, off.body).toBe(201)
+    const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
+    expect([await asks(off.json().bundle.id), await asks(whole.id)]).toEqual([{ lacks: 0, owed: 0 }, { lacks: 0, owed: 0 }])
   })
 
   it('the database takes no basket of another size', async () => {

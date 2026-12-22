@@ -3,7 +3,7 @@ import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { basketsOfPrint, labelsOwed, openFailures, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
+import { basketsOfPrint, labelsOfBasket, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import {
   assignBundles,
@@ -46,7 +46,7 @@ import {
   type CellFacts,
   type Worker,
 } from './facts'
-import { jobOfEntry, labelledAfter, labelTallies, payFailedPrints, recordLabelLog, releaseEvents } from './label-log'
+import { jobOfEntry, labelsAfter, labelTallies, payFailedPrints, recordLabelLog, releaseEvents } from './label-log'
 import { takeSerials } from './numbers'
 import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type LabelPrinterRow, type SerialRow } from './store'
 import { cellStateView, serialView } from './views'
@@ -264,10 +264,9 @@ export interface PrintResult {
 async function basketsOfCell(tx: CommandTx, cellId: string, finished: readonly FinishedBundle[]) {
   const tally = (await labelTallies(tx, [cellId])).get(cellId)!
   const released = (await releaseEvents(tx, [cellId])).get(cellId)!
-  const failed = openFailures(tally)
   const sum = (events: readonly OfBasket[], basketId: string) => events.filter((event) => event.basketId === basketId).reduce((total, event) => total + event.quantity, 0)
   const ids = [...new Set([...finished.map((bundle) => bundle.bundleId), ...released.flatMap((event) => event.basketId ?? [])])]
-  return ids.map((basketId) => ({ basketId, finished: finished.find((bundle) => bundle.bundleId === basketId)?.finished ?? 0, released: sum(released, basketId), labelled: sum(tally.log, basketId) - sum(failed, basketId) }))
+  return ids.map((basketId) => ({ basketId, finished: finished.find((bundle) => bundle.bundleId === basketId)?.finished ?? 0, released: sum(released, basketId), labelled: labelsOfBasket(tally, basketId) }))
 }
 
 /** B-W2b-254: the work order as the compliance gate reads it (its frozen label template). */
@@ -403,24 +402,28 @@ export async function labelBasketInCommand(
   const facts = await labelFacts(tx, header)
   let ready: string[] = []
   let missing: number
+  /** What these garments lack themselves: only that holds their release. */
+  let lacks: number
   if (facts.style.tracking === 'SERIAL') {
     const free = (await readSerials(tx, header.id)).filter((serial) => serial.workOrderSizeId === work.cellId && serial.status === 'MADE' && serial.shipmentLineId === null)
     // Its own first; then ones given before any basket was named (printed at a station that names none).
     ready = [...free.filter((serial) => serial.bundleId === work.bundleId), ...free.filter((serial) => serial.bundleId === null)].slice(0, work.garments).map((serial) => serial.id)
     missing = work.garments - ready.length
+    lacks = missing
   } else {
     // Its own, and those of the garments of this size that were released without: they can still go on before the goods leave.
-    const after = await labelledAfter(tx, work.cellId, { basketId: work.bundleId, garments: work.garments })
-    missing = labelsOwed(after.released, after.labelled)
+    const labels = await labelsAfter(tx, work.cellId, { basketId: work.bundleId, garments: work.garments })
+    missing = labels.owed
+    lacks = labels.lacks
   }
   if (missing === 0) return { serialIds: ready, printed: [], refusal: null }
-  if (!work.printer) return { serialIds: ready, printed: [], refusal: work.noPrinter }
+  if (!work.printer) return { serialIds: ready, printed: [], refusal: lacks > 0 ? work.noPrinter : null }
   try {
     const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.forWhom, work.compliance, { bundleId: work.bundleId, garments: work.garments })
     return { serialIds: [...ready, ...printed.flatMap((line) => line.serials.map((serial) => serial.id))], printed, refusal: null }
   } catch (error) {
     // Refused before anything was written (the plan and the gate come first): the check stands, the release waits.
-    if (error instanceof LabelRefusedError) return { serialIds: ready, printed: [], refusal: error.refusal }
+    if (error instanceof LabelRefusedError) return { serialIds: ready, printed: [], refusal: lacks > 0 ? error.refusal : null }
     throw error
   }
 }
