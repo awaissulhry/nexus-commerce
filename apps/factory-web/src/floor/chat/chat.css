@@ -94,9 +94,18 @@
   }
 
   .fw-floor-phone .fw-cp.is-floor.fw-fchat {
-    flex: 1 0 360px;
+    flex: 1 0 264px;
     block-size: auto;
     min-block-size: 0;
+    overflow: clip; /* no scroller of its own, so the box below can hold on to the foot of the screen */
+  }
+
+  /* On a very low screen (the call first, large words) the box stays at the foot, over the messages: never one scroll down. */
+  .fw-floor-phone .fw-fchat .fw-rt-composer {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: 0;
+    background: var(--nds-surface);
   }
 }
 
