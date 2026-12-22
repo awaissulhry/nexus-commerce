@@ -1,4 +1,4 @@
-import { labelledOf, labelledReleased, labelledThen, labelsOwed, openFailures, type BasketSplit, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
+import { labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, openFailures, type BasketSplit, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
 import { derivedId } from '../../inventory/unplanned/store'
@@ -226,7 +226,11 @@ export async function labelsAfter(db: Reader, cellId: string, press: { readonly 
   const released = (await releaseEvents(db, [cellId])).get(cellId)!
   const owedOf = (events: readonly OfBasket[]) => labelsOwed(events.reduce((sum, event) => sum + event.quantity, 0), labelledReleased(tally, events))
   const owed = owedOf([...released, { at: Number.MAX_SAFE_INTEGER, quantity: press.garments, basketId: press.basketId }])
-  return { lacks: Math.max(0, owed - owedOf(released)), owed }
+  // Its own labels are on it: it is asked for none, also where garments that were released without a basket's name count one of them as theirs.
+  // What is missing then is said of the size, on the card of the labels still to print.
+  const { basketId } = press
+  const own = basketId !== null && labelsOfBasket(tally, basketId) >= press.garments + released.filter((event) => event.basketId === basketId).reduce((sum, event) => sum + event.quantity, 0)
+  return { lacks: own ? 0 : Math.max(0, owed - owedOf(released)), owed }
 }
 
 /**

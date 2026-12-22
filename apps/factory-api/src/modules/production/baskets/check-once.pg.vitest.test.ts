@@ -1458,6 +1458,12 @@ describe('a label is on the basket it was printed for', () => {
     expect(off.statusCode, off.body).toBe(201)
     const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
     expect([await asks(off.json().bundle.id), await asks(whole.id)]).toEqual([{ lacks: 0, owed: 0 }, { lacks: 0, owed: 0 }])
+    // A garment of the other basket was released without saying which: it takes one of these labels in the count of the size. This basket has its
+    // own on it all the same, and is asked for none; what is missing is said of the size.
+    const lot = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "QualityRelease" SELECT (jsonb_populate_record(q, jsonb_build_object('id', '${lot}', 'number', 'T-LOT', 'workOrderId', '${WO.parted.id}', 'workOrderSizeId', '${cellOf('parted')}', 'bundleId', NULL, 'quantity', 1, 'releasedAt', now()))).* FROM "QualityRelease" q LIMIT 1; COMMIT;`)
+    expect([await asks(off.json().bundle.id), (await asks(whole.id)).lacks]).toEqual([{ lacks: 0, owed: 1 }, 0])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "QualityRelease" WHERE id = '${lot}'; COMMIT;`)
   })
 
   it('the database takes no basket of another size', async () => {
