@@ -246,6 +246,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   // once the team leader's Answered gave it). A hint only: nothing is replayed; after a break in the stream it reads again.
   const accessWaits = load.state === 'ready' && lockFootOf(load.read, accessAsked) === 'asked'
   useLiveChanges({ onChange: (change) => (accessReadsAgainOn(change.type) ? void read(scanned) : undefined), onReconnect: () => void read(scanned) }, accessWaits && online)
+  // The floor never works from an old design: another one of this basket's work reads the page again (its picture and "New design").
+  useLiveChanges({ onChange: (change) => (change.type === 'production.design_on_floor_changed' && change.fields.workOrderId === view?.basket.workOrderId ? void read(scanned) : undefined), onReconnect: () => undefined }, view !== null && online)
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')

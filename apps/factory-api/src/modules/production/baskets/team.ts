@@ -14,7 +14,8 @@ import { codeWordsOf } from '../calls/store'
 import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
-import { FLOOR_LEAD, orderPictures, rowOf } from './board'
+import { FLOOR_LEAD, rowOf } from './board'
+import { shownPictures } from './pictures'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
@@ -150,7 +151,7 @@ export async function teamHome(caller: CommandCaller) {
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
     const facts = await onlyTeamBaskets(db, team.id, rows, reached)
-    const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
+    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'floor')
     // S5 N25 (G1): who each basket was given to today.
     const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
@@ -173,7 +174,7 @@ export async function teamHome(caller: CommandCaller) {
     const orders = [...byOrder.entries()].map(([salesOrderId, baskets]) => ({
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
-      picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null,
+      picture: pictures.get(baskets[0]!.workOrderSizeId) ?? null,
       baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId) })),
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
@@ -182,11 +183,8 @@ export async function teamHome(caller: CommandCaller) {
 
     // For you: the open problems and asks on the team's baskets (the leader's), and the line's newest handover note.
     const codeOf = new Map(facts.map((fact) => [fact.bundleId, fact.code]))
-    const orderOfBasket = new Map(facts.map((fact) => [fact.bundleId, fact.salesOrderId]))
-    const pictureOfBasket = (bundleId: string | null) => {
-      const salesOrderId = bundleId ? (orderOfBasket.get(bundleId) ?? null) : null
-      return salesOrderId ? (pictures.get(salesOrderId) ?? null) : null
-    }
+    const cellOfBasket = new Map(facts.map((fact) => [fact.bundleId, fact.workOrderSizeId]))
+    const pictureOfBasket = (bundleId: string | null) => pictures.get((bundleId && cellOfBasket.get(bundleId)) || '') ?? null
     // owr-s5-14 (look/S5.md W-19; P/fsteps.js fAskCards = fasksFor('leader')): the asks the TEAM LEADER answers; a designer's ask waits on
     // the Design desk, not here. owr-s5-15 (lead 14's yes, W-19 (2)): the asks the worker sent to the Team leader (any of the window's
     // five: HelpCall.askTo) and those that name nobody whose code is the team leader's (every older call; the locked basket's ask).

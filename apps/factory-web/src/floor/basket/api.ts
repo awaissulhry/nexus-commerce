@@ -40,11 +40,13 @@ export const departmentLookSchema = z.object({
 export type DepartmentLook = z.infer<typeof departmentLookSchema>
 
 /**
- * The basket's picture: its order's picture stamped for this site (the floor never reads another file). `expiresAt`: added here.
+ * The basket's picture: the design of its own line, shared with this site (the floor never reads another file). `expiresAt`: added here.
  * owr-s5-23 step 6: `src` as the browser opens it (`browserAddress`: the local store's `/local-files?…` path through this app's `/api`;
  * R2's absolute address as it is) — once, at the parse; every basket picture of the floor (page, rows, team, help windows) reads it.
+ * `of`: whose it is (the basket's own line, its order, the product). `since`: when the floor got it, when it is not the one the basket was
+ * printed with. A PDF's address is the PDF's: StoreImage draws its first page.
  */
-export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional() })
+export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional(), contentType: z.string().optional(), of: z.enum(['LINE', 'ORDER', 'PRODUCT']).optional().catch(undefined), since: z.string().nullable().optional() })
 export type BasketPicture = z.infer<typeof basketPictureSchema>
 
 const teamSchema = z.object({
@@ -130,7 +132,7 @@ const basketSchema = z.object({
   customerCode: z.string(),
   due: z.string().nullable(),
   /** owb-fl-lm8: `label` says what the basket is (the product's name and the part it carries). */
-  words: z.object({ size: z.string().nullable(), colour: z.string().nullable(), label: z.string().nullable(), leather: z.string().nullable() }),
+  words: z.object({ size: z.string().nullable(), toMeasure: z.boolean().optional(), colour: z.string().nullable(), label: z.string().nullable(), leather: z.string().nullable() }),
   team: teamSchema.nullable(),
   rush: z.boolean(),
   /** owb-fl-lm8 (G6): who holds it now (the facts' person chip). */
@@ -285,6 +287,8 @@ const rowSchema = z.object({
   givenToYou: z.boolean().optional(),
   /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
   size: z.string().nullable().optional(),
+  /** Made to one person's measures: the card says so, not a size that is only where the pattern starts. */
+  toMeasure: z.boolean().optional(),
   /**
    * For who checks: TO_CHECK at the quality step, not checked yet; SECOND_PERSON its check is signed and a second person releases it;
    * RELEASE its release waits for something else (a paper). Optional (no default), as `worker`.

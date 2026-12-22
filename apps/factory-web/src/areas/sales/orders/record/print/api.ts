@@ -56,10 +56,12 @@ export const previewSchema = z.object({
       workOrderNumber: z.string().nullable().optional(),
       /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
       codeNumber: z.string().optional(),
-      /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+      /** The picture its basket cards carry (the design of the line, else the order's picture, else the product's front); null: none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),
+  /** The files the floor gets with this print, and why one stays in the office. */
+  floorFiles: z.array(z.object({ fileId: z.string(), name: z.string().nullable(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(z.string()), stays: z.enum(['PRICES', 'OTHER']).nullable() })).default([]),
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
@@ -141,6 +143,8 @@ export const sheetCardSchema = z.object({
   pieces: z.number(),
   styleCode: z.string(),
   label: z.string(),
+  /** Made to one person's measures: the label holds no size, the card says it in words. */
+  toMeasure: z.boolean().optional(),
   pictureFileId: z.string().nullable(),
   /** owb-ss-f1d (fix list 2): the picture's content type — a PDF picture is drawn from its first page. */
   pictureContentType: z.string().nullable().optional(),

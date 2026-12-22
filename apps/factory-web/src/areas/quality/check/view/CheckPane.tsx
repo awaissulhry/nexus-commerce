@@ -27,10 +27,10 @@ export function PaneHead({ model, rows, actions }: { readonly model: QualityChec
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const first = rows[0]!
-  const sizes = [...new Set(rows.map((row) => row.size))].join(', ')
+  const sizes = [...new Set(rows.map((row) => (row.toMeasure ? t('toMeasure') : row.size)))].join(', ')
   const garments = rows.reduce((sum, row) => sum + row.garments, 0)
   const labels = new Set(rows.map((row) => row.label))
-  const title = rows.length === 1 && garments === 1 ? pieceName(first) : [t('pieces', { count: garments }), ...(labels.size === 1 && first.label ? [first.label] : []), sizes].join(' · ')
+  const title = rows.length === 1 && garments === 1 ? pieceName(first, t('toMeasure')) : [t('pieces', { count: garments }), ...(labels.size === 1 && first.label ? [first.label] : []), sizes].join(' · ')
   const oneOrder = new Set(rows.map((row) => row.salesOrderId ?? row.workOrderId)).size === 1
   const sub = oneOrder
     ? [first.orderNumber ?? first.workOrderNumber, customerName(first.customer), first.promised ? t('promised', { date: formatDate(first.promised, { locale }) }) : null]

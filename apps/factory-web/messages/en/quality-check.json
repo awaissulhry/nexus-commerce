@@ -58,6 +58,7 @@
   "orders_other": "{count} orders",
   "serial": "serial {serial}",
   "size": "size {size}",
+  "toMeasure": "made to measure",
   "promised": "promised {date}",
   "design": "Design",
   "groups": "{groups} groups, {points} points",

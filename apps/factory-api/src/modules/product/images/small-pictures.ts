@@ -278,25 +278,28 @@ export async function smallAddresses(caller: CommandCaller, files: readonly Pres
 }
 
 /**
- * The address of ONE picture for a screen that must show it: its small preview, or — when it has none — the picture itself. Null: the file is
- * no available picture (a drawing's PDF, one in quarantine).
+ * The address of ONE picture for a screen that must show it: its small preview, or — when it has none — the picture itself (a PDF: always).
+ * Null: nothing a browser draws, or not available (in quarantine).
  */
-export async function pictureAddress(caller: CommandCaller, file: PresignFile & { readonly storageKey: string; readonly status: string }): Promise<{ url: string; expiresAt: string } | null> {
-  const small = (await smallAddresses(caller, [file])).get(file.id)
+export async function pictureAddress(caller: CommandCaller, file: PresignFile & { readonly storageKey: string; readonly status: string }, whole = false): Promise<{ url: string; expiresAt: string } | null> {
+  const small = whole ? undefined : (await smallAddresses(caller, [file])).get(file.id)
   if (small) return small
   if (file.status !== 'AVAILABLE' || !SHOWN_TYPES.has(file.contentType) || !isStorageKey(file.thumbnailKey ?? file.storageKey)) return null
-  const whole = await wholePictureAddress(processFiles(), caller, file)
-  return { url: whole.url, expiresAt: whole.expiresAt }
+  const own = await wholePictureAddress(processFiles(), caller, file)
+  return { url: own.url, expiresAt: own.expiresAt }
 }
-/** `pictureAddress` for the few pictures of one screen (a phone's list): each file's small preview, else the picture itself. */
-export async function pictureAddresses(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][]): Promise<Map<string, { url: string; expiresAt: string }>> {
-  const small = await smallAddresses(caller, files)
-  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file)] as const))
+/**
+ * The addresses of the files one screen shows as pictures: a photo as `pictureAddress`, a PDF by its own address (the browser draws its first page).
+ * `whole`: a photo in its full size too (a design to work from).
+ */
+export async function filePictures(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][], whole = false): Promise<Map<string, { url: string; expiresAt: string }>> {
+  const small = whole ? new Map<string, { url: string; expiresAt: string }>() : await smallAddresses(caller, files)
+  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file, whole)] as const))
   return new Map([...small, ...rest.flatMap(([fileId, address]) => (address ? [[fileId, address] as const] : []))])
 }
 
-/** The pictures a browser draws. */
-const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+/** What a browser draws: these pictures, and the first page of a PDF. */
+const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/pdf'])
 
 /** The key of one colour line's picture (a style × colourway). */
 export const linePictureKey = (line: { readonly styleId: string; readonly colourwayId: string }): string => `${line.styleId}:${line.colourwayId}`

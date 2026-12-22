@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",
+      "design": "il disegno",
+      "gets": {
+        "LINE": "Il reparto riceve {name}.",
+        "ORDER": "Il reparto riceve l’immagine dell’ordine: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} resta in ufficio: mostra i prezzi.",
+        "OTHER": "{name} resta in ufficio: il reparto non può aprirlo."
+      }
+    },
     "title": "Stampa e avvia il lavoro",
     "act": "Stampa e avvia il lavoro",
     "readFailed": "Non è stato possibile leggere cosa si stampa",
@@ -159,6 +171,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Su misura",
     "title": "Il foglio di stampa",
     "titleFirst": "Prima stampa · {number}",
     "titleAgain": "Stampa di nuovo · {number}",
