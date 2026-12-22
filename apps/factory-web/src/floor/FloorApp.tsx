@@ -163,6 +163,8 @@ export interface FloorStore {
   landing: string
   /** B-W2b-F6: every floor move goes through it (moves.ts): with the network gone it never ends on the browser's error page. */
   router: Pick<FloorMoves, 'push' | 'replace'>
+  /** Holds a page whole while there is a network, so a move to it opens where there is none (moves.ts holds the fixed ones). No move. */
+  holdPage: (path: string) => void
   /** The offline queue: actions saved here first, sent in order (queue/queue.ts). */
   queue: FloorQueue
   queueSnapshot: QueueSnapshot
@@ -262,6 +264,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     [pinGate],
   )
   const nextRouter = useRouter()
+  const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
   const [moveHeld, setMoveHeld] = useState(false)
   const router = useMemo(
     () => new FloorMoves({ push: (path) => nextRouter.push(path), replace: (path) => nextRouter.replace(path), at: () => `${window.location.pathname}${window.location.search}`, reachable: serverAnswers, held: setMoveHeld }),
@@ -513,12 +516,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   useEffect(() => {
     if (!online || !holdsPages) return
     const hold = () => {
-      for (const path of FLOOR_PAGES) nextRouter.prefetch(path, { kind: PrefetchKind.FULL })
+      for (const path of FLOOR_PAGES) holdPage(path)
     }
     hold()
     const timer = window.setInterval(hold, PREFETCH_EVERY_MS)
     return () => window.clearInterval(timer)
-  }, [nextRouter, online, holdsPages])
+  }, [holdPage, online, holdsPages])
   // B-W2b-143: the safety data sheets the cabinet QR opens are kept on the tablet while online with someone signed in (the API
   // asks floor.work), on the same beat, so a tablet that never opened the cabinet page still reads them with the network gone.
   const keepsSheets = holdsPages && me !== null && me.permissions.includes('floor.work')
@@ -876,6 +879,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     keptSnapshot,
     landing: device?.rules?.landing === 'LINE_VIEW' && me?.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
     router,
+    holdPage,
     queue,
     queueSnapshot,
     shellQueue,
