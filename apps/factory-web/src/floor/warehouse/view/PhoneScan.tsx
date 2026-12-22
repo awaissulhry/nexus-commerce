@@ -18,13 +18,27 @@ export function PhoneScan({ camera, resting, hint, said = null, tucked = false, 
   const gate = useRef(scanGate())
   const rest = useRef(resting)
   rest.current = resting
-  const once = useMemo<CameraScanner | undefined>(() => camera && { start: (video, found) => camera.start(video, (code) => (gate.current(code, rest.current, Date.now()) ? found(code) : undefined)) }, [camera])
+  const once = useMemo<CameraScanner | undefined>(
+    () => camera && { start: (video, found) => startWhenItCan(() => camera.start(video, (code) => (gate.current(code, rest.current, Date.now()) ? found(code) : undefined))) },
+    [camera],
+  )
   return (
     <div className="fw-wh-phone-scan" data-tucked={tucked ? 'true' : undefined} aria-hidden={tucked || undefined}>
       <PackCamera camera={once} resting={false} hint={hint} said={said} label={label} onCode={onCode} />
       {tucked ? null : <TypeCode disabled={resting} onCode={onCode} />}
     </div>
   )
+}
+
+/** A camera whose code did not come (no network at its first start) starts by itself when the network is back; any other failure stands. */
+export async function startWhenItCan(start: () => Promise<() => void>, net: Pick<Window, 'addEventListener'> & { readonly navigator: { readonly onLine: boolean } } = window): Promise<() => void> {
+  try {
+    return await start()
+  } catch (problem) {
+    if (net.navigator.onLine) throw problem
+    await new Promise<void>((back) => net.addEventListener('online', () => back(), { once: true }))
+    return start()
+  }
 }
 
 /** A label that the camera cannot read: its number by hand, behind one tap. */

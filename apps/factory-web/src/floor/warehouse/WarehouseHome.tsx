@@ -5,6 +5,7 @@ import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-
 import { useRouter } from 'next/navigation'
 import { useLiveChanges } from '../../record-panels/live'
 import { useT } from '../../lib/i18n/provider'
+import { readyCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { PHONE_PATHS } from '../frame/phone-nav'
@@ -71,7 +72,9 @@ export function WarehouseHome() {
   const held = useRef(new Set<string>())
   const mayGive = me?.permissions.includes('inventory.issue') ?? false
   useEffect(() => {
-    if (!home || !online || !mayGive) return
+    if (!home || !online) return
+    void readyCamera()
+    if (!mayGive) return
     let live = true
     void (async () => {
       for (const work of worksToHold(home)) {

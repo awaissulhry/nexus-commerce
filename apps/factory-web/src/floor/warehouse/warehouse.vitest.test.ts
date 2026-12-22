@@ -208,14 +208,14 @@ describe('"I am at the warehouse", the office\'s word after a new start of the a
 
   it('a refusal is said in the language of the phone, never with the server\'s sentence', () => {
     for (const locale of ['en', 'it'] as const) {
-      const [own, issue] = (['floor-warehouse', 'floor-issue'] as const).map((name) => createTranslator(locale, catalogueFor(locale, name)))
+      const [own, issue] = (['floor-warehouse', 'floor-issue'] as const).map((name) => createTranslator(locale, catalogueFor(locale, name, 'office')))
       for (const code of ['invalid', 'NOT_IN_WORK_ORDER', 'OTHER_COLOUR', 'QUALITY_HOLD', 'OVER_ISSUE', 'MORE_THAN_ON_HAND']) expect(refusedWords(code, own!, issue!), code).not.toBe(own!('refused.other'))
       expect(refusedWords('SOMETHING_NEW', own!, issue!)).toBe(own!('refused.other'))
     }
   })
 
   it('one pair, one set; two pairs', () => {
-    const tu = createTranslator('en', catalogueFor('en', 'floor-issue'))
+    const tu = createTranslator('en', catalogueFor('en', 'floor-issue', 'office'))
     expect([amount(tu, '1.0000', 'PAIR', 'en'), amount(tu, 2, 'PAIR', 'en'), amount(tu, 1, 'SET', 'en'), amount(tu, 1, 'PCS', 'en')]).toEqual(['1 pair', '2 pairs', '1 set', '1 pcs'])
     expect(amount(tu, '2.4000', 'M', 'ur')).toBe('\u20682.4 m\u2069')
   })

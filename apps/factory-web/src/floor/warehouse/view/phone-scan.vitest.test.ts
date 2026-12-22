@@ -2,19 +2,21 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { CameraScanner } from '@nexus/ui/floor'
-import { catalogueFor } from '../../../lib/i18n/messages'
+import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen as COUNT } from '../../tasks/count/fixtures'
 import { CountView } from '../../tasks/count/view/CountView'
 import { designScreen as MOVE } from '../../tasks/move/fixtures'
 import { MoveView } from '../../tasks/move/view/MoveView'
+import { FLOOR_NAMESPACES } from '../../tasks/routes'
 import { phoneFrame } from '../fixtures'
 import { scanGate } from '../model'
+import { startWhenItCan } from './PhoneScan'
 
 /** The camera of the warehouse pages on a phone: on by itself, from the thing to its shelf; a label counts once. */
 
 const camera: CameraScanner = { start: () => Promise.resolve(() => undefined) }
-const draw = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: catalogueFor('en') } as never, node))
+const draw = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...FLOOR_NAMESPACES]) } as never, node))
 const move = (id: string, phone: boolean) => draw(createElement(MoveView, { model: { ...(MOVE.cases.find((entry) => entry.id === id)!.model as never as object), ...(phone ? { frame: phoneFrame() } : {}) } as never, camera }))
 const count = (id: string, phone: boolean) => draw(createElement(CountView, { model: { ...(COUNT.cases.find((entry) => entry.id === id)!.model as never as object), ...(phone ? { frame: phoneFrame() } : {}) } as never, camera }))
 const cameras = (html: string) => html.split('<video').length - 1
@@ -32,6 +34,24 @@ describe('the camera of a warehouse page on a phone', () => {
     expect(cameras(move('refused-blocked', true))).toBe(0)
     expect(cameras(count('differences', true))).toBe(0)
     expect(cameras(count('finished', true))).toBe(0)
+  })
+
+  it('a camera whose code did not come for want of a network starts when it is back; one that is refused says so', async () => {
+    let back: () => void = () => undefined
+    const net = (onLine: boolean) => ({ navigator: { onLine }, addEventListener: (_: string, then: () => void) => void (back = then) }) as never
+    let tries = 0
+    const start = async () => {
+      tries += 1
+      if (tries === 1) throw new Error('no code')
+      return () => undefined
+    }
+    const started = startWhenItCan(start, net(false))
+    await new Promise((done) => setTimeout(done, 0))
+    expect(tries).toBe(1)
+    back()
+    await started
+    expect(tries).toBe(2)
+    await expect(startWhenItCan(() => Promise.reject(new Error('not allowed')), net(true))).rejects.toThrow('not allowed')
   })
 
   it('a label counts once while it stays before the lens, also across a rest: the thing is never read as its own shelf', () => {
