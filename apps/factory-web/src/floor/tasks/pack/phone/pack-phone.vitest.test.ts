@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
 import { CARTON_REFUSALS } from '@nexus/factory-domain/shipping/cartons/rules'
 import { CATALOGUE, messagesFor, URDU } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
@@ -14,7 +15,7 @@ import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
 import type { BoxPage } from './api'
 import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
-import { boxesReadAgainOn } from './live'
+import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
 import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, refusedScans, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -117,7 +118,9 @@ describe('small things', () => {
     expect([dayWord('2026-12-22', '2026-12-22'), dayWord('2026-12-21', '2026-12-22'), dayWord('2026-12-23', '2026-12-22'), dayWord(null, '2026-12-22')]).toEqual(['today', 'late', 'day', 'none'])
   })
   it('the lists read again on what changes a box, and on nothing else', () => {
-    expect([boxesReadAgainOn('shipping.carton_packed'), boxesReadAgainOn('package.changed'), boxesReadAgainOn('production.basket_flag_changed')]).toEqual([true, true, false])
+    expect([boxesReadAgainOn('shipping.carton_packed'), boxesReadAgainOn('package.moved'), boxesReadAgainOn('production.basket_flag_changed')]).toEqual([true, true, false])
+    // Each one exists and is sent to a packer's phone: a name nobody sends would leave the page waiting.
+    for (const type of BOX_LIVE_TYPES) expect(['shipping.pack', 'print.view'], type).toContain(EVENT_CATALOGUE.get(type, 1)?.live?.floor)
   })
 })
 
