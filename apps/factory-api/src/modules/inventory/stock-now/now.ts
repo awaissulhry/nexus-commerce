@@ -172,7 +172,7 @@ export async function stockNow(caller: CommandCaller, query: { readonly siteId?:
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId)
   const actor = actorOf(context)
   const term = query.q?.trim().toLowerCase() ?? ''
-  return caller.withClient(async (client) => {
+  const found = await caller.withClient(async (client) => {
     const sites = (await sitesOf(client, actor, query.siteId)).filter((site) => reachesEveryParty(actor, INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id }))
     const all: StockNowRow[] = []
     for (const site of sites) {
@@ -194,7 +194,7 @@ export async function stockNow(caller: CommandCaller, query: { readonly siteId?:
       sites: sites.map((site) => ({ id: site.id, code: site.code, name: site.name })),
       rows: all,
       counts: { missing: all.filter((row) => row.missing !== null).length, hold: all.filter((row) => row.hold !== null).length },
-      beyond: term.length >= 2 ? await findBeyond(caller, client, { term: query.q!.trim(), siteId: query.siteId }) : [],
     }
   })
+  return { ...found, beyond: term.length >= 2 ? await findBeyond(caller, { term: query.q!.trim(), siteId: query.siteId }) : [] }
 }

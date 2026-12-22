@@ -29,9 +29,18 @@ export type Beyond =
   | { readonly kind: 'BASKET'; readonly id: string; readonly name: string; readonly what: string; readonly size: string; readonly orderId: string | null; readonly orderNumber: string | null; readonly customer: string | null; readonly where: { readonly it: string; readonly en: string } | null; readonly ready: boolean; readonly since: string | null }
   | { readonly kind: 'BOX'; readonly id: string; readonly number: string; readonly customer: string; readonly orderNumber: string; readonly boxes: number; readonly status: string; readonly left: string | null; readonly carrier: string | null }
 
-export async function findBeyond(caller: CommandCaller, client: FactoryClient, ask: { readonly term: string; readonly siteId?: string | undefined }): Promise<Beyond[]> {
-  const context = officeContextOf(caller)
-  const actor = actorOf(context)
+export async function findBeyond(caller: CommandCaller, ask: { readonly term: string; readonly siteId?: string | undefined }): Promise<Beyond[]> {
+  const out = await caller.withClient((client) => hidesAndBaskets(caller, client, ask))
+  // The search of the shipments takes a connection of its own: never while this one is held.
+  if (holds(actorOf(officeContextOf(caller)), SHIPPING_VIEW)) {
+    const { shipments } = await searchShipments(caller, { q: ask.term, siteId: ask.siteId, limit: EACH })
+    for (const row of shipments) out.push({ kind: 'BOX', id: row.id, number: row.number, customer: row.partyName, orderNumber: row.salesOrderNumber, boxes: row.parcels, status: row.status, left: row.shippedAt, carrier: row.carrierName })
+  }
+  return out
+}
+
+async function hidesAndBaskets(caller: CommandCaller, client: FactoryClient, ask: { readonly term: string; readonly siteId?: string | undefined }): Promise<Beyond[]> {
+  const actor = actorOf(officeContextOf(caller))
   const has = (value: string) => ({ contains: value, mode: 'insensitive' as const })
   const site = ask.siteId ? { siteId: ask.siteId } : {}
   const out: Beyond[] = []
@@ -70,11 +79,6 @@ export async function findBeyond(caller: CommandCaller, client: FactoryClient, a
         since: fact.since ? toUtcIso(fact.since) : null,
       })
     }
-  }
-
-  if (holds(actor, SHIPPING_VIEW)) {
-    const { shipments } = await searchShipments(caller, { q: ask.term, siteId: ask.siteId, limit: EACH })
-    for (const row of shipments) out.push({ kind: 'BOX', id: row.id, number: row.number, customer: row.partyName, orderNumber: row.salesOrderNumber, boxes: row.parcels, status: row.status, left: row.shippedAt, carrier: row.carrierName })
   }
   return out
 }
