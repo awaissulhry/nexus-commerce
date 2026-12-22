@@ -84,6 +84,20 @@ describe('a draft row in words', () => {
   })
 })
 
+describe('the words of the row', () => {
+  it('every word the list and its rows ask for is there in both languages: how much is still open is a sentence, never its key', () => {
+    const view = readFileSync(new URL('./view/CustomerDraftsList.tsx', import.meta.url), 'utf8')
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    for (const locale of LOCALES) {
+      const has = (ns: string, key: string) => [key, `${key}_other`].some((name) => name in (CATALOGUE[locale][ns] ?? {}))
+      for (const [, key] of view.matchAll(/\bdt\('([\w.]+)'/g)) expect(has(DRAFT_NS, key!), `${locale} ${key}`).toBe(true)
+      for (const [, key] of `${view}${model}`.matchAll(/'(customers\.[\w.]+)'/g)) expect(has('parties', key!), `${locale} ${key}`).toBe(true)
+    }
+    const words = createTranslator('en', CATALOGUE.en[DRAFT_NS] ?? {})
+    expect([1, 5].map((count) => words('still.count', { count }))).toEqual(['1 still open', '5 still open'])
+  })
+})
+
 describe('the view and its address (fx-12, review G4; F-CQ-303: the drafts moved to Quotes & incoming)', () => {
   it('F-CQ-303: no Drafts view on the Work tab any more — the drafts are Quotes & incoming\'s "Customer is writing"', () => {
     expect(workViewsOf({ price: true }, { priceCheck: true })).not.toContain('drafts:customer')

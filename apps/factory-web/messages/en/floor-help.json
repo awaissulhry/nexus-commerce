@@ -1,4 +1,5 @@
 {
+  "hurt": "A person is hurt: call for help",
   "title": "Call for help",
   "loading": "Reading this station's calls…",
   "asOf": "As of {time}: the network is down.",
@@ -151,7 +152,7 @@
     "title": "Where are you?",
     "lead": "Your call is sent. Tap your place, so that they find you.",
     "notSaid": "Not said yet",
-    "done": "They know where you are.",
+    "done": "Your place is on the call.",
     "offline": "No network: say it when the network is back.",
     "failed": "Your place was not sent. Tap it again. Your call is sent.",
     "inWords": "Your call is sent. Use “Add details” to say where you are."
@@ -163,7 +164,8 @@
   "six": {
     "title": "What is wrong?",
     "hurt": "Someone is hurt",
-    "hurtLine": "Call, first aid. Or tell about a danger",
+    "hurtLine": "One press calls for help at once",
+    "danger": "Tell about a danger or an accident",
     "machine": "Machine is broken",
     "material": "Material is missing",
     "piece": "A piece is bad",

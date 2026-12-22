@@ -3,8 +3,8 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
 import { daysAfter, isSameKind, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
-import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
+import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillAhead, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { unbilledOf, type PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { REFUSAL_WORDS, type PackageWarning } from '@nexus/factory-domain/shipping-packages/words'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
@@ -32,6 +32,7 @@ export interface PackageFacts {
   readonly outlooks: readonly LineOutlook[]
   readonly pieces: CustomerPieces
   readonly rule: PackageRule
+  readonly today: BusinessDate
 }
 
 /** The facts of these packages; the customer's pieces are read once per customer and company. */
@@ -52,7 +53,7 @@ export async function factsOf(db: Reader, packs: readonly PackageRow[], now: Dat
     const rule = rules.get(place)!
     // A package that is over needs no outlook: its pieces left, or are free again.
     const open = pack.state === 'ASKED' || pack.state === 'CHANGED' || (pack.state === 'CONFIRMED' && pack.lines.some((line) => waitsFor(lineFacts(line)) > 0))
-    out.set(pack.id, { pack, boxes: boxes.get(pack.id) ?? [], steps: steps.get(pack.id) ?? [], outlooks: open ? await outlookOf(db, pack, own, rule, today, options) : [], pieces: own, rule })
+    out.set(pack.id, { pack, boxes: boxes.get(pack.id) ?? [], steps: steps.get(pack.id) ?? [], outlooks: open ? await outlookOf(db, pack, own, rule, today, options) : [], pieces: own, rule, today })
   }
   return out
 }
@@ -78,6 +79,8 @@ const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === 
 const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
 const total = (shares: readonly { readonly quantity: number }[]): number => shares.reduce((sum, share) => sum + share.quantity, 0)
 const goesOf = (line: PackageLineFacts): number => total(sendsNow(line))
+/** Ready pieces of a line whose outlook nobody needs: all of them where they go, none where the package holds none any more. */
+const readyOf = (pack: Pick<PackageRow, 'state'>, line: PackageLineFacts): number => (pack.state === 'REFUSED' || pack.state === 'TAKEN_BACK' ? 0 : line.quantity)
 
 // ---- the customer ------------------------------------------------------------------------------------------------------------------------
 
@@ -146,7 +149,9 @@ export function portalOrders(names: Names, pieces: readonly PieceRef[]) {
 }
 
 export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageView {
-  const { pack, boxes, steps } = fact
+  const { pack, boxes, steps, today } = fact
+  // The customer never reads a day that is over as one to come.
+  const ahead = (day: BusinessDate | null) => stillAhead(day, today)
   const stage = stageOfPackage(pack, boxes)
   const packed = isPacked(boxes)
   const lines = pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId }))
@@ -163,6 +168,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     ...(was && to && addressLine(was.to) !== addressLine(to) ? (['ADDRESS'] as const) : []),
   ]
   const nameOf = (userId: string | null): string | null => (userId === null ? null : (own.people.get(userId) ?? null))
+  const takenBack = new Set(steps.flatMap((step) => (step.kind === 'UNDONE' && step.side !== 'CUSTOMER' && step.undoesId !== null ? [step.undoesId] : [])))
   const all = lines.flatMap((line) => [line, ...(line.instead ? [line.instead] : [])])
   return {
     id: pack.id,
@@ -178,7 +184,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     labelSent: pack.labelFileId !== null,
     transport: transportView(pack.payer, pack.transportPrice, currency),
     wantedOn: dayOf(pack.wantedOn),
-    leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) }) : null,
+    leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? ahead(leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) })) : null,
     whenNotReady: pack.whenNotReady,
     word: pack.word,
     answer: pack.answeredAt && pack.state !== 'ASKED' ? { words: pack.answerWord, by: nameOf(pack.answeredById), at: toUtcIso(pack.answeredAt) } : null,
@@ -195,12 +201,12 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         sizeKey: line.size,
         piece: portalPieceView(own, line),
         quantity: line.quantity,
-        ready: seen ? seen.ready : line.quantity,
-        readyOn: seen && seen.missing > 0 ? (line.readyOn ?? seen.readyOn) : null,
+        ready: seen ? seen.ready : readyOf(pack, line),
+        readyOn: seen && seen.missing > 0 ? (ahead(line.readyOn) ?? ahead(seen.readyOn)) : null,
         answer: line.answer,
         goes: goesOf(line),
         waits: waitsFor(line),
-        waitUntil: line.waitUntil,
+        waitUntil: ahead(line.waitUntil),
         instead: line.instead ? portalShareView(own, line.instead) : null,
         ways: pack.state === 'CHANGED' ? waysView(own, pack, lines, line) : [],
       }
@@ -235,9 +241,9 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
       }
     }),
     stopAsked: pack.stopAskedAt !== null,
-    // The bench's proposals and the app's own steps of the factory are not the customer's to read.
+    // The bench's proposals are not the customer's to read, nor an answer the factory took back at once: it was never told of it.
     steps: steps
-      .filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'PROPOSAL_NO' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER'))
+      .filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'PROPOSAL_NO' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER') && !takenBack.has(step.id))
       .map((step) => ({ id: step.id, kind: step.kind, side: step.side === 'FLOOR' ? ('OFFICE' as const) : step.side, to: step.toState, at: toUtcIso(step.at), by: nameOf(step.byUserId), mine: step.byUserId !== null && own.ownPeople.has(step.byUserId) })),
     may: own.maySend ? { ...may } : { change: false, takeBack: false, answer: false, stop: false, sendAgain: false },
   }
@@ -364,8 +370,8 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
   const open = pack.state === 'ASKED' || pack.state === 'CHANGED'
   const answerView = (line: Pick<PackageLineFacts, 'answer' | 'keeps' | 'instead' | 'waitUntil'>) => ({ answer: line.answer!, keeps: line.keeps ?? 0, instead: line.instead ? officeShareView(own.names, line.instead) : null, waitUntil: line.waitUntil })
   const proposal = pack.proposalId ? (steps.find((step) => step.id === pack.proposalId) ?? null) : null
-  const ready = lines.reduce((sum, line) => sum + (outlook.get(line.id)?.ready ?? line.quantity), 0)
-  const may = own.mayAnswer(pack) ? officeMay(stage, packed) : { yes: false, change: false, no: false, takeBack: false, openAgain: false }
+  const ready = lines.reduce((sum, line) => sum + (outlook.get(line.id)?.ready ?? readyOf(pack, line)), 0)
+  const may = own.mayAnswer(pack) ? officeMay(stage, packed, stillHere(boxes)) : { yes: false, change: false, no: false, takeBack: false, openAgain: false }
   return {
     id: pack.id,
     version: pack.version,
@@ -390,6 +396,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     answer: pack.answeredAt ? { words: pack.answerWord, by: personOf(pack.answeredById), at: toUtcIso(pack.answeredAt) } : null,
     refusal: refusalView(pack),
     pieces: { asked: total(lines), ready },
+    unbilled: asMoney('price', unbilledOf(pack, boxes, lines)),
     orders: officeOrders(own.names, lines.flatMap((line) => [line, ...(line.instead ? [line.instead] : [])])),
     lines: lines.map((line) => {
       const seen = outlook.get(line.id)
@@ -399,7 +406,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
         boxId: line.warehouseShipmentId,
         piece: officePieceView(own.names, line),
         quantity: line.quantity,
-        ready: seen ? seen.ready : line.quantity,
+        ready: seen ? seen.ready : readyOf(pack, line),
         readyOn: seen && seen.missing > 0 ? seen.readyOn : null,
         where: seen?.where ? { en: seen.where.nameI18n.en ?? seen.where.name, it: seen.where.nameI18n.it ?? seen.where.name } : null,
         answered: line.answer === null ? null : { ...answerView(line), offers: line.offers.map((offer) => ({ answer: offer.answer, instead: offer.instead ? officeShareView(own.names, offer.instead) : null, waitUntil: offer.waitUntil })) },

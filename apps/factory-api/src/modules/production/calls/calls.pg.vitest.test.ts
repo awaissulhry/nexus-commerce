@@ -84,6 +84,8 @@ const ALL: Permission[] = ['production.calls.view', 'production.calls.answer', '
 const RESPONDER: Permission[] = ['floor.work', 'floor.lead', 'production.calls.view', 'production.calls.answer']
 const SESSIONS: Record<string, SessionContext> = {
   manager: office(A.tenant, [grant(ALL)], A.actor),
+  // A person with an account, so with a language of their own.
+  account: office(A.tenant, [grant(['production.calls.view'])], A.member),
   viewer: office(A.tenant, [grant(['production.calls.view'])]),
   floorNow: office(A.tenant, [grant(['workorders.view'])]),
   companyB: office(A.tenant, [grant(ALL, [A.companyB])]),
@@ -521,6 +523,46 @@ describe('a call for help is never refused, never waits behind another person\'s
 
   beforeAll(async () => {
     safetyTypeId = (await ok('manager', 'POST', '/production/calls/types', { siteId: A.siteA1, code: 'SAFETY', kind: 'OTHER', responderTeamId: A.teamA, escalateAfterMinutes: 2 }, 201)).type.id
+  })
+
+  it('the office reads a person who is hurt first, then the newest, page by page; every place is in the language of who reads it', async () => {
+    const speaks = (locale: string) => admin('UPDATE "User" SET locale = $2 WHERE id = $1', [A.member, locale])
+    const [before] = await admin<{ locale: string }>('SELECT locale FROM "User" WHERE id = $1', [A.member])
+    const read = async (query = '') => (await ok('account', 'GET', `/production/calls?siteId=${A.siteA1}&view=open${query}`)) as { calls: Json[]; nextCursor: string | null }
+    const [stitching] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 4`, [A.tenant])
+    const first = await send('operator', andon.typeIds.maintenance)
+    const hurt = await send('phone', safetyTypeId)
+    const later = await send('otherPhone', andon.typeIds.material)
+    // The phone's person reads Italian.
+    expect((await ok('phone', 'POST', `/production/calls/station/${hurt.call.id}/details`, { departmentId: stitching!.id })).call).toMatchObject({ saidPlace: { name: 'Cucitura' }, station: { code: 'Cucitura', name: 'Detto dalla persona' } })
+
+    await speaks('en')
+    const { calls } = await read()
+    expect(calls.slice(0, 3).map((row) => row.id)).toEqual([hurt.call.id, later.call.id, first.call.id])
+    const times = calls.slice(1).map((row) => row.sentAt as string)
+    expect(times.length).toBeGreaterThan(1)
+    expect(times).toEqual([...times].sort().reverse())
+    expect(calls[0]).toMatchObject({ type: { code: 'SAFETY' }, saidPlace: { name: 'Stitching' }, station: { code: 'Stitching', name: 'Said by the person' } })
+    expect(calls[1]).toMatchObject({ saidPlace: { name: null }, station: { code: 'Place not known', name: 'Ask the person' } })
+    expect(keysOf(calls).filter((key) => PERSON_KEYS.test(key))).toEqual([])
+    const paged: string[] = []
+    for (let cursor: string | null = ''; cursor !== null; ) {
+      const page = await read(`&limit=1${cursor ? `&cursor=${cursor}` : ''}`)
+      paged.push(...page.calls.map((row) => row.id as string))
+      cursor = page.nextCursor
+    }
+    expect(paged).toEqual(calls.map((row) => row.id))
+    // The words a person reads find the call, in either language.
+    for (const typed of ['stitch', 'cucit']) expect((await read(`&q=${typed}`)).calls.map((row) => row.id), typed).toContain(hurt.call.id)
+
+    await speaks('it')
+    const italian = (await read()).calls
+    expect(italian[0]).toMatchObject({ saidPlace: { name: 'Cucitura' }, station: { code: 'Cucitura', name: 'Detto dalla persona' } })
+    expect(italian[1]).toMatchObject({ station: { code: 'Luogo non noto', name: 'Chiedi alla persona' } })
+    await speaks(before!.locale)
+    await cancel('operator', first.call.id)
+    await cancel('phone', hurt.call.id)
+    await cancel('otherPhone', later.call.id)
   })
 
   it('whoever stands at that station gets an own call when they press the same help; the board and the notices name the right place', async () => {

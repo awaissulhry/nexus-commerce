@@ -1,0 +1,111 @@
+import { createElement, isValidElement, type ComponentType, type ReactNode } from 'react'
+import { renderToString } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FloorWordsProvider } from '../../../lib/floor-words/provider'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import type { HelpStation } from '../help/api'
+import { FLOOR_NAMESPACES } from '../routes'
+
+/**
+ * Report an incident, pressed: the page itself is drawn (its own container, with a floor that is made up), and its buttons do what they do on
+ * the phone. The red button on a phone with no station, then the place: both must reach the office, and the SAME call.
+ */
+
+type Press = () => unknown
+const { buttons, world } = vi.hoisted(() => ({
+  buttons: new Map<string, Press>(),
+  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[] },
+}))
+const wordsOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : '')
+
+vi.mock('@nexus/ui/floor', async (original) => {
+  const kit = await original<Record<string, unknown>>()
+  const seen = (name: string, words: (props: Record<string, unknown>) => ReactNode, press: string) => (props: Record<string, unknown>) => {
+    buttons.set(wordsOf(words(props)), () => (props.heldReason ? undefined : (props[press] as Press | undefined)?.()))
+    return createElement(kit[name] as ComponentType<Record<string, unknown>>, props)
+  }
+  return { ...kit, FloorButton: seen('FloorButton', (props) => props.children as ReactNode, 'onClick'), FloorTile: seen('FloorTile', (props) => props.label as ReactNode, 'onPress'), useConfirmFeedback: () => () => undefined }
+})
+vi.mock('../../FloorApp', async () => {
+  const { signedInFrame } = await import('../../frame/fixtures')
+  const frame = signedInFrame('tile.incident')
+  const store = {
+    api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { emergencyNumber: '112' }, permissions: ['floor.work'] },
+    device: null,
+    online: true,
+    locale: 'en',
+    floorLocale: 'en',
+    sessionEnded: () => undefined,
+    frame: () => ({ frame, onFrame: () => undefined }),
+    queue: { enqueue: async (kind: string, payload: unknown) => (world.enqueued.push({ kind, payload }), { clientEventId: 'e-1' }) },
+    get queueSnapshot() {
+      return { items: world.items, online: true, sending: false }
+    },
+  }
+  return { useFloor: () => store, useFloorRouter: () => ({ push: (path: string) => world.pushed.push(path), replace: () => undefined }) }
+})
+// What the phone read before: nothing, or the station's calls.
+vi.mock('../shared/as-of', () => ({ AsOfMemory: class { get(key: string) { return key === 'station' && world.station ? { value: world.station, asOf: null } : null } keep() {} } }))
+vi.mock('../../../lib/department/use-departments', () => ({ useDepartments: () => ({ departments: [{ id: 'dep-7', no: 7, code: 'STITCH', name: 'Stitching', shortName: 'Stitching', icon: null, tone: 'blue', closed: false }] }) }))
+
+const { FloorIncident } = await import('./Incident')
+
+const draw = (): string => {
+  buttons.clear()
+  return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(FloorIncident) }))).replace(/<!-- -->/g, '')
+}
+const press = async (words: string): Promise<void> => {
+  const button = buttons.get(words)
+  expect(button, `a button "${words}" (there are: ${[...buttons.keys()].join(' | ')})`).toBeDefined()
+  button!()
+  await new Promise((done) => setTimeout(done, 0))
+}
+const type = { id: 't-safety', kind: 'OTHER' as const, code: 'SAFETY', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {}, icon: null, colour: null }
+const outCall = (place: string | null) => ({ id: 'call-1', version: 1, status: 'SENT', open: true, type, station: { id: 's', code: '', name: '' }, saidPlace: { name: place }, line: null, responderTeam: null, note: null, reasonCode: null, requestedQuantity: null, sentAt: new Date().toISOString(), caller: { kind: 'WORKER', name: 'Seed Caller' }, timeline: [], coming: null, heard: { at: 'FLOOR', now: true, names: ['Seed Red'] } }) as unknown as HelpStation['open'][number]
+const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
+
+beforeEach(() => {
+  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [] })
+})
+
+describe('the red button and the place, pressed on the page', () => {
+  it('a phone with no station that has read nothing: one press sends the call for a person hurt, and opens no other page', async () => {
+    const html = draw()
+    expect(html).toContain('href="tel:112"')
+    expect(html).not.toContain('Stitching')
+    await press('Call for help: Safety')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    expect(world.pushed).toEqual([])
+  })
+
+  it('then the place: the tap reaches the same call, and nothing else', async () => {
+    // What the phone reads once the office has the call: this one, and another person's.
+    world.station = stationWith({ ...outCall(null), id: 'call-of-another', type: { ...type, id: 't-material', code: 'MATERIAL' } } as never, outCall(null))
+    const html = draw()
+    expect(html).toContain('Help is called: Safety.')
+    expect(html).toContain('Sent to Seed Red. Not seen yet.')
+    await press('Stitching')
+    const writes = world.asked.filter(([method]) => method === 'POST')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
+    expect(world.enqueued).toEqual([])
+    // And the page reads the station again, so the place shows.
+    expect(world.asked.some(([method, path]) => method === 'GET' && path === '/production/calls/station')).toBe(true)
+  })
+
+  it('pressed by mistake: one press takes the same call back', async () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    await press('By mistake')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' } }])
+  })
+
+  it('the place is told: it is not asked again', () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    expect(buttons.has('Stitching')).toBe(false)
+    expect(buttons.has('Call for help: Safety')).toBe(false)
+  })
+})

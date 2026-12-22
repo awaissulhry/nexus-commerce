@@ -6,6 +6,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
+import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { STARTER_CLASSES, STARTER_SYMPTOMS } from '@nexus/factory-domain/plant/starter'
 import { routeProblems } from '@nexus/factory-domain/product/routing/rules'
 import { buildApp } from '../../../core/app'
@@ -61,8 +62,9 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
 const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
-/** The words of the factory's own help-call list that are in use; the site gets a call for each it knows. */
+/** The factory's own help-call list, from before most of the calls existed: what it lacks comes with its ready words. */
 const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
+const USUAL = USUAL_CALLS.map((entry) => entry.code as string)
 
 let oldSite = ''
 
@@ -100,7 +102,10 @@ describe('GET /admin/setup', () => {
     expect(all.baskets.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', on: false, may: true }])
     expect(all.places.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', places: 0, missing: [expect.objectContaining({ kind: 'RECEIVING' }), expect.objectContaining({ kind: 'QUARANTINE' }), expect.objectContaining({ kind: 'WAREHOUSE' }), expect.objectContaining({ kind: 'FINISHED_GOODS' })], may: true }])
     expect(all.morningRun).toEqual({ usual: '05:00', sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', at: null, may: true }] })
-    expect(all.helpCalls.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', calls: 0, missing: 2, may: true }])
+    expect(all.helpCalls.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', calls: 0, safety: 'NONE', missing: expect.any(Array), may: true }])
+    expect(all.helpCalls.sites[0].missing.map((row: Json) => row.code)).toEqual(USUAL.filter((code) => code !== 'ASK_ACCESS'))
+    // The factory's own words where it has them, else the ready ones.
+    expect(all.helpCalls.sites[0].missing.slice(0, 2)).toEqual([{ code: 'SAFETY', labelIt: 'SAFETY', labelEn: 'SAFETY' }, { code: 'TEAM_LEADER', labelIt: 'Capo squadra', labelEn: 'Team leader' }])
     expect(all.machines).toEqual({ may: true, types: 0, missing: STARTER_CLASSES.length + STARTER_SYMPTOMS.length })
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
@@ -141,7 +146,7 @@ describe('POST /admin/setup/fill', () => {
   it('makes six departments with the right kinds, one work centre each kind, and the switch with its history', async () => {
     const manager = await fill('manager', { departments: [1, 2, 3, 4, 5, 6], baskets: [oldSite] })
     // Pattern and Cutting share the cutting work centre.
-    expect(manager).toEqual({ made: { ...NOTHING, departments: 6, workCentres: 5, baskets: 1 }, left: [] })
+    expect(manager).toEqual({ made: { ...NOTHING, departments: 6, workCentres: 5, baskets: 1 }, helpCalls: [], left: [] })
     expect(await admin(`SELECT number, "shortName", "workCentreKind"::text AS kind, "floorReady", seq FROM "Department" ORDER BY seq`)).toEqual([
       { number: 1, shortName: 'Pattern', kind: 'CUTTING', floorReady: true, seq: 20 },
       { number: 2, shortName: 'Cutting', kind: 'CUTTING', floorReady: true, seq: 30 },
@@ -187,7 +192,10 @@ describe('POST /admin/setup/fill', () => {
 
   it('makes the rest for the Owner, and nothing at all the second time', async () => {
     const first = await fill('owner', everything())
-    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, places: 4, morningRun: 1, helpCalls: 2, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, left: [] })
+    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, places: 4, morningRun: 1, helpCalls: USUAL.length - 1, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, helpCalls: [{ siteId: oldSite, name: 'Seed old plant', added: expect.any(Array), safetyOn: false }], left: [] })
+    expect(first.helpCalls[0].added[0].code).toBe('SAFETY')
+    // The words the list lacked came with them; its own are as they were.
+    expect(await admin(`SELECT code, "labelEn" FROM "ReasonCode" WHERE list = 'HELP_CALL' AND code IN ('MACHINE', 'SAFETY', 'SOMETHING_OF_OURS') ORDER BY code`)).toEqual([{ code: 'MACHINE', labelEn: 'Machine problem' }, { code: 'SAFETY', labelEn: 'SAFETY' }, { code: 'SOMETHING_OF_OURS', labelEn: 'SOMETHING_OF_OURS' }])
     expect((await admin(`SELECT c.code, count(*)::int AS n FROM "SizeScale" c JOIN "Size" s ON s."scaleId" = c.id GROUP BY c.code ORDER BY c.code`))).toEqual([
       { code: 'EU-44-60', n: 9 },
       { code: 'S-XXL', n: 5 },
@@ -200,7 +208,7 @@ describe('POST /admin/setup/fill', () => {
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
-    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: 3, missing: 0 }] }, machines: { missing: 0 } })
+    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 } })
   })
 
   it('gives a new site its work centres, and only those: its switch is on from the start', async () => {
@@ -211,8 +219,8 @@ describe('POST /admin/setup/fill', () => {
     expect(seen.baskets.sites.find((row: Json) => row.siteId === siteId).on).toBe(true)
     // It works out what to buy every morning and its floor can call for help, from the first day.
     expect(seen.morningRun.sites.find((row: Json) => row.siteId === siteId).at).toBe('05:00')
-    expect(seen.helpCalls.sites.find((row: Json) => row.siteId === siteId)).toMatchObject({ calls: 2, missing: 0 })
-    expect(await admin(`SELECT code FROM "HelpCallType" WHERE "siteId" = $1 ORDER BY "sortOrder"`, [siteId])).toEqual([{ code: 'SAFETY' }, { code: 'MATERIAL' }])
+    expect(seen.helpCalls.sites.find((row: Json) => row.siteId === siteId)).toMatchObject({ calls: USUAL.length, safety: 'READY', missing: [] })
+    expect((await admin(`SELECT code FROM "HelpCallType" WHERE "siteId" = $1 ORDER BY "sortOrder"`, [siteId])).map((row) => row.code)).toEqual(USUAL)
     expect(seen.places.sites.find((row: Json) => row.siteId === siteId).missing).toHaveLength(4)
     expect(seen.departments.missingCentres.map((row: Json) => [row.siteCode, row.kind]).sort()).toEqual([
       ['NEW', 'CUTTING'],
@@ -222,6 +230,43 @@ describe('POST /admin/setup/fill', () => {
       ['NEW', 'SEWING'],
     ])
     expect((await fill('owner', { workCentres: true })).made).toEqual({ ...NOTHING, workCentres: 5 })
+  })
+
+  it('gives an old site with some help calls every other usual one, SAFETY first, and leaves alone what it has and what is switched off', async () => {
+    // A plant with four calls: one with its own team and minutes, one switched off on purpose, two of the team leader's.
+    const four = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'FOUR', 'Seed plant with four', 'PLANT')`, [four, tenant, company])
+    const own: [string, string, number | null, number, boolean][] = [['PAPER', 'OTHER', 3, 70, true], ['MACHINE', 'MACHINE', 10, 80, false], ['TEAM_PEOPLE', 'OTHER', null, 90, true], ['TEAM_LESS_WORK', 'OTHER', null, 100, true]]
+    for (const [code, kind, minutes, order, active] of own) await admin(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind, "escalateAfterMinutes", "sortOrder", active) VALUES ($1, $2, $3, $4, $5, $6::"HelpCallKind", $7, $8, $9)`, [newId(), tenant, company, four, code, kind, minutes, order, active])
+    // The factory's list switched one off for every site.
+    await admin(`UPDATE "ReasonCode" SET active = false WHERE list = 'HELP_CALL' AND code = 'ASK_PATCH'`)
+    const theirs = () => admin(`SELECT code, "escalateAfterMinutes" AS minutes, "sortOrder" AS place, active, version FROM "HelpCallType" WHERE "siteId" = $1 AND code = ANY($2) ORDER BY "sortOrder"`, [four, own.map(([code]) => code)])
+    const before = await theirs()
+    const seen = async () => (await setup('owner')).helpCalls.sites.find((row: Json) => row.siteId === four)
+    const lacks = USUAL.filter((code) => code !== 'ASK_PATCH' && !own.some(([mine]) => mine === code))
+    const short = await seen()
+    expect(short).toMatchObject({ calls: 3, safety: 'NONE' })
+    expect(short.missing.map((row: Json) => row.code)).toEqual(lacks)
+
+    const pressed = await fill('owner', { helpCalls: [four] })
+    expect(pressed.made).toEqual({ ...NOTHING, helpCalls: lacks.length })
+    expect(pressed.helpCalls).toEqual([{ siteId: four, name: 'Seed plant with four', added: expect.any(Array), safetyOn: false }])
+    expect(pressed.helpCalls[0].added.map((row: Json) => row.code)).toEqual(lacks)
+    expect(await theirs()).toEqual(before)
+    const floor = (await admin(`SELECT code FROM "HelpCallType" WHERE "siteId" = $1 AND active ORDER BY "sortOrder"`, [four])).map((row) => row.code)
+    expect(floor[0]).toBe('SAFETY')
+    expect(floor).toHaveLength(3 + lacks.length)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'HelpCallType' AND "siteId" = $1 AND action = 'setup.fill'`, [four])).toEqual([{ n: lacks.length }])
+    expect(await seen()).toMatchObject({ safety: 'READY', missing: [] })
+    expect(await fill('owner', { helpCalls: [four] })).toEqual({ made: NOTHING, helpCalls: [], left: [] })
+
+    // SAFETY switched off: the site is not ready any more, and a press switches that one on again, nothing else.
+    await admin(`UPDATE "HelpCallType" SET active = false WHERE "siteId" = $1 AND code IN ('SAFETY', 'QUALITY')`, [four])
+    expect(await seen()).toMatchObject({ safety: 'OFF', missing: [] })
+    expect(await fill('owner', { helpCalls: [four] })).toEqual({ made: { ...NOTHING, helpCalls: 1 }, helpCalls: [{ siteId: four, name: 'Seed plant with four', added: [], safetyOn: true }], left: [] })
+    expect(await admin(`SELECT code FROM "HelpCallType" WHERE "siteId" = $1 AND NOT active ORDER BY code`, [four])).toEqual([{ code: 'MACHINE' }, { code: 'QUALITY' }])
+    expect(await admin(`SELECT before->>'active' AS before, after->>'active' AS after FROM "AuditLog" WHERE "recordType" = 'HelpCallType' AND "siteId" = $1 AND before IS NOT NULL`, [four])).toEqual([{ before: 'false', after: 'true' }])
+    expect((await call('finance', 'POST', '/admin/setup/fill', { helpCalls: [four] })).statusCode).toBe(403)
   })
 
   it('leaves the lists a factory has of its own alone', async () => {

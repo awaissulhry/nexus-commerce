@@ -14,6 +14,7 @@ import { mayOn, type OrderScope } from './access'
  *
  * A person is ON an order when they follow it: a RecordFollower row of theirs on the SalesOrder OR on its PortalOrderRequest, any
  * reason, muted too — both ways: a request's follow counts for the order made from it, an order's follow for the request it came from.
+ * A row the person made for themselves is no key either: only a row somebody else made (or the system) was given to them.
  * The customer's Factory designer slot (PortalSettings.factoryDesignerId, …BackupId) is NO key (the designer's wall): it says who gets
  * the graphics first; the office gives an order (orders/designer.ts), and only that puts a person on it. A draft the customer did not send
  * is nobody's of ours until then.
@@ -25,6 +26,9 @@ type Client = FactoryClient | CommandTx
 /** The record types of the follow rows that put a person on an order (the threads' own names). */
 export const ORDER_RECORD = 'SalesOrder'
 export const REQUEST_RECORD = 'PortalOrderRequest'
+
+/** Follow rows that were given to the person: made by somebody else, or by the system. */
+const givenTo = (userId: string) => ({ OR: [{ createdById: null }, { createdById: { not: userId } }] }) satisfies Prisma.RecordFollowerWhereInput
 
 const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => isUuid(value)))]
 
@@ -47,6 +51,7 @@ export async function isOnOrder(client: Client, input: { tenantId: string; userI
     where: {
       tenantId,
       userId,
+      AND: givenTo(userId),
       OR: [...(orderIds.length > 0 ? [{ recordType: ORDER_RECORD, recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: REQUEST_RECORD, recordId: { in: requestIds } }] : [])],
     },
     select: { id: true },
@@ -61,7 +66,7 @@ export async function isOnOrder(client: Client, input: { tenantId: string; userI
 export async function ordersUserIsOn(client: Client, input: { tenantId: string; userId: string }): Promise<{ salesOrderIds: string[]; requestIds: string[] }> {
   const { tenantId, userId } = input
   if (!isUuid(userId)) return { salesOrderIds: [], requestIds: [] }
-  const follows = await client.recordFollower.findMany({ where: { tenantId, userId, recordType: { in: [ORDER_RECORD, REQUEST_RECORD] } }, select: { recordType: true, recordId: true } })
+  const follows = await client.recordFollower.findMany({ where: { tenantId, userId, ...givenTo(userId), recordType: { in: [ORDER_RECORD, REQUEST_RECORD] } }, select: { recordType: true, recordId: true } })
   const followedOrders = unique(follows.filter((row) => row.recordType === ORDER_RECORD).map((row) => row.recordId))
   const followedRequests = unique(follows.filter((row) => row.recordType === REQUEST_RECORD).map((row) => row.recordId))
   const requestWhere: Prisma.PortalOrderRequestWhereInput[] = [

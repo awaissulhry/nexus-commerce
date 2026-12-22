@@ -33,7 +33,8 @@ export function bandHintOf(group: PartyWorkGroup, band: PartyWorkBand, words: Cu
   const press = c('band.hint.press')
   if (group === 'NEEDS_US') {
     // F-CL-301 (walk W-10): each number with its own plural form ("1 reply waiting on us", "1 customer has…").
-    const what = [c('band.hint.req', { count: band.needsUs.requests }), c('band.hint.rep', { count: band.needsUs.replies }), c('band.hint.late', { count: band.needsUs.late })].join(' · ')
+    const others = band.needsUs.others ?? 0
+    const what = [c('band.hint.req', { count: band.needsUs.requests }), c('band.hint.rep', { count: band.needsUs.replies }), c('band.hint.late', { count: band.needsUs.late }), ...(others > 0 ? [c('band.hint.others', { count: others })] : [])].join(' · ')
     return `${c('band.hint.needs', { count: customers, what })} ${press}`
   }
   const ordersWords = c('band.orders', { count: entry?.orders ?? 0 }).replace(/^·\s*/, '')

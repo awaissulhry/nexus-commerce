@@ -196,6 +196,11 @@ describe('before and while typing', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(look.body.address).toBe('OTHER_CUSTOMER')
     expect((await sales.post('/parties/new-customer/look', { email: salesUser.email })).body.address).toBe('OFFICE')
     expect((await sales.post('/parties/new-customer/look', { name: 'Nobody Like This', email: 'free@nobody.example.com' })).body).toEqual({ parties: [], address: 'NONE' })
+    // Only a name that is really alike: another customer with the same mail domain is not named, with or without a name typed.
+    const names = async (body: object) => (await sales.post('/parties/new-customer/look', { country: 'IT', ...body })).body.parties.map((party: { name: string }) => party.name)
+    expect(await names({ name: 'Volta Rider', email: 'vera@seed-moto.example.com' })).toEqual([])
+    expect(await names({ email: 'vera@seed-moto.example.com' })).toEqual([])
+    expect(await names({ name: 'Seed Motto', email: 'vera@volta.example.com' })).toContain('Seed Moto')
     const { browser: reader } = await person('read_only')
     expect((await reader.post('/parties/new-customer/look', { email: 'paolo@seed-moto.example.com' })).status).toBe(403)
     expect((await reader.post('/parties/new-customer', brand('Seed Nope'))).status).toBe(403)

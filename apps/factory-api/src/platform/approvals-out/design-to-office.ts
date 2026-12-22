@@ -10,6 +10,7 @@ import type { OrderType } from '../threads/designer/office-contacts'
 import { officeReadersOf } from '../threads/office-readers'
 import { readsCustomerWords } from '../threads/records'
 import { attachmentProblems, ensureThread, writeMessage, type RecordRef } from '../threads/threads'
+import { twoLanguages } from '@nexus/factory-domain/threads/two-languages'
 import { adapterOf } from './records'
 import { DESIGN_KINDS, DESIGN_RECORDS, designerPath, wordsOfDesign, type AskBody } from './office'
 
@@ -26,8 +27,8 @@ import { DESIGN_KINDS, DESIGN_RECORDS, designerPath, wordsOfDesign, type AskBody
 
 export const TOLD_MAX = 20
 
-/** The note, in both of the office's languages (as the other lines the app writes). */
-export const DESIGN_READY_NOTE = 'Il design è pronto. Guardalo e mandalo al cliente. · The design is ready. Look at it and send it to the customer.'
+/** The note; each reader reads their own language (factory-domain threads/two-languages). */
+export const DESIGN_READY_NOTE = twoLanguages({ it: 'La grafica è pronta. Guardala e mandala al cliente.', en: 'The design is ready. Look at it and send it to the customer.' })
 
 export async function designToOffice(request: FastifyRequest, body: AskBody, idempotencyKey?: string): Promise<{ readonly messageId: string; readonly told: number } | null> {
   const context = requireContext(request)

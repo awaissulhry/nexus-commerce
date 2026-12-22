@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USUAL_CALLS } from './usual'
-import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeLocaleOf, placeOfStation, placeShown, placeText, TOLD_PLACES, toldPlaceOf } from './place'
+import { READY_DEPARTMENTS, readyNames } from '../departments/ready'
+import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, TOLD_PLACES, toldPlaceOf } from './place'
 
 describe('where a call for help comes from when its sender does not stand at the station it hangs on', () => {
   it('says that the place is not known, then the place the person said, in the language of the company', () => {
@@ -13,6 +14,19 @@ describe('where a call for help comes from when its sender does not stand at the
   it('a basket says where to go while no place is known', () => {
     expect(placeShown(null, 'en', 'B-0431')).toEqual({ code: 'B-0431', name: 'With the basket' })
     expect(placeShown('Cutting', 'en', 'B-0431').code).toBe('Cutting')
+  })
+
+  it('is read in the language of the reader, whatever language the company keeps it in', () => {
+    const departments = READY_DEPARTMENTS.map((entry) => ({ name: entry.name, shortName: entry.shortName, nameI18n: readyNames(entry) }))
+    expect([placeFor('Cucitura', departments, 'en'), placeFor('Stitching', departments, 'it'), placeFor('Cucitura', departments, 'ur'), placeFor('Cucitura', departments, 'it')]).toEqual(['Stitching', 'Cucitura', 'سلائی', 'Cucitura'])
+    // No department: a station, a person's own words. A department with no words in that language keeps its own name.
+    expect(placeFor('SEW-01 · Sewing 1', departments, 'en')).toBe('SEW-01 · Sewing 1')
+    expect(placeFor('lavaggio', [{ name: 'Lavaggio', shortName: 'Lav', nameI18n: null }], 'en')).toBe('Lavaggio')
+    // Two departments of one name with different words for the reader: nobody is sent to the wrong one.
+    const two = [{ name: 'Finishing', shortName: 'Fin', nameI18n: { it: 'Finitura' } }, { name: 'Trimming', shortName: 'Trim', nameI18n: { it: 'Finitura' } }]
+    expect(placeFor('Finitura', two, 'en')).toBe('Finitura')
+    expect([readerLocaleOf('en', 'it'), readerLocaleOf('en-GB', 'it'), readerLocaleOf('ur', 'it'), readerLocaleOf('ro', 'en'), readerLocaleOf(null, 'it')]).toEqual(['en', 'en', 'ur', 'en', 'it'])
+    for (const locale of READER_LOCALES) expect(Object.values({ ...placeShown(null, locale), ...placeShown(null, locale, 'B-0431') }).every((words) => words.length > 0), locale).toBe(true)
   })
 
   it('a place to keep is one line, never blank and never too long', () => {

@@ -66,6 +66,7 @@ export type WindowAction =
   /** Whom the Ask window lists the asks of. */
   | { readonly type: 'whom'; readonly to: AskTo }
   | { readonly type: 'hurt' }
+  | { readonly type: 'danger' }
   | { readonly type: 'picture'; readonly tile: PictureTile<CallOffer> }
   | { readonly type: 'again' }
   | { readonly type: 'close' }
@@ -204,6 +205,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
               more={offer.more.map((type) => ({ typeId: type.id, name: names[type.code] ?? type.code, icon: isAskCode(type.code) ? askIcon(type.code) : problemIcon(type.code), state: stateOf(type.id) }))}
               stateOf={stateOf}
               onHurt={() => onAction({ type: 'hurt' })}
+              onDanger={() => onAction({ type: 'danger' })}
               onPicture={(tile) => onAction({ type: 'picture', tile })}
               onMore={(typeId) => {
                 const type = offer.more.find((entry) => entry.id === typeId)

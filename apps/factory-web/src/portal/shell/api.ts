@@ -200,6 +200,8 @@ export const partnerThreadSchema = z.object({
   composer: z.object({ canPost: z.boolean(), reason: z.string().nullable(), words: z.string().nullable(), replyByEmail: z.boolean(), hint: z.string().nullable() }),
   // B-TH-229 (B-TH-027): the person's own reading — what is new to them since their own last visit (never anyone else's).
   reading: z.object({ lastReadMessageId: z.string().nullable(), newCount: z.number().int(), firstNewMessageId: z.string().nullable() }).nullable().optional(),
+  // The factory's designers who write with the customer on this order (first names); absent: none.
+  designers: z.array(z.string()).optional().catch(undefined),
 })
 export type PartnerThreadRead = z.infer<typeof partnerThreadSchema>
 

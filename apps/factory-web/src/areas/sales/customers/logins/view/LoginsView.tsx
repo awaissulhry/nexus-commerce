@@ -26,7 +26,7 @@ export interface LoginsActions {
   readonly onRetry?: () => void
 }
 
-const TONE: Readonly<Record<LoginState, Tone>> = { ASKS: 'danger', LINK_WAITS: 'info', NO_LINK: 'neutral', ENDED: 'neutral', ENDS_SOON: 'warning', SIGNS_IN: 'success', DOOR_CLOSED: 'neutral', PAUSED: 'warning' }
+const TONE: Readonly<Record<LoginState, Tone>> = { ASKS: 'danger', LINK_WAITS: 'info', NO_LINK: 'neutral', ENDED: 'neutral', ENDS_SOON: 'warning', NEVER_IN: 'neutral', SIGNS_IN: 'success', DOOR_CLOSED: 'neutral', PAUSED: 'warning' }
 
 /** Today, yesterday, else the day; with the time while it is near. */
 function when(t: Translate, locale: 'it' | 'en', at: string, now: Date): string {
@@ -38,8 +38,11 @@ function when(t: Translate, locale: 'it' | 'en', at: string, now: Date): string 
   return formatDate(at, { locale })
 }
 
-/** The line under the state: since when, by whom, until when, from where. */
-function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date, closed: boolean): string | null {
+/** The device and the place of the last visit. */
+const fromWhere = (person: Login): string => [person.last?.device, person.last?.place].filter(Boolean).join(', ')
+
+/** The line under the state: since when, by whom, until when, from where. The list has a column for the last visit: there the state does not say it again. */
+function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date, closed: boolean, inList: boolean): string | null {
   const day = (at: string) => formatDate(at, { locale })
   switch (person.state) {
     case 'ASKS':
@@ -48,27 +51,29 @@ function stateLine(t: Translate, locale: 'it' | 'en', person: Login, now: Date, 
     case 'LINK_WAITS':
       return person.link ? (person.link.by ? t('line.sentBy', { when: when(t, locale, person.link.sentAt, now), by: firstName(person.link.by), date: day(person.link.expiresAt) }) : t('line.sent', { when: when(t, locale, person.link.sentAt, now), date: day(person.link.expiresAt) })) : null
     case 'NO_LINK':
-      return person.heldBy ? t(`heldBy.${person.heldBy}`) : t('line.neverIn')
+      return person.heldBy ? t(`heldBy.${person.heldBy}`) : t(inList ? 'line.oldLink' : 'line.neverIn')
     case 'DOOR_CLOSED':
       return t(closed ? 'line.blocked' : 'line.doorOff')
     case 'PAUSED':
       return person.paused?.since ? (person.paused.by ? t('line.pausedBy', { date: day(person.paused.since), by: person.paused.by }) : t('line.paused', { date: day(person.paused.since) })) : null
     case 'ENDED':
       return person.accessUntil ? t('line.ended', { date: day(person.accessUntil) }) : null
+    case 'NEVER_IN':
+      return null
     case 'ENDS_SOON':
     case 'SIGNS_IN': {
-      if (!person.last) return null
-      const place = [person.last.device, person.last.place].filter(Boolean).join(', ')
+      if (!person.last || inList) return null
+      const place = fromWhere(person)
       return place ? t('line.lastFrom', { when: when(t, locale, person.last.at, now), place }) : when(t, locale, person.last.at, now)
     }
   }
 }
 
-function State({ person, now, closed }: { readonly person: Login; readonly now: Date; /** The organisation is blocked or archived. */ readonly closed: boolean }) {
+function State({ person, now, closed, inList = false }: { readonly person: Login; readonly now: Date; /** The organisation is blocked or archived. */ readonly closed: boolean; readonly inList?: boolean }) {
   const t = useT(NS)
   const locale = useLocale()
   const words = person.state === 'ENDS_SOON' && person.accessUntil ? t('state.endsIn', { count: daysUntil(person.accessUntil, now) }) : t(`state.${person.state}`)
-  const line = stateLine(t, locale, person, now, closed)
+  const line = stateLine(t, locale, person, now, closed, inList)
   return (
     <span className="fw-lg-cell">
       <span>
@@ -201,7 +206,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           '',
           '',
           '',
-          <span key="acts" className="fw-lg-acts">
+          <span key="acts" className="fw-lg-acts is-brand">
             {brand.people.length > 0 && !brand.portalOn && brand.may.manage && !brand.closed && (
               <Button size="sm" onClick={() => actions?.onOpen?.({ kind: 'openDoor', brand, person: null })}>
                 {t('act.openDoor')}
@@ -227,8 +232,15 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
           mayDo(t, roles, person, false),
           t(person.seesPrices ? 'yes' : 'no'),
           person.since ? day(person.since) : person.invitedAt ? t('invitedOn', { date: day(person.invitedAt) }) : '—',
-          person.last ? when(t, locale, person.last.at, now) : t('never'),
-          <State key="state" person={person} now={now} closed={brand.closed} />,
+          person.last ? (
+            <span key="last" className="fw-lg-cell">
+              <span>{when(t, locale, person.last.at, now)}</span>
+              {fromWhere(person) && <span className="fw-lg-sub">{fromWhere(person)}</span>}
+            </span>
+          ) : (
+            t('never')
+          ),
+          <State key="state" person={person} now={now} closed={brand.closed} inList />,
           <RowActs key="acts" brand={brand} person={person} actions={actions} />,
         ],
       })),
@@ -252,7 +264,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
       ) : rows.length === 0 ? (
         <EmptyState icon={<KeyRound size={22} aria-hidden />} title={t('empty.filter')} />
       ) : (
-        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['22%', '11%', '8%', '12%', '12%', '15%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
+        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['22%', '10%', '8%', '11%', '13%', '16%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
       )}
       {model.brands.length > model.shown && (
         <p className="fw-lg-more">

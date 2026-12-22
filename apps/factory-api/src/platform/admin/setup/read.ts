@@ -13,7 +13,7 @@ import { missingStarter } from '@nexus/factory-domain/plant/starter'
 import { USUAL_SCALES, type UsualScale } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { PRODUCTION_CALLS_MANAGE, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
-import { hasHelpButtons } from '@nexus/factory-domain/production/calls/usual'
+import { helpButtonsOf } from '@nexus/factory-domain/production/calls/usual'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -38,10 +38,11 @@ import type { SetupView } from './contract'
  *   baskets      the active plants with "Make the baskets when I print" (production.settings.view)
  *   places       the active plants and the usual places each lacks (inventory.locations.view, over every customer: a place names them all)
  *   morningRun   the active plants and when the plan runs there every day (planning.view)
- *   helpCalls    the active sites with a floor and their help calls (production.calls.view); missing only where there is none at all
+ *   helpCalls    the active sites with a floor, their help calls and the usual ones each lacks, SAFETY first (production.calls.view); one
+ *                switched off is not missing, but a site whose SAFETY is off or was never there says so
  *   emergency    the active sites with a floor and the number to call when someone is badly hurt (devices.view)
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
- * Lists with something of the factory's own in them are the factory's: nothing is ever proposed for them.
+ * Lists with something of the factory's own in them are the factory's: nothing is ever proposed for them (the size lists, the machines).
  */
 
 const DEVICES_VIEW: Permission = 'devices.view'
@@ -72,9 +73,6 @@ export async function missingMachines(db: Pick<CommandTx, 'machineClass' | 'mach
   const missing = missingStarter(new Set(), new Set(symptoms.map((row) => row.code)))
   return { types, missing: missing.classes.length + missing.symptoms.length }
 }
-
-/** How many help buttons a site shows: the locked basket's own ask alone is none (factory-domain hasHelpButtons). */
-const buttonsOf = (codes: readonly string[]): number => (hasHelpButtons(codes) ? codes.length : 0)
 
 /** May the person make places at the site: the right there, over every customer (the warehouse holds everybody's goods). */
 export const mayKeepPlaces = (actor: Actor, site: { readonly id: string; readonly companyId: string }): boolean =>
@@ -179,9 +177,12 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     let helpCalls: SetupView['helpCalls'] = null
     if (holds(actor, PRODUCTION_CALLS_VIEW)) {
       const sites = await sitesOf(PRODUCTION_CALLS_VIEW, ['PLANT', 'WAREHOUSE'])
-      const calls = await usualCallsOf(client, sites.map((site) => site.id))
+      const usual = await usualCallsOf(client, sites.map((site) => site.id))
       helpCalls = {
-        sites: sites.map((site) => ({ siteId: site.id, companyId: site.companyId, name: site.name, calls: buttonsOf(calls.get(site.id)?.codes ?? []), missing: calls.get(site.id)?.missing.length ?? 0, may: mayAt(PRODUCTION_CALLS_MANAGE, site) })),
+        sites: sites.map((site) => {
+          const { calls, safety, missing } = usual.get(site.id)!
+          return { siteId: site.id, companyId: site.companyId, name: site.name, calls: helpButtonsOf(calls), safety, missing: missing.map(({ code, labelIt, labelEn }) => ({ code, labelIt, labelEn })), may: mayAt(PRODUCTION_CALLS_MANAGE, site) }
+        }),
       }
     }
 

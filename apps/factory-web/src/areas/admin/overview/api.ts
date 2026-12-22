@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import type { ApiClient } from '../../../lib/api/client'
 import { departmentsAnswerSchema } from '../../../lib/department/use-departments'
 import { siteEmergencySchema } from '../shared/emergency/emergency'
@@ -8,6 +9,10 @@ import { siteEmergencySchema } from '../shared/emergency/emergency'
  * things (a part is null when it is not the person's to read), `POST /admin/setup/fill` makes what the person saw in the list and
  * pressed for. Only what is missing is made; a part outside the person's rights comes back in `left`.
  */
+
+/** A help call in the words of the factory's own list. */
+const namedCall = z.object({ code: z.string(), labelIt: z.string(), labelEn: z.string() })
+export type NamedCall = z.infer<typeof namedCall>
 
 const setupSchema = z.object({
   numbers: z
@@ -35,7 +40,7 @@ const setupSchema = z.object({
   baskets: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
   places: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), places: z.number(), missing: z.array(z.object({ kind: z.string(), name: z.string() })), may: z.boolean() })) }).nullable(),
   morningRun: z.object({ usual: z.string(), sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), at: z.string().nullable(), may: z.boolean() })) }).nullable(),
-  helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), missing: z.number(), may: z.boolean() })) }).nullable(),
+  helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })) }).nullable(),
   emergency: z.object({ sites: z.array(siteEmergencySchema.extend({ companyId: z.string(), name: z.string(), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
 })
@@ -57,6 +62,7 @@ export interface FillBody {
 
 const fillAnswer = z.object({
   made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number() }),
+  helpCalls: z.array(z.object({ siteId: z.string(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   left: z.array(z.string()),
 })
 export type FillAnswer = z.infer<typeof fillAnswer>

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Eye, Hand, Layers, Mic, Shirt, TriangleAlert, Wrench } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ClipboardPen, Eye, Hand, Layers, Mic, Shirt, TriangleAlert, Wrench } from 'lucide-react'
 import { FloorButton, FloorList, FloorListRow } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
@@ -27,12 +27,15 @@ export interface MoreCall {
   readonly state: string | null
 }
 
-export function SixPictures({ six, more, stateOf, onHurt, onPicture, onMore }: {
+export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, onMore }: {
   readonly six: readonly PictureTile<CallOffer>[]
   readonly more: readonly MoreCall[]
   /** What is known of the call behind a picture ("Seen", "Saved on this tablet"); null: nothing yet. */
   readonly stateOf: (typeId: string) => string | null
+  /** A person is hurt: the call goes out with this press. */
   readonly onHurt: () => void
+  /** A danger, a near miss, an accident to write down: no call. */
+  readonly onDanger: () => void
   readonly onPicture: (tile: PictureTile<CallOffer>) => void
   readonly onMore: (typeId: string) => void
 }) {
@@ -63,6 +66,10 @@ export function SixPictures({ six, more, stateOf, onHurt, onPicture, onMore }: {
       ) : (
         <p className="fw-floor-lead">{t('tiles.none')}</p>
       )}
+      {/* Quiet, under the pictures: to write a danger down calls nobody. */}
+      <FloorButton size="md" variant="quiet" block icon={<ClipboardPen />} onClick={onDanger}>
+        {fw('six.danger')}
+      </FloorButton>
       {more.length > 0 ? (
         <FloorList label={t('six.more')}>
           {more.map((call) => (

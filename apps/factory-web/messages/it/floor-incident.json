@@ -4,14 +4,13 @@
     "title": "Qualcuno si è fatto male?",
     "callFirst": "Prima chiama:",
     "numberLabel": "Numero di emergenza {number}",
-    "callNow": "Chiama subito",
+    "callNow": "Chiama ora",
     "aidersUnknown": "I nomi degli addetti al primo soccorso arrivano con la rete. Chiama il tuo capo squadra.",
     "aidersNone": "Per questo stabilimento non è registrato nessun addetto al primo soccorso. Chiama il tuo capo squadra.",
     "aiders_one": "Addetto al primo soccorso:",
     "aiders_other": "Addetti al primo soccorso:",
     "aiderShift": "{name} · {shift}",
     "asOf": "Addetti come letti qui alle {time}",
-    "help": "Chiama aiuto",
     "helpCall": "Chiama aiuto: {call}",
     "callName": {
       "SAFETY": "Sicurezza",
@@ -20,9 +19,10 @@
     "helpOneTap": "Un tocco manda la chiamata. Funziona anche senza rete.",
     "helpCalled": "Aiuto chiamato: {call}",
     "helpRefused": "La chiamata di aiuto non è stata presa: {call}",
+    "helpFailed": "Non è partita. Chiama il {number} e chiama a voce.",
     "helpFollow": "Segui la chiamata",
     "helpOpen": {
-      "SENT": "Aiuto chiamato: {call}. Nessuno l’ha ancora vista.",
+      "SENT": "Aiuto chiamato: {call}.",
       "SEEN": "Aiuto chiamato: {call}. Qualcuno l’ha vista.",
       "ON_THE_WAY": "Aiuto chiamato: {call}. Qualcuno sta arrivando."
     },

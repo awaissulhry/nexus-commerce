@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Check, FileText, Info, Lock, MoreHorizontal, Plus } from 'lucide-react'
 import type { LooksPage, LookView, LookWithDesign } from '@nexus/factory-domain/documents/look/contracts'
 import type { ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
 import { Banner, Card, Field, Menu, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { FileDropzone } from '../../../../../lib/i18n/ds-parts'
@@ -33,7 +34,7 @@ export interface LooksActions {
   onDismissProblem?: () => void
   /** One press: this look for everybody, on all papers. */
   onUse?: (ready: ReadyLook) => void
-  /** Opens the designer: with a ready look, the look in use, or an open draft. */
+  /** Opens the designer: with a ready look, one in use, or the version these people have begun. */
   onChange?: (ask: { ready?: ReadyLook; partyId?: string; from?: string }) => void
   onOpenDraft?: (draft: LookView) => void
   onAskCustomer?: () => void
@@ -98,12 +99,13 @@ function Looks({ model, actions }: { model: LooksModel; actions?: LooksActions }
 
 function Ready({ model, page, actions }: { model: LooksModel; page: LooksPage; actions?: LooksActions }) {
   const t = useT('admin-looks')
+  const cards = cardsOf(page)
   return (
     <div className="fw-lk-page">
       <div className="fw-lk-main">
-        <div className="fw-lk-cards">
-          {cardsOf(page).map((card) => (
-            <ReadyCard key={card.ready} card={card} model={model} page={page} actions={actions} />
+        <div className={`fw-lk-cards${cards.length > 3 ? ' more' : ''}`}>
+          {cards.map((card) => (
+            <LookCardView key={card.ready ?? card.inUse!.id} card={card} model={model} page={page} actions={actions} />
           ))}
         </div>
         <p className="fw-lk-shown">{shownWords(t, model.shown)}</p>
@@ -120,35 +122,47 @@ export function shownWords(t: (key: string, params?: Record<string, string | num
   return shown.name.number ? t('shown.invoice', { number: shown.name.number, party: shown.name.party }) : t('shown.draft', { party: shown.name.party })
 }
 
-function ReadyCard({ card, model, page, actions }: { card: LookCard; model: LooksModel; page: LooksPage; actions?: LooksActions }) {
+/** A look on its card: in use, or one press away. An own one stands here while everybody gets it. */
+function LookCardView({ card, model, page, actions }: { card: LookCard; model: LooksModel; page: LooksPage; actions?: LooksActions }) {
   const t = useT('admin-looks')
-  const { arranged } = paperOnScreen({ basics: page.basics, design: card.design, paper: 'INVOICE', language: model.shown.language, document: model.shown.document, today: model.today })
-  const name = t(`look.${card.ready}`)
-  const busy = model.busy === `use:${card.ready}`
+  const { ready, inUse } = card
+  const { arranged } = paperOnScreen({ basics: page.basics, design: card.design, paper: card.paper, language: model.shown.language, document: card.paper === 'INVOICE' ? model.shown.document : null, today: model.today })
+  const name = ready ? t(`look.${ready}`) : t('who.version', { look: t('look.own'), revision: inUse!.revision })
+  const busy = ready !== null && model.busy === `use:${ready}`
+  const everywhere = inUse !== null && inUse.dresses.length === PAPERS.length
   return (
-    <section className={`fw-lk-card${card.inUse ? ' on' : ''}`} aria-label={name}>
-      <PaperView paper={arranged} pictureSrc={pictureSrcOf(page.basics, model.fresh)} label={t('card.picture', { look: name })} />
+    <section className={`fw-lk-card${inUse ? ' on' : ''}`} aria-label={name}>
+      <PaperView paper={arranged} pictureSrc={pictureSrcOf(page.basics, model.fresh)} label={card.paper === 'INVOICE' ? t('card.picture', { look: name }) : `${t(`paper.${card.paper}`)}: ${name}`} />
       <div className="fw-lk-card-foot">
         <div>
           <h3>{name}</h3>
-          <p>{t(`says.${card.ready}`)}</p>
+          {ready && <p>{t(`says.${ready}`)}</p>}
+          {inUse && (!ready || !everywhere) && <p>{papersWords(inUse.dresses, t)}</p>}
         </div>
-        {card.inUse ? (
+        {inUse ? (
           <Pill tone="success">
             <Check size={12} aria-hidden /> {t('inUse')}
           </Pill>
         ) : (
-          page.may.manage && (
-            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} onClick={() => actions?.onUse?.(card.ready)}>
+          page.may.manage &&
+          ready && (
+            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} onClick={() => actions?.onUse?.(ready)}>
               {t('use')}
             </Button>
           )
         )}
       </div>
       {page.may.manage && (
-        <Button size="sm" variant="link" inline disabled={model.busy !== null} onClick={() => actions?.onChange?.(card.inUse ? {} : { ready: card.ready })}>
-          {t('change')}
-        </Button>
+        <span className="fw-lk-card-acts">
+          <Button size="sm" variant="link" inline disabled={model.busy !== null} onClick={() => actions?.onChange?.(inUse ? { from: inUse.id } : { ready: ready! })}>
+            {t('change')}
+          </Button>
+          {inUse && ready && !everywhere && (
+            <Button size="sm" variant="link" inline disabled={model.busy !== null} aria-busy={busy || undefined} onClick={() => actions?.onUse?.(ready)}>
+              {t('card.all', { count: PAPERS.length })}
+            </Button>
+          )}
+        </span>
       )}
     </section>
   )
@@ -195,18 +209,19 @@ function WhoCard({ page, actions }: { page: LooksPage; actions?: LooksActions })
 
 function LookCell({ row, may, actions }: { row: WhoRow; may: boolean; actions?: LooksActions }) {
   const t = useT('admin-looks')
-  const { draft, look } = row
+  const { drafts, look } = row
   return (
     <>
       {look ? t('who.version', { look: t(lookNameKey(look)), revision: look.revision }) : row.papers.length > 0 ? t('look.before') : t('who.asEverybody')}
-      {draft && may && (
-        <span className="nds-summary-sub">
-          {t('who.draft', { revision: draft.revision })}{' '}
-          <Button size="xs" variant="link" inline onClick={() => actions?.onOpenDraft?.(draft)}>
-            {t('who.goOn')}
-          </Button>
-        </span>
-      )}
+      {may &&
+        drafts.map((draft) => (
+          <span key={draft.id} className="nds-summary-sub">
+            {t('who.draft', { revision: draft.revision })}{' '}
+            <Button size="xs" variant="link" inline onClick={() => actions?.onOpenDraft?.(draft)}>
+              {t('who.goOn')}
+            </Button>
+          </span>
+        ))}
     </>
   )
 }
@@ -214,10 +229,10 @@ function LookCell({ row, may, actions }: { row: WhoRow; may: boolean; actions?: 
 function WhoActions({ row, may, actions }: { row: WhoRow; may: boolean; actions?: LooksActions }) {
   const t = useT('admin-looks')
   const locale = useLocale()
-  const { look, party, draft } = row
+  const { look, party, drafts } = row
   return (
     <span className="fw-lk-acts">
-      {may && !draft && (
+      {may && drafts.length === 0 && (
         <Button size="sm" onClick={() => actions?.onChange?.(party ? { partyId: party.id } : look ? { from: look.id } : {})}>
           {t('change')}
         </Button>
@@ -230,7 +245,7 @@ function WhoActions({ row, may, actions }: { row: WhoRow; may: boolean; actions?
           { id: 'versions', label: t('who.versions'), onSelect: () => actions?.onVersions?.(party) },
           ...(look ? [{ id: 'pdf', label: t('who.pdf'), href: samplePdfHref(look.id, row.papers[0] ?? 'INVOICE', locale === 'en' ? 'en' : 'it'), target: '_blank' as const }] : []),
           ...(may && look ? [{ id: 'stop', label: t(party ? 'who.stopOne' : 'who.stopAll'), onSelect: () => actions?.onStop?.(party) }] : []),
-          ...(may && draft ? [{ id: 'delete', label: t('who.delete', { revision: draft.revision }), tone: 'danger' as const, onSelect: () => actions?.onDelete?.(draft) }] : []),
+          ...(may ? drafts.map((draft) => ({ id: `delete-${draft.id}`, label: t('who.delete', { revision: draft.revision }), tone: 'danger' as const, onSelect: () => actions?.onDelete?.(draft) })) : []),
         ]}
       />
     </span>
@@ -274,6 +289,8 @@ function EveryPaper({ model, page, actions }: { model: LooksModel; page: LooksPa
       <Card header={t('every.title')} headingLevel={2}>
         <div className="fw-lk-every">
           <Logo model={model} page={page} actions={actions} />
+          {/* Said before the press: these change only with a fresh code. */}
+          {(may.branding || model.mayBank) && <p className="fw-adm-hint">{t(!model.mayBank ? 'every.code' : may.branding ? 'every.codeAll' : 'every.codeBank')}</p>}
           <div>
             <span className="fw-lk-label">{t('every.colour')}</span>
             <ColourDots value={basics.colour} label={t('every.colour')} disabled={!may.branding || model.busy !== null} onPick={actions?.onColour} />

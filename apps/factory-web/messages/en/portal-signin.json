@@ -111,7 +111,7 @@
     "INVITATION_ENDED": "Your invitation to the {company} portal is no longer valid. Ask {contact} for a new one.",
     "PORTAL_OFF": "The {company} portal is not switched on for your organisation yet. Contact {contact}.",
     "TERMS_NOT_PUBLISHED": "The {company} portal is not open yet: its portal terms are not published. Contact {contact}.",
-    "contactPerson": "your contact at {company}",
+    "contactAnonymous": "the factory",
     "write": "Write an e-mail"
   },
   "office": "I work at the factory",
@@ -121,10 +121,10 @@
     "notFound": "We do not know this portal address. Check the address in your invitation e-mail, or ask the company that invited you."
   },
   "foot": {
-    "invite": "The portal is by invitation. Ask your contact at {company}:",
-    "inviteNoContact": "The portal is by invitation. Ask your contact at {company}.",
+    "invite": "The portal is by invitation. Ask {company}:",
+    "inviteNoContact": "The portal is by invitation. Ask {company}.",
     "inviteAnonymous": "The portal is by invitation. Ask your contact at the company that invited you.",
-    "privacy": "Privacy notice of {company}",
+    "privacy": "Privacy notice",
     "newTab": "opens in a new tab",
     "legal": "Company details"
   },

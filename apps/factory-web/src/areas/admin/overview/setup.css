@@ -37,7 +37,9 @@
 /* the window */
 .fw-setup-parts > li { padding: var(--nds-space-10) 0; border-top: 1px solid var(--nds-border-subtle); }
 .fw-setup-part-body { display: grid; gap: var(--nds-space-6); padding-left: var(--nds-space-24); color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.45; }
-.fw-setup-part-body p { margin: 0; }
+.fw-setup-part-body p,
+.fw-setup-said p { margin: 0; }
+.fw-setup-said { display: grid; gap: var(--nds-space-4); }
 .fw-setup-numbers { display: grid; gap: var(--nds-space-8); }
 .fw-setup-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--nds-space-10); }
 .fw-setup-note { color: var(--nds-text-2); }

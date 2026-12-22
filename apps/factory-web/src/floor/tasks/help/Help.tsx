@@ -18,9 +18,11 @@ import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
-import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
+import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { keepHelp, keptHelp } from './kept'
+import { hurtWaiting, pressHurt } from './hurt'
+import { hurtCallOf } from '../incident/model'
 import { asksVoice, helpOffer } from './six'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
@@ -64,7 +66,8 @@ export function FloorHelp() {
         void sessionEnded()
         return null
       }
-      const kept = KEPT.get('station') ?? keptHelp(deviceId)
+      const memory = KEPT.get('station') ?? keptHelp(deviceId)
+      const kept = memory ? { ...memory, value: hurtFirst(memory.value) } : null
       const waits = answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable'
       if (kept && waits) {
         setStation({ value: kept.value, asOf: kept.asOf })
@@ -127,7 +130,7 @@ export function FloorHelp() {
     void read().then((value) => {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
-      const call = callOfPress(value?.open ?? [], view.item.result, shown.typeId)
+      const call = callOfPress(value?.open ?? [], view.item?.result ?? null, shown.typeId)
       if (!call) return
       if (!sayNext.current) return setStep({ kind: 'call', callId: call.id })
       sayNext.current = false
@@ -227,8 +230,18 @@ export function FloorHelp() {
     setStep({ kind: 'media', callId, media })
   }
 
+  /** A person is hurt: the call goes out with this press (one that is out already is not sent again), then the page with the number to call. */
+  const callHurt = async () => {
+    if (!hurtCallOf(station?.value ?? null, new Date())) {
+      const pressed = await pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), workerId, station?.value ?? null) })
+      feedback(pressed.kind === 'failed' ? 'error' : 'success')
+    }
+    router.push(TASK_ROUTES.incident)
+  }
+
   const press = async (typeId: string) => {
-    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
+    // A person hurt can call also while nothing could be read here.
+    const tile = station?.value.tiles.find((entry) => entry.type.id === typeId) ?? (typeId === HURT_TILE.type.id ? HURT_TILE : undefined)
     if (!tile) return
     const what = tilePress(tile, queued, new Date())
     feedback('success')
@@ -320,6 +333,8 @@ export function FloorHelp() {
       case 'tile':
         return void press(action.typeId)
       case 'hurt':
+        return void callHurt()
+      case 'danger':
         return router.push(TASK_ROUTES.incident)
       case 'picture':
         if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })

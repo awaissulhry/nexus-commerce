@@ -16,6 +16,7 @@ import {
 } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -137,8 +138,11 @@ export const stationStateContract = defineContract({
   },
 })
 
-const sendBody = input({
-  typeId: id(),
+const sendFields = input({
+  /** The site's call type; a person hurt is sent by its `code` instead. */
+  typeId: id().optional(),
+  /** The red button: a person is hurt. By its code, so a site that lacks the kind, or a phone that read nothing yet, sends it all the same (./hurt.ts). */
+  code: z.literal(SAFETY_CODE).optional(),
   /** The tablet's own id for the call (A1 §3.8): a resent call is made once. */
   clientEventId: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/, 'A client event id is 1 to 80 letters, digits, dots, colons, underscores or hyphens.'),
   /**
@@ -164,6 +168,7 @@ const sendBody = input({
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
+const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], message: 'Name the call by its type, or by the code SAFETY.' })
 export type SendBody = z.infer<typeof sendBody>
 
 const sendAnswer = output({
@@ -243,7 +248,7 @@ export const listCallsContract = defineContract({
     typeId: id().optional(),
     kind: csv(CALL_KINDS).optional(),
     status: csv(CALL_STATUSES).optional(),
-    /** open (default: the inbox, oldest first), closed or all (newest first). */
+    /** open (default: the inbox, a person who is hurt first, then the newest), closed or all (newest first). */
     view: z.enum(CALL_VIEWS).default('open'),
     tile: z.enum(CALL_TILES).optional(),
     /** Sent on or after / before these days of the site (inclusive). */

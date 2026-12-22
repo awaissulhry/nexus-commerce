@@ -112,6 +112,7 @@ export function forYouChipOf(item: Pick<ForYouItem, 'kind' | 'call'>): ForYouChi
   if (item.kind === 'PROBLEM') {
     const state = cardStateOf(call)
     if (state === 'TOLD') return { key: 'card.state.TOLD', tone: 'warning', mark: 'hourglass' }
+    if (state === 'SEEN') return { key: 'card.state.SEEN', tone: 'info', mark: 'hourglass' }
     if (state === 'COMES') return { key: 'card.state.COMES', tone: 'info', mark: 'comes' }
     if (state === 'OFFICE') return { key: 'card.state.OFFICE', tone: 'danger', mark: 'office' }
     return null

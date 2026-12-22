@@ -147,9 +147,24 @@
       "done": "On at {names}"
     },
     "helpCalls": {
-      "open": "None at {names}: nobody there can call for help. “Fill in” makes them",
-      "notMine": "None at {names}: nobody there can call for help. The production manager makes them",
-      "none": "None at {names}: nobody there can call for help. Add them in Floor rules",
+      "none": {
+        "fill": "None at {names}: nobody there can call the team leader. “Fill in” makes them",
+        "notMine": "None at {names}: nobody there can call the team leader. The production manager makes them"
+      },
+      "noSafety": {
+        "fill": "No “Safety” button for a person who is hurt at {names}. “Fill in” makes it",
+        "notMine": "No “Safety” button for a person who is hurt at {names}. The production manager makes it"
+      },
+      "safetyOff": {
+        "fill": "The “Safety” button for a person who is hurt is switched off at {names}. “Fill in” switches it on",
+        "notMine": "The “Safety” button for a person who is hurt is switched off at {names}. The production manager switches it on"
+      },
+      "some": {
+        "fill_one": "1 help button is missing at {names}. “Fill in” makes it",
+        "fill_other": "{count} help buttons are missing at {names}. “Fill in” makes them",
+        "notMine_one": "1 help button is missing at {names}. The production manager makes it",
+        "notMine_other": "{count} help buttons are missing at {names}. The production manager makes them"
+      },
       "done": "Ready at {names}"
     },
     "emergency": {
@@ -204,7 +219,9 @@
     "placesAt": "{name}: {places}",
     "places": "A delivery lands at the first place. Goods that wait lie on hold. You can change the names and add more places in the warehouse.",
     "morningRun": "Every morning at {time} the plan works out what to buy and what to make from the orders. It orders nothing by itself. You can change the time or switch it off.",
-    "helpCalls": "One tap on a tablet or phone calls the team leader. If nobody answers, the office is told. You can say who answers each call in Floor rules.",
+    "helpCalls": "One tap on a tablet or phone calls the team leader. If nobody answers, the office is told. You can say who answers each call in Floor rules. A button that you switched off stays off, except “Safety”.",
+    "helpCallsAt": "{name}: {calls}",
+    "safetyOff": "One change at {name}: the “Safety” button is switched off. It is switched on again, so that a person who is hurt can call.",
     "machines": "The usual types of machine and signs of trouble: {count} rows. You can change them."
   },
   "made": {
@@ -227,6 +244,10 @@
     "morningRun_other": "what to buy every morning at {count} sites",
     "helpCalls_one": "1 help button",
     "helpCalls_other": "{count} help buttons",
+    "helpCallsAt": "Help buttons at {name}: {calls}",
+    "helpCallsMore_one": "{calls} and 1 more",
+    "helpCallsMore_other": "{calls} and {count} more",
+    "safetyOn": "The “Safety” button is switched on again at {name}",
     "machines_one": "1 row for the machines",
     "machines_other": "{count} rows for the machines"
   },

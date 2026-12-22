@@ -4,6 +4,7 @@ import { START_FISCAL_KINDS, START_KINDS, usualPattern } from '@nexus/factory-do
 import { USUAL_RUN_TIME } from '@nexus/factory-domain/planning/settings/settings'
 import { USUAL_SCALES } from '@nexus/factory-domain/product/sizes/usual'
 import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
+import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { DepartmentAnswer } from '../../../lib/department/model'
@@ -43,6 +44,12 @@ export const SIX = READY_DEPARTMENTS.slice(0, 6).map((entry) => departmentRow(en
 const missingSeries = START_KINDS.map((kind) => ({ kind, fiscal: START_FISCAL_KINDS.includes(kind), pattern: usualPattern(kind) }))
 const plant = { siteId: SITES[0]!.id, companyId: SITES[0]!.companyId, name: SITES[0]!.name }
 
+/** The usual help calls in their ready words, SAFETY first, as the API names those a site lacks. */
+export const NAMED_CALLS = USUAL_CALLS.map(({ code }) => {
+  const { labelIt, labelEn } = standardReasonsOf('HELP_CALL').find((reason) => reason.code === code)!
+  return { code, labelIt, labelEn }
+})
+
 /** Nothing of the usual things is there; the person may fill in every part. */
 export const EMPTY_SETUP: SetupAnswer = {
   numbers: { companies: [{ companyId: COMPANIES[0]!.id, code: COMPANIES[0]!.code, name: 'Officina Demo', may: true, needed: START_KINDS.length, missing: missingSeries }] },
@@ -51,7 +58,7 @@ export const EMPTY_SETUP: SetupAnswer = {
   baskets: { sites: [{ ...plant, on: false, may: true }] },
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
-  helpCalls: { sites: [{ ...plant, calls: 0, missing: USUAL_CALLS.length, may: true }] },
+  helpCalls: { sites: [{ ...plant, calls: 0, safety: 'NONE', missing: NAMED_CALLS, may: true }] },
   emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: false, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
 }
@@ -64,7 +71,7 @@ export const FULL_SETUP: SetupAnswer = {
   baskets: { sites: [{ ...plant, on: true, may: true }] },
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
-  helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, missing: 0, may: true }] },
+  helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, safety: 'READY', missing: [], may: true }] },
   emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: true, may: true }] },
   machines: { may: true, types: 8, missing: 0 },
 }
@@ -146,6 +153,17 @@ function OverviewDesign({ model: { open, ...viewModel } }: { model: OverviewCase
 
 const handMade = departmentRow(READY_DEPARTMENTS[4], { id: '0190f0e2-7070-7000-8000-000000000011', number: 11, name: 'Quality', shortName: 'Quality', nameI18n: null, workCentreKind: 'ASSEMBLY', floorReady: false })
 const wrongKind = model(setupWith({ departments: { may: true, departments: [SIX[1]!, SIX[3]!, handMade], missingCentres: [{ siteId: plant.siteId, siteCode: 'DN1', kind: 'SEWING' }] } }))
+// Two sites that had help calls already: one lacks most of them, the other switched SAFETY off.
+export const SHORT_OF_CALLS: SetupAnswer = {
+  ...FULL_SETUP,
+  helpCalls: {
+    sites: [
+      { ...plant, calls: 4, safety: 'NONE', missing: NAMED_CALLS.filter((call) => !['PAPER', 'TEAM_PEOPLE', 'TEAM_OTHER_TEAM', 'TEAM_LESS_WORK'].includes(call.code)), may: true },
+      { siteId: SITES[1]!.id, companyId: SITES[1]!.companyId, name: SITES[1]!.name, calls: 17, safety: 'OFF', missing: [], may: true },
+    ],
+  },
+}
+const callsShort = model({ ...DONE, setup: ok(SHORT_OF_CALLS) })
 
 export const designScreen = defineDesignScreen<OverviewCase>({
   screen: 'SCR-165',
@@ -172,10 +190,11 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       }),
       note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, left: [] } } } },
-    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, left: ['numbers', 'departments'] } } } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
+    { id: 'window-calls', label: 'The list of "Fill in": a site with four help calls, one with SAFETY switched off', model: { ...callsShort, open: 'fill' }, note: 'What a site has stays; the calls it lacks are named, SAFETY first. Only a SAFETY call that is off is switched on again, and the window says so.' },
     { id: 'window-another', label: 'Another department', model: { ...model(FACTS), open: { kind: 'new' } } },
     { id: 'window-work', label: 'What happens here?', model: { ...wrongKind, open: { kind: 'work', tick: wrongKind.departments!.rows.find((tick) => tick.wrong)! } } },
     { id: 'all-done', label: 'Every point done', model: allReady, note: 'The two lists fold to one line; "Show the points" brings them back.' },

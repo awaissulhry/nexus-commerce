@@ -257,6 +257,8 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await office('POST', `/shipping/packages/${ids.pack}/no`, { code: 'ADDRESS_NOT_CLEAR' })
     expect(await told()).toEqual(['portal.package.no'])
     expect((await portal('get', `/portal/packages/${ids.pack}`)).package).toMatchObject({ stage: 'REFUSED', refusal: { code: 'ADDRESS_NOT_CLEAR' }, may: { sendAgain: true } })
+    // It holds no piece any more: none of them is "ready" for it.
+    expect(((await portal('get', `/portal/packages/${ids.pack}`)).package.lines as Json[]).map((line) => line.ready)).toEqual(((await portal('get', `/portal/packages/${ids.pack}`)).package.lines as Json[]).map(() => 0))
     await office('POST', `/shipping/packages/${ids.pack}/open-again`, {})
     await portal('post', `/portal/packages/${ids.pack}/take-back`, {})
     const rows = (await portal('get', '/portal/packages/pieces')).rows as Json[]

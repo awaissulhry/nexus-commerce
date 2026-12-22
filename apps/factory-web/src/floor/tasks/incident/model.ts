@@ -1,15 +1,16 @@
 import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { ANONYMOUS_KINDS, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
-import type { CallType, HelpStation } from '../help/api'
-import { callWords, tilePress, type QueuedCall, type TilePress } from '../help/model'
+import { answersNextPress, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import type { CallType, HelpCall, HelpStation } from '../help/api'
+import { callWords } from '../help/model'
 
 /**
  * Report an incident's rules (B-W2b-137, SCR-230; design floor.incident, QHS-265; on the merged API of B-W2b-125). Pure, so the
  * tests hold them:
  *
  *   someone hurt first   the site's emergency number (it comes with the device's own answer, so it shows with no network and before any read), the site's
- *                        first aiders, and a call for help in one tap (the station's Safety call, else its team leader's)
+ *                        first aiders, and the call for a person hurt in one tap, from every device and at every site
  *   three taps           What happened? (Incident · Near miss · Hazard) → Where? ("Here: this station" first, this station's
  *                        machines, the site's areas, somewhere else in words) → Send
  *   without a name       a near miss or a hazard only, naming nobody (factory-domain ANONYMOUS_KINDS): sent ONLINE only, never
@@ -263,14 +264,18 @@ export function photoHeld(input: { readonly online: boolean; readonly count: num
 // ---- the call for help ------------------------------------------------------------------------------------------------------
 
 /**
- * The call the emergency's button sends in one tap: this station's Safety call (design conn "Call for help (Safety)"), else
- * its team leader's; null: no such call here (the button opens Call for help instead).
+ * The red button always sends the call for a person hurt, by its code: with or without a station, at a site that lacks the kind, on a device
+ * that has read nothing yet and with no network. It never opens another page instead.
+ *
+ * This person's own open call of it, as the office reads it (their next press shows it, never a second one); null: none.
  */
-export function helpCallOf(station: Pick<HelpStation, 'station' | 'tiles'> | null): CallType | null {
-  if (!station?.station) return null
-  const types = station.tiles.map((tile) => tile.type)
-  return types.find((type) => type.code === 'SAFETY') ?? types.find((type) => type.kind === 'SUPERVISOR') ?? null
+export function hurtCallOf(station: Pick<HelpStation, 'open'> | null, now: Date, sentId: string | null = null): HelpCall | null {
+  // The one this screen sent, by its id: a call that names nobody holds the button only for a moment, its sender still says where they are.
+  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
 }
+
+/** The site's own kind for a person hurt, for its name on the button; null: the site has none, or nothing is read yet. */
+export const hurtTypeOf = (station: Pick<HelpStation, 'tiles'> | null): CallType | null => station?.tiles.find((tile) => tile.type.code === SAFETY_CODE)?.type ?? null
 
 /** owr-s5-n1 (look17b L17b-2 (2)): the calls the emergency's button sends whose names the floor keeps in Urdu (`emergency.callName.<CODE>`). */
 export const HELP_CALL_NAMED = ['SAFETY', 'TEAM_LEADER'] as const
@@ -288,12 +293,6 @@ export function helpCallName(type: Pick<CallType, 'code' | 'labelIt' | 'labelEn'
   // owr-a-gh-floor-data-3: any other call on an Urdu floor — a standard call type nobody renamed says the floor catalogue's Urdu
   // (`floor-data` HELP_CALL), as the help page's own tiles; else the site's English
   return callWords(type, urdu ? 'ur' : locale)
-}
-
-/** What the one tap does: shows the station's open call of that type, the one still on this tablet, or sends (help/model). */
-export function helpPress(station: HelpStation, type: CallType, queued: readonly QueuedCall[], now: Date): TilePress {
-  const tile = station.tiles.find((entry) => entry.type.id === type.id) ?? { type, open: null }
-  return tilePress(tile, queued, now)
 }
 
 // ---- refusals ----------------------------------------------------------------------------------------------------------------

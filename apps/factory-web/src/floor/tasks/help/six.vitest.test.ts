@@ -63,7 +63,7 @@ describe('what each picture sends', () => {
 
 describe('the window', () => {
   const offer = helpOffer(USUAL, { onBasket: false })
-  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
+  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onDanger: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
 
   it('"Someone is hurt" stands before every picture, and also where the site has no calls at all', () => {
     const html = view('en')

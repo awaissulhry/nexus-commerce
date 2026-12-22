@@ -1,9 +1,9 @@
 import type { LookPage } from '@nexus/factory-domain/documents/look/contracts'
-import type { PaperDesign, ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import type { PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import type { Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { InvoicePaper, ShownPaper } from '../api'
-import type { Selected, Target, Tool } from './model'
+import type { Selected, Target, Tool, Unsaid } from './model'
 
 /** Whose papers the look is put into use for. */
 export type Whom = 'EVERYBODY' | 'CUSTOMER' | 'INVOICE'
@@ -49,8 +49,10 @@ export interface DesignerModel {
   /** May add pictures (files.upload). */
   readonly mayPictures: boolean
   readonly dialog: UseDialog | null
-  /** The person asked for this ready look, and found the draft they (or another) had begun before; null: nothing to say. */
-  readonly began: ReadyLook | null
+  /** Another version begun for the same people and not in use, while nothing is changed here yet; null: nothing to say. */
+  readonly otherHref: string | null
+  /** The words asked for on the way to "Use it": the thing and the language it lacks (its field takes the focus). */
+  readonly write: { readonly id: string; readonly language: DocumentLanguage } | null
   readonly today: string
 }
 
@@ -66,8 +68,6 @@ export interface DesignerActions {
   onSave?: () => void
   /** Changed in another window meanwhile: what stands there is taken (`onSave`: this window's is kept). */
   onTheirs?: () => void
-  /** The draft begun again from a ready look, with its own words. */
-  onStartAgain?: (ready: ReadyLook) => void
   onPaper?: (paper: Paper) => void
   onLanguage?: (language: DocumentLanguage) => void
   /** null: a made-up paper. */
@@ -79,6 +79,8 @@ export interface DesignerActions {
   onAskUse?: () => void
   onDialog?: (change: Partial<UseDialog>) => void
   onUse?: () => void
+  /** From the window: to the words that stand in one language only. */
+  onWriteOther?: (missing: Unsaid) => void
   onClose?: () => void
   /** A version in use never changes: a new one starts from it. */
   onNewVersion?: () => void

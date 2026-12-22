@@ -19,8 +19,8 @@
       "MACHINE": "Machine problem",
       "PAPER": "Page lost or damaged"
     },
-    "told": "The team leader and the office are told.",
-    "toldOffice": "The office is told."
+    "told": "Sent. Here you see who comes.",
+    "toldOffice": "Sent to the office."
   },
   "ask": {
     "title": "Ask for help · {code}",
@@ -66,7 +66,7 @@
     "notFound": "This basket is not at this site.",
     "forbidden": "You may not do this here. Ask your team leader.",
     "failed": "It did not go. Try again.",
-    "already": "Already told for {code}: the team leader comes.",
+    "already": "Already told for {code}. Here you see who comes.",
     "saved": "{what}: saved here. It goes to the team leader when the network is back.",
     "savedUnanswered": "{what}: saved here. The office did not answer: it is sent again by itself.",
     "again": "Back",
@@ -100,6 +100,7 @@
     "officeNote": "Nobody came in time: the office is told.",
     "state": {
       "TOLD": "Told",
+      "SEEN": "Seen",
       "COMES": "The team leader comes",
       "OFFICE": "It is at the office now",
       "SOLVED": "Solved"

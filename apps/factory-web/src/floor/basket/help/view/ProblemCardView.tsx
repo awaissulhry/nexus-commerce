@@ -1,12 +1,13 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Building2, Camera, Check, CheckCheck, Hourglass, MapPin, Mic, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { Building2, Camera, Check, CheckCheck, Eye, Hourglass, MapPin, Mic, TriangleAlert, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { AnswerStep, CallFlag } from '../api'
+import { HeardLine } from '../../../calls/view/HeardLine'
 import { canTakeBack, CARD_TONE, cardStateOf, cardWordsKey, isProblemCode, leaderButtons, mediaHeld, spotPlace, spotShown, workerCanSolve, type CardState } from '../model'
 import '../help2.css'
 
@@ -36,7 +37,7 @@ export interface ProblemCardModel {
   readonly sent: 'photo' | 'voice' | 'spot' | null
 }
 
-const STATE_ICON: Readonly<Record<CardState, typeof Hourglass>> = { TOLD: Hourglass, COMES: UserCheck, OFFICE: Building2, SOLVED: CheckCheck }
+const STATE_ICON: Readonly<Record<CardState, typeof Hourglass>> = { TOLD: Hourglass, SEEN: Eye, COMES: UserCheck, OFFICE: Building2, SOLVED: CheckCheck }
 
 export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; onAction: (action: CardAction) => void }) {
   const t = useT('floor-help2')
@@ -89,6 +90,7 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
           </FloorButton>
         </div>
       ) : null}
+      {!model.answers && state === 'TOLD' ? <HeardLine call={{ status: flag.state, heard: flag.heard }} /> : null}
       {offline && open ? <p className="fw-floor-muted">{offline}</p> : null}
       {open && (answers.length > 0 || workerSolve || canTakeBack(flag)) ? (
         <div className="fw-h2-prob-answer" role="group" aria-label={t('card.answer')}>

@@ -5,7 +5,7 @@ import type { Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
 import { askedSite, type EmergencySite } from '../shared/emergency/emergency'
 import type { FillAnswer, SetupAnswer } from './api'
-import type { DepartmentTick, FillPlan } from './fill'
+import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
 
 /**
  * Admin › All settings, "Get the factory ready": two short lists, "To take the first order" and
@@ -23,7 +23,7 @@ import type { DepartmentTick, FillPlan } from './fill'
  *   baskets      GET /admin/setup            every active plant makes the baskets at the print
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
  *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
- *   helpCalls    GET /admin/setup            every active site with a floor has help buttons
+ *   helpCalls    GET /admin/setup            a person who is hurt can call at every active site with a floor, and it has every usual help button
  *   emergency    GET /admin/setup            the office said of every active site that the number to call when someone is badly hurt is right
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
@@ -299,13 +299,16 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (!part) return point('helpCalls', notYours('production.calls.view'))
     const door = link('/production/settings?tab=calls')
     if (part.sites.length === 0) return point('helpCalls', said('blocked', 'detail.blocked.site'), door)
-    const bare = part.sites.filter((entry) => entry.calls === 0)
-    if (bare.length === 0) return point('helpCalls', said('done', 'detail.helpCalls.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
-    const names = { names: namesOf(bare.map((entry) => entry.name)) }
-    if (!bare.some((entry) => entry.may)) return point('helpCalls', said('open', 'detail.helpCalls.notMine', names), door)
-    // The factory's own list of help reasons is switched off: there is nothing to make them from.
-    if (!bare.some((entry) => entry.missing > 0)) return point('helpCalls', { ...said('open', 'detail.helpCalls.none', names), ...act('open', door) }, door)
-    return point('helpCalls', said('open', 'detail.helpCalls.open', names), door)
+    const short = part.sites.filter(lacksCalls)
+    if (short.length === 0) return point('helpCalls', said('done', 'detail.helpCalls.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
+    // The worst is said first: no button at all, then no button for a person who is hurt, then a usual one that is missing.
+    const bare = short.filter((entry) => entry.calls === 0)
+    const never = short.filter((entry) => entry.safety === 'NONE')
+    const off = short.filter((entry) => entry.safety === 'OFF')
+    const [what, sites] = bare.length > 0 ? (['none', bare] as const) : never.length > 0 ? (['noSafety', never] as const) : off.length > 0 ? (['safetyOff', off] as const) : (['some', short] as const)
+    const names = namesOf(sites.map((entry) => entry.name))
+    const words: Readonly<Record<string, string | number>> = what === 'some' ? { names, count: sites.reduce((sum, entry) => sum + entry.missing.length, 0) } : { names }
+    return point('helpCalls', said('open', `detail.helpCalls.${what}.${sites.some((entry) => entry.may) ? 'fill' : 'notMine'}`, words), door)
   }
 
   const emergency = (): Point => {

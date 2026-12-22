@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { heardSchema } from '../calls/heard'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
@@ -84,7 +85,7 @@ export type WorkState = (typeof WORK_STATES)[number]
 /** A help call on the basket (a problem or an ask), as the floor reads it. */
 // owr-s5-15 (W-19 (2)): `to` — who answers an ask: the person the worker picked in the Ask window, else by its code (absent: by the code).
 // owr-s5-f2: + withCustomer (an older answer without it: false).
-const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), mine: z.boolean().optional() })
+const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), heard: heardSchema.nullable().optional(), mine: z.boolean().optional() })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
 const qualityStepSchema = z.object({

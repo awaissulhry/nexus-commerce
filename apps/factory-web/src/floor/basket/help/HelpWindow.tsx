@@ -8,6 +8,8 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { readHelpStation, type CallType } from '../../tasks/help/api'
 import { CALL_ANSWER, callWords, closePayload } from '../../tasks/help/model'
 import { helpOffer } from '../../tasks/help/six'
+import { hurtWaiting, pressHurt } from '../../tasks/help/hurt'
+import { queuedCalls } from '../../tasks/help/model'
 import { TASK_ROUTES } from '../../tasks/routes'
 import type { TaskOutcome } from '../../tasks/shared/task-api'
 import { queuedView } from '../../tasks/shared/queued'
@@ -213,6 +215,13 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         }
         return void raise(action.code, action.typeId)
       case 'hurt':
+        // The call goes out with this press, also over a basket: it is about a person, not about the basket.
+        return void pressHurt({ api, queue, waiting: hurtWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, null) }).then((pressed) => {
+          feedback(pressed.kind === 'failed' ? 'error' : 'success')
+          close()
+          router.push(TASK_ROUTES.incident)
+        })
+      case 'danger':
         close()
         return router.push(TASK_ROUTES.incident)
       case 'picture': {
