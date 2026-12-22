@@ -285,6 +285,14 @@
         "failedDelivery": "Il vettore non è riuscito a consegnare la spedizione {record}: organizza una nuova consegna",
         "noScan": "Nessuna notizia dal vettore sulla spedizione {record} da giorni: chiedi al vettore"
       },
+      "packages": {
+        "asked": "{customer} chiede il pacco {record}: rispondi sì, modificalo o di’ di no",
+        "changed": "{customer} ha modificato il pacco {record}: rispondi di nuovo",
+        "agreed": "{customer} ha detto sì alla modifica del pacco {record}: preparalo",
+        "takenBack": "{customer} ha ritirato il pacco {record}: non c’è nulla da fare",
+        "stop": "{customer} chiede di fermare il pacco {record} mentre viene preparato: fermalo o di’ che è troppo tardi",
+        "proposed": "Il banco di imballaggio propone altro per il pacco {record} di {customer}: rispondi"
+      },
       "payments": {
         "received": "Pagamento ricevuto da {record}{figure}",
         "depositPaid": "Acconto pagato sull’ordine {record}"

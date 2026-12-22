@@ -285,6 +285,14 @@
         "failedDelivery": "The carrier failed to deliver shipment {record}: arrange a new delivery",
         "noScan": "No carrier news on shipment {record} for days: ask the carrier"
       },
+      "packages": {
+        "asked": "{customer} asks for package {record}: say yes, change it or say no",
+        "changed": "{customer} changed package {record}: answer it again",
+        "agreed": "{customer} said yes to the change of package {record}: pack it",
+        "takenBack": "{customer} took package {record} back: nothing to do",
+        "stop": "{customer} asks to stop package {record} while it is packed: stop it, or say it is too late",
+        "proposed": "The packing table proposes something else for package {record} of {customer}: answer it"
+      },
       "payments": {
         "received": "Payment received from {record}{figure}",
         "depositPaid": "Deposit paid on order {record}"
