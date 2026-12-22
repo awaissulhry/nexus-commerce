@@ -10,7 +10,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { readHelpStation, type HelpStation } from '../help/api'
-import { CALL_SEND, queuedCalls, sendPayload } from '../help/model'
+import { CALL_SEND, heldBy, queuedCalls, sendPayload } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
@@ -318,7 +318,7 @@ export function FloorIncident() {
   // ---- the call for help ------------------------------------------------------------------------------------------------------
 
   const helpType = helpCallOf(help)
-  const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items), [queueSnapshot.items])
+  const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items).filter((call) => call.workerId === me?.worker.id) /* a SAFETY call is one for each person */, [queueSnapshot.items, me])
   // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
   const ti = useT('floor-incident')
   const urdu = useFloorLanguage() === 'ur' ? ti : null
@@ -326,7 +326,8 @@ export function FloorIncident() {
     if (!help || !helpType) return { kind: 'page' }
     const label = helpCallName(helpType, locale, urdu)
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
-    const open = help.tiles.find((tile) => tile.type.id === helpType.id)?.open ?? null
+    const tile = help.tiles.find((entry) => entry.type.id === helpType.id)
+    const open = tile ? heldBy(tile, new Date()) : null
     if (open && open.open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) return { kind: 'open', label, status: open.status }
     if (view) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
     const waiting = queuedHelp.find((call) => call.typeId === helpType.id)
@@ -345,7 +346,7 @@ export function FloorIncident() {
 
   const callHelp = async () => {
     if (!help || !helpType) return router.push(TASK_ROUTES.help)
-    const press = helpPress(help, helpType, queuedHelp)
+    const press = helpPress(help, helpType, queuedHelp, new Date())
     if (press.kind === 'open') return
     if (press.kind === 'queued') return setHelpSent({ clientEventId: press.clientEventId, typeId: helpType.id })
     try {

@@ -267,6 +267,12 @@
         "raisedBasket": "Help call about basket {record}: {title}",
         "raisedTeam": "{record} asks the office for help: {title}",
         "raisedUnknown": "Help call, place not known. Ask the person: {title}",
+        "raisedLate": "Help call from station {record}, pressed at {time}, came in late: {title}",
+        "raisedLateNear": "Help call near {record}, pressed at {time}, came in late: {title}",
+        "raisedLateBasket": "Help call about basket {record}, pressed at {time}, came in late: {title}",
+        "raisedLateUnknown": "Help call, place not known, pressed at {time}, came in late. Ask the person: {title}",
+        "placeTold": "Help call: the person is near {record}: {title}",
+        "notSent": "A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}",
         "escalatedNear": "Help call near {record} still open: {title}",
         "escalatedBasket": "Help call about basket {record} still open: {title}",
         "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}"

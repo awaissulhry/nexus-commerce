@@ -92,6 +92,15 @@ export const MESSAGE_TEMPLATES = {
   'notifications.calls.raisedBasket': { en: 'Help call about basket {record}: {title}', it: 'Chiamata di aiuto per il cesto {record}: {title}' },
   'notifications.calls.raisedTeam': { en: '{record} asks the office for help: {title}', it: '{record} chiede aiuto all’ufficio: {title}' },
   'notifications.calls.raisedUnknown': { en: 'Help call, place not known. Ask the person: {title}', it: 'Chiamata di aiuto, luogo non noto. Chiedi alla persona: {title}' },
+  // The same call kept on the device and sent later ({time}: when it was pressed, by the site's clock).
+  'notifications.calls.raisedLate': { en: 'Help call from station {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto dalla postazione {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateNear': { en: 'Help call near {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto vicino a {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateBasket': { en: 'Help call about basket {record}, pressed at {time}, came in late: {title}', it: 'Chiamata di aiuto per il cesto {record}, premuta: {time}, arrivata in ritardo: {title}' },
+  'notifications.calls.raisedLateUnknown': { en: 'Help call, place not known, pressed at {time}, came in late. Ask the person: {title}', it: 'Chiamata di aiuto, luogo non noto, premuta: {time}, arrivata in ritardo. Chiedi alla persona: {title}' },
+  // The place of a call told as not known became known ({record}), to who read that; a call kept on a device that was refused, so nobody
+  // heard it ({record}: the device; {title}: its kind, station and person).
+  'notifications.calls.placeTold': { en: 'Help call: the person is near {record}: {title}', it: 'Chiamata di aiuto: la persona è vicino a {record}: {title}' },
+  'notifications.calls.notSent': { en: 'A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}', it: 'Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}' },
   // owb-fl3 (S5 floor, R53): a help call still open after its type's minutes, to the office ({record}: the station; {title}: the type, line and minutes).
   'notifications.calls.escalated': { en: 'Help call at station {record} still open: {title}', it: 'Chiamata di aiuto alla postazione {record} ancora aperta: {title}' },
   'notifications.calls.escalatedNear': { en: 'Help call near {record} still open: {title}', it: 'Chiamata di aiuto vicino a {record} ancora aperta: {title}' },
@@ -332,6 +341,8 @@ export function sentenceOf(
     // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',
+    // When a help call that came late was pressed.
+    time: typeof params.time === 'string' ? params.time : '',
   }
   return template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '')
 }

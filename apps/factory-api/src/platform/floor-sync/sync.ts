@@ -2,8 +2,9 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { isFloorSyncKind, QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
+import { CALL_SEND_KIND, isFloorSyncKind, QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import {
+  callsFirst,
   clientIdReusedRefusal,
   FLOOR_DISCARD_REASON,
   inDeviceOrder,
@@ -20,11 +21,12 @@ import type { ScanSubject } from '@nexus/factory-domain/production/settings/moni
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type FloorContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { namedPresser } from '../../modules/production/calls/station'
 import { floorOf } from '../../modules/production/scans/access'
 import { discardRefusal as discardScanRefusal, readRefusal as readScanRefusal } from '../../modules/production/scans/refusals-store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../modules/production/settings/subject'
 import { myBlocks, topUpBlocks } from '../numbering/scan-ids'
-import { applyQueued, type Applied, type QueuedEvent } from './kinds'
+import { applyQueued, pressedAt, type Applied, type QueuedEvent } from './kinds'
 import { discardRefused, lastRecordedAt, readLedger, readRefused, readRefusedOne, recordEvent, recordRefused, type Discard, type LedgerRow, type RefusedRow } from './store'
 
 /**
@@ -40,6 +42,7 @@ import { discardRefused, lastRecordedAt, readLedger, readRefused, readRefusedOne
  *      the event's open refused actions; refused → kept with its code, words, fix and final (once per code).
  * Then, when the tablet sent its own counts of numbers left, the top-up of its DEVICE number blocks (platform/numbering).
  * A failure that is not a refusal fails the send: the events before it are recorded, so sending it all again is safe.
+ * A call for help never waits behind another action: the calls of a send go first, each on its own, whatever fails beside them.
  */
 
 const at = (value: Date | null): string | null => (value ? toUtcIso(value) : null)
@@ -113,7 +116,14 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
   const known = await caller.withClient((db) => readLedger(db, context.deviceId, ordered.events.map((event) => event.clientEventId)))
 
   const answers: Answer[] = []
-  for (const event of ordered.events) answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt))
+  const apply = async (event: SentEvent) => void answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt))
+  const { calls, rest } = callsFirst(ordered.events)
+  const failures: unknown[] = []
+  for (const event of calls) await apply(event).catch((error: unknown) => failures.push(error))
+  for (const event of rest) await apply(event)
+  // A call that failed is sent again with the whole send (what was recorded answers as a duplicate).
+  if (failures.length > 0) throw failures[0]
+  answers.sort((a, b) => a.seq - b.seq)
 
   let blocks: Awaited<ReturnType<typeof myBlocks>> | null = null
   if (body.blocks) {
@@ -129,17 +139,25 @@ async function one({ caller, system }: SyncCallers, context: FloorContext, facts
   const before = known.get(event.clientEventId)
   if (before) return before.kind === event.kind ? recorded(event, before, 'duplicate') : refusedAnswer(event, await keep(caller, context, facts, event, clientIdReusedRefusal(), null))
   if (!isFloorSyncKind(event.kind)) return refusedAnswer(event, await keep(caller, context, facts, event, unknownKindRefusal(event.kind), null))
-  // Never recorded under another person's name: it waits until they sign in on this tablet.
-  if (facts.subject === 'WORKER' && event.workerId !== undefined && event.workerId !== context.actorId) {
+  // Never recorded under another person's name: it waits until they sign in on this tablet. But a call for help never waits for that: it
+  // goes now, as the call of the person who pressed if they were signed in here then, else naming nobody (production/calls/station.ts
+  // sendCall).
+  const another = event.workerId !== undefined && event.workerId !== context.actorId
+  const allowed = can(actorOf(context), QUEUED_ACTIONS[event.kind].permission, { companyId: facts.companyId, siteId: context.siteId })
+  if (facts.subject === 'WORKER' && another && (event.kind !== CALL_SEND_KIND || !allowed)) {
     const waiting = otherWorkerRefusal()
     return { clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, status: 'waiting', serverTime: null, result: null, refusal: { id: null, ...waiting } }
   }
-  if (!can(actorOf(context), QUEUED_ACTIONS[event.kind].permission, { companyId: facts.companyId, siteId: context.siteId })) {
+  if (!allowed) {
     return refusedAnswer(event, await keep(caller, context, facts, event, notAllowedRefusal(), null))
   }
   const queued: QueuedEvent = { clientEventId: event.clientEventId, kind: event.kind, occurredAt: event.occurredAt, workerId: event.workerId, payload: event.payload }
   const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system })
-  if (applied.status === 'refused') return refusedAnswer(event, await keep(caller, context, facts, event, applied.refusal, applied.moduleRefusal))
+  if (applied.status === 'refused') {
+    // Another person's call that did not go out is theirs to know, not of who is signed in now.
+    const whose = facts.subject === 'WORKER' && another ? await namedPresser(caller, context, { workerId: event.workerId!, at: pressedAt(event.occurredAt, sentAt) }) : undefined
+    return refusedAnswer(event, await keep(caller, context, facts, event, applied.refusal, applied.moduleRefusal, whose))
+  }
   const row = await recordEvent(caller, {
     companyId: facts.companyId,
     siteId: context.siteId,
@@ -160,7 +178,7 @@ function refusedAnswer(event: SentEvent, kept: RefusedRow): Answer {
   return { clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, status: 'refused', serverTime: null, result: null, refusal: { id: kept.id, code: kept.code, message: kept.message, fix: kept.fix, final: kept.final } }
 }
 
-function keep(caller: CommandCaller, context: FloorContext, facts: Facts, event: SentEvent, refusal: SyncRefusal, moduleRefusal: { readonly type: string; readonly id: string } | null): Promise<RefusedRow> {
+function keep(caller: CommandCaller, context: FloorContext, facts: Facts, event: SentEvent, refusal: SyncRefusal, moduleRefusal: { readonly type: string; readonly id: string } | null, /** Whose it is, when not of who is signed in (null: nobody's). */ whose?: string | null): Promise<RefusedRow> {
   return recordRefused(caller, {
     companyId: facts.companyId,
     siteId: context.siteId,
@@ -176,7 +194,7 @@ function keep(caller: CommandCaller, context: FloorContext, facts: Facts, event:
     payload: event.payload,
     moduleRefusal,
     // No floor record names a worker before they acknowledged the notice in force (Statuto art. 4 c.3), a refusal neither.
-    workerId: facts.subject === 'WORKER' && facts.acknowledged ? context.actorId : null,
+    workerId: whose !== undefined ? whose : facts.subject === 'WORKER' && facts.acknowledged ? context.actorId : null,
     stationId: facts.stationId,
     deviceTime: event.occurredAt ? at(parseInstant(event.occurredAt)) : null,
   })

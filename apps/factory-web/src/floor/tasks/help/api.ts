@@ -35,6 +35,8 @@ export const callSchema = z.object({
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),
   sentAt: z.string(),
+  /** Who called; null: the call names nobody (the site records stations, or they have not read the notice). */
+  caller: person.nullable().optional(),
   timeline: z.array(z.object({ step: z.enum(CALL_PROGRESS), at: z.string(), by: person.nullable() })),
   coming: z.object({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
 })

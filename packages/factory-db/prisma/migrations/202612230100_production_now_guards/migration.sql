@@ -1,4 +1,4 @@
--- Written by hand (Prisma does not model functions), after 202612222330_quality_makers_guards. When the migrations are renumbered, keep
+-- Written by hand (Prisma does not model functions), after 202612230001_production_help_call_place_guards. When the migrations are renumbered, keep
 -- this file as it is under its new timestamp. The policies folder after it is generated (the office role writes BasketFlag now).
 --
 -- The office's page Production takes three answers back that were final before:
@@ -15,6 +15,9 @@
 -- VERIFIED, NOT REDEFINED: factory_basket_flag_guard (202611280901_production_floor_baskets_2_guards) already knows the office
 -- (setByUserId, clearedByUserId, no device); the triggers HelpCall_spot, HelpCall_request, HelpCall_team, HelpCall_ask_to and
 -- HelpCall_customer_ask fire on their own columns, which an opening again never touches.
+-- HelpCall_place (…_production_help_call_place_guards) fires on its own columns too: an opening again changes neither whose call it is
+-- (`perPerson`, the person) nor where the sender stands, and this guard refuses it if it did. Its unique indexes count the call again: one
+-- open SAFETY call for each person, one open call for each device and person from no station, one for each station (or basket) else.
 
 CREATE OR REPLACE FUNCTION "factory_help_call_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

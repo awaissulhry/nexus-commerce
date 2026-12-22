@@ -1,11 +1,12 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
-import { CALL_REFUSALS } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_REFUSALS, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import { createTask, mayBeAssigned } from '../../../platform/tasks/tasks'
@@ -14,7 +15,7 @@ import { emitFlagChanges, type SignalBasket } from '../baskets/flags'
 import { auditUnchanged } from '../baskets/moves'
 import { asUnknownBasket } from '../baskets/store'
 import { assertMayCall, officeOf, refuse as refuseCall } from '../calls/access'
-import { lockCall, openCallOf, readCall, scopeOfCall } from '../calls/store'
+import { FROM_ITS_STATION, lockCall, readCall, scopeOfCall, type CallRow } from '../calls/store'
 import { readOrder } from '../order-teams/read'
 import { scanWorkOrder } from '../scans/access'
 import type { Reader } from '../scans/store'
@@ -26,7 +27,7 @@ import type { Reader } from '../scans/store'
  *                                                  out says what goes first). The same mark the team leader's phone sets (../baskets/flags.ts):
  *                                                  one open mark for each basket, the phones of the site read it at once
  *   POST /production/now/calls/:callId/reopen      a call solved by mistake waits again, as it was before it was solved (production.calls.answer,
- *                                                  the office only). A newer open call of the same kind at the same place refuses it. The time
+ *                                                  the office only). A newer open call of the SAME sender's help refuses it (newerTwinOf). The time
  *                                                  the station waited ended with "solved" and is not counted further
  *   POST /production/now/orders/:orderId/ask-sales one card, due today, for the person in Sales who may answer for this customer: the customer's
  *                                                  own office person first, then who took the order, then anybody with the right
@@ -62,8 +63,28 @@ export async function markFirst(caller: CommandCaller, body: { readonly bundleId
   return result
 }
 
-const NEWER_CALL = { code: 'NEWER_CALL', message: 'The floor called again for the same thing: that call is open now.', fix: 'Answer the newer call.' }
+const NEWER_CALL = { code: 'NEWER_CALL', message: 'They called again for the same thing: that call is open now.', fix: 'Answer the newer call.' }
 const NOT_SOLVED = { code: 'NOT_SOLVED', message: 'Only a solved call is opened again.', fix: 'Read the call again.' }
+
+/**
+ * The open call that stands for the same help as this one, as the database counts it (…_production_help_call_place_guards): a SAFETY call is
+ * one person's, wherever they press; one that names nobody is a call of its own (it may be somebody else's); a team leader's ask is the
+ * team's; a call from no station is the device's and the person's; every other one is the station's, or the basket's.
+ */
+async function newerTwinOf(tx: CommandTx, call: CallRow): Promise<boolean> {
+  const teamId = (await tx.helpCall.findUnique({ where: { id: call.id }, select: { teamId: true } }))?.teamId ?? null
+  if (call.perPerson && call.workerId === null) return false
+  const same: Prisma.HelpCallWhereInput = call.perPerson
+    ? { perPerson: true, workerId: call.workerId }
+    : teamId !== null
+      ? { teamId }
+      : call.bundleId !== null
+        ? { stationId: call.stationId, bundleId: call.bundleId }
+        : call.standsElsewhere
+          ? { standsElsewhere: true, perPerson: false, teamId: null, bundleId: null, deviceId: call.deviceId, workerId: call.workerId }
+          : { stationId: call.stationId, bundleId: null, teamId: null, ...FROM_ITS_STATION }
+  return (await tx.helpCall.findFirst({ where: { ...same, typeId: call.typeId, id: { not: call.id }, status: { in: [...OPEN_CALL_STATUSES] } }, select: { id: true } })) !== null
+}
 
 export async function reopenCall(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
@@ -76,7 +97,7 @@ export async function reopenCall(caller: CommandCaller, callId: string, body: { 
     if (call.status === 'CANCELLED') refuseCall(CALL_REFUSALS.CANCELLED)
     if (call.status !== 'SOLVED') refuseCall(NOT_SOLVED)
     if (body.version !== undefined && body.version !== call.version) throw new StaleVersionError('HelpCall', call.id, call.version, body.version)
-    if (await openCallOf(tx, call.stationId, call.typeId, call.bundleId)) refuseCall(NEWER_CALL)
+    if (await newerTwinOf(tx, call)) refuseCall(NEWER_CALL)
     const status = call.onTheWayAt ? ('ON_THE_WAY' as const) : call.seenAt ? ('SEEN' as const) : ('SENT' as const)
     await tx.helpCall.update({ where: { id: callId }, data: { status, solvedAt: null, solvedById: null, resolutionCode: null, resolutionNote: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const scope = scopeOfCall(call)

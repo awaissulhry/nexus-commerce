@@ -267,6 +267,12 @@
         "raisedBasket": "Chiamata di aiuto per il cesto {record}: {title}",
         "raisedTeam": "{record} chiede aiuto all’ufficio: {title}",
         "raisedUnknown": "Chiamata di aiuto, luogo non noto. Chiedi alla persona: {title}",
+        "raisedLate": "Chiamata di aiuto dalla postazione {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateNear": "Chiamata di aiuto vicino a {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateBasket": "Chiamata di aiuto per il cesto {record}, premuta: {time}, arrivata in ritardo: {title}",
+        "raisedLateUnknown": "Chiamata di aiuto, luogo non noto, premuta: {time}, arrivata in ritardo. Chiedi alla persona: {title}",
+        "placeTold": "Chiamata di aiuto: la persona è vicino a {record}: {title}",
+        "notSent": "Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}",
         "escalatedNear": "Chiamata di aiuto vicino a {record} ancora aperta: {title}",
         "escalatedBasket": "Chiamata di aiuto per il cesto {record} ancora aperta: {title}",
         "escalatedUnknown": "Chiamata di aiuto ancora aperta, luogo non noto. Chiedi alla persona: {title}"
