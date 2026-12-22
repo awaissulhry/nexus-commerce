@@ -187,7 +187,9 @@ const PRODUCTION_TAB_HANDLERS = [issueAnsweredHandler()]
 // reads the kept turn, never one the stack alone never moved. th9-order-page's step 13 walks it (the customer's yes asked and
 // answered). The approval mail needs no handler: the ask sends it after its command, through this process's FAKE mailbox. ──
 const { brandKeeperHandler } = await imp<typeof import('../../../../factory-api/src/modules/production/brand/keeper')>('modules/production/brand/keeper.ts')
-const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
+// A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
+const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
+const CHANGES_TAB_HANDLERS = [brandKeeperHandler(), heldAnswerHandler()]
 // ── end F-OC T.2 ──
 const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
