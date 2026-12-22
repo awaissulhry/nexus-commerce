@@ -52,7 +52,8 @@
     "invalid": "The factory system refused this as it is: check what you typed.",
     "stepUp": "This needs a fresh authenticator code.",
     "newerRevision": "A newer revision of these measures was recorded meanwhile: read the record again, then record yours.",
-    "alreadyMeasured": "This rider has measures of this garment type already: open their profile and record a new revision there."
+    "alreadyMeasured": "This rider has measures of this garment type already: open their profile and record a new revision there.",
+    "noTemplate": "This product has no measurement template yet, so the measures cannot be checked. Choose the template at its product type, in the product settings."
   },
   "noAccess": {
     "title": "You do not have access to rider profiles",
