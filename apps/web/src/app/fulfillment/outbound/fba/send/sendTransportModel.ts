@@ -278,7 +278,7 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
     // The same moment as the meter's "Booked 10:12": when Amazon confirmed it, not when the press was made.
     const at = `${dayMonth(bookedAt, tz)} ${time(bookedAt, tz)}`
     const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : plan.transport?.bookedByName ?? null
-    items.push({ label: 'Booked by', value: [by, at].filter(Boolean).join(' · ') })
+    items.push({ label: by ? 'Booked by' : 'Booked', value: [by, at].filter(Boolean).join(' · ') })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })
   }
   // FW-32 (3): the pick-up Amazon named, and the quote Amazon booked (its id, for a case with Amazon).
@@ -300,6 +300,10 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
     items,
   }
 }
+
+const LINE_FACTS = new Set(['Booked by', 'Booked', 'Pick-up', 'Amazon quote id', 'Amazon quote ids'])
+/** What the one line after the booking still says: who booked it and when, the pick-up, Amazon's quote id (for a case with Amazon). */
+export const bookedFacts = (booked: Pick<TransportBooked, 'items'>): TransportBooked['items'] => booked.items.filter((i) => LINE_FACTS.has(i.label))
 
 /** Amazon's void window (F37 legend): parcel 24 h, pallet 1 h — only to place the bar's start when the booked time
  *  cannot be (the deadline itself is always Amazon's voidableUntil). */

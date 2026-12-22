@@ -56,7 +56,7 @@ test.describe('FBA send window frame @supply', () => {
   test('F59 Amazon is working: the parts of the step and the next check', async ({ page }) => {
     await openPlan(page, 'isr2_fba_plan_placement')
     await expect(page.getByText('Now · Amazon is working')).toBeVisible()
-    await expect(page.getByText(/Amazon is working out the placement options/)).toBeVisible()
+    await expect(page.getByText(/Amazon is working out where it goes/)).toBeVisible()
     await expect(page.getByText(/You can close this window/)).toBeVisible()
     await expect(page.getByText('Waiting for Amazon').first()).toBeVisible()
   })

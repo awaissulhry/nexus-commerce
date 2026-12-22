@@ -7,7 +7,7 @@
  *
  *   SendTransportPick    the carrier cards (partnered parcel · partnered pallet · own carrier), the chosen kind's carriers
  *                        and delivery windows when Amazon offers more than one, the note on what booking spends
- *   SendBookedLine       the booking in one line: €, how long Amazon still cancels it for free, Cancel this send
+ *   SendBookedLine       the booking: €, how long Amazon still cancels it for free, Cancel this send; who, when, the pick-up
  *   SendTransportBooked  a send that FAILED after Amazon booked it: €, the countdown, Void now, the shipments
  *   SendTransportAuto    Auto within limits is booking: the void-window rule
  */
@@ -24,7 +24,7 @@ import {
   DRAWER_COPY, NO_OWN, fcOf, ownTyped, transportText, windowText, windowsByStart, withOwn, withTransport, withWindow, type ChoicePicks,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import {
-  TRANSPORT_COPY, carrierCards, kindOf, pickedKind, type CarrierCard, type CarrierIcon, type CarrierKind, type TransportBooked,
+  TRANSPORT_COPY, bookedFacts, carrierCards, kindOf, pickedKind, type CarrierCard, type CarrierIcon, type CarrierKind, type TransportBooked,
 } from './sendTransportModel'
 import s from './sendTransport.module.css'
 
@@ -168,6 +168,7 @@ export function SendBookedLine({ booked, heldReason, onCancel }: { booked: Trans
         <span><b>{booked.title}</b> · free to cancel until {booked.until} (<Countdown to={booked.voidableUntil} label={(left) => `${left} left`} doneLabel="ended" />)</span>
       </p>
       <Button size="sm" className={s.touch} heldReason={heldReason} onClick={onCancel}>Cancel this send…</Button>
+      <p className={s.bookedFacts}>{bookedFacts(booked).map((f) => <span key={f.label}>{f.label}: <b>{f.value}</b></span>)}</p>
     </div>
   )
 }

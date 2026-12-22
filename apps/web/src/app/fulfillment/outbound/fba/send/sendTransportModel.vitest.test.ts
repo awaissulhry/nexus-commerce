@@ -7,7 +7,7 @@ import { cheapestPicks } from '../fbaPlanNowModel'
 import { sendNowTitle, sendPill, sendStep } from './sendFrameModel'
 import {
   ownerFeeHeld,
-  autoBooking, carrierCards, dayRangeWords, pickedKind, stoppedBooking, transportBooked, transportLine, voidUsed,
+  autoBooking, bookedFacts, carrierCards, dayRangeWords, pickedKind, stoppedBooking, transportBooked, transportLine, voidUsed,
 } from './sendTransportModel'
 
 /** FBA v3 FW-32 — the send window's Transport step, with the numbers of board F54 (IT restock 12-15). */
@@ -167,7 +167,7 @@ describe('booked: the void window (F54 second and third states)', () => {
     expect(b.items).toEqual([
       { label: 'Shipment MXP5', value: 'FBA15K2XQ7RM · 8 boxes · €121.60' },
       { label: 'Shipment FCO1', value: 'FBA15K2XQ8TN · 7 boxes · €109.80' },
-      { label: 'Booked by', value: '14 Dec 10:12' },
+      { label: 'Booked', value: '14 Dec 10:12' },
       { label: 'Charged as', value: 'Inbound Transportation Fee (settlement)' },
       { label: 'Pick-up', value: 'Amazon gives no pick-up time' },
       { label: 'Amazon quote ids', value: 'ups-sh1 · ups-sh2' },
@@ -175,6 +175,13 @@ describe('booked: the void window (F54 second and third states)', () => {
     const named = { ...bookedPlan(), confirmedAt: '2026-12-14T09:00:00Z', transport: { bookedByName: 'Anna' } } as unknown as FbaPlanView
     expect(transportBooked(named, NOW, { timeZone: TZ })!.items[2]).toEqual({ label: 'Booked by', value: 'Anna · 14 Dec 10:12' })
     expect(b.used).toBeCloseTo(30 / (24 * 60), 3)
+    // The one line after the booking keeps who, when, the pick-up and Amazon's quote (the shipments stand below it).
+    expect(bookedFacts(transportBooked(named, NOW, { timeZone: TZ })!)).toEqual([
+      { label: 'Booked by', value: 'Anna · 14 Dec 10:12' },
+      { label: 'Pick-up', value: 'Amazon gives no pick-up time' },
+      { label: 'Amazon quote ids', value: 'ups-sh1 · ups-sh2' },
+    ])
+    expect(bookedFacts(b)[0]).toEqual({ label: 'Booked', value: '14 Dec 10:12' })
   })
 
   it('a pallet: one hour, red under an hour, the pick-up and the quote ids, no shipment rows', () => {
