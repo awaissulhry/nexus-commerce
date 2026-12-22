@@ -370,7 +370,7 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
       where: { AND: [base, barWhere(ofTiles, today), { OR: TASK_TILES.map((tile) => tileWhere(tile, today, now)) }] },
       orderBy: ORDER,
       take: limit,
-      select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, companyId: true, siteId: true, partyId: true },
+      select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true },
     })
     const tileRows = counted.filter(seen).map((row) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, today, now))
     const tiles = TASK_TILES.map((tile) => ({ tile, count: tileRows.filter((entry) => entry === tile).length }))
