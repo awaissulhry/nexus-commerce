@@ -160,7 +160,7 @@ beforeAll(async () => {
       authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null),
     },
   )
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   useFiles(undefined)

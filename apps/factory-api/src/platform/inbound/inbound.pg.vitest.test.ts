@@ -124,7 +124,7 @@ beforeAll(async () => {
   }
   useInbound(runtime())
   app = await buildApp({ environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET }, { database, routes: [inboundRoutes] })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await app?.close()

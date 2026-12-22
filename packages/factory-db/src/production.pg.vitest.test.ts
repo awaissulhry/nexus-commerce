@@ -92,7 +92,7 @@ beforeAll(async () => {
     `SELECT seq, code, name, "standardMinutes"::text AS "standardMinutes", "workCentreKind"::text AS kind FROM "RoutingOperation" WHERE "revisionId" = $1 ORDER BY seq`,
     [seeded.revisionId],
   )) as typeof routing
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

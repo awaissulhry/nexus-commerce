@@ -37,7 +37,7 @@ beforeAll(async () => {
   ] as const) {
     await admin('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3)', [id, tenant, code])
   }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await database?.close()

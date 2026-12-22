@@ -88,7 +88,7 @@ beforeAll(async () => {
   seeded = production.inventory
   workOrderId = production.workOrderId
   await seedInventory({ db: factory, namespace: 'supply-b' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

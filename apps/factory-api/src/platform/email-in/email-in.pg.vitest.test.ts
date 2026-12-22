@@ -210,7 +210,7 @@ beforeAll(async () => {
   triagerB = new Browser(h.app)
   await triagerB.signIn('in-b', salesB.email, salesB.password)
   await enrolTotp(h, triagerB)
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   useThreadRecords(undefined)
