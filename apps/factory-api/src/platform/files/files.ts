@@ -67,6 +67,7 @@ import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order f
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
+import { unsentPortalFiles } from '../threads/chat/unsent-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
@@ -1032,9 +1033,10 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
   // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
   const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
-  // A customer's message in its ten seconds: its files are not the office's yet (they may still be taken back).
-  const unsent = context.audience === 'office' && listed.some((row) => row.visibility.includes('PARTNER')) ? await caller.withClient((client) => client.chatWait.findMany({ where: { recordType: record.recordType, recordId: record.recordId, fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { attachmentFileIds: true } })) : []
-  const waits = new Set(unsent.flatMap((row) => row.attachmentFileIds))
+  // A customer's message that has not gone: its files are nobody's but its writer's yet, for the office and for a colleague of theirs.
+  const asTenant = context.audience === 'office' ? caller : context.audience === 'partner' ? tenantSystemOf(caller, context.tenantId) : null
+  const shared = listed.filter((row) => row.visibility.includes('PARTNER')).map((row) => row.id)
+  const waits = asTenant && shared.length > 0 ? await asTenant.withClient((client) => unsentPortalFiles(client, shared)) : new Set<string>()
   const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
