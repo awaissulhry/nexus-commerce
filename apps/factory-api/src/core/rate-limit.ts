@@ -12,7 +12,7 @@ import { callerOf, isUrgent, networkKeyOf, urgentKeyOf } from './urgent'
  * public route"). Before, every request counted on its client address alone (core/client-address.ts), so an office and its
  * floor tablets behind one public address (NAT) shared one 300 a minute. Now:
  *
- *   budget     600 a minute per signed-in PERSON, from whatever address: the person of the session the access check read
+ *   budget     PERSON_A_MINUTE per signed-in PERSON, from whatever address: the person of the session the access check read
  *              (an office user, the operator signed in on a floor device, a portal person, the holder of a one-off link),
  *              key `person:<audience>:<id>`. A request without a session (a public route: health, sign-in, public links;
  *              a session that opens nothing; a route that does not exist) spends 300 a minute of its caller,
@@ -20,7 +20,7 @@ import { callerOf, isUrgent, networkKeyOf, urgentKeyOf } from './urgent'
  *              session proved: a forged cookie names nobody, and nobody can spend another person's budget.
  *   ceiling    3000 a minute per CALLER over every request, signed in or not, counted as the request arrives, before any
  *              session is read (a flood costs no database work).
- *   house      30000 a minute per NETWORK over every request that is not urgent, whoever it counts for. Key `house:<network>`.
+ *   house      30000 a minute per NETWORK over every request that is not urgent and that its caller's ceiling let through. Key `house:<network>`.
  *   caller     (core/urgent.ts callerOf) a request whose cookie carries the server's proof counts for that cookie,
  *              `token:<hash>`; every other one, and one whose session has ended, for its network, `address:<network>`. So
  *              everybody of a house has their own number, and the network's is for the requests that bring no live session.
@@ -32,7 +32,7 @@ import { callerOf, isUrgent, networkKeyOf, urgentKeyOf } from './urgent'
  *              @fastify/rate-limit, core/security.ts, by address or by its own key) keeps it INSTEAD of the budget, as
  *              before; the ceiling counts it too.
  *
- * One page asks the API 11 to 27 things as it opens, an order's page 66 (2026-12-22): a person's 600 are nine orders in a minute.
+ * One page asks the API 11 to 27 things as it opens, an order's page 66 (measured 2026-12-22).
  * Wherever an address is counted, its network is meant (core/client-address.ts `clientNetworkOf`): an IPv4 address whole, IPv6 by its /64.
  *
  * `budgetKeyOf` is the one place that decides whose budget a request spends. The counters are fixed windows from the
@@ -53,8 +53,11 @@ export interface RequestLimits {
   readonly timeWindowMs: number
 }
 
-/** 600 a minute per person; without a session 300, and 3000 over everything, per caller; 30000 per network. */
-export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: 600, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
+/** The Owner's number, 15 November: requests a minute of one signed-in person. Theirs to change; nothing else follows from it. */
+export const PERSON_A_MINUTE = 300
+
+/** Per person the Owner's number; without a session 300, and 3000 over everything, per caller; 30000 per network. */
+export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: PERSON_A_MINUTE, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
 
 /** The ceiling of a budget given without one (a test's): ten budgets, as 300 → 3000. */
 export const CEILING_IN_BUDGETS = 10
@@ -133,9 +136,13 @@ export function requestLimiter(options: RequestLimiterOptions): RequestLimiter {
     limits,
     async ceiling(request, reply) {
       const caller = callerOf(request)
-      const [window, house] = await Promise.all(isUrgent(request) ? [count(urgentKeyOf(request))] : [count(caller.key), count(`house:${clientNetworkOf(request)}`)])
+      const urgent = isUrgent(request)
+      const window = await count(urgent ? urgentKeyOf(request) : caller.key)
       if (window.count > limits.perAddressMax) refuse(reply, limits.perAddressMax, window, caller.own ? 'person' : 'house')
-      if (house && house.count > limits.houseMax) refuse(reply, limits.houseMax, house, 'house')
+      // Only what the caller's own number let through counts for the house, and never something urgent.
+      if (urgent) return
+      const house = await count(`house:${clientNetworkOf(request)}`)
+      if (house.count > limits.houseMax) refuse(reply, limits.houseMax, house, 'house')
     },
     async budget(request, reply) {
       if (request.routeOptions.config?.rateLimit !== undefined || isUrgent(request)) return

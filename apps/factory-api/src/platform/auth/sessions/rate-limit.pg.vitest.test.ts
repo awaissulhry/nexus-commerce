@@ -107,21 +107,22 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(b, '/auth/office/me', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     expect(await count(`person:office:${planner.id}`)).toBe(BUDGET + 1)
     expect(await count(`person:office:${warehouse.id}`)).toBe(BUDGET)
-    // The sign-in pages' CSRF reads had no session: the address's budget. Nothing is ever counted on the web's address.
-    expect(await count(`anonymous:address:${NAT}`)).toBe(2)
+    // The sign-in pages' CSRF reads are urgent (every write asks for it first): in nobody's budget. Nothing is ever counted on the web's address.
+    expect(await count(`anonymous:address:${NAT}`)).toBe(0)
+    expect(await count(`urgent:address:${NAT}`)).toBe(2)
     expect(await h.redis.keys(`${ns}*${WEB}*`)).toEqual([])
   })
 
   it("counts who brings the server's proof for themselves, and everybody else at the address together, up to its ceiling", async () => {
     const c = await signedIn(manager, NAT)
-    // Three sign-ins of two requests; the reads of the two before counted for their own cookies.
-    expect(await count(`address:${NAT}`)).toBe(6)
+    // Three sign-ins; the reads of the two before counted for their own cookies.
+    expect(await count(`address:${NAT}`)).toBe(3)
     expect((await c.get('/auth/office/me')).status).toBe(200)
     const stranger = new Behind(app, NAT)
     const answers: Answer[] = []
-    for (let index = 0; index < CEILING - 6 + 1; index++) answers.push(await stranger.get('/health'))
-    // Of the 5 without a session the sign-ins had 3; then the budget refuses, and past 18 the ceiling, before any session is read.
-    expect(answers.map(({ status }) => status)).toEqual([200, 200, ...Array<number>(11).fill(429)])
+    for (let index = 0; index < CEILING - 3 + 1; index++) answers.push(await stranger.get('/health'))
+    // 5 without a session; then the budget refuses, and past 18 the ceiling, before any session is read.
+    expect(answers.map(({ status }) => status)).toEqual([...Array<number>(BUDGET).fill(200), ...Array<number>(CEILING - 3 + 1 - BUDGET).fill(429)])
     expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.house, LIMIT_WORDS.house])
     expect(answers.at(-1)!.response.headers['x-ratelimit-limit']).toBe(String(CEILING))
     // Whoever is signed in there goes on.
@@ -177,10 +178,10 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     for (let index = 0; index < 11; index++) tries.push(await attempt('nobody@example.com'))
     expect(tries).toEqual([...Array<number>(10).fill(401), 429])
     expect(await attempt('somebody.else@example.com')).toBe(401)
-    // Counted by the route's own limits; the budget holds only the CSRF read; the ceiling all 13.
+    // Counted by the route's own limits, and all 12 at the ceiling; nothing of it in the budget.
     expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(12)
-    expect(await count(`anonymous:address:${GUESSER}`)).toBe(1)
-    expect(await count(`address:${GUESSER}`)).toBe(13)
+    expect(await count(`anonymous:address:${GUESSER}`)).toBe(0)
+    expect(await count(`address:${GUESSER}`)).toBe(12)
     const ofOne = (await h.redis.keys(`${ns}*`)).filter((key) => key.includes('sign-in-of-one:'))
     expect(ofOne.length).toBeGreaterThanOrEqual(2)
     expect(ofOne.join()).not.toMatch(/@|nobody|somebody|example/)

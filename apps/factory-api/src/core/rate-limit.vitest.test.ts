@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from '../platform/auth/sessions/cookies'
 import { buildApp, type AppConfig } from './app'
 import { testAuthenticator, type RequestContext, type SessionContext } from './context'
 import { defineManifest, defineRoutes, PUBLIC, SIGNED_IN } from './manifest'
-import { budgetKey, CEILING_IN_BUDGETS, DEFAULT_REQUEST_LIMITS, HOUSE_FULL, LIMIT_WORDS, requestLimitsOf } from './rate-limit'
+import { budgetKey, CEILING_IN_BUDGETS, DEFAULT_REQUEST_LIMITS, HOUSE_FULL, LIMIT_WORDS, PERSON_A_MINUTE, requestLimitsOf } from './rate-limit'
 
 /**
  * B-W2b-GF6 (the Owner's decision on B-W2b-F57): the request limits through the real app — a budget per signed-in person
@@ -96,7 +96,7 @@ describe('whose budget a request spends (the key rule)', () => {
   })
 
   it("keeps the Owner's numbers, and a test's budget gets ten budgets as its ceiling unless it names one", () => {
-    expect(requestLimitsOf()).toEqual({ max: 600, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
+    expect(requestLimitsOf()).toEqual({ max: PERSON_A_MINUTE, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
     expect(DEFAULT_REQUEST_LIMITS.perAddressMax).toBe(DEFAULT_REQUEST_LIMITS.anonymousMax * CEILING_IN_BUDGETS)
     expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 50, houseMax: 500, timeWindowMs: 1_000 })
     expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000, perAddressMax: 8 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 8, houseMax: 80, timeWindowMs: 1_000 })
@@ -137,8 +137,6 @@ describe('the request limits through the app', () => {
     expect(strangers.filter((message) => message === null)).toHaveLength(DEFAULT_REQUEST_LIMITS.anonymousMax)
     expect(strangers.slice(-2)).toEqual([LIMIT_WORDS.house, LIMIT_WORDS.house])
     expect((await open(0)).statusCode).toBe(200)
-    // One person alone: nine orders in a minute, the tenth not.
-    expect(DEFAULT_REQUEST_LIMITS.max).toBeGreaterThan(9 * 66)
   }, 60_000)
 
   it('one number more for each network, over everything: beyond it everybody there hears that many people are here, elsewhere nobody does', async () => {
@@ -210,10 +208,10 @@ describe('the request limits through the app', () => {
     expect(await statuses(app, ELSEWHERE, '/no-such-route', undefined, 4)).toEqual([404, 404, 404, 429])
   })
 
-  it("runs on the Owner's numbers when the config names none (600 a person, 300 without a session)", async () => {
+  it("runs on the Owner's numbers when the config names none (the Owner's a person, 300 without a session)", async () => {
     const app = await boot({ rateLimit: undefined })
     const first = await call(app, NAT, '/me', 'planner')
-    expect(first.response.headers['x-ratelimit-limit']).toBe('600')
+    expect(first.response.headers['x-ratelimit-limit']).toBe(String(PERSON_A_MINUTE))
     expect((await call(app, NAT, '/open')).response.headers['x-ratelimit-limit']).toBe('300')
   })
 })

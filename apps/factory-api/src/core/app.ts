@@ -51,8 +51,8 @@ export interface AppConfig {
   readonly cookieSecret: string
   /**
    * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per caller without a session), `perAddressMax`
-   * per caller over every request (left out: ten times `max`), `houseMax` per network (ten times that). Left out: 600, 300, 3000
-   * and 30000 a minute.
+   * per caller over every request (left out: ten times `max`), `houseMax` per network (ten times that). Left out: the Owner's number a
+   * person, 300, 3000 and 30000 a minute.
    */
   readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number; readonly houseMax?: number }
   /** FACTORY_QUEUE_PREFIX: the rate-limit counters sit under it (rateLimitNamespace). Default `factory`. */
