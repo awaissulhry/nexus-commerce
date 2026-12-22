@@ -134,6 +134,15 @@ describe('a worker waits for material', { timeout: 120_000 }, () => {
     return ok('tablet', 'POST', '/production/calls/station', { typeId: row!.id, clientEventId: `call-${w.nextKey()}`, workOrderId: A.workOrder, note: 'zip 60', reasonCode: 'MATERIAL_SHORT', ...over }, 201)
   }
 
+  it('raised on an own phone: the department its sender stands in, by its look, so each phone says it in its own language', async () => {
+    const [department] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND "workCentreKind" = 'CUTTING' AND status = 'ACTIVE' LIMIT 1`, [A.tenant])
+    await ok('phone', 'POST', '/floor/session/department', { departmentId: department!.id }, 200)
+    const [type] = await admin<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND kind = 'MATERIAL' LIMIT 1`, [A.siteA1])
+    const { call: raised } = await ok('phone', 'POST', '/production/calls/station', { typeId: type!.id, clientEventId: `own-${w.nextKey()}`, workOrderId: A.workOrder, reasonCode: 'MATERIAL_SHORT' }, 201)
+    expect((await home()).calls.find((entry: Json) => entry.id === raised.id).department).toMatchObject({ id: department!.id })
+    await ok('phone', 'POST', `/production/calls/station/${raised.id}/cancel`, {}, 200)
+  })
+
   it('is read at the warehouse with the place and the words; when material went there, the row says when', async () => {
     const { call: raised } = await raise()
     const row = (await home()).calls.find((entry: Json) => entry.id === raised.id)

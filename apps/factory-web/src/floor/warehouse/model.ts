@@ -121,6 +121,14 @@ export function giveScan(walk: Walk | null, taken: ReadonlySet<string>, read: Sc
   return { kind: 'other', code: read.code }
 }
 
+/** Why the office did not take it, in the floor's own words: this page's, else those of the pick list; never the server's sentence. */
+export function refusedWords(code: string, own: (key: string) => string, issue: (key: string) => string): string {
+  const mine = own(`refused.${code}`)
+  if (mine !== `refused.${code}`) return mine
+  const list = issue(`refusal.${code}.message`)
+  return list === `refusal.${code}.message` ? own('refused.other') : list
+}
+
 /** The stops whose issue still waits on this phone (also after a reload), or that the office took after the list was read. */
 export function takenHere(walk: Walk | null, items: readonly QueueItem[]): ReadonlySet<string> {
   const taken = new Set<string>()

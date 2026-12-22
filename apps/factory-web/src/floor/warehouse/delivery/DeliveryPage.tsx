@@ -8,7 +8,6 @@ import { baseLocaleOf, isFloorLocale } from '../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
-import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { mediaName } from '../../basket/help/model'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { uploadDdtPhoto } from '../../tasks/receive/api'
@@ -17,6 +16,7 @@ import type { TaskProblem } from '../../tasks/shared/task-api'
 import { tellOffice } from '../api'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { readDelivery, takeIn, takeInBack, type DeliveryPage as Page, type TakenIn } from './api'
+import { PhotoWindow } from './PhotoWindow'
 import { DeliveryView, type DeliveryAction, type DeliveryViewModel } from './DeliveryView'
 import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody, type Came } from './model'
 
@@ -221,19 +221,17 @@ export function DeliveryPage() {
   return (
     <>
       <DeliveryView
-        model={{ frame, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, bad }}
+        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, bad }}
         onAction={onAction}
         onFrame={onFrame}
       />
-      <MediaWindow
-        open={camera ? { kind: 'PHOTO', title: t('delivery.photo') } : null}
-        busy={false}
-        failed={null}
+      <PhotoWindow
+        open={camera}
+        title={t('delivery.photo')}
         onPhoto={(blob) => {
           setPhotos((before) => [...before, blob])
           setCamera(false)
         }}
-        onVoice={() => undefined}
         onClose={() => setCamera(false)}
       />
     </>

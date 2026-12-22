@@ -79,6 +79,11 @@ export const phoneHead = {
     const now = forPerson(person)
     if (now.warehouse !== on) set({ ...now, warehouse: on, ...(on ? { look: null, known: true, picks: now.picks + 1, allDepartments: false } : {}) })
   },
+  /** The office's answer to "are they at the warehouse?", asked when the head stood at `asked`: a pick made meanwhile is newer than it. */
+  answerWarehouse(person: string, on: boolean, asked: number): void {
+    if (state.person !== null && state.person !== person) return
+    if (state.picks === asked) phoneHead.noteWarehouse(person, on)
+  },
   /** N27: a team leader's All departments (on) or back to the session's department (off). */
   noteAll(person: string, on: boolean): void {
     const now = forPerson(person)

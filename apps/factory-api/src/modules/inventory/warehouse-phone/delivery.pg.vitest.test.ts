@@ -46,7 +46,7 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     const page = await read(order.id)
     const [rack, dock] = [await lying(ZIP, RACK), await lying(A.lining, A.dock)]
     const first = await w.ok('phone', 'POST', at(order.id), all(page), 201, 'all-here')
-    expect(first).toMatchObject({ things: 2, atDoor: 1, onHold: [], missing: [] })
+    expect(first).toMatchObject({ things: 2, atDoor: 1, waiting: null, onHold: [], missing: [] })
     const again = await w.ok('phone', 'POST', at(order.id), all(page), 201, 'all-here')
     expect(again.receiptId).toBe(first.receiptId)
     expect([await lying(ZIP, RACK), await lying(A.lining, A.dock)]).toEqual([rack + 200, dock + 40])
@@ -75,6 +75,10 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     const page = await read(order.id)
     expect(page.lines[0]).toMatchObject({ tracking: 'HIDE', open: '200.0000', hides: 4 })
     const answer = await w.ok('phone', 'POST', at(order.id), all(page))
+    // It waits for its test: it is at the hold place by itself, and nothing of it is said to lie at the door.
+    expect(answer).toMatchObject({ atDoor: 0, waiting: { things: 1, place: expect.any(String) } })
+    const places = await w.admin<{ kind: string }>(`SELECT DISTINCT p.kind::text AS kind FROM "StockMove" m JOIN "Location" p ON p.id = m."toLocationId" JOIN "GoodsReceiptLine" r ON r.id = m."receiptLineId" WHERE r."receiptId" = $1`, [answer.receiptId])
+    expect(places).toEqual([{ kind: 'QUARANTINE' }])
     const hides = await w.admin<{ area: string; defects: string | null }>(`SELECT h.area::text AS area, h.defects FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $1`, [answer.receiptId])
     expect(hides).toHaveLength(4)
     expect(hides.every((hide) => hide.defects !== null)).toBe(true)

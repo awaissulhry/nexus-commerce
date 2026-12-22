@@ -125,6 +125,8 @@ export const takeInContract = defineContract({
       things: z.number().int(),
       /** What lies at the door now and waits for its shelf. */
       atDoor: z.number().int(),
+      /** What waits for its test or its paper: it is at the hold place already, by itself. */
+      waiting: output({ things: z.number().int(), place: z.string() }).nullable(),
       onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
       /** What the order still waits for after this. */
       missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),

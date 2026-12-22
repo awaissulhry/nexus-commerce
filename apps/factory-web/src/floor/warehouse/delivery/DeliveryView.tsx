@@ -312,6 +312,7 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
           {fw('delivery.photosLeft', { count: model.photosLeft })}
         </FloorButton>
       ) : null}
+      {done.waiting ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.waiting', { count: done.waiting.things, place: done.waiting.place })}</p> : null}
       {done.atDoor > 0 ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.atDoor', { count: done.atDoor })}</p> : null}
     </>
   )

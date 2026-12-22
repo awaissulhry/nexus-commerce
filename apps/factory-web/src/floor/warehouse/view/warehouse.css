@@ -443,3 +443,8 @@ div.fw-wh-line-press {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Urdu letters stand taller than their line: the word over the number keeps clear of it. */
+[dir='rtl'] .fw-wh-shelf > small {
+  padding-block-end: var(--nds-space-4);
+}

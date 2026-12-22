@@ -1,7 +1,7 @@
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { placeFor, placeShown, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
+import { placeFor, placeNamesOf, placeShown, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
 import type { FloorContext } from '../../../core/context'
 import { basketNameOfCode } from '../../production/baskets/name'
 import { departmentLooks } from '../../production/baskets/store'
@@ -37,11 +37,14 @@ export async function materialCalls(db: Reader, context: FloorContext, now: Date
     const locale = readerLocaleOf(reader?.locale, companyLocale(row.station.companyId))
     const here = departments.filter((department) => department.workCentreKind === row.station.workCentre.kind)
     const basket = row.bundle ? basketNameOfCode(row.bundle.code) : null
+    // The department by its look, so the phone says it in its own language: the one named, else the only one of that kind of work.
+    const named = departments.filter((department) => placeNamesOf(department).includes(row.standsElsewhere ? (row.place ?? '') : row.station.name))
+    const from = named.length === 1 ? named[0]! : !row.standsElsewhere && here.length === 1 ? here[0]! : null
     const said = row.place === null ? null : placeFor(row.place, departments, locale)
     return {
       id: row.id,
       place: row.standsElsewhere ? placeShown(said, locale, basket).code : row.station.name,
-      department: !row.standsElsewhere && here.length === 1 ? here[0]! : null,
+      department: from,
       reason: row.reasonCode,
       words: row.note,
       quantity: row.requestedQuantity === null ? null : quantityText(row.requestedQuantity.toString()),

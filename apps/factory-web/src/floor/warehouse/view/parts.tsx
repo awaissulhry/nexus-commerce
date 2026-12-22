@@ -18,9 +18,14 @@ export const WAREHOUSE_NS = 'floor-warehouse'
 /** "24 pcs", "14.5 m": pieces whole, the rest with two digits at most, never rounded down to nothing. */
 export function amount(tu: Translate, value: number | string, uom: string, locale: string): string {
   const number = Number(value)
+  const shown = floorNumber(number, locale, { maximumFractionDigits: digitsOf(uom) })
+  const single = `unitOne.${uom}`
+  const one = number === 1 ? tu(single) : single
   const key = `unit.${uom}`
-  const unit = tu(key)
-  return `${floorNumber(number, locale, { maximumFractionDigits: digitsOf(uom) })} ${unit === key ? uom : unit}`
+  const unit = one === single ? tu(key) : one
+  const words = `${shown} ${unit === key ? uom : unit}`
+  // In a line written from the right, "2.4 m" stays one piece in its own direction.
+  return locale === 'ur' ? `\u2068${words}\u2069` : words
 }
 
 /** The shelf: always the black box, the same look as the label on the shelf. */

@@ -56,8 +56,7 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
     asksPlace.current = sessionKey
     const picks = phoneHead.get().picks
     void readAtWarehouse(api).then((answer) => {
-      // A pick made while the question was on its way is newer than the answer.
-      if (answer.ok && phoneHead.get().person === person && phoneHead.get().picks === picks) phoneHead.noteWarehouse(person, answer.value.atWarehouse)
+      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse, picks)
       if (!answer.ok) asksPlace.current = null
     })
   }, [api, warehouse, person, sessionKey, online])

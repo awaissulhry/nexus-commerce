@@ -19,7 +19,7 @@ import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
-import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, takenHere, type GiveLine } from '../model'
+import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, takenHere, type GiveLine } from '../model'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
 
@@ -123,12 +123,10 @@ export function GivePage() {
     (problem: TaskProblem) => {
       if (problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
-      const code = problem.kind === 'refused' ? problem.code : problem.kind
-      const own = t(`refused.${code}`)
-      say('bad', own === `refused.${code}` ? t('refused.other') : own, own === `refused.${code}` && problem.kind === 'refused' ? problem.message : null)
+      say('bad', refusedWords(problem.kind === 'refused' ? problem.code : problem.kind, t, tu))
       void read()
     },
-    [feedback, read, say, sessionEnded, t],
+    [feedback, read, say, sessionEnded, t, tu],
   )
 
   /** One thing goes: the whole of what the walk takes there, or less when the person said so. */
@@ -265,7 +263,7 @@ export function GivePage() {
   if (!me) return null
   const undoLeft = last ? Math.max(0, GIVE_UNDO_MS - (now - last.at)) : 0
   const model: GiveViewModel = {
-    frame,
+    frame: { ...frame, title: t('give.title') },
     state: can ? load : 'noRight',
     head: { name: row?.basket ?? walk?.workOrder.number ?? row?.number ?? '', product: row?.product ?? null, pieces: row?.pieces ?? null, to: row?.to ?? null },
     notOpen: walk !== null && !walk.workOrder.issuable,

@@ -65,7 +65,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
   const phone = Boolean(model.frame.phone)
   const scans = model.state === 'ready' && !model.notOpen && !finished
   const foot =
-    model.state === 'ready' ? (
+    model.state === 'ready' && (model.last || finished) ? (
       <div className="fw-wh-foot">
         {model.last ? (
           <div className="fw-wh-undo" role="status">
@@ -111,14 +111,12 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
                 </h1>
                 <span className="fw-wh-of">{t('give.progress', { done, all })}</span>
               </div>
-              <p className="fw-wh-sub">
-                {to ? (
-                  <>
-                    {t('give.bring')} <DeptChip dept={to} />{' '}
-                  </>
-                ) : null}
-                {[model.head.product, model.head.pieces !== null ? t('pieces', { count: model.head.pieces }) : null].filter(Boolean).join(' · ')}
-              </p>
+              {to ? (
+                <p className="fw-wh-sub">
+                  {t('give.bring')} <DeptChip dept={to} />
+                </p>
+              ) : null}
+              <p className="fw-wh-sub">{[model.head.product, model.head.pieces !== null ? t('pieces', { count: model.head.pieces }) : null].filter(Boolean).join(' · ')}</p>
               {all > 1 && all <= 12 ? (
                 <span className="fw-wh-bars" aria-hidden="true">
                   {Array.from({ length: all }, (_, at) => (

@@ -60,7 +60,7 @@ describe('a delivery: the numbers of the order stand there', () => {
 })
 
 describe('the page says only what is true', () => {
-  const done = { receiptId: 'r', number: 'GR-1', things: 2, atDoor: 1, onHold: [{ name: 'Zip 60 cm', quantity: '2.0000', uom: 'PCS', place: 'HOLD' }], missing: [{ name: 'Black leather', quantity: '50.0000', uom: 'FT2' }], labels: null, undoUntil: '2026-12-22T10:00:00.000Z' }
+  const done = { receiptId: 'r', number: 'GR-1', things: 2, atDoor: 1, waiting: { things: 1, place: 'HOLD-2' }, onHold: [{ name: 'Zip 60 cm', quantity: '2.0000', uom: 'PCS', place: 'HOLD' }], missing: [{ name: 'Black leather', quantity: '50.0000', uom: 'FT2' }], labels: null, undoUntil: '2026-12-22T10:00:00.000Z' }
 
   it('no network: it waits, and what was typed stays', () => {
     const words = text({ online: false })
@@ -69,7 +69,7 @@ describe('the page says only what is true', () => {
 
   it('what is missing and bad, where the bad part goes, and whether the office heard it', () => {
     const words = text({ done, undoOpen: true, told: 'told' })
-    for (const said of ['2 things are in', 'Missing: Black leather, 50 ft²', 'Bad: Zip 60 cm, 2 pcs. Put it at HOLD', 'The office has it', 'Undo', 'Put them away']) expect(words, said).toContain(said)
+    for (const said of ['2 things are in', 'Missing: Black leather, 50 ft²', 'Bad: Zip 60 cm, 2 pcs. Put it at HOLD', 'The office has it', 'Undo', '1 thing waits for its test. Put it at HOLD-2.', 'Put them away']) expect(words, said).toContain(said)
     expect(text({ done, told: 'failed' })).toContain('The office was not told. Tell it yourself')
     expect(text({ done, told: 'saved' })).toContain('not sent yet')
     // No labels printed: it does not speak of labels.

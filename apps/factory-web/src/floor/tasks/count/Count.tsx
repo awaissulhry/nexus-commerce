@@ -9,7 +9,7 @@ import { readScan } from '../../scan/scan-model'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { fetchBin, fetchBinDone, fetchToCount, finishOrKeep, keepBin, keptBin, keptToCount, scanOrKeep, type ScanBody } from './api'
-import { binOfCode, padBounds, placeCodeOf, quantityText, unitName, unitOfScan, withLine, type BinDone, type BinRead, type CountLast, type CountPad, type KeptUnit, type ToCount } from './model'
+import { binOfCode, endsAtOnce, padBounds, placeCodeOf, quantityText, unitName, unitOfScan, withLine, type BinDone, type BinRead, type CountLast, type CountPad, type KeptUnit, type ToCount } from './model'
 import { CountView, type CountAction, type CountFinish, type CountProblem, type CountStep } from './view/CountView'
 
 /**
@@ -32,6 +32,7 @@ export function FloorCount() {
   const { me, api, online, sessionEnded, queue, queueSnapshot } = store
   const may = Boolean(me?.permissions.includes('floor.work') && me.permissions.includes('inventory.counts.scan'))
   const deviceId = store.device?.device.id ?? null
+  const phone = store.device?.device.mode === 'PHONE'
   const siteId = me?.site.id ?? ''
 
   const [step, setStep] = useState<CountStep>(may ? { kind: 'what' } : { kind: 'noPermission' })
@@ -226,19 +227,6 @@ export function FloorCount() {
     return void post({ code: pad.target.code, quantity }, { code: pad.target.code, item: null, uom: pad.target.uom, lineId: pad.target.lineId })
   }, [bin, pad, post])
 
-  const binDone = useCallback(async () => {
-    if (!bin?.count || !navigator.onLine || busy || kept.length > 0) return void feedback('warning')
-    setStep({ kind: 'doneReading' })
-    const answer = await fetchBinDone(api, bin.count.id, bin.location.id)
-    if (!answer.ok) {
-      setStep({ kind: 'bin' })
-      return fail(answer.problem, bin.location.code)
-    }
-    feedback(answer.value.none ? 'success' : 'warning')
-    setDone(answer.value)
-    setStep({ kind: 'done' })
-  }, [api, bin, busy, fail, feedback, kept.length])
-
   const finishBin = useCallback(async () => {
     if (!bin?.count || busy) return
     setBusy(true)
@@ -259,6 +247,21 @@ export function FloorCount() {
       setBusy(false)
     }
   }, [api, bin, busy, deviceId, fail, feedback, loadToCount, online, queue])
+
+  const binDone = useCallback(async () => {
+    if (!bin?.count || !navigator.onLine || busy || kept.length > 0) return void feedback('warning')
+    setStep({ kind: 'doneReading' })
+    const answer = await fetchBinDone(api, bin.count.id, bin.location.id)
+    if (!answer.ok) {
+      setStep({ kind: 'bin' })
+      return fail(answer.problem, bin.location.code)
+    }
+    feedback(answer.value.none ? 'success' : 'warning')
+    setDone(answer.value)
+    // A phone at a shelf where all is as it should be: nothing to look at, so no second press.
+    if (endsAtOnce(answer.value, phone)) return void finishBin()
+    setStep({ kind: 'done' })
+  }, [api, bin, busy, fail, feedback, finishBin, kept.length, phone])
 
   const clearBin = useCallback(() => {
     setBin(null)

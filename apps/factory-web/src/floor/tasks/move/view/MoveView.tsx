@@ -236,6 +236,8 @@ function Waiting({ model, t, shared, amount, time, now, ds, send }: { model: Mov
         ) : (
           <FloorState tone="info" icon={<Warehouse />} title={t('waiting.loading')} busy />
         )
+      ) : tasks.length === 0 && model.frame.phone ? (
+        <p className="fw-floor-muted">{t('waiting.empty.title')}</p>
       ) : tasks.length === 0 ? (
         <FloorState tone="info" icon={<Warehouse />} title={t('waiting.empty.title')} text={t('waiting.empty.body')} />
       ) : (
@@ -315,7 +317,7 @@ function phoneScanOf(model: MoveViewModel, t: Translate, floor: Translate): { re
       return { hint: model.held ? floor('tile.held.notice') : taskWords(t, model.step.task), resting: rests }
     case 'hand': {
       const place = placeScanOf(model, t, floor)
-      return { hint: place.hint, resting: rests || place.held !== null }
+      return { hint: place.hint === t('where.scan.hint') ? t('where.scan.label') : place.hint, resting: rests || place.held !== null }
     }
     default:
       return null
@@ -392,6 +394,8 @@ function HandStep({
   send: Send
 }) {
   const floor = useT('floor')
+  // A phone shows what the hands need: the thing, how much, where it is. The rest is on the tablet's card.
+  const phone = Boolean(model.frame.phone)
   const scan = model.scan ?? null
   const code = model.code ?? scan?.hand.code ?? ''
   const from = scan ? fromOf(scan, model.picked ?? null, model.taskId ?? null) : null
@@ -431,8 +435,12 @@ function HandStep({
           facts={[
             { id: 'onHand', label: t('hand.fact.onHand'), value: amount(hand.onHand, hand.uom) },
             { id: 'where', label: t('hand.fact.where'), value: where },
-            { id: 'lot', label: t('hand.fact.lot'), value: hand.kind !== 'LOT' ? (hand.lot?.code ?? null) : null },
-            { id: 'move', label: t('hand.fact.move'), value: act.kind === 'quarantine' ? t('kind.QUARANTINE') : t(`purpose.${purpose}`) },
+            ...(phone
+              ? []
+              : [
+                  { id: 'lot', label: t('hand.fact.lot'), value: hand.kind !== 'LOT' ? (hand.lot?.code ?? null) : null },
+                  { id: 'move', label: t('hand.fact.move'), value: act.kind === 'quarantine' ? t('kind.QUARANTINE') : t(`purpose.${purpose}`) },
+                ]),
           ]}
           flags={flags}
           asOf={model.handAsOf ?? null}

@@ -106,6 +106,8 @@
     "offline": "No network. Try again when it is back",
     "unavailable": "The office does not answer. Try again",
     "notFound": "Nobody knows this label here",
+    "invalid": "Nobody knows this label here",
+    "NOT_IN_WORK_ORDER": "This work does not need it. Put it back",
     "TOO_LATE": "Too late to take it back. Tell the office"
   },
   "short": {
@@ -183,6 +185,8 @@
     "missing": "Missing: {thing}, {quantity}",
     "onHold": "Bad: {thing}, {quantity}. Put it at {place}",
     "notTold": "The office was not told. Tell it yourself",
+    "waiting_one": "{count} thing waits for its test. Put it at {place}.",
+    "waiting_other": "{count} things wait for their test. Put them at {place}.",
     "atDoor_one": "{count} thing lies at the door. Put it on its shelf.",
     "atDoor_other": "{count} things lie at the door. Put them on their shelves.",
     "putAway": "Put them away",

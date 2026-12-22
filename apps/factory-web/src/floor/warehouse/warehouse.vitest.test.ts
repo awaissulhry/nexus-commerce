@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
-import { messagesFor } from '../../lib/i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { ApiClient } from '../../lib/api/client'
@@ -16,7 +16,8 @@ import { stopKey, type Walk } from '../tasks/issue/picklist/model'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { BUSY, call, CUTTING, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
-import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, takenHere, todoOf } from './model'
+import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, refusedWords, takenHere, todoOf } from './model'
+import { amount } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
 import { WarehouseHomeView, type WarehouseHomeModel } from './view/WarehouseHomeView'
@@ -26,7 +27,7 @@ const draw = (locale: 'en' | 'it' | 'ur', node: ReturnType<typeof createElement>
   renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, node)))
 const nothing = () => undefined
 const home = (extra: Partial<WarehouseHomeModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => draw(locale, createElement(WarehouseHomeView, { model: { frame: phoneFrame({ locale }), state: 'ready', home: BUSY, all: true, ...extra }, onAction: nothing }))
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+const text = (html: string) => html.replaceAll('\u2060', '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('one list, the most urgent first', () => {
   it('material that waits, a delivery, goods on the floor, boxes, a shelf; work of which nothing is here stands last', () => {
@@ -177,5 +178,38 @@ describe('a scan at the warehouse opens what is done with the thing there', () =
     expect(await warehouseOpen(api({}), readScan('NOBODY-1', '7K'), both)).toBeNull()
     expect(await warehouseOpen(api({}), { kind: 'badge', code: 'X' }, both)).toBeNull()
     expect(await warehouseOpen(api({}), { kind: 'otherFactory', code: 'X' }, both)).toBeNull()
+  })
+})
+
+describe('"I am at the warehouse", the office\'s word after a new start of the app', () => {
+  it('counts also when nothing else of the head was read yet; a pick made meanwhile is newer', () => {
+    phoneHead.reset()
+    phoneHead.answerWarehouse('worker-1', true, phoneHead.get().picks)
+    expect(phoneHead.get()).toMatchObject({ person: 'worker-1', warehouse: true })
+    phoneHead.reset()
+    const asked = phoneHead.get().picks
+    phoneHead.noteDepartment('worker-1', null, true)
+    phoneHead.answerWarehouse('worker-1', true, asked)
+    expect(phoneHead.get().warehouse).toBe(false)
+    // Another person took the phone while the question was on its way.
+    phoneHead.reset()
+    phoneHead.noteDepartment('worker-2', null)
+    phoneHead.answerWarehouse('worker-1', true, 0)
+    expect(phoneHead.get()).toMatchObject({ person: 'worker-2', warehouse: false })
+    phoneHead.reset()
+  })
+
+  it('a refusal is said in the language of the phone, never with the server\'s sentence', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const [own, issue] = (['floor-warehouse', 'floor-issue'] as const).map((name) => createTranslator(locale, catalogueFor(locale, name)))
+      for (const code of ['invalid', 'NOT_IN_WORK_ORDER', 'OTHER_COLOUR', 'QUALITY_HOLD', 'OVER_ISSUE', 'MORE_THAN_ON_HAND']) expect(refusedWords(code, own!, issue!), code).not.toBe(own!('refused.other'))
+      expect(refusedWords('SOMETHING_NEW', own!, issue!)).toBe(own!('refused.other'))
+    }
+  })
+
+  it('one pair, one set; two pairs', () => {
+    const tu = createTranslator('en', catalogueFor('en', 'floor-issue'))
+    expect([amount(tu, '1.0000', 'PAIR', 'en'), amount(tu, 2, 'PAIR', 'en'), amount(tu, 1, 'SET', 'en'), amount(tu, 1, 'PCS', 'en')]).toEqual(['1 pair', '2 pairs', '1 set', '1 pcs'])
+    expect(amount(tu, '2.4000', 'M', 'ur')).toBe('\u20682.4 m\u2069')
   })
 })

@@ -364,7 +364,7 @@ function BinStep({
         code={bin.location.code}
         title={bin.location.name}
         status={{ label: t(`pass.${pass}`), tone: pass === 'RECOUNT' ? 'warning' : 'info' }}
-        facts={[
+        facts={model.frame.phone ? [] : [
           { id: 'count', label: t('bin.fact.count'), value: bin.count?.number ?? null },
           { id: 'lines', label: t('bin.fact.lines'), value: bin.lines.length > 0 ? String(bin.lines.length) : null },
           { id: 'frozen', label: t('bin.fact.moves'), value: bin.count?.freezeMoves ? t('bin.frozen') : null },

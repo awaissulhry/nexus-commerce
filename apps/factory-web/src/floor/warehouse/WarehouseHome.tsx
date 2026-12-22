@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveChanges } from '../../record-panels/live'
+import { useT } from '../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { PHONE_PATHS } from '../frame/phone-nav'
@@ -10,6 +11,7 @@ import { TASK_ROUTES } from '../tasks/routes'
 import { keptHome, readHome, type WarehouseHome as Home } from './api'
 import { givePath } from './model'
 import { WAREHOUSE_EVERY_MS, WAREHOUSE_PAUSE_MS, warehouseReadsAgainOn } from './live'
+import { WAREHOUSE_NS } from './view/parts'
 import { WarehouseHomeView, type WarehouseHomeAction, type WarehouseHomeState } from './view/WarehouseHomeView'
 
 /**
@@ -21,6 +23,7 @@ export function WarehouseHome() {
   const router = useFloorRouter()
   const { me, api, online, sessionEnded, queueSnapshot } = store
   const person = me?.worker.id ?? null
+  const t = useT(WAREHOUSE_NS)
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: false })
   const [state, setState] = useState<WarehouseHomeState>(() => (keptHome(person) ? 'ready' : 'loading'))
   const [home, setHome] = useState<Home | null>(() => keptHome(person))
@@ -85,5 +88,5 @@ export function WarehouseHome() {
         return void read()
     }
   }
-  return <WarehouseHomeView model={{ frame, state, home, all, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
+  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
 }

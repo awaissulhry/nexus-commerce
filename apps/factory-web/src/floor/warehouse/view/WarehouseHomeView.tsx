@@ -110,6 +110,9 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
   )
 }
 
+/** A number is never cut at its line: it is read against a label. */
+const whole = (code: string): string => code.replaceAll('-', '-\u2060')
+
 const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
 
 function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly locale: string; readonly rtl: boolean; readonly onAction: (action: WarehouseHomeAction) => void }) {
@@ -126,7 +129,7 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
           icon={<Hand />}
           tone={row.nothingHere ? 'slate' : 'orange'}
           rtl={rtl}
-          title={t('give.row', { name })}
+          title={t('give.row', { name: whole(name) })}
           sub={[row.product, t('things', { count: row.things }), to ? t('give.to', { place: to.shortName }) : null].filter(Boolean).join(' · ')}
           warn={missing.length > 0 ? t('give.missing', { things: missing.length > 2 ? `${missing.slice(0, 2).join(', ')} +${missing.length - 2}` : missing.join(', ') }) : null}
           onOpen={() => onAction({ type: 'give', workOrderId: row.workOrderId })}

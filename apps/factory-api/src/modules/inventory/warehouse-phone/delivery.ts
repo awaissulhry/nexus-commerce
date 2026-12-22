@@ -120,6 +120,12 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     }
     const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: planned.lines }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places })
     const onHold = planned.bad.map((part) => ({ name: nameOf(part.line), quantity: part.quantity, uom: part.uom as string, place: hold!.code }))
+    // Where the things with a label lie now: at the door, to be put away; or, waiting for a test, at the hold place already.
+    const labelled = new Set(planned.lines.map((line) => line.purchaseOrderLineId).filter((id) => !loose.some((line) => line.id === id)))
+    const lying = labelled.size === 0 ? [] : await tx.stockMove.findMany({ where: { siteId: order.siteId, receiptLine: { receiptId: recorded.receiptId, purchaseOrderLineId: { in: [...labelled] } }, toLocationId: { not: null } }, select: { toLocationId: true, receiptLine: { select: { purchaseOrderLineId: true } } } })
+    const linesAt = (at: (locationId: string) => boolean) => new Set(lying.filter((move) => at(move.toLocationId!)).map((move) => move.receiptLine!.purchaseOrderLineId)).size
+    const bad = new Set(planned.bad.map((part) => part.line.id))
+    const waiting = new Set(lying.filter((move) => hold !== null && move.toLocationId === hold.id && !bad.has(move.receiptLine!.purchaseOrderLineId!)).map((move) => move.receiptLine!.purchaseOrderLineId)).size
     const after = await readOrderLines(tx, order.id)
     // Missing: of the things of this delivery only, in the order's own unit.
     const missing = orderLines.flatMap((line) => {
@@ -131,7 +137,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       return open.gt(0) && base.gt(0) ? [{ name: nameOf(line), quantity: quantityText(hide ? open : open.times(line.quantity.toString()).dividedBy(base)), uom: (hide ? items.get(line.itemId)!.baseUom : line.uom) as string }] : []
     })
     tools.audit({ action: 'inventory.takeIn', recordType: 'GoodsReceipt', recordId: recorded.receiptId, companyId: order.companyId, siteId: order.siteId, after: { number: recorded.number, purchaseOrderId: order.id, onHold: onHold.length, missing: missing.length } })
-    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: planned.lines.length - loose.length, onHold, missing, undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
+    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, missing, undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
   })
   // command() refused a floor write without a key before this point. The receipt stands whatever comes now; a resend of the press runs it again.
   const key = idempotencyKey!
