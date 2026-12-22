@@ -8,7 +8,8 @@ import { COST_HELD_ACTION_PREFIXES, COST_HELD_ACTIONS, COST_HELD_RECORDS, seesCo
 import { serverClock } from '../../core/time'
 import { reachesFileRecord } from '../files/record-scope'
 import { historyRecordScope } from './history-scope' // PR-1 (the audit wall)
-import { wallGarmentValues } from './garment-wall' // FR-1e (review S3)
+import { wallGarmentValues } from './garment-wall'
+import { wallHurtCalls, withoutHurtCalls } from './hurt-wall' // FR-1e (review S3)
 import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -203,7 +204,7 @@ export async function readAuditHistory(client: FactoryClient, actor: Actor, quer
     },
   })
   // FR-1e (review S3): a garment's links and the days they filled, only for a person who reaches the garment's customers.
-  return (await wallGarmentValues(client, actor, rows)).map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
+  return (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, rows))).map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
 }
 
 /**
@@ -240,6 +241,12 @@ export const auditBarWhere = (actor: Actor, term: string | undefined): Prisma.Au
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
     when: (ask) => dayWhere<Prisma.AuditLogWhereInput>(ask, { today: businessDate(serverClock.now()), column: (at) => ({ at: at as never }), zone: BUSINESS_TIME_ZONE }),
   })
+
+/** Whose rows are asked for: the filter of the address and the bar's own ("Who"). */
+export const peopleAsked = (actor: Actor, query: { readonly actorId?: string | undefined; readonly f?: string | undefined }): string[] => {
+  const bar = asksOf(actor, AUDIT_FILTERS, query.f).get('who')
+  return [...(query.actorId ? [query.actorId] : []), ...(bar && 'values' in bar ? [...bar.values] : [])]
+}
 
 export interface AuditListQuery {
   /** N33: the filter bar. */
@@ -312,7 +319,7 @@ export async function listAudit(
     ...(query.requestId ? [{ requestId: query.requestId }] : []),
     ...(query.view ? [viewWhere(query.view)] : []),
   ]
-  const bar = auditBarWhere(actor, query.f)
+  const bar: Prisma.AuditLogWhereInput = { AND: [auditBarWhere(actor, query.f), await withoutHurtCalls(client, actor, peopleAsked(actor, query))] }
   let page: Prisma.AuditLogWhereInput = {}
   if (query.before) {
     const anchor = await client.auditLog.findFirst({ where: { AND: [scope, { id: query.before }] }, select: { id: true, at: true } })
@@ -326,8 +333,8 @@ export async function listAudit(
     select: ENTRY_SELECT,
   })
   const more = rows.length > query.limit
-  const shown = await wallGarmentValues(client, actor, more ? rows.slice(0, query.limit) : rows) // FR-1e (review S3)
-  const officeIds = [...new Set(shown.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
+  const shown = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, more ? rows.slice(0, query.limit) : rows)) // FR-1e (review S3)
+  const officeIds = [...new Set(shown.flatMap((row) => (row.audience === 'OFFICE' && row.actorId ? [row.actorId] : [])))]
   const deviceIds = [...new Set(shown.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([
     officeIds.length > 0 ? client.user.findMany({ where: { id: { in: officeIds } }, select: { id: true, displayName: true } }) : Promise.resolve([]),
@@ -339,7 +346,7 @@ export async function listAudit(
     ...row,
     at: toUtcIso(row.at),
     deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null,
-    actorName: row.audience === 'OFFICE' ? (personName.get(row.actorId) ?? null) : null,
+    actorName: row.audience === 'OFFICE' && row.actorId ? (personName.get(row.actorId) ?? null) : null,
     deviceName: row.deviceId ? (deviceName.get(row.deviceId) ?? null) : null,
   }))
   let counts: Record<AuditViewName, number> | null = null

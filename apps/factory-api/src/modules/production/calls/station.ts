@@ -444,7 +444,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, ...(isPerPersonCode(type.code) ? { named: named !== null } : { workerId: named?.workerId ?? null }), workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: historyWords(isPerPersonCode(type.code), body.note), ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, ...(isPerPersonCode(type.code) ? { named: named !== null } : { workerId: named?.workerId ?? null }), workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: historyWords(isPerPersonCode(type.code), body.note), ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), ...(isPerPersonCode(type.code) ? {} : { deviceId: context.deviceId }), ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
   })
   tools.emit({
     type: 'help_call.raised',

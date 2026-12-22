@@ -11,6 +11,7 @@ import { draftFromCall, reportBody, reportHeld } from '../model'
 import { INCIDENT_NAMESPACES } from '../view/parts'
 import type { HurtCall } from './api'
 import { HurtCallsView } from './HurtCallsView'
+import { OpenedCallsView, type OpenedState } from './HurtCallWindow'
 
 const call: HurtCall = {
   id: 'call-1',
@@ -25,6 +26,8 @@ const call: HurtCall = {
   callerKnown: true,
   closedByNobody: false,
   calledOff: false,
+  takenBack: false,
+  canOpen: false,
   came: [
     { name: 'Sara Seed', office: false, at: '2026-12-01T09:43:00.000Z', here: '2026-12-01T09:45:00.000Z', withdrew: false },
     { name: null, office: false, at: '2026-12-01T09:44:00.000Z', here: null, withdrew: false },
@@ -56,6 +59,12 @@ describe('the calls for a hurt person without a report', () => {
     expect(draw({})).not.toContain('as a mistake')
   })
 
+  it('who may read it has one press to who called and what was said; nobody else sees that there is such a press', () => {
+    expect(draw({ canOpen: true })).toContain('Who called and what was said')
+    expect(draw()).not.toContain('Who called and what was said')
+    expect(draw({ takenBack: true })).toContain('Taken back after help came')
+  })
+
   it('outside Italy the time is the factory’s own rule; who may only report has no other button', () => {
     expect(draw({ law: null })).toContain('own rule')
     const html = draw({ canAnswer: false })
@@ -66,6 +75,25 @@ describe('the calls for a hurt person without a report', () => {
   it('has every word in both languages', () => {
     for (const words of [en, it_]) for (const reason of NO_REPORT_REASONS) expect(words.hurtCall.reason[reason]).toBeTruthy()
     expect(Object.keys(en.hurtCall)).toEqual(Object.keys(it_.hurtCall))
+  })
+})
+
+describe('the opened call', () => {
+  const show = (opened: OpenedState, problem: string | null = null) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', INCIDENT_NAMESPACES), children: createElement(WithMessages, { namespaces: INCIDENT_NAMESPACES, children: createElement(OpenedCallsView, { opened, problem }) }) } as never)).replace(/<!-- -->/g, '')
+  const said = { id: 'call-1', calledAt: '2026-12-01T09:42:00.000Z', caller: 'Sara Seed', words: 'Made-up: cut in the hand', answer: 'Made-up: bandaged', files: [{ id: 'f1', name: 'a.jpg', kind: 'PHOTO', contentType: 'image/jpeg' }, { id: 'f2', name: 'b.webm', kind: 'AUDIO', contentType: 'audio/webm' }], erased: false }
+  it('says who called, the words, the answer and the files, and that the opening was recorded', () => {
+    const html = show({ state: 'open', value: { calls: [said], recorded: true } })
+    for (const words of ['Sara Seed', 'cut in the hand', 'bandaged', 'Photo 1', 'Voice note 2', 'This opening was recorded.']) expect(html).toContain(words)
+  })
+  it('a call nobody was signed in for, and one whose health is gone, say so', () => {
+    expect(show({ state: 'open', value: { calls: [{ ...said, caller: null, files: [] }], recorded: true } })).toContain('Nobody was signed in on the tablet')
+    const gone = show({ state: 'open', value: { calls: [{ ...said, caller: null, words: null, answer: null, files: [], erased: true }], recorded: false } })
+    expect(gone).toContain('erased after their time')
+    expect(gone).toContain('Nothing is left to read.')
+    expect(gone).not.toContain('Nobody was signed in')
+  })
+  it('a read that fails says why', () => {
+    expect(show({ state: 'error', problem: 'problem.read' })).toMatch(/role="(alert|status)"/)
   })
 })
 

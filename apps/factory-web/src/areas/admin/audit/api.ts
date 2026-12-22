@@ -16,7 +16,8 @@ export const auditEntrySchema = z.object({
   id: z.string(),
   at: z.string(),
   audience: z.enum(AUDIT_SURFACES),
-  actorId: z.string(),
+  /** null: about a person who is hurt, and not for this reader. */
+  actorId: z.string().nullable(),
   deviceId: z.string().nullable(),
   deviceTime: z.string().nullable(),
   companyId: z.string().nullable(),

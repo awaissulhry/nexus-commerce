@@ -4,11 +4,13 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { countdownOf, filingStateOf, INCIDENT_LAW, INCIDENT_LIMITS, INAIL_RULE, INAIL_RULE_WORDS, PROTECTED_LAW, type BodyPart, type BodySide, type FilingStatus, type FilingType, type InjuryNature, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { command, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { assertMay, assertMayWrite, may, officeOf, placeCaller } from './access'
+import { assertMay, assertMayWrite, may, officeOf, placeCaller, type Placed } from './access'
+import { accidentsOf } from './hurt-calls'
 import { userNames } from './store'
 
 /**
@@ -23,6 +25,9 @@ import { userNames } from './store'
  *   POST /safety/incidents/:id/filings/open                      the INAIL filings (INAIL_FILING, OPEN, per filing)
  *   POST /safety/incidents/people                                "Show people" on the list (INCIDENT_PEOPLE_LIST, LIST, per company)
  *   POST /safety/incidents/:id/filings/:filingId/receipt/:fileId/open   INAIL's receipt (INAIL_FILING, COPY), a presigned GET
+ *   POST /safety/incidents/calls/:callId/open                    a call for a hurt person: who called, the words, the answer, the files (HURT_CALL, OPEN,
+ *                                                                per call of the same accident); with or without a report of it
+ *   POST /safety/incidents/calls/:callId/files/:fileId/open      one of its photos or voice notes (HURT_CALL, COPY), a presigned GET
  *
  * A view is recorded for an office user only (ProtectedView.viewerId); nothing here is open to the floor or a partner.
  */
@@ -184,5 +189,70 @@ export async function openReceipt(request: FastifyRequest, incidentId: string, f
   if (!file) throw new NotFoundError('File not found.')
   await recordViews(request, context, 'safety.openInailReceipt', [incident], [{ recordType: 'INAIL_FILING', recordId: filing.id, employeeId: filing.person.employeeId, companyId: incident.companyId, what: 'COPY' }])
   const reader = placeCaller(request, context.tenantId, incident, [FILES_READ])
+  return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
+}
+
+/** The call of a hurt person, for who reads the people of an accident at its site. */
+async function callFor(caller: CommandCaller, context: OfficeContext, callId: string) {
+  const row = isUuid(callId) ? await caller.withClient((db) => db.helpCall.findUnique({ where: { id: callId }, select: { id: true, sentAt: true, siteId: true, type: { select: { code: true } }, station: { select: { companyId: true } } } })) : null
+  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.')
+  const place = { companyId: row.station.companyId, siteId: row.siteId }
+  assertMay(context, SAFETY_INCIDENTS_VIEW, place, 'Call')
+  assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, place, 'Who called for a hurt person, and what was said, is seen by the safety roles and HR, each view recorded.')
+  return { id: row.id, sentAt: row.sentAt, place }
+}
+
+/** Writes who opened these calls, as recordViews does for an incident. */
+async function recordCallViews(caller: CommandCaller, context: OfficeContext, name: 'safety.openHurtCall' | 'safety.openHurtCallFile', place: Placed, callIds: readonly string[], what: 'OPEN' | 'COPY') {
+  await command(caller, { name, input: { calls: [...callIds] } }, async (tools) => {
+    await tools.tx.protectedView.createMany({ data: callIds.map((recordId) => ({ id: newId(), companyId: place.companyId, recordType: 'HURT_CALL' as const, recordId, employeeId: null, what, viewerId: context.actorId })) })
+    for (const recordId of callIds) tools.audit({ action: name, recordType: 'HelpCall', recordId, ...place, after: { what } })
+    return { recorded: callIds.length }
+  })
+}
+
+const CALL_FILES = { recordType: 'HelpCall', status: 'AVAILABLE' } as const
+
+/** POST /safety/incidents/calls/:callId/open: every call of the accident, the first one first; one whose health went after its term says so. */
+export async function openCall(caller: CommandCaller, callId: string) {
+  const context = officeOf(caller)
+  const call = await callFor(caller, context, callId)
+  const all = await caller.withClient(async (db) => {
+    const ids = (await accidentsOf(db, [call])).get(call.id)!.callIds
+    return db.helpCall.findMany({ where: { id: { in: ids } }, select: { id: true, healthErasedAt: true } })
+  })
+  const kept = all.filter((row) => row.healthErasedAt === null).map((row) => row.id)
+  if (kept.length > 0) await recordCallViews(caller, context, 'safety.openHurtCall', call.place, kept, 'OPEN')
+  return caller.withClient(async (db) => {
+    const rows = await db.helpCall.findMany({
+      where: { id: { in: all.map((row) => row.id) } },
+      select: { id: true, sentAt: true, note: true, resolutionNote: true, healthErasedAt: true, worker: { select: { displayName: true } }, employee: { select: { displayName: true } } },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    })
+    const files = await db.storedFile.findMany({ where: { ...CALL_FILES, recordId: { in: kept } }, select: { id: true, recordId: true, originalName: true, kind: true, contentType: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    return {
+      calls: rows.map((row) => ({
+        id: row.id,
+        calledAt: row.sentAt.toISOString(),
+        caller: row.employee?.displayName ?? row.worker?.displayName ?? null,
+        words: row.note,
+        answer: row.resolutionNote,
+        files: files.filter((file) => file.recordId === row.id).map((file) => ({ id: file.id, name: file.originalName, kind: file.kind, contentType: file.contentType })),
+        erased: row.healthErasedAt !== null,
+      })),
+      recorded: kept.length > 0,
+      law: PROTECTED_LAW,
+    }
+  })
+}
+
+/** POST /safety/incidents/calls/:callId/files/:fileId/open: a COPY recorded, then a presigned GET. */
+export async function openCallFile(request: FastifyRequest, callId: string, fileId: string) {
+  const context = officeOf(request)
+  const call = await callFor(request, context, callId)
+  const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { ...CALL_FILES, id: fileId, recordId: call.id }, select: { id: true } })) : null
+  if (!file) throw new NotFoundError('File not found.')
+  await recordCallViews(request, context, 'safety.openHurtCallFile', call.place, [call.id], 'COPY')
+  const reader = placeCaller(request, context.tenantId, call.place, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
 }

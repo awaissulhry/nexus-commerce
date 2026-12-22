@@ -888,7 +888,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`), `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
-   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row)):
+   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_incident_from_call_guards` (after its generated schema: the report made of a call for a hurt person, and the call's health erased once after its term),
+   `…_hurt_call_erased_whole_guards` (redefines its `factory_help_call_erase_guard`: whole, only after the term of the rule in force),
+   `…_hurt_call_people_guards` (after its generated enum value; redefines `factory_protected_view_check` (HURT_CALL) and `factory_help_call_erase_guard` (every
+   call of an accident stays with the report of the last); a closed refused call for a hurt person goes after the same term, through NEW
+   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

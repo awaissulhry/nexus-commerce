@@ -702,6 +702,21 @@
     "cameThere": "{name} {at} (lì alle {there})",
     "officePerson": "una persona dell’ufficio",
     "floorPerson": "una persona del reparto",
-    "cameInReport": "Sono venuti ad aiutare: {people}."
+    "cameInReport": "Sono venuti ad aiutare: {people}.",
+    "takenBack": "Ritirata dopo l’arrivo dei soccorsi",
+    "open": "Chi ha chiamato e cosa ha detto",
+    "openTitle": "La chiamata per una persona ferita",
+    "close": "Chiudi",
+    "reading": "Lettura della chiamata…",
+    "who": "Chi ha chiamato",
+    "nobodySignedIn": "Nessuno era entrato sul tablet",
+    "words": "Cosa ha scritto",
+    "answer": "Cosa è stato risposto",
+    "files": "Foto e note vocali",
+    "photo": "Foto {n}",
+    "voice": "Nota vocale {n}",
+    "erased": "Chi ha chiamato e le parole sono stati cancellati dopo il loro tempo.",
+    "recorded": "Questa apertura è stata registrata.",
+    "nothingLeft": "Non resta nulla da leggere."
   }
 }

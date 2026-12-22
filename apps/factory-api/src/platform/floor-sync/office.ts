@@ -2,12 +2,14 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { FLOOR_SYNC_DISCARD, FLOOR_SYNC_VIEW } from '@nexus/factory-domain/floor-sync/permissions'
+import { SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
 import { StaleVersionError, type CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { officeOf } from '../../modules/production/scans/access'
 import { workerGateFor } from '../../modules/people/privacy/worker-gate'
 import { workerNames } from '../../modules/production/scans/store'
-import { readRefused, readRefusedOne, type RefusedStatus } from './store'
+import { hurtRefusals } from './hurt'
+import { readRefused, readRefusedOne, type RefusedRow, type RefusedStatus } from './store'
 import { discardWithModule, refusedView } from './sync'
 
 /**
@@ -22,6 +24,15 @@ import { discardWithModule, refusedView } from './sync'
 const devicesOf = async (db: Parameters<Parameters<CommandCaller['withClient']>[0]>[0], ids: readonly string[]) =>
   new Map((await db.device.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
 
+type Db = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
+/** Of these: the closed ones about a hurt person whose health this reader does not read (./hurt.ts). */
+async function healthHidden(db: Db, context: ReturnType<typeof officeOf>, rows: readonly RefusedRow[]): Promise<Set<string>> {
+  const hurt = await hurtRefusals(db, rows.filter((row) => row.status !== 'OPEN').map((row) => row.id))
+  return new Set([...hurt.values()].filter((row) => !can(actorOf(context), SAFETY_INCIDENTS_PEOPLE, { companyId: row.companyId, siteId: row.siteId })).map((row) => row.id))
+}
+/** The refused action as this reader reads it: such a one without its device and the words of who closed it. */
+const officeView = (row: RefusedRow, hidden: boolean) => ({ ...refusedView(row), healthHidden: hidden, ...(hidden ? { deviceId: null, discardReason: null } : {}) })
+
 export async function listRefused(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly deviceId?: string | undefined; readonly kind?: string | undefined; readonly status: RefusedStatus | 'ALL'; readonly limit: number }) {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
@@ -35,7 +46,8 @@ export async function listRefused(caller: CommandCaller, query: { readonly siteI
       limit: query.limit,
     })
     const devices = await devicesOf(db, rows.map((row) => row.deviceId))
-    return { refused: rows.map((row) => ({ ...refusedView(row), device: { id: row.deviceId, name: devices.get(row.deviceId) ?? '' } })) }
+    const hidden = await healthHidden(db, context, rows)
+    return { refused: rows.map((row) => ({ ...officeView(row, hidden.has(row.id)), device: hidden.has(row.id) ? null : { id: row.deviceId, name: devices.get(row.deviceId) ?? '' } })) }
   })
 }
 
@@ -47,8 +59,11 @@ async function reachable(caller: CommandCaller, refusedId: string, permission: t
 }
 
 export async function refusedOne(caller: CommandCaller, refusedId: string) {
-  const { row } = await reachable(caller, refusedId, FLOOR_SYNC_VIEW)
+  const { context, row } = await reachable(caller, refusedId, FLOOR_SYNC_VIEW)
   return caller.withClient(async (db) => {
+    if ((await healthHidden(db, context, [row])).has(row.id)) {
+      return { refused: { ...officeView(row, true), device: null, worker: null, workerHidden: true, discardedById: null, payload: {}, moduleRefusal: row.moduleRefusal } }
+    }
     const devices = await devicesOf(db, [row.deviceId])
     const who = await workerGateFor(db, row.siteId)
     const names = await workerNames(db, who.lookup([row.workerId]))
@@ -56,7 +71,7 @@ export async function refusedOne(caller: CommandCaller, refusedId: string) {
     const discardedByWorker = (await workerNames(db, [row.discardedById])).has(row.discardedById ?? '')
     return {
       refused: {
-        ...refusedView(row),
+        ...officeView(row, false),
         device: { id: row.deviceId, name: devices.get(row.deviceId) ?? '' },
         worker: who.person(row.workerId, names),
         workerHidden: who.hidden(row.workerId),
@@ -73,5 +88,5 @@ export async function discardRefusedInOffice(caller: CommandCaller, refusedId: s
   const { context, row } = await reachable(caller, refusedId, FLOOR_SYNC_DISCARD)
   if (row.status === 'OPEN' && row.version !== body.version) throw new StaleVersionError('FloorRefusedAction', row.id, row.version, body.version)
   const kept = await discardWithModule(caller, row, { discardedById: context.actorId, discardedBy: 'OFFICE', reason: body.reason.trim() }, idempotencyKey)
-  return { refused: refusedView(kept) }
+  return { refused: officeView(kept, (await caller.withClient((db) => healthHidden(db, context, [kept]))).has(kept.id)) }
 }

@@ -7,9 +7,10 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { fieldLinesOf } from '../../threads/timeline/field-lines'
 import type { AuditViewName } from '../contract'
-import { AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
+import { peopleAsked, AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
 import { addressHashOf } from '../security-events/address'
-import { wallGarmentValues } from '../garment-wall' // FR-1e (review S3)
+import { wallGarmentValues } from '../garment-wall'
+import { wallHurtCalls, withoutHurtCalls } from '../hurt-wall' // FR-1e (review S3)
 import type { SearchEntryView } from './contract'
 
 /**
@@ -106,6 +107,7 @@ export async function searchWhere(client: FactoryClient, actor: Actor, query: Se
       auditBarWhere(actor, query.f),
       ...(from || to ? [{ at: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }] : []),
       ...(query.actorId ? [{ actorId: query.actorId }] : []),
+      await withoutHurtCalls(client, actor, peopleAsked(actor, query)),
       ...(query.audience ? [{ audience: query.audience }] : []),
       ...(query.recordType ? [{ recordType: query.recordType }] : []),
       ...(query.recordId ? [{ recordId: query.recordId }] : []),
@@ -135,8 +137,8 @@ export async function searchPage(client: FactoryClient, where: Prisma.AuditLogWh
 
 /** The entries as the screens show them: the office person's and the device's names, the field lines. */
 export async function entryViewsOf(client: FactoryClient, actor: Actor, read: readonly EntryRow[]): Promise<SearchEntryView[]> {
-  const rows = await wallGarmentValues(client, actor, read) // FR-1e (review S3): a garment's links only for a person who reaches its customers
-  const officeIds = [...new Set(rows.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
+  const rows = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, read)) // FR-1e (review S3): a garment's links only for a person who reaches its customers
+  const officeIds = [...new Set(rows.flatMap((row) => (row.audience === 'OFFICE' && row.actorId ? [row.actorId] : [])))]
   const deviceIds = [...new Set(rows.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([
     officeIds.length > 0 ? client.user.findMany({ where: { id: { in: officeIds } }, select: { id: true, displayName: true } }) : Promise.resolve([]),
@@ -149,7 +151,7 @@ export async function entryViewsOf(client: FactoryClient, actor: Actor, read: re
     ...row,
     at: toUtcIso(row.at),
     deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null,
-    actorName: row.audience === 'OFFICE' ? (personName.get(row.actorId) ?? null) : null,
+    actorName: row.audience === 'OFFICE' && row.actorId ? (personName.get(row.actorId) ?? null) : null,
     deviceName: row.deviceId ? (deviceName.get(row.deviceId) ?? null) : null,
     lines: fieldLinesOf(row.before, row.after, { held, values: true, unheldMoney: 'name' }),
   }))
@@ -182,12 +184,12 @@ export async function auditEntry(caller: CommandCaller, entryId: string) {
       where: { AND: [scope, { requestId: row.requestId, id: { not: row.id } }] },
       orderBy: [{ at: 'asc' }, { id: 'asc' }],
       take: 50,
-      select: { id: true, at: true, action: true, recordType: true, recordId: true, before: true, after: true },
+      select: { id: true, at: true, action: true, recordType: true, recordId: true, before: true, after: true, audience: true, requestId: true, actorId: true },
     })
     return {
       entry: entry!,
       context: { ipCountry: sessions.length === 1 ? sessions[0]!.ipCountry : null, serverTime: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null },
-      siblings: (await wallGarmentValues(client, actor, siblings)).map((sibling) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
+      siblings: (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, siblings))).map(({ audience: _audience, requestId: _request, actorId: _actor, ...sibling }) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
     }
   })
 }
