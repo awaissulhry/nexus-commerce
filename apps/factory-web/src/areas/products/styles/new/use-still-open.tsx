@@ -13,20 +13,26 @@ import { NEW_NS } from './model'
 import { useNewProduct } from './use-new-product'
 import { StillOpenCard, type OpenRead } from './view/StillOpenCard'
 
-/** Where each open thing is filled in. RELEASE is the page's own window; null: it has no place of its own. */
+/** Where each open thing is filled in. RELEASE and COLOURWAY are the page's own windows; null: it has no place of its own. */
 export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: string): string | null {
   const page = `${prefix}/products/styles/${encodeURIComponent(styleId)}`
   switch (row.code) {
+    case 'SIZES':
+      return `${page}?tab=sizes`
     case 'CLASS':
     case 'CERTIFICATE':
     case 'LABEL':
       return `${page}?tab=compliance`
+    case 'LEATHER':
+    case 'COLOUR':
     case 'MATERIALS':
+    case 'AMOUNTS':
     case 'ROUTE':
       return `${page}?tab=made`
-    case 'LEATHER':
     case 'CHECK':
       return `${page}?tab=bom`
+    case 'MINUTES':
+      return `${page}?tab=routing`
     case 'PICTURE':
       return `${page}?tab=overview#${VARIANTS_ANCHOR}`
     case 'PRICE':
@@ -37,7 +43,7 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
 }
 
 /** The card "What is still open" of one product's page: read when `version` moves (the product, its draft or its papers changed). */
-export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onChanged: () => void }): ReactNode {
+export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onColour: () => void; readonly onChanged: () => void }): ReactNode {
   const api = useOfficeApi()
   const t = useT(NEW_NS)
   const { toast } = useToast()
@@ -90,7 +96,7 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
         asking={asking}
         hrefOf={(row) => placeOf(row, host.prefix, styleId)}
         styleHref={(id) => `${host.prefix}/products/styles/${encodeURIComponent(id)}`}
-        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: host.onRelease }}
+        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: host.onRelease, onColour: host.onColour }}
       />
       {fill.window}
     </>

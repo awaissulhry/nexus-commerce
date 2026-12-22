@@ -114,11 +114,12 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *   PRINT_TICK_CODES       the normal stops of Print and start (above)
  *
  *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
+ *   SIZE_ADDED             a product in use gets one more size: nothing that is there changes. Taking one out, or another base, asks for words.
  *
  * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
  * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

@@ -1,6 +1,6 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
@@ -10,7 +10,7 @@ import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rule
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
-import { checkAnswers, checkedBasketOf, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
+import { checkAnswers, checkedBasketOf, LABEL_POINTS, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
 import {
   changedMeanwhileRefusal,
   garmentsAtCheck,
@@ -156,6 +156,16 @@ function lookedAt(steps: readonly BasketStep[], answers: PointAnswers, faults: R
   })
 }
 
+/** The reason somebody typed (read as the system: the floor has no history) when the work went out without a label (work-orders/release-overrides NO_LABEL); null: none was typed. */
+async function whyNoLabel(db: Reader, workOrderId: string): Promise<string | null> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'WorkOrder', recordId: workOrderId }, select: { after: true }, orderBy: [{ at: 'desc' }], take: 50 })
+  for (const { after } of rows) {
+    const passed = (after as { overridden?: { codes?: readonly string[]; reason?: string } } | null)?.overridden
+    if (passed?.codes?.includes('NO_LABEL')) return passed.reason && passed.reason !== TICKED_WORDS ? passed.reason : null
+  }
+  return null
+}
+
 async function look(caller: CommandCaller, context: Inspector, bundleId: string, body: PassAndReleaseBody): Promise<Looked> {
   const { bundle, header } = await reached(caller, context, bundleId)
   const facts = await caller.withClient(async (db: Reader) => {
@@ -183,7 +193,8 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     if (at.way?.way !== 'TILES') return refuse(onItsPageRefusal(bundle.code, at.way?.way === 'PAGE' ? at.way.why : 'PLAN'))
     const ticks = ticksThatCount(at, await caller.withClient((db: Reader) => readTicks(db, bundle.id, operationId)))
     const answered = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
-    const answers = checkAnswers(answered, body.faults ?? [])
+    const notThere = header.labelTemplateId === null ? { codes: LABEL_POINTS, note: noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) } : null
+    const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => !notThere || !(LABEL_POINTS as readonly string[]).includes(fault.code)), notThere)
     if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
     if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
       return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))

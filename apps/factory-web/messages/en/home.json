@@ -118,7 +118,8 @@
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
       "FLOOR_ASK": "Questions of the floor to answer",
       "MAIL_STOPPED": "No mail leaves the factory",
-      "MACHINE_BROKEN": "Machines that wait for somebody"
+      "MACHINE_BROKEN": "Machines that wait for somebody",
+      "FINAL_INSPECTION": "Garments that wait for their final inspection"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -706,7 +707,13 @@
       "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
       "MACHINE_BROKEN.blocks": "The work at this machine waits.",
       "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
-      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines."
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
+      "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
+      "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
+      "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
+      "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
+      "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
     },
     "actions": {
       "menu": "Actions on {record}",

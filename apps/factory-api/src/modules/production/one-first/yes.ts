@@ -1,8 +1,8 @@
-import { REST_WITHOUT_YES, restWithoutYesWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
+import { REST_WITHOUT_YES, restWithoutYesWords, whichPieceWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { thingsChanged } from '@nexus/factory-domain/product/versions/changed'
 import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import type { CommandTools } from '../../../core/command'
+import type { CommandTools, CommandTx } from '../../../core/command'
 import { readSnapshots, REVISION_COLUMNS } from '../../product/versions/read'
 import { livePiece, type PieceRow, type Reader } from './store'
 
@@ -20,28 +20,53 @@ export async function yesMissing(db: Reader, orderId: string): Promise<{ readonl
   return words ? { piece, words } : null
 }
 
-/** The piece they said yes to is of another version than the order takes now, and different; null: it is the same thing. */
-export async function seenAnotherVersion(db: Reader, piece: Pick<PieceRow, 'workOrderId' | 'salesOrderLineId'>): Promise<Words | null> {
-  const [made, line] = [
-    await db.workOrder.findUnique({ where: { id: piece.workOrderId }, select: { styleRevisionId: true } }),
-    await db.salesOrderLine.findUnique({ where: { id: piece.salesOrderLineId }, select: { styleRevisionId: true, styleId: true } }),
-  ]
-  if (!made?.styleRevisionId || !line) return null
+interface Difference {
+  readonly seen: { readonly id: string; readonly revision: number }
+  readonly now: { readonly id: string; readonly revision: number; readonly styleId: string }
+  readonly changed: readonly Words[]
+}
+type VersionedPiece = Pick<PieceRow, 'workOrderId' | 'salesOrderLineId' | 'styleRevisionId'>
+
+/** What is different between the piece (the version it was changed to, else the one of its work order) and what its order takes now; null: it is the same thing. */
+async function differenceOf(db: Reader, piece: VersionedPiece): Promise<Difference | null> {
+  const made = piece.styleRevisionId ?? (await db.workOrder.findUnique({ where: { id: piece.workOrderId }, select: { styleRevisionId: true } }))?.styleRevisionId
+  const line = await db.salesOrderLine.findUnique({ where: { id: piece.salesOrderLineId }, select: { styleRevisionId: true, styleId: true } })
+  if (!made || !line) return null
   const next = line.styleRevisionId ?? (await db.styleRevision.findFirst({ where: { styleId: line.styleId, status: 'RELEASED' }, select: { id: true } }))?.id
-  if (!next || next === made.styleRevisionId) return null
+  if (!next || next === made) return null
   const [seen, now] = [
-    await db.styleRevision.findUniqueOrThrow({ where: { id: made.styleRevisionId }, select: REVISION_COLUMNS }),
+    await db.styleRevision.findUniqueOrThrow({ where: { id: made }, select: REVISION_COLUMNS }),
     await db.styleRevision.findUniqueOrThrow({ where: { id: next }, select: REVISION_COLUMNS }),
   ]
   const [before, after] = await readSnapshots(db, [seen, now])
   const changed = thingsChanged(before!, after!, 'PIECE')
-  return changed.length === 0 ? null : yesToAnotherVersionWords(seen.revision, now.revision, changed)
+  return changed.length === 0 ? null : { seen: { id: seen.id, revision: seen.revision }, now: { id: now.id, revision: now.revision, styleId: line.styleId! }, changed }
+}
+
+/** The piece they said yes to is of another version than the order takes now, and different; null: it is the same thing. */
+export async function seenAnotherVersion(db: Reader, piece: VersionedPiece): Promise<Words | null> {
+  const found = await differenceOf(db, piece)
+  return found ? yesToAnotherVersionWords(found.seen.revision, found.now.revision, found.changed) : null
+}
+
+/** What to ask when they say yes: is the piece changed to the version the order takes now? null: nothing to ask. */
+export async function whichPiece(db: Reader, piece: VersionedPiece): Promise<{ readonly styleId: string; readonly revisionId: string; readonly revision: number; readonly words: Words } | null> {
+  const found = await differenceOf(db, piece)
+  return found ? { styleId: found.now.styleId, revisionId: found.now.id, revision: found.now.revision, words: whichPieceWords(found.now.revision, found.changed) } : null
 }
 
 /** The question as the print lists it: a warning, passed with a reason. */
 export async function yesProblems(db: Reader, orderId: string): Promise<ExtraProblem[]> {
   const missing = await yesMissing(db, orderId)
   return missing ? [{ code: REST_WITHOUT_YES, override: REST_WITHOUT_YES, workOrderNumber: null, words: missing.words.en, said: missing.words }] : []
+}
+
+/**
+ * The first pieces of these orders, held until the command ends: the rest never starts on a yes that is taken back in the same second. Who
+ * answers waits, and then reads that the rest is started.
+ */
+export async function holdFirstPieces(tx: CommandTx, orderIds: readonly string[]): Promise<void> {
+  if (orderIds.length > 0) await tx.$queryRaw`SELECT id FROM "FirstPiece" WHERE "salesOrderId" = ANY(${[...orderIds]}::uuid[]) ORDER BY id FOR SHARE`
 }
 
 /** Went on without the yes: the piece's own history keeps it, beside the reason (the kit's note on every row of the command). */

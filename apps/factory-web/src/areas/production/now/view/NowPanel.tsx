@@ -201,7 +201,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
           ) : null}
         </section>
       ) : null}
-      {row.first && row.first.step !== 'MAKING' ? <FirstPiece key={row.first.id + row.first.step} model={model} row={row} first={row.first} say={say} actions={actions} /> : null}
+      {row.first && (row.first.step !== 'MAKING' || row.first.lost) ? <FirstPiece key={row.first.id + row.first.step} model={model} row={row} first={row.first} say={say} actions={actions} /> : null}
       {row.reason === 'TO_START' ? (
         <section className="fw-pn-answer">
           <p className="fw-pn-muted">{t('start.line')}</p>
@@ -211,7 +211,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
                 <Printer size={14} aria-hidden /> {t('act.START')}
               </Button>
             ) : null}
-            {rights.start && row.orderId && (row.pieces ?? 0) > 1 ? (
+            {rights.start && row.orderId && !row.first && (row.pieces ?? 0) > 1 ? (
               <Button onClick={actions.onOneFirst}>
                 <Sparkles size={14} aria-hidden /> {t('start.oneFirst')}
               </Button>
@@ -234,11 +234,14 @@ function FirstPiece({ model, row, first, say, actions }: { readonly model: NowMo
   const { rights, busy } = model
   const [words, setWords] = useState<string | null>(null)
   const said = words?.trim() ?? ''
+  // A piece nobody makes any more has no answer to wait for.
+  const answers = first.step !== 'YES' && !(first.lost && first.step === 'MAKING')
   return (
     <section className="fw-pn-answer">
-      <Banner tone={first.other || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+      <Banner tone={first.other || first.lost || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.lost && first.step === 'MAKING' ? 'first.lost' : first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
         {first.other ? <p>{first.other[say.locale === 'it' ? 'it' : 'en']}</p> : null}
         {first.note ? <p>{first.note}</p> : null}
+        {first.ask && !first.lost ? <p>{first.ask[say.locale === 'it' ? 'it' : 'en']}</p> : null}
       </Banner>
       {model.restStops.length > 0 ? (
         <Banner tone="danger" title={t('first.stopped')}>
@@ -263,22 +266,37 @@ function FirstPiece({ model, row, first, say, actions }: { readonly model: NowMo
             <Check size={14} aria-hidden /> {t('first.save')}
           </Button>
         ) : null}
-        {rights.promise && first.step !== 'YES' && words === null ? (
+        {rights.promise && answers && words === null && first.ask ? (
+          <>
+            <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer('SAID_YES', null, true)}>
+              <Check size={14} aria-hidden /> {t('first.saysChanged')}
+            </Button>
+            <Button disabled={busy} onClick={() => actions.onFirstAnswer('SAID_YES', null, false)}>
+              <Check size={14} aria-hidden /> {t('first.saysAsItWas')}
+            </Button>
+          </>
+        ) : null}
+        {rights.promise && answers && words === null && !first.ask ? (
           <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer('SAID_YES', null)}>
             <Check size={14} aria-hidden /> {t('first.says')}
           </Button>
         ) : null}
-        {rights.promise && first.step === 'WAITS' && words === null ? (
+        {rights.promise && first.step === 'WAITS' && !first.lost && words === null ? (
           <Button disabled={busy} onClick={() => setWords('')}>
             <MessageSquare size={14} aria-hidden /> {t('first.changes')}
           </Button>
         ) : null}
-        {rights.promise && first.step !== 'WAITS' ? (
+        {rights.promise && (first.step === 'YES' || first.step === 'CHANGE') && !(first.lost && first.step === 'CHANGE') ? (
           <Button disabled={busy} onClick={() => actions.onFirstAnswer('MAKING', null)}>
             <ArrowLeft size={14} aria-hidden /> {t(first.step === 'CHANGE' ? 'first.again' : 'first.back')}
           </Button>
         ) : null}
-        {!rights.promise && rights.ask && first.step !== 'YES' ? <AskSalesButton row={row} say={say} actions={actions} /> : null}
+        {rights.start && (first.step === 'CHANGE' || first.lost || first.other) && words === null ? (
+          <Button variant={first.lost ? 'primary' : 'secondary'} disabled={busy} onClick={actions.onAnotherFirst}>
+            <Sparkles size={14} aria-hidden /> {t('first.another')}
+          </Button>
+        ) : null}
+        {!rights.promise && rights.ask && first.step !== 'YES' && !first.lost ? <AskSalesButton row={row} say={say} actions={actions} /> : null}
         {!rights.promise && !rights.ask && first.step !== 'YES' ? <span className="fw-pn-muted">{t('first.who')}</span> : null}
         {first.step === 'YES' && !rights.start ? <span className="fw-pn-muted">{t('first.whoRest')}</span> : null}
       </div>

@@ -364,6 +364,10 @@
     "rest": "Fai il resto",
     "who": "Le Vendite scrivono che cosa dice il cliente.",
     "whoRest": "Il resto lo fa chi gestisce la produzione.",
-    "stopped": "Il resto non è iniziato"
+    "stopped": "Il resto non è iniziato",
+    "lost": "Il primo pezzo non si fa più: il suo lavoro è stato annullato",
+    "saysChanged": "Sì, e questo pezzo è cambiato",
+    "saysAsItWas": "Sì, al pezzo com’era",
+    "another": "Fanne un altro prima…"
   }
 }

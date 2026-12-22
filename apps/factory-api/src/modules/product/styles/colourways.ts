@@ -101,7 +101,7 @@ export async function addColourway(caller: CommandCaller, styleId: string, body:
     const library = await colourProblems(tx, colourway.colourId, style.companyId, 'body/colourId')
     if (library.length > 0) throw invalid(library, 'colourway')
     await writeColourwayInCommand(tools, style, colourway)
-    return styleViewInTx(tx, styleId)
+    return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError(`The style has colourway ${colourway.code} already.`)
     throw error
@@ -156,7 +156,7 @@ export async function updateColourway(caller: CommandCaller, styleId: string, co
     tools.audit({ recordType: 'Colourway', recordId: colourwayId, companyId: style.companyId, before: shape(current), after })
     recordOnStyle(tools, style, colourwayId, { before: { id: colourwayId, ...shape(current) }, after: { id: colourwayId, ...after } })
     if (move) await followColourways(tools, style, before)
-    return styleViewInTx(tx, styleId)
+    return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('The style has a colourway with this code already.')
     throw error

@@ -4,7 +4,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomView } from '../api'
 import { actions, base, bom, changed, draft, facts, look, model, old, plain, routing, started } from './fixtures'
-import { added, amountOf, changesOf, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
+import { added, amountOf, changesOf, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, swapOf, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
 import { mayTick, STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { MadeView, type MadeModel } from './view/MadeView'
 
@@ -37,9 +37,12 @@ describe('the route', () => {
   })
 
   it('a ready route keeps the step of every department that was there, each once', () => {
-    const next = taken(base, ['d1', 'd3', 'd4', 'd4', 'd6'], (index) => `new-${index}`)
+    const next = taken(base, [{ departmentId: 'd1', minutes: '9' }, { departmentId: 'd3', minutes: '12.5' }, { departmentId: 'd4' }, { departmentId: 'd4', minutes: '0' }, { departmentId: 'd6' }], (index) => `new-${index}`)
     expect(next.map((one) => one.stepId)).toEqual(['s1', null, 's4', null, 's6'])
-    expect(sameRoute(taken(base, ['d1', 'd2', 'd4', 'd5', 'd6'], String), base)).toBe(true)
+    // A new one brings the ready route's minutes; one that was there keeps its own; 0 is no minutes.
+    expect(next.map((one) => one.minutes)).toEqual([undefined, '12.5', undefined, undefined, undefined])
+    expect(saveOut(draft({ route: next }), facts, at, true).route).toEqual([{ stepId: 's1', departmentId: 'd1' }, { departmentId: 'd3', minutes: '12.5' }, { stepId: 's4', departmentId: 'd4' }, { departmentId: 'd4' }, { stepId: 's6', departmentId: 'd6' }])
+    expect(sameRoute(taken(base, ['d1', 'd2', 'd4', 'd5', 'd6'].map((departmentId) => ({ departmentId })), String), base)).toBe(true)
   })
 })
 
@@ -53,7 +56,7 @@ describe('the changes', () => {
 
   it('says each in a few words and sends only what changed', () => {
     const other = bom.lines.find((line) => line.id !== plain.id && !line.isMain)!
-    const change = draft({ route: added(without(base, 's4'), 'd3', 'new-1'), amounts: { [plain.id]: '7,25' }, out: [other.id], add: [{ key: 'new-2', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: ' back ' }] })
+    const change = draft({ route: added(without(base, 's4'), 'd3', 'new-1'), amounts: { [plain.id]: '7,25' }, out: [other.id], add: [{ key: 'new-2', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: ' back ', colour: null }] })
     expect(changesOf(change, facts).map((one) => one.key)).toEqual(['change.departmentIn', 'change.departmentOut', 'change.amount', 'change.materialOut', 'change.materialIn'])
     expect(changesOf(change, facts)[2]!.params).toMatchObject({ to: `7.25 ${plain.uom}` })
     expect(saveOut(change, facts, at, true, 'Look at it')).toEqual({
@@ -93,7 +96,7 @@ const says = (made: MadeModel, locale: 'en' | 'it' = 'en') => textOf(draw(made, 
 
 describe('why the server said no', () => {
   const error = (status: number, issues: { path: string; message?: string; words?: { en: string; it: string } }[]) => new ApiError('invalid', status, 'validation_failed', 'The server’s own words.', null, issues)
-  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '' }] }), facts, at, true)
+  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '', colour: null }] }), facts, at, true)
   const sent = { out, nameOf: (id: string) => bom.lines.find((line) => line.id === id)?.item.name ?? '', added: ['Made-up thread'] }
 
   it('a rule of the route, in the reader’s language', () => {
@@ -119,6 +122,30 @@ describe('why the server said no', () => {
   })
 })
 
+describe('another material on a row', () => {
+  const line = { ...plain, colourDependent: false, itemColour: { id: 'c1', code: 'BLK', name: 'Black' }, colours: [] } as unknown as (typeof bom.lines)[number]
+  const black = { id: 'n1', name: 'black' }
+  it('takes the same colour of the new material by its name; one colour only is that one; no such colour: none', () => {
+    expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }, black])).toMatchObject({ itemId: 'i9', colourId: 'n1', byColour: null })
+    expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }]).colourId).toBe('n0')
+    expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }, { id: 'n2', name: 'Blue' }]).colourId).toBeNull()
+    const byColour = { ...line, colourDependent: true, itemColour: null, colours: [{ colourwayId: 'w1', itemColour: { id: 'c1', code: 'BLK', name: 'Black' } }, { colourwayId: 'w2', itemColour: { id: 'c2', code: 'GRN', name: 'Green' } }] } as unknown as (typeof bom.lines)[number]
+    expect(swapOf(byColour, { id: 'i9', name: 'Other' }, [black, { id: 'n0', name: 'Red' }]).byColour).toEqual([{ colourwayId: 'w1', itemColourId: 'n1' }, { colourwayId: 'w2', itemColourId: null }])
+  })
+
+  it('is one change in words, sent before the row’s new amount; a row that goes out sends none', () => {
+    const swaps = { [plain.id]: swapOf(plain, { id: 'i9', name: 'Other zip' }, [black]) }
+    const change = draft({ swaps, amounts: { [plain.id]: '7' } })
+    expect(changesOf(change, facts).map((one) => one.key)).toEqual(['change.amount', 'change.swap'])
+    expect(saveOut(change, facts, at, true).materials).toEqual({ change: [{ lineId: plain.id, itemId: 'i9', itemColourId: 'n1' }, { lineId: plain.id, qty: '7' }] })
+    expect(changesOf(draft({ swaps, out: [plain.id] }), facts).map((one) => one.key)).toEqual(['change.materialOut'])
+    expect(saveOut(draft({ swaps, out: [plain.id] }), facts, at, true).materials).toEqual({ remove: [plain.id] })
+    const text = says(model({ draft: change, changes: changesOf(change, facts) }))
+    expect(text).toContain('Other zip')
+    expect(text).toContain(`instead of ${plain.item.name}`)
+  })
+})
+
 describe('the orders that wait', () => {
   it('go by the rule until a person ticks; a fact has no tick; only what was touched is sent', () => {
     const [plainOne, yes, shipped] = look.orders
@@ -133,7 +160,7 @@ describe('the orders that wait', () => {
   it('the press waits for the eyes when a customer said yes to something else or a certificate is touched, never else', () => {
     expect(mustBeSeen({ ...look, orders: [look.orders[0]!, look.orders[2]!] })).toBe(false)
     expect(mustBeSeen(look)).toBe(true)
-    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], checker: null })).toBe(true)
+    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], empty: [], checker: null })).toBe(true)
   })
 
   it('the message says who took it, who kept theirs by number, and who checks the certificate', () => {
@@ -148,6 +175,16 @@ describe('the orders that wait', () => {
     expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: { asked: null, failed: true } })).toEqual([{ key: 'said.checkFailed' }])
   })
 
+  it('an order on an older version is named, with one button for who may; what is still empty is said at the foot', () => {
+    const older = [{ id: 'o7', number: 'SO-7', version: 1, yesTo: 1, why: 'YES' as const, mayTake: true }, { id: 'o9', number: 'SO-9', version: 1, yesTo: null, why: 'SHIPPED' as const, mayTake: false }]
+    const who = { ...model().who!, older }
+    const text = says(model({ who }))
+    for (const words of ['2 orders stand on an older version', 'SO-7', 'The customer said yes to version 1.', 'Take version 3', 'A part of it left already.']) expect(text, words).toContain(words)
+    expect(text.match(/Take version 3/g)).toHaveLength(1)
+    expect(says(model({ who: { ...who, may: { ...who.may, use: false } } }))).not.toContain('Take version')
+    expect(says({ ...changed, look: { ...look, empty: ['COLOUR', 'MINUTES'] } })).toContain('Still empty: the colour of a material, the minutes of a department. It goes into use all the same.')
+  })
+
   it('on the page, before the press: a tick for each, a reason for each that stays, the certificate and who checks it', () => {
     const made = { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' } }
     const text = says(made)
@@ -160,7 +197,7 @@ describe('the orders that wait', () => {
 describe('the page', () => {
   it.each(['en', 'it'] as const)('%s: every word is there', (locale) => {
     for (const made of [model(), changed, { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' }, lookFirst: true }, { ...changed, look: { ...look, orders: STAY_WHYS.map((why) => ({ ...look.orders[0]!, id: why, why, takes: false, mayTick: mayTick(why) })), certificates: [{ number: 'CE-DEMO-1' }] } }, old, started, model({ stops: ['Made-up stop'], changes: [{ key: 'change.order' }] }), model({ who: null }), model({ route: null }), model({ route: [] })]) {
-      expect(leftKeys(draw(made, locale), ['route', 'materials', 'who', 'stay', 'bar', 'change', 'more', 'old', 'held', 'patterns', 'place', 'said', 'uom'])).toEqual([])
+      expect(leftKeys(draw(made, locale), ['route', 'materials', 'who', 'stay', 'bar', 'empty', 'change', 'more', 'old', 'held', 'patterns', 'place', 'said', 'uom'])).toEqual([])
       expect(says(made, locale)).not.toContain('{')
     }
   })

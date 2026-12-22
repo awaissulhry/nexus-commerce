@@ -35,6 +35,7 @@ import { designerWaits } from './designer-waits'
 import { floorAsks } from './floor-asks'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { finalInspections } from './final-inspections'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -89,4 +90,5 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   MACHINE_BROKEN: machinesBroken,
   // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).
   MAIL_STOPPED: mailStopped,
+  FINAL_INSPECTION: finalInspections,
 })

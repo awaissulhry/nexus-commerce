@@ -30,7 +30,7 @@ import { useGiveWindow } from '../teams/use-give'
 import { GiveTeamsWindow } from '../teams/view/GiveTeamsWindow'
 import { ORDER_TEAMS_NS } from '../teams/model'
 import { answerFirst } from '../one-first/api'
-import { stopsSaid } from '../one-first/model'
+import { refusalSaid } from '../one-first/model'
 import { useOneFirst } from '../one-first/use-one-first'
 import { answerCall, answerLate, askSales, changeRoute, giveMany, holdBaskets, holdWork, liftHolds, markFirst, moveMany, normalRoute, readNow, reopenCall, takeBackTask, undoGive, undoMove, undoRoute, type Now, type NowBasket, type NowCall, type NowLate, type NowRow, type NowTeam } from './api'
 import { actFor, basketNames, departmentsOf, editsOf, firstPane, firstTicks, liftable, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, NOW_NS, nowRights, openRowOf, rowsShown, SHOW_ALL, siteOf, tickedOf, type Pane, type PlaceChoice, type RouteDraft, type Show, workOf } from './model'
@@ -197,7 +197,7 @@ function Container() {
         toast(t('said.undonePart', { count: stayed }), 'warning')
         return 'said'
       },
-      refusal: (error) => stopsSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
+      refusal: (error) => refusalSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
       onAnswer: () => void load(),
     })
   const named = (baskets: readonly NowBasket[]): string => {
@@ -329,17 +329,17 @@ function Container() {
 
   // ---- one piece first, the customer's answer, the rest ----
   const oneFirst = useOneFirst({ onChanged: () => void load(rowKey) })
-  const firstAnswer = (answer: FirstAnswer, note: string | null) => {
+  const firstAnswer = (answer: FirstAnswer, note: string | null, changed?: boolean) => {
     if (!row?.first) return
     const piece = row.first
     const before = { answer: piece.step === 'YES' ? ('SAID_YES' as const) : piece.step === 'CHANGE' ? ('CHANGE' as const) : ('MAKING' as const), note: piece.note }
     const order = row.number ?? ''
     void act(row, {
       name: 'firstAnswer',
-      body: { id: piece.id, version: piece.version, answer, note },
+      body: { id: piece.id, version: piece.version, answer, note, changed: changed ?? null },
       words: t('first.save'),
-      send: (key) => answerFirst(api, piece, answer, note, key),
-      done: (said) => undoable(t(answer === 'SAID_YES' ? 'said.firstYes' : answer === 'CHANGE' ? 'said.firstChange' : 'said.firstAgain', { order }), (key) => answerFirst(api, said.piece, before.answer, before.note, key)),
+      send: (key) => answerFirst(api, piece, answer, note, key, changed),
+      done: (said) => undoable(t(answer === 'SAID_YES' ? 'said.firstYes' : answer === 'CHANGE' ? 'said.firstChange' : 'said.firstAgain', { order }), (key) => answerFirst(api, said.piece, before.answer, before.note, key, before.answer === 'SAID_YES' ? piece.other === null : undefined)),
     })
   }
 
@@ -416,6 +416,7 @@ function Container() {
           onPromise: (late) => void openPromise(late),
           onStart: () => (row?.orderId ? setStarting(row.orderId) : undefined),
           onOneFirst: () => (row?.orderId ? oneFirst.open(row.orderId) : undefined),
+          onAnotherFirst: () => (row?.orderId ? oneFirst.open(row.orderId, true) : undefined),
           onFirstAnswer: firstAnswer,
           onMakeRest: () => (row?.orderId ? oneFirst.makeRest({ id: row.orderId, number: row.number ?? '' }) : undefined),
           onChat: () => (row?.orderId ? chat?.open({ type: 'SalesOrder', id: row.orderId, label: row.number ?? '' }) : undefined),

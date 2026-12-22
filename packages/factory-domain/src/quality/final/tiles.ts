@@ -26,6 +26,16 @@ export interface PointTile {
   readonly points: readonly ChecklistCode[]
 }
 
+/** The points that somebody reads on the garment's label: without a label there is none of them. */
+export const LABEL_POINTS: readonly ChecklistCode[] = Object.freeze(CHECKLIST_ITEMS.filter((item) => item.group === 'LABELS').map((item) => item.code))
+/** What is not on this garment, whatever was ticked: a record never says that something is good that is not there. */
+export interface NotThere {
+  readonly codes: readonly string[]
+  readonly note: string
+}
+/** The garment went out without a label: the words of the record, with the reason that was typed for it. */
+export const noLabelNote = (reason: string | null): string => `Nessuna etichetta · No label${reason?.trim() ? `: ${reason.trim()}` : ''}`.slice(0, NOTE_MAX)
+
 const codesOf = (group: string): ChecklistCode[] => CHECKLIST_ITEMS.filter((item) => item.group === group).map((item) => item.code)
 
 export const CHECK_TILES: readonly PointTile[] = Object.freeze([
@@ -163,17 +173,19 @@ const wordsOf = (codes: readonly string[]): string => codes.map((code) => CHECKL
 
 /**
  * The answers of a signed check at the quality step: every one of its nine points either answered by the person who signs (good, or
- * not on this garment), or named as a fault with their words. Nothing is filled in: an open point stops the check, by its name.
+ * not on this garment), or named as a fault with their words. Nothing is filled in: an open point stops the check, by its name. What is
+ * `notThere` (the points of a label that the garment has not) is written so, with why.
  */
-export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[]): CheckAnswers {
+export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[], notThere: NotThere | null = null): CheckAnswers {
+  const absent = new Set(notThere?.codes ?? [])
   const refused = (code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS', message: string, fix: string, open: readonly string[] = []): CheckAnswers => ({ ok: false, code, message, fix, open })
   const hard = faults.map((fault) => fault.code).filter((code) => !CHECK_ITEMS.some((item) => item.code === code) || !(SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
   if (hard.length > 0) return refused('FAULT_NOT_SOFT', `Nobody passes a garment over this: ${wordsOf(hard)}.`, 'Press Not good: the basket goes back to be put right.', hard)
   const faulty = new Map(faults.map((fault) => [fault.code, fault.note.trim()]))
   if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', 'A point that is not quite good says what is wrong.', 'Write a few words on the point.')
-  const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code))
+  const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code) && !absent.has(code))
   if (open.length > 0) return refused('POINTS_OPEN', `Not looked at yet: ${wordsOf(open)}.`, 'Open the words that have no tick, look at the points, then tick them.', open)
-  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
+  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: notThere!.note } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
 

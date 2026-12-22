@@ -364,6 +364,10 @@
     "rest": "Make the rest",
     "who": "Sales writes what the customer says.",
     "whoRest": "The production manager makes the rest.",
-    "stopped": "The rest was not started"
+    "stopped": "The rest was not started",
+    "lost": "The first piece is not made any more: its work was cancelled",
+    "saysChanged": "Yes, and this piece is changed",
+    "saysAsItWas": "Yes, to the piece as it was",
+    "another": "Make another one first…"
   }
 }

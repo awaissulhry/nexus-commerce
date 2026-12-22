@@ -224,7 +224,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'held' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
+type Orders = 'held' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1084,6 +1084,12 @@ describe('an order that was started without a garment label: every release has a
       expect(await pressBench(basket)).toMatchObject({ released: false, waits: [LABELS] })
     }
     expect(await pressOffice(inspector1, second)).toMatchObject({ released: false, waits: [LABELS] })
+    // The record of the check says what is not there, whatever was ticked.
+    for (const basket of [first, second]) {
+      const [record] = await admin<{ checklist: { code: string; ok: boolean | null; note: string | null }[] }>('SELECT checklist FROM "Inspection" WHERE id = $1', [await checkOf(basket)])
+      expect(record!.checklist.filter((row) => ['SIZE_LABEL', 'CE_MARK', 'CARE_LABEL'].includes(row.code)).map((row) => [row.ok, row.note])).toEqual(Array(3).fill([null, expect.stringContaining('No label')]))
+      expect(record!.checklist.find((row) => row.code === 'ZIPS')!.ok).toBe(true)
+    }
     // The phone says that it is not released, why, and that this person may release it with a reason.
     expect((await basketRead(bench, first)).check.standing).toMatchObject({ release: null, waits: [LABELS], mayRelease: true })
   })
@@ -1268,5 +1274,50 @@ describe('a style with a serial for every garment', () => {
     expect(taken.register).toMatchObject({ opened: true })
     expect(await registerOf()).toBe(register + 1)
     expect((await reversalsOf(basket)).map((row) => row.quiet).sort()).toEqual([false, true])
+  })
+})
+
+// ---- a check of the whole order --------------------------------------------------------------------------------------------------------
+
+describe('a product that is checked on a sampling plan', () => {
+  const rowOf = async (basket: Json) => ((await checkLists(inspector1.browser)).waiting as Json[]).find((row) => row.bundleId === basket.id)
+  const cardOf = async (basket: Json) => ((await ok('planner', 'GET', `/production/baskets/board?salesOrderId=${orderId}`)).columns as Json[]).flatMap((column) => column.baskets as Json[]).find((card) => card.bundleId === basket.id)
+  const todayRows = async (person: Person) => ((await person.browser.get('/home/today?limit=200', { headers: inCompany })).body.items as Json[]).filter((item) => item.kind === 'FINAL_INSPECTION' && item.record.id === WO.plan.id)
+  let orderId = ''
+
+  beforeAll(async () => {
+    const [planId, versionId, author, approver] = [newId(), newId(), inspector2.id, supervisor.id]
+    await admin(`INSERT INTO "InspectionPlan" (id, "tenantId", "companyId", code, stage, name, "ownerId", "appliesTo") VALUES ($1, $2, $3, 'FIN-LOT', 'FINAL', 'Final by sample', $4, $5::jsonb)`, [planId, A.tenant, A.companyA, author, JSON.stringify([{ kind: 'STYLE', value: A.style }])])
+    await admin(`INSERT INTO "InspectionPlanVersion" (id, "tenantId", "companyId", "planId", number, "authorId", "samplingMethod", "fixedSampleSize") VALUES ($1, $2, $3, $4, 1, $5, 'FIXED', 1)`, [versionId, A.tenant, A.companyA, planId, author])
+    await admin(`INSERT INTO "InspectionPlanCheck" (id, "tenantId", "planVersionId", "sortOrder", code, "labelIt", "labelEn", type, "checkClass", mandatory, "photoRequired") VALUES ($1, $2, $3, 10, 'SEAMS', 'Cuciture', 'Seams', 'PASS_FAIL', 'MAJOR', true, false)`, [newId(), A.tenant, versionId])
+    await admin(`UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64) WHERE id = $1`, [versionId, approver])
+    await addLot('PLAN', ['H16'])
+    const line = await salesOrderLine(2, 'SO-PLAN')
+    orderId = (await admin<{ id: string }>('SELECT "orderId"::text AS id FROM "SalesOrderLine" WHERE id = $1', [line]))[0]!.id
+    await sewnOrder('plan', line, 2, 'H16', { protectors: `T-${run}-PRO` })
+  })
+
+  it('waits for its final inspection also when its basket stands past the quality step: in the list, on Today, on the order', async () => {
+    const [packed, waiting] = BASKETS.plan as [Json, Json]
+    await leaderMoves('plan', packed, 40, 'FORWARD')
+    expect((await basketRead(bench, packed)).place.operationId).toBe(opOf('plan', 40))
+    for (const basket of [packed, waiting]) {
+      expect(await rowOf(basket)).toMatchObject({ state: 'TO_CHECK', way: { way: 'PAGE', why: 'PLAN', inspectionId: null } })
+      expect(await cardOf(basket)).toMatchObject({ finalWait: 'INSPECTION', waitsRelease: false })
+    }
+    expect(await todayRows(inspector1)).toMatchObject([{ state: 'NOT_STARTED', category: 'ALERT', sentence: expect.stringContaining('2 pieces wait for their final inspection') }])
+    // Who may not check is not asked to.
+    expect(await todayRows(maker)).toEqual([])
+  })
+
+  it('names the check once it is open, and is back to "not started" when that one is cancelled', async () => {
+    const basket = BASKETS.plan[0]!
+    const opened = await inspector1.browser.post('/quality/inspections', { workOrderId: WO.plan.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1, override: { reason: 'Counted on the table (made up).', codes: ['INSPECTION_LOT_OVER_FINISHED'] } })
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+    const { inspection } = opened.body as Json
+    expect((await rowOf(basket))!.way).toEqual({ way: 'PAGE', why: 'OPEN_CHECK', inspectionId: inspection.id })
+    expect(await todayRows(inspector1)).toMatchObject([{ state: 'OPEN' }])
+    await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/cancel`, { version: inspection.version, reason: 'Later' })
+    expect((await rowOf(basket))!.way.why).toBe('PLAN')
   })
 })

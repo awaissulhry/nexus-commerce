@@ -56,6 +56,9 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
   return [...(over.length > 0 ? over : real)].sort((a, b) => b.days - a.days)[0] ?? null
 }
 
+/** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
+const smallPicture = (picture: BasketPictureView | undefined) => (picture ? { fileId: picture.fileId, src: picture.contentType.startsWith('image/') ? picture.src : null } : null)
+
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -209,7 +212,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         calls: about.map(callRow),
         lates: [...says, ...(says.length === 0 && answered && open.length > 0 ? [answered] : [])].map((warning) => ({ id: warning.id, version: warning.version, days: warning.days, reason: warning.reason, state: warning.state, at: toUtcIso(warning.createdAt), by: nameAt(warning.siteId, warning.workerId) })),
         holds: holdRows.map((hold: HoldNow) => ({ workOrderId: hold.workOrderId, holdId: hold.holdId, version: hold.version, kind: hold.kind, words: hold.words, since: toUtcIso(hold.since) })),
-        first: order && firsts.has(order.id) ? { id: firsts.get(order.id)!.id, version: firsts.get(order.id)!.version, step: firsts.get(order.id)!.step, note: firsts.get(order.id)!.note, other: firsts.get(order.id)!.other } : null,
+        first: order && firsts.has(order.id) ? { id: firsts.get(order.id)!.id, version: firsts.get(order.id)!.version, step: firsts.get(order.id)!.step, note: firsts.get(order.id)!.note, other: firsts.get(order.id)!.other, ask: firsts.get(order.id)!.ask, lost: firsts.get(order.id)!.lost } : null,
         teams: (order?.orderTeams ?? []).map((row) => ({ id: row.team.id, name: row.team.name })),
         workOrders: works.map((row) => ({ id: row.id, number: row.number, version: row.version, held: row.status === 'ON_HOLD', shared: row.orderIds.length > 1 })),
       }

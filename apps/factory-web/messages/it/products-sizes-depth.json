@@ -488,7 +488,7 @@
       "archivedSpec": "Questa scheda è archiviata: non cambia più.",
       "noManage": "Per cambiare la scheda serve il permesso di modificare una distinta base in bozza (il ruolo di chi sviluppa il prodotto).",
       "rule": "La regola di modifica del prodotto blocca i cambi in questo stato del ciclo di vita (Impostazioni prodotto).",
-      "noRange": "Il prodotto non ha ancora una gamma taglie: impostala prima in Panoramica e varianti.",
+      "noRange": "Il prodotto non ha ancora taglie: prima sceglile qui sopra.",
       "noRelease": "Per approvare o riaprire serve il permesso di rilasciare una revisione.",
       "notDraft": "Si approva solo una scheda in bozza.",
       "noPoints": "Prima aggiungi i punti.",

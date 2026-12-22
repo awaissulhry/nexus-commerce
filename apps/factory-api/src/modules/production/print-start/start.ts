@@ -2,6 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/f
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
+import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -26,7 +27,9 @@ import {
   type WorkOrderChecks,
 } from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -42,7 +45,7 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { giveToOnlyTeam } from '../order-teams/no-team'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
-import { keepWithoutYes, yesProblems } from '../one-first/yes'
+import { holdFirstPieces, keepWithoutYes, yesProblems } from '../one-first/yes'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -121,6 +124,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         if (earlier) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
 
         // The series of an order whose first piece has no yes: read before the print's own row stands there.
+        await holdFirstPieces(tx, [current.id])
         const yes = await yesProblems(tx, current.id)
 
         // 2. The FIRST print, first.
@@ -147,7 +151,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         if (options.kit) {
           const codes = [...(answer.needsMaterialReason && reason === null ? ['MATERIAL'] : []), ...answer.overrideCodes]
           const missing = overrideOutcome(codes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.map((check) => check.code)
-          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: problem.said, overridable: true })))
+          const names = missing.length > 0 ? await stopNames(tx, checks, lines.map((line) => line.styleId)) : {}
+          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: stopSaid(problem, names) ?? undefined, overridable: true })))
         }
         if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
@@ -347,7 +352,7 @@ export async function printChecksInCommand(
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
     const range = facts.style.sizes.join(', ')
-    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
+    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !sizeFitsStyle(cell.size, facts.style))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
     checks.push({ workOrderNumber: workOrder.number, product: { id: header.styleId, code: facts.style.code }, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })

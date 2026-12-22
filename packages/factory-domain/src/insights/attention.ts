@@ -23,6 +23,7 @@ import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
+import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
@@ -135,6 +136,9 @@ export const ATTENTION_KINDS = [
   // The factory's own mailbox lets no mail out (its service no longer takes the password, or the day's mails are used up): for who
   // manages the connections, repaired on Connections.
   'MAIL_STOPPED',
+  // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
+  // the Quality check page.
+  'FINAL_INSPECTION',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -480,6 +484,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [INTEGRATIONS_MANAGE],
     decide: 'OPEN',
     live: ['email.mailbox_changed'],
+  }),
+  // Garments at the quality step or past it whose order has its final inspection still to come (modules/insights/sources/final-inspections.ts).
+  FINAL_INSPECTION: rule({
+    kind: 'FINAL_INSPECTION',
+    category: 'ALERT',
+    label: 'Finished garments that wait for their final inspection',
+    view: QUALITY_INSPECTIONS_VIEW,
+    act: [QUALITY_INSPECTIONS_RECORD],
+    decide: 'OPEN',
+    live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

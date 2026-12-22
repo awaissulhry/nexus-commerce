@@ -888,6 +888,46 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
       await force(`UPDATE "Style" SET "mtmAllowed" = $2 WHERE id = $1`, [unit.styleId, style!.mtmAllowed])
     }
   })
+
+  it('a unit whose order names no size: the size its product starts from, or "to measure" for a product that has no sizes', async () => {
+    const one = async (number: string) => {
+      await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+      const order = await orderId(number)
+      const [unit] = await admin<{ id: string; styleId: string }>(`SELECT id, "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
+      await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+      await force(`DELETE FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [order, unit!.id])
+      await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = NULL, quantity = 1 WHERE id = $1`, [unit!.id])
+      return { order, styleId: unit!.styleId }
+    }
+    const printed = async (order: string) => {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      expect(preview.refused ? JSON.stringify(preview.problems) : '').toBe('')
+      expect(preview.overrideCodes).not.toContain('SIZE_RANGE')
+      await ok('sales', 'POST', start(order), { version: await versionOf(order), ...(preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}), override: { reason: REASON, codes: preview.overrideCodes } })
+      const [made] = await workOrdersOf(order)
+      return (await admin<{ size: string; quantity: number }>(`SELECT size, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [made!.id]))[0]
+    }
+    const { order, styleId } = await one('SO-PRINT-MTMBASE')
+    const [style] = await admin<{ mtmAllowed: boolean; sizes: string[]; baseSize: string | null }>(`SELECT "mtmAllowed", sizes, "baseSize" FROM "Style" WHERE id = $1`, [styleId])
+    const covers = await admin<{ id: string; sizes: string[]; allows: boolean }>(`SELECT id, sizes, "allowsMadeToMeasure" AS allows FROM "CertificateCoverage" WHERE "styleId" = $1`, [styleId])
+    await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [styleId])
+    try {
+      expect(await printed(order)).toEqual({ size: style!.baseSize ?? style!.sizes[0], quantity: 1 })
+
+      // The product has no sizes at all. The law first: its certificate has to say that it covers what is made to measure.
+      await force(`UPDATE "Style" SET sizes = '{}', "baseSize" = NULL WHERE id = $1`, [styleId])
+      await force(`UPDATE "CertificateCoverage" SET sizes = '{}', "allowsMadeToMeasure" = false WHERE "styleId" = $1`, [styleId])
+      const second = await one('SO-PRINT-MTMSIZE')
+      const held = await ok('sales', 'GET', `/production/orders/${second.order}/print-start`)
+      expect(held.refused).toBe(true)
+      expect((held.problems as Json[]).filter((problem) => problem.class === 'LAW').map((problem) => problem.words).join(' ')).toContain('does not cover made-to-measure units')
+      await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [styleId])
+      expect(await printed(second.order)).toEqual({ size: 'MTM', quantity: 1 })
+    } finally {
+      await force(`UPDATE "Style" SET "mtmAllowed" = $2, sizes = $3, "baseSize" = $4 WHERE id = $1`, [styleId, style!.mtmAllowed, style!.sizes, style!.baseSize])
+      for (const cover of covers) await force(`UPDATE "CertificateCoverage" SET sizes = $2, "allowsMadeToMeasure" = $3 WHERE id = $1`, [cover.id, cover.sizes, cover.allows])
+    }
+  })
 })
 // ── end owr-ov-bmig ──
 

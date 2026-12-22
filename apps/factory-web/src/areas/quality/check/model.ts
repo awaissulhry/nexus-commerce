@@ -336,6 +336,11 @@ export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...
 export const CHECK_EVENTS = ['quality.', 'production.'] as const
 
 /** The choice that still stands after the lists were read again: the baskets still there, all of one kind (somebody else may have checked one). */
+/** What a link names: a basket, or a work order (Today): the first of its pieces that waits. */
+export function askedPieces(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
+  return chosen.flatMap((id) => (checks.waiting.some((row) => row.bundleId === id) ? [id] : checks.waiting.filter((row) => row.workOrderId === id).slice(0, 1).map((row) => row.bundleId)))
+}
+
 export function stillThere(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
   const rows = chosen.flatMap((id) => checks.waiting.filter((row) => row.bundleId === id))
   return rows.filter((row) => kindOf(row) === kindOf(rows[0]!)).map((row) => row.bundleId)

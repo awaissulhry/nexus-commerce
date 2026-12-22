@@ -52,12 +52,13 @@ interface StyleFacts {
   readonly status: string
   readonly sizes: readonly string[]
   readonly baseSize: string | null
+  readonly mtmAllowed: boolean
   readonly draft: { readonly id: string; readonly revision: number } | null
 }
 
 async function readStyles(client: CommandTx, codes: readonly string[]): Promise<Map<string, StyleFacts>> {
   const unique = [...new Set(codes)]
-  const rows = unique.length === 0 ? [] : await client.style.findMany({ where: { code: { in: unique } }, select: { id: true, code: true, companyId: true, status: true, sizes: true, baseSize: true } })
+  const rows = unique.length === 0 ? [] : await client.style.findMany({ where: { code: { in: unique } }, select: { id: true, code: true, companyId: true, status: true, sizes: true, baseSize: true, mtmAllowed: true } })
   const drafts = rows.length === 0 ? [] : await client.styleRevision.findMany({ where: { styleId: { in: rows.map((row) => row.id) }, status: 'DRAFT' }, select: { id: true, styleId: true, revision: true } })
   return new Map(rows.map((row) => [row.code, { ...row, draft: drafts.find((draft) => draft.styleId === row.id) ?? null }]))
 }
@@ -105,7 +106,7 @@ async function linesOf(client: CommandTx, facts: Facts, draftId: string): Promis
 async function bomStyleFor(client: CommandTx, facts: Facts, style: StyleFacts): Promise<BomStyle> {
   let found = facts.bomStyles.get(style.id)
   if (!found) {
-    found = bomStyleOf({ sizes: [...style.sizes], baseSize: style.baseSize }, await readColourways(client, style.id))
+    found = bomStyleOf({ sizes: [...style.sizes], baseSize: style.baseSize, mtmAllowed: style.mtmAllowed }, await readColourways(client, style.id))
     facts.bomStyles.set(style.id, found)
   }
   return found

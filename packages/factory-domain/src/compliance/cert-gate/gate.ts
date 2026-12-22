@@ -1,3 +1,4 @@
+import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { Decimal } from 'decimal.js'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
@@ -210,9 +211,12 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
   if (isMadeToMeasure(request)) {
     if (!cover.allowsMadeToMeasure) {
       reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
-    } else {
+    } else if (!isToMeasureOnly(request.style)) {
       reasons.push(...measureReasons(cover, coveredSizes, request))
     }
+  } else if (isToMeasureOnly(request.style)) {
+    // It has no size to be covered in: the certificate says itself whether it covers what is made to measure.
+    if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
   } else if (!coveredSizes.includes(request.size)) {
     reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${request.size} of style ${request.style.code} (it covers ${coveredSizes.join(', ') || 'no size'}).` })
   }

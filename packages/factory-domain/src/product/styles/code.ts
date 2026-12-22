@@ -31,3 +31,13 @@ export function codeTry(base: string, n: number): string {
   const tail = `-${n}`
   return `${base.slice(0, 24 - tail.length).replace(/[-._]+$/, '')}${tail}`
 }
+
+/** A colour's code from its name: letters and digits, at most 12, never one that is taken ("Rosso corsa" → ROSSOCORSA, then ROSSOCORSA2). */
+export function colourCodeFromName(name: string, taken: readonly string[] = []): string {
+  const plain = name.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12)
+  if (plain === '') return ''
+  for (let next = 1; ; next++) {
+    const code = next === 1 ? plain : `${plain.slice(0, 12 - String(next).length)}${next}`
+    if (!taken.includes(code)) return code
+  }
+}

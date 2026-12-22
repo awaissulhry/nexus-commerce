@@ -24,7 +24,8 @@ import { readSnapshots, REVISION_COLUMNS } from '../versions/read'
 export const PRINTS_YET = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
 /** A work order in one of these states is prepared, not started: its version may still change. */
 const BEFORE_START = [{ status: 'DRAFT' as const }, { status: 'ON_HOLD' as const, heldFromStatus: 'DRAFT' as const }]
-const YES = new Set(['APPROVED', 'APPROVED_WITH_CHANGES'])
+/** A yes "with changes" is no yes to the version they saw: the order that asked for the change is the one that waits for it. */
+const YES = new Set(['APPROVED'])
 
 type Reader = FactoryClient | CommandTx
 const LINE = { id: true, orderId: true, companyId: true, partyId: true, styleRevisionId: true, closedShortQuantity: true, quantity: true } as const
@@ -48,6 +49,8 @@ export interface VersionRef {
 export interface OrderTicks {
   readonly take?: readonly string[] | undefined
   readonly leave?: readonly string[] | undefined
+  /** Only these orders; the others are not looked at (./take.ts). Left out: every order that waits. */
+  readonly only?: readonly string[] | undefined
 }
 
 export interface OrderPlan {
@@ -57,6 +60,8 @@ export interface OrderPlan {
   readonly partyId: string
   /** The version it has. */
   readonly version: number
+  /** That version, to go back to it. */
+  readonly versionId: string
   /** The version the customer said yes to; null: they said nothing, or it is the same for them. */
   readonly yesTo: number | null
   /** Why it keeps its version; null: it takes the new one. */
@@ -79,7 +84,7 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   const more = prepared.flatMap((workOrder) => workOrder.lineIds).filter((id) => !known.has(id))
   const all = [...open, ...(more.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(more)] } }, select: LINE }))]
   // A line with no version of its own takes the one in use at the print.
-  const lines = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId))
+  const lines = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId) && (!ticks.only || ticks.only.includes(line.orderId)))
   if (lines.length === 0) return { orders: [], lines: [], prepared: [] }
 
   const orderIds = [...new Set(lines.map((line) => line.orderId))]
@@ -94,7 +99,10 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const order of orders) {
     const mine = lineOf(order.id).map((line) => ways.get(line.id) ?? null)
     const why = whyStays({
-      shipped: order.status === 'PARTLY_SHIPPED',
+      // A prepared work order can be left on an order that is over: nothing of it changes any more, and the product is not held up by it.
+      over: !(PRINTS_YET as readonly string[]).includes(order.status),
+      // A first piece that left before the first print is made to be changed: the rest may still take what the customer asked for.
+      shipped: order.status === 'PARTLY_SHIPPED' && printed.has(order.id),
       printedRoute: printed.has(order.id) && mine.some((route) => route !== null),
       routeGone: mine.includes('GONE'),
       saidYes: yesses.has(order.id),
@@ -107,13 +115,17 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const [index, workOrder] of prepared.entries()) if (await draftHeld(tx, workOrder)) for (const id of together[index]!) if (!stays.has(id)) stays.set(id, 'PLANNED')
   const kept = withPartners(stays, together)
   const revisionOf = new Map(versions.map((version) => [version.id, version.revision]))
+  const oldestOf = (ids: readonly string[]) => {
+    const versionId = [...ids].sort((a, b) => revisionOf.get(a)! - revisionOf.get(b)!)[0]!
+    return { version: revisionOf.get(versionId)!, versionId }
+  }
   return {
     orders: orders.map((order) => ({
       id: order.id,
       number: order.number,
       companyId: order.companyId,
       partyId: order.partyId,
-      version: Math.min(...lineOf(order.id).map((line) => revisionOf.get(line.styleRevisionId!) ?? to.revision)),
+      ...oldestOf(lineOf(order.id).map((line) => line.styleRevisionId!)),
       yesTo: yesses.get(order.id) ?? null,
       why: kept.get(order.id) ?? null,
     })),
@@ -180,9 +192,10 @@ async function saidYesTo(tx: CommandTx, lines: readonly { readonly id: string; r
   const versionById = new Map(versions.map((version) => [version.id, version]))
   const looks: { orderId: string; version: Version; eye: Eye }[] = []
 
-  const pieces = await tx.firstPiece.findMany({ where: { salesOrderId: { in: orderIds }, state: 'SAID_YES' }, select: { salesOrderId: true, salesOrderLineId: true, workOrder: { select: { styleRevisionId: true } } } })
+  const pieces = await tx.firstPiece.findMany({ where: { salesOrderId: { in: orderIds }, state: 'SAID_YES' }, select: { salesOrderId: true, styleRevisionId: true, workOrder: { select: { styleRevisionId: true } } } })
   for (const piece of pieces) {
-    const version = piece.workOrder.styleRevisionId ? versionById.get(piece.workOrder.styleRevisionId) : undefined
+    const seen = piece.styleRevisionId ?? piece.workOrder.styleRevisionId
+    const version = seen ? versionById.get(seen) : undefined
     if (version) looks.push({ orderId: piece.salesOrderId, version, eye: 'PIECE' })
   }
 
