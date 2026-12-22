@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seed as seedCore, type CoreSeed } from '../seed/_core'
+import { seed as seedFiles } from '../seed/files'
 import { seed as seedPacking, type PackingSeed } from '../seed/packing'
 import { seed as seedShipping, type ShippingSeed } from '../seed/shipping'
 import { openFactoryDatabase, type FactoryClient, type FactoryDatabase, type FactoryScope } from './client'
@@ -53,6 +54,7 @@ beforeAll(async () => {
   // Run twice: every seed is idempotent.
   await seedPacking({ db: factory, namespace: NS })
   shipping = await seedShipping({ db: factory, namespace: NS })
+  await seedFiles({ db: factory, namespace: NS })
 }, 300_000)
 
 afterAll(async () => {
@@ -289,6 +291,37 @@ describe('carton mark templates (LOG-013)', () => {
     await expect(update(office(), 'ShippingMarkTemplate', s.markTemplateIds.old, `"partyId" = $2::uuid`, key('party:P1'))).rejects.toThrow(/company, customer and creation of mark template .* never change/)
     expect(await update(office(), 'ShippingMarkTemplate', s.markTemplateIds.brandP1, `fields = ARRAY['SHIP_TO','CARTON_NUMBER']::"ShippingMarkField"[], version = version + 1`)).toBe(1)
     expect((await sql(floor(), `SELECT language FROM "ShippingMarkTemplate" WHERE id = $1::uuid`, s.markTemplateIds.brandP1))[0]).toEqual({ language: 'en' })
+  })
+
+  it('box labels: rows are a list (then no field is needed), a right logo only beside a left one, values an object the floor cannot read', async () => {
+    await expect(newTemplate({ rows: {} })).rejects.toThrow(/ShippingMarkTemplate_rows_check/)
+    await expect(newTemplate({ rows: Array.from({ length: 37 }, () => ({})) })).rejects.toThrow(/ShippingMarkTemplate_rows_check/)
+    expect(await newTemplate({ rows: [], fields: [] })).toBe(1)
+    await expect(newTemplate({ secondLogoFileId: key('files:office') })).rejects.toThrow(/ShippingMarkTemplate_logos_check/)
+    await expect(update(office(), 'Shipment', s.shipmentId, `"markValues" = '[]'::jsonb, version = version + 1`)).rejects.toThrow(/Shipment_mark_values_check/)
+    for (const scope of [floor(), partner()]) await expect(sql(scope, `SELECT "markValues" FROM "Shipment" LIMIT 1`)).rejects.toThrow(/permission denied/)
+  })
+
+  it("box labels: a logo is a picture of the company or of the template's own customer, never another customer's", async () => {
+    const picture = async (changes: Record<string, unknown>) => {
+      const id = randomUUID()
+      await admin('SET session_replication_role = replica')
+      try {
+        await db.admin.query(copyText('StoredFile'), [JSON.stringify({ id, storageKey: `t/${a.tenantId}/2026/${id}`, kind: 'PHOTO', contentType: 'image/png', sizeBytes: 2048, status: 'AVAILABLE', partyId: null, ...changes }), key('files:office')])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      return id
+    }
+    const ours = await picture({ recordType: 'Company', recordId: key('company:A') })
+    const theirs = await picture({ recordType: 'Party', recordId: key('party:P1') })
+    const document = await picture({ recordType: 'Company', recordId: key('company:A'), contentType: 'application/pdf' })
+    const words = /its company's own or its own customer's/
+    expect(await update(office(), 'ShippingMarkTemplate', s.markTemplateIds.brandP1, `"logoFileId" = $2::uuid, "secondLogoFileId" = $3::uuid, version = version + 1`, ours, theirs)).toBe(1)
+    expect(await newTemplate({ logoFileId: ours })).toBe(1)
+    await expect(newTemplate({ logoFileId: theirs })).rejects.toThrow(words)
+    await expect(newTemplate({ partyId: key('party:P4'), logoFileId: theirs })).rejects.toThrow(words)
+    await expect(newTemplate({ logoFileId: document })).rejects.toThrow(words)
   })
 })
 
