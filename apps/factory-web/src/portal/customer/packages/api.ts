@@ -79,7 +79,7 @@ export const packageSchema = z.object({
     })
     .nullable(),
   shipments: z.array(
-    z.object({ shipmentId: z.string(), stage: boxStage, place: z.enum(PACKAGE_PLACES), carrierName: z.string().nullable(), tracking, expectedOn: z.string().nullable(), leftAt: z.string().nullable(), arrivedAt: z.string().nullable(), pieces: z.number(), boxes: boxesSchema.nullable() }),
+    z.object({ shipmentId: z.string(), stage: boxStage, place: z.enum(PACKAGE_PLACES), carrierName: z.string().nullable(), tracking, expectedOn: z.string().nullable(), packedAt: z.string().nullable(), leftAt: z.string().nullable(), arrivedAt: z.string().nullable(), pieces: z.number(), boxes: boxesSchema.nullable() }),
   ),
   stopAsked: z.boolean(),
   steps: z.array(z.object({ id: z.string(), kind: z.enum(STEP_KINDS), side: z.enum(['CUSTOMER', 'OFFICE', 'FLOOR', 'APP']), to: z.enum(PACKAGE_STATES), at: z.string(), by: z.string().nullable(), mine: z.boolean() })),

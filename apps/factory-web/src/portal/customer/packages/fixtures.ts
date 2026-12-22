@@ -75,7 +75,7 @@ export const agreed = (more: Partial<Pack> = {}): Pack => {
 
 export const LIST: PackagesRead = {
   asOf: '2026-12-22T09:00:00.000Z',
-  packages: [pack(), agreed({ id: 'pack-5', seq: 5, stage: 'ON_THE_WAY', place: 3, may: { change: false, takeBack: false, answer: false, stop: false, sendAgain: false }, shipments: [{ shipmentId: 'sh-1', stage: 'ON_THE_WAY', place: 'FACTORY', carrierName: 'Seed Express', tracking: [{ number: 'SEED-0001', url: 'https://track.example/SEED-0001' }], expectedOn: '2026-12-24T10:00:00.000Z', leftAt: '2026-12-22T10:00:00.000Z', arrivedAt: null, pieces: 7, boxes: null }] })],
+  packages: [pack(), agreed({ id: 'pack-5', seq: 5, stage: 'ON_THE_WAY', place: 3, may: { change: false, takeBack: false, answer: false, stop: false, sendAgain: false }, shipments: [{ shipmentId: 'sh-1', stage: 'ON_THE_WAY', place: 'FACTORY', carrierName: 'Seed Express', tracking: [{ number: 'SEED-0001', url: 'https://track.example/SEED-0001' }], expectedOn: '2026-12-24T10:00:00.000Z', packedAt: '2026-12-22T08:00:00.000Z', leftAt: '2026-12-22T10:00:00.000Z', arrivedAt: null, pieces: 7, boxes: null }] })],
   sent: [{ shipmentId: 'sh-9', stage: 'ON_THE_WAY', orders: [ORDER[14]], to: { name: 'Seed Racing workshop', city: 'Seedtown' }, viaWarehouse: null, carrierName: 'Seed Express', tracking: [{ number: 'SEED-0002', url: null }], expectedOn: null, leftAt: '2026-12-21T10:00:00.000Z', arrivedAt: null, pieces: 40, shares: [{ piece: piece('Club jacket', 'M', 14), quantity: 40 }] }],
   counts: { ready: 5, mine: 3, yourYes: 1 },
   maySend: true,

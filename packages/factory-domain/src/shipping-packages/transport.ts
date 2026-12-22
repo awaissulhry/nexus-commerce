@@ -97,12 +97,14 @@ export function transportOf(facts: TransportFacts): Transport {
   if (facts.courier === 'OWN_LABEL') return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
   if (facts.courier === 'COLLECTS') return { payer: 'FACTORY', price: 0, decided: true }
   const { rule } = facts
+  // Its terms say "my own courier", and it lets the factory pick one: who pays that one is not said yet.
+  const named = facts.courier !== 'FACTORY_PICKS'
   if (rule.payer === 'FACTORY') return { payer: 'FACTORY', price: 0, decided: true }
-  if (rule.payer === 'CUSTOMER_ACCOUNT' || (rule.payer === null && facts.ownAccount)) return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
+  if (rule.payer === 'CUSTOMER_ACCOUNT' || (rule.payer === null && facts.ownAccount)) return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: rule.payer !== null || named }
   if (rule.payer === 'CUSTOMER' && rule.transportPrice !== null) return { payer: 'CUSTOMER', price: rule.transportPrice, decided: true }
   const byRule = freightByRule({ settings: facts.freight, transportBy: 'CARRIER', incoterm: facts.incoterm, orderCurrency: facts.orderCurrency, orderNet: facts.ordersNet, parcels: 0 })
   // Agreed that the customer pays the carriage itself (EXW, FCA): its courier sends it the bill.
-  if (byRule.basis === 'BUYER_INCOTERM') return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
+  if (byRule.basis === 'BUYER_INCOTERM') return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: rule.payer !== null || named }
   if (byRule.basis === 'FREE_FROM') return { payer: 'FACTORY', price: 0, decided: true }
   // No rule, and the site charges nothing by itself: that is how a new factory starts, not a choice.
   if (rule.payer === null && byRule.charge === 0) return { payer: 'FACTORY', price: 0, decided: false }

@@ -136,6 +136,7 @@ const portalPackage = output({
       carrierName: z.string().nullable(),
       tracking: z.array(output({ number: z.string(), url: z.string().nullable() })),
       expectedOn: instant().nullable(),
+      packedAt: instant().nullable(),
       leftAt: instant().nullable(),
       arrivedAt: instant().nullable(),
       pieces: z.number().int(),

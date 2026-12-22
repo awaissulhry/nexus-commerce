@@ -307,6 +307,20 @@ describe('drawn', () => {
     expect(html).not.toContain('Harbour Road')
     expect(html).toContain('The address is hidden from you')
   })
+  it('what happened tells the box too: packed, left, arrived, the newest first; the day and the time are short', () => {
+    const box = { shipmentId: 'sh-1', stage: 'ARRIVED' as const, place: 'FACTORY' as const, carrierName: null, tracking: [], expectedOn: null, packedAt: '2026-12-23T08:00:00.000Z', leftAt: '2026-12-23T10:00:00.000Z', arrivedAt: '2026-12-24T13:12:00.000Z', pieces: 7, boxes: null }
+    const html = page(agreed({ stage: 'ARRIVED', shipments: [box] }))
+    const list = html.slice(html.indexOf('What happened'))
+    const places = ['It arrived', 'It left', 'It is packed', 'You said yes', 'You sent it'].map((words) => list.indexOf(words))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(html).toContain('24\u00a0Dec, 14:12')
+    expect(html).not.toContain('24/12/2026')
+    // Two shipments: each says how many pieces it is about.
+    expect(page(agreed({ stage: 'ON_THE_WAY', shipments: [box, { ...box, shipmentId: 'sh-2', stage: 'PACKING', leftAt: null, arrivedAt: null, pieces: 3 }] }))).toContain('3 pieces')
+    expect(wordsFor('en').at('2025-12-31T09:00:00.000Z')).toBe('31\u00a0Dec\u00a02025, 10:00')
+    expect(wordsFor('it').at('2026-12-24T13:12:00.000Z')).toBe('24\u00a0dic, 14:12')
+  })
   it('nobody chose who pays the transport: the page says that the factory tells it, never that it pays', () => {
     const html = page(agreed({ state: 'ASKED', stage: 'ASKED', transport: { payer: 'FACTORY', decided: false, price: 0, currency: 'EUR' } }))
     expect(html).toContain('The factory tells you who pays the transport.')

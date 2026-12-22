@@ -107,7 +107,7 @@ export interface PortalFacts {
 }
 
 export interface PortalShipment {
-  readonly row: BoxShipment & { readonly carrierName: string | null; readonly shippedAt: Date | null; readonly expectedDeliveryAt: Date | null }
+  readonly row: BoxShipment & { readonly carrierName: string | null; readonly packedAt: Date | null; readonly shippedAt: Date | null; readonly expectedDeliveryAt: Date | null }
   readonly tracking: { number: string; url: string | null }[]
   readonly boxes: BoxesView | null
 }
@@ -119,7 +119,7 @@ export async function portalShipments(db: Reader, shipmentIds: readonly string[]
   if (shipmentIds.length === 0) return new Map()
   const rows = await db.shipment.findMany({
     where: { id: { in: [...shipmentIds] }, partyId },
-    select: { id: true, companyId: true, siteId: true, partyId: true, status: true, deliveredAt: true, number: true, salesOrderId: true, carrierName: true, shippedAt: true, expectedDeliveryAt: true, manualTrackingNumber: true, manualTrackingUrl: true },
+    select: { id: true, companyId: true, siteId: true, partyId: true, status: true, deliveredAt: true, number: true, salesOrderId: true, carrierName: true, packedAt: true, shippedAt: true, expectedDeliveryAt: true, manualTrackingNumber: true, manualTrackingUrl: true },
   })
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: rows.map((row) => row.id) } }, select: PARCEL, orderBy: [{ shipmentId: 'asc' }, { seq: 'asc' }] })
   // A box is the customer's to see from the moment it is packed.
@@ -247,6 +247,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         carrierName: shipment?.row.carrierName ?? null,
         tracking: shipment?.tracking ?? [],
         expectedOn: at === 'ON_THE_WAY' && shipment?.row.expectedDeliveryAt ? toUtcIso(shipment.row.expectedDeliveryAt) : null,
+        packedAt: at === 'WAITS' || !shipment?.row.packedAt ? null : toUtcIso(shipment.row.packedAt),
         leftAt: at === 'WAITS' || at === 'PACKING' || !shipment?.row.shippedAt ? null : toUtcIso(shipment.row.shippedAt),
         arrivedAt: shipment?.row.deliveredAt ? toUtcIso(shipment.row.deliveredAt) : null,
         pieces: total(box.lines),
