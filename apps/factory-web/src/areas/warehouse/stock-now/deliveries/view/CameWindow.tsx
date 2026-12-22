@@ -249,7 +249,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
                 {facts.grades.length > 0 ? (
                   <span className="fw-sn-grades" role="radiogroup" aria-label={t('leather.gradeOf', { number: index + 1 })}>
                     {facts.grades.slice(0, 5).map((grade) => (
-                      <Button key={grade} size="sm" role="radio" aria-checked={hide.grade === grade} active={hide.grade === grade} tone="info" onClick={() => set(hide.key, { grade: hide.grade === grade ? null : grade })}>
+                      <Button key={grade} size="sm" role="radio" aria-checked={hide.grade === grade} active={hide.grade === grade} onClick={() => set(hide.key, { grade: hide.grade === grade ? null : grade })}>
                         {grade}
                       </Button>
                     ))}
@@ -340,7 +340,7 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
             <div className="fw-bn-chips" role="radiogroup" aria-label={t('wrong.ask')}>
               <span className="fw-bn-label">{t('wrong.ask')}</span>
               {(['REPLACEMENT', 'CREDIT'] as const).map((ask) => (
-                <Button key={ask} size="sm" role="radio" aria-checked={draft.ask === ask} active={draft.ask === ask} tone="info" onClick={() => actions.onDraft({ ask })}>
+                <Button key={ask} size="sm" role="radio" aria-checked={draft.ask === ask} active={draft.ask === ask} onClick={() => actions.onDraft({ ask })}>
                   {t(`wrong.${ask}`)}
                 </Button>
               ))}
