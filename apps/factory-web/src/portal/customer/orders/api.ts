@@ -1,3 +1,4 @@
+import { boxesSchema } from '../../../lib/box-receipt/api' // box labels with a QR
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owb-po6.1
 import { z } from 'zod'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // session 2 PR 2 (N13): a line's kind
@@ -472,6 +473,8 @@ export const shipmentSchema = z.object({
   // not on the warehouse way (or the server not there yet) — no label card. `version`: the shipment as read (the label sends it back).
   atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional().catch(undefined),
   version: z.number().optional(),
+  // Box labels with a QR: what is in each box and which arrived; null: no boxes (absent: a server before it).
+  boxes: boxesSchema.nullable().optional(),
 })
 export type ShipmentRead = z.infer<typeof shipmentSchema>
 

@@ -28,6 +28,7 @@ import { readDocuments } from '../documents/read'
 import { currentPackingListFile } from '../shipments/packing-list'
 import { readShipment, type ShipmentHeader } from '../store'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
+import { BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 
 /**
  * A customer's tracking page by link (B-W2b-170; LOG-062; design links.tracking, SCR-194). The link authenticator opened a
@@ -107,7 +108,8 @@ export async function trackingPage(request: FastifyRequest) {
     const site = await db.site.findUnique({ where: { id: shipment.siteId }, select: { timezone: true } })
     // B-OS-022: + each parcel's number typed by hand (named; the tenant's system for the link, never the floor).
     const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, trackingUrl: true, carrierParcelId: true, manualTrackingNumber: true, manualTrackingUrl: true }, orderBy: { seq: 'asc' } })
-    const events = await db.trackingEvent.findMany({ where: { shipmentId: shipment.id }, select: { id: true, status: true, location: true, occurredAt: true, parcelId: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 200 })
+    // A box received by a person (../box-receipt) is not the carrier's news: this page leaves it out until the shipment is delivered.
+    const events = await db.trackingEvent.findMany({ where: { shipmentId: shipment.id, OR: [{ carrierStatusCode: null }, { carrierStatusCode: { notIn: [...BOX_RECEIPT_CODES] } }] }, select: { id: true, status: true, location: true, occurredAt: true, parcelId: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: 200 })
     const papers = papersShown(via) ? await papersOf(db, shipment) : []
     // ── B-OP-031 (order page plan N5): the number typed for a carrier booked by hand ──
     // B-OP-034: and the tracking link typed beside it (https only) — read by the tenant's system for the link, never the floor.

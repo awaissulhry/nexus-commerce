@@ -130,6 +130,10 @@ export const readLineFiles = (db: Reader, lineIds: readonly string[], seesPrices
 
 export const SHIPMENT_SELECT = {
   id: true,
+  // Its boxes (shipping/box-receipt) check the party once more.
+  companyId: true,
+  siteId: true,
+  partyId: true,
   salesOrderId: true,
   number: true,
   status: true,
@@ -182,7 +186,7 @@ export const readShipmentLines = (db: Reader, shipmentIds: readonly string[]) =>
 export const readParcels = (db: Reader, shipmentIds: readonly string[]) =>
   shipmentIds.length === 0 ? Promise.resolve([]) : db.parcel.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: { id: true, shipmentId: true, seq: true, trackingNumber: true, trackingUrl: true, /* B-OS-006 */ carrierParcelId: true, /* B-OS-022: named; the customer's own shipments only */ manualTrackingNumber: true, manualTrackingUrl: true }, orderBy: [{ shipmentId: 'asc' }, { seq: 'asc' }] })
 
-export const TRACKING_SELECT = { id: true, shipmentId: true, parcelId: true, status: true, description: true, location: true, occurredAt: true, recordedAt: true } as const satisfies Prisma.TrackingEventSelect
+export const TRACKING_SELECT = { id: true, shipmentId: true, parcelId: true, status: true, /* a box received by a person (shipping/box-receipt) */ carrierStatusCode: true, source: true, description: true, location: true, occurredAt: true, recordedAt: true } as const satisfies Prisma.TrackingEventSelect
 export type PortalTrackingRow = Prisma.TrackingEventGetPayload<{ select: typeof TRACKING_SELECT }>
 export const readTracking = (db: Reader, shipmentIds: readonly string[]): Promise<PortalTrackingRow[]> =>
   shipmentIds.length === 0 ? Promise.resolve([]) : db.trackingEvent.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: TRACKING_SELECT, orderBy: [{ occurredAt: 'asc' }, { recordedAt: 'asc' }, { id: 'asc' }] })

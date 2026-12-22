@@ -1,0 +1,100 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, Undo2 } from 'lucide-react'
+import { Banner, ProgressBar } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
+import { useLocale, useT } from '../../i18n/provider'
+import type { Box, BoxAct, BoxDoor, Boxes } from '../api'
+import { actKey, allButton, BOX_NS, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
+import '../box-receipt.css'
+
+export interface BoxListProps {
+  readonly boxes: Boxes
+  readonly door: BoxDoor
+  /** The press being saved (model.ts `actKey`). */
+  readonly busy?: string | null
+  readonly failure?: BoxFailure | null
+  /** Why no press works now (offline, a preview): every button is held with it. */
+  readonly held?: string | null
+  readonly onAct?: (act: BoxAct) => void
+}
+
+/**
+ * The boxes of one shipment (Design 2, the PC list): how many were received with a green bar, "Mark the other 2 received", and a row for
+ * each box — its number, what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
+ * tab and the office's shipment record draw the same list. The page brings the words (`box-receipt`).
+ */
+export function BoxList({ boxes, door, busy = null, failure = null, held = null, onAct }: BoxListProps) {
+  const t = useT(BOX_NS)
+  const all = allButton(boxes, t)
+  const why = heldWords(boxes, door, t)
+  const total = boxes.boxes.length
+  const waiting = busy !== null ? t('saving') : held
+  return (
+    <div className="fw-box-list">
+      <div className="fw-box-list-head">
+        <span className="fw-box-list-count" role="status">
+          {t('count', { count: total, received: boxes.received })}
+        </span>
+        {all ? (
+          <Button size="sm" variant="secondary" heldReason={waiting} onClick={() => onAct?.({ kind: 'all' })}>
+            {all}
+          </Button>
+        ) : null}
+      </div>
+      <ProgressBar className="fw-box-list-bar" height={8} tone="complete" value={total === 0 ? 0 : (boxes.received / total) * 100} ariaLabel={t('count', { count: total, received: boxes.received })} />
+      {failure ? <Banner tone="danger" title={failureWords(failure, door, t)} /> : null}
+      <ul className="fw-box-rows">
+        {boxes.boxes.map((box) => (
+          <BoxRow key={box.parcelId} box={box} act={rowAct(boxes, box)} door={door} saving={busy !== null && busy.endsWith(`:${box.parcelId}`)} waiting={waiting} onAct={onAct} />
+        ))}
+      </ul>
+      {why ? <p className="fw-box-list-why">{why}</p> : null}
+    </div>
+  )
+}
+
+function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: BoxAct | null; door: BoxDoor; saving: boolean; waiting: string | null; onAct?: (act: BoxAct) => void }) {
+  const t = useT(BOX_NS)
+  const locale = useLocale()
+  const [open, setOpen] = useState(false)
+  const lines = contentLines(box, t)
+  const folds = lines.length > LINES_SHOWN
+  const shown = folds && !open ? lines.slice(0, LINES_SHOWN) : lines
+  return (
+    <li className="fw-box-row">
+      <b className="fw-box-row-n">{t('box', { seq: box.seq })}</b>
+      <div className="fw-box-row-what">
+        {shown.length === 0 ? <span className="fw-box-muted">{t('empty')}</span> : null}
+        {shown.map((line, index) => (
+          <span key={index}>{line}</span>
+        ))}
+        {folds ? (
+          <Button variant="link" inline aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t(open ? 'showLessOf' : 'showAllOf', { seq: box.seq })}>
+            {open ? t('showLess') : t('showAll', { count: lines.length })}
+          </Button>
+        ) : null}
+      </div>
+      <span className="fw-box-row-pieces">{t('pieces', { count: box.pieces })}</span>
+      <div className="fw-box-row-act">
+        {box.received ? (
+          <span className="fw-box-done">
+            <Check size={14} aria-hidden /> <span className="fw-box-sr">{t('receivedWord')}</span> {receivedLine(box.received, door, locale, t)}
+          </span>
+        ) : null}
+        {act ? (
+          <Button
+            size="sm"
+            variant={act.kind === 'undo' ? 'quiet' : 'primary'}
+            heldReason={waiting}
+            onClick={() => onAct?.(act)}
+            aria-label={t(act.kind === 'undo' ? 'undoOf' : 'receiveOf', { seq: box.seq })}
+          >
+            {act.kind === 'undo' ? <Undo2 size={13} aria-hidden /> : null} {saving ? t('saving') : t(act.kind === 'undo' ? 'undo' : 'receive')}
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  )
+}
