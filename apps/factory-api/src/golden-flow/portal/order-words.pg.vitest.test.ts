@@ -206,8 +206,10 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
     for (const level of [...new Set(routes.map(depth))].sort((a, b) => a - b)) await each(routes.filter((key) => depth(key) === level), visit)
     console.log(`office reads: ${routes.length}; carry an order's words: ${carriers.size}; no answer for the owner in this world: ${notReached.length}`)
     console.log([...carriers].map(([key, urls]) => `  ${key} (${urls.length})`).sort().join('\n'))
-    // Most reads answer in this world: a sweep that reaches ever fewer proves ever less.
-    expect(notReached.length, `not reached: ${notReached.sort().join(', ')}`).toBeLessThan(routes.length / 3)
+    // Said, not failed: what the owner got no answer from in this world. A read of messages among them needs its record above.
+    console.log(`no answer in this world, so not proven here:\n  ${notReached.sort().join('\n  ')}`)
+    // Most reads answer: a sweep that reaches ever fewer proves ever less.
+    expect(notReached.length).toBeLessThan(routes.length / 3)
     for (const key of MUST_CARRY) expect([...carriers.keys()], key).toContain(key)
   })
 
