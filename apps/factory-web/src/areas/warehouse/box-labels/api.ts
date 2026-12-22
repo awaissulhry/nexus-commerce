@@ -32,8 +32,9 @@ export type LabelTemplate = z.infer<typeof templateSchema>
 const templateAnswer = z.object({ template: templateSchema })
 const TEMPLATES = '/shipping/packaging/mark-templates'
 
+/** The labels that print; one switched off is not among them. */
 export const listTemplates = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<LabelTemplate[]> =>
-  api.get(TEMPLATES, { query: { companyId }, schema: z.object({ templates: z.array(templateSchema) }), signal }).then((answer) => answer.templates)
+  api.get(TEMPLATES, { query: { companyId, active: 'true' }, schema: z.object({ templates: z.array(templateSchema) }), signal }).then((answer) => answer.templates)
 
 /** What the label holds, as the API takes it (saved or tried on paper). */
 export interface LabelBody {
@@ -48,6 +49,10 @@ export const createTemplate = (api: ApiClient, companyId: string, partyId: strin
 
 export const changeTemplate = (api: ApiClient, template: Pick<LabelTemplate, 'id' | 'version'>, body: LabelBody, key: string): Promise<LabelTemplate> =>
   api.request('PATCH', `${TEMPLATES}/${encodeURIComponent(template.id)}`, { body: { version: template.version, ...body }, schema: templateAnswer, idempotencyKey: key }).then((answer) => answer.template)
+
+/** A customer's own label off: their boxes print the label for all customers again. Kept as it was, never deleted; a new one may be made. */
+export const switchOffTemplate = (api: ApiClient, template: Pick<LabelTemplate, 'id' | 'version'>, key: string): Promise<LabelTemplate> =>
+  api.request('PATCH', `${TEMPLATES}/${encodeURIComponent(template.id)}`, { body: { version: template.version, active: false }, schema: templateAnswer, idempotencyKey: key }).then((answer) => answer.template)
 
 /** The label as it stands on the screen, saved or not, on paper with sample facts: a PDF. */
 export const testLabel = (api: ApiClient, companyId: string, partyId: string | null, body: LabelBody): Promise<Uint8Array> =>

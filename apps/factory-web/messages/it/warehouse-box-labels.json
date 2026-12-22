@@ -152,5 +152,14 @@
     "deliverTo": "Consegnare a",
     "scan": "Inquadra il codice per vedere cosa c'è dentro e segnarlo come ricevuto.",
     "sample": "Esempio"
+  },
+  "remove": {
+    "go": "Usa l’etichetta per tutti i clienti",
+    "title": "Usare l’etichetta per tutti i clienti?",
+    "body": "L’etichetta propria di {name} viene disattivata: d’ora in poi i suoi colli stampano l’etichetta per tutti i clienti. Le etichette già stampate restano come sono. Puoi creare di nuovo un’etichetta propria in qualsiasi momento.",
+    "unsaved": "Le modifiche fatte qui e non salvate si perdono.",
+    "them": "questo cliente",
+    "keep": "Tieni l’etichetta propria",
+    "done": "I suoi colli ora stampano l’etichetta per tutti i clienti"
   }
 }

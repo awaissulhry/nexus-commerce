@@ -145,15 +145,15 @@ export function rowProblems(form: LabelForm): Readonly<Record<string, Problem>> 
   return out
 }
 
-/** The fields not on the label, in the picture's order. */
+/** Nexus keeps no customer's own style code yet: that row prints nothing. It is not offered; a label that has it says so. */
+export const PRINTS_NOTHING: readonly ShippingMarkField[] = ['CUSTOMER_STYLE']
+
+/** The fields not on the label that can print, in the picture's order. */
 const ADD_ORDER: readonly ShippingMarkField[] = ['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'SIZES', 'STYLE', 'COLOUR', 'CUSTOMER_ORDER', 'SENDER', 'ORDER_NUMBER', 'SHIPMENT_NUMBER', 'CUSTOMER_STYLE', 'GROSS_WEIGHT', 'NET_WEIGHT', 'DIMENSIONS', 'BATCH', 'ORIGIN']
 export function addable(form: LabelForm): { readonly fields: readonly ShippingMarkField[]; readonly own: readonly MarkOwnRow[] } {
   const on = new Set(rowsOn(form).flatMap((row) => (row.kind === 'FIELD' ? [row.field] : [])))
-  return { fields: ADD_ORDER.filter((field) => SHIPPING_MARK_FIELDS.includes(field) && !on.has(field)), own: rowsOff(form).filter((row): row is MarkOwnRow => row.kind === 'OWN') }
+  return { fields: ADD_ORDER.filter((field) => SHIPPING_MARK_FIELDS.includes(field) && !PRINTS_NOTHING.includes(field) && !on.has(field)), own: rowsOff(form).filter((row): row is MarkOwnRow => row.kind === 'OWN') }
 }
-
-/** Nexus keeps no customer's own style code yet: that row prints nothing, and the page says so. */
-export const PRINTS_NOTHING: readonly ShippingMarkField[] = ['CUSTOMER_STYLE']
 
 // ---- the live label --------------------------------------------------------------------------------------------------------------
 
@@ -289,7 +289,7 @@ export interface BoxLabelsModel {
   readonly dirty: boolean
   /** Save was pressed: the rows that stop it say why. */
   readonly tried: boolean
-  readonly busy: 'save' | 'print' | 'logo' | null
+  readonly busy: 'save' | 'print' | 'logo' | 'remove' | null
   readonly problem: Words | null
   /** The label moved on the server: load it again (the changes here go). */
   readonly stale: boolean
@@ -298,6 +298,8 @@ export interface BoxLabelsModel {
   /** "Label for a customer…" is open, with the customer picked in it. */
   readonly chooser: { readonly partyId: string | null } | null
   readonly leaving: Leaving | null
+  /** "Use the label for all customers" was pressed: it asks first. */
+  readonly removing: boolean
 }
 
 export interface BoxLabelsActions {
@@ -311,6 +313,9 @@ export interface BoxLabelsActions {
   readonly onPrint?: () => void
   readonly onSave?: () => void
   readonly onLoadAgain?: () => void
+  /** Open or close the question. */
+  readonly onRemoving?: (open: boolean) => void
+  readonly onRemove?: () => void
   readonly onLeaveStay?: () => void
   readonly onLeaveDiscard?: () => void
   readonly onLeaveSave?: () => void
@@ -324,6 +329,12 @@ export function customerName(model: Pick<BoxLabelsModel, 'partyId' | 'customers'
 }
 /** This customer has no label of their own yet: Save makes it. */
 export const isNew = (model: Pick<BoxLabelsModel, 'partyId' | 'templates'>): boolean => model.templates.state === 'ready' && templateOfParty(model.templates.value, model.partyId) === null
+
+/** This customer's own label may be switched off here: they have one, and this person may change it. */
+export const mayRemove = (model: Pick<BoxLabelsModel, 'can' | 'partyId' | 'templates'>): boolean => model.can.manage && model.partyId !== null && !isNew(model)
+export const removeHeld = (model: Pick<BoxLabelsModel, 'busy'>): Words | null => (model.busy ? words(model.busy === 'logo' ? 'held.logo' : 'held.busy') : null)
+/** The labels after one was switched off. */
+export const withoutLabel = (templates: readonly LabelTemplate[], id: string): readonly LabelTemplate[] => templates.filter((template) => template.id !== id)
 
 /** Why Save waits; null: it saves. */
 export function saveHeld(model: BoxLabelsModel): Words | null {

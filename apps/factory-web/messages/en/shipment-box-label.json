@@ -23,5 +23,7 @@
     "noPack": "Printing labels needs the right to pack.",
     "noPrint": "Printing labels needs the right to use the label printer.",
     "saveFirst": "Save first: the labels print what is saved."
-  }
+  },
+  "unread": "What is typed for this shipment’s box label could not be read.",
+  "again": "Try again"
 }

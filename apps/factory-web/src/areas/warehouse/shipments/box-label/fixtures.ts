@@ -20,7 +20,7 @@ export const DUE = [
   { parcelId: uid(11), number: 1 },
   { parcelId: uid(12), number: 2 },
 ]
-export const seedPanel = (over: Partial<BoxLabelModel> = {}): BoxLabelModel => ({ label: seedLabel(), typed: {}, can: { manage: true, pack: true, printLabels: true }, outdated: [], busy: null, problem: null, noPrinter: false, done: null, ...over })
+export const seedPanel = (over: Partial<BoxLabelModel> = {}): BoxLabelModel => ({ label: seedLabel(), typed: {}, can: { manage: true, pack: true, printLabels: true }, outdated: [], busy: null, problem: null, unread: null, noPrinter: false, done: null, ...over })
 
 export const designScreen = defineDesignScreen<BoxLabelModel>({
   screen: 'SCR-594-box-label',
@@ -34,6 +34,7 @@ export const designScreen = defineDesignScreen<BoxLabelModel>({
     { id: 'due-other', label: 'Boxes whose label is not printed yet, or out of date', model: seedPanel({ label: seedLabel({ due: DUE }) }) },
     { id: 'no-printer', label: 'No label printer at this site: open as PDF', model: seedPanel({ label: seedLabel({ due: DUE }), outdated: [1, 2], noPrinter: true }) },
     { id: 'left', label: 'The goods have left', model: seedPanel({ label: seedLabel({ editable: false, shipment: { ...seedLabel().shipment, status: 'SHIPPED' } }) }) },
+    { id: 'unread', label: 'Could not be read again: Try again', model: seedPanel({ unread: { key: 'problem.read.unavailable' } }) },
     { id: 'problem', label: 'Not saved', model: seedPanel({ typed: { pallet: 'P-7' }, problem: { key: 'problem.write.unavailable' } }) },
   ],
 })

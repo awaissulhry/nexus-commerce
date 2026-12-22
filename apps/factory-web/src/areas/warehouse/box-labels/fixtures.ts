@@ -47,6 +47,7 @@ export const seedModel = (over: Partial<BoxLabelsModel> = {}): BoxLabelsModel =>
   ourLogo: null,
   chooser: null,
   leaving: null,
+  removing: false,
   ...over,
 })
 const own = (over: Partial<Extract<MarkTemplateRow, { kind: 'OWN' }>>): MarkTemplateRow => ({ id: 'mine', kind: 'OWN', on: true, name: '', text: '', perShipment: false, big: false, ...over })
@@ -72,6 +73,8 @@ export const designScreen = defineDesignScreen<BoxLabelsModel>({
     { id: 'new', label: 'A customer’s first own label', model: seedModel({ partyId: uid(22), form: formOf(SEED_TEMPLATES[0]!) }) },
     { id: 'chooser', label: 'Label for a customer…', model: seedModel({ chooser: { partyId: null } }) },
     { id: 'leaving', label: 'Another customer picked with unsaved changes', model: seedModel({ dirty: true, leaving: { kind: 'label', partyId: null } }) },
+    { id: 'removing', label: 'Use the label for all customers: it asks first', model: seedModel({ removing: true, dirty: true }) },
+    { id: 'their-style', label: 'A kept label with their style code: it prints nothing yet', model: seedModel({ chosen: 'CUSTOMER_STYLE', form: { ...form, rows: [...form.rows, field('CUSTOMER_STYLE')] } }) },
     { id: 'moved', label: 'Someone else changed the label meanwhile', model: seedModel({ dirty: true, stale: true, problem: { key: 'problem.moved' } }) },
     { id: 'read-only', label: 'Without shipping.packaging.manage: to look at only', model: seedModel({ can: { ...ALL, manage: false }, chosen: 'SIZES' }) },
     { id: 'no-view', label: 'Without shipping.settings.view', model: seedModel({ can: { view: false, manage: false, upload: false, customers: false }, templates: { state: 'loading' } }) },

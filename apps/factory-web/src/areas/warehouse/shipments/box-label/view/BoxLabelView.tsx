@@ -13,6 +13,39 @@ import '../box-label.css'
 
 export const BOX_LABEL_NS = 'shipment-box-label'
 
+/** The rows could not be read: said, with Try again (never a panel that is silently missing). */
+export function BoxLabelUnread({ why, onRead }: { why: Words; onRead?: () => void }) {
+  const t = useT(BOX_LABEL_NS)
+  return (
+    <Card padded>
+      <div className="fw-sbl-form">
+        <div className="fw-sh-card-head">
+          <h2 className="fw-sh-h2">{t('title')}</h2>
+        </div>
+        <Unread why={why} {...(onRead ? { onRead } : {})} />
+      </div>
+    </Card>
+  )
+}
+
+function Unread({ why, onRead }: { why: Words; onRead?: () => void }) {
+  const t = useT(BOX_LABEL_NS)
+  const depth = useT(DEPTH_NS)
+  return (
+    <Banner
+      tone="danger"
+      title={t('unread')}
+      action={
+        <Button size="sm" onClick={() => onRead?.()}>
+          {t('again')}
+        </Button>
+      }
+    >
+      {depth(why.key, why.params)}
+    </Banner>
+  )
+}
+
 /**
  * A shipment's "Box label" (preview.html 3b): one box of text per row of its label that is typed on each shipment; empty = left off the
  * label. When closed boxes' labels no longer say what is kept here, it says which and offers Print again.
@@ -34,6 +67,7 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
         <div className="fw-sh-card-head">
           <h2 className="fw-sh-h2">{t('title')}</h2>
         </div>
+        {model.unread && <Unread why={model.unread} {...(actions?.onRead ? { onRead: actions.onRead } : {})} />}
         <div className="fw-sbl-rows">
           {label.values.map((row) => (
             <Field key={row.rowId} label={row.name}>

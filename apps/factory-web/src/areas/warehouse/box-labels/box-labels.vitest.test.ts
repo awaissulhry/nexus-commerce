@@ -7,7 +7,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { changeTemplate, createTemplate, listTemplates, ourLogoOf, testLabel } from './api'
+import { changeTemplate, createTemplate, listTemplates, ourLogoOf, switchOffTemplate, testLabel } from './api'
 import { designScreen, SEED_CUSTOMERS, SEED_LOGO, SEED_ROWS, SEED_TEMPLATES, seedModel, seedTemplate } from './fixtures'
 import {
   addable,
@@ -22,12 +22,14 @@ import {
   labelProblem,
   logoPart,
   logoProblem,
+  mayRemove,
   moveRows,
   openForm,
   ownLabels,
   pictureOf,
   printHeld,
   putBack,
+  removeHeld,
   removeLogo,
   rename,
   rowProblems,
@@ -42,6 +44,7 @@ import {
   startForm,
   takeOff,
   usualName,
+  withoutLabel,
 } from './model'
 import { BoxLabelsView } from './view/BoxLabelsView'
 
@@ -64,7 +67,14 @@ describe('what is on the label', () => {
   })
 
   it('the picture\'s own list: what is not on it, in the picture\'s order', () => {
-    expect(addable(form).fields).toEqual(['SENDER', 'ORDER_NUMBER', 'SHIPMENT_NUMBER', 'CUSTOMER_STYLE', 'GROSS_WEIGHT', 'NET_WEIGHT', 'DIMENSIONS', 'BATCH', 'ORIGIN'])
+    expect(addable(form).fields).toEqual(['SENDER', 'ORDER_NUMBER', 'SHIPMENT_NUMBER', 'GROSS_WEIGHT', 'NET_WEIGHT', 'DIMENSIONS', 'BATCH', 'ORIGIN'])
+  })
+
+  it('their style code can never print: not offered, not even after it is taken off a kept label that has it', () => {
+    const row = { id: 'CUSTOMER_STYLE', kind: 'FIELD', field: 'CUSTOMER_STYLE', on: true, name: null, big: false } as const
+    const kept = { ...form, rows: [...form.rows, row] }
+    expect(ids(kept)).toContain('CUSTOMER_STYLE')
+    expect(addable(takeOff(kept, 'CUSTOMER_STYLE')).fields).not.toContain('CUSTOMER_STYLE')
   })
 
   it('rows move; the rows off the label stay after them, a row the list left out is kept', () => {
@@ -187,6 +197,23 @@ describe('whose label, and what is not saved', () => {
     expect(customerName(seedModel({ partyId: null }))).toBeNull()
   })
 
+  it('an own label may be switched off by who may change it; then they start from the label for all, and may get an own one again', () => {
+    expect(mayRemove(seedModel())).toBe(true)
+    expect(mayRemove(seedModel({ partyId: null }))).toBe(false)
+    expect(mayRemove(seedModel({ partyId: SEED_CUSTOMERS[1]!.id }))).toBe(false)
+    expect(mayRemove(seedModel({ can: { view: true, manage: false, upload: false, customers: true } }))).toBe(false)
+    expect(removeHeld(seedModel({ busy: 'save' }))?.key).toBe('held.busy')
+    const left = withoutLabel(SEED_TEMPLATES, SEED_TEMPLATES[1]!.id)
+    expect(ownLabels(left)).toEqual([])
+    const party = SEED_CUSTOMERS[0]!.id
+    expect(openForm(left, party, 'en')).toEqual(formOf(SEED_TEMPLATES[0]!))
+    const again = seedModel({ templates: { state: 'ready', value: left }, partyId: party, form: openForm(left, party, 'en') })
+    // Save makes a new one (createTemplate), it never wakes the old one up.
+    expect(isNew(again)).toBe(true)
+    expect(saveHeld(again)).toBeNull()
+    expect(customerName(again)).toBe('Seed Customer One')
+  })
+
   it('a change taken back is no change', () => {
     const changed = setBig(form, 'SIZES', true)
     expect(sameLabel(changed, form)).toBe(false)
@@ -226,7 +253,7 @@ describe('the API', () => {
   it('reads the labels with their rows; an answer in another shape is refused', async () => {
     const { api, calls } = answering({ templates: SEED_TEMPLATES })
     expect(await listTemplates(api, 'seed-company')).toEqual(SEED_TEMPLATES)
-    expect(calls[0]!.url).toBe('/api/shipping/packaging/mark-templates?companyId=seed-company')
+    expect(calls[0]!.url).toBe('/api/shipping/packaging/mark-templates?companyId=seed-company&active=true')
     await expect(listTemplates(answering({ templates: [{ ...SEED_TEMPLATES[0], rows: [{ id: 'x', kind: 'OTHER' }] }] }).api, 'seed-company')).rejects.toMatchObject({ kind: 'contract' })
   })
 
@@ -239,6 +266,9 @@ describe('the API', () => {
     const kept = answering({ template: SEED_TEMPLATES[1] })
     await changeTemplate(kept.api, { id: 'seed-t', version: 3 }, body, 'k2')
     expect(kept.calls[0]).toMatchObject({ method: 'PATCH', url: '/api/shipping/packaging/mark-templates/seed-t', body: { version: 3 } })
+    const off = answering({ template: { ...SEED_TEMPLATES[1], active: false } })
+    expect((await switchOffTemplate(off.api, { id: 'seed-t', version: 3 }, 'k3')).active).toBe(false)
+    expect(off.calls[0]).toEqual({ method: 'PATCH', url: '/api/shipping/packaging/mark-templates/seed-t', body: { version: 3, active: false } })
     const tried = answering({})
     await testLabel(tried.api, 'seed-company', null, body)
     expect(tried.calls[0]).toMatchObject({ method: 'POST', url: '/api/shipping/packaging/mark-templates/test-label', body: { companyId: 'seed-company', partyId: null, rows: body.rows } })
@@ -278,6 +308,16 @@ describe('the page draws every design case in both languages', () => {
     expect(draw('code')).toContain('Then nobody can scan the box')
     expect(draw('code-off')).toContain('The QR code is off')
     expect(draw('code-off')).not.toContain('fw-bxl-qr')
+  })
+
+  it('"Use the label for all customers" stands on an own label only', () => {
+    expect(draw('sizes')).toContain('Use the label for all customers')
+    for (const id of ['all', 'new', 'read-only']) expect(draw(id), id).not.toContain('Use the label for all customers')
+  })
+
+  it('their style code on a kept label says that it prints nothing yet, and is not offered on another', () => {
+    expect(draw('their-style')).toContain('this row prints nothing for now')
+    expect(draw('sizes')).not.toContain('Their style code')
   })
 
   it('read only: the label and its list, nothing to change', () => {

@@ -23,5 +23,7 @@
     "noPack": "Per stampare le etichette serve il diritto di imballare.",
     "noPrint": "Per stampare le etichette serve il diritto di usare la stampante di etichette.",
     "saveFirst": "Salva prima: le etichette stampano ciò che è salvato."
-  }
+  },
+  "unread": "Non è stato possibile leggere i testi dell’etichetta scritti per questa spedizione.",
+  "again": "Riprova"
 }

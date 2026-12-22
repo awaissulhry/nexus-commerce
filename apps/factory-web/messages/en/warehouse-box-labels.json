@@ -152,5 +152,14 @@
     "deliverTo": "Deliver to",
     "scan": "Scan to see what is inside and to mark it received.",
     "sample": "Sample"
+  },
+  "remove": {
+    "go": "Use the label for all customers",
+    "title": "Use the label for all customers?",
+    "body": "The own label of {name} is switched off: from now on their boxes print the label for all customers. Labels already printed stay as they are. You can make them an own label again at any time.",
+    "unsaved": "What you changed here and did not save is lost.",
+    "them": "this customer",
+    "keep": "Keep their own label",
+    "done": "Their boxes now print the label for all customers"
   }
 }

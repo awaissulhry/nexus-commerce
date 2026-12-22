@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useUnsavedGuard } from '../../people/settings/use-unsaved-guard'
 import { DEPTH_NS, failed, LOADING, ready, words, type Read, type Words } from '../shipments/queue/shared/depth'
-import { changeTemplate, createTemplate, listCustomers, listTemplates, logoAddress, readOurLogo, testLabel, uploadLogo, type Customer, type LabelTemplate, type OurLogo } from './api'
+import { changeTemplate, createTemplate, listCustomers, listTemplates, logoAddress, readOurLogo, switchOffTemplate, testLabel, uploadLogo, type Customer, type LabelTemplate, type OurLogo } from './api'
 import {
   bodyOf,
   formOf,
@@ -18,14 +18,17 @@ import {
   labelProblem,
   logoPart,
   logoProblem,
+  mayRemove,
   openForm,
   printHeld,
+  removeHeld,
   rowProblems,
   sameLabel,
   saveHeld,
   setLogo,
   startForm,
   templateOfParty,
+  withoutLabel,
   type BoxLabelsActions,
   type BoxLabelsModel,
   type LabelForm,
@@ -71,7 +74,9 @@ function Container() {
   const [ourLogo, setOurLogo] = useState<OurLogo | null>(null)
   const [chooser, setChooser] = useState<BoxLabelsModel['chooser']>(null)
   const [toLabel, setToLabel] = useState<{ readonly partyId: string | null } | null>(null)
+  const [removing, setRemoving] = useState(false)
   const saveKey = useRef<string | null>(null)
+  const removeKey = useRef<string | null>(null)
 
   const dirty = can.manage && !sameLabel(form, saved)
   const unsaved = useUnsavedGuard(dirty)
@@ -87,7 +92,9 @@ function Container() {
     setProblem(null)
     setChooser(null)
     setToLabel(null)
+    setRemoving(false)
     saveKey.current = null
+    removeKey.current = null
   }, [])
 
   const load = useCallback(
@@ -149,6 +156,7 @@ function Container() {
     ourLogo,
     chooser,
     leaving: toLabel ? { kind: 'label', partyId: toLabel.partyId } : unsaved.pending ? { kind: 'page', href: unsaved.pending } : null,
+    removing,
   }
 
   /** Answers the labels as they are now, or null: it was not saved (the page says why). */
@@ -207,6 +215,30 @@ function Container() {
     setForm(change)
   }
 
+  /** This customer's own label off, then the label they print from now on: the one for all customers. */
+  const remove = () => {
+    if (templates.state !== 'ready' || !mayRemove(model) || removeHeld(model)) return
+    const list = templates.value
+    const own = templateOfParty(list, partyId)
+    if (!own) return
+    setBusy('remove')
+    setProblem(null)
+    removeKey.current ??= newIdempotencyKey()
+    switchOffTemplate(api, own, removeKey.current)
+      .then(() => {
+        const left = withoutLabel(list, own.id)
+        setTemplates(ready(left))
+        show(left, null, locale.current)
+        toast(t('remove.done'), 'success')
+      })
+      .catch((error: unknown) => {
+        // The question closes, so that the page can say why.
+        setRemoving(false)
+        setProblem(labelProblem(error))
+      })
+      .finally(() => setBusy(null))
+  }
+
   const print = () => {
     if (!companyId || printHeld(model)) return
     if (Object.keys(rowProblems(form)).length > 0) {
@@ -243,6 +275,10 @@ function Container() {
     onPrint: print,
     onSave: () => void save(),
     onLoadAgain: () => void load(partyId),
+    onRemoving: (open) => {
+      if (busy !== 'remove') setRemoving(open)
+    },
+    onRemove: remove,
     onLeaveStay: () => {
       setToLabel(null)
       unsaved.stay()

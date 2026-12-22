@@ -18,6 +18,7 @@ import {
   isNew,
   languagesFor,
   logoPart,
+  mayRemove,
   moveRows,
   ownLabels,
   ownRowsLeft,
@@ -25,6 +26,7 @@ import {
   printHeld,
   PRINTS_NOTHING,
   putBack,
+  removeHeld,
   removeLogo,
   rename,
   rowProblems,
@@ -51,6 +53,7 @@ import '../box-labels.css'
 const ALL = 'all'
 const headId = (part: string): string => `fw-bxl-head-${part.replace(':', '-')}`
 const ADD_ID = 'fw-bxl-add'
+const ON_ID = 'fw-bxl-on'
 
 export function BoxLabelsView({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsActions }) {
   const t = useT(NS)
@@ -94,6 +97,12 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
     next.current = null
     element?.focus()
   })
+  // An own label switched off: its button went with it, so the focus goes to what is on the label now shown.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current && !model.removing && model.partyId === null) document.getElementById(ON_ID)?.focus()
+    asked.current = model.removing
+  }, [model.removing, model.partyId])
   const change = (value: typeof form) => actions?.onForm?.(value)
   const choose = (part: string | null) => actions?.onChoose?.(part)
   const fromLabel = (part: string) => {
@@ -172,7 +181,9 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
         </div>
         <div className="fw-bxl-panel" onKeyDown={onKeys}>
           <section>
-            <h2>{t('on.title')}</h2>
+            <h2 id={ON_ID} tabIndex={-1}>
+              {t('on.title')}
+            </h2>
             <div className="fw-bxl-list">
               {form.logos.map((logo, at) => (
                 <div key={logo.fileId} className="fw-bxl-fixed">
@@ -293,6 +304,27 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
           )}
         </div>
       </div>
+      {model.removing && mayRemove(model) && (
+        <Modal
+          open
+          onClose={() => actions?.onRemoving?.(false)}
+          title={t('remove.title')}
+          size="sm"
+          footer={
+            <>
+              <Button variant="quiet" heldReason={say(removeHeld(model))} onClick={() => actions?.onRemoving?.(false)}>
+                {t('remove.keep')}
+              </Button>
+              <Button variant="primary" heldReason={say(removeHeld(model))} onClick={() => actions?.onRemove?.()}>
+                {model.busy === 'remove' && <Spinner size={14} />} {t('remove.go')}
+              </Button>
+            </>
+          }
+        >
+          <p>{t('remove.body', { name: customer ?? t('remove.them') })}</p>
+          {model.dirty && <p>{t('remove.unsaved')}</p>}
+        </Modal>
+      )}
       <Chooser model={model} {...(actions ? { actions } : {})} />
       {model.leaving && (
         <Modal
@@ -352,6 +384,11 @@ function Bar({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsAct
       />
       <Listbox ariaLabel={t('language')} width={130} disabled={!model.can.manage} value={model.form.language} options={languages} onChange={(value) => actions?.onForm?.(setLanguage(model.form, value))} />
       <div className="fw-bxl-bar-end">
+        {mayRemove(model) && (
+          <Button variant="quiet" wrap heldReason={say(removeHeld(model))} onClick={() => actions?.onRemoving?.(true)}>
+            {t('remove.go')}
+          </Button>
+        )}
         <Button heldReason={say(printHeld(model))} onClick={() => actions?.onPrint?.()}>
           {model.busy === 'print' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('print')}
         </Button>

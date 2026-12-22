@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import { words, writeWords, type DepthAbilities, type Words } from '../queue/shared/depth'
+import { readWords, words, writeWords, type DepthAbilities, type Words } from '../queue/shared/depth'
 import type { BoxLabel } from './api'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b), its rules. Pure. */
@@ -15,6 +15,8 @@ export interface BoxLabelModel {
   readonly outdated: readonly number[]
   readonly busy: 'save' | 'print' | null
   readonly problem: Words | null
+  /** The last read failed: what is shown may be old. */
+  readonly unread: Words | null
   /** The site has no label printer that takes the labels: the PDF is the way. */
   readonly noPrinter: boolean
   readonly done: Words | null
@@ -24,7 +26,20 @@ export interface BoxLabelActions {
   readonly onSave?: () => void
   readonly onPrint?: () => void
   readonly onPdf?: () => void
+  readonly onRead?: () => void
 }
+
+/**
+ * What stands on the shipment: nothing without shipping.manage, before the first read, and when the label has no row to type; the
+ * rows; or that they could not be read (with rows read before, the panel stays and says it too).
+ */
+export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null }): 'hidden' | 'unread' | 'rows' {
+  if (!read.manage) return 'hidden'
+  if (hasPanel(read.label)) return 'rows'
+  return read.unread ? 'unread' : 'hidden'
+}
+/** Why the rows were not read; null: this person may not see them (nothing to say, no panel). */
+export const unreadWords = (error: unknown): Words | null => (isApiError(error) && error.kind === 'forbidden' ? null : readWords(error))
 
 /** Nothing to type on this customer's label: no panel. */
 export const hasPanel = (label: BoxLabel | null): label is BoxLabel => label !== null && label.values.length > 0

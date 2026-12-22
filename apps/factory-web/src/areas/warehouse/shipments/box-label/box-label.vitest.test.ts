@@ -9,8 +9,8 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel } from './api'
 import { designScreen, DUE, seedLabel, seedPanel } from './fixtures'
-import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, pdfHeld, printHeld, saveHeld, shownValue } from './model'
-import { BOX_LABEL_NS, BoxLabelView } from './view/BoxLabelView'
+import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
+import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b). Made-up data only (Seed …). */
 
@@ -19,6 +19,18 @@ describe('the values typed on the shipment', () => {
     expect(hasPanel(null)).toBe(false)
     expect(hasPanel(seedLabel({ values: [] }))).toBe(false)
     expect(hasPanel(seedLabel())).toBe(true)
+  })
+
+  it('hidden only without the right or without such rows; a failed read is said, and never takes read rows away', () => {
+    const unread = { key: 'problem.read.unavailable' }
+    expect(panelOf({ manage: true, label: null, unread: null })).toBe('hidden')
+    expect(panelOf({ manage: true, label: seedLabel({ values: [] }), unread: null })).toBe('hidden')
+    expect(panelOf({ manage: false, label: null, unread })).toBe('hidden')
+    expect(panelOf({ manage: true, label: null, unread })).toBe('unread')
+    expect(panelOf({ manage: true, label: seedLabel(), unread })).toBe('rows')
+    expect(unreadWords(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBeNull()
+    expect(unreadWords(new ApiError('unavailable', 503, 'unavailable', 'x'))).toMatchObject({ key: 'problem.read.unavailable' })
+    expect(unreadWords(new Error('x'))).not.toBeNull()
   })
 
   it('only what changed is sent; an emptied value goes as null, spaces are no change', () => {
@@ -109,6 +121,16 @@ describe('the panel', () => {
     expect(draw('due', 'it')).toContain('I colli 1 e 2 sono stati stampati prima di questa modifica')
     expect(draw('due-other')).toContain('are not printed yet, or are out of date')
     expect(draw('no-printer')).toContain('Open as PDF')
+  })
+
+  it('says that the rows could not be read, with Try again, in both languages', () => {
+    const say = (locale: (typeof LOCALES)[number]) =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelUnread, { why: { key: 'problem.read.unavailable' } })))
+    expect(say('en')).toContain('What is typed for this shipment’s box label could not be read.')
+    expect(say('en')).toContain('Try again')
+    expect(say('it')).toContain('Riprova')
+    expect(draw('unread')).toContain('Try again')
+    expect(draw('unread')).toContain('value="SS27"')
   })
 
   it('no key left on screen', () => {
