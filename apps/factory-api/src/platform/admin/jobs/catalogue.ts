@@ -75,6 +75,7 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('threads.chatWaitSweep', '* * * * *', 'check'),
   job('approvals.officeMail', '*/5 * * * *', 'schedule'),
   job('sales.measurementPhotos', '17 * * * *', 'check'),
+  job('production.forgetRings', '20 3 * * *', 'check'),
   job('product.smvTakeEffect', '7 * * * *', 'check'),
   job('shipping.systemHolds', '*/30 * * * *', 'check'),
   job('compliance.supplierDeclarations', '35 * * * *', 'schedule'),

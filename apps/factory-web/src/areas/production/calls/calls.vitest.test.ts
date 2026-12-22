@@ -394,9 +394,13 @@ describe('every design case draws in both languages with no key left on screen',
   })
 
   it('a call that gave way to one from another place says so, and "I am here" is never sent by the button alone', () => {
-    expect(isMoved({ outcome: { recordType: 'HelpCall', recordId: 'new' } })).toBe(true)
-    expect(isMoved({ outcome: { recordType: 'Task', recordId: 'x' } })).toBe(false)
-    expect(isMoved({ outcome: null })).toBe(false)
+    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 5, 8, minutes)).toISOString()
+    const led = { recordType: 'HelpCall', recordId: 'new' }
+    expect(isMoved({ outcome: led, aliveAt: at(0), cancelledAt: at(20) })).toBe(true)
+    // An old one that nobody had closed leads to the next call too, and still says that nobody closed it.
+    expect(isMoved({ outcome: led, aliveAt: at(0), cancelledAt: at(31) })).toBe(false)
+    expect(isMoved({ outcome: { recordType: 'Task', recordId: 'x' }, aliveAt: null, cancelledAt: null })).toBe(false)
+    expect(isMoved({ outcome: null, aliveAt: null, cancelledAt: null })).toBe(false)
     const pill = (moved: boolean) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['help-calls', 'ds-words']) }, createElement(StatusPill, { status: 'CANCELLED', lapsed: true, moved })))
     expect(pill(true)).toContain('Called again from another place')
     expect(pill(false)).toContain('Not closed by anybody')

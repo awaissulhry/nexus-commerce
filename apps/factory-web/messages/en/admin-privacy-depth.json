@@ -674,6 +674,11 @@
         "why": "Why"
       },
       "purge": {
+        "callRings": {
+          "what": "Which person's phone rang for which call for help, and when it showed it",
+          "when": "90 days after it rang, every night; the call itself stays",
+          "why": "Needed to look at an accident and to find a phone that does not ring (GDPR art. 5(1)(e))"
+        },
         "measurementPhotos": {
           "what": "Body photos sent with measurements, made-to-measure office photos and fitting photos",
           "when": "90 days after the garment ships (each on its own date); the measurements stay",

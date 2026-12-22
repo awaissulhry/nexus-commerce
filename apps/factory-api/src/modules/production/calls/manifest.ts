@@ -16,12 +16,26 @@ export const manifest = defineManifest({
   // The open calls the person signed in here hears (./heard.ts): who may answer one, and a first aider the calls for a person hurt; the
   // handler gives everybody else an empty list.
   'GET /production/calls/for-me': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  // The alarm of a person's own phone (./phone-ring/phone.ts), and which phones of a site can ring (./phone-ring/phones-list.ts). The phone's own "I
+  // showed it" has no session: the page is closed. The signed word of the push is its proof (./phone-ring/shown.ts).
+  'GET /production/calls/phone': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/calls/phone/on': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/calls/phone/state': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/calls/phone/test': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'GET /production/calls/phone/opened/:callId': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  'POST /production/calls/phone/shown': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
+  // A touched notice while its person is signed out by the idle minutes: the enrolled phone alone, only a call that rang on it (./phone-ring/come.ts).
+  'GET /production/calls/phone/alone/:callId': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
+  'POST /production/calls/phone/alone/:callId': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
+  'GET /production/calls/phones': { audiences: ['office'], permission: 'production.calls.manage', scope: 'record' },
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record', urgent: true },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   // A person hurt where nobody is signed in: the enrolled device alone (its token, ./device-call.ts). Only this kind of call, of its own site.
   'POST /production/calls/device/hurt': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'GET /production/calls/device/hurt': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
+  'POST /production/calls/device/hurt/place': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
+  'POST /production/calls/device/hurt/mistake': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'POST /production/calls/:callId/here': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/not-coming': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/solve': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },

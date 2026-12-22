@@ -1,0 +1,841 @@
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAndon } from '../../../../../../../packages/factory-db/seed/andon'
+import { seed as seedCore } from '../../../../../../../packages/factory-db/seed/_core'
+import { seed as seedNumbering } from '../../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedReasons } from '../../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
+import { webPushHttpAdapter } from '../../../../adapters/web-push/http'
+import { buildApp } from '../../../../core/app'
+import { callerFor } from '../../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../../platform/auth/roles/system-roles'
+import { addRole, startHarness, type Harness, type TestTenant } from '../../../../platform/auth/sessions/testing/harness'
+import { createGateway } from '../../../../platform/gateway/gateway'
+import { fanOut } from '../../../../platform/notifications/fan-out'
+import { createPushRuntime, usePush, type PushRuntime } from '../../../../platform/notifications/push/service'
+import { testBrowser, testVapid, type TestBrowser } from '../../../../platform/notifications/push/testing'
+import { gatewayPushTransport } from '../../../../platform/notifications/push/transport'
+import { systemContext } from '../../../../platform/outbox/system'
+import { testRedis, type TestRedis } from '../../../../platform/outbox/testing'
+import { useSecrets } from '../../../../platform/secrets/service'
+import { runCallEscalation } from '../escalation'
+import { ringAgain } from './again'
+import { callRingHandler } from './handler'
+
+/**
+ * The alarm on the phones that sleep, on the real app, a throwaway database and a stand-in for the push services (no message leaves the
+ * machine): every push goes the whole way of staging and production, through the gateway and the adapter, and is opened here as the phone
+ * itself would open it. Two businesses; in the first one two companies. Every name is made up.
+ *
+ *   Red team: the caller and its leader "red" · "line" leads the seed's team of line 1 · "inspector" · "aider": an operator whose role
+ *   answers no call, a first aider of the site · the office: "manager" keeps the site's help calls.
+ */
+
+let h: Harness
+let app: FastifyInstance
+let redis: TestRedis
+let push: PushRuntime
+let muted: PushRuntime
+const ns = 'ring-a'
+const other = 'ring-b'
+const idOf = (key: string, space = ns) => seedUuid(space, key)
+const A = { tenant: idOf('tenant'), actor: newId(), member: idOf('user:member'), companyA: idOf('company:A'), companyB: idOf('company:B'), siteA1: idOf('site:A1'), siteB1: idOf('site:B1'), sew1: idOf('site:A1:station:SEW-01'), operator: idOf('worker:A1:operator'), lead: idOf('worker:A1:lead') }
+const OTHER = { tenant: idOf('tenant', other), companyA: idOf('company:A', other), siteA1: idOf('site:A1', other), operator: idOf('worker:A1:operator', other), lead: idOf('worker:A1:lead', other), phone: newId(), leadPhone: newId() }
+const TENANT: TestTenant = { id: A.tenant, slug: ns, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }
+type Who = 'caller' | 'red' | 'line' | 'inspector' | 'aider'
+const P: Record<Who, { worker: string; phone: string }> = { caller: { worker: newId(), phone: newId() }, red: { worker: newId(), phone: newId() }, line: { worker: A.lead, phone: newId() }, inspector: { worker: newId(), phone: newId() }, aider: { worker: newId(), phone: newId() } }
+const PEOPLE = Object.keys(P) as Who[]
+const NAMES: Record<Who, string> = { caller: 'Seed Caller', red: 'Seed Red', line: 'Seed Line', inspector: 'Seed Inspector', aider: 'Seed Aider' }
+const tablet = newId()
+const redTeam = newId()
+const department = newId()
+
+const WORKS: Permission[] = ['floor.work', 'production.scan']
+const ANSWERS: Permission[] = [...WORKS, 'production.calls.view', 'production.calls.answer']
+const RIGHTS: Record<Who, Permission[]> = { caller: WORKS, red: [...ANSWERS, 'floor.lead'], line: [...ANSWERS, 'floor.lead'], inspector: ANSWERS, aider: WORKS }
+const floorAt = (deviceId: string, actorId: string, permissions: Permission[], at = { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1 }): SessionContext => ({ audience: 'floor', tenantId: at.tenantId, actorId, siteId: at.siteId, deviceId, grants: [{ permissions, companies: [at.companyId], sites: [at.siteId], parties: 'all' }] })
+const elsewhere = { tenantId: OTHER.tenant, companyId: OTHER.companyA, siteId: OTHER.siteA1 }
+const office = (actorId: string, permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId, grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] })
+const SESSIONS: Record<string, SessionContext> = {
+  ...Object.fromEntries(PEOPLE.map((who) => [who, floorAt(P[who].phone, P[who].worker, RIGHTS[who])])),
+  tablet: floorAt(tablet, P.red.worker, RIGHTS.red),
+  callerAtTablet: floorAt(tablet, P.caller.worker, RIGHTS.caller),
+  otherCaller: floorAt(OTHER.phone, OTHER.operator, WORKS, elsewhere),
+  otherLead: floorAt(OTHER.leadPhone, OTHER.lead, [...ANSWERS, 'floor.lead'], elsewhere),
+  manager: office(A.actor, ['home.view', 'production.calls.view', 'production.calls.answer', 'production.calls.manage']),
+  viewer: office(newId(), ['home.view', 'production.calls.view']),
+}
+
+type Json = Record<string, any>
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+async function replica(sql: string, values: unknown[]): Promise<void> {
+  await admin('BEGIN')
+  try {
+    await admin("SET LOCAL session_replication_role = 'replica'")
+    await admin(sql, values)
+    await admin('COMMIT')
+  } catch (error) {
+    await admin('ROLLBACK')
+    throw error
+  }
+}
+const run = randomBytes(4).toString('hex')
+let count = 0
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: object) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': `r-${run}-${++count}` }) }, ...(payload ? { payload } : {}) })
+async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: object): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect([200, 201], `${method} ${url} ${response.body}`).toContain(response.statusCode)
+  return response.json()
+}
+
+// ---- the stand-in push service: what each phone got, opened with its own keys ---------------------------------------------------------------
+
+interface Got {
+  readonly at: string
+  readonly urgency: string
+  readonly ttl: number
+  readonly message: Json
+}
+const phones = new Map<string, { readonly owner: string; readonly browser: TestBrowser; answer: number; readonly got: Got[] }>()
+const standIn = (async (url: string | URL | Request, init?: RequestInit) => {
+  const phone = phones.get(String(url))
+  if (!phone) return new Response(null, { status: 404 })
+  const headers = init!.headers as Record<string, string>
+  if (phone.answer < 300) phone.got.push({ at: String(url), urgency: headers.urgency!, ttl: Number(headers.ttl), message: phone.browser.open(init!.body as Uint8Array) as Json })
+  return new Response(null, { status: phone.answer })
+}) as typeof fetch
+let made = 0
+const newPhone = (owner: string) => {
+  const endpoint = `https://fcm.googleapis.com/fcm/send/made-up-${run}-${++made}`
+  const browser = testBrowser()
+  phones.set(endpoint, { owner, browser, answer: 201, got: [] })
+  return { endpoint, keys: browser.keys }
+}
+const endpointOf: Record<string, string> = {}
+/** Turns the alarm on, on this person's phone. */
+async function turnOn(session: string, test = false): Promise<Json> {
+  const phone = newPhone(session)
+  const answer = await ok(session, 'POST', '/production/calls/phone/on', { ...phone, test })
+  endpointOf[session] = phone.endpoint
+  return answer
+}
+const gotOf = (session: string): Got[] => phones.get(endpointOf[session]!)!.got
+/** What rang since the last look, by person: the title of each push, in order. */
+const rangSince = (): Record<string, string[]> => {
+  const out: Record<string, string[]> = {}
+  for (const phone of phones.values()) for (const one of phone.got.splice(0)) out[phone.owner] = [...(out[phone.owner] ?? []), one.message.title as string]
+  return out
+}
+
+// ---- the worker and the clock, by hand ------------------------------------------------------------------------------------------------------
+
+const done = new Set<string>()
+const envelopeOf = (row: Json) => ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }) as never
+/** The worker runs the events of the calls that it has not run: the phones first, then the bell (and with it the phones of the office). */
+async function work(options: { bell?: boolean; attempt?: number; again?: string } = {}): Promise<void> {
+  for (const row of await admin(`SELECT * FROM "OutboxEvent" WHERE type LIKE 'help_call.%' ORDER BY "occurredAt", id`)) {
+    if (options.again ? row.subject !== options.again : done.has(row.id)) continue
+    done.add(row.id)
+    const caller = callerFor(h.database, systemContext(row.tenantId, `work-${row.id}`))
+    await callRingHandler().handle(envelopeOf(row), { caller, attempt: options.attempt ?? 1 })
+    if (options.bell) await fanOut(caller, envelopeOf(row))
+  }
+}
+let offset = 0
+const clock = { now: () => new Date(Date.now() + offset) }
+const silent = { info() {}, warn() {}, error() {} }
+/** The clock that rings again, `seconds` from now. */
+const tick = async (seconds: number) => {
+  offset = seconds * 1000
+  try {
+    return await ringAgain({ database: h.database, log: silent, clock, runtime: push })
+  } finally {
+    offset = 0
+  }
+}
+
+let kinds: Record<string, string> = {}
+const send = async (session: string, code: string, extra: object = {}): Promise<Json> => (await ok(session, 'POST', '/production/calls/station', { ...(code === SAFETY_CODE ? { code } : { typeId: kinds[code] }), clientEventId: `ring-${run}-${++count}`, ...extra })).call
+/** An answer as the phone's own queue sends it. */
+const queued = async (session: string, step: string, callId: string): Promise<void> => {
+  const event = { clientEventId: `ring-${run}-${++count}`, seq: count, kind: 'andon.call.answer', occurredAt: new Date().toISOString(), payload: { callId, step } }
+  expect((await ok(session, 'POST', '/floor/sync', { events: [event] })).events[0]).toMatchObject({ status: 'accepted' })
+}
+/** This much later, for the call, who comes and its alarm: the database takes no time of the future. */
+const older = async (callId: string, seconds: number): Promise<void> => {
+  const back = (...columns: string[]) => columns.map((column) => `"${column}" = "${column}" - make_interval(secs => $2)`).join(', ')
+  await replica(`UPDATE "HelpCall" SET ${back('sentAt', 'createdAt', 'updatedAt', 'seenAt', 'rungAt', 'pressedAgainAt')} WHERE id = $1`, [callId, seconds])
+  await replica(`UPDATE "HelpCallComer" SET ${back('comingAt', 'hereAt', 'createdAt')} WHERE "callId" = $1`, [callId, seconds])
+  await replica(`UPDATE "CallAlarm" SET ${back('startedAt', 'lastRoundAt', 'nextRoundAt', 'endedAt')} WHERE "callId" = $1`, [callId, seconds])
+  await replica(`UPDATE "CallRing" SET ${back('lastSentAt')} WHERE "alarmId" = (SELECT id FROM "CallAlarm" WHERE "callId" = $1)`, [callId, seconds])
+}
+/** The clock of the calls themselves (every minute: is it time to call everybody anew?), and the worker after it. */
+const clockOfCalls = async (): Promise<void> => {
+  await runCallEscalation({ database: h.database, log: silent })
+  await work()
+}
+const saidTo = async (session: string, callId: string): Promise<Json> => (await ok(session, 'GET', '/production/calls/station')).open.find((row: Json) => row.id === callId)?.heard
+const signIn = (who: Who, minutes = { idle: 120, shift: 480 }) =>
+  admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + make_interval(mins => $7), now() + make_interval(mins => $8))`, [newId(), A.tenant, A.siteA1, P[who].phone, P[who].worker, randomBytes(32).toString('hex'), minutes.idle, minutes.shift])
+const signOut = (reason: string, ...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = $2::"FloorSessionEndReason" WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker), reason])
+const alarmOf = async (who: Who) => (await admin(`SELECT p.state::text AS state, p.endpoint, p."keysSecretId", p."lastShownAt", (SELECT count(*)::int FROM "SecretValue" s WHERE s.id = p."keysSecretId") AS keys FROM "PhoneAlarm" p WHERE p."deviceId" = $1`, [P[who].phone]))[0]
+
+beforeAll(async () => {
+  h = await startHarness('ring')
+  h.clock.set(new Date())
+  useSecrets(h.secrets)
+  redis = testRedis()
+  const gateway = createGateway({ environment: 'test', redis: redis.connect(), prefix: redis.prefix, secrets: h.secrets, sleep: async () => {}, log: silent })
+  const vapid = testVapid()
+  const transport = gatewayPushTransport({ gateway, adapter: webPushHttpAdapter({ fetch: standIn }) })
+  push = createPushRuntime({ vapid, transport })
+  muted = createPushRuntime({ vapid, transport, quiet: async () => true })
+  usePush(push)
+  for (const space of [ns, other]) {
+    await seedCore({ db: h.database, namespace: space })
+    await seedReasons({ db: h.database, namespace: space })
+    await seedAndon({ db: h.database, namespace: space })
+    await seedNumbering({ db: h.database, namespace: space })
+    await h.database.withScope({ audience: 'office', tenantId: idOf('tenant', space), actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }))
+  }
+  await replica(`INSERT INTO "User" SELECT (jsonb_populate_record(u, jsonb_build_object('id', $2::text, 'email', $3::text, 'displayName', 'Seed Manager', 'locale', 'en'))).* FROM "User" u WHERE u.id = $1`, [A.member, A.actor, `manager-${run}@example.test`])
+  await addRole(h, TENANT, A.actor, 'production_manager')
+  const roleOf: Record<Who, string> = { caller: 'operator', red: 'team_leader', line: 'team_leader', inspector: 'floor_inspector', aider: 'operator' }
+  const [like] = await admin<{ employeeId: string }>('SELECT "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
+  await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, $5, 'Red team')`, [redTeam, A.tenant, A.companyA, A.siteA1, `RED-${run}`])
+  await replica(`INSERT INTO "Department" SELECT (jsonb_populate_record(d, jsonb_build_object('id', $2::text, 'number', 990, 'name', 'Cucitura prova', 'shortName', 'Cuc. prova', 'nameI18n', '{"en": "Stitching test", "it": "Cucitura prova"}'::jsonb))).* FROM "Department" d WHERE d."tenantId" = $1 LIMIT 1`, [A.tenant, department])
+  const phone = `INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, $6, 'HANDHELD', 'ACTIVE', now())`
+  for (const who of PEOPLE) {
+    if (who !== 'line') {
+      const employeeId = newId()
+      await replica(`INSERT INTO "Employee" SELECT (jsonb_populate_record(e, jsonb_build_object('id', $2::text, 'employeeCode', $3::text, 'userId', null))).* FROM "Employee" e WHERE e.id = $1`, [like!.employeeId, employeeId, `R-${who}-${run}`.slice(0, 30)])
+      await replica(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", locale, "employeeCode", "employeeId", status) VALUES ($1, $2, $3, $4, $5, 'en', $6, $7, 'ACTIVE')`, [P[who].worker, A.tenant, A.companyA, A.siteA1, NAMES[who], `R-${who}-${run}`.slice(0, 30), employeeId])
+      if (who === 'caller' || who === 'red') await replica(`INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", "isLead", since) VALUES ($1, $2, $3, $4, $5, $6, current_date - 30)`, [newId(), A.tenant, A.siteA1, redTeam, employeeId, who === 'red'])
+      if (who === 'aider') await replica(`INSERT INTO "SafetyAppointment" (id, "tenantId", "companyId", "siteId", role, "employeeId", "fromDate") VALUES ($1, $2, $3, $4, 'FIRST_AID', $5, current_date - 30)`, [newId(), A.tenant, A.companyA, A.siteA1, employeeId])
+    }
+    await admin(`UPDATE "Worker" SET "displayName" = $2, locale = 'en' WHERE id = $1`, [P[who].worker, NAMES[who]])
+    await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $6 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = $5 LIMIT 1`, [newId(), A.tenant, A.siteA1, P[who].worker, roleOf[who], A.actor])
+    await admin(phone, [P[who].phone, A.tenant, A.companyA, A.siteA1, P[who].worker, `${NAMES[who]} phone`])
+  }
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", "stationId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, $5, 'STATION', 'Sewing tablet', 'TABLET', 'ACTIVE', now())`, [tablet, A.tenant, A.companyA, A.siteA1, A.sew1])
+  // The caller read the notice in force, so a call names them.
+  await replica(`INSERT INTO "WorkerNoticeAck" SELECT (jsonb_populate_record(a, jsonb_build_object('id', $2::text, 'workerId', $3::text))).* FROM "WorkerNoticeAck" a WHERE a."workerId" = $1 LIMIT 1`, [A.operator, newId(), P.caller.worker])
+  // The second business: its own caller and leader, each with a phone.
+  await admin(phone, [OTHER.phone, OTHER.tenant, OTHER.companyA, OTHER.siteA1, OTHER.operator, 'Other phone'])
+  await admin(phone, [OTHER.leadPhone, OTHER.tenant, OTHER.companyA, OTHER.siteA1, OTHER.lead, 'Other leader phone'])
+  await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'team_leader' AND NOT EXISTS (SELECT 1 FROM "WorkerRole" w WHERE w."workerId" = $4 AND w."roleId" = r.id AND w."endedAt" IS NULL) LIMIT 1`, [newId(), OTHER.tenant, OTHER.siteA1, OTHER.lead, newId()])
+  for (const [device, worker] of [[OTHER.phone, OTHER.operator], [OTHER.leadPhone, OTHER.lead]]) await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), OTHER.tenant, OTHER.siteA1, device, worker, randomBytes(32).toString('hex')])
+
+  const have = new Set((await admin<{ code: string }>('SELECT code FROM "HelpCallType" WHERE "siteId" = $1', [A.siteA1])).map((row) => row.code))
+  for (const [index, usual] of USUAL_CALLS.entries()) if (!have.has(usual.code) && usual.code !== SAFETY_CODE) await admin(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind, "escalateAfterMinutes", "sortOrder", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6::"HelpCallKind", $7, $8, now(), now())`, [newId(), A.tenant, A.companyA, A.siteA1, usual.code, usual.kind, usual.escalateAfterMinutes, 300 + index])
+  await admin('UPDATE "HelpCallType" SET "offStandardCodeId" = NULL, "responderTeamId" = NULL WHERE "siteId" = $1', [A.siteA1])
+  kinds = Object.fromEntries((await admin<{ id: string; code: string }>('SELECT id, code FROM "HelpCallType" WHERE "siteId" = $1', [A.siteA1])).map((row) => [row.code, row.id]))
+  app = await buildApp({ environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET }, { database: h.database, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) })
+  for (const who of PEOPLE) await signIn(who)
+}, 600_000)
+
+afterAll(async () => {
+  usePush(undefined)
+  useSecrets(undefined)
+  await app?.close()
+  await redis?.cleanup()
+  await h?.close()
+}, 60_000)
+
+// Each case starts with a quiet hall and everybody at work.
+beforeEach(async () => {
+  await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [])
+  await replica(`UPDATE "CallAlarm" SET "nextRoundAt" = NULL WHERE "nextRoundAt" IS NOT NULL`, [])
+  await work()
+  await signOut('SIGNED_OUT', ...PEOPLE)
+  for (const who of PEOPLE) await signIn(who)
+  usePush(push)
+  rangSince()
+})
+
+describe('a person turns the alarm on, on their own phone', () => {
+  it('one press: the keys are sealed, the phone rings at once, and says itself that it did', async () => {
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ ready: true, own: true, called: true, alarm: null })
+    const on = await turnOn('red', true)
+    expect(on).toMatchObject({ alarm: { state: 'ON', lastShownAt: null }, test: { outcome: 'SENT' } })
+    const [test] = gotOf('red')
+    expect(test).toMatchObject({ urgency: 'high', message: { v: 1, title: 'This phone rings', url: '/floor', again: true } })
+    expect(await alarmOf('red')).toMatchObject({ state: 'ON', keys: 1 })
+    // No session, no cookie: the closed page's worker sends back the word of the push.
+    const shown = await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: test!.message.shown } })
+    expect(shown.statusCode, shown.body).toBe(200)
+    const after = await ok('red', 'GET', '/production/calls/phone')
+    expect(after.alarm.lastShownAt >= on.test.sentAt).toBe(true)
+    // The gateway's ledger names the push service, never the phone's address.
+    const [entry] = await admin(`SELECT operation, provider::text AS provider, status::text AS status, "requestSummary"::text AS asked FROM "IntegrationCall" WHERE provider = 'WEB_PUSH' ORDER BY "startedAt" LIMIT 1`)
+    expect(entry).toMatchObject({ operation: 'push.send', status: 'SUCCEEDED' })
+    expect(entry!.asked).toContain('fcm.googleapis.com')
+    expect(entry!.asked).not.toContain('made-up')
+    expect(await admin(`SELECT mode::text AS mode, status::text AS status FROM "IntegrationAccount" WHERE provider = 'WEB_PUSH' AND "tenantId" = $1`, [A.tenant])).toEqual([{ mode: 'LIVE', status: 'ACTIVE' }])
+  })
+
+  it('the same address again changes nothing; a new one replaces it and its keys', async () => {
+    const first = newPhone('red')
+    await ok('red', 'POST', '/production/calls/phone/on', { ...first, test: false })
+    const before = await alarmOf('red')
+    await ok('red', 'POST', '/production/calls/phone/on', { ...first, test: false })
+    expect(await alarmOf('red')).toEqual(before)
+    await turnOn('red')
+    expect((await alarmOf('red'))!.endpoint).toBe(endpointOf.red)
+    expect(await admin(`SELECT id FROM "SecretValue" WHERE id = $1`, [before!.keysSecretId])).toEqual([])
+  })
+
+  it('REFUSED: a shared tablet; an address that is no push service', async () => {
+    expect(await ok('tablet', 'GET', '/production/calls/phone')).toMatchObject({ own: false, called: false, alarm: null })
+    expect((await call('tablet', 'POST', '/production/calls/phone/on', { ...newPhone('tablet'), test: false })).statusCode).toBe(409)
+    expect((await call('red', 'POST', '/production/calls/phone/on', { ...newPhone('red'), endpoint: 'https://internal.example.com/x', test: false })).statusCode).toBe(400)
+  })
+
+  it('a word that is not ours changes nothing', async () => {
+    await turnOn('red', true)
+    const real = gotOf('red')[0]!.message.shown as string
+    for (const word of ['x', `${real}x`, real.replace('PHONE', 'RING'), `${A.tenant}.PHONE.${newId()}.${real.split('.')[3]}`]) expect((await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: word } })).statusCode).toBe(200)
+    expect((await alarmOf('red'))!.lastShownAt).toBeNull()
+  })
+})
+
+describe('a call for help rings', () => {
+  beforeAll(async () => {
+    for (const who of PEOPLE) await turnOn(who)
+    await turnOn('otherLead')
+  })
+
+  it('a person is hurt: the leaders and the first aider, never the caller, never another business; the lock screen says the kind and the place only', async () => {
+    const sent = await send('caller', SAFETY_CODE, { note: 'Seed Caller is bleeding' })
+    await ok('caller', 'POST', `/production/calls/station/${sent.id}/details`, { departmentId: department })
+    await work()
+    const rang = Object.fromEntries(PEOPLE.map((who) => [who, gotOf(who).map((one) => one.message)]))
+    expect(rang.caller).toEqual([])
+    expect(gotOf('otherLead')).toEqual([])
+    for (const who of ['red', 'line', 'aider'] as const) {
+      expect(rang[who], who).toHaveLength(1)
+      expect(rang[who]![0]).toMatchObject({ title: 'Someone is hurt', body: 'Stitching test', url: `/floor?call=${sent.id}`, tag: `call:${sent.id}`, again: true, stay: true })
+      expect(JSON.stringify(rang[who])).not.toMatch(/Seed|bleeding/)
+      expect(gotOf(who)[0]).toMatchObject({ urgency: 'high', ttl: 120 })
+    }
+    // What the caller reads: sent to three phones; one of them says that it rang.
+    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 0, office: 0, nobody: false })
+    await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: rang.red![0]!.shown } })
+    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 1, office: 0, nobody: false })
+  })
+
+  it('again and again until somebody says "I am coming"; then the others are told without a sound, and it is quiet', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    await tick(5)
+    expect(rangSince()).toEqual({})
+    await tick(11)
+    expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
+    await tick(22)
+    expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
+    // The first aider, whose role answers no call, comes.
+    await queued('aider', 'ON_THE_WAY', sent.id)
+    await work()
+    const quiet = Object.fromEntries((['red', 'line', 'aider'] as const).map((who) => [who, gotOf(who).map((one) => one.message)]))
+    expect(quiet.aider).toEqual([])
+    for (const who of ['red', 'line'] as const) {
+      expect(quiet[who]).toMatchObject([{ title: 'Someone is coming', quiet: true, tag: `call:${sent.id}` }])
+      expect(quiet[who]![0]).not.toHaveProperty('shown')
+      expect(JSON.stringify(quiet[who])).not.toContain('Seed')
+    }
+    rangSince()
+    await tick(60)
+    expect(rangSince()).toEqual({})
+    // Inside the page, where the site names its workers, the name is said; a phone it never rang on reads nothing.
+    expect(await ok('red', 'GET', `/production/calls/phone/opened/${sent.id}`)).toMatchObject({ call: { status: 'ON_THE_WAY', comes: 'Seed Aider', mine: false, hurt: true, replaced: false } })
+    expect(await ok('inspector', 'GET', `/production/calls/phone/opened/${sent.id}`)).toEqual({ call: null })
+  })
+
+  it('somebody said that they come and nobody is there two minutes later: it rings everybody once more, and is quiet again until the next word', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    rangSince()
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+    await older(sent.id, 125)
+    await clockOfCalls()
+    const again = Object.fromEntries((['red', 'line', 'aider'] as const).map((who) => [who, gotOf(who).map((one) => one.message)]))
+    for (const who of ['red', 'line', 'aider'] as const) expect(again[who], who).toMatchObject([{ title: 'Someone is hurt', body: expect.stringContaining('Nobody is there yet'), again: true }])
+    // Whoever may answer is asked by now, not only the leaders and first aiders.
+    expect(rangSince().inspector).toEqual(['Someone is hurt'])
+    await tick(60)
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+    // Another one comes after that ring: that is news for the phones. A third one is not.
+    await queued('aider', 'ON_THE_WAY', sent.id)
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is coming'], line: ['Someone is coming'], inspector: ['Someone is coming'] })
+    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    expect(rangSince()).toEqual({})
+    await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
+    await work()
+    await tick(200)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody who may answer', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    await ok('red', 'POST', `/production/calls/${sent.id}/here`, {})
+    await work()
+    expect(rangSince()).toEqual({ line: ['Someone is there'], aider: ['Someone is there'] })
+    await older(sent.id, 125)
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+    const pressed = await send('caller', SAFETY_CODE)
+    expect(pressed.id).toBe(sent.id)
+    await work()
+    // Nobody is there after all: everybody who may answer is asked, also the inspector, whom the first ring left alone.
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'], inspector: ['Someone is hurt'] })
+    await tick(30)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('T3: "I am here", then the person calls again: it rings everybody, and again after two minutes until somebody says it anew', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/here`, {})
+    await work()
+    await older(sent.id, 60)
+    rangSince()
+    await send('caller', SAFETY_CODE)
+    await work()
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await older(sent.id, 125)
+    await clockOfCalls()
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await ok('red', 'POST', `/production/calls/${sent.id}/here`, {})
+    await work()
+    expect(rangSince()).toMatchObject({ line: ['Someone is there'] })
+    await older(sent.id, 125)
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+  })
+
+  it('T3: the person called at a station and calls again from another place: the new call takes over the same line, with the new place and no second tone, and never "It is over"', async () => {
+    const [warehouse] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
+    await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, tablet, P.caller.worker, randomBytes(32).toString('hex')])
+    const first = await send('callerAtTablet', SAFETY_CODE)
+    await work()
+    const before = gotOf('red').at(-1)!.message
+    expect(before).toMatchObject({ tag: `call:${first.id}`, again: true })
+    rangSince()
+    // They walk away and say on their phone where they are now.
+    await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
+    await ok('caller', 'POST', '/floor/session/department', { departmentId: warehouse!.id })
+    const [second] = await admin<{ id: string }>(`SELECT id FROM "HelpCall" WHERE "workerId" = $1 AND status = 'SENT'`, [P.caller.worker])
+    expect(second!.id).not.toBe(first.id)
+    await work()
+    const lines = gotOf('red').map((one) => one.message)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ title: 'Someone is hurt', body: warehouse!.name, tag: `call:${first.id}`, url: `/floor?call=${second!.id}`, quiet: true, stay: true })
+    expect(lines[0]).not.toHaveProperty('again')
+    expect(lines[0]).toHaveProperty('shown')
+    rangSince()
+    // It goes on with the new one, with its tone.
+    await tick(11)
+    expect(gotOf('red').map((one) => one.message)).toMatchObject([{ tag: `call:${first.id}`, again: true, url: `/floor?call=${second!.id}` }])
+    await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
+  })
+
+  it('called at a station, and again from a phone whose department was picked before: the phones say both places', async () => {
+    const [packing] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
+    await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
+    await ok('caller', 'POST', '/floor/session/department', { departmentId: packing!.id })
+    await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, tablet, P.caller.worker, randomBytes(32).toString('hex')])
+    const sent = await send('callerAtTablet', SAFETY_CODE)
+    await work()
+    const at = gotOf('red').at(-1)!.message
+    expect(at.body).toMatch(/^SEW-01 · /)
+    await older(sent.id, 60)
+    await replica(`UPDATE "AuditLog" SET at = at - interval '2 minutes' WHERE action = 'floor.session.pickDepartment' AND "tenantId" = $1`, [A.tenant])
+    rangSince()
+    expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
+    await work()
+    expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nCalled again from a phone: maybe near ${packing!.name}`)
+    await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
+  })
+
+  it('the only one who came cannot come: it rings everybody from the start, again and again', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    rangSince()
+    await ok('red', 'POST', `/production/calls/${sent.id}/not-coming`, {})
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    await tick(11)
+    expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
+  })
+
+  it('an old call gives way to the press of today: the new one rings, and the phones say nothing of the old one', async () => {
+    const old = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    await older(old.id, 40 * 60)
+    const fresh = await send('caller', SAFETY_CODE)
+    expect(fresh.id).not.toBe(old.id)
+    await work()
+    const lines = gotOf('red').map((one) => one.message)
+    // The same line of the lock screen: the old place must not stand beside the new one.
+    expect(lines).toMatchObject([{ title: 'Someone is hurt', again: true, tag: `call:${old.id}`, url: `/floor?call=${fresh.id}` }])
+    expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { status: 'CANCELLED', replaced: true } })
+  })
+
+  it('after ten minutes it rings more slowly, and a late "I am coming" silences the phones', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    // The database takes no time of the future: the alarm is made older instead.
+    await replica(`UPDATE "CallAlarm" SET "startedAt" = "startedAt" - interval '9 minutes 45 seconds', "nextRoundAt" = now() WHERE "callId" = $1`, [sent.id])
+    const ALL = ['aider', 'inspector', 'line', 'red']
+    await tick(31)
+    expect(Object.keys(rangSince()).sort()).toEqual(ALL)
+    await tick(70)
+    expect(rangSince()).toEqual({})
+    await tick(155)
+    expect(Object.keys(rangSince()).sort()).toEqual(ALL)
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    expect(rangSince()).toEqual({ line: ['Someone is coming'], aider: ['Someone is coming'], inspector: ['Someone is coming'] })
+  })
+
+  it('somebody is on the way, everybody is called anew, and the worker is down: the clock rings the phones', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    await older(sent.id, 125)
+    rangSince()
+    await tick(0)
+    expect(rangSince()).toEqual({})
+    // The clock of the calls writes down that it rang anew; no worker takes the event.
+    await runCallEscalation({ database: h.database, log: silent })
+    await tick(0)
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await tick(1)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('one moment is one ring: the worker and the clock together, a job that comes twice; a job that broke after its claim rings all the same', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await Promise.all([work(), tick(0), tick(0)])
+    await work({ again: sent.id })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    // The job comes a second time and the phones have it: nothing. No phone has it (it broke on its way): it rings.
+    await work({ again: sent.id, attempt: 2 })
+    expect(rangSince()).toEqual({})
+    await replica(`UPDATE "CallRing" SET "lastSentAt" = NULL, outcome = 'FAILED' WHERE "alarmId" = (SELECT id FROM "CallAlarm" WHERE "callId" = $1)`, [sent.id])
+    await work({ again: sent.id, attempt: 2 })
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    expect((await saidTo('caller', sent.id))!.phones).toMatchObject({ sent: 3 })
+  })
+
+  it('the worker is down: the clock rings a person who is hurt', async () => {
+    await send('caller', SAFETY_CODE)
+    await tick(0)
+    expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
+  })
+
+  it('any other call rings once, for who hears it; once more when nobody came; a question waits on the screen until then', async () => {
+    const machine = await send('caller', 'QUALITY')
+    await work()
+    expect(rangSince()).toEqual({ red: ['A quality question'], inspector: ['A quality question'] })
+    await tick(30)
+    expect(rangSince()).toEqual({})
+    const ask = await send('caller', 'ASK_LOGO', { askTo: 'TEAM_LEADER' })
+    await work()
+    expect(rangSince()).toEqual({})
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '3 hours' WHERE id = ANY($1::uuid[])`, [[machine.id, ask.id]])
+    await runCallEscalation({ database: h.database, log: silent })
+    await work()
+    const later = Object.fromEntries((['red', 'line'] as const).map((who) => [who, gotOf(who).map((one) => one.message)]))
+    expect(later.red!.map((one) => one.title).sort()).toEqual(['A quality question', 'A question waits for you'])
+    expect(later.line!.map((one) => one.body)).toContainEqual(expect.stringContaining('Nobody came yet'))
+    await ok('red', 'POST', `/production/calls/${machine.id}/solve`, {})
+    rangSince()
+    await work()
+    expect(rangSince()).toMatchObject({ line: ['It is over'], inspector: ['It is over'] })
+  })
+
+  it('the words a person typed for the place stay inside: the lock screen says to open it', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await replica(`UPDATE "HelpCall" SET place = 'next to Seed Red, Brand Alpha table' WHERE id = $1`, [sent.id])
+    await work()
+    expect(gotOf('red')[0]!.message).toMatchObject({ title: 'Someone is hurt', body: 'Open to see where' })
+  })
+})
+
+describe('only who is at work, on a phone that is theirs', () => {
+  const HURT = ['Someone is hurt']
+  const hurt = async () => {
+    rangSince()
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    return { id: sent.id as string, rang: rangSince() }
+  }
+
+  it('signed out: no ring. Signed out by the site\'s idle minutes, the phone in a pocket: it rings. The shift is over: it does not', async () => {
+    await signOut('SIGNED_OUT', 'red')
+    await signOut('IDLE', 'line')
+    await signOut('SIGNED_OUT', 'aider')
+    await signIn('aider', { idle: 1, shift: 2 })
+    expect((await hurt()).rang).toEqual({ line: HURT, aider: HURT })
+    await admin(`UPDATE "FloorSession" SET "endsAt" = now() - interval '1 second', "idleExpiresAt" = now() - interval '1 second', "startedAt" = now() - interval '9 hours', "lastSeenAt" = now() - interval '1 hour' WHERE "workerId" = $1`, [P.aider.worker])
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
+    // Nobody has it on a screen any more, so everybody who may answer is asked at once: a phone in a pocket is nobody who is there.
+    expect((await hurt()).rang).toEqual({ line: HURT, inspector: HURT })
+  })
+
+  it('a phone the push service does not know any more is turned off, its keys go, and the others ring', async () => {
+    phones.get(endpointOf.line!)!.answer = 410
+    const { id, rang } = await hurt()
+    expect(rang).toEqual({ red: HURT, aider: HURT })
+    expect(await alarmOf('line')).toMatchObject({ state: 'LOST', endpoint: null, keysSecretId: null })
+    expect((await saidTo('caller', id))!.phones).toEqual({ sent: 2, shown: 0, office: 0, nobody: false })
+    await turnOn('line')
+  })
+
+  it('a push service that fails: the phone is not counted, it stays on, and the next ring tries again', async () => {
+    phones.get(endpointOf.red!)!.answer = 503
+    const { id } = await hurt()
+    expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: 2 })
+    phones.get(endpointOf.red!)!.answer = 201
+    await tick(11)
+    expect(rangSince().red).toEqual(HURT)
+    expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: 3 })
+  })
+
+  it('nobody\'s phone could ring: the caller reads it', async () => {
+    await signOut('SIGNED_OUT', 'red', 'line', 'inspector', 'aider')
+    const { id, rang } = await hurt()
+    expect(rang).toEqual({})
+    expect(await saidTo('caller', id)).toMatchObject({ now: false, phones: { sent: 0, shown: 0, office: 0, nobody: true } })
+  })
+
+  it('the office reads which phones can ring and why not; who only looks at the calls does not', async () => {
+    await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: (await turnOn('red', true), gotOf('red')[0]!.message.shown) } })
+    await ok('inspector', 'POST', '/production/calls/phone/state', { state: 'BLOCKED' })
+    expect(await alarmOf('inspector')).toMatchObject({ state: 'BLOCKED', endpoint: null, keysSecretId: null })
+    const list = await ok('manager', 'GET', `/production/calls/phones?siteId=${A.siteA1}`)
+    const byName = Object.fromEntries(list.sites[0].phones.map((phone: Json) => [phone.person, phone]))
+    expect(byName['Seed Red']).toMatchObject({ called: true, readiness: 'READY' })
+    expect(byName['Seed Inspector']).toMatchObject({ called: true, readiness: 'BLOCKED' })
+    expect(byName['Seed Caller']).toMatchObject({ called: false, readiness: 'UNPROVEN' })
+    expect(byName['Seed Aider']).toMatchObject({ called: true, readiness: 'UNPROVEN' })
+    // How many ring now is a number: never who is at work.
+    expect(list.sites[0].ringNow).toBe(3)
+    expect(JSON.stringify(list)).not.toMatch(/fcm|made-up/)
+    expect((await call('viewer', 'GET', '/production/calls/phones')).statusCode).toBe(403)
+    await turnOn('inspector')
+  })
+
+  it('on their own phone the yes is free: turned off or "do not ask again" stays, whatever the phone tells later, until they turn it on themselves', async () => {
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ declined: false })
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'OFF', no: true })).toMatchObject({ declined: true, alarm: { state: 'OFF' } })
+    // The phone tells by itself that its settings refuse it, and that they do not any more.
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'BLOCKED' })).toMatchObject({ declined: true })
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'OFF' })).toMatchObject({ declined: true })
+    expect(await turnOn('red')).toMatchObject({ declined: false, alarm: { state: 'ON' } })
+  })
+
+  it('the server has another push key: the phone must make a new address, and the office reads that its page must be opened once', async () => {
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: false })
+    usePush(createPushRuntime({ vapid: testVapid(), transport: push.transport }))
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: true })
+    const readiness = async () => (await ok('manager', 'GET', `/production/calls/phones?siteId=${A.siteA1}`)).sites[0].phones.find((phone: Json) => phone.person === 'Seed Red')
+    const before = await readiness()
+    expect(before).toMatchObject({ readiness: 'NEW_KEY' })
+    // Whose phone, and why it cannot ring; never when they last used it.
+    expect(Object.keys(before).sort()).toEqual(['called', 'deviceId', 'deviceName', 'person', 'readiness'])
+    // The same address again proves nothing; a new one does.
+    const old = phones.get(endpointOf.red!)!
+    expect(await ok('red', 'POST', '/production/calls/phone/on', { endpoint: endpointOf.red, keys: old.browser.keys, test: false })).toMatchObject({ renew: true })
+    await turnOn('red')
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: false })
+    expect(await readiness()).toMatchObject({ readiness: 'UNPROVEN' })
+    usePush(push)
+    await turnOn('red')
+  })
+
+  it('a push service that hangs holds nobody up: the clock claims its rings and goes on', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    let release: () => void = () => undefined
+    const held = new Promise<void>((done) => (release = done))
+    const slow = createPushRuntime({ vapid: push.vapid, transport: { send: async (request, from) => (await held, push.transport!.send(request, from)) } })
+    offset = 11_000
+    const began = Date.now()
+    expect(await ringAgain({ database: h.database, log: silent, clock, runtime: slow, wait: false })).toMatchObject({ rang: 1, failed: 0 })
+    offset = 0
+    expect(Date.now() - began).toBeLessThan(3_000)
+    expect(rangSince()).toEqual({})
+    release()
+    await expect.poll(() => Object.keys(rangSince()).length > 0, { timeout: 10_000 }).toBe(true)
+    await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
+  })
+
+  it('a person left, a phone was taken away: no ring, and nothing of the phone is kept', async () => {
+    const { endSessions } = await import('../../../../platform/auth/floor/store')
+    const { command } = await import('../../../../core/command')
+    const officeCaller = callerFor(h.database, { ...SESSIONS.manager!, requestId: 'leave' } as never)
+    await command(officeCaller, { name: 'floor.deactivateWorker', input: {} }, async ({ tx, audit, now }) => {
+      await tx.worker.update({ where: { id: P.aider.worker }, data: { status: 'INACTIVE' }, select: { id: true } })
+      await endSessions(tx, { workerId: P.aider.worker }, 'WORKER_DEACTIVATED', now)
+      await tx.device.update({ where: { id: P.line.phone }, data: { status: 'REVOKED', tokenHash: null, revokedAt: now }, select: { id: true } })
+      await endSessions(tx, { deviceId: P.line.phone }, 'DEVICE_REVOKED', now)
+      audit({ recordType: 'Worker', recordId: P.aider.worker, after: { status: 'INACTIVE' } })
+      return null
+    })
+    for (const who of ['aider', 'line'] as const) expect(await alarmOf(who), who).toMatchObject({ state: 'OFF', endpoint: null, keysSecretId: null })
+    expect((await hurt()).rang).toEqual({ red: HURT })
+  })
+})
+
+describe('the office, and a server without keys', () => {
+  it('who keeps the help calls hears a hurt person on their phone again and again, without a name; at night only when no floor phone could be told', async () => {
+    const phone = newPhone('manager')
+    await ok('manager', 'POST', '/notifications/push/devices', { label: 'Phone', ...phone })
+    endpointOf.manager = phone.endpoint
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    expect(gotOf('manager').map((one) => one.message)).toMatchObject([{ title: 'Someone is hurt', url: `/w/SCA/production/calls?open=${sent.id}`, again: true }])
+    expect(JSON.stringify(gotOf('manager'))).not.toContain('Seed')
+    expect(await admin(`SELECT channel::text AS channel, outcome::text AS outcome FROM "NotificationDelivery" d JOIN "Notification" n ON n.id = d."notificationId" WHERE n."recordId" = $1 AND channel = 'PUSH'`, [sent.id])).toEqual([{ channel: 'PUSH', outcome: 'SENT' }])
+    rangSince()
+    await tick(11)
+    expect(rangSince().manager).toEqual(['Someone is hurt'])
+    // Everybody is called anew: the bell and the alarm come in the same moment, and the device rings once.
+    await older(sent.id, 125)
+    await runCallEscalation({ database: h.database, log: silent })
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], inspector: ['Someone is hurt'], manager: ['Someone is hurt'] })
+    await ok('manager', 'POST', `/production/calls/${sent.id}/cancel`, { reason: 'A drill' })
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['The call was taken back'], inspector: ['The call was taken back'] })
+
+    // Night: the bell has it, the phone is quiet, as long as a phone of the floor could be told.
+    usePush(muted)
+    await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'] })
+    await ringAgain({ database: h.database, log: silent, clock: { now: () => new Date(Date.now() + 11_000) }, runtime: muted })
+    expect(rangSince().manager).toBeUndefined()
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
+    await signOut('SIGNED_OUT', 'red', 'inspector')
+    await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    expect(rangSince()).toEqual({})
+    await ringAgain({ database: h.database, log: silent, clock: { now: () => new Date(Date.now() + 11_000) }, runtime: muted })
+    expect(rangSince()).toEqual({ manager: ['Someone is hurt'] })
+  })
+
+  it('T1: at night one phone of the floor takes the push and never shows it: after half a minute the office rings, and everybody who may answer has the call', async () => {
+    const phone = newPhone('manager')
+    await ok('manager', 'POST', '/notifications/push/devices', { label: 'Phone', ...phone })
+    // At work: the leader of the caller, with a phone in a drawer; and an inspector with the page open, whom a person hurt is not for at first.
+    await turnOn('red')
+    await turnOn('inspector')
+    await signOut('IDLE', 'red')
+    await signOut('SIGNED_OUT', 'line', 'aider')
+    await admin(`UPDATE "PhoneAlarm" SET state = 'OFF', endpoint = NULL, "keysSecretId" = NULL WHERE "deviceId" = $1`, [P.inspector.phone])
+    usePush(muted)
+    const night = async (seconds: number) => {
+      await ringAgain({ database: h.database, log: silent, clock: { now: () => new Date(Date.now() + seconds * 1000) }, runtime: muted })
+      return rangSince()
+    }
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'] })
+    expect((await night(11)).manager).toBeUndefined()
+    await older(sent.id, 31)
+    expect(new Set((await night(1)).manager)).toEqual(new Set(['Someone is hurt']))
+    expect((await ok('inspector', 'GET', '/production/calls/for-me')).calls.map((row: Json) => row.id)).toContain(sent.id)
+    // Not one of the floor has it on a screen, and the caller reads no comfort that is not true.
+    expect(await saidTo('caller', sent.id)).toMatchObject({ phones: { shown: 0 } })
+  })
+
+  it('T2: a person hurt whom nobody answers does not go silent: at minute 15 and at minute 45 it rings', async () => {
+    usePush(push)
+    await turnOn('red')
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    for (const minutes of [9, 6, 30]) {
+      await older(sent.id, minutes * 60)
+      rangSince()
+      await tick(0)
+      expect(Object.keys(rangSince())).toContain('red')
+      // And again two minutes later at the latest; after half an hour without a sign of life ten.
+      await tick(minutes === 30 ? 605 : 125)
+      expect(Object.keys(rangSince())).toContain('red')
+      await replica(`UPDATE "CallAlarm" SET "lastRoundAt" = now(), "nextRoundAt" = LEAST("nextRoundAt", now() + interval '2 minutes') WHERE "callId" = $1`, [sent.id])
+    }
+  })
+
+  it('nobody closes it: after half an hour without a sign of life it rings every ten minutes, a shift after the press no more; a new press begins anew', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    const aged = async (minutes: number) => {
+      await older(sent.id, minutes * 60)
+      rangSince()
+      await tick(1)
+      return Object.keys(rangSince()).length > 0
+    }
+    expect(await aged(31)).toBe(true)
+    const next = async () => (await admin<{ minutes: number | null }>(`SELECT EXTRACT(EPOCH FROM ("nextRoundAt" - "lastRoundAt")) / 60 AS minutes FROM "CallAlarm" WHERE "callId" = $1`, [sent.id]))[0]!.minutes
+    expect(Math.round(Number(await next()))).toBe(10)
+    expect(await aged(5)).toBe(false)
+    expect(await aged(6)).toBe(true)
+    // The last one: after it there is no next ring.
+    expect(await aged(7 * 60 + 15)).toBe(true)
+    expect(await next()).toBeNull()
+    expect(await aged(60)).toBe(false)
+    // The office still has it in its list.
+    expect((await ok('manager', 'GET', `/production/calls?siteId=${A.siteA1}`)).calls.map((row: Json) => row.id)).toContain(sent.id)
+    // The person presses again: a new call, and it rings as the first time.
+    const fresh = await send('caller', SAFETY_CODE)
+    expect(fresh.id).not.toBe(sent.id)
+    await work()
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+    await tick(11)
+    expect(rangSince().red).toEqual(['Someone is hurt'])
+  })
+
+  it('no keys: nothing is sent, nothing is written, and every screen says so', async () => {
+    const none = createPushRuntime({ vapid: null, transport: null })
+    usePush(none)
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ ready: false, publicKey: null, own: true })
+    const refused = await call('red', 'POST', '/production/calls/phone/on', { ...newPhone('red'), test: true })
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json().error.issues[0]).toEqual({ path: 'push/UNAVAILABLE', message: 'Alarms on sleeping phones are not switched on yet.' })
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    await ringAgain({ database: h.database, log: silent, runtime: none })
+    expect(rangSince()).toEqual({})
+    expect(await admin(`SELECT id FROM "CallAlarm" WHERE "callId" = $1`, [sent.id])).toEqual([])
+    expect(await saidTo('caller', sent.id)).not.toHaveProperty('phones')
+    expect(await ok('manager', 'GET', '/production/calls/phones')).toMatchObject({ ready: false })
+  })
+})

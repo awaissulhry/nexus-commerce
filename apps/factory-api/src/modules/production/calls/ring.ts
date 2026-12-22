@@ -1,5 +1,5 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { isOldCall, LIFE_MS, pressRings, ringDue } from '@nexus/factory-domain/production/calls/ring'
+import { givesWay, isOldCall, pressRings, ringDue, SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { command, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
@@ -15,7 +15,7 @@ import { endWaitingInCommand } from './waiting'
  *   pressedAgain       the person pressed again while their call is open
  *   giveWayInCommand   the system closes a call because their new one takes its place (an old one, or they are in another place now)
  *   lapseOldCalls      their calls of before with no sign of life for half an hour are closed by the system, so today's press is a new call
- *   ringHurtCalls      every minute: the calls where nobody is there two minutes after they rang (./escalation.ts runs it)
+ *   ringHurtCalls      every minute: the calls where nobody is there two minutes after they rang (an old one: ten) (./escalation.ts runs it)
  */
 export type RingCause = 'PRESSED' | 'TIME' | 'WITHDREW'
 
@@ -79,29 +79,40 @@ export async function pressedAgain(caller: CommandCaller, call: CallRow, pressed
 
 /**
  * An old call never swallows the press of today: the person's open calls with no sign of life for half an hour are closed by the system, by
- * nobody ("not closed by anybody"), and the press is a new call. Each in its own command; one that cannot be closed stays, and is rung again.
+ * nobody ("not closed by anybody"), and the press is a new call. One that names nobody may be another person's, who still lies there: it stays
+ * open and is rung again beside the new one (factory-domain `givesWay`). Each in its own command; one that cannot be closed stays. The answer: those
+ * that were closed, which the new call names as led to it (./station.ts `RaiseInput.after`).
  */
-export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promise<void> {
+export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promise<readonly string[]> {
+  const gone: string[] = []
   const open = await caller.withClient((db) => safetyCallsOf(db, who))
   for (const old of open.filter((call) => isOldCall(call, call.comers, who.pressedAt))) {
     try {
-      await command(systemView(caller), { name: 'production.lapseCall', idempotencyKey: `call-lapse:${old.id}`, input: { callId: old.id } }, async (tools) => {
+      const goes = givesWay(old, old.comers, who.pressedAt, who.workerId !== null)
+      if (!goes && !pressRings(old, old.comers, who.pressedAt)) continue
+      await command(systemView(caller), { name: goes ? 'production.lapseCall' : 'production.ringCallAgain', idempotencyKey: `${goes ? 'call-lapse' : `call-beside:${old.rungCount}`}:${old.id}`, input: { callId: old.id } }, async (tools) => {
         const call = await lockCall(tools.tx, old.id)
         if (!call || !isOldCall(call, call.comers, who.pressedAt)) throw new NotNow()
+        if (!goes) {
+          await ringInCommand(tools, call, 'TIME')
+          return { callId: call.id }
+        }
         await giveWayInCommand(tools, call, 'Not closed by anybody: the person called anew.')
         return { callId: call.id }
       })
+      if (goes) gone.push(old.id)
     } catch {
       // It closed meanwhile, or could not be closed: the press goes on, and rings the open call again.
     }
   }
+  return gone
 }
 
 /** The calls for a person hurt that are due to ring again at this moment, rung; how many (one tenant, its system's caller). */
 export async function ringHurtCalls(caller: CommandCaller, settings: CommandSettings, onError: (error: unknown, callId: string) => void): Promise<{ readonly rung: number; readonly failed: number }> {
   const now = settings.clock.now()
   // Whatever keeps a call alive writes it, so a call nobody touched for longer rings no more.
-  const since = new Date(now.getTime() - LIFE_MS - 60_000)
+  const since = new Date(now.getTime() - SHIFT_MS - 60_000)
   const ids = await caller.withClient((db: Reader) => db.helpCall.findMany({ where: { perPerson: true, status: { in: [...OPEN_CALL_STATUSES] }, updatedAt: { gte: since } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 500, select: { id: true } }))
   let rung = 0
   let failed = 0

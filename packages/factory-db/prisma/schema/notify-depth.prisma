@@ -152,9 +152,13 @@ model PushSubscription {
   user User         @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   keys SecretValue? @relation(fields: [tenantId, keysSecretId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // phone-alarm.prisma: the calls for help it rang for.
+  callRings CallRing[]
 
   // One subscription per sealed secret.
   @@unique([tenantId, keysSecretId])
+  // The target of the alarm's rings (phone-alarm.prisma).
+  @@unique([tenantId, id])
   // A person's devices.
   @@index([tenantId, userId])
 }

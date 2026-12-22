@@ -4,6 +4,13 @@
   gap: var(--nds-space-8);
   margin-block-end: var(--nds-density-gap);
 }
+/* Under the notice of somebody else's call, whose one button is the big one: a line of its own, and the button small at its start. */
+.fw-calls-below {
+  justify-items: start;
+  margin-block-start: var(--nds-space-24);
+  padding-block-start: var(--nds-space-16);
+  border-block-start: 1px solid var(--nds-border-strong);
+}
 .fw-call {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -98,6 +105,14 @@
   padding: 0;
   list-style: none;
   font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-again {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--nds-danger-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
 }
 .fw-call-acts {
   display: grid;

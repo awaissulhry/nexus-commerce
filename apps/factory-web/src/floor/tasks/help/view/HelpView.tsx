@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { ArrowLeft, BellRing, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Mic, Package, RotateCw, ScanLine, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -8,7 +9,6 @@ import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { FloorElapsed } from '@nexus/ui/floor/FloorElapsed/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import type { MaterialReason } from '@nexus/factory-domain/production/calls/rules'
-import { departmentIconOf } from '../../../../lib/department/icons'
 import type { Department } from '../../../../lib/department/model'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
 import { Modal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -37,6 +37,8 @@ import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { NumberLine } from '../../../calls/view/NumberLine'
+import { useUnanswered } from '../../../calls/use-unanswered'
+import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
@@ -418,14 +420,16 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     }
 
     case 'problem':
-      // No answer and nothing kept: nobody can be called from here now, so the words say what to do in the hall.
+      // No answer and nothing kept: the call for a person hurt goes all the same, kept here until the office can be reached. Its button first.
       if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
         body = (
-          <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
-            <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
-            <NumberLine number={number} />
+          <div className="fw-floor-stack">
             {hurtButton}
-          </FloorState>
+            <NumberLine number={number} />
+            <FloorState tone="warning" icon={<WifiOff />} title={t(step.problem.kind === 'offline' ? 'noNetwork.title' : 'noNetwork.noAnswer')} alert>
+              <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
+            </FloorState>
+          </div>
         )
         actions = [{ label: t('action.home'), icon: <House />, variant: 'secondary', onPress: () => send({ type: 'home' }) }, { label: t('action.again'), icon: <RotateCw />, onPress: () => send({ type: 'again' }) }]
         break
@@ -495,28 +499,6 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
   )
 }
 
-/** Where are you? The call is out already: one tap on a department adds the place to it. Never in the way of the call. */
-export function WhereAreYou({ departments, placing, online, send, t }: { departments: readonly Department[]; placing: 'busy' | 'failed' | null; online: boolean; send: (action: { readonly type: 'place'; readonly departmentId: string }) => void; t: Translate }) {
-  const tiles = departments.filter((department) => department.id && !department.closed)
-  if (tiles.length === 0) return <TaskLine tone="warning" icon={<MapPin />}>{t('place.inWords')}</TaskLine>
-  return (
-    <section className="fw-floor-section fw-hp-where" aria-labelledby="fw-hp-place">
-      <h2 id="fw-hp-place" className="fw-floor-subtitle">
-        {t('place.title')}
-      </h2>
-      <p className="fw-floor-muted">{t('place.lead')}</p>
-      <FloorTileGrid label={t('place.title')} columns={3}>
-        {tiles.map((department) => {
-          const Icon = departmentIconOf(department.icon)
-          return <FloorTile key={department.id} icon={Icon ? <Icon /> : <MapPin />} label={department.shortName} heldReason={!online ? t('place.offline') : placing === 'busy' ? t('queued.sending') : null} onPress={() => send({ type: 'place', departmentId: department.id! })} />
-        })}
-      </FloorTileGrid>
-      {!online ? <TaskLine tone="warning" icon={<WifiOff />}>{t('place.offline')}</TaskLine> : null}
-      {placing === 'failed' ? <TaskLine tone="danger" icon={<CircleAlert />} alert>{t('place.failed')}</TaskLine> : null}
-    </section>
-  )
-}
-
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
 function CallCard({ call, step, asOf, online, number, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
@@ -526,12 +508,14 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
   const asked = callAskWords(call, locale, lang)
+  const unanswered = useUnanswered(isPerPersonCode(call.type.code) ? call.sentAt : null, call.status)
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
       <ComingLines comers={call.comers ?? []} />
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
-      {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
+      {/* The line above says the number itself while nobody has answered. */}
+      {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard

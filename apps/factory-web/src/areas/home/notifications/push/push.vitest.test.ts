@@ -68,13 +68,13 @@ describe('the push worker', () => {
   it('shows our pushes and opens only this web’s pages', () => {
     const rules = pushWorker(null)!
     const origin = 'https://factory.example.com'
-    expect(rules.readMessage(JSON.stringify({ v: 1, title: 'SO-1', body: 'Marco mentioned you', url: '/w/A/home/notifications?open=n1', tag: 'r1' }), origin)).toEqual({
+    expect(rules.readMessage(JSON.stringify({ v: 1, title: 'SO-1', body: 'Marco mentioned you', url: '/w/A/home/notifications?open=n1', tag: 'r1' }), origin)).toMatchObject({
       title: 'SO-1',
       body: 'Marco mentioned you',
       tag: 'r1',
       url: 'https://factory.example.com/w/A/home/notifications?open=n1',
     })
-    expect(rules.readMessage('not json', origin)).toEqual({ title: 'Nexus Factory', body: '', tag: undefined, url: 'https://factory.example.com/' })
+    expect(rules.readMessage('not json', origin)).toMatchObject({ title: 'Nexus Factory', body: '', tag: undefined, url: 'https://factory.example.com/', again: false, quiet: false, shown: null })
     expect(rules.target('https://elsewhere.example.org/x', origin)).toBe('https://factory.example.com/')
     expect(rules.target(null, origin)).toBe('https://factory.example.com/')
   })
