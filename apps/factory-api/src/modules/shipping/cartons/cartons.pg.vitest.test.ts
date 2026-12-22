@@ -19,6 +19,8 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { forgetLogos } from '../../../platform/branding/logo'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 
@@ -40,6 +42,10 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
  *   hold        a shipment on hold takes nothing into its cartons (its reason in words), then packs once released
  *   serial      SH-0002 (W1's serial route leaves the serial out of its carton): W1's pack is a 409 in words, never a 500;
  *               the serial's scan puts it into its carton with when and who, and the shipment packs
+ *   changed     (fix wave 2) garments moved between boxes, a line's quantity, a box's weight or size after its label was printed: the
+ *               label is due again or the box open again, and no scan stays on a box without its garment
+ *   bench       (fix wave 3) a label not printed yet, or to print again; the office's "to print" ends when the goods left; the floor
+ *               packs garments beyond their release with the shipment's own reason (scan, take out, place, queued), never without one
  *   offline     a queued scan applied through floor-sync: a wrong one refused with its code, the tablet told it is final
  */
 
@@ -68,6 +74,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // B-W2b-GF6: the packaging is read with shipping.settings.view (the right Carriers & shipping opens with).
   settingsViewer: office([grant(['shipping.settings.view'])]),
   companyB: office([grant(['shipping.settings.view', 'shipping.packaging.manage'], [A.companyB])]),
+  // May ship a batch style's garments before their release (with a reason).
+  unreleased: office([grant([...SHIPPING, 'shipping.unreleased.override'])]),
   packer: floor(['floor.work', 'shipping.pack', 'print.view', 'print.labels']),
   // Box labels: the office of one other customer only, another tenant's office, and the customer's own portal.
   otherCustomer: office([{ permissions: [...SHIPPING, 'shipping.packaging.manage'], companies: 'all', sites: 'all', parties: [idOf('party:P4')] }]),
@@ -118,6 +126,8 @@ const skuOf = async (style: string, colour: string, size: string) =>
   (await admin<{ sku: string; gtin: string | null }>(`SELECT v.sku, v.gtin FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE s.code = $1 AND c.code = $2 AND v.size = $3 AND v."tenantId" = $4`, [style, colour, size, A.tenant]))[0]!
 
 beforeAll(async () => {
+  // The labels' QR code carries the web's address.
+  useTestWebOrigin()
   db = await migratedDatabase('cartons')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   await seedCore({ db: database, namespace: ns })
@@ -167,6 +177,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   await app?.close()
   connection?.disconnect()
   await redis?.cleanup()
@@ -295,12 +306,15 @@ describe('Close carton: its contents, packaging, weight, "n of N" and marks (LOG
     expect(closed.marks).toMatchObject({ printed: true, jobIds: [expect.any(String)], problem: null })
     expect(closed.bench.cartons[0]).toMatchObject({ closed: true, cartonNumber: 1, cartonCount: 1, marksCurrent: true, grossWeightKg: '9.5000', netWeightKg: '8.9000', packagingType: { name: 'Test carton 50x40x30' } })
     expect(closed.bench.problems).toEqual([])
+    const portal = (await admin<{ slug: string; code: string }>(`SELECT t.slug, c.code FROM "Company" c JOIN "Tenant" t ON t.id = c."tenantId" WHERE c.id = $1`, [A.companyA]))[0]!
+    const escaped = (text: string) => encodeURIComponent(text).replaceAll('_', '_5F')
+    Object.assign(ids, { slug: escaped(portal.slug), companyCode: escaped(portal.code) })
     const job = (await admin<{ labelKind: string; recordType: string; scanId: string; zpl: string }>(`SELECT "labelKind", "recordType", "scanId", zpl FROM "PrintJob" WHERE id = $1`, [closed.marks.jobIds[0]]))[0]!
     expect(job).toMatchObject({ labelKind: 'CARTON', recordType: 'Parcel', scanId: `${ids.number}-1` })
     // The box label (2026-12-22): "1 / 1", a cell per size, and the QR code that opens this box.
     expect(job.zpl).toContain('^FD1 / 1^FS')
     for (const cellText of ['52', '54']) expect(job.zpl).toContain(`^FD${cellText}^FS`)
-    expect(job.zpl).toMatch(new RegExp(`\\^BQN,2,\\d+\\^FH\\^FDMA,https?://[^\\^]*/box/${ids.number}-1\\^FS`))
+    expect(job.zpl).toMatch(new RegExp(`\\^BQN,2,\\d+\\^FH\\^FDMA,https?://[^\\^]*/box/${ids.number}-1\\?p=${ids.slug}_7E${ids.companyCode}\\^FS`))
     expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE subject = $1 AND type = 'shipping.carton_packed'`, [ids.shipment])).toHaveLength(1)
     // A closed carton takes no more garments.
     await refusedFor('packer', `${url()}/scan`, { code: (await skuOf('SEED-JKT-02', 'BLK', '54')).sku, parcelId: ids.carton1 }, 'CARTON_CLOSED')
@@ -543,6 +557,88 @@ describe("a serial in its carton (LOG-003): W1's pack of a serial in no carton i
   })
 })
 
+describe('a shipment packed only in the office (box labels, 2026-12-22): its boxes were never closed at the bench', () => {
+  const url = () => `/shipping/packing/${ids.officeShipment}`
+  const print = (session: string, status: number, body: Json = {}) => call(session, 'POST', `${url()}/cartons/marks/print`, { printerId: ids.printer, ...body }).then((response) => (expect(response.statusCode, response.body).toBe(status), response.json()))
+  const due = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${ids.officeShipment}/mark-values`)).due
+  const parcelRow = async () => (await admin(`SELECT "cartonNumber", "cartonCount", "marksPrintedAt" FROM "Parcel" WHERE id = $1`, [ids.officeBox]))[0]!
+  const zplOf = async (jobId: string) => (await admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE id = $1`, [jobId]))[0]!.zpl
+  /** Past the guards: the shipment as it stands from before a box took its number at "Mark packed". */
+  async function force(sql: string, values: unknown[]) {
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(sql, values)
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  }
+
+  // Its garment is free again for the tests after these.
+  afterAll(() => force(`UPDATE "Shipment" SET status = 'CANCELLED', "shippedAt" = NULL WHERE id = $1`, [ids.officeShipment]))
+
+  it("in a DRAFT the office prints a box with goods in it; the bench still closes it first, and it stays the bench's to scan into", async () => {
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('RED-54'), quantity: 1 }] }, 201)
+    Object.assign(ids, { officeShipment: shipment.id, officeNumber: shipment.number })
+    ids.officeBox = (await ok('warehouse', 'POST', `${url()}/parcels`, { grossWeightKg: '4.2' }, 201)).parcelId
+    // Empty: nothing to print.
+    expect(await due()).toEqual([])
+    await ok('warehouse', 'PUT', `${url()}/lines/${shipment.lines[0].id}/parcel`, { parcelId: ids.officeBox })
+    expect(await due()).toEqual([{ parcelId: ids.officeBox, number: 1 }])
+
+    expect((await print('packer', 409, { parcelIds: [ids.officeBox] })).error.message).toMatch(/^Carton 1 is not closed/)
+    await print('packer', 409)
+    const { jobs } = await print('warehouse', 201)
+    expect(await zplOf(jobs[0].jobId)).toMatch(/\^FDBox\^FS[^]*\^FD1\^FS[^]*\^FDof 1\^FS/)
+    expect(await parcelRow()).toEqual({ cartonNumber: null, cartonCount: null, marksPrintedAt: expect.any(Date) })
+    expect(await due()).toEqual([])
+    expect((await ok('packer', 'GET', `${url()}/cartons`)).cartons[0]).toMatchObject({ closed: false, marksPrintedBefore: true })
+  })
+
+  it('"Mark packed" gives it "n of N" and its label printed in the draft stays good; so it does unpacked and packed again', async () => {
+    expect((await ok('warehouse', 'POST', `${url()}/pack`, {})).shipment.status).toBe('PACKED')
+    expect(await parcelRow()).toEqual({ cartonNumber: 1, cartonCount: 1, marksPrintedAt: expect.any(Date) })
+    expect(await due()).toEqual([])
+    const jobs = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${ids.officeShipment}/label-jobs`)).parcels[0].jobs as Json[]
+    expect(await jobs()).toEqual([expect.objectContaining({ kind: 'MARKS', reprintable: true })])
+    await ok('warehouse', 'POST', `${url()}/unpack`, {})
+    expect(await parcelRow()).toEqual({ cartonNumber: null, cartonCount: null, marksPrintedAt: expect.any(Date) })
+    await ok('warehouse', 'POST', `${url()}/pack`, {})
+    expect(await due()).toEqual([])
+    // Another weight: the label printed before says the old one.
+    await ok('warehouse', 'PATCH', `${url()}/parcels/${ids.officeBox}`, { grossWeightKg: '4.4' })
+    expect(await due()).toEqual([{ parcelId: ids.officeBox, number: 1 }])
+    const again = await print('warehouse', 201)
+    const listed = await jobs()
+    expect(listed.find((job) => job.jobId === again.jobs[0].jobId)).toMatchObject({ reprintable: true })
+    expect(listed.filter((job) => job.reprintable)).toHaveLength(1)
+  })
+
+  it('one packed before that has no number: due, found by its code, numbered with its first print', async () => {
+    await force(`UPDATE "Parcel" SET "cartonNumber" = NULL, "cartonCount" = NULL, "marksPrintedAt" = NULL WHERE id = $1`, [ids.officeBox])
+    expect(await due()).toEqual([{ parcelId: ids.officeBox, number: 1 }])
+    const found = await ok('viewer', 'GET', `/shipping/queue/search?q=${encodeURIComponent(`${ids.officeNumber}-1`)}`)
+    expect(found.shipments).toEqual([expect.objectContaining({ id: ids.officeShipment, matchedBy: ['CARTON'] })])
+    const { jobs } = await print('warehouse', 201)
+    expect(await zplOf(jobs[0].jobId)).toMatch(/\^FDBox\^FS[^]*\^FD1\^FS[^]*\^FDof 1\^FS/)
+    expect(await parcelRow()).toEqual({ cartonNumber: 1, cartonCount: 1, marksPrintedAt: expect.any(Date) })
+  })
+
+  it('one that left without a number: the office prints it, its row stays shut, and it is due until then; the floor does not', async () => {
+    await force(`UPDATE "Parcel" SET "cartonNumber" = NULL, "cartonCount" = NULL, "marksPrintedAt" = NULL WHERE id = $1`, [ids.officeBox])
+    await force(`UPDATE "Shipment" SET status = 'SHIPPED', "shippedAt" = now() WHERE id = $1`, [ids.officeShipment])
+    expect(await due()).toEqual([{ parcelId: ids.officeBox, number: 1 }])
+    await print('packer', 409, { parcelIds: [ids.officeBox] })
+    const pdf = await call('warehouse', 'POST', `${url()}/cartons/marks/pdf`, { parcelIds: [ids.officeBox] })
+    expect(pdf.statusCode, pdf.body).toBe(200)
+    expect(await due()).toEqual([])
+    const { jobs } = await print('warehouse', 201, { parcelIds: [ids.officeBox] })
+    expect(await zplOf(jobs[0].jobId)).toMatch(/\^FDBox\^FS[^]*\^FD1\^FS[^]*\^FDof 1\^FS/)
+    expect(await parcelRow()).toEqual({ cartonNumber: null, cartonCount: null, marksPrintedAt: null })
+    const listed = (await ok('warehouse', 'GET', `/shipping/shipments/${ids.officeShipment}/label-jobs`)).parcels[0].jobs as Json[]
+    expect(listed.find((job) => job.jobId === jobs[0].jobId)).toMatchObject({ reprintable: true })
+  })
+})
+
 describe('a scan kept on the tablet while offline (floor-sync shipping.carton.scan)', () => {
   it('applies it through the bench; a wrong garment is refused with its code and words, final', async () => {
     const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('RED-54'), quantity: 1 }] }, 201)
@@ -555,5 +651,274 @@ describe('a scan kept on the tablet while offline (floor-sync shipping.carton.sc
     ])
     const bench = await ok('packer', 'GET', `/shipping/packing/${shipment.id}/cartons`)
     expect(bench.grid[0].sizes).toEqual([expect.objectContaining({ size: '54', ordered: 1, packed: 1 })])
+  })
+})
+
+describe('a change in the office after a label was printed (box labels, fix wave 2): the label is due again, no scan stays on a box without its garment', () => {
+  const url = () => `/shipping/packing/${ids.moved}`
+  const print = () => ok('warehouse', 'POST', `${url()}/cartons/marks/print`, { printerId: ids.printer }, 201)
+  const due = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${ids.moved}/mark-values`)).due.map((box: Json) => box.number)
+  const lineIn = async (size: string, parcelId: string | null) =>
+    (await admin<{ id: string; quantity: number }>(`SELECT id, quantity FROM "ShipmentLine" WHERE "shipmentId" = $1 AND size = $2 AND "parcelId" IS NOT DISTINCT FROM $3::uuid`, [ids.moved, size, parcelId]))[0]!
+  const place = (lineId: string, body: Json) => ok('warehouse', 'PUT', `${url()}/lines/${lineId}/parcel`, body)
+  const boxes = async () => (await ok('packer', 'GET', `${url()}/cartons`)).cartons.map((box: Json) => ({ closed: box.closed, garments: box.garments, current: box.marksCurrent }))
+  /** Scans whose box is not the box of their line, or more than the line holds. */
+  const strayScans = () => admin(`SELECT c.id FROM "ParcelLine" c JOIN "ShipmentLine" l ON l.id = c."shipmentLineId" WHERE c."shipmentId" = $1 AND (c."parcelId" IS DISTINCT FROM l."parcelId" OR c.quantity > l.quantity)`, [ids.moved])
+  const scan = (size: string, body: Json = {}) => skuOf('SEED-JKT-02', 'BLK', size).then(({ sku }) => ok('packer', 'POST', `${url()}/scan`, { code: sku, ...body }))
+  const close = (parcelId: string) => ok('packer', 'POST', `${url()}/cartons/${parcelId}/close`, { packagingTypeId: ids.testCarton, grossWeightKg: '5', printerId: ids.printer })
+
+  beforeAll(async () => {
+    // The first shipment's garments are free again (past the guards).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [ids.shipment])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('BLK-52'), quantity: 2 }, { workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 201)
+    ids.moved = shipment.id
+    ids.boxA = (await scan('52')).scan.parcelId
+    await scan('52')
+    await close(ids.boxA!)
+    ids.boxB = (await scan('54')).scan.parcelId
+    await close(ids.boxB!)
+    await print()
+  })
+
+  it('starts with two closed boxes, their labels printed', async () => {
+    expect(await boxes()).toEqual([{ closed: true, garments: 2, current: true }, { closed: true, garments: 1, current: true }])
+    expect(await due()).toEqual([])
+  })
+
+  it('weight or size changed: its label is due, the other box keeps its own; the same values again change nothing', async () => {
+    const change = (body: Json) => ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxA}`, body)
+    await change({ grossWeightKg: '5.0' })
+    expect(await due()).toEqual([])
+    await change({ grossWeightKg: '5.5' })
+    expect(await due()).toEqual([1])
+    await print()
+    await change({ lengthCm: '50', widthCm: '40', heightCm: '30' })
+    expect(await due()).toEqual([1])
+    await print()
+    await change({ grossWeightKg: '5.5000', lengthCm: '50.0', widthCm: '40', heightCm: '30' })
+    expect(await due()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: true, garments: 2, current: true }, { closed: true, garments: 1, current: true }])
+  })
+
+  it('one of two garments moved: the old box keeps its one scan and its label is due; the new box is open until the garment is scanned', async () => {
+    await place((await lineIn('52', ids.boxA!)).id, { parcelId: ids.boxB, quantity: 1 })
+    expect(await strayScans()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: true, garments: 1, current: false }, { closed: false, garments: 1, current: false }])
+    expect(await due()).toEqual([1])
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+    await print()
+    expect(await boxes()).toEqual([{ closed: true, garments: 1, current: true }, { closed: true, garments: 2, current: true }])
+  })
+
+  it('all of a scanned line moved onto the same garments of another box: it joins them, and the empty box is open again', async () => {
+    await place((await lineIn('52', ids.boxA!)).id, { parcelId: ids.boxB })
+    expect(await strayScans()).toEqual([])
+    expect(await lineIn('52', ids.boxB!)).toMatchObject({ quantity: 2 })
+    expect(await boxes()).toEqual([{ closed: false, garments: 0, current: false }, { closed: false, garments: 2, current: false }])
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+  })
+
+  it('a whole line moved to an empty box, and out of every box: its scans go; the shipment still packs, both labels due', async () => {
+    await place((await lineIn('54', ids.boxB!)).id, { parcelId: ids.boxA })
+    expect(await strayScans()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: false, garments: 0, current: false }, { closed: true, garments: 2, current: false }])
+    // The office packs without scanning, in no more clicks than before.
+    await ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxA}`, { grossWeightKg: '3' })
+    expect((await ok('warehouse', 'POST', `${url()}/pack`, {})).shipment.status).toBe('PACKED')
+    expect(await due()).toEqual([1, 2])
+    await print()
+    // Weighed again once PACKED.
+    await ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxB}`, { grossWeightKg: '6' })
+    expect(await due()).toEqual([2])
+    await ok('warehouse', 'POST', `${url()}/unpack`, {})
+    await place((await lineIn('52', ids.boxB!)).id, { parcelId: null })
+    expect(await strayScans()).toEqual([])
+    expect((await boxes())[1]).toEqual({ closed: false, garments: 0, current: false })
+    await place((await lineIn('52', null)).id, { parcelId: ids.boxB })
+  })
+
+  it('a quantity changed on a line in a closed box: fewer takes the scans along and the label is due; more opens the box', async () => {
+    await scan('52', { parcelId: ids.boxB })
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+    // The office's own box kept its label through "Mark packed" and back: nothing on it changed.
+    expect(await due()).toEqual([])
+    const line = await lineIn('52', ids.boxB!)
+    const quantity = (n: number) => ok('warehouse', 'PATCH', `/shipping/shipments/${ids.moved}/lines/${line.id}`, { quantity: n })
+    await quantity(2)
+    expect((await boxes())[1]).toEqual({ closed: true, garments: 2, current: true })
+    await quantity(1)
+    expect(await strayScans()).toEqual([])
+    expect((await boxes())[1]).toEqual({ closed: true, garments: 1, current: false })
+    await quantity(2)
+    expect((await boxes())[1]).toEqual({ closed: false, garments: 1, current: false })
+  })
+
+  it('a line with its scanned serial moved to another box: the serial stays on the line, but is scanned again in the new box', async () => {
+    const serialUrl = `/shipping/packing/${packingA.shipmentId}`
+    await ok('warehouse', 'POST', `${serialUrl}/unpack`, {})
+    const serialOf = async () => (await admin<{ serial: string; shipmentLineId: string; parcelId: string | null; packedAt: Date | null; packedById: string | null }>(`SELECT g.serial, g."shipmentLineId", g."parcelId", g."packedAt", g."packedById" FROM "GarmentSerial" g JOIN "ShipmentLine" l ON l.id = g."shipmentLineId" WHERE l."shipmentId" = $1`, [packingA.shipmentId]))[0]!
+    const before = await serialOf()
+    expect(before.parcelId).toBe(packingA.parcelId)
+    const { parcelId } = await ok('warehouse', 'POST', `${serialUrl}/parcels`, { grossWeightKg: '2' }, 201)
+    await ok('warehouse', 'PUT', `${serialUrl}/lines/${before.shipmentLineId}/parcel`, { parcelId })
+    expect(await serialOf()).toEqual({ ...before, parcelId: null, packedAt: null, packedById: null })
+    expect(await admin(`SELECT 1 FROM "ParcelLine" WHERE "shipmentId" = $1`, [packingA.shipmentId])).toEqual([])
+    const scanned = await ok('packer', 'POST', `${serialUrl}/scan`, { code: before.serial, parcelId })
+    expect(scanned.scan).toMatchObject({ kind: 'SERIAL', parcelId })
+    expect((await serialOf()).parcelId).toBe(parcelId)
+  })
+})
+
+describe('the bench (box labels, fix wave 3): not printed yet or again; what left has nothing to print; garments beyond their release', () => {
+  const at = (shipmentId: string) => `/shipping/packing/${shipmentId}`
+  const bench = (shipmentId: string) => ok('packer', 'GET', `${at(shipmentId)}/cartons`)
+  const order = () => shippingA.quality.production.salesOrderId
+  async function force(sql: string, values: unknown[]) {
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(sql, values)
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  }
+
+  // The garments of the shipment before are free again.
+  beforeAll(() => force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [ids.moved]))
+
+  it('whatever a label printed in the draft shows and then changes makes it due, in the draft already', async () => {
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('RED-50'), quantity: 1 }, { workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 201)
+    const at = `/shipping/packing/${shipment.id}`
+    const line = (size: string) => shipment.lines.find((entry: Json) => entry.size === size).id
+    const box = (await ok('warehouse', 'POST', `${at}/parcels`, { grossWeightKg: '4' }, 201)).parcelId
+    await ok('warehouse', 'PUT', `${at}/lines/${line('50')}/parcel`, { parcelId: box })
+    const dueNow = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${shipment.id}/mark-values`)).due.map((entry: Json) => entry.number)
+    const printAll = () => ok('warehouse', 'POST', `${at}/cartons/marks/print`, { printerId: ids.printer }, 201)
+    /** Printed and good, then `change`: these boxes are due. */
+    const after = async (what: string, change: () => Promise<unknown>, numbers = [1]) => {
+      if ((await dueNow()).length > 0) await printAll()
+      expect(await dueNow(), `before: ${what}`).toEqual([])
+      await change()
+      expect(await dueNow(), what).toEqual(numbers)
+    }
+
+    await printAll()
+    await ok('warehouse', 'PATCH', `${at}/parcels/${box}`, { grossWeightKg: '4' })
+    expect(await dueNow(), 'the same weight').toEqual([])
+    await after('another weight', () => ok('warehouse', 'PATCH', `${at}/parcels/${box}`, { grossWeightKg: '4.5' }))
+    await after('a size', () => ok('warehouse', 'PATCH', `${at}/parcels/${box}`, { lengthCm: '60', widthCm: '40', heightCm: '30' }))
+    await after('garments put in', () => ok('warehouse', 'PUT', `${at}/lines/${line('54')}/parcel`, { parcelId: box }))
+    let second = ''
+    await after('a box added: "of 2"', async () => (second = (await ok('warehouse', 'POST', `${at}/parcels`, { grossWeightKg: '2' }, 201)).parcelId))
+    await after('a box removed: "of 1"', () => ok('warehouse', 'DELETE', `${at}/parcels/${second}`))
+    await after('a value typed for the label', () => ok('warehouse', 'PUT', `/shipping/shipments/${shipment.id}/mark-values`, { values: [{ rowId: ids.season, value: 'SS28' }] }))
+    await after('a line taken off the shipment', () => ok('warehouse', 'DELETE', `/shipping/shipments/${shipment.id}/lines/${line('54')}`))
+    const [address] = await admin<{ id: string }>(`SELECT a.id FROM "PartyAddress" a JOIN "Shipment" s ON s."partyId" = a."partyId" WHERE s.id = $1 AND a.status = 'ACTIVE' AND 'SHIP_TO' = ANY (a.kinds) LIMIT 1`, [shipment.id])
+    await after('another address', () => ok('warehouse', 'PATCH', `/shipping/shipments/${shipment.id}`, { shipToAddressId: address!.id }))
+    await after('its label template', () => ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`, { showCode: false }))
+    await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`, { showCode: true })
+
+    // Garments scanned into it at the bench: the bench closes it, and prints it with its new contents.
+    await ok('warehouse', 'POST', `/shipping/shipments/${shipment.id}/lines`, { lines: [{ workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 200)
+    await printAll()
+    await ok('packer', 'POST', `${at}/scan`, { code: (await skuOf('SEED-JKT-02', 'BLK', '54')).sku, parcelId: box })
+    const [row] = await admin(`SELECT "marksPrintedAt" FROM "Parcel" WHERE id = $1`, [box])
+    expect(row).toEqual({ marksPrintedAt: null })
+    // Changed and not printed again: due after "Mark packed" too.
+    await force(`DELETE FROM "ParcelLine" WHERE "parcelId" = $1`, [box])
+    await ok('warehouse', 'POST', `${at}/pack`, {})
+    expect(await dueNow()).toEqual([1])
+    await force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [shipment.id])
+  })
+
+  it('a box closed without a printer was never printed; a printed one whose weight changed was printed before', async () => {
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: order(), lines: [{ workOrderSizeId: cell('RED-50'), quantity: 1 }] }, 201)
+    Object.assign(ids, { first: shipment.id, firstNumber: shipment.number })
+    const { scan } = await ok('packer', 'POST', `${at(ids.first!)}/scan`, { code: (await skuOf('SEED-JKT-02', 'RED', '50')).sku })
+    ids.firstBox = scan.parcelId
+    const closed = await ok('packer', 'POST', `${at(ids.first!)}/cartons/${ids.firstBox}/close`, { packagingTypeId: ids.testCarton, grossWeightKg: '3', print: false })
+    expect(closed.bench.cartons[0]).toMatchObject({ closed: true, marksCurrent: false, marksPrintedBefore: false })
+    const scanned = async () => (await ok('packer', 'GET', `/shipping/cartons/scan?code=${ids.firstNumber}-1`)).carton
+    expect(await scanned()).toMatchObject({ marksCurrent: false, marksPrintedBefore: false })
+    await ok('packer', 'POST', `${at(ids.first!)}/cartons/marks/print`, { printerId: ids.printer }, 201)
+    expect((await bench(ids.first!)).cartons[0]).toMatchObject({ marksCurrent: true, marksPrintedBefore: true })
+    await ok('warehouse', 'PATCH', `${at(ids.first!)}/parcels/${ids.firstBox}`, { grossWeightKg: '3.5' })
+    expect((await bench(ids.first!)).cartons[0]).toMatchObject({ marksCurrent: false, marksPrintedAt: null, marksPrintedBefore: true })
+    expect(await scanned()).toMatchObject({ marksCurrent: false, marksPrintedBefore: true })
+  })
+
+  it('a label made as a PDF only (no label printer) counts as printed before, at the bench and by its code, once it is out of date', async () => {
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: order(), lines: [{ workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 201)
+    const { sku } = await skuOf('SEED-JKT-02', 'BLK', '54')
+    const { scan } = await ok('packer', 'POST', `${at(shipment.id)}/scan`, { code: sku })
+    const close = (grossWeightKg: string) => ok('packer', 'POST', `${at(shipment.id)}/cartons/${scan.parcelId}/close`, { packagingTypeId: ids.testCarton, grossWeightKg, print: false })
+    expect((await close('3')).bench.cartons[0]).toMatchObject({ marksCurrent: false, marksPrintedBefore: false })
+    expect((await call('packer', 'POST', `${at(shipment.id)}/cartons/marks/pdf`, {})).statusCode).toBe(200)
+    expect((await bench(shipment.id)).cartons[0]).toMatchObject({ marksCurrent: true, marksPrintedBefore: true })
+    // In every answer of the bench, and in the office's.
+    expect((await close('3.5')).bench.cartons[0]).toMatchObject({ marksPrintedAt: null, marksPrintedBefore: true })
+    expect((await bench(shipment.id)).cartons[0]).toMatchObject({ marksCurrent: false, marksPrintedBefore: true })
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${shipment.id}/cartons`)).cartons[0]).toMatchObject({ marksPrintedBefore: true })
+    expect((await ok('packer', 'GET', `/shipping/cartons/scan?code=${shipment.number}-1`)).carton).toMatchObject({ marksCurrent: false, marksPrintedBefore: true })
+    expect((await ok('packer', 'POST', `${at(shipment.id)}/cartons/${scan.parcelId}/take-out`, { code: sku })).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true })
+    expect((await ok('packer', 'POST', `${at(shipment.id)}/scan`, { code: sku })).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true })
+    await force(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [shipment.id])
+  })
+
+  it('a numbered box that left with an outdated label: the office is told of nothing to print, as nothing there prints', async () => {
+    const card = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${ids.first}/cartons`)).problems
+    expect(await card()).toEqual(['MARKS_NOT_PRINTED'])
+    await force(`UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now(), "shippedAt" = now() WHERE id = $1`, [ids.first])
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${ids.first}/mark-values`)).due).toEqual([])
+    expect(await card()).toEqual([])
+  })
+
+  it("the floor packs garments beyond their release with the shipment's own reason: scanned, taken out, placed, queued; without one it is told why", async () => {
+    const blk = cell('BLK-52')
+    const reason = 'Made-up: the customer waits, quality looks tomorrow.'
+    const [{ left }] = (await admin<{ left: number }>(
+      `SELECT ((SELECT coalesce(sum(quantity), 0) FROM "QualityRelease" WHERE "workOrderSizeId" = $1)
+             - (SELECT coalesce(sum(quantity), 0) FROM "QualityReleaseReversal" WHERE "workOrderSizeId" = $1)
+             - (SELECT coalesce(sum(l.quantity), 0) FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId" WHERE l."workOrderSizeId" = $1 AND s.status <> 'CANCELLED'))::int AS left`,
+      [blk],
+    )) as [{ left: number }]
+    expect(left).toBeGreaterThanOrEqual(2)
+    const plain = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: order(), lines: [{ workOrderSizeId: blk, quantity: 1 }] }, 201)).shipment
+    const passed = (await ok('unreleased', 'POST', '/shipping/shipments', { salesOrderId: order(), lines: [{ workOrderSizeId: blk, quantity: left + 3 }], override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 201)).shipment
+    // Set-up only: a line beyond its release on a shipment that carries no reason.
+    await admin(`WITH pass AS (SELECT "factory_override_allow"(ARRAY['SHIP_UNRELEASED'], 'made-up set-up') AS ok) UPDATE "ShipmentLine" SET quantity = 2, version = version + 1 FROM pass WHERE id = $1`, [plain.lines[0].id])
+
+    // "Released by quality" stands on the bench only while it is true.
+    expect(await bench(passed.id)).toMatchObject({ allReleased: false })
+    expect(await bench(ids.first!)).toMatchObject({ allReleased: true })
+
+    const { sku } = await skuOf('SEED-JKT-02', 'BLK', '52')
+    const { scan } = await ok('packer', 'POST', `${at(passed.id)}/scan`, { code: sku })
+    expect(scan).toMatchObject({ cartonSeq: 1, newCarton: true })
+    const audit = async (action: string) => (await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = $2 AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [passed.id, action]))[0]!
+    expect((await audit('shipping.scanIntoCarton')).after.overridden).toEqual({ codes: ['SHIP_UNRELEASED'], reason })
+    await ok('packer', 'POST', `${at(passed.id)}/scan`, { code: sku })
+    await ok('packer', 'POST', `${at(passed.id)}/cartons/${scan.parcelId}/take-out`, { code: sku })
+    const loose = (await admin<{ id: string }>(`SELECT id FROM "ShipmentLine" WHERE "shipmentId" = $1 AND "parcelId" IS NULL`, [passed.id]))[0]!
+    await ok('packer', 'PUT', `${at(passed.id)}/lines/${loose.id}/parcel`, { parcelId: scan.parcelId, quantity: 1 })
+    const sync = await ok('packer', 'POST', '/floor/sync', {
+      events: [{ clientEventId: `evt-${run}-${++keys}`, seq: 1000 + keys, kind: 'shipping.carton.scan', occurredAt: new Date(Date.now() - 30_000).toISOString(), payload: { shipmentId: passed.id, code: sku } }],
+    })
+    expect(sync.events).toEqual([expect.objectContaining({ status: 'accepted' })])
+
+    // The rule stands: another shipment's reason passes nothing here.
+    const words = /^Only released garments ship: .* No reason on this shipment passed them: ask quality to release them first\.$/
+    const told = await refused('packer', 'POST', `${at(plain.id)}/scan`, { code: sku }, 409)
+    expect(told.message).toMatch(words)
+    // By its code: the tablet says it in the worker's language.
+    expect(told.issues).toEqual([{ path: 'refusal/BEYOND_RELEASE', message: told.message }])
+    expect((await refused('warehouse', 'POST', `${at(plain.id)}/scan`, { code: sku }, 409)).message).toMatch(words)
   })
 })

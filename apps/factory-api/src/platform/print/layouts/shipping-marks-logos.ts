@@ -31,22 +31,23 @@ export type MarkLogoArt = ReadonlyMap<string, LogoArt>
 
 const rasterDots = (hundredths: number): number => Math.round((hundredths * RASTER_DPI) / 2540)
 
-/** The picture's shades on white; a white logo on a transparent ground prints by its shape. Null: nothing visible. */
-function shadesOf(rgba: Uint8Array): Uint8Array | null {
+/**
+ * The picture's shades on white; a white logo on a transparent ground prints by its shape. Null: nothing visible. `onClear`: the
+ * whole picture has a transparent ground (a solid logo has none left once it is trimmed).
+ */
+function shadesOf(rgba: Uint8Array, onClear: boolean): Uint8Array | null {
   const grey = new Uint8Array(rgba.length / 4)
   let darkest = 255
   let mostOpaque = 0
-  let leastOpaque = 255
   for (let at = 0; at < grey.length; at++) {
     const alpha = rgba[at * 4 + 3]!
     const light = 0.299 * rgba[at * 4]! + 0.587 * rgba[at * 4 + 1]! + 0.114 * rgba[at * 4 + 2]!
     grey[at] = Math.round((light * alpha + 255 * (255 - alpha)) / 255)
     darkest = Math.min(darkest, grey[at]!)
     mostOpaque = Math.max(mostOpaque, alpha)
-    leastOpaque = Math.min(leastOpaque, alpha)
   }
   if (darkest > 245) {
-    if (mostOpaque < 128 || leastOpaque > 127) return null
+    if (mostOpaque < 128 || !onClear) return null
     for (let at = 0; at < grey.length; at++) grey[at] = 255 - rgba[at * 4 + 3]!
     return grey
   }
@@ -54,10 +55,17 @@ function shadesOf(rgba: Uint8Array): Uint8Array | null {
   return grey
 }
 
+/** Whether the picture, as it was uploaded, has a transparent ground: read on a small copy, before anything is trimmed. */
+async function onClearGround(bytes: Buffer, options: sharp.SharpOptions): Promise<boolean> {
+  const { data } = await sharp(bytes, options).timeout({ seconds: MAX_SECONDS }).resize({ width: 200, height: 200, fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let at = 3; at < data.length; at += 4) if (data[at]! < 128) return true
+  return false
+}
+
 async function logoArt(bytes: Buffer): Promise<LogoArt | null> {
   if (bytes.length === 0 || bytes.length > MAX_BYTES) return null
   const options = { limitInputPixels: MAX_PIXELS, failOn: 'error', pages: 1 } as const
-  const { format, width = 0, height = 0 } = await sharp(bytes, options).metadata()
+  const { format, width = 0, height = 0, hasAlpha } = await sharp(bytes, options).metadata()
   if ((format !== 'png' && format !== 'jpeg') || width * height === 0 || width * height > MAX_PIXELS) return null
   const { data, info } = await sharp(bytes, options)
     .timeout({ seconds: MAX_SECONDS })
@@ -69,7 +77,7 @@ async function logoArt(bytes: Buffer): Promise<LogoArt | null> {
     .raw()
     .toBuffer({ resolveWithObject: true })
   if (info.channels !== 4) return null
-  const grey = shadesOf(data)
+  const grey = shadesOf(data, hasAlpha === true && (await onClearGround(bytes, options)))
   if (!grey) return null
   const ink = Buffer.from(grey.map((shade) => (shade < INK_BELOW ? 0 : 255)))
   const png = await sharp(ink, { raw: { width: info.width, height: info.height, channels: 1 } }).toColourspace('b-w').png().toBuffer()

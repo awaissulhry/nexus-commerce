@@ -496,5 +496,11 @@
     "inside": {
       "you": "{name} (you)"
     }
+  },
+  "undo": {
+    "undo": "Undo",
+    "again": "Try again",
+    "leave": "Leave it as it is",
+    "changed": "It changed since. Look at it now before you do more."
   }
 }

@@ -38,6 +38,7 @@
     "SERIAL_NEEDED": "This style is traced by serial: scan the garment's serial label.",
     "SIZE_NEEDED": "This batch label names no size: tap the size on the grid.",
     "NOT_RELEASED": "Not released by quality yet: it stays out of the carton.",
+    "BEYOND_RELEASE": "These garments are not released by quality yet: ask quality or the office.",
     "NOT_FOR_ORDER": "A sample made for no order: it does not ship on an order's shipment.",
     "OTHER_SHIPMENT": "Packed in another shipment already.",
     "ALREADY_PACKED": "Already in a carton of this shipment.",
@@ -75,6 +76,7 @@
       "open": "Open",
       "closed": "Closed",
       "labelled": "Carrier label on it",
+      "marksFirst": "Marks to print",
       "marksDue": "Marks to print again"
     },
     "line": "{cell} × {count}",
@@ -114,11 +116,13 @@
     "open": "Close carton {cartons}",
     "unweighed": "Weigh carton {cartons}",
     "empty": "Carton {cartons} is empty: remove it",
-    "marks": "Print the marks of carton {cartons} again: the carton count changed",
+    "marksFirst": "Print the marks of carton {cartons}: they are not printed yet",
+    "marks": "Print the marks of carton {cartons} again: the printed ones are out of date",
     "none": "Every garment is scanned and every carton closed and weighed: the shipment can be packed."
   },
   "main": {
     "close": "Close carton {seq}",
+    "marksFirst": "Print the marks",
     "marks": "Print the marks again",
     "packed": "Packed",
     "held": {
@@ -160,7 +164,7 @@
       "conflict": "A carton changed while its marks were made: print them again.",
       "other": "The marks did not print. Print them again, or as a PDF here."
     },
-    "again": "Print the marks again",
+    "again": "Print the marks",
     "pdf": "Marks as PDF",
     "pdfTitle": "Marks of shipment {number}",
     "pdfPrint": "Print from this tablet",
@@ -218,7 +222,7 @@
     "marks": {
       "printed_one": "Printed on the carton",
       "printed_other": "Printed on all {count} cartons",
-      "due": "To print again: open the shipment"
+      "due": "To print: open the shipment"
     },
     "labelsState": {
       "printed": "Printed",
@@ -265,7 +269,8 @@
     "marksState": {
       "open": "Not yet: they print when the carton is closed",
       "closed": "Printed, current",
-      "marksDue": "To print again: the carton count changed",
+      "marksFirst": "Not printed yet",
+      "marksDue": "To print again: the printed ones are out of date",
       "labelled": "Printed; a carrier label is on it"
     },
     "openInPack": "Open its shipment in Pack",

@@ -2,6 +2,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Is
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
+import { BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { carrierTracked, hasTestLabel } from '@nexus/factory-domain/shipping/exceptions/rules'
 import { podProblems, podReplaceCheck, signerOf, POD_LIMITS, type DeliveredVia } from '@nexus/factory-domain/shipping/pod/rules'
 // owr-ov-d (BLOCKS D49): a part of the proof kept already is replaced with a reason (the override kit).
@@ -39,9 +40,12 @@ type PodShipment = { readonly id: string; readonly status: string; readonly ship
 
 const iso = (date: Date | null): string | null => (date === null ? null : toUtcIso(date))
 
+/** A box a person received is not the shipment's delivery, nor the carrier's arrival of the parcel (../box-receipt). */
+const NO_BOX_RECEIPTS = { OR: [{ carrierStatusCode: null }, { carrierStatusCode: { notIn: [...BOX_RECEIPT_CODES] } }] }
+
 /** How the shipment came to be delivered: the carrier's tracking, or a status typed by a person (B-W2b-390's own transport). */
 export async function deliveredViaOf(db: CommandTx, shipmentId: string): Promise<DeliveredVia | null> {
-  const event = await db.trackingEvent.findFirst({ where: { shipmentId, status: 'DELIVERED' }, select: { source: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] })
+  const event = await db.trackingEvent.findFirst({ where: { shipmentId, status: 'DELIVERED', ...NO_BOX_RECEIPTS }, select: { source: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] })
   if (!event) return null
   return event.source === 'MANUAL' ? 'TYPED' : 'CARRIER'
 }
@@ -197,7 +201,7 @@ export async function fetchCarrierPod(runtime: { readonly carrier: CarrierRuntim
     const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: POD_SELECT })
     if (!shipment) return null
     const parcels = await db.parcel.findMany({ where: { shipmentId }, select: { id: true, seq: true, carrierParcelId: true, trackingNumber: true, labelledAt: true }, orderBy: { seq: 'asc' } })
-    const arrivals = await db.trackingEvent.findMany({ where: { shipmentId, status: 'DELIVERED', parcelId: { not: null } }, select: { parcelId: true, occurredAt: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] })
+    const arrivals = await db.trackingEvent.findMany({ where: { shipmentId, status: 'DELIVERED', parcelId: { not: null }, ...NO_BOX_RECEIPTS }, select: { parcelId: true, occurredAt: true }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] })
     return { shipment, parcels, arrivals }
   })
   if (!read) return { set: [], problem: null }

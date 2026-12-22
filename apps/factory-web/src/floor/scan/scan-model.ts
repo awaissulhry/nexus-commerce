@@ -84,8 +84,8 @@ export const isTrolleyLabel = (raw: string): boolean => TROLLEY_LABEL.test(raw.t
 
 /**
  * The code a box label's QR names: the QR holds a web link (`https://<any host>/box/<code>`), the bars and the print hold the bare code.
- * Only that shape: http(s), exactly one segment after `/box/`, no query, no anchor, no sign-in in it, and a code shaped like a carton's
- * marks. Null: anything else, read as it is.
+ * Only that shape: http(s), exactly one segment after `/box/`, no anchor, no sign-in in it, and a code shaped like a carton's marks. A
+ * query (`?p=`, whose portal it is) is for the web page: the floor ignores it. Null: anything else, read as it is.
  */
 export function boxCodeOfLink(raw: string): string | null {
   let url: URL
@@ -94,7 +94,7 @@ export function boxCodeOfLink(raw: string): string | null {
   } catch {
     return null
   }
-  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || url.search || url.hash) return null
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || url.hash) return null
   const segment = /^\/box\/([^/]+)$/.exec(url.pathname)?.[1]
   if (!segment) return null
   try {

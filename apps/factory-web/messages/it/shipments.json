@@ -352,6 +352,9 @@
     "invoice": "Fattura"
   },
   "record": {
+    "atOurWarehouse": "Nel nostro magazzino",
+    "boxesReceived_one": "{received} di {count} collo ricevuto",
+    "boxesReceived_other": "{received} di {count} colli ricevuti",
     "back": "Spedizioni",
     "title": "Spedizione",
     "loading": "Lettura della spedizione…",
@@ -646,6 +649,12 @@
     "labelsMore": "Altro per le etichette"
   },
   "tracking": {
+    "box": {
+      "chip": "Ricevuto",
+      "received": "Collo {seq} ricevuto",
+      "undone": "Collo {seq}: ricezione annullata",
+      "all": "Tutti i colli sono stati ricevuti"
+    },
     "title": "Tracking",
     "last": "Ultimo evento {when}",
     "noEvent": "Ancora nessun evento",

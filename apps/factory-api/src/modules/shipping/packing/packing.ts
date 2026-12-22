@@ -27,11 +27,12 @@ import { actorOf } from '../../../core/context'
 import { readPrinter } from '../../../platform/print/printers'
 import { assertMay, mayOn, shippingContextOf, type ShippingContext } from '../access'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { lockCells, passStoredUnreleased, tenantOf } from '../cells'
+import { floorUnreleasedReason, lockCells, passStoredUnreleased, tenantOf, type PackCallers } from '../cells'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { pdfFileIdsOf } from '../ddt/store'
 import { readSettings } from '../settings/settings'
 import { PACKING_DOCUMENTS } from './contract'
+import { draftLabelsDue, numberPackedBoxes, reopenUnscannedBoxes, settleBoxes } from '../cartons/store'
 import { contentsView, lockedStatus, packLineOf, packParcelOf, readContents, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { currentPackingListFile } from '../shipments/packing-list'
 
@@ -165,9 +166,11 @@ async function packCommand<Extra extends object = Record<never, never>>(
   return result
 }
 
+const MEASURES = ['grossWeightKg', 'lengthCm', 'widthCm', 'heightCm'] as const
+
 function measuresData(measures: ParcelMeasures) {
   const data: Record<string, string | null> = {}
-  for (const key of ['grossWeightKg', 'lengthCm', 'widthCm', 'heightCm'] as const) {
+  for (const key of MEASURES) {
     const value = measures[key]
     if (value !== undefined) data[key] = value === null || value === '' ? null : value
   }
@@ -220,6 +223,7 @@ export async function addParcel(caller: CommandCaller, shipmentId: string, body:
       data: { id: parcelId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, seq, ...data, createdById: creatorOf(tools) },
       select: { id: true },
     })
+    await draftLabelsDue(tools.tx, { shipmentId: shipment.id }) // "of N" is another
     tools.audit({ action: 'shipping.addParcel', recordType: 'Parcel', recordId: parcelId, companyId: shipment.companyId, siteId: shipment.siteId, after: { shipmentId: shipment.id, seq, ...data } })
     return { parcelId }
   })
@@ -234,7 +238,9 @@ export async function changeParcel(caller: CommandCaller, shipmentId: string, pa
     const problems = parcelChangeProblems(shipment.status as ShipmentStatus, measures, { seq: parcel.seq, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null })
     if (problems.length > 0) throw new ConflictError(problems.join(' '))
     const data = measuresData(measures)
-    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
+    // The box's printed label says its weight and size: another value makes it due again, the same one does not.
+    const same = MEASURES.every((key) => data[key] === undefined || (data[key] === null ? parcel[key] === null : parcel[key]?.equals(data[key]) === true))
+    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { ...data, ...(same ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.changeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: measuresOf(parcel), after: { ...measuresOf(parcel), ...data } })
   })
 }
@@ -251,6 +257,7 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
     for (const moved of renumberedParcels(rest)) {
       await tools.tx.parcel.update({ where: { id: moved.id }, data: { seq: moved.seq, version: { increment: 1 } }, select: { id: true } })
     }
+    await draftLabelsDue(tools.tx, { shipmentId: shipment.id })
     tools.audit({ action: 'shipping.removeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentId: shipment.id, seq: parcel.seq, ...measuresOf(parcel) } })
   })
 }
@@ -260,10 +267,12 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
 /**
  * shipping.pack: puts `quantity` garments (default all) of a line into a parcel, or out of every parcel (`parcelId`
  * null), while a DRAFT: the whole line moves, part of it splits off, or it joins the line of its cell already in the
- * parcel (its serials with it). A cell's garments on the shipment never change, only where they are.
+ * parcel (its serials with it). A cell's garments on the shipment never change, only where they are. What was scanned into the
+ * box they leave is scanned again in the new one; a closed box's label is due again, or the box is open again (settleBoxes).
  */
-export async function placeLine(caller: CommandCaller, shipmentId: string, lineId: string, body: { version?: number | undefined; parcelId: string | null; quantity?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, async (tools, shipment) => {
+export async function placeLine(callers: PackCallers, shipmentId: string, lineId: string, body: { version?: number | undefined; parcelId: string | null; quantity?: number | undefined }, idempotencyKey?: string) {
+  const floorReason = await floorUnreleasedReason(callers, shipmentId)
+  return packCommand(callers.caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, async (tools, shipment) => {
     await lockedStatus(tools, shipment.id, ['DRAFT'], 'garments move between parcels')
     const { lines, parcels } = await readContents(tools.tx, shipment.id)
     const line = lines.find((entry) => entry.id === lineId)
@@ -289,7 +298,7 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
         break
       case 'split': {
         // owr-ov-d (BLOCKS D22): garments beyond their releases split with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
         // The source shrinks first: the trigger counts the cell's other lines with the new one.
         await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: placement.keeps, version: { increment: 1 } }, select: { id: true } })
         const splitId = newId()
@@ -316,13 +325,16 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
       case 'merge': {
         const into = lines.find((entry) => entry.id === placement.intoLineId)!
         // owr-ov-d (BLOCKS D22): the target grows: garments beyond their releases join with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
         // Serials leave the source first, the source shrinks or goes, then the target grows and takes the serials.
         if (placement.movesSerials) {
           for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
         }
-        if (placement.removesSource) await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
-        else await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: line.quantity - placement.quantity, version: { increment: 1 } }, select: { id: true } })
+        if (placement.removesSource) {
+          // Its scans go first: they were made in the box the garments leave (ShipmentLine_contents_kept).
+          await tools.tx.parcelLine.deleteMany({ where: { shipmentLineId: line.id } })
+          await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
+        } else await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: line.quantity - placement.quantity, version: { increment: 1 } }, select: { id: true } })
         await tools.tx.shipmentLine.update({ where: { id: into.id }, data: { quantity: into.quantity + placement.quantity, version: { increment: 1 } }, select: { id: true } })
         if (placement.movesSerials) {
           for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: into.id, version: { increment: 1 } }, select: { id: true } })
@@ -331,6 +343,10 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
         audit(into.id, { quantity: into.quantity }, { quantity: into.quantity + placement.quantity, ...(placement.movesSerials ? { serials: line.serials.map((serial) => serial.serial) } : {}) })
         break
       }
+    }
+    if (placement.kind !== 'none') {
+      const boxes = await settleBoxes(tools, shipment.id, [line.parcelId, body.parcelId])
+      if (boxes.labelsDue.length + boxes.reopened.length > 0) tools.audit({ action: 'shipping.placeLine', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { boxesLabelDue: boxes.labelsDue, boxesReopened: boxes.reopened } })
     }
   })
 }
@@ -388,6 +404,8 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
   let warnings: CheckResult[] = []
+  // Box labels (2026-12-22): the office's own boxes take their number here; unpacked, they are open again.
+  const boxes = to === 'PACKED' ? await numberPackedBoxes(tools, shipment.id) : await reopenUnscannedBoxes(tools, shipment.id)
   if (to === 'PACKED') {
     const { lines, parcels } = await readContents(tools.tx, shipment.id)
     await refuseIfHeld(tools, shipment.id, { parcelIds: parcels.map((parcel) => parcel.id), workOrderIds: lines.map((line) => line.workOrderId), serialIds: lines.flatMap((line) => line.serials.map((entry) => entry.id)) })
@@ -404,7 +422,7 @@ async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT'
   assertTransition(shipmentMachine, from, to, { ...(await shipmentFacts(tools.tx, shipment.id)), weightsWaived })
   await passChecks(tools, warnings, override)
   await tools.tx.shipment.update({ where: { id: shipment.id }, data: { status: to, packedAt: to === 'PACKED' ? tools.now : null }, select: { id: true } })
-  tools.audit({ action: to === 'PACKED' ? 'shipping.packShipment' : 'shipping.unpackShipment', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: from }, after: { status: to } })
+  tools.audit({ action: to === 'PACKED' ? 'shipping.packShipment' : 'shipping.unpackShipment', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: from }, after: { status: to, ...(boxes.length > 0 ? { [to === 'PACKED' ? 'boxesNumbered' : 'boxesReopened']: boxes } : {}) } })
   tools.emit({ type: 'shipment.status_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, from, to, partyId: shipment.partyId /* B-SA-004 */ } })
 }
 

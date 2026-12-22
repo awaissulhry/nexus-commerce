@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Shipment } from '../../api'
-import { actsOnShipments, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, TRACKING_TONE, type RecordTab, type StepKind } from '../../model'
+import { actsOnShipments, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, trackingChip, type RecordTab, type StepKind } from '../../model'
 // F-OP-130 (order page N6, R-5): every order the shipment carries.
 import { orderWords, shipmentBackOf, shipmentOrders } from '../../model'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
@@ -227,7 +227,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
 
   const place = placeOf(shipment.shipTo)
   const trackingProblem = model.tracking?.value?.problem
-  const latest = model.tracking?.value?.parcels.map((parcel) => parcel.status).find((value) => value !== null) ?? null
+  const chip = trackingChip(shipment.status, model.tracking?.value ?? null)
 
   return (
     <>
@@ -281,7 +281,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
           meta: (
             <>
               {/* owr-b-22b (B6): the tracking only while it says more than the status — a delivered shipment says "Delivered" once. */}
-              {latest && hasLeft(shipment.status) && latest !== shipment.status && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'} className={chipClassOf(TRACKING_TONE[latest] ?? 'neutral')}>{t(`trackingStatus.${latest}`)}</Tag>}
+              {chip && <Tag tone={chip.tone} className={chipClassOf(chip.tone)}>{t(chip.words.key, chip.words.params)}</Tag>}
               {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning" className={chipClassOf('warning')}>{t('record.checksOpen', { count: open })}</Tag>}
             </>
           ),

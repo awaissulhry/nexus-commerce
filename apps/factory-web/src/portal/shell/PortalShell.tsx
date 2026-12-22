@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
+import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { ToastProvider } from '@nexus/ui/components'
 import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
@@ -13,6 +14,7 @@ import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { formatDate, formatTime } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { useTheme } from '../../lib/theme/use-theme'
+import { ToastPlace } from '../../lib/undo/place'
 import {
   changeLocale,
   fetchEmailSettings,
@@ -149,11 +151,16 @@ const readDismissed = (userId: string): Record<string, string> => {
  * useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It stands outside the
  * frame's state: the provider hands its readers a new value each time it draws, so inside the frame it would draw every list and chat
  * container again on each live tick; here it draws only when a toast comes or goes.
+ * ToastPlace (lib/undo): the portal's ONE place for messages, so no page under it mounts a second; and how a message opens a record.
  */
 export function PortalShell(props: PortalShellProps) {
+  const party = props.me.party.code
+  const hrefOf = useCallback((record: { readonly type: string; readonly id: string }) => portalRecordPath(party, record.type, record.id), [party])
   return (
     <ToastProvider>
-      <PortalShellInside {...props} />
+      <ToastPlace hrefOf={hrefOf}>
+        <PortalShellInside {...props} />
+      </ToastPlace>
     </ToastProvider>
   )
 }

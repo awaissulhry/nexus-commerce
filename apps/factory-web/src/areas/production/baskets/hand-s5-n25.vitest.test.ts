@@ -51,6 +51,6 @@ describe('S5 N25: the basket window', () => {
     expect(host).toContain('readHands(api, { bundleId: card.bundleId })')
     expect(host).toContain('onDone: onClose,')
     expect(host).toContain('{hand.windows}')
-    expect(board).toMatch(/<ToastProvider>\s*<Container \/>\s*<\/ToastProvider>/)
+    expect(board).not.toContain('ToastProvider') // the shell's one place for messages (lib/undo/place.tsx)
   })
 })

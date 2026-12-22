@@ -108,6 +108,7 @@ const carton = (seq: number, contents: BenchContent[], extra: Partial<BenchCarto
   cartonCount: null,
   marksPrintedAt: null,
   marksCurrent: false,
+  marksPrintedBefore: false,
   labelled: false,
   packagingType: null,
   grossWeightKg: null,
@@ -117,7 +118,7 @@ const carton = (seq: number, contents: BenchContent[], extra: Partial<BenchCarto
   ...extra,
 })
 const closed = (seq: number, of: number, contents: BenchContent[], extra: Partial<BenchCarton> = {}) =>
-  carton(seq, contents, { closed: true, cartonNumber: seq, cartonCount: of, marksPrintedAt: AT, marksCurrent: true, packagingType: { id: 'pk-big', name: 'Cartone 60×40×40', kind: 'CARTON' }, grossWeightKg: '4.2500', netWeightKg: '3.4500', ...extra })
+  carton(seq, contents, { closed: true, cartonNumber: seq, cartonCount: of, marksPrintedAt: AT, marksCurrent: true, marksPrintedBefore: true, packagingType: { id: 'pk-big', name: 'Cartone 60×40×40', kind: 'CARTON' }, grossWeightKg: '4.2500', netWeightKg: '3.4500', ...extra })
 
 const grid = (packed: Record<string, number>, rows: Bench['grid'] = []): Bench['grid'] => [
   {
@@ -141,6 +142,7 @@ const bench = (extra: Partial<Bench> = {}): Bench => ({
   hold: null,
   grid: grid({}),
   cartons: [],
+  allReleased: true,
   openCartonId: null,
   packagingTypes: TYPES,
   suggestedPackagingTypeId: 'pk-big',
@@ -175,6 +177,8 @@ const withSerials = bench({
 })
 /** Every garment scanned, carton 1 and 2 closed "of 2", weighed, marks printed: Packed. */
 const complete = bench({ grid: grid({ '50': 2, '52': 4, '54': 2 }), cartons: [closed(1, 2, [content('50', 2), content('52', 4)]), closed(2, 2, [content('54', 2)], { grossWeightKg: '2.4000', netWeightKg: '2.0000', packagingType: { id: 'pk-small', name: 'Cartone 40×30×20', kind: 'CARTON' } })], problems: [] })
+/** One carton, closed at a station without a label printer: its marks were never printed. */
+const marksFirst = bench({ grid: grid({ '50': 2, '52': 4, '54': 2 }), cartons: [closed(1, 1, [content('50', 2), content('52', 4), content('54', 2)], { marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false })], problems: ['MARKS_NOT_PRINTED'] })
 /** A third carton was opened and closed: cartons 1 and 2 still say "of 2". */
 const marksDue = bench({
   grid: grid({ '50': 2, '52': 4, '54': 2 }),
@@ -209,6 +213,7 @@ function step(value: Bench, screen: Screen = {}): BenchStep {
     left,
     main: benchMain(cartons, left),
     hold: value.hold ? holdReasonOf(value.hold.reason) : null,
+    allReleased: value.allReleased,
     flash: screen.flash ?? null,
     takeOut: out ? { cartonId: out.id, seq: out.seq } : null,
     choosing: screen.choosing ?? null,
@@ -325,6 +330,7 @@ export const designScreen = defineDesignScreen<PackViewModel>({
     { id: 'refused-size', label: 'A wrong piece: wrong size', model: base(pack(inProgress, { flash: refused('GIA-01-NERO-56', 'WRONG_SIZE') })) },
     { id: 'refused-extra', label: 'An extra piece', model: base(pack(complete, { flash: refused('GIA-01-NERO-50', 'EXTRA_PIECE') })) },
     { id: 'refused-not-released', label: 'Not released by quality yet', model: base(pack(inProgress, { flash: refused('SN-7K-00A09X-1', 'NOT_RELEASED') })) },
+    { id: 'refused-beyond-release', label: 'Garments beyond their release, no reason from the office', model: base(pack(bench({ ...inProgress, allReleased: false }), { flash: refused('GIA-01-NERO-52', 'BEYOND_RELEASE') })) },
     { id: 'refused-serial-needed', label: 'A serial-tracked style scanned by its batch label', model: base(pack(withSerials, { flash: refused('BT-DM-26-055', 'SERIAL_NEEDED') })) },
     { id: 'refused-unknown', label: 'A code that is no garment label', model: base(pack(inProgress, { flash: refused('XYZ-123', 'UNKNOWN_CODE') })) },
     {
@@ -385,6 +391,7 @@ export const designScreen = defineDesignScreen<PackViewModel>({
       note: 'The reason in words from the problem’s code; Print the marks again, or the marks as a PDF made here.',
     },
     { id: 'marks-pdf', label: 'The marks as a PDF made here', model: base(pack(complete, { pdf: { bytes: demoPdf(), number: NUMBER } })) },
+    { id: 'marks-first', label: 'Closed without a printer: its marks not printed yet', model: base(pack(marksFirst)), note: 'MARKS_NOT_PRINTED, never printed: "Print the marks", never "again".' },
     { id: 'marks-due', label: 'A carton added: the others’ marks to print again', model: base(pack(marksDue)), note: 'MARKS_NOT_PRINTED: "Print the marks again" is the main action before Packed.' },
     { id: 'ready', label: 'Everything scanned, closed and weighed: Packed', model: base(pack(complete)) },
     { id: 'refused-write', label: 'A write the office refused', model: base(pack(inProgress), { notice: { kind: 'refused', code: 'CARTON_LABELLED', message: 'Carton 1 has a carrier label.', fix: null } }) },

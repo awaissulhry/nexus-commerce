@@ -97,6 +97,43 @@ describe('where the parts of a box label go (design 2)', () => {
     expect(kindOf(items, 'qr')[0]!.side).toBe(150)
   })
 
+  it('almost everything switched off (the approved picture): the box number very big, the pieces under it, the bigger QR', () => {
+    const facts = [field('CUSTOMER_ORDER'), own('season', { name: 'Season', perShipment: true }), own('care', { text: 'Keep dry' })]
+    for (const rows of [[BOX, PIECES], [PIECES, BOX], [BOX, PIECES, ...facts]]) {
+      const items = place(marksOf(rows))
+      const [tile] = kindOf(items, 'fill')
+      expect(textOf(items, '2').size).toBeGreaterThanOrEqual(104 * 0.7)
+      expect(textOf(items, '12').x).toBe(tile!.x)
+      expect(textOf(items, '12').baseline).toBeGreaterThan(tile!.y + tile!.height)
+      const qr = kindOf(items, 'qr')[0]!
+      expect(qr.side).toBe(150)
+      expect(lowest(items)).toBeLessThanOrEqual(qr.y - (QUIET_MODULES * qr.side) / 29 + 0.01)
+    }
+    // The same as with no rows at all.
+    expect(place(marksOf([BOX, PIECES]))).toEqual(place(marksOf([])))
+    expect(texts(place(marksOf([BOX, PIECES, ...facts])))).toEqual(expect.arrayContaining(['SEED-PO-78', 'SS27', 'Keep dry']))
+  })
+
+  it('an address, the sizes or another large row keeps the normal label; so does a label where the big number would push a row off', () => {
+    const normal = (rows: readonly MarkTemplateRow[], floor = 0.7) => {
+      const items = place(marksOf(rows), undefined, floor)
+      expect(kindOf(items, 'qr')[0]!.side).toBe(112)
+      expect(textOf(items, '2').size).toBe(44)
+      expect(texts(items)).not.toContain('…')
+    }
+    for (const row of [DELIVER, field('SIZES'), field('CUSTOMER_ORDER', { big: true })]) normal([BOX, PIECES, row])
+    // The smallest stock: nothing may shrink there.
+    normal([BOX, PIECES, own('a', { text: 'Keep dry and never put more than five boxes on top of it' }), own('b', { text: 'Keep dry and never put more than five boxes on top of it' })], 1)
+  })
+
+  it('a very big box number wider than the label shrinks to it, its name whole', () => {
+    const items = place(marksOf([{ ...BOX, name: 'Carton no.' }], { cartonNumber: 112, cartonCount: 120 }))
+    const [tile] = kindOf(items, 'fill')
+    expect(tile!.x + tile!.width).toBeLessThanOrEqual(PAGE.width - 17 + 0.01)
+    expect(textOf(items, 'Carton no.')).toMatchObject({ white: true })
+    expect(textOf(items, '112').size).toBeGreaterThan(44)
+  })
+
   it('several products: a table each, with its own heading', () => {
     const items = place(marksOf(ROWS, { contents: [content('M', 4), content('L', 3), content('48', 2, trousers), content('50', 3, trousers)] }))
     expect(texts(items)).toEqual(expect.arrayContaining(['JKT-02 Racing jacket, Black', 'PNT-04 Racing trousers, Black']))
@@ -264,16 +301,20 @@ describe('the label as ZPL', () => {
     expect(marksStockProblems(marks, { ...STOCK, widthMm: 75 })).toHaveLength(1)
     expect(marksStockProblems(marks, { ...STOCK, dpi: 150 })).toHaveLength(1)
     expect(() => marksZpl(marks, { ...STOCK, heightMm: 50 })).toThrow(RangeError)
+    // The link with the portal to sign in to still fits the smallest label.
+    const signed = marksOf(ROWS, { webOrigin: 'https://factory.seed-company.example', signIn: { tenant: 'seed-leather', company: 'SEEDA' } })
+    expect(marksStockProblems(signed, { ...STOCK, widthMm: 76, heightMm: 90 })).toEqual([])
+    expect(marksZpl(signed, STOCK)).toContain('/box/SH-48213-2?p=seed-leather_7ESEEDA^FS')
     // A long link needs a finer QR, so a bigger label.
     const long = marksOf(ROWS, { webOrigin: `https://${'long.'.repeat(60)}example` })
     expect(marksStockProblems(long, { ...STOCK, widthMm: 76, heightMm: 90 })).toHaveLength(1)
   })
 
   it('everything stays on the stock', () => {
-    for (const stock of [STOCK, { dpi: 300, widthMm: 76, heightMm: 90 }, { dpi: 203, widthMm: 102, heightMm: 152 }]) {
+    for (const [rows, stock] of [ROWS, [BOX, PIECES]].flatMap((rows) => [STOCK, { dpi: 203, widthMm: 76, heightMm: 90 }, { dpi: 300, widthMm: 76, heightMm: 90 }, { dpi: 203, widthMm: 102, heightMm: 152 }].map((stock) => [rows, stock] as const))) {
       const width = Math.round((stock.widthMm * stock.dpi) / 25.4)
       const height = Math.round((stock.heightMm * stock.dpi) / 25.4)
-      for (const match of marksZpl(marksOf(ROWS), stock).matchAll(/\^FO(\d+),(\d+)(?:\^GB(\d+),(\d+))?/g)) {
+      for (const match of marksZpl(marksOf(rows), stock).matchAll(/\^FO(\d+),(\d+)(?:\^GB(\d+),(\d+))?/g)) {
         expect(Number(match[1]) + Number(match[3] ?? 0)).toBeLessThanOrEqual(width)
         expect(Number(match[2]) + Number(match[4] ?? 0)).toBeLessThanOrEqual(height)
       }

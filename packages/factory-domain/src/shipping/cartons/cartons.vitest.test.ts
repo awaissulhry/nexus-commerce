@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow } from '../packaging/rules'
-import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, markGroups, type MarkFacts } from './marks'
+import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, fewMarks, markGroups, type MarkFacts, type MarkRow } from './marks'
 import { databasePackingRefusal } from './refusals'
-import { benchProblems, cellsOfPiece, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
+import { sampleMarkFacts, sampleMarkValues } from './sample'
+import { benchProblems, cellsOfPiece, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
 
 const line = (id: string, values: Partial<CartonLine> = {}): CartonLine => ({
   id,
@@ -129,12 +130,40 @@ describe('the size grid, the cartons and what packing still needs', () => {
     expect(renumbered(parcels)).toEqual([{ id: 'p1', cartonNumber: 1, cartonCount: 2 }])
     expect(marksCurrent(parcels[0]!, 1)).toBe(true)
     expect(marksCurrent(parcels[0]!, 2)).toBe(false)
-    expect(benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })))).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    const problems = (status: 'DRAFT' | 'SHIPPED') => benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })), status)
+    expect(problems('DRAFT')).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
+    // The goods left: nothing prints a numbered box's label there.
+    expect(problems('SHIPPED')).not.toContain('MARKS_NOT_PRINTED')
   })
 
   it('a scan without a carton goes into the last open one without a label', () => {
     expect(openCarton([parcel('p1', 1), parcel('p2', 2), parcel('p3', 3, { closed: true })])?.id).toBe('p2')
     expect(openCarton([parcel('p1', 1, { labelled: true })])).toBeNull()
+  })
+})
+
+describe("whether a box's label prints now (box labels, 2026-12-22)", () => {
+  const box = (values: Partial<Parameters<typeof labelPrintable>[0]> = {}) => ({ cartonNumber: null, garments: 2, scanned: 0, ...values })
+  it('a closed box always; a box the office packed once the shipment is packed, in a DRAFT by the office alone, while nothing is scanned into it', () => {
+    expect(labelPrintable(box({ cartonNumber: 1, scanned: 2 }), { status: 'DRAFT', office: false })).toBe(true)
+    expect(labelPrintable(box(), { status: 'DRAFT', office: false })).toBe(false)
+    expect(labelPrintable(box(), { status: 'DRAFT', office: true })).toBe(true)
+    expect(labelPrintable(box({ scanned: 1 }), { status: 'DRAFT', office: true })).toBe(false)
+    for (const status of ['PACKED', 'SHIPPED'] as const) expect(labelPrintable(box({ scanned: 1 }), { status, office: false })).toBe(true)
+    expect(labelPrintable(box({ garments: 0 }), { status: 'PACKED', office: true })).toBe(false)
+  })
+})
+
+describe('a label with almost nothing on it (its box number then prints very big)', () => {
+  const row = (field: MarkRow['field'], big = false, source: MarkRow['source'] = 'FIELD'): MarkRow => ({ key: field ?? 'own', field, label: '', lines: ['x'], big, source, named: false })
+  const hero = [row('CARTON_NUMBER', true), row('QUANTITY', true)]
+  const few = (...rows: MarkRow[]) => fewMarks({ rows })
+  it('nothing, the box and its pieces, and up to two lines of small rows', () => {
+    expect([few(), few(...hero), few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row(null, false, 'TEXT'))]).toEqual([true, true, true])
+    expect(few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row('BATCH'), row(null, false, 'TEXT'))).toBe(false)
+  })
+  it('never with sizes, or an address or another row in large', () => {
+    expect([few(...hero, row('SIZES')), few(...hero, row('SHIP_TO', true)), few(...hero, row(null, true, 'TEXT'))]).toEqual([false, false, false])
   })
 })
 
@@ -165,11 +194,11 @@ describe("a carton's shipping marks (LOG-013)", () => {
     expect(marks).toMatchObject({ language: 'it', code: 'SH-00012-2', link: 'https://factory.example/box/SH-00012-2', logos: [], box: { number: 2, count: 3 }, pieces: 5 })
     expect(marks.rows.map(({ key, label, lines }) => [key, label, lines])).toEqual([
       ['CARTON_NUMBER', 'Collo', ['2 / 3']],
-      ['CUSTOMER_ORDER', 'Vostro ordine', ['PO-778']],
+      ['CUSTOMER_ORDER', 'PO', ['PO-778']],
       ['SIZES', 'Taglie', ['50 × 2 · 52 × 3']],
       ['QUANTITY', 'Pezzi', ['5']],
       ['GROSS_WEIGHT', 'Peso lordo', ['12,4 kg']],
-      ['SHIP_TO', 'Destinatario', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'Germania']],
+      ['SHIP_TO', 'Consegnare a', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'Germania']],
       // As recorded for customs, never a "Made in Italy" claim.
       ['ORIGIN', 'Paese di origine', ['Italia']],
     ])
@@ -180,7 +209,7 @@ describe("a carton's shipping marks (LOG-013)", () => {
     const marks = cartonMarks(template(DEFAULT_MARK_ROWS, { language: 'de' }), { ...facts, customerOrder: null })
     expect(marks.language).toBe('en')
     expect(marks.rows.map((row) => row.key)).toEqual(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'STYLE', 'COLOUR', 'SIZES', 'BATCH'])
-    expect(marks.rows.filter((row) => row.big).map((row) => row.label)).toEqual(['Box', 'Pieces', 'Ship to'])
+    expect(marks.rows.filter((row) => row.big).map((row) => row.label)).toEqual(['Box', 'Pieces', 'Deliver to'])
     expect(marks.rows.find((row) => row.field === 'BATCH')?.lines).toEqual(['BT-41'])
     expect(cartonMarkCode('SH 00012', 1)).toBe('SH00012-1')
   })
@@ -214,6 +243,40 @@ describe("a carton's shipping marks (LOG-013)", () => {
     expect(cartonMarks(template([], { showCode: false }), facts)).toMatchObject({ link: null, code: 'SH-00012-2', logos: [], box: { number: 2, count: 3 }, pieces: 5, rows: [] })
     expect(cartonMarks(template([], { logos: [{ fileId: 'left' }, { fileId: 'right' }] }), facts).logos).toEqual([{ fileId: 'left' }, { fileId: 'right' }])
     expect(boxLink('https://factory.example/', 'SH/1-2')).toBe('https://factory.example/box/SH%2F1-2')
+  })
+
+  it('the default words are those of the approved picture, in both languages; a name the Owner gave wins', () => {
+    const words = (language: string, name: string | null = null) =>
+      cartonMarks(template(rowsOfFields(['SHIP_TO', 'CUSTOMER_ORDER', 'DIMENSIONS']).map((row) => ({ ...row, name })), { language }), facts).rows.map((row) => row.label)
+    expect(words('en')).toEqual(['Deliver to', 'PO', 'Box size'])
+    expect(words('it')).toEqual(['Consegnare a', 'PO', 'Misure del collo'])
+    expect(words('en', 'Own')).toEqual(['Own', 'Own', 'Own'])
+  })
+
+  it('the link names the portal to sign in to, each part encoded', () => {
+    expect(boxLink('https://factory.example', 'SH-1-2', { tenant: 'seed', company: 'SEED A&B' })).toBe('https://factory.example/box/SH-1-2?p=seed~SEED%20A%26B')
+    expect(cartonMarks(template([]), { ...facts, signIn: { tenant: 'seed', company: 'A' } }).link).toBe('https://factory.example/box/SH-00012-2?p=seed~A')
+  })
+
+  it("the sizes stand in the style's own order, on the tables and in words; a size it does not name comes last", () => {
+    const [jacket] = facts.contents
+    const of = (size: string, quantity: number, range?: readonly string[]) => ({ ...jacket!, size, quantity, ...(range ? { range } : {}) })
+    const range = ['S', 'M', 'L', 'XL']
+    const contents = [of('60', 1, range), of('XL', 2, range), of('7', 1, range), of('S', 1, range), of('M', 4, range)]
+    expect(markGroups(contents)[0]!.sizes.map((entry) => entry.size)).toEqual(['S', 'M', 'XL', '7', '60'])
+    expect(cartonMarks(template(rowsOfFields(['SIZES'])), { ...facts, contents }).rows[0]!.lines).toEqual(['S × 1 · M × 4 · XL × 2 · 7 × 1 · 60 × 1'])
+    // Without the range: by name, numbers as numbers.
+    expect(markGroups([of('52', 1), of('50', 1), of('8', 1)])[0]!.sizes.map((entry) => entry.size)).toEqual(['8', '50', '52'])
+  })
+
+  it("the sample box: this customer's name or the seed's, a season for a season's row, the page's word for another", () => {
+    const rows = [own({ id: 's', name: 'Stagione' }), own({ id: 'd', name: 'Drop' }), own({ id: 't', name: '', text: 'Fixed', perShipment: false })]
+    const values = sampleMarkValues(rows, 'Sample')
+    expect(values).toEqual({ s: 'SS27', d: 'Sample' })
+    const marks = cartonMarks(template(rowsOfFields(['SHIP_TO', 'CUSTOMER_ORDER', 'GROSS_WEIGHT'])), sampleMarkFacts({ customer: 'Seed Racing', values }))
+    expect(marks).toMatchObject({ code: 'SH-48213-2', pieces: 12, box: { number: 2, count: 3 } })
+    expect(marks.rows.map((row) => row.lines[0])).toEqual(['Seed Racing', 'SEED-PO-78, PO-81', '14.5 kg'])
+    expect(sampleMarkFacts({ customer: null, values }).shipTo.name).toBe('Seed Customer One')
   })
 
   it("groups the box by style and colour in the box's order; two batches of a size add up", () => {

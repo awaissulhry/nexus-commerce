@@ -86,8 +86,8 @@ export function CartonCard({
   actions?: { close?: () => void; weigh?: () => void; takeOut?: () => void; remove?: () => void; held?: string | null }
 }) {
   const kg = (text: string) => formatNumber(Number.parseFloat(text), locale, { maximumFractionDigits: 2 })
-  const state = carton.labelled ? 'labelled' : carton.closed ? (carton.marks === 'due' ? 'marksDue' : 'closed') : 'open'
-  const tone: FloorTone = carton.labelled ? 'info' : carton.closed ? (carton.marks === 'due' ? 'warning' : 'success') : carton.current ? 'primary' : 'neutral'
+  const state = carton.labelled ? 'labelled' : carton.closed ? (carton.marks === 'due' ? 'marksDue' : carton.marks === 'first' ? 'marksFirst' : 'closed') : 'open'
+  const tone: FloorTone = carton.labelled ? 'info' : carton.closed ? (carton.marks === 'current' ? 'success' : 'warning') : carton.current ? 'primary' : 'neutral'
   const title = carton.numbered ? t('carton.numbered', { n: carton.numbered.n, of: carton.numbered.of }) : t('carton.open', { seq: carton.seq })
   const weight = carton.grossKg === null ? t('carton.notWeighed') : carton.netKg !== null && carton.netKg !== carton.grossKg ? t('carton.grossNet', { gross: kg(carton.grossKg), net: kg(carton.netKg) }) : t('carton.kg', { weight: kg(carton.grossKg) })
   const held = actions?.held ?? null
@@ -240,6 +240,7 @@ export function leftWords(item: BenchLeft, t: Translate): string {
     case 'open':
     case 'unweighed':
     case 'empty':
+    case 'marksFirst':
     case 'marks':
       return t(`left.${item.kind}`, { cartons: item.seqs.join(', ') })
   }

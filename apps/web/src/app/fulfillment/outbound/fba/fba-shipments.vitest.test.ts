@@ -108,6 +108,9 @@ describe('the plan window', () => {
     expect(words).toContain('Nothing was confirmed; no money was spent.')
     expect(words.match(/Try again/g)).toHaveLength(1)
     expect(failedWords(plan())).toBeNull()
+    // A packing fee: the message says it all. Nothing failed, and "Try again" is not the way.
+    const fee = plan({ status: 'FAILED', confirmedAt: null, message: 'Only the Owner accepts it.', packingFee: { offered: null }, problems: failed.problems })
+    expect(failedWords(fee)).toBe('Only the Owner accepts it.')
   })
 
   it('the head: name, route with FCs and warehouse, status', () => {

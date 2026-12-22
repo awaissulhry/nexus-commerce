@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
+  PACKING_FEE_ASK, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
   sendSkuRows, sendStep, sendTabOf, sendTabs, sendWait, shortId, shortTracking, unknownWords,
 } from './sendFrameModel'
 
@@ -250,5 +250,42 @@ describe('SKUs · Boxes · Costs (F58)', () => {
     expect(rows.map((r) => r.label)).toEqual(['Placement', 'Carrier · UPS partnered', 'Prep by Amazon', 'Box content (API)', 'Item labels by Amazon', 'Total'])
     expect(rows[1]).toMatchObject({ placement: '€231.40', booked: '€231.40', settled: 'Coming later' })
     expect(rows[5]).toMatchObject({ placement: '€231.40', booked: '€231.40', total: true })
+  })
+})
+
+describe('a way to pack with an Amazon fee (Owner, 2026-12-17)', () => {
+  const offered = { packingOptionId: 'po-1', feeCents: 1250, currency: 'EUR' as const }
+  const stop = (over: Partial<FbaPlanView> = {}) => plan({
+    status: 'FAILED', step: 'PACK', packingFee: { offered }, message: 'Amazon has no free way to pack this send: the cheapest costs €12.50. Only the Owner accepts it. Nothing is booked.',
+    problems: [{ code: 'PACKING_FEE', message: 'the same', severity: 'WARNING', details: null }], ...over,
+  })
+
+  it('a warning, never "Amazon refused"; one button that names the price', () => {
+    expect(sendRefusal(stop())).toBeNull()
+    expect(sendPill(stop(), { now: NOW })).toEqual({ words: 'Packing fee', tone: 'warning' })
+    expect(sendNowTitle(stop())).toBe('Now · accept the packing fee or cancel')
+    expect(sendStep(stop())).toEqual({ index: 2, who: 'you' })
+    expect(packingFeeStop(stop())).toEqual({
+      title: 'Amazon wants €12.50 to pack this send',
+      text: 'Amazon has no free way to pack this send: the cheapest costs €12.50. Only the Owner accepts it. Nothing is booked.',
+      accept: { label: 'Accept €12.50 and go on', title: 'Accept the packing fee of €12.50?', price: offered },
+    })
+    const gbp = { packingOptionId: 'po-1', feeCents: 500, currency: 'GBP' }
+    expect(packingFeeStop(stop({ packingFee: { offered: gbp } }))).toMatchObject({ title: 'Amazon wants GBP 5.00 to pack this send', accept: { label: 'Accept GBP 5.00 and go on', price: gbp } })
+    expect(PACKING_FEE_ASK.aside).toMatch(/exactly this price.*another price it stops.*No carrier is booked now/)
+  })
+
+  it('no clear price: nothing to accept, only a cancel', () => {
+    const none = stop({ packingFee: { offered: null } })
+    expect(packingFeeStop(none)).toMatchObject({ title: 'Amazon names no clear price for packing this send', text: expect.stringContaining('Cancel the send'), accept: null })
+    expect(sendNowTitle(none)).toBe('Now · cancel the send')
+  })
+
+  it('held with the reason for a person who is not the Owner; any other failed send is as before', () => {
+    expect([packingFeeHeld(false), packingFeeHeld(true), packingFeeHeld(null)]).toEqual(['Only the Owner accepts an Amazon fee', null, null])
+    const other = plan({ status: 'FAILED', step: 'PACK', packingFee: null, message: 'No.' })
+    expect(packingFeeStop(other)).toBeNull()
+    expect(sendPill(other, { now: NOW })).toEqual({ words: 'Failed', tone: 'danger' })
+    expect(sendRefusal(other)).not.toBeNull()
   })
 })

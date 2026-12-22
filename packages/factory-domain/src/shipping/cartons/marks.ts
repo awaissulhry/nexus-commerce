@@ -1,5 +1,6 @@
 import { countryName } from '../../documents/i18n'
 import { parseDecimal } from '../../tax/decimal'
+import { bySizeRange } from '../size-order'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow, type ShippingMarkField } from '../packaging/rules'
 
 /**
@@ -29,9 +30,9 @@ export const markLanguageOf = (language: string): MarkLanguage => (language === 
 const WORDS = Object.freeze({
   it: {
     fields: {
-      SHIP_TO: 'Destinatario',
+      SHIP_TO: 'Consegnare a',
       SENDER: 'Mittente',
-      CUSTOMER_ORDER: 'Vostro ordine',
+      CUSTOMER_ORDER: 'PO',
       ORDER_NUMBER: 'Nostro ordine',
       SHIPMENT_NUMBER: 'Spedizione',
       STYLE: 'Modello',
@@ -42,16 +43,16 @@ const WORDS = Object.freeze({
       CARTON_NUMBER: 'Collo',
       GROSS_WEIGHT: 'Peso lordo',
       NET_WEIGHT: 'Peso netto',
-      DIMENSIONS: 'Dimensioni',
+      DIMENSIONS: 'Misure del collo',
       BATCH: 'Lotto',
       ORIGIN: 'Paese di origine',
     },
   },
   en: {
     fields: {
-      SHIP_TO: 'Ship to',
+      SHIP_TO: 'Deliver to',
       SENDER: 'From',
-      CUSTOMER_ORDER: 'Your order',
+      CUSTOMER_ORDER: 'PO',
       ORDER_NUMBER: 'Our order',
       SHIPMENT_NUMBER: 'Shipment',
       STYLE: 'Style',
@@ -62,7 +63,7 @@ const WORDS = Object.freeze({
       CARTON_NUMBER: 'Box',
       GROSS_WEIGHT: 'Gross weight',
       NET_WEIGHT: 'Net weight',
-      DIMENSIONS: 'Dimensions',
+      DIMENSIONS: 'Box size',
       BATCH: 'Batch',
       ORIGIN: 'Country of origin',
     },
@@ -99,6 +100,16 @@ export interface MarkContent {
   readonly batchNumber: string | null
   /** The style's country of origin (ISO 3166-1 alpha-2), as recorded for customs. */
   readonly originCountry: string | null
+  /** The style's size range, in its order; left out: the sizes stand by their names. */
+  readonly range?: readonly string[]
+}
+
+/** The portal whose sign-in page the QR code's link names: what `/p/signin` takes. */
+export interface BoxSignIn {
+  /** The tenant's slug. */
+  readonly tenant: string
+  /** The company's code. */
+  readonly company: string
 }
 
 /** What a carton's marks can show. */
@@ -118,6 +129,8 @@ export interface MarkFacts {
   readonly values: Readonly<Record<string, string>>
   /** The factory web's public origin, for the QR code's link. */
   readonly webOrigin: string
+  /** Null or left out: the link names no portal, and its page asks. */
+  readonly signIn?: BoxSignIn | null
 }
 
 export interface MarkRow {
@@ -147,7 +160,7 @@ export interface CartonMarks {
   readonly language: MarkLanguage
   /** The shipment's number and the box's ("SH-00012-2"). */
   readonly code: string
-  /** What the QR code opens, `<web origin>/box/<code>`; null: the label shows no code. */
+  /** What the QR code opens, `<web origin>/box/<code>?p=<tenant>~<company>`; null: the label shows no code. */
   readonly link: string | null
   /** 0 to 2, left then right. */
   readonly logos: readonly { readonly fileId: string }[]
@@ -159,11 +172,26 @@ export interface CartonMarks {
   readonly rows: readonly MarkRow[]
 }
 
+/**
+ * Almost nothing on the label (the approved picture's third one): no address in large, no sizes, no other row in large, and at most
+ * two lines of small rows (two of them to a line) and framed texts. Its box number is then printed very big with the pieces under it,
+ * and its QR code bigger. One rule for the paper (platform/print/layouts/shipping-marks-layout.ts) and the page's live label.
+ */
+export function fewMarks({ rows }: Pick<CartonMarks, 'rows'>): boolean {
+  const others = rows.filter((row) => !(row.big && (row.field === 'CARTON_NUMBER' || row.field === 'QUANTITY')))
+  const texts = others.filter((row) => row.source === 'TEXT').length
+  return others.every((row) => !row.big && row.field !== 'SIZES') && texts + Math.ceil((others.length - texts) / 2) <= 2
+}
+
 /** The code a carton's marks carry: its shipment's number and its number, printable ASCII only. */
 export const cartonMarkCode = (shipmentNumber: string, cartonNumber: number): string => `${shipmentNumber.replace(/[^\x21-\x7e]/g, '')}-${cartonNumber}`
 
-/** The address a box's QR code opens. */
-export const boxLink = (webOrigin: string, code: string): string => `${webOrigin.replace(/\/+$/, '')}/box/${encodeURIComponent(code)}`
+/**
+ * The address a box's QR code opens. `p` only picks the sign-in page a person without a session is sent to; it never decides who may
+ * see the box, and a label printed without it keeps working.
+ */
+export const boxLink = (webOrigin: string, code: string, signIn?: BoxSignIn | null): string =>
+  `${webOrigin.replace(/\/+$/, '')}/box/${encodeURIComponent(code)}${signIn ? `?p=${encodeURIComponent(signIn.tenant)}~${encodeURIComponent(signIn.company)}` : ''}`
 
 /** A decimal as people read it in the language: no trailing zeros, a comma in Italian. */
 function decimalWords(value: string, language: MarkLanguage): string {
@@ -188,16 +216,16 @@ const addressLines = (address: MarkAddress, language: MarkLanguage): string[] =>
 const styleOf = (content: MarkContent): string => markText(`${content.styleCode} ${content.styleName}`)
 const colourOf = (content: MarkContent): string => markText(content.colourwayName) || markText(content.colourwayCode)
 
-/** The products in the box, each size once (two batches of a size add up). */
+/** The products in the box, each size once (two batches of a size add up), in the style's size order. */
 export function markGroups(contents: readonly MarkContent[]): MarkGroup[] {
-  const groups = new Map<string, { style: string; colour: string; sizes: Map<string, number> }>()
+  const groups = new Map<string, { style: string; colour: string; range: readonly string[]; sizes: Map<string, number> }>()
   for (const content of contents) {
     const key = JSON.stringify([content.styleCode, content.colourwayCode])
-    const group = groups.get(key) ?? { style: styleOf(content), colour: colourOf(content), sizes: new Map<string, number>() }
+    const group = groups.get(key) ?? { style: styleOf(content), colour: colourOf(content), range: content.range ?? [], sizes: new Map<string, number>() }
     group.sizes.set(content.size, (group.sizes.get(content.size) ?? 0) + content.quantity)
     groups.set(key, group)
   }
-  return [...groups.values()].map((group) => ({ style: group.style, colour: group.colour, sizes: [...group.sizes].map(([size, quantity]) => ({ size: markText(size), quantity })) }))
+  return [...groups.values()].map((group) => ({ style: group.style, colour: group.colour, sizes: [...group.sizes].sort(([a], [b]) => bySizeRange(group.range)(a, b)).map(([size, quantity]) => ({ size: markText(size), quantity })) }))
 }
 
 const piecesOf = (contents: readonly MarkContent[]): number => contents.reduce((sum, content) => sum + content.quantity, 0)
@@ -278,7 +306,7 @@ export function cartonMarks(template: MarkTemplate, facts: MarkFacts): CartonMar
   return {
     language,
     code,
-    link: template.showCode ? boxLink(facts.webOrigin, code) : null,
+    link: template.showCode ? boxLink(facts.webOrigin, code, facts.signIn) : null,
     logos: template.logos.map((logo) => ({ fileId: logo.fileId })),
     box: { number: facts.cartonNumber, count: facts.cartonCount },
     pieces: piecesOf(facts.contents),

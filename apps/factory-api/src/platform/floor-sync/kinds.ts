@@ -99,6 +99,7 @@ import { issueSubstitute } from '../../modules/inventory/substitutions/issue-sub
 import { SubstitutionRefusedError } from '../../modules/inventory/substitutions/store'
 // B-W2b-384: a garment scanned into a carton at the packing bench from the floor's queue.
 import { scanContract } from '../../modules/shipping/cartons/contract'
+import type { PackCallers } from '../../modules/shipping/cells'
 import { scanIntoCarton } from '../../modules/shipping/packing/scan'
 import { databasePackingRefusal } from '@nexus/factory-domain/shipping/cartons/refusals'
 
@@ -566,12 +567,12 @@ async function applyPickIssue(caller: CommandCaller, event: QueuedEvent, key: st
  * packing rule of the database reached in a race (a hold placed between the check and the write) is refused in its words,
  * so the tablet does not send it again for ever.
  */
-async function applyCartonScan(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+async function applyCartonScan(callers: PackCallers, event: QueuedEvent, key: string): Promise<Applied> {
   const body = parsed(scanContract.body.extend({ shipmentId: id() }), { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
   const { shipmentId, ...rest } = body.value
   try {
-    const result = await scanIntoCarton(caller, shipmentId, rest, key)
+    const result = await scanIntoCarton(callers, shipmentId, rest, key)
     return { status: 'accepted', result: { type: 'Parcel', id: result.scan.parcelId } }
   } catch (error) {
     const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
@@ -581,11 +582,18 @@ async function applyCartonScan(caller: CommandCaller, event: QueuedEvent, key: s
   }
 }
 
+export interface QueuedContext {
+  readonly key: string
+  readonly sentAt?: string | undefined
+  /** The device's tenant acting as the system (platform/files systemCallerOf): what a module reads for the floor beyond its role. */
+  readonly system?: ((tenantId: string) => CommandCaller) | undefined
+}
+
 /**
  * Applies one event through its module. `key`: the module command's Idempotency-Key (`<device>.<client event id>`); a
  * module refusal or a domain error is a refusal, anything else is thrown (the send fails; resending it is safe).
  */
-export async function applyQueued(caller: CommandCaller, event: QueuedEvent, context: { readonly key: string; readonly sentAt?: string | undefined }): Promise<Applied> {
+export async function applyQueued(caller: CommandCaller, event: QueuedEvent, context: QueuedContext): Promise<Applied> {
   try {
     switch (event.kind) {
       case 'production.scan.report':
@@ -670,7 +678,8 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
         return await applyPickIssue(caller, event, context.key)
       // B-W2b-384
       case 'shipping.carton.scan':
-        return await applyCartonScan(caller, event, context.key)
+        if (!context.system) throw new Error('A queued carton scan needs the system caller of its request.')
+        return await applyCartonScan({ caller, system: context.system }, event, context.key)
       // owb-fl3 (S5 floor): Do this first, Will be late, Tell the office (lead 88, shared-asks 09:15)
       case 'production.baskets.flag':
       case 'production.baskets.late':

@@ -54,8 +54,11 @@ import { PortalSignInView, type PortalSignInViewModel, type SignInAction, type S
  */
 
 export type SignInStart =
-  /** `session`: a portal session already open whose first visit is due (the server render read it). */
-  | { kind: 'email'; address: PortalAddress | null; next: string | null; ended: EndedReason | null; session: SignedIn | null }
+  /**
+   * `session`: a portal session already open whose first visit is due (the server render read it). `officeHref`: the office's sign-in,
+   * when the person was going to a box.
+   */
+  | { kind: 'email'; address: PortalAddress | null; next: string | null; officeHref: string | null; ended: EndedReason | null; session: SignedIn | null }
   | { kind: 'link' }
   | { kind: 'privacy'; companyId: string | null }
 
@@ -425,5 +428,5 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     }
   }
 
-  return <PortalSignInView model={model} onAction={onAction} />
+  return <PortalSignInView model={start.kind === 'email' ? { ...model, officeHref: start.officeHref } : model} onAction={onAction} />
 }

@@ -108,6 +108,12 @@ export function moveRow(steps: readonly RouteStep[], placeOperationId: string | 
   ]
 }
 
+/** Where a move goes, by its department's short name; null: Ready to ship (or a step this read of the route does not hold). */
+export function movedTo(steps: readonly RouteStep[], toOperationId: string | null, locale: string): string | null {
+  const step = toOperationId === null ? null : (steps.find((one) => one.operationId === toOperationId) ?? null)
+  return step ? (step.department ? departmentOf(step.department, locale).shortName : step.name) : null
+}
+
 /**
  * owr-s5-ov-c4-web (BLOCKS.md C42, C45): the basket window's "Do it anyway…" lines — the page's own words for Pack it first and a skill hold,
  * else the API's words.

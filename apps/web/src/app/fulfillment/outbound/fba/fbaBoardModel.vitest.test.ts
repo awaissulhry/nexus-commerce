@@ -216,6 +216,14 @@ describe('the cards (board O25)', () => {
     expect(c.actions.map((a) => a.id)).toEqual(['pack'])
   })
 
+  it('a packing fee: a warning that opens the send, never "Try again"', () => {
+    const fee = plan({ ...failed(), step: 'PACK', packingFee: { offered: { packingOptionId: 'po', feeCents: 1250, currency: 'EUR' } }, can: { ...failed().can, retry: false } })
+    const c = boardCard(fee, OPTS)
+    expect(c).toMatchObject({ lane: 'needs', lead: 'Packing fee', pill: { tone: 'warning', words: 'Packing fee' } })
+    expect(c.actions.map((a) => a.id)).not.toContain('retry')
+    expect(c.actions[0]).toMatchObject({ primary: true })
+  })
+
   it('Try again: failed 20 h ago with the plan\'s sentence', () => {
     const c = boardCard(failed(), OPTS)
     expect(c.lead).toBe('Try again')

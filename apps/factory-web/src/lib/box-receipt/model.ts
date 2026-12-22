@@ -59,10 +59,13 @@ export function receivedSentence(received: NonNullable<Box['received']>, door: B
   return who ? t('receivedBy', { when, who }) : when
 }
 
-/** "Box 3 is still to come." · "Boxes 1 and 3 are still to come." · every box received. */
-export function toComeWords(boxes: Pick<Boxes, 'boxes'>, locale: Locale, t: Translate): string {
+/** "Box 3 is still to come." · "Boxes 1 and 3 are still to come." · every box received (and, there, that the shipment is at our warehouse). */
+export function toComeWords(boxes: Pick<Boxes, 'boxes' | 'state'>, locale: Locale, t: Translate): string {
   const open = boxes.boxes.filter((box) => box.received === null).map((box) => String(box.seq))
-  if (open.length === 0) return t('allReceived', { count: boxes.boxes.length })
+  if (open.length === 0) {
+    const all = boxes.boxes.length === 2 ? t('bothReceived') : t('allReceived', { count: boxes.boxes.length })
+    return boxes.state === 'AT_OUR_WAREHOUSE' ? `${all} ${t('arrivedAtWarehouse')}` : all
+  }
   return t('toCome', { count: open.length, boxes: new Intl.ListFormat(INTL_LOCALE[locale], { type: 'conjunction' }).format(open) })
 }
 
@@ -70,7 +73,8 @@ export function toComeWords(boxes: Pick<Boxes, 'boxes'>, locale: Locale, t: Tran
 export function allButton(boxes: Boxes, t: Translate): string | null {
   const open = boxes.boxes.length - boxes.received
   if (!boxes.may.receive || boxes.may.held !== null || open < 2) return null
-  return boxes.received === 0 ? t('markAll', { count: open }) : t('markOther', { count: open })
+  if (boxes.received > 0) return t('markOther', { count: open })
+  return open === 2 ? t('markBoth') : t('markAll', { count: open })
 }
 
 /** What a row offers: Received, Undo, or nothing (the reader has no right, or it cannot be done now: the list says why). */
@@ -80,9 +84,15 @@ export function rowAct(boxes: Boxes, box: Box): BoxAct | null {
   return boxes.may.undoHeld === null ? { kind: 'undo', parcelId: box.parcelId } : null
 }
 
-/** Why the boxes cannot be received or taken back now, for a reader who may; null: nothing to say. */
+/**
+ * Why the boxes cannot be received or taken back now; null: nothing to say. A person without the right is told so while a box is still
+ * to come (a shipment that is cancelled or came back says that instead: nobody receives it).
+ */
 export function heldWords(boxes: Boxes, door: BoxDoor, t: Translate): string | null {
-  if (!boxes.may.receive) return null
+  if (!boxes.may.receive) {
+    if (boxes.may.held === 'CANCELLED' || boxes.may.held === 'CAME_BACK') return t(`held.${door}.${boxes.may.held}`)
+    return boxes.boxes.some((box) => box.received === null) ? t(`readOnly.${door}`) : null
+  }
   const held = boxes.may.held ?? (boxes.received > 0 ? boxes.may.undoHeld : null)
   return held === null ? null : t(`held.${door}.${held}`)
 }
