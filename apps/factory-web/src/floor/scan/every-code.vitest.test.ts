@@ -5,6 +5,7 @@ import { scanCodes, type RefRange } from '@nexus/factory-domain/numbering/blocks
 import { formatNumber } from '@nexus/factory-domain/numbering/format'
 import { defaultPattern, isRunningKind, SCAN_ID_KINDS, type DocumentKind, type NumberReset, type ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cabinetAddress } from '@nexus/factory-domain/safety/chemicals/rules'
 import { scanCodeFrom } from '@nexus/factory-domain/sales/returns-depth/rules'
 import { boxLink } from '@nexus/factory-domain/shipping/cartons/marks'
@@ -70,6 +71,19 @@ describe('the floor reads every code that the app prints', () => {
       expect(readScan(number.replace(/-/g, ''), TAG)).toMatchObject({ kind: 'free' })
     }
     expect(readable('WO-2026-03942')).toEqual({ kind: 'free', code: 'WO-2026-03942' })
+  })
+
+  it("two suits of one work order: each page's code opens its own basket; a line with several baskets is read with its number", async () => {
+    const [one, two, three] = scanCodes(TENANT, 'BUNDLE', RANGE)
+    const number = numbersOf('WORK_ORDER')[3]!
+    const workOrders = [{ id: 'wo', number, cells: [{ id: 'c1', salesOrderLineId: 'suit-21' }, { id: 'c2', salesOrderLineId: 'suit-7' }, { id: 'c3', salesOrderLineId: 'jackets' }] }]
+    const baskets = [[one!, 'c1'], [two!, 'c2'], [three!, 'c3'], [scanCodes(TENANT, 'BUNDLE', RANGE)[3]!, 'c3']].map(([code, workOrderSizeId]) => ({ code: code!, workOrderSizeId: workOrderSizeId! }))
+    const codes = pageCodesOf({ lines: [{ id: 'suit-21', seq: 10 }, { id: 'suit-7', seq: 20 }, { id: 'jackets', seq: 30 }], workOrders, baskets, nameOf: (code) => code })
+    for (const [line, basket] of [['suit-21', one!], ['suit-7', two!]] as const) {
+      const read = readable(codes.get(line)!.code)
+      expect(await basketOpenFor(serverWith({}).api, 'PHONE', read), line).toEqual({ page: `/floor/basket/${basket}`, code: basket })
+    }
+    expect(readable(codes.get('jackets')!.code)).toEqual({ kind: 'free', code: `${number}-30` })
   })
 
   it('a design page opens its one basket, or lists its baskets to tap', async () => {

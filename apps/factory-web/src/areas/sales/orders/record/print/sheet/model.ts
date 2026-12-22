@@ -73,8 +73,10 @@ export interface SheetPageModel {
   readonly pdf: boolean
   readonly label: string
   readonly styleCode: string
-  /** The QR's text: the work order number. */
+  /** The QR's text: the page's own basket's code, else the work order number. */
   readonly qr: string
+  /** What stands under it: the basket's name, else that code. */
+  readonly codeWords: string
   readonly workOrderNumber: string
   /** The saved placement (null: the usual place); placed on the page once its size is known (codePlaceOf). */
   readonly placement: SheetPage['placement']
@@ -94,6 +96,7 @@ export function sheetPagesOf(answer: Pick<PrintSheetAnswer, 'pages' | 'printedAt
     label: page.label,
     styleCode: page.styleCode,
     qr: page.qr,
+    codeWords: page.codeWords ?? page.workOrderNumber,
     workOrderNumber: page.workOrderNumber,
     placement: page.placement,
     mark: printMarkOf(page.printNo, answer.printedAt),

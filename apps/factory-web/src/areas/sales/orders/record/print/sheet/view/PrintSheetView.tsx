@@ -105,10 +105,10 @@ function DesignPage({ page, customerCode }: { page: PrintSheetViewModel['pages']
       {page.src && pageMm ? (
         <div className="fw-psheet-frame" style={pct(frameOf(pageMm))}>
           <img className="fw-psheet-mockup" src={page.src} alt={name} />
-          {/* owr-s3-25 (25A; prototype ui.js:220 qrLayer): the code in the design's box, its number (the work order's: the code says it) under it. */}
+          {/* owr-s3-25 (25A; prototype ui.js:220 qrLayer): the code in the design's box, its number (its basket's name, else the work order's) under it. */}
           {page.qrSrc ? (
-            <CodeBox box={codeBoxOf(codePlaceOf(page.placement, pageMm, page.measurements ? 'MEASUREMENTS' : 'DESIGN'), pageMm)} number={page.workOrderNumber} paper>
-              <img className="fw-psheet-qr" src={page.qrSrc} alt={t('sheet.qrOf', { code: page.workOrderNumber })} />
+            <CodeBox box={codeBoxOf(codePlaceOf(page.placement, pageMm, page.measurements ? 'MEASUREMENTS' : 'DESIGN'), pageMm)} number={page.codeWords} paper>
+              <img className="fw-psheet-qr" src={page.qrSrc} alt={t('sheet.qrOf', { code: page.codeWords })} />
             </CodeBox>
           ) : null}
         </div>

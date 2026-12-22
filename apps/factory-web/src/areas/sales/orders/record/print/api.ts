@@ -131,8 +131,10 @@ export const sheetPageSchema = z.object({
   fileId: z.string(),
   page: z.number(),
   contentType: z.string(),
-  /** The work order number (the traveller's QR form). */
+  /** What the page's code says: its own basket's code, else the work order's number. */
   qr: z.string(),
+  /** The number under the code: the basket's name, else the code (an older server: the work order's number). */
+  codeWords: z.string().optional(),
   workOrderNumber: z.string(),
   /** null: the usual place (top right, 12.5 % of the page's width: the design's, place/model usualPlaceOf). */
   placement: z.object({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),

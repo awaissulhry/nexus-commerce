@@ -302,6 +302,17 @@ describe('the cutting table reads (SCR-094, MES-051): work orders to cut, a scan
     expect(main).toMatchObject({ number: WO.main.number, status: 'RELEASED', pieces: 2, toCut: 2, sizesLeft: ['BLK 50'], colourways: ['BLK'], style: { code: 'SEED-JKT-02' } })
     expect((workOrders as Json[]).every((row) => row.siteId === A.siteA1)).toBe(true)
     expect((await ok('floor', 'GET', `/production/cutting/work-orders?number=${WO.main.number}`)).workOrders.map((row: Json) => row.id)).toEqual([WO.main.id])
+    // A printed design page: the number with its line's after it.
+    expect((await ok('floor', 'GET', `/production/cutting/work-orders?number=${WO.main.number}-20`)).workOrders.map((row: Json) => row.id)).toEqual([WO.main.id])
+    // A design page or a card with one basket's code: that basket's work order.
+    const code = `CUT-BN-${run}`.toUpperCase()
+    await db.admin.query(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") SELECT gen_random_uuid(), w."tenantId", w."siteId", w.id, c.id, $2, 1, now(), now() FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $1 LIMIT 1`, [WO.main.id, code])
+    expect((await ok('floor', 'GET', `/production/cutting/work-orders?number=${code}`)).workOrders.map((row: Json) => row.id)).toEqual([WO.main.id])
+    // A basket is never deleted (its guard): the owner takes this made-up one away with the triggers off.
+    await db.admin.query('BEGIN')
+    await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await db.admin.query('DELETE FROM "Bundle" WHERE code = $1', [code])
+    await db.admin.query('COMMIT')
     // Another site's tablet sees none of A1's.
     expect((await ok('floorB1', 'GET', '/production/cutting/work-orders')).workOrders.map((row: Json) => row.id)).not.toContain(WO.main.id)
   })

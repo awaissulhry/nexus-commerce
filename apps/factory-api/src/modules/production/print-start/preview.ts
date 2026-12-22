@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -90,6 +90,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
     const workOrderOfLine = new Map<string, string>()
     for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder.number)
+    const codeWords = await codeWordsOf(db, lines, workOrders)
     const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
@@ -103,7 +104,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         contentType: file?.contentType ?? null,
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
-        codeNumber: codeNumberOf(order.number, index + 1, workOrderOfLine.get(line.id) ?? null),
+        codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
         picture: garments.get(line.id) ?? null,
       }
     })
