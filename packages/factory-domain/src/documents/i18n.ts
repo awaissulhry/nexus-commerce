@@ -108,6 +108,8 @@ export interface DocumentWords {
   readonly notes: string
   readonly notices: {
     readonly courtesyCopy: string
+    /** To a customer outside Italy, who has no reserved area there. */
+    readonly courtesyCopyAbroad: string
     readonly proformaAbroad: string
     readonly customsValuesAbroad: string
     readonly purchaseOrder: string
@@ -264,6 +266,7 @@ const IT: DocumentWords = {
     courtesyCopy:
       "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di " +
       "Interscambio (SdI), consultabile nell'area riservata del sito dell'Agenzia delle Entrate.",
+    courtesyCopyAbroad: "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di Interscambio (SdI).",
     proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla consegna o al pagamento.',
     customsValuesAbroad: 'Valori dichiarati ai fini doganali.',
     purchaseOrder: "Indicare il numero di questo ordine sul documento di trasporto e sulla fattura.",
@@ -422,6 +425,7 @@ const EN: DocumentWords = {
     courtesyCopy:
       'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange ' +
       'system (SdI), available in your reserved area of the Agenzia delle Entrate website.',
+    courtesyCopyAbroad: 'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange system (SdI).',
     proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.',
     customsValuesAbroad: 'Values declared for customs purposes.',
     purchaseOrder: 'Please quote this order number on your delivery note and invoice.',

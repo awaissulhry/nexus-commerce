@@ -6,6 +6,8 @@ import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, Docum
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
 import { COUNTRY_STOPS, isAbroadCompany, italianLeftovers, type TaxNumberField } from '../tax/abroad'
+import { Dec } from '../tax/decimal'
+import { ownWordsIn } from './own-words'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
 import type { PriceBasis } from '../tax/vat-summary'
 import type {
@@ -457,14 +459,21 @@ export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'gross
 
 const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
 
+/** A price typed with VAT, without it: the paper names the amount of a line without VAT, so its price too (as the e-invoice does). */
+function netUnitPrice(line: Pick<StoredLine, 'unitPrice' | 'quantity' | 'discountPct' | 'netAmount'>, currency: string): string {
+  const pieces = new Dec(line.quantity).times(new Dec(100).minus(line.discountPct ?? 0)).dividedBy(100)
+  return pieces.isZero() ? line.unitPrice : fromMinorUnits(line.netAmount, currency).dividedBy(pieces).toDecimalPlaces(6).toFixed()
+}
+const ownNotes = (text: string | null | undefined, language: DocumentLanguage): string | null => (text ? ownWordsIn(text, language) : null)
+
 /** The INVOICE_COPY document of an issued invoice (the company's legal data is added by platform/documents). */
 export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage): Omit<DocumentInput, 'company' | 'sample'> {
   const lines: DocumentLine[] = invoice.lines.map((line) => ({
     code: line.itemCode,
-    description: line.description,
+    description: ownWordsIn(line.description, language),
     quantity: line.quantity,
     uom: line.uom ?? (language === 'it' ? 'N.' : 'No.'),
-    unitPrice: line.unitPrice,
+    unitPrice: invoice.priceBasis === 'GROSS' ? netUnitPrice(line, invoice.currency) : line.unitPrice,
     discountPercent: line.discountPct,
     amountMinor: line.netAmount,
     vatRate: line.vatRatePct,
@@ -503,6 +512,6 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
     payment: invoicePaymentOf(invoice),
     deliverTo: invoice.deliverTo ?? null,
     sent: invoice.sent ?? null,
-    notes: invoice.paperCausale ?? invoice.causale,
+    notes: ownNotes(invoice.paperCausale ?? invoice.causale, language),
   }
 }

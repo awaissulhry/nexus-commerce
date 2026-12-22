@@ -647,7 +647,7 @@ function noticesOf(input: DocumentInput, words: DocumentWords): string[] {
   const italian = inItaly(input.company)
   switch (input.type) {
     case 'INVOICE_COPY':
-      return italian ? [words.notices.courtesyCopy] : []
+      return italian ? [(input.party.address?.country ?? 'IT').trim().toUpperCase() === 'IT' ? words.notices.courtesyCopy : words.notices.courtesyCopyAbroad] : []
     case 'PURCHASE_ORDER':
       return [words.notices.purchaseOrder]
     case 'PROFORMA':
