@@ -307,6 +307,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `nav/office-nav.ts` (assembles the area manifests). `src/areas/<area>/nav.ts` — one navigation declaration per area.
 - `src/lib/` — shared by every view: `api/` (the client), `session/`, `i18n/`, `theme/`, `pdf/`, `links/`, `design/`.
 - A stored file's picture is drawn with `lib/store-address` (`StoreImage`, `StoreThumbnail`), never a plain `<img>`: it renews an address that ran out, and it draws the first page of a PDF (`lib/pdf/held-pdf.ts`, once per file, two at a time), because a design is often a PDF.
+- A page that shows a PDF prints the file, never itself: `printPdf` (`lib/print-pdf.ts`; bytes, an address, or several files in one
+  print). `window.print()` is for a page that is real HTML; `lib/print-pdf.vitest.test.ts` holds it.
 - `src/areas/products/styles/` — Products › Styles (SCR-040 list, SCR-041 … SCR-045 the Style studio): `api.ts` (every call, checked
   against factory-domain's own contracts), `model.ts` (pure rules), `list/`, `record/` (studio shell, Overview, Colourways &
   sizes), `bom/`, `routing/`, `cost/`, `compliance/` (the revision tabs), `demo/fixtures.ts` (made-up data for the design cases).
