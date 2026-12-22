@@ -11,7 +11,7 @@ import { printTransferDdt, transferDdtFactsOf, transferDdtProblems } from '../..
 import { wholeAnywhereContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, today, toDay, visibleTransfer } from './store'
-import { transferChanged, transferNumberOf, transferRecord } from './transfers'
+import { heldAtPlaces, transferChanged, transferNumberOf, transferRecord } from './transfers'
 
 /**
  * Ship a transfer (B-W2b-326; SCM-219, SCM-220; design warehouse.transfers pop-up "Ship transfer": "posts moves to the
@@ -63,6 +63,9 @@ export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, t
         }),
       ),
     )
+    // Put on hold since it was written on the transfer: it stays.
+    const held = await heldAtPlaces(client, lines.map((line) => ({ locationId: (line.fromLocationId ?? row.fromLocationId)!, lotId: line.lotId, hideId: line.hideId })))
+    if (held.size > 0) refuse(lines.flatMap((line, index) => (held.has(index) ? [problem('LOT_NOT_SENT', `Line ${line.seq} is on hold: Quality releases it before it travels.`)] : [])))
     const settings = await client.shippingSettings.findFirst({ where: { siteId: row.fromSiteId }, select: { defaultGoodsAppearance: true } })
     const appearance = body.appearance?.trim() || settings?.defaultGoodsAppearance?.trim() || DEFAULT_APPEARANCE[language]
     const carrier = body.transportBy === 'CARRIER' && body.carrierName ? { name: body.carrierName.trim(), vatNumber: body.carrierVatNumber?.trim() || null } : null
