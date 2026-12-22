@@ -23,8 +23,10 @@ import { MIGRATIONS_DIR } from './tools'
  * 15 → 14 and the bound 138 → 148, the same total heap (14 × 148 = 2072 MB ≤ 2080 MB).
  * 2026-11-30 (main 29671f87e1, owr- schema wave 1; owr-b-f1): GitHub 149.05 MB (the eviction case 297.4 MB), past 148.
  * DEFAULT_CLIENT_CAPACITY went 14 → 13 and the bound 148 → 160, the same total heap (13 × 160 = 2080 MB ≤ 2080 MB).
+ * 2026-12-22 (the packages, looks and calls-for-help tables): GitHub 160.57 MB, past 160. DEFAULT_CLIENT_CAPACITY went 13 → 12 and the
+ * bound 160 → 173, the same total heap (12 × 173 = 2076 MB ≤ 2080 MB).
  */
-const CLIENT_HEAP_BOUND_MB = 160
+const CLIENT_HEAP_BOUND_MB = 173
 
 v8.setFlagsFromString('--expose-gc')
 const gc = vm.runInNewContext('gc') as () => void
@@ -145,8 +147,8 @@ describe('what a client costs', () => {
 
   // 2026-11-17: fifteen (was sixteen), so CLIENT_HEAP_BOUND_MB could rise to 138 MB with the same total heap.
   // 2026-11-28 (owb F1): fourteen, so it could rise to 148 MB with the same total heap.
-  it('keeps fourteen clients by default, within the heap the bound allows sixteen of 130 MB', () => {
-    expect(DEFAULT_CLIENT_CAPACITY).toBe(13)
+  it('keeps twelve clients by default, within the heap the bound allows sixteen of 130 MB', () => {
+    expect(DEFAULT_CLIENT_CAPACITY).toBe(12)
     expect(DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB).toBeLessThanOrEqual(16 * 130)
   })
 })
