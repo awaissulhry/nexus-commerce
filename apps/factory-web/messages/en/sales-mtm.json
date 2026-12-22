@@ -68,14 +68,14 @@
     "some": "Made-to-measure is started for: {templates}",
     "someBody": "The other garment types stay off: their profiles are recorded and reviewed, but no unit is quoted or fitted.",
     "where": "Measurement templates",
-    "recordBody": "The measures can still be recorded, sent by link and reviewed. The owner starts made-to-measure per template in Products › Sizes & measurements › Measurement templates."
+    "recordBody": "The measures can still be recorded, sent by link and reviewed. The owner starts made-to-measure per template in Products › Product set-up › Sizes › Measurement templates."
   },
   "list": {
     "intro": "Riders’ body measures per garment type, the factory review, fittings and the worksheet for made-to-measure units.",
     "new": "New measurements",
     "more": "More",
     "sendLink": "Send a measurement link…",
-    "templates": "Measurement templates (Products › Sizes & measurements)",
+    "templates": "Measurement templates (Products › Product set-up › Sizes)",
     "rows": "Rows",
     "search": "Search rider or customer",
     "tableLabel": "Rider profiles",
@@ -105,7 +105,7 @@
   },
   "gate": {
     "offTitle": "No made-to-measure orders",
-    "offBody": "Made-to-measure has not started for any measurement template: start it in Products › Sizes & measurements › Measurement templates.",
+    "offBody": "Made-to-measure has not started for any measurement template: start it in Products › Product set-up › Sizes › Measurement templates.",
     "noneTitle": "No made-to-measure orders yet",
     "noneBody": "They come from a quote with a made-to-measure unit (Riders › Use in a new quote)."
   },

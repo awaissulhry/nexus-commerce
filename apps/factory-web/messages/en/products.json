@@ -628,7 +628,7 @@
     "cardTitle": "Products",
     "cardSub": "A product is a design that can be ordered again.",
     "cardInfo": "Each chip filters the list: the number is how many products it holds. Tick rows to export or archive them.",
-    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from the rough standard of its kind (Products › Settings › Types), else from the middle of the kept costs of its kind.",
+    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from the rough standard of its kind (Products › Product set-up › Types), else from the middle of the kept costs of its kind.",
     "chipsLabel": "Filter the products",
     "chip": {
       "open": "Open",
@@ -1314,7 +1314,7 @@
       "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
     },
     "reason": {
-      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options & rules).",
+      "OPTIONS": "Product options are not copied: set them on the copy (Products › Product set-up › Choices).",
       "noRight": {
         "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
         "ROUTING": "Copying the routing needs the right to change routings: not in your role.",

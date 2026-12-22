@@ -278,7 +278,7 @@
     "pick": "Pick the kind",
     "of": "The kind of {name}",
     "none": "Every product has a kind.",
-    "noKinds": "There are no kinds yet. Make them in Products › Settings first.",
+    "noKinds": "There are no kinds yet. Make them in Products › Product set-up first.",
     "open": "Open the kinds",
     "saved": "{name}: {kind}.",
     "more": "{count} more come when these are done.",

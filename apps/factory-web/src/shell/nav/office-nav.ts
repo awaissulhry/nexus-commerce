@@ -310,6 +310,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/products/materials/[id]',
   '/products/operations',
   '/products/operations/[id]',
+  // Products › Product set-up: the four short lists behind a product on one page.
+  '/products/set-up',
   '/products/sizes',
   '/products/sizes/[id]',
   // B-W2b-362: Products › Sizes & measurements › a measurement template (SCR-049-template; the list is the page's `?view=templates`).

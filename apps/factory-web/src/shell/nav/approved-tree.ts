@@ -175,15 +175,10 @@ export const OFFICE: readonly TreeArea[] = [
         hideLabel: false,
         pages: [
           { id: 'products.operations', title: 'Operations', titleIt: 'Operazioni', wave: 'W1', href: '/products/operations' },
-          { id: 'products.sizes', title: 'Sizes & measurements', titleIt: 'Taglie e misure', wave: 'W1', href: '/products/sizes' },
-          // W2b: B-W2b-247 Colours & artwork (SCR-118), after Sizes (the design's order).
-          { id: 'products.colours', title: 'Colours & artwork', titleIt: 'Colori e grafiche', wave: 'W2b', href: '/products/colours' },
-          // W2b: B-W2b-242 Options & rules (SCR-114), after Colours & artwork (the design's order).
-          { id: 'products.options', title: 'Options & rules', titleIt: 'Opzioni e regole', wave: 'W2b', href: '/products/options' },
+          // One page for sizes, colours, choices and kinds; the four pages it joins keep their address, under this row.
+          { id: 'products.setUp', title: 'Product set-up', titleIt: 'Impostazione prodotti', wave: 'owr', href: '/products/set-up' },
         ],
       },
-      // W2b: B-W2b-239 Product settings (SCR-251), the tree's Settings group (last).
-      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'products.settings', title: 'Product settings', titleIt: 'Impostazioni prodotto', wave: 'W2b', href: '/products/settings' }] },
     ],
   },
   {

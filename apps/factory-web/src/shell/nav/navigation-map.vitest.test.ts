@@ -189,13 +189,10 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/products/styles': 'product.styles.view', // GET /product/styles
       '/products/materials': 'product.materials.view', // GET /product/materials
       '/products/operations': 'product.routing.view', // GET /product/operations
-      '/products/sizes': 'product.styles.view', // GET /product/size-scales
+      '/products/set-up': 'product.styles.view', // GET /product/size-scales, /product/colours/library, /product/option-groups, /product/types
       '/products/samples': 'sales.samples.view', // GET /sales/samples/rounds (B-W2b-261)
       '/products/changes': 'product.changes.view', // GET /product/change-requests (B-W2b-244)
       '/products/projects': 'threads.read', // GET /projects (B-TH-248: every office person who reads threads)
-      '/products/colours': 'product.styles.view', // GET /product/colours/library (B-W2b-247)
-      '/products/options': 'product.styles.view', // GET /product/option-groups (B-W2b-242)
-      '/products/settings': 'product.styles.view', // GET /product/settings (B-W2b-239)
       '/planning/mrp': 'planning.view', // GET /planning/runs/latest
       '/planning/leather': 'planning.view', // GET /planning/leather/need (B-W2b-132)
       '/planning/board': 'planning.view', // GET /planning/schedule (B-W2a-45)
@@ -437,7 +434,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const P = (...pages: string[]) => pages.map((page) => `/products/${page}`)
     const C = (...pages: string[]) => pages.map((page) => `/compliance/${page}`)
     // B-TH-248: Development › Projects after Changes, for every role (GET /projects reads with threads.read, which every office role holds).
-    const allProducts = P('styles', 'materials', 'samples', 'changes', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings')
+    const allProducts = P('styles', 'materials', 'samples', 'changes', 'projects', 'operations', 'set-up')
     const allCompliance = C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'tests', 'register', 'sourcing', 'reports', 'settings')
     const expected: Record<string, { products: string[]; compliance: string[]; instructions: boolean; milestones: boolean }> = {
       owner: { products: allProducts, compliance: allCompliance, instructions: true, milestones: true },
@@ -445,11 +442,11 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       quality_inspector: { products: allProducts, compliance: allCompliance, instructions: true, milestones: false },
       planner: { products: allProducts, compliance: C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'sourcing', 'settings'), instructions: false, milestones: true },
       // owb-b-f1d (the Owner's "Narrow it", 2026-11-28): no compliance.certificates.view, so no Compliance row (a product's tab only).
-      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: false, milestones: false },
-      buyer: { products: P('styles', 'materials', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: true },
-      warehouse: { products: P('styles', 'materials', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: false },
-      floor_supervisor: { products: P('styles', 'materials', 'changes', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: true, milestones: false },
-      finance: { products: P('styles', 'materials', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: false, milestones: false },
+      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'set-up'), compliance: [], instructions: false, milestones: false },
+      buyer: { products: P('styles', 'materials', 'changes', 'projects', 'set-up'), compliance: C('tests'), instructions: false, milestones: true },
+      warehouse: { products: P('styles', 'materials', 'projects', 'set-up'), compliance: C('tests'), instructions: false, milestones: false },
+      floor_supervisor: { products: P('styles', 'materials', 'changes', 'projects', 'operations', 'set-up'), compliance: [], instructions: true, milestones: false },
+      finance: { products: P('styles', 'materials', 'projects', 'operations', 'set-up'), compliance: [], instructions: false, milestones: false },
       read_only: { products: allProducts, compliance: allCompliance, instructions: true, milestones: true },
     }
     for (const [role, want] of Object.entries(expected)) {
@@ -596,7 +593,9 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
   it('every list page an API list maps to is built and in the map', () => {
     for (const [api, page] of Object.entries(LIST_PAGES)) {
       expect(OFFICE_PAGES.has(page), `${api} → ${page}`).toBe(true)
-      expect(findAreaNavPlace(OFFICE_NAV, page)?.item?.href, api).toBe(page)
+      // A page of a joined row (Product set-up) stands under that row.
+      const item = findAreaNavPlace(OFFICE_NAV, page)?.item
+      expect(item && [item.href, ...(item.match ?? [])], api).toContain(page)
     }
   })
 
