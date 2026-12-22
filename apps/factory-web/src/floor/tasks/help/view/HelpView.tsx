@@ -371,7 +371,7 @@ export function WhereAreYou({ departments, placing, online, send, t }: { departm
   const tiles = departments.filter((department) => department.id && !department.closed)
   if (tiles.length === 0) return <TaskLine tone="warning" icon={<MapPin />}>{t('place.inWords')}</TaskLine>
   return (
-    <section className="fw-floor-section" aria-labelledby="fw-hp-place">
+    <section className="fw-floor-section fw-hp-where" aria-labelledby="fw-hp-place">
       <h2 id="fw-hp-place" className="fw-floor-subtitle">
         {t('place.title')}
       </h2>
@@ -398,6 +398,10 @@ function CallCard({ call, step, asOf, online, departments, send, t, locale, time
   const asked = callAskWords(call, locale, lang)
   return (
     <div className="fw-floor-stack">
+      {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
+      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
+      {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard
         icon={callIcon(call.type)}
         kind={t('card.kind')}
@@ -419,9 +423,6 @@ function CallCard({ call, step, asOf, online, departments, send, t, locale, time
           <FloorElapsed since={call.sentAt} label={t('card.elapsed')} warnAfterMs={WARN_AFTER_MS} dangerAfterMs={DANGER_AFTER_MS} size="lg" labels={ds.floorElapsed} />
         </div>
       </FloorCard>
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
-      {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
-      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
       {call.note ? <p className="fw-hp-note">{call.note}</p> : null}
       <section className="fw-floor-section" aria-labelledby="fw-hp-progress">
         <h2 id="fw-hp-progress" className="fw-floor-subtitle">

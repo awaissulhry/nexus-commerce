@@ -38,6 +38,12 @@ export const placeName = (call: Pick<CallForMe, 'place' | 'basket'>): string => 
 /** Whole minutes since it was pressed. */
 export const minutesSince = (sentAt: string, now: number): number => Math.max(0, Math.floor((now - Date.parse(sentAt)) / 60_000))
 
+/** How long ago in the words a person uses: minutes, from an hour on hours, from a day on days. */
+export function agoOf(minutes: number): { readonly key: 'since' | 'sinceHours' | 'sinceDays'; readonly count: number } {
+  if (minutes < 60) return { key: 'since', count: minutes }
+  return minutes < 24 * 60 ? { key: 'sinceHours', count: Math.floor(minutes / 60) } : { key: 'sinceDays', count: Math.floor(minutes / (24 * 60)) }
+}
+
 /** The sound for what came since the last read: a person hurt sounds as an alarm. Null: nothing new, or the first read. */
 export function soundFor(before: readonly CallForMe[] | null, after: readonly CallForMe[]): 'error' | 'warning' | null {
   if (before === null) return after.some((call) => call.hurt && !call.mine) ? 'error' : null

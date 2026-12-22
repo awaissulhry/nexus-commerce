@@ -300,6 +300,7 @@
     "RETIRED": "dismessa"
   },
   "announce": {
+    "hurt": "C’è un ferito: nuova chiamata di aiuto",
     "raised": "Nuova chiamata di aiuto: {kind}"
   },
   "notice": {

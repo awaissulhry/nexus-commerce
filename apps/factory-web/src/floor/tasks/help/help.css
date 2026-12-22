@@ -37,3 +37,26 @@
 .fw-hp-progress .nds-timeline-step {
   padding-bottom: var(--nds-space-12);
 }
+
+/* "Where are you?": every place of the factory in one look at 390 px, the icon beside its word. */
+.fw-hp-where .nds-floor-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-hp-where .nds-floor-tile {
+  grid-template-areas: 'icon label';
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: center;
+  min-height: 60px;
+  padding: var(--nds-space-8);
+}
+.fw-hp-where .nds-floor-tile .nds-floor-tile-icon {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+}
+.nds-floor-frame .fw-hp-where .nds-floor-tiles[data-columns] .nds-floor-tile-label {
+  align-self: center;
+  font-size: var(--nds-density-font-body);
+}

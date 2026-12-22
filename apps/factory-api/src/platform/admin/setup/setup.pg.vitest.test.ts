@@ -60,7 +60,7 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
-const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
+const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
 /** The factory's own help-call list, from before most of the calls existed: what it lacks comes with its ready words. */
 const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
 const USUAL = USUAL_CALLS.map((entry) => entry.code as string)
@@ -142,7 +142,7 @@ describe('POST /admin/setup/fill', () => {
   it('makes six departments with the right kinds, one work centre each kind, and the switch with its history', async () => {
     const manager = await fill('manager', { departments: [1, 2, 3, 4, 5, 6], baskets: [oldSite] })
     // Pattern and Cutting share the cutting work centre.
-    expect(manager).toEqual({ made: { ...NOTHING, departments: 6, workCentres: 5, baskets: 1 }, helpCalls: [], left: [] })
+    expect(manager).toEqual({ made: { ...NOTHING, departments: 6, workCentres: 5, stations: 5, baskets: 1 }, helpCalls: [], left: [] })
     expect(await admin(`SELECT number, "shortName", "workCentreKind"::text AS kind, "floorReady", seq FROM "Department" ORDER BY seq`)).toEqual([
       { number: 1, shortName: 'Pattern', kind: 'CUTTING', floorReady: true, seq: 20 },
       { number: 2, shortName: 'Cutting', kind: 'CUTTING', floorReady: true, seq: 30 },
@@ -152,6 +152,15 @@ describe('POST /admin/setup/fill', () => {
       { number: 6, shortName: 'Packing', kind: 'PACKING', floorReady: true, seq: 90 },
     ])
     expect((await admin(`SELECT code FROM "WorkCentre" WHERE "siteId" = $1 ORDER BY code`, [oldSite])).map((row) => row.code)).toEqual(['CUT', 'FIN', 'PACK', 'QC', 'SEW'])
+    // One place to stand for each kind of work, on its work centre and on no line; the two departments that cut share theirs.
+    expect((await admin(`SELECT s.code, c.kind::text AS kind, s."lineId" FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s."siteId" = $1 AND s.status = 'ACTIVE' ORDER BY s.code`, [oldSite])).map((row) => [row.code, row.kind, row.lineId])).toEqual([
+      ['CUT-01', 'CUTTING', null],
+      ['FIN-01', 'FINISHING', null],
+      ['PACK-01', 'PACKING', null],
+      ['QC-01', 'INSPECTION', null],
+      ['SEW-01', 'SEWING', null],
+    ])
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Station' AND action = 'org.createStation' AND "siteId" = $1`, [oldSite])).toEqual([{ n: 5 }])
     expect((await admin(`SELECT code, "workCentreKind"::text AS kind FROM "Operation" WHERE "departmentDefault" ORDER BY code`)).map((row) => [row.code, row.kind])).toEqual([
       ['DEPT-1', 'CUTTING'],
       ['DEPT-2', 'CUTTING'],
@@ -196,18 +205,18 @@ describe('POST /admin/setup/fill', () => {
       { code: 'EU-44-60', n: 9 },
       { code: 'S-XXL', n: 5 },
     ])
-    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'ProductionSettings', 'Location', 'DefaultLocation', 'PlanningSettings', 'HelpCallType', 'MachineClass', 'MachineSymptom']
+    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'Station', 'ProductionSettings', 'Location', 'DefaultLocation', 'PlanningSettings', 'HelpCallType', 'MachineClass', 'MachineSymptom']
     const counts = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))[0]!.n] as const)))
     const before = await counts()
-    expect((await fill('owner', { ...everything(), workCentres: true })).made).toEqual(NOTHING)
+    expect((await fill('owner', { ...everything(), workCentres: true, stations: true })).made).toEqual(NOTHING)
     expect(await counts()).toEqual(before)
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
-    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 } })
+    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 } })
   })
 
-  it('gives a new site its work centres, and only those: its switch is on from the start', async () => {
+  it('gives a new site its work centres and its stations, and only those: its switch is on from the start', async () => {
     const site = (await ok('owner', 'POST', '/org/sites', { companyId: company, code: 'NEW', name: 'Seed new plant', kind: 'PLANT', timezone: 'Europe/Rome' }, 201)) as Json
     const siteId = (await admin<{ id: string }>(`SELECT id FROM "Site" WHERE code = 'NEW'`))[0]!.id
     expect(site).toBeTruthy()
@@ -225,7 +234,13 @@ describe('POST /admin/setup/fill', () => {
       ['NEW', 'PACKING'],
       ['NEW', 'SEWING'],
     ])
+    // And a place to stand for each: named as the department is, in the company's language; the page says it, one press makes them.
+    expect(seen.departments.missingStations.map((row: Json) => [row.siteCode, row.kind]).sort()).toEqual(seen.departments.missingCentres.map((row: Json) => [row.siteCode, row.kind]).sort())
     expect((await fill('owner', { workCentres: true })).made).toEqual({ ...NOTHING, workCentres: 5 })
+    expect((await fill('owner', { stations: true })).made).toEqual({ ...NOTHING, stations: 5 })
+    const names = (await admin(`SELECT name FROM "Station" WHERE "siteId" = $1`, [siteId])).map((row) => row.name).sort()
+    expect(names).toEqual(seen.departments.missingStations.filter((row: Json) => row.siteCode === 'NEW').map((row: Json) => row.name).sort())
+    expect((await setup('owner')).departments.missingStations).toEqual([])
   })
 
   it('gives an old site with some help calls every other usual one, SAFETY first, and leaves alone what it has and what is switched off', async () => {

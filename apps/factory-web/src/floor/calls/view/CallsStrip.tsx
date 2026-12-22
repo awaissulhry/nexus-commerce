@@ -10,7 +10,7 @@ import type { AnswerStep } from '../../basket/help/api'
 import { callWords } from '../../tasks/help/model'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
-import { buttonsOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type SentAnswers } from '../model'
+import { agoOf, buttonsOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type SentAnswers } from '../model'
 import '../calls.css'
 
 /**
@@ -63,6 +63,7 @@ function CallCard({ call, now, sent, onAnswer, onBasket }: { call: CallForMe; no
   const comes = call.mine || (sent?.step === 'ON_THE_WAY' && sent.ticks !== 'refused')
   const tone = toneOf(call, comes)
   const minutes = minutesSince(call.sentAt, now)
+  const ago = agoOf(minutes)
   const place = placeName(call)
   const Icon = call.hurt ? Ambulance : BellRing
   const waits = sent !== undefined && sent.ticks !== 'refused' && sent.ticks !== 'recorded'
@@ -79,7 +80,7 @@ function CallCard({ call, now, sent, onAnswer, onBasket }: { call: CallForMe; no
             <MapPin aria-hidden />
             {t(placeKey(call), { name: place })}
           </span>
-          <span className="fw-call-since">{minutes === 0 ? fw('now') : t('since', { count: minutes })}</span>
+          <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
         {comes ? <p className="fw-call-state">{fw(call.group === 'ASK' ? 'youTook' : 'youCome')}</p> : call.escalated ? <p className="fw-call-state">{fw('nobodyCame')}</p> : null}

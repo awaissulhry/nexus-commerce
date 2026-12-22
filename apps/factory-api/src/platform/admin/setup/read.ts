@@ -26,6 +26,7 @@ import { usualCallsOf } from '../../../modules/production/calls/usual'
 import { mayWrite } from '../../../modules/product/materials/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
 import { missingCentres } from '../../../modules/production/departments/make'
+import { missingStations } from '../../../modules/production/departments/stations'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
 import type { SetupView } from './contract'
 
@@ -33,7 +34,7 @@ import type { SetupView } from './contract'
  * GET /admin/setup — what a factory has of the usual things and what it lacks, each part read only by who may read it:
  *   numbers      the series one order needs, per active company (numbering.view)
  *   sizes        the size lists (product.styles.view); the usual two are missing only when there is none at all
- *   departments  every department, and the work centres their kinds lack at a plant (as the departments' own read, or who keeps them)
+ *   departments  every department, and the work centres and the stations their kinds lack at a plant (as the departments' own read, or who keeps them)
  *   baskets      the active plants with "Make the baskets when I print" (production.settings.view)
  *   places       the active plants and the usual places each lacks (inventory.locations.view, over every customer: a place names them all)
  *   morningRun   the active plants and when the plan runs there every day (planning.view)
@@ -121,6 +122,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
         may: keepsDepartments,
         departments: rows.map(departmentViewOf),
         missingCentres: keepsDepartments ? (await missingCentres(client, kinds)).map(({ siteId, siteCode, kind }) => ({ siteId, siteCode, kind })) : [],
+        missingStations: keepsDepartments ? (await missingStations(client)).map(({ siteId, siteCode, kind, name }) => ({ siteId, siteCode, kind, name })) : [],
       }
     }
 
