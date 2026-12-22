@@ -171,7 +171,8 @@
       "letterhead": "Your company’s data on the paper is not complete. Fill it in under Settings first.",
       "changed": "Something changed meanwhile, so nothing was ordered. Close this and look at the list again.",
       "other": "It could not be ordered. Nothing was sent."
-    }
+    },
+    "sample": "A sample order…"
   },
   "how": {
     "label": "How do you order?",

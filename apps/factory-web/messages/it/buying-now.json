@@ -171,7 +171,8 @@
       "letterhead": "I dati della tua azienda sul documento non sono completi. Completali prima nelle impostazioni.",
       "changed": "Nel frattempo è cambiato qualcosa, quindi non è stato ordinato nulla. Chiudi e riguarda l’elenco.",
       "other": "Non è stato possibile ordinare. Non è partito nulla."
-    }
+    },
+    "sample": "Un ordine di campioni…"
   },
   "how": {
     "label": "Come ordini?",

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { MessageCircle, Phone, Plus, Send, ShoppingCart, X } from 'lucide-react'
 import { Banner, Field, SuggestField } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
@@ -265,7 +266,21 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
   const t = useBuyingWords()
   const pick = model.pick!
   return (
-    <WindowShell open onClose={actions.onClose} width={520} icon={ShoppingCart} tone="violet" title={t('window.new')} subtitle={t('window.newHint')}>
+    <WindowShell
+      open
+      onClose={actions.onClose}
+      width={520}
+      icon={ShoppingCart}
+      tone="violet"
+      title={t('window.new')}
+      subtitle={t('window.newHint')}
+      // A sample order names its style and its round: it is made in a window of its own.
+      more={
+        <Button variant="quiet" asChild>
+          <Link href={`${model.prefix}/purchasing/sourcing?new=1`}>{t('window.sample')}</Link>
+        </Button>
+      }
+    >
       <div className="fw-bn-stack">
         {model.facts.status === 'error' ? <Banner tone="danger" title={t('window.readFailed')} /> : null}
         {pick.sites.length > 1 ? (

@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { SupplyLate } from '../../planning/exceptions/supply-late/api'
@@ -11,6 +11,11 @@ import { badPrice, bodyOf, buyingRights, canOrder, comesToday, groupsOf, hurryOf
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
+
+// A window draws itself over the page only in a browser: here its name, its body and its button stand in the page, so their words are read.
+vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
+  WindowShell: ({ title, subtitle, act, more, children }: { title: string; subtitle?: string; act?: { words: string; held?: string | null } | null; more?: unknown; children: unknown }) => createElement('section', null, title, ' ', subtitle, children as never, more as never, act ? createElement('button', null, act.words, ' | ', act.held ?? 'goes') : null),
+}))
 
 /** Buying: what stands on the list and why, what one press orders, what the supplier reads, and what a person without a right sees. */
 const TODAY = '2026-12-22'
@@ -203,6 +208,11 @@ describe('the page "Ordered"', () => {
 describe('the window on the screen', () => {
   const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, ...over })
   const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing }
+  it('a new order by hand starts with its supplier, or as a sample order', () => {
+    const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [] } }), actions }))
+    expect(html).toContain('/w/SCA/purchasing/sourcing?new=1')
+    expect(html).toContain('A sample order…')
+  })
   it('compiles for both languages with the thing to add', () => {
     expect(orderThing().sold).toBe(true)
     for (const locale of ['en', 'it'] as const) expect(() => render(createElement(OrderWindow, { model: model(), actions }), locale)).not.toThrow()
