@@ -7,6 +7,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { EmergencyNumber } from '../frame/view/EmergencyLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { designScreen } from './fixtures'
+import { overtakenCalls, type QueueItem } from './model'
 import { SyncView, type RefusedRowModel, type SyncViewModel } from './view/SyncView'
 
 const AT = '2026-12-22T09:31:00.000Z'
@@ -35,5 +36,25 @@ describe('a call the office did not take can be put away', () => {
     const html = draw([HURT])
     for (const words of ['A person is hurt: the call', 'The call did not go out.', 'Press Help, then the red button.', 'href="tel:1122"']) expect(html, words).toContain(words)
     expect(draw([row({})])).not.toContain('tel:1122')
+  })
+})
+
+describe('a refused call that went out after all', () => {
+  const item = (id: string, minute: number, extra: Partial<QueueItem> = {}): QueueItem => ({ clientEventId: id, seq: minute, kind: 'andon.call.send', payload: { typeId: 'type-1', bundleId: 'basket-1' }, occurredAt: `2026-12-22T09:${String(minute).padStart(2, '0')}:00.000Z`, workerId: 'worker-1', deviceId: 'phone-1', state: 'refused', attempts: 1, refusal: { id: `kept-${id}`, code: 'NO_STATION', message: 'x', fix: 'y', final: true }, recordedAt: null, result: null, numbered: null, ...extra })
+  const went = (extra: Partial<QueueItem> = {}) => [item('new', 40, { state: 'recorded', refusal: null, ...extra })]
+  const left = (items: readonly QueueItem[], sent: readonly QueueItem[]) => overtakenCalls(items, sent).map((entry) => entry.clientEventId)
+
+  it('leaves by itself: the same person, the same kind, the same basket, later', () => {
+    expect(left([item('old', 31)], went())).toEqual(['old'])
+  })
+
+  it('stays for another basket, another kind, another person, an earlier call, an act that is no call', () => {
+    for (const other of [{ payload: { typeId: 'type-1', bundleId: 'basket-2' } }, { payload: { typeId: 'type-2', bundleId: 'basket-1' } }, { workerId: 'worker-2' }, { occurredAt: '2026-12-22T09:05:00.000Z' }, { kind: 'production.scan.report' as const }]) expect(left([item('old', 31)], went(other)), JSON.stringify(other)).toEqual([])
+    expect(left([item('old', 31, { refusal: { id: 'k', code: 'BUSY', message: 'x', fix: 'y', final: false } })], went())).toEqual([])
+  })
+
+  it('never for a person hurt: that one says what to do', () => {
+    const hurt = { payload: { code: 'SAFETY' } }
+    expect(left([item('old', 31, hurt)], went(hurt))).toEqual([])
   })
 })
