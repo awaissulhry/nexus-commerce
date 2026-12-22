@@ -77,6 +77,18 @@ export function loginStop(ready: Ready | null): LoginStop {
   return ready.rulesPublished ? null : 'rules'
 }
 
+export type Asked = 'no' | 'going' | 'yes'
+/** The missing portal rules of one company, as a window says them; `at`: its name, where several companies stand on the page. */
+export interface RulesMissing {
+  readonly companyId: string
+  readonly at?: string | undefined
+  readonly mayPublish: boolean
+  readonly ask: { readonly id: string; readonly name: string } | null
+  readonly asked: Asked
+  /** The window that writes them. */
+  readonly href: string
+}
+
 /** The login is given with this press: asked, possible, and the person has a name and an address. */
 export function givesLogin(draft: NewBrandDraft, ready: Ready | null): boolean {
   return draft.login && loginStop(ready) === null && personName(draft) !== '' && draft.person.email.trim() !== ''

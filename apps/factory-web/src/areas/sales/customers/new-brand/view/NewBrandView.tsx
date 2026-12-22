@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Bell, Check, CheckCircle2, Info, Send, Users } from 'lucide-react'
+import { Bell, Check, CheckCircle2, Info, Users } from 'lucide-react'
 import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { Button, Checkbox, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
@@ -12,7 +12,8 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { Problems } from '../../../../parties/_shared/model'
 import { CountrySelect, IdentityFields } from '../../../../parties/_shared/view/dialogs'
 import type { Look, Ready } from '../api'
-import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, missingOf, NS, TYPES, type NewBrandDraft } from '../model'
+import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, missingOf, NS, TYPES, type NewBrandDraft, type RulesMissing } from '../model'
+import { RulesBanner } from './RulesBanner'
 import '../../../../parties/_shared/parties.css'
 import '../new-brand.css'
 
@@ -37,9 +38,8 @@ export interface NewBrandModel {
   readonly codeProblem: string | null
   readonly busy: boolean
   readonly companies: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly asked: 'no' | 'going' | 'yes'
-  /** The page of the portal rules (Read and publish…). */
-  readonly rulesHref: string
+  /** The portal rules of the company are missing: said first, with the button that solves it; null: they are there (or not the person's to give a login). */
+  readonly rules: RulesMissing | null
   readonly hrefOf: (partyId: string, customer: boolean) => string
 }
 
@@ -132,6 +132,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
           if (!held && !model.busy) actions?.onSubmit?.()
         }}
       >
+        {stop === 'rules' && model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAsk} />}
         {model.refused && model.refused.field === null && <Banner tone="danger" title={t(model.refused.key)} />}
         <div className="fw-nb-row is-name">
           <Field label={t(`name.${draft.type}`)} required error={own('name')}>
@@ -191,28 +192,6 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
             </Field>
           </div>
         </fieldset>
-
-        {stop === 'rules' && ready && (
-          <Banner
-            tone="warning"
-            title={t('rules.title')}
-            action={
-              ready.mayPublish ? (
-                <Button size="sm" asChild>
-                  <a href={model.rulesHref} target="_blank" rel="noopener">
-                    {t('rules.publish')}
-                  </a>
-                </Button>
-              ) : ready.ask && model.asked !== 'yes' ? (
-                <Button size="sm" onClick={() => actions?.onAsk?.()} heldReason={model.asked === 'going' ? t('rules.asking') : null}>
-                  <Send size={13} aria-hidden /> {t('rules.ask', { name: ready.ask.name })}
-                </Button>
-              ) : undefined
-            }
-          >
-            {t('rules.body')} {ready.mayPublish ? null : ready.ask ? (model.asked === 'yes' ? t('rules.asked', { name: ready.ask.name }) : null) : t('rules.nobody')}
-          </Banner>
-        )}
 
         {stop === 'right' ? (
           <p className="fw-nb-hint">{t('login.noRight')}</p>

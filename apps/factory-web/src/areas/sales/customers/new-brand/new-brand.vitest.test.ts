@@ -112,6 +112,11 @@ describe('the window', () => {
     expect(draw('rules-ask')).toContain('Ask Otto Owner')
     expect(draw('rules-ask')).toContain('Make the brand')
     expect(draw('rules-publish')).toContain('Read and publish…')
+    expect(draw('rules-publish')).toContain('write=PORTAL_TERMS')
+    // Said before anything is typed.
+    for (const id of ['rules-ask', 'rules-publish']) expect(draw(id).indexOf('the portal rules are not published'), id).toBeLessThan(draw(id).indexOf('Name of the brand'))
+    expect(draw('rules-asked')).toContain('Otto Owner has a task now.')
+    expect(draw('rules-asked')).not.toContain('Ask Otto Owner')
     expect(draw('known')).toContain('Volta Riders is here already')
     expect(filled).not.toContain('Type your code')
     expect(filled.match(/Your code/g)).toHaveLength(1)
