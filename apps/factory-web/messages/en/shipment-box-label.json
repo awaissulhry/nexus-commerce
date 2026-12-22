@@ -7,8 +7,8 @@
     "before_other": "The printed labels of boxes {boxes} are out of date: print them again.",
     "other_one": "The label of box {boxes} is not printed yet, or is out of date.",
     "other_other": "The labels of boxes {boxes} are not printed yet, or are out of date.",
-    "draft_one": "Box {boxes} can have its label now. It stays good after “Mark packed”, unless something on it changes.",
-    "draft_other": "Boxes {boxes} can have their labels now. They stay good after “Mark packed”, unless something on them changes."
+    "draft_one": "Box {boxes} can have its label now. The label stays good when the shipment is packed, unless something on it changes.",
+    "draft_other": "Boxes {boxes} can have their labels now. The labels stay good when the shipment is packed, unless something on them changes."
   },
   "print": "Print the labels",
   "printAgain": "Print again",

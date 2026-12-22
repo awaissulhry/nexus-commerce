@@ -441,7 +441,7 @@
       "open": "Open"
     },
     "problem": {
-      "NOT_SCANNED": "Garments still to scan",
+      "NOT_SCANNED": "Garments not in a carton yet",
       "SERIALS_NOT_IN_CARTONS": "Serials not in a carton",
       "CARTON_OPEN": "A carton is still open",
       "MARKS_NOT_PRINTED": "Marks to print"

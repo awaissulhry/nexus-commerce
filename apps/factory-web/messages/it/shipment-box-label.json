@@ -7,8 +7,8 @@
     "before_other": "Le etichette stampate dei colli {boxes} non sono più aggiornate: ristampale.",
     "other_one": "L’etichetta del collo {boxes} non è ancora stampata o non è aggiornata.",
     "other_other": "Le etichette dei colli {boxes} non sono ancora stampate o non sono aggiornate.",
-    "draft_one": "L’etichetta del collo {boxes} si può già stampare. Resta valida dopo «Segna come imballata», se non cambia nulla di ciò che riporta.",
-    "draft_other": "Le etichette dei colli {boxes} si possono già stampare. Restano valide dopo «Segna come imballata», se non cambia nulla di ciò che riportano."
+    "draft_one": "L’etichetta del collo {boxes} si può già stampare. Resta valida quando la spedizione è imballata, se non cambia nulla di ciò che riporta.",
+    "draft_other": "Le etichette dei colli {boxes} si possono già stampare. Restano valide quando la spedizione è imballata, se non cambia nulla di ciò che riportano."
   },
   "print": "Stampa le etichette",
   "printAgain": "Ristampa",

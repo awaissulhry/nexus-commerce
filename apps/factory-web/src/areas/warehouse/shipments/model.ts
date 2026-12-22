@@ -455,7 +455,9 @@ export function readyChecks(facts: RecordFacts & { documents: Documents | null }
   else if (documents.warnings.length > 0) checks.push({ code: 'documents', state: 'warn', words: phrase('ready.documents.fallback', { count: documents.warnings.length }), tab: 'documents' })
   else checks.push({ code: 'documents', state: 'ok', words: phrase('ready.documents.ok'), tab: 'documents' })
   const packed = shipment.status !== 'DRAFT' && shipment.status !== 'CANCELLED'
-  checks.push({ code: 'packed', state: packed ? 'ok' : 'open', words: packed ? phrase('ready.packed.ok', { count: shipment.parcels.length }) : phrase('ready.packed.open', { count: packingNeeds(shipment).length }), tab: 'lines' })
+  const needs = packed ? 0 : packingNeeds(shipment).length
+  if (packed) checks.push({ code: 'packed', state: 'ok', words: phrase('ready.packed.ok', { count: shipment.parcels.length }), tab: 'lines' })
+  else checks.push({ code: 'packed', state: needs > 0 ? 'open' : 'warn', words: needs > 0 ? phrase('ready.packed.open', { count: needs }) : phrase('ready.packed.ready'), tab: 'lines' })
   if (!shipment.ddtRequired) checks.push({ code: 'ddt', state: 'notNeeded', words: phrase('ready.ddt.notNeeded'), tab: 'documents' })
   else checks.push({ code: 'ddt', state: facts.ddt ? 'ok' : 'open', words: facts.ddt ? phrase('ready.ddt.ok', { number: facts.ddt.number }) : phrase('ready.ddt.open'), tab: 'documents' })
   if (shipment.transportBy !== 'CARRIER') checks.push({ code: 'labels', state: 'notNeeded', words: phrase(`ready.labels.${shipment.transportBy}`), tab: 'carrier' })
