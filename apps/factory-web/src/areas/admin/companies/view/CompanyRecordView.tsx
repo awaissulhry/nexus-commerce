@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { countryName } from '@nexus/factory-domain/documents/i18n'
+import { isAbroadCompany, taxNumberName } from '@nexus/factory-domain/tax/abroad'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -20,7 +22,7 @@ import {
   addressLine,
   changedFields,
   companyDraft,
-  companyProblems,
+  companyProblems, draftAbroad,
   DEFAULT_FIELDS,
   issueKey,
   LEGAL_FIELDS,
@@ -163,6 +165,7 @@ function useDraft(company: Company, initial: CompanyDraft | null | undefined) {
 
 function LegalTab({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
   const t = useT('admin')
+  const locale = useLocale()
   const { read, draft, setDraft } = useDraft(company, model.draft)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, LEGAL_FIELDS)
@@ -176,7 +179,37 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
     </Field>
   )
 
+  // Outside Italy the page asks what that country's invoice says: its own tax numbers, its register, the rate of a sale at home.
+  const abroad = draftAbroad(draft)
+  const country = draft.addressCountry.trim().toUpperCase()
+  const numbers = (['fiscalCode', 'vatNumber'] as const).map((field) => ({ field, label: taxNumberName(country, field, String(draft[field]), locale) }))
+  // A country with one name for both: one field, and the second only where it holds something.
+  const shownNumbers = numbers.filter((entry, index) => index === 0 || entry.label !== numbers[0]!.label || String(draft[entry.field]) !== '' || String(read[entry.field]) !== '')
+
   if (!editable) {
+    if (abroad)
+      return (
+        <div className="fw-adm-stack">
+          <Card header={t('company.legal.identity')} headingLevel={2} padded>
+            <KeyValue
+              columns={2}
+              labelCase="sentence"
+              items={[
+                { label: t('org.field.legalName'), value: company.legalName },
+                { label: t('company.field.tradeName'), value: dash(company.tradeName) },
+                ...shownNumbers.map((entry) => ({ label: entry.label, value: dash(company[entry.field]) })),
+                { label: t('company.abroad.register'), value: dash([company.reaOffice, company.reaNumber].filter(Boolean).join(' ')) },
+                { label: t('company.field.address'), value: dash(addressLine(company.address)) },
+                { label: t('company.abroad.homeRate', { country: countryName(country, locale) }), value: company.homeTaxRatePct ? `${company.homeTaxRatePct} %` : t('company.abroad.homeRateNone') },
+              ]}
+            />
+            <Readiness company={company} />
+          </Card>
+          <Card header={t('company.legal.look')} headingLevel={2} padded>
+            <KeyValue labelCase="sentence" items={[{ label: t('company.field.footer'), value: dash(company.documentFooter) }]} />
+          </Card>
+        </div>
+      )
     return (
       <div className="fw-adm-stack">
         <Card header={t('company.legal.identity')} headingLevel={2} padded>
@@ -224,12 +257,25 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         event.preventDefault()
       }}
     >
-      <Card header={t('company.legal.identity')} description={t('company.legal.identityHint')} headingLevel={2} padded>
+      <Card header={t('company.legal.identity')} description={abroad ? t('company.abroad.identityHint') : t('company.legal.identityHint')} headingLevel={2} padded>
         <div className="fw-adm-form">
           {text('legalName', t('org.field.legalName'), { wide: true })}
           {text('tradeName', t('company.field.tradeName'))}
-          {text('vatNumber', t('org.field.vatNumber'), { placeholder: 'IT00000000000' })}
-          {text('fiscalCode', t('company.field.fiscalCode'))}
+          {abroad ? (
+            shownNumbers.map((entry) => <Fragment key={entry.field}>{text(entry.field, entry.label)}</Fragment>)
+          ) : (
+            <>
+              {text('vatNumber', t('org.field.vatNumber'), { placeholder: 'IT00000000000' })}
+              {text('fiscalCode', t('company.field.fiscalCode'))}
+            </>
+          )}
+          {abroad ? (
+            <>
+              {text('reaNumber', t('company.abroad.register'), { hint: t('company.abroad.registerHint') })}
+              {text('homeTaxRatePct', t('company.abroad.homeRate', { country: countryName(country, locale) }), { hint: t('company.abroad.homeRateHint'), placeholder: '18' })}
+            </>
+          ) : (
+          <>
           <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
             <Select id="company-regimeFiscale" value={draft.regimeFiscale} onChange={(event) => set('regimeFiscale', event.target.value)}>
               <option value="">{t('company.regime.none')}</option>
@@ -253,6 +299,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
               <Toggle checked={draft.inLiquidation} onChange={(next) => set('inLiquidation', next)} aria-label={t('company.field.inLiquidation')} />
             </label>
           </div>
+          </>
+          )}
           {text('line1', t('org.field.line1'), { wide: true, id: 'company-address' })}
           {text('line2', t('company.field.line2'), { wide: true })}
           {text('postalCode', t('org.field.postalCode'))}
@@ -261,7 +309,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           {text('addressCountry', t('org.field.country'))}
         </div>
       </Card>
-      <Card header={t('company.legal.invoicing')} description={t('company.legal.invoicingHint')} headingLevel={2} padded>
+      <Card header={abroad ? t('company.abroad.invoices') : t('company.legal.invoicing')} description={abroad ? t('company.abroad.invoicesHint') : t('company.legal.invoicingHint')} headingLevel={2} padded>
+        {!abroad && (
         <div className="fw-adm-form">
           {text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
           {text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
@@ -269,6 +318,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             <Input value={company.currency} readOnly />
           </Field>
         </div>
+        )}
         <Readiness company={company} />
       </Card>
       <Card header={t('company.legal.look')} description={t('company.legal.lookHint')} headingLevel={2} padded>
@@ -298,7 +348,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
 function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
-  const target: Record<string, string> = { vatNumber: 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const outside = isAbroadCompany(company)
+  const target: Record<string, string> = { vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">
@@ -306,7 +357,7 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(outside && field === 'vatNumber' ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
             </li>
           )
         })}

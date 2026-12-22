@@ -147,7 +147,8 @@
     "fixFirst_one": "Correggi prima 1 problema",
     "fixFirst_other": "Correggi prima {count} problemi",
     "unsaved_one": "1 modifica non salvata",
-    "unsaved_other": "{count} modifiche non salvate"
+    "unsaved_other": "{count} modifiche non salvate",
+    "percent": "Un’aliquota da 0 a 100, per esempio 18."
   },
   "grains": {
     "label": "Vede i soldi",
@@ -426,6 +427,17 @@
       "title": "Valori predefiniti",
       "hint": "Valori con cui iniziano i nuovi record di questa società.",
       "where": "Il dominio di invio delle e-mail di questa società si imposta in Sistema › Connessioni e API; le sue numerazioni in Sistema › Documenti e numerazioni."
+    },
+    "abroad": {
+      "identityHint": "Quello che ogni fattura e bolla di questa azienda stampa.",
+      "register": "Numero nel registro delle società",
+      "registerHint": "Come lo dà il vostro registro; vuoto se non c’è.",
+      "homeRate": "Aliquota per una vendita dentro {country} (%)",
+      "homeRateHint": "Chiedete al vostro consulente. La merce che lascia il paese porta lo 0 %.",
+      "homeRateNone": "Non ancora scritta",
+      "invoices": "Fatture",
+      "invoicesHint": "Il PDF è la fattura. Niente va a un ufficio delle imposte.",
+      "numberMissing": "Il numero fiscale"
     }
   },
   "site": {

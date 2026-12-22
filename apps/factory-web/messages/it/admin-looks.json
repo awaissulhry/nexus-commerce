@@ -136,7 +136,8 @@
     "bicHint": "Serve solo per i pagamenti da lontano.",
     "where": "Sta in “Come pagare” sulla fattura, e nella fattura elettronica.",
     "takesOff": "Salvato vuoto, il conto sparisce dai documenti.",
-    "invalid": "Questo conto non è ancora giusto. Controlla l’IBAN e il nome."
+    "invalid": "Questo conto non è ancora giusto. Controlla l’IBAN e il nome.",
+    "byNumber": "Sui documenti sta il numero di conto {number}. Un IBAN qui ne prende il posto."
   },
   "versions": {
     "title": "Versioni",

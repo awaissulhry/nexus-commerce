@@ -98,7 +98,7 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       if (row.kind === 'goods' && row.row.noPrice) return createElement(NoPricePanel, { row: row.row, href: nowhere })
       if (!may) return createElement(WaitsForFinance, { name: row.row.party.name, href: null })
       const look = { ...LOOK, party: row.row.party, ...model.look }
-      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], partyHref: nowhere, settingsHref: nowhere })
+      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
     }
     case 'late':
       return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })

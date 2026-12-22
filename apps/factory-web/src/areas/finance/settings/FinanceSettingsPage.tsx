@@ -172,7 +172,7 @@ function SettingsContainer() {
       try {
         await ensureFresh('stepUp.sentence.bank')
         const saved = await guard('stepUp.sentence.bank', () =>
-          saveBankDetails(api, companyId, { version: current.version, accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }, key),
+          saveBankDetails(api, companyId, { version: current.version, accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), accountNumber: blank(input.accountNumber), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }, key),
         )
         setBank({ value: saved, problem: null })
         void readTopics()

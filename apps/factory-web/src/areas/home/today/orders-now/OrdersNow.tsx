@@ -23,6 +23,7 @@ import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { useToInvoice } from '../to-invoice/use-to-invoice' // "Shipped, not invoiced"
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
 
@@ -50,7 +51,7 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  */
 export function OrdersNow() {
   return (
-    <WithMessages namespaces={[TODAY_NS, 'home', 'orders-sheet', 'order-life', 'department']}>
+    <WithMessages namespaces={[TODAY_NS, 'home', 'home-to-invoice', 'orders-sheet', 'order-life', 'department']}>
       <Now />
     </WithMessages>
   )
@@ -131,6 +132,11 @@ function Now() {
   const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
+  // Goods that left and have no invoice, for who may make it; the queue's own words for the same goods then stay away.
+  const toInvoice = useToInvoice(prefix)
+  const queueRows = toInvoice.cards.length === 0 ? rowsNeeding : rowsNeeding.filter((item) => item.kind !== 'INVOICE_TO_ISSUE')
+  const waiting = needs.length + toInvoice.cards.length + queueRows.length
+  const settled = ready && toInvoice.ready
   const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
@@ -220,17 +226,18 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
-          {!ready ? (
+        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0} title={t('orders.needs')} count={settled ? waiting : null}>
+          {!settled ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : needs.length + rowsNeeding.length === 0 ? (
+          ) : waiting === 0 ? (
             <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
               {needs.map((need) => (
                 <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}
-              {rowsNeeding.map((item) => (
+              {toInvoice.cards}
+              {queueRows.map((item) => (
                 <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
               ))}
             </RowCards>

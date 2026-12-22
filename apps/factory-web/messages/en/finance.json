@@ -23,12 +23,18 @@
     "problem": {
       "both": "The holder and the IBAN go together (both empty removes the account).",
       "iban": "An IBAN: two letters, two check digits and the account (spaces allowed).",
-      "ibanCheck": "The IBAN’s check digits do not match: check it against the bank’s."
+      "ibanCheck": "The IBAN’s check digits do not match: check it against the bank’s.",
+      "bothNumber": "The holder goes together with the IBAN or the account number (all empty removes the account).",
+      "one": "The IBAN or the account number, not both.",
+      "bank": "Name the bank: an account number alone finds no bank."
     },
     "save": "Save the bank account",
     "stepUp": "Saving asks a fresh code from your authenticator app.",
     "title": "Bank account",
-    "updated": "Updated"
+    "updated": "Updated",
+    "number": "Account number",
+    "numberHint": "Only when your bank has no IBAN.",
+    "swift": "SWIFT / BIC"
   },
   "basis": {
     "GROSS": "Prices with VAT",
@@ -84,7 +90,12 @@
     "DEBIT_NOTE_TARGET": "The invoice this debit note adds to cannot take one.",
     "SELF_INVOICE_OFF": "Self-invoices wait for the accountant: their switch is off (Finance settings › Tax set-up).",
     "SELF_INVOICE_KIND": "This kind of self-invoice is not built yet.",
-    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad."
+    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
+    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice.",
+    "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
+    "GOODS_START": "The goods left from another country than the one the company stands in. Ask your adviser how this sale is taxed; the app does not decide it.",
+    "HOME_TAX": "A sale inside our own country needs its tax rate. Who manages the company types it once.",
+    "BANK_MISSING": "The invoice does not say where to pay: our company has no bank account yet."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",
@@ -1248,5 +1259,15 @@
     "vies": "The customer’s VAT number was valid at VIES on {date}.",
     "whyLabel": "Why no VAT: {code}",
     "whyTitle": "Why no VAT?"
+  },
+  "homeTax": {
+    "title": "Tax on your invoices",
+    "type": "Type the rate",
+    "change": "Change the rate",
+    "leaves": "The goods leave {country}",
+    "stays": "The goods stay in {country}",
+    "export": "0 %, and the invoice says “Export of goods”",
+    "none": "No rate yet: such an invoice waits for it",
+    "who": "The Owner types it on the company’s page."
   }
 }

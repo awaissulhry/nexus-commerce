@@ -390,9 +390,10 @@ export const queueDdtSchema = z.object({
   valueAmount: z.number().optional(),
   depositPaidAmount: z.number().optional(),
   drafts: z.array(z.string()),
-  immediate: deadlineSchema,
+  /** Null: a company outside Italy has no last day to invoice. */
+  immediate: deadlineSchema.nullable(),
   /** B-W2a-54 (FIN-065): its deadline by the customer's preset (the day the timers count down to). */
-  deadline: deadlineSchema.optional(),
+  deadline: deadlineSchema.nullable().optional(),
   /** B-W2a-54 (FIN-060): its shipment's freight (amount null: not decided yet; absent without the price grain). */
   freight: z.object({ amount: z.number().nullable().optional(), currency: z.string(), billed: z.boolean() }).optional(),
 })
@@ -410,7 +411,7 @@ export const queueShipmentSchema = z.object({
   valueAmount: z.number().optional(),
   depositPaidAmount: z.number().optional(),
   drafts: z.array(z.string()),
-  deadline: deadlineSchema,
+  deadline: deadlineSchema.nullable(),
 })
 export type QueueShipment = z.infer<typeof queueShipmentSchema>
 
@@ -678,6 +679,7 @@ export const settingsSchema = z.object({
           vatNumber: z.string().nullable(),
           fiscalCode: z.string().nullable(),
           regimeFiscale: z.string().nullable(),
+          homeTaxRatePct: z.string().nullable().optional(),
           reaOffice: z.string().nullable(),
           reaNumber: z.string().nullable(),
           shareCapital: z.string().nullable(),
@@ -700,7 +702,7 @@ export async function getFinanceSettings(api: ApiClient, signal?: AbortSignal): 
   return (await api.get('/invoicing/settings', { schema: z.object({ settings: settingsSchema }), signal })).settings
 }
 
-export const bankSchema = z.object({ companyId: z.string(), bank: z.object({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), version: z.number(), updatedAt: instant })
+export const bankSchema = z.object({ companyId: z.string(), bank: z.object({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), version: z.number(), updatedAt: instant })
 export type BankDetails = z.infer<typeof bankSchema>
 
 /** The company's bank account the invoices and the deposit page print (companies.bank.view). */
@@ -709,6 +711,6 @@ export function getBankDetails(api: ApiClient, companyId: string, signal?: Abort
 }
 
 /** Saves it (companies.bank.manage and a fresh step-up); every field empty removes the account. */
-export function saveBankDetails(api: ApiClient, companyId: string, body: { version: number; accountHolder: string | null; iban: string | null; bic: string | null; bankName: string | null }, idempotencyKey: string): Promise<BankDetails> {
+export function saveBankDetails(api: ApiClient, companyId: string, body: { version: number; accountHolder: string | null; iban: string | null; accountNumber?: string | null; bic: string | null; bankName: string | null }, idempotencyKey: string): Promise<BankDetails> {
   return api.request('PUT', `/companies/${encodeURIComponent(companyId)}/bank-details`, { body, schema: bankSchema, idempotencyKey })
 }

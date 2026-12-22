@@ -82,7 +82,7 @@ function BankDialog({ model, problem, actions }: { model: LooksModel; problem: s
           if (model.busy === null) actions?.onBank?.(draft)
         }}
       >
-        <Field label="IBAN" hint={draft.iban.trim() === '' && details?.bank ? t('bank.takesOff') : undefined}>
+        <Field label="IBAN" hint={draft.iban.trim() === '' && draft.accountNumber ? t('bank.byNumber', { number: draft.accountNumber }) : draft.iban.trim() === '' && details?.bank ? t('bank.takesOff') : undefined}>
           <Input value={draft.iban} maxLength={60} spellCheck={false} autoComplete="off" onChange={(event) => set({ iban: event.target.value })} />
         </Field>
         <Field label={t('bank.name')}>

@@ -116,19 +116,22 @@ export const ibanWords = (iban: string): string => iban.replace(/\s+/g, '').repl
 export interface BankDraft {
   readonly accountHolder: string
   readonly iban: string
+  /** An account named by its number (a bank without IBANs): kept as it is here; it is changed in Settings › Money. */
+  readonly accountNumber?: string | null
   readonly bic: string
   readonly bankName: string
 }
 export const bankDraftOf = (details: BankDetails, companyName: string): BankDraft => ({
   accountHolder: details.bank?.accountHolder ?? companyName,
-  iban: details.bank ? ibanWords(details.bank.iban) : '',
+  iban: details.bank?.iban ? ibanWords(details.bank.iban) : '',
+  accountNumber: details.bank?.accountNumber ?? null,
   bic: details.bank?.bic ?? '',
   bankName: details.bank?.bankName ?? '',
 })
 const orNull = (value: string): string | null => value.trim() || null
 /** What the save sends; an empty IBAN takes the account off. */
-export const bankBodyOf = (draft: BankDraft): { accountHolder: string | null; iban: string | null; bic: string | null; bankName: string | null } =>
-  draft.iban.trim() === '' ? { accountHolder: null, iban: null, bic: null, bankName: null } : { accountHolder: orNull(draft.accountHolder), iban: draft.iban.replace(/\s+/g, ''), bic: orNull(draft.bic), bankName: orNull(draft.bankName) }
+export const bankBodyOf = (draft: BankDraft): { accountHolder: string | null; iban: string | null; accountNumber?: string | null; bic: string | null; bankName: string | null } =>
+  draft.iban.trim() === '' && draft.accountNumber ? { accountHolder: orNull(draft.accountHolder), iban: null, accountNumber: draft.accountNumber, bic: orNull(draft.bic), bankName: orNull(draft.bankName) } : draft.iban.trim() === '' ? { accountHolder: null, iban: null, bic: null, bankName: null } : { accountHolder: orNull(draft.accountHolder), iban: draft.iban.replace(/\s+/g, ''), bic: orNull(draft.bic), bankName: orNull(draft.bankName) }
 
 /** The foot words fit on every paper's foot: at most as many letters as the company keeps. */
 export const FOOT_WORDS_MAX = 1000

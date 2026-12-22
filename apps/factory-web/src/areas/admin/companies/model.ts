@@ -1,3 +1,4 @@
+import { isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import { matches, type Loaded, type Notice } from '../shared/model'
@@ -129,7 +130,7 @@ export function newCompanyProblems(draft: NewCompanyDraft, taken: readonly strin
   const code = draft.code.trim().toUpperCase()
   if (!ORG_CODE.test(code)) out.code = 'form.code'
   else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  if (draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
+  if (!isAbroadCompany({ country: draft.country, address: null }) && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
   if (!/^[A-Z]{2}$/i.test(draft.country.trim())) out.country = 'form.country'
   return out
 }
@@ -200,6 +201,8 @@ export interface CompanyDraft {
   pec: string
   sdiReceiverCode: string
   documentFooter: string
+  /** A company outside Italy: the tax rate of a sale inside its own country, in percent. */
+  homeTaxRatePct: string
   locale: string
   timezone: string
   fiscalYearStartMonth: string
@@ -227,6 +230,7 @@ export function companyDraft(company: Company): CompanyDraft {
     pec: text(company.pec),
     sdiReceiverCode: text(company.sdiReceiverCode),
     documentFooter: text(company.documentFooter),
+    homeTaxRatePct: text(company.homeTaxRatePct),
     locale: company.locale,
     timezone: company.timezone,
     fiscalYearStartMonth: String(company.fiscalYearStartMonth),
@@ -253,6 +257,7 @@ export const LEGAL_FIELDS = [
   'pec',
   'sdiReceiverCode',
   'documentFooter',
+  'homeTaxRatePct',
 ] as const satisfies ReadonlyArray<keyof CompanyDraft>
 export const DEFAULT_FIELDS = ['locale', 'timezone', 'fiscalYearStartMonth'] as const satisfies ReadonlyArray<keyof CompanyDraft>
 
@@ -261,18 +266,24 @@ export function changedFields(before: CompanyDraft, after: CompanyDraft, fields:
   return fields.filter((field) => before[field] !== after[field])
 }
 
+/** Whether the draft's registered office is outside Italy: then the form asks none of the Italian things (factory-domain tax/abroad). */
+export const draftAbroad = (draft: Pick<CompanyDraft, 'addressCountry'>): boolean => isAbroadCompany({ country: draft.addressCountry, address: null })
+
 /** What is wrong with the draft, per field (a message key); the API checks again. */
 export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
   if (draft.legalName.trim() === '') out.legalName = 'form.required'
-  if (draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
+  const abroad = draftAbroad(draft)
+  if (abroad && draft.homeTaxRatePct.trim() !== '' && !/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/.test(draft.homeTaxRatePct.trim())) out.homeTaxRatePct = 'form.percent'
+  if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
   if (draft.shareCapital.trim() !== '' && !/^\d{1,16}(\.\d{1,2})?$/.test(draft.shareCapital.trim())) out.shareCapital = 'form.amount'
   if (draft.sdiReceiverCode.trim() !== '' && !/^[A-Z0-9]{7}$/i.test(draft.sdiReceiverCode.trim())) out.sdiReceiverCode = 'form.sdi'
   if (draft.pec.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.pec.trim())) out.pec = 'form.email'
   const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '')
   if (anyAddress) {
     if (draft.line1.trim() === '') out.line1 = 'form.required'
-    if (draft.postalCode.trim() === '') out.postalCode = 'form.required'
+    // Some countries have no postal codes.
+    if (!abroad && draft.postalCode.trim() === '') out.postalCode = 'form.required'
     if (draft.city.trim() === '') out.city = 'form.required'
   }
   return out
@@ -283,7 +294,7 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   const body: Record<string, unknown> & { version: number } = { version }
   const changed = new Set(changedFields(before, after, fields))
   const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  const plain = ['tradeName', 'vatNumber', 'fiscalCode', 'regimeFiscale', 'reaOffice', 'reaNumber', 'shareCapital', 'pec', 'sdiReceiverCode', 'documentFooter'] as const
+  const plain = ['tradeName', 'vatNumber', 'fiscalCode', 'regimeFiscale', 'reaOffice', 'reaNumber', 'shareCapital', 'pec', 'sdiReceiverCode', 'documentFooter', 'homeTaxRatePct'] as const
   if (changed.has('legalName')) body.legalName = after.legalName.trim()
   for (const field of plain) if (changed.has(field)) body[field] = text(after[field])
   if (changed.has('soleShareholder')) body.soleShareholder = after.soleShareholder

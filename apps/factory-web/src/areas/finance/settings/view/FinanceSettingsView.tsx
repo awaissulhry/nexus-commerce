@@ -6,6 +6,7 @@ import { ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
+import { countryName } from '@nexus/factory-domain/documents/i18n'
 import { LEGAL_WORDING } from '@nexus/factory-domain/tax/vat-treatment'
 import { TAX_RULES } from '@nexus/factory-domain/tax/rules'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -36,7 +37,7 @@ const WORDING = [
 const DEPOSIT_RULES = ['DEPOSIT_INVOICE_IT', 'DEPOSIT_EU_B2B_GOODS', 'DEPOSIT_EU_B2B_SERVICES', 'DEPOSIT_EU_B2C', 'DEPOSIT_EXPORT'] as const
 
 /** The rules every invoice follows, settled or waiting for the accountant (shown as they are: never as settled). */
-const OPEN_RULES = Object.values(TAX_RULES).filter((rule) => rule.status === 'UNVERIFIED' && !(DEPOSIT_RULES as readonly string[]).includes(rule.id))
+const OPEN_RULES = Object.values(TAX_RULES).filter((rule) => rule.status === 'UNVERIFIED' && rule.id !== 'COMPANY_OUTSIDE_ITALY' && !(DEPOSIT_RULES as readonly string[]).includes(rule.id))
 
 /** The accountant's open points the build found (HANDOFF "For the accountant", 2026-10-29). */
 const ACCOUNTANT_POINTS = ['foreignConsumer', 'resendDays', 'progressive'] as const
@@ -145,6 +146,7 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
         {depth?.tax}
         {inItaly && <WordingCard />}
         {inItaly && <AccountantCard />}
+        {!inItaly && <HomeTaxCard company={company} model={model} />}
       </>
     ),
     taxOffice: () => (
@@ -244,13 +246,42 @@ function SellerMissing({ company, model }: { company: CompanySettings; model: Fi
   )
 }
 
+/** Outside Italy: how a sale is taxed, in two sentences, and the one rate that a person types. */
+function HomeTaxCard({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
+  const t = useT('finance')
+  const locale = useLocale()
+  const country = countryName(company.identity?.address?.country ?? '', locale)
+  const rate = company.identity?.homeTaxRatePct ?? null
+  return (
+    <Card padded className="fw-fin-card">
+      <div className="fw-fin-card-head">
+        <h2 className="fw-fin-h2">{t('homeTax.title')}</h2>
+        {model.can.manageCompanies && (
+          <Button size="sm" asChild>
+            <Link href={`${model.prefix}/admin/companies/${company.id}#company-homeTaxRatePct`}>{t(rate === null ? 'homeTax.type' : 'homeTax.change')}</Link>
+          </Button>
+        )}
+      </div>
+      <KeyValue
+        labelCase="sentence"
+        items={[
+          { label: t('homeTax.leaves', { country }), value: t('homeTax.export') },
+          { label: t('homeTax.stays', { country }), value: rate === null ? t('homeTax.none') : `${rate} %` },
+        ]}
+      />
+      {!model.can.manageCompanies && rate === null && <p className="fw-fin-hint">{t('homeTax.who')}</p>}
+    </Card>
+  )
+}
+
 function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: FinanceSettingsActions }) {
   const t = useT('finance')
   const locale = useLocale()
   const part = model.bank
   const bank = part?.value?.bank ?? null
   const [accountHolder, setAccountHolder] = useState(model.draft?.accountHolder ?? bank?.accountHolder ?? '')
-  const [iban, setIban] = useState(model.draft?.iban ?? (bank ? ibanGroups(bank.iban) : ''))
+  const [iban, setIban] = useState(model.draft?.iban ?? (bank?.iban ? ibanGroups(bank.iban) : ''))
+  const [accountNumber, setAccountNumber] = useState(model.draft?.accountNumber ?? bank?.accountNumber ?? '')
   const [bic, setBic] = useState(model.draft?.bic ?? bank?.bic ?? '')
   const [bankName, setBankName] = useState(model.draft?.bankName ?? bank?.bankName ?? '')
   if (part === null)
@@ -262,8 +293,11 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
     )
   if (!part.value) return <PartState problem={part.problem} label={t('bank.title')} onRetry={() => actions?.onRetryBank?.()} />
   const problem = ibanProblem(iban)
-  const empty = iban.trim() === '' && accountHolder.trim() === ''
-  const held = model.busy ? t('held.busy') : problem ? t(problem) : !empty && (iban.trim() === '' || accountHolder.trim() === '') ? t('bank.problem.both') : null
+  // Outside Italy a bank may have no IBAN: then the number of the account and the name of the bank.
+  const byNumber = model.topics?.inItaly === false
+  const account = iban.trim() !== '' || accountNumber.trim() !== ''
+  const empty = !account && accountHolder.trim() === ''
+  const held = model.busy ? t('held.busy') : problem ? t(problem) : !empty && (!account || accountHolder.trim() === '') ? t(byNumber ? 'bank.problem.bothNumber' : 'bank.problem.both') : iban.trim() !== '' && accountNumber.trim() !== '' ? t('bank.problem.one') : accountNumber.trim() !== '' && bankName.trim() === '' ? t('bank.problem.bank') : null
   return (
     <Card padded className="fw-fin-card">
       <div className="fw-fin-card-head">
@@ -280,7 +314,7 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
           className="fw-fin-stack-tight"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!held) actions?.onSaveBank?.({ accountHolder, iban, bic, bankName })
+            if (!held) actions?.onSaveBank?.({ accountHolder, iban, accountNumber, bic, bankName })
           }}
         >
           {model.bankProblem && <Banner tone="danger" title={t(model.bankProblem.key, model.bankProblem.params)} />}
@@ -290,8 +324,13 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
           <Field label={t('bank.iban')} error={problem ? t(problem) : undefined}>
             <Input value={iban} onChange={(event) => setIban(event.target.value)} maxLength={60} autoComplete="off" />
           </Field>
+          {byNumber && (
+            <Field label={t('bank.number')} hint={t('bank.numberHint')}>
+              <Input value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} maxLength={34} autoComplete="off" />
+            </Field>
+          )}
           <div className="fw-fin-two">
-            <Field label={t('bank.bic')}>
+            <Field label={t(byNumber ? 'bank.swift' : 'bank.bic')}>
               <Input value={bic} onChange={(event) => setBic(event.target.value)} maxLength={20} autoComplete="off" />
             </Field>
             <Field label={t('bank.name')}>
@@ -315,8 +354,8 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
           columns={2}
           items={[
             { label: t('bank.holder'), value: bank.accountHolder },
-            { label: t('bank.iban'), value: <span className="fw-fin-code">{ibanGroups(bank.iban)}</span> },
-            { label: t('bank.bic'), value: bank.bic ?? '—' },
+            bank.iban ? { label: t('bank.iban'), value: <span className="fw-fin-code">{ibanGroups(bank.iban)}</span> } : { label: t('bank.number'), value: <span className="fw-fin-code">{bank.accountNumber}</span> },
+            { label: t(byNumber ? 'bank.swift' : 'bank.bic'), value: bank.bic ?? '—' },
             { label: t('bank.name'), value: bank.bankName ?? '—' },
             { label: t('bank.updated'), value: formatDate(part.value.updatedAt, { locale }) },
           ]}

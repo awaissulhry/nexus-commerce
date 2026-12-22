@@ -61,7 +61,9 @@
   "fix": {
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
-    "party": "Apri il cliente"
+    "party": "Apri il cliente",
+    "bank": "Scrivi il conto bancario",
+    "companyPage": "Apri la nostra azienda"
   },
   "front": {
     "again": "Inviala di nuovo…",
@@ -293,6 +295,7 @@
     "credit": "Nota di credito per {customer}",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",
+    "importVat": "Il cliente paga l’IVA all’importazione alla dogana: {country}. Non è su questa fattura.",
     "invoice": "Fattura per {customer}",
     "more": "Altro",
     "noNumber": "Nessuna serie di numeri per quest’anno",

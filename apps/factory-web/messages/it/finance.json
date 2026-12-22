@@ -23,12 +23,18 @@
     "problem": {
       "both": "Intestatario e IBAN vanno insieme (entrambi vuoti eliminano il conto).",
       "iban": "Un IBAN: due lettere, due cifre di controllo e il conto (spazi ammessi).",
-      "ibanCheck": "Le cifre di controllo dell’IBAN non tornano: confrontalo con quello della banca."
+      "ibanCheck": "Le cifre di controllo dell’IBAN non tornano: confrontalo con quello della banca.",
+      "bothNumber": "L’intestatario va insieme all’IBAN o al numero di conto (tutto vuoto toglie il conto).",
+      "one": "L’IBAN o il numero di conto, non tutti e due.",
+      "bank": "Scrivete la banca: un numero di conto da solo non basta."
     },
     "save": "Salva il conto bancario",
     "stepUp": "Il salvataggio chiede un nuovo codice dell’app di autenticazione.",
     "title": "Conto bancario",
-    "updated": "Aggiornato"
+    "updated": "Aggiornato",
+    "number": "Numero di conto",
+    "numberHint": "Solo se la vostra banca non ha un IBAN.",
+    "swift": "SWIFT / BIC"
   },
   "basis": {
     "GROSS": "Prezzi IVA inclusa",
@@ -84,7 +90,12 @@
     "DEBIT_NOTE_TARGET": "La fattura a cui si aggiunge questa nota di debito non può averne una.",
     "SELF_INVOICE_OFF": "Le autofatture attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "SELF_INVOICE_KIND": "Questo tipo di autofattura non è ancora disponibile.",
-    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero."
+    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
+    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura.",
+    "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
+    "GOODS_START": "La merce è partita da un paese diverso da quello dell’azienda. Chiedi al consulente come si tassa questa vendita: l’app non lo decide.",
+    "HOME_TAX": "Una vendita nel nostro stesso paese ha bisogno della sua aliquota. La scrive una volta chi gestisce l’azienda.",
+    "BANK_MISSING": "La fattura non dice dove pagare: la nostra azienda non ha ancora un conto bancario."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
@@ -1248,5 +1259,15 @@
     "vies": "La partita IVA del cliente era valida al VIES il {date}.",
     "whyLabel": "Perché senza IVA: {code}",
     "whyTitle": "Perché senza IVA?"
+  },
+  "homeTax": {
+    "title": "L’imposta sulle vostre fatture",
+    "type": "Scrivi l’aliquota",
+    "change": "Cambia l’aliquota",
+    "leaves": "La merce lascia il paese ({country})",
+    "stays": "La merce resta nel paese ({country})",
+    "export": "0 %, e la fattura dice “Esportazione di merci”",
+    "none": "Ancora nessuna aliquota: una tale fattura la aspetta",
+    "who": "La scrive il titolare sulla pagina dell’azienda."
   }
 }
