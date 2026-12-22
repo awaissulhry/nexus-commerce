@@ -6,7 +6,7 @@ import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
 import { draftRowIdsOf, gridCell, linesGrid, tickBox } from './_harness/lines-grid' // session 2: THE lines grid in the portal's order window
 import { byApi, day, pdf, press } from './_harness/ui'
-import { startsWith, words } from './_harness/words'
+import { words } from './_harness/words'
 
 /**
  * owr-s1-r5-5 — UI golden flow CP-DESIGN-YES: THE DESIGN YES BEFORE CONFIRM (no-stops wave 3, S1 row 5; plan-S1 § "Row 5" r5-5; prototype
@@ -147,10 +147,10 @@ export default defineStage({
       const row = askRow(sales, O('waits.row.designHelp'))
       // One way for a design to the customer: the office looks at it first (the window shows it and names its file), then sends it.
       await press(row.getByRole('button', { name: F('design.look'), exact: true }), 60_000)
-      const look = page.getByRole('dialog', { name: startsWith(DC('look.title', { customer: BRAND_ALPHA.tradeName })) })
+      const look = page.getByRole('dialog', { name: DC('look.title', { customer: BRAND_ALPHA.tradeName }), exact: true })
       await seen(look, 30_000)
       await seen(look.getByText(MOCKUP.name, { exact: true }).first(), 60_000)
-      await press(look.getByRole('button', { name: startsWith(DC('look.send', { customer: BRAND_ALPHA.tradeName })) }))
+      await press(look.getByRole('button', { name: DC('look.send', { customer: BRAND_ALPHA.tradeName }), exact: true }))
       await expect(look).toBeHidden({ timeout: 60_000 })
       await seen(askRow(sales, O('waits.row.designWaits')), 60_000)
       await seen(page.getByText(F('tag.DESIGN_WAITS'), { exact: true }).first(), 60_000)
