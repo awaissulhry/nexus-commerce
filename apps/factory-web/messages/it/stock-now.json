@@ -589,6 +589,7 @@
     "cut": "già tagliato",
     "taken": "è stato annullato",
     "signed": "l’anno è firmato",
+    "quality": "solo la Qualità lo sblocca",
     "problem": {
       "used": "Non può tornare indietro: una parte è stata usata o spostata dopo. Guarda che cosa è successo dopo.",
       "IS_BACK": "Questo è già un annullamento. Rifallo invece.",
@@ -596,6 +597,7 @@
       "ITS_PAGE": "Si annulla dalla sua pagina.",
       "CUT": "Ne è già stato tagliato un pezzo: non torna sullo scaffale.",
       "SIGNED": "L’inventario dell’anno è firmato: i suoi numeri restano.",
+      "QUALITY": "Ha messo questa merce in blocco. Solo la Qualità dice che va bene.",
       "MAY_NOT": "Puoi annullarlo da solo solo nei primi minuti. Chiedi a un collega del magazzino."
     }
   },

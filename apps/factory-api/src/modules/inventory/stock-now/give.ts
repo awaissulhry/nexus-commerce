@@ -176,9 +176,10 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           needs.set(target.id, needs.get(target.id)!.minus(entry.balance.onHand))
         }
       } else {
-        const usable = lying.filter((entry) => entry.hold === null && !entry.place.blocked).sort(oldestFirst)
+        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort(oldestFirst)
+        let usable = usableOf(lying)
+        let read = moves.length
         let left = asked!
-        const taken = new Map<string, Decimal>()
         let total = ZERO
         for (const row of work) {
           const needs = await stillNeeds(tx, row, item.id, itemColourId)
@@ -191,6 +192,12 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           if (!left.gt(0)) break
           const needs = await stillNeeds(tx, row, item.id, itemColourId)
           if (!needs.gt(0) && !last) continue
+          // What the work orders before this one got of this press is gone: read again what lies here.
+          if (read !== moves.length) {
+            usable = usableOf(await lyingAt(tx, site.id, { itemId: item.id, itemColourId }))
+            read = moves.length
+          }
+          const taken = new Map<string, Decimal>()
           const share = shareGive(quantityText(last ? left : Dec.min(left, needs)), [{ workOrderId: row.id, toIssue: quantityText(needs.gt(0) ? needs : ZERO) }], await freeFor(tools, row, item.baseUom, item.id, itemColourId, usable))
           for (const entry of share.parts) {
             left = left.minus(entry.quantity)

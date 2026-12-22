@@ -598,6 +598,15 @@ async function recountInCommand(tools: CommandTools, count: CountRow, lineIds: r
 // ---- submit, approve, send back, cancel ------------------------------------------------------------------------------------
 
 /** The value of the count's differences now (each line at its unit cost) and whether it needs an approval. */
+/** Material without a lot counted away from a hold place (its place is its only hold): a second person says yes, whatever it is worth. */
+async function takesOffHold(tx: CommandTx, lines: readonly LineRow[]): Promise<boolean> {
+  const fewer = lines.filter((line) => line.lotId === null && differs(factsOf(line)) && plannedMoveOf({ ...factsOf(line), locationId: line.locationId })?.fromLocationId)
+  if (fewer.length === 0) return false
+  const held = new Set((await tx.location.findMany({ where: { id: { in: [...new Set(fewer.map((line) => line.locationId))] }, kind: 'QUARANTINE' }, select: { id: true } })).map((place) => place.id))
+  const there = fewer.filter((line) => held.has(line.locationId))
+  return there.length > 0 && (await tx.item.count({ where: { id: { in: [...new Set(there.map((line) => line.itemId))] }, kind: { not: 'FINISHED' } } })) > 0
+}
+
 async function valueOf(tx: CommandTx, count: CountRow, lines: readonly LineRow[]) {
   const company = await tx.company.findUnique({ where: { id: count.companyId }, select: { currency: true } })
   const costs = await unitCostsOf(tx, count.siteId, lines, null)
@@ -633,7 +642,8 @@ export async function submitInCommand(tools: CommandTools, row: CountRow, actorI
   const lines = await readLines(tools.tx, row.id)
   const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
   if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
-  const { value, required } = await valueOf(tools.tx, row, lines)
+  const { value, required: worth } = await valueOf(tools.tx, row, lines)
+  const required = worth || (await takesOffHold(tools.tx, lines))
   const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: actorId, differenceAmount: value.amount, approvalRequired: required })
   await releaseForCount(tools, written)
   changed(tools, written, 'SUBMITTED', row.status, lines.length)
@@ -780,6 +790,8 @@ export async function applyInCommand(tools: CommandTools, count: CountRow, actor
       ...(await postMoves(tools, chunk, {
         issuePath: (index) => `lines/${differing[start + index]!.seq}`,
         periodLockOverride: periodLockOverride,
+        // Approved by another person: a difference at a hold place was among what they said yes to.
+        holdSaid: row.approvalRequired,
       })),
     )
   }

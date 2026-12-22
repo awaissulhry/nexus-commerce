@@ -589,6 +589,7 @@
     "cut": "cut already",
     "taken": "was taken back",
     "signed": "the year is signed",
+    "quality": "only Quality takes it off hold",
     "problem": {
       "used": "It can not go back: some of it was used or moved since. Look at what happened after it.",
       "IS_BACK": "This is a way back itself. Do it again instead.",
@@ -596,6 +597,7 @@
       "ITS_PAGE": "Its own page takes it back.",
       "CUT": "Something is cut from it already: it does not come back to the shelf.",
       "SIGNED": "The inventory of the year is signed: its numbers stay.",
+      "QUALITY": "It put these goods on hold. Only Quality says they are good after all.",
       "MAY_NOT": "You can take it back yourself only in the first minutes. Ask a colleague of the warehouse."
     }
   },

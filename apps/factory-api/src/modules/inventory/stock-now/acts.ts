@@ -17,7 +17,8 @@ import { mayPick } from '../issue/picking'
 import { readPickHeader, type Reader } from '../issue/store'
 import { assertWholeWarehouse, assertWholeWarehouseList, mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
 import { reopenScrappedHide } from '../ledger/moves'
-import { LEDGER_SELECT, postMoves } from '../ledger/post-moves'
+import { LEDGER_SELECT, maySayGood, postMoves } from '../ledger/post-moves'
+import { backTakesOffHold } from '../locations-depth/moves'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { askAgainAfterUndoInCommand } from '../tasks/lifecycle'
 
@@ -94,11 +95,15 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
   }
 }
 
+/** This person did all of it, a moment ago. */
+const isOwnNow = (context: StockContext, moves: readonly MoveRow[], now: Date): boolean =>
+  (context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)) &&
+  now.getTime() - moves[0]!.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000
+
 function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActContext, now: Date): ActBack {
   const first = moves[0]!
   const kind = actKindOf(first.reason)
   const right = RIGHT_OF[kind]
-  const mine = context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)
   return actBackOf({
     kind,
     isReversal: first.reversalOfId !== null,
@@ -106,8 +111,9 @@ function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActCont
     ofRecord: ofRecord(moves, facts.decided),
     cut: moves.some((move) => move.hideId !== null && facts.cut.has(`${move.hideId}|${move.workOrderId}`)),
     signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
+    offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, itemKind: move.item.kind, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
     mayReverse: context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, first),
-    ownNow: mine && right !== undefined && mayAt(context, right, first) && now.getTime() - first.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000,
+    ownNow: isOwnNow(context, moves, now) && right !== undefined && mayAt(context, right, first),
   })
 }
 
@@ -231,6 +237,7 @@ const WHY: Readonly<Record<string, string>> = {
   TAKEN_BACK: 'It was taken back already.',
   ITS_PAGE: 'Its own page takes it back.',
   CUT: 'Something is cut from it already: it does not come back to the shelf.',
+  QUALITY: 'It put these goods on hold. Only Quality says they are good after all.',
   SIGNED: 'The year-end inventory is signed: its numbers stay.',
   MAY_NOT: 'You may not take this back. Ask a colleague of the warehouse.',
 }
@@ -262,7 +269,8 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       if (back.way === 'NONE') throw refuse(back.why)
       // What of it went back already on its own stays back.
       const open = moves.filter((move) => move.reversals.length === 0)
-      const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base) : await movesBack(tools, open, note, base)
+      const own = isOwnNow(context, moves, now)
+      const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base, own) : await movesBack(tools, open, note, base, own)
       tools.audit({ action: 'inventory.actTakenBack', recordType: count ? 'StockCount' : 'StockMove', recordId: count?.id ?? first.id, companyId: first.companyId, siteId: first.siteId, after: { kind: actKindOf(first.reason), of: open.map((move) => move.id), moves: posted, ...(count ? { number: count.number } : {}) }, reason: note })
       return { actId: first.id, kind: actKindOf(first.reason), moves: posted.length, count: count ? { id: count.id, number: count.number } : null }
     },
@@ -272,7 +280,7 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
 }
 
 /** Material given (or brought back) goes the other way work order by work order, through the pick's own reversal. */
-async function workBack(tools: CommandTools, context: StockContext, permission: Permission, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
+async function workBack(tools: CommandTools, context: StockContext, permission: Permission, moves: readonly MoveRow[], note: string, base: string, own: boolean): Promise<string[]> {
   const parts = new Map<string, MoveRow>()
   for (const move of moves) if (!parts.has(partPrefixOf(move.idempotencyKey))) parts.set(partPrefixOf(move.idempotencyKey), move)
   const out: string[] = []
@@ -281,17 +289,17 @@ async function workBack(tools: CommandTools, context: StockContext, permission: 
   for (const [index, move] of sorted.entries()) {
     const header = await readPickHeader(tools.tx, move.workOrderId!)
     if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
-    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}` })
+    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}`, own })
     out.push(...reversal.moves.map((row) => row.id))
   }
   return out
 }
 
-async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
+async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: string, base: string, own: boolean): Promise<string[]> {
   const posted = await postMoves(
     tools,
     moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
-    { key: `${base}:0`, issuePath: () => 'body' },
+    { key: `${base}:0`, issuePath: () => 'body', holdSaid: own },
   )
   const first = moves[0]!
   if (first.reason === 'SCRAP') for (const hideId of unique(moves.map((move) => move.hideId))) await reopenScrappedHide(tools, { hideId, companyId: first.companyId, siteId: first.siteId }, note)

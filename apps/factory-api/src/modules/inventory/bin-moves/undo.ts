@@ -44,7 +44,7 @@ export async function undoMove(caller: CommandCaller, moveId: string, idempotenc
     const posted = await postMoves(
       tools,
       moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, UNDO_NOTE), uom: move.uom })),
-      { key: `inventory.undoBinMove:${idempotencyKey ?? moveId}`, issuePath: () => 'body' },
+      { key: `inventory.undoBinMove:${idempotencyKey ?? moveId}`, issuePath: () => 'body', holdSaid: true },
     )
     const again = await askAgainAfterUndoInCommand(
       tools,

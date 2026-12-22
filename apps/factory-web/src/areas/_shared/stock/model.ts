@@ -105,6 +105,8 @@ export function writeProblem(error: unknown, own?: (paths: readonly string[], er
   if (!isApiError(error)) return phrase('problem.write')
   const mine = own?.(error.issues.map(issuePath), error)
   if (mine) return mine
+  // Goods without a lot at a hold place: a correction or a way back takes them off there only by Quality.
+  if (error.issues.map(issuePath).includes('warehouse/HOLD_PLACE')) return phrase('problem.holdPlace')
   switch (error.kind) {
     case 'conflict':
       // 409: below zero (the stock is not there any more: the issues name the stock), a state that does not allow it, or

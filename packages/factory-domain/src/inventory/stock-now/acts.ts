@@ -63,9 +63,10 @@ export type ActBack =
  *   ITS_PAGE    its record holds the way back (a shipment, finished garments, goods at a workshop, between two plants, a customer's return)
  *   CUT         garments are cut from it already
  *   SIGNED      the year-end inventory is signed: its numbers are the books'
+ *   QUALITY     it put goods on hold (or found them there): only Quality takes them off again
  *   MAY_NOT     this person may not take it back
  */
-export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'MAY_NOT'] as const
+export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'QUALITY', 'MAY_NOT'] as const
 export type NoBackWhy = (typeof NO_BACK)[number]
 
 export interface ActFacts {
@@ -79,6 +80,8 @@ export interface ActFacts {
   readonly cut: boolean
   /** A year-end inventory that is signed off. */
   readonly signed: boolean
+  /** Taking it back takes goods without a lot off a hold place, and the reader is not Quality. */
+  readonly offHold: boolean
   /** The reader may reverse moves here. */
   readonly mayReverse: boolean
   /** The reader did it themselves a moment ago (OWN_UNDO_MINUTES) and holds the act's own right. */
@@ -95,5 +98,6 @@ export function actBackOf(facts: ActFacts): ActBack {
   if (facts.cut) return none('CUT')
   if (facts.signed) return none('SIGNED')
   if (facts.kind === 'CAME') return facts.mayReverse ? { way: 'DELIVERY' } : none('MAY_NOT')
-  return facts.mayReverse || facts.ownNow ? { way: 'PRESS' } : none('MAY_NOT')
+  if (!facts.mayReverse && !facts.ownNow) return none('MAY_NOT')
+  return facts.offHold && !facts.ownNow ? none('QUALITY') : { way: 'PRESS' }
 }
