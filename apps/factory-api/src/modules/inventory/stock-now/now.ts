@@ -1,10 +1,11 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
+import { quantityText, type ItemTracking } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { openOf } from '@nexus/factory-domain/inventory/reservations/rules'
 import { stockGroupOf, type HoldWhy, type StockGroup } from '@nexus/factory-domain/inventory/stock-now/rows'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -30,7 +31,7 @@ export interface StockNowRow {
   readonly key: string
   readonly siteId: string
   readonly siteCode: string
-  readonly item: { readonly id: string; readonly code: string; readonly name: string; readonly kind: string; readonly baseUom: string; readonly tracking: string }
+  readonly item: { readonly id: string; readonly code: string; readonly name: string; readonly kind: string; readonly baseUom: Uom; readonly tracking: ItemTracking }
   readonly colour: { readonly id: string; readonly name: string } | null
   readonly group: StockGroup
   readonly supplier: string | null
@@ -48,7 +49,7 @@ export interface StockNowRow {
   readonly missing: string | null
   readonly free: string | null
   readonly firstShort: { readonly orderId: string; readonly orderNumber: string; readonly day: BusinessDate } | null
-  readonly madeFor: readonly { readonly orderId: string; readonly number: string; readonly customer: string }[]
+  readonly madeFor: { readonly orderId: string; readonly number: string; readonly customer: string }[]
 }
 
 type ItemFacts = Prisma.ItemGetPayload<{ select: typeof ITEM }>
@@ -140,7 +141,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
       key: `${site.id}|${key}`,
       siteId: site.id,
       siteCode: site.code,
-      item: { id: item.id, code: item.code, name: item.name, kind: item.kind, baseUom: item.baseUom, tracking: item.tracking },
+      item: { id: item.id, code: item.code, name: item.name, kind: item.kind, baseUom: item.baseUom as Uom, tracking: item.tracking },
       colour: colour ? { id: colour.id, name: colour.name } : null,
       group: stockGroupOf(item.kind),
       supplier: item.kind === 'FINISHED' ? null : ((partyName(item.defaultSupplier) ?? (suppliers.length === 1 ? partyName(parties.get(suppliers[0]!)) : null))?.name ?? null),

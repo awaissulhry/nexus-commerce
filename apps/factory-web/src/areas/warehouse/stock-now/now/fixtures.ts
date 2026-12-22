@@ -30,7 +30,7 @@ export const nowRow = (over: Partial<NowRow> = {}): NowRow => ({
 export const leatherRow = (over: Partial<NowRow> = {}): NowRow =>
   nowRow({ key: 'site-1|it-cow|c-red|HOLD|', item: cowhide, colour: { id: 'c-red', name: 'Red' }, group: 'LEATHER', supplier: 'Seed Tannery', hold: { why: 'TEST_WAITS', words: null, note: null }, place: { id: 'p-hold', code: 'HOLD', name: 'colour check' }, there: '31.4000', hides: 9, lots: 1, lot: { id: 'lot-32', code: 'L-0032' }, forOrders: null, missing: null, free: null, firstShort: null, ...over })
 export const finishedRow = (over: Partial<NowRow> = {}): NowRow =>
-  nowRow({ key: 'site-1|it-jacket|||', item: { id: 'it-jacket', code: 'SEED-JKT-L', name: 'Jacket black, L', kind: 'FINISHED', baseUom: 'PCS', tracking: 'NONE' }, group: 'FINISHED', supplier: null, place: { id: 'p-f2', code: 'F2', name: 'finished goods' }, there: '1.0000', forOrders: null, missing: null, free: null, firstShort: null, madeFor: [{ orderId: 'so-114', number: 'SEED-SO-0114', customer: 'Seed Racing' }], ...over })
+  nowRow({ key: 'site-1|it-jacket|||', item: { id: 'it-jacket', code: 'SEED-JKT-L', name: 'Jacket black, L', kind: 'FINISHED', baseUom: 'PCS', tracking: 'SERIAL' }, group: 'FINISHED', supplier: null, place: { id: 'p-f2', code: 'F2', name: 'finished goods' }, there: '1.0000', forOrders: null, missing: null, free: null, firstShort: null, madeFor: [{ orderId: 'so-114', number: 'SEED-SO-0114', customer: 'Seed Racing' }], ...over })
 
 export const stockNow = (over: Partial<StockNow> = {}): StockNow => ({
   asOf: '2026-12-22T09:00:00.000Z',

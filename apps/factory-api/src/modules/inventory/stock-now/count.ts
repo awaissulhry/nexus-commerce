@@ -7,6 +7,7 @@ import { differs, quantityProblem } from '@nexus/factory-domain/inventory/counts
 import { locatedKeyOf, quantityText, type LocatedKey } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import { COUNT_NOW, stillSays } from '@nexus/factory-domain/inventory/stock-now/count'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -92,7 +93,7 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
         return {
           locationId: part.place.id,
           place: part.place.code,
-          item: { id: item.id, code: item.code, name: item.name, kind: item.kind as string, baseUom: item.baseUom as string },
+          item: { id: item.id, code: item.code, name: item.name, kind: item.kind as string, baseUom: item.baseUom as Uom },
           colour: part.balance.itemColourId ? { id: part.balance.itemColourId, name: colours.get(part.balance.itemColourId) ?? '' } : null,
           lot: part.lot ? { id: part.lot.id, code: part.lot.code } : null,
           hide: part.hide,

@@ -3,6 +3,7 @@ import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -25,7 +26,7 @@ import { lyingAt } from './lying'
 const EACH = 6
 
 export type Beyond =
-  | { readonly kind: 'HIDE'; readonly id: string; readonly code: string; readonly name: string; readonly quantity: string; readonly uom: string; readonly place: { readonly code: string; readonly name: string } | null }
+  | { readonly kind: 'HIDE'; readonly id: string; readonly code: string; readonly name: string; readonly quantity: string; readonly uom: Uom; readonly place: { readonly code: string; readonly name: string } | null }
   | { readonly kind: 'BASKET'; readonly id: string; readonly name: string; readonly what: string; readonly size: string; readonly orderId: string | null; readonly orderNumber: string | null; readonly customer: string | null; readonly where: { readonly it: string; readonly en: string } | null; readonly ready: boolean; readonly since: string | null }
   | { readonly kind: 'BOX'; readonly id: string; readonly number: string; readonly customer: string; readonly orderNumber: string; readonly boxes: number; readonly status: string; readonly left: string | null; readonly carrier: string | null }
 
@@ -50,7 +51,7 @@ async function hidesAndBaskets(caller: CommandCaller, client: FactoryClient, ask
     const lying = await lyingAt(client, siteId, { hideId: { in: hides.filter((hide) => hide.siteId === siteId).map((hide) => hide.id) } })
     for (const hide of hides.filter((row) => row.siteId === siteId)) {
       const part = lying.find((row) => row.balance.hideId === hide.id)
-      if (part) out.push({ kind: 'HIDE', id: hide.id, code: hide.code, name: hide.lot.item.name, quantity: quantityText(part.balance.onHand), uom: hide.lot.item.baseUom, place: { code: part.place.code, name: part.place.name } })
+      if (part) out.push({ kind: 'HIDE', id: hide.id, code: hide.code, name: hide.lot.item.name, quantity: quantityText(part.balance.onHand), uom: hide.lot.item.baseUom as Uom, place: { code: part.place.code, name: part.place.name } })
     }
   }
 

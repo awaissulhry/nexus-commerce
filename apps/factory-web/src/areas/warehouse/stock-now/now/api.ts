@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { ACT_KINDS, NO_BACK, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { HOLD_WHYS, STOCK_GROUPS } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -16,7 +17,7 @@ const both = z.object({ it: z.string(), en: z.string() })
 const colour = z.object({ id: z.string(), name: z.string() })
 const hold = z.object({ why: z.enum(HOLD_WHYS), words: both.nullable(), note: z.string().nullable() })
 export type Hold = z.infer<typeof hold>
-const material = z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(['NONE', 'LOT', 'HIDE']) })
+const material = z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(ITEM_TRACKINGS) })
 export type Material = z.infer<typeof material>
 
 const rowSchema = z.object({

@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ADJUST, INVENTORY_ISSUE, INVENTORY_REVERSE, INVENTORY_SCRAP, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -167,10 +168,10 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
     acts: shown.map((moves) => {
       const first = moves[0]!
       const count = facts.counts.get(first.reversalOfId ?? first.id) ?? null
-      const things = new Map<string, { name: string; colour: string | null; uom: string; signed: Decimal; moved: Decimal; hides: number }>()
+      const things = new Map<string, { name: string; colour: string | null; uom: Uom; signed: Decimal; moved: Decimal; hides: number }>()
       for (const move of moves) {
         const key = `${move.itemId}|${move.itemColourId ?? ''}`
-        const thing = things.get(key) ?? { name: move.item.name, colour: move.itemColour?.name ?? null, uom: move.item.baseUom, signed: ZERO, moved: ZERO, hides: 0 }
+        const thing = things.get(key) ?? { name: move.item.name, colour: move.itemColour?.name ?? null, uom: move.item.baseUom as Uom, signed: ZERO, moved: ZERO, hides: 0 }
         const quantity = new Dec(move.baseQuantity.toString())
         thing.moved = thing.moved.plus(quantity)
         thing.signed = move.fromLocationId && move.toLocationId ? thing.signed : move.toLocationId ? thing.signed.plus(quantity) : thing.signed.minus(quantity)

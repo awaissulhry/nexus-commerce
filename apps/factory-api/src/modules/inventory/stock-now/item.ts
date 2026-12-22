@@ -6,6 +6,7 @@ import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import { alwaysOf } from '@nexus/factory-domain/planning/settings/always'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
@@ -67,10 +68,10 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     return {
       asOf: toUtcIso(serverClock.now()),
       site: { id: site.id, companyId: site.companyId, code: site.code, name: site.name },
-      item: { id: item.id, code: item.code, name: item.name, kind: item.kind as string, baseUom: item.baseUom as string, tracking: item.tracking as string },
+      item: { id: item.id, code: item.code, name: item.name, kind: item.kind as string, baseUom: item.baseUom as Uom, tracking: item.tracking },
       colour,
       supplier: item.defaultSupplier && !finished ? { id: item.defaultSupplier.id, name: partyName(item.defaultSupplier)!.name, usualDays: item.defaultSupplier.leadTimeDays } : null,
-      usualOrder: last ? { quantity: quantityText(last.quantity.toString()), uom: last.uom as string } : null,
+      usualOrder: last ? { quantity: quantityText(last.quantity.toString()), uom: last.uom as Uom } : null,
       always: rule ? (alwaysOf(itemPlanningValuesOf(rule))?.always ?? null) : null,
       numbers: {
         there: quantityText(sum(own)),

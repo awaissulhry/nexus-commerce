@@ -7,6 +7,7 @@ import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER } from '@nexus/factory-domain/inv
 import { openOf } from '@nexus/factory-domain/inventory/reservations/rules'
 import { GIVE_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { shareGive, type GiveStock } from '@nexus/factory-domain/inventory/stock-now/give'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, parseDecimal, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -208,7 +209,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
         }
       }
       tools.audit({ action: 'inventory.gaveToOrder', recordType: 'Item', recordId: item.id, companyId: site.companyId, siteId: site.id, after: { orderId: body.orderId ?? null, workOrderIds: [...new Set(moves.map((move) => move.workOrderId))], itemColourId, given: quantityText(given), over: quantityText(over), hides: hideIds.length, moveIds: moves.map((move) => move.id) }, ...(reason ? { reason } : {}) })
-      return { actId: moves[0]!.id, given: quantityText(given), over: quantityText(over), uom: item.baseUom as string, hides: hideIds.length, workOrders: [...new Set(moves.map((move) => move.number))] }
+      return { actId: moves[0]!.id, given: quantityText(given), over: quantityText(over), uom: item.baseUom as Uom, hides: hideIds.length, workOrders: [...new Set(moves.map((move) => move.number))] }
     },
     { ...COMMAND_SETTINGS, timeoutMs: GIVE_MS },
   )
