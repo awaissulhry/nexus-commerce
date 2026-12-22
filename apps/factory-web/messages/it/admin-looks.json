@@ -487,5 +487,16 @@
     "back": "Puoi tornare alla versione {revision} più tardi.",
     "backAny": "Puoi tornare indietro più tardi.",
     "go": "Usalo"
+  },
+  "invoice": {
+    "title": "Il documento",
+    "change": "Aspetto di questo documento…",
+    "drop": "Torna come gli altri",
+    "before": "Si stampa come prima: nessun aspetto è in uso.",
+    "own": "Questa fattura ha un aspetto suo. La prossima è come le altre.",
+    "look": "Aspetto: {look}, versione {revision}.",
+    "line": "Riga",
+    "words": "Si salva da solo. Queste parole stanno solo sul documento.",
+    "dropped": "Questa fattura è di nuovo come le altre."
   }
 }

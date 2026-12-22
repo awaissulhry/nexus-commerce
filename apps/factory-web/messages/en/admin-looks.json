@@ -487,5 +487,16 @@
     "back": "You can go back to version {revision} later.",
     "backAny": "You can go back later.",
     "go": "Use it"
+  },
+  "invoice": {
+    "title": "The paper",
+    "change": "Look of this paper…",
+    "drop": "Look like the others again",
+    "before": "It is printed as before: no look is in use.",
+    "own": "This invoice has a look of its own. The next one looks as the others.",
+    "look": "Look: {look}, version {revision}.",
+    "line": "Line",
+    "words": "Saved by itself. These words stand on the paper only.",
+    "dropped": "This invoice looks like the others again."
   }
 }

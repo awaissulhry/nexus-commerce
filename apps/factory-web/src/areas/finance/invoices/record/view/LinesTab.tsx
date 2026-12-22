@@ -58,6 +58,7 @@ export function LinesTab({ invoice, model, actions, depth }: { invoice: Invoice;
         <LinesCard invoice={invoice} model={model} actions={actions} />
         <TotalsCard invoice={invoice} model={model} actions={actions} />
       </div>
+      {depth?.paper}
     </div>
   )
 }

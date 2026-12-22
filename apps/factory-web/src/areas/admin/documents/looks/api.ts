@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lookAnswer, lookPage, looksPage, lookWithDesign, stoppedAnswer, usedAnswer, type LookPage, type LooksPage, type LookView, type LookWithDesign } from '@nexus/factory-domain/documents/look/contracts'
-import type { PaperDesign, ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { READY_LOOKS, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
 import type { Paper } from '@nexus/factory-domain/documents/look/papers'
 import { DOCUMENT_LANGUAGES, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
@@ -60,7 +60,11 @@ const invoicePaper = z.object({
   party,
   paper: z.enum(['INVOICE', 'CREDIT_NOTE']),
   language: z.enum(DOCUMENT_LANGUAGES),
+  /** The look it has of its own (a draft) or was issued with; `look`: the one its paper has, or would have now. */
   lookId: z.string().nullable(),
+  look: z.object({ id: z.string(), revision: z.number(), ready: z.enum(READY_LOOKS).nullable(), own: z.boolean() }).nullable(),
+  ownColumns: z.array(z.object({ key: z.string(), label: z.object({ it: z.string(), en: z.string() }) })),
+  lineNames: z.array(z.string()),
   lineKeys: z.array(z.string()),
   paperWords: z.record(z.string(), z.record(z.string(), z.string())),
   /** What the paper says; absent for a person without the price right, null while the invoice names no buyer. */
@@ -76,8 +80,8 @@ export const savePaperWords = (api: ApiClient, invoiceId: string, words: Invoice
 export const draftInvoiceLook = (api: ApiClient, invoiceId: string): Promise<string> => api.post(`/invoicing/invoices/${seg(invoiceId)}/look`, { schema: z.object({ lookId: z.string() }), idempotencyKey: newIdempotencyKey() }).then((answer) => answer.lookId)
 export const applyInvoiceLook = (api: ApiClient, invoiceId: string, lookId: string, idempotencyKey: string): Promise<void> =>
   api.request('PUT', `/invoicing/invoices/${seg(invoiceId)}/look`, { body: { lookId }, schema: z.object({ version: z.number(), lookId: z.string() }), idempotencyKey }).then(() => undefined)
-export const dropInvoiceLook = (api: ApiClient, invoiceId: string, back: string | null, idempotencyKey: string): Promise<void> =>
-  api.request('DELETE', `/invoicing/invoices/${seg(invoiceId)}/look`, { query: { back: back ?? undefined }, schema: z.object({ version: z.number(), lookId: z.string().nullable() }), idempotencyKey }).then(() => undefined)
+export const dropInvoiceLook = (api: ApiClient, invoiceId: string, back: string | null, idempotencyKey: string): Promise<number> =>
+  api.request('DELETE', `/invoicing/invoices/${seg(invoiceId)}/look`, { query: { back: back ?? undefined }, schema: z.object({ version: z.number(), lookId: z.string().nullable() }), idempotencyKey }).then((answer) => answer.version)
 
 /** Active customers of the company by name (parties.view), for a look of their own. */
 export const listCustomers = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<{ id: string; name: string }[]> =>

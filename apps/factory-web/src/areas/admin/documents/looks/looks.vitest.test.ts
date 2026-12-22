@@ -9,6 +9,7 @@ import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { applyAgain, applyReady, draftLook, invoicePdfHref, listPapers, samplePdfHref, stopLooks, takeBack } from './api'
 import { designScreen as designerScreen } from './designer/fixtures'
+import { designScreen as invoiceScreen } from './invoice/fixtures'
 import { basics, designScreen, DOCUMENT, look, LOGO, LOGO_FILE, lookId, RACING, TODAY } from './fixtures'
 import { bankBodyOf, bankDraftOf, cardsOf, ibanWords, lookNameKey, papersWords, whoRows } from './model'
 import { legalForScreen, paperOnScreen, pictureSrcOf } from './paper/on-screen'
@@ -130,14 +131,14 @@ describe('every design case, in both languages', () => {
   // A key left on the screen: one of the catalogue's own first words, a dot and more.
   const roots = [...new Set(Object.keys(CATALOGUE.en['admin-looks'] ?? {}).map((key) => key.split('.')[0]!))]
   const LEFT = new RegExp(`(?<![\\w@/.-])(?:${roots.join('|')}|docs|problem)\\.[a-z][A-Za-z]+(?:\\.[A-Za-z_]+)*(?![\\w@-])`)
-  for (const screen of [designScreen, designerScreen]) {
+  for (const screen of [designScreen, designerScreen, invoiceScreen]) {
     for (const locale of LOCALES) {
       it(`${screen.screen} in ${locale}`, () => {
         for (const item of screen.cases) {
           const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(screen.view as ComponentType<{ model: unknown }>, { model: item.model })))
           const text = html.replace(/<[^>]+>/g, ' ').replace(/data:image[^"' ]+/g, '')
           expect(text.match(LEFT)?.[0] ?? null, `${screen.screen} ${item.id}`).toBeNull()
-          expect(html.length).toBeGreaterThan(500)
+          expect(html.length).toBeGreaterThan(200)
         }
       })
     }

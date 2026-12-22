@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { READY_LOOKS } from '@nexus/factory-domain/documents/look/design'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 
@@ -34,6 +35,11 @@ export const invoicePaperContract = defineContract({
       language,
       /** The look it has of its own (a draft) or was issued with; null: none. */
       lookId: id().nullable(),
+      /** The look its paper has, or for a draft would have now (its own, its customer's, everybody's); null: as before. */
+      look: output({ id: id(), revision: z.number().int(), ready: z.enum(READY_LOOKS).nullable(), own: z.boolean() }).nullable(),
+      /** The columns of that look a person fills in, and each line by its name, to fill them in. */
+      ownColumns: z.array(output({ key: z.string(), label: output({ it: z.string(), en: z.string() }) })),
+      lineNames: z.array(z.string()),
       /** How each line is known to the words written on it, in the lines' order. */
       lineKeys: z.array(z.string()),
       paperWords: words,

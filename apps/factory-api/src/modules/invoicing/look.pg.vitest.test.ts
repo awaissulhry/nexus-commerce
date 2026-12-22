@@ -167,11 +167,20 @@ describe('only this invoice', () => {
     expect(paper).toMatchObject({ draft: true, number: null, paper: 'INVOICE', language: 'it', mayChange: true, paperWords: {}, lineKeys: ['SUIT-1-BLK-52||Tuta racing, nero, 52'] })
     expect(paper.document.lines[0]).toMatchObject({ description: 'Tuta racing, nero, 52', amountMinor: 61000 })
     const [line] = paper.lineKeys as string[]
-    const { version } = await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/paper-words`, { version: draft.version, words: { 'own:rider': { [line!]: ' Rossi ', gone: 'x' } } })
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/paper-words`, { version: draft.version, words: { 'own:rider': { [line!]: ' Rossi ', gone: 'x' } } })
     const said = await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)
     expect(said.paperWords).toEqual({ 'own:rider': { [line!]: 'Rossi' } })
     expect(said.document.lines[0].own).toEqual({ 'own:rider': 'Rossi' })
-    expect((await finance.send('PUT' as 'POST', `/invoicing/invoices/${draft.id}/paper-words`, { version, words: { amount: { [line!]: '1' } } })).status).toBe(400)
+    // The invoice page asks for them by the look's own columns, line by line.
+    const { lookId } = await as(finance, 'POST', `/invoicing/invoices/${draft.id}/look`, {}, 201)
+    const { look } = await as(finance, 'GET', `/documents/looks/${lookId}`)
+    const sheet = look.design.papers.INVOICE.lines
+    const columns = sheet.columns.map((column: Json) => (column.key === 'description' ? { ...column, width: column.width - 100 } : column))
+    const rider = { ...look.design, papers: { ...look.design.papers, INVOICE: { ...look.design.papers.INVOICE, lines: { ...sheet, columns: [...columns, { key: 'own:rider', width: 100, label: { it: 'Pilota', en: 'Rider' } }] } } } }
+    await as(finance, 'PUT', `/documents/looks/${lookId}`, { version: look.version, design: rider })
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/look`, { lookId })
+    expect(await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).toMatchObject({ lookId, look: { id: lookId, own: true, ready: null }, ownColumns: [{ key: 'own:rider', label: { it: 'Pilota', en: 'Rider' } }], lineNames: ['Tuta racing, nero, 52'] })
+    expect((await finance.send('PUT' as 'POST', `/invoicing/invoices/${draft.id}/paper-words`, { words: { amount: { [line!]: '1' } } })).status).toBe(400)
   })
 })
 

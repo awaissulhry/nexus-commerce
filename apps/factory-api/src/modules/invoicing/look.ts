@@ -5,6 +5,7 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
+import { readyOf } from '@nexus/factory-domain/documents/look/design'
 import { isOwnColumn, ownWordKeys, paperOf, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { invoiceCopyOf } from '@nexus/factory-domain/invoicing/document'
@@ -13,6 +14,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { designOf } from '../../platform/documents/looks/in-use'
 import { changeableLook, companyWearing, draftForInvoice, lookRefused, putIntoUse, readableLook, refuseLook } from '../../platform/documents/looks/looks'
 import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { onDraft } from './drafts'
@@ -89,7 +91,11 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
   const paper = await paperOfInvoice(caller, invoice, query.language)
   const party = await caller.withClient((db) => db.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { legalName: true, tradeName: true } }))
   const lines = await caller.withClient((db) => readLines(db, invoice.id))
-  const words = await caller.withClient((db) => db.invoice.findUnique({ where: { id: invoice.id }, select: { paperWords: true } }))
+  const words = await caller.withClient((db) => db.invoice.findUnique({ where: { id: invoice.id }, select: { paperWords: true, documentLookId: true } }))
+  // What it prints with: the look it was issued with, or for a draft the one it would be.
+  const lookId = invoice.status === 'DRAFT' ? await caller.withClient((db) => lookAtIssue(db, invoice)) : (words?.documentLookId ?? null)
+  const look = lookId ? await caller.withClient((db) => db.documentLook.findUnique({ where: { id: lookId }, select: { id: true, revision: true, scope: true, design: true } })) : null
+  const design = look ? designOf(look.design) : null
   return {
     invoiceId: invoice.id,
     version: invoice.version,
@@ -98,7 +104,10 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
     party: { id: invoice.buyerPartyId, name: party?.tradeName?.trim() || (party?.legalName ?? '—') },
     paper: paperNameOf(invoice) as 'INVOICE' | 'CREDIT_NOTE',
     language: paper?.language ?? ('it' as const),
-    lookId: paper?.lookId ?? null,
+    lookId: words?.documentLookId ?? null,
+    look: look && design ? { id: look.id, revision: look.revision, ready: readyOf(design), own: look.scope === 'PAPER' } : null,
+    ownColumns: design ? design.papers[paperNameOf(invoice)].lines.columns.filter((column) => isOwnColumn(column.key)).map((column) => ({ key: column.key, label: column.label ?? { it: '', en: '' } })) : [],
+    lineNames: lines.map((line) => [line.description, line.size].filter(Boolean).join(' · ')),
     lineKeys: ownWordKeys(lines.map((line) => ({ code: line.itemCode, description: line.description, size: line.size }))),
     paperWords: paperWordsOf(words?.paperWords),
     document: asMoney('price', paper ? (JSON.parse(JSON.stringify(paper.document)) as Record<string, unknown>) : null),

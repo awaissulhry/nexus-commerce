@@ -296,7 +296,7 @@ function Page({ lookId }: { lookId: string }) {
       if (dialog.whom === 'INVOICE' && invoice) {
         await applyInvoiceLook(api, invoice.invoiceId, lookId, key)
         router.push(`${prefix}/finance/invoices/${encodeURIComponent(invoice.invoiceId)}`)
-        doneWithUndo({ message: t('done.usedOne', { name: invoice.party.name }), undo: (undoKey) => dropInvoiceLook(api, invoice.invoiceId, invoice.lookId, undoKey) })
+        doneWithUndo({ message: t('done.usedOne', { name: invoice.party.name }), undo: (undoKey) => dropInvoiceLook(api, invoice.invoiceId, invoice.lookId, undoKey).then(() => undefined) })
         return
       }
       const on = PAPERS.filter((name) => name === paper || dialog.papers.includes(name))

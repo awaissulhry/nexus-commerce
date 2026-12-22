@@ -275,6 +275,33 @@
   border-radius: var(--nds-radius-sm);
 }
 
+/* The words of one's own columns, on a draft invoice. */
+.fw-lk-own {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
+  overflow-x: auto;
+}
+.fw-lk-own table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lk-own th,
+.fw-lk-own td {
+  padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-6) 0;
+  border-bottom: 1px solid var(--nds-border);
+  text-align: left;
+}
+.fw-lk-own thead th {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-lk-own tbody th {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-medium);
+}
+
 @media (max-width: 1180px) {
   .fw-lk-page {
     grid-template-columns: minmax(0, 1fr);

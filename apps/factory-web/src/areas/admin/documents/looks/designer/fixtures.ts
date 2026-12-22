@@ -13,7 +13,7 @@ import { DesignerView } from './view/DesignerView'
 /** The designer with made-up data: an invoice with a column of one's own, words between the top and the lines, what the law wants. */
 const lineKeys = ['RS1-52|52|Race suit', 'RS1-50|50|Race suit', 'KS||Knee sliders', 'GL1-10|10|Race gloves']
 const WORDS = { 'own:c1': { [lineKeys[0]!]: 'No. 27', [lineKeys[1]!]: 'No. 5', [lineKeys[2]!]: 'No. 5', [lineKeys[3]!]: 'No. 27' } }
-const INVOICE: InvoicePaper = { invoiceId: lookId(801), version: 3, number: 'INV-0046', draft: false, party: RACING, paper: 'INVOICE', language: 'en', lookId: null, lineKeys, paperWords: WORDS, document: DOCUMENT, mayChange: false }
+const INVOICE: InvoicePaper = { invoiceId: lookId(801), version: 3, number: 'INV-0046', draft: false, party: RACING, paper: 'INVOICE', language: 'en', lookId: null, look: { id: lookId(4), revision: 4, ready: 'CLEAR', own: false }, ownColumns: [{ key: 'own:c1', label: { it: 'Pilota', en: 'Rider' } }], lineNames: ['Race suit 1, kangaroo · 52', 'Race suit 1, kangaroo · 50', 'Knee sliders, spare pair', 'Race gloves 1, kangaroo · 10'], lineKeys, paperWords: WORDS, document: DOCUMENT, mayChange: false }
 
 const START: PaperDesign = { ...readyDesign('CLEAR'), colour: '#0b6e69' }
 const MINE = ((): PaperDesign => {
