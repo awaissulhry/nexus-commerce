@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -156,7 +157,9 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
 
 /** Any of these over the work order shows its labels still to print: who checks, prints, packs, ships or follows it, and who works on it on the floor. */
 const READS: readonly Permission[] = [QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW, PRODUCTION_SERIALS, PRODUCTION_SCAN, SHIPPING_PACK, SHIPPING_VIEW, WORKORDERS_VIEW]
-const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean => mayOn(context, QUALITY_GARMENTS_RELEASE, workOrder) || mayOn(context, PRODUCTION_SERIALS, workOrder)
+/** Who prints the labels of this work order, or releases its garments, and prints labels at its site. */
+const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean =>
+  mayOn(context, PRINT_LABELS, { companyId: workOrder.companyId, siteId: workOrder.siteId }) && (mayOn(context, QUALITY_GARMENTS_RELEASE, workOrder) || mayOn(context, PRODUCTION_SERIALS, workOrder))
 
 const LATELY_MS = 24 * 3_600_000
 
