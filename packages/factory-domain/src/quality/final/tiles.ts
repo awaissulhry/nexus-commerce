@@ -52,10 +52,11 @@ export const FAULT_WORDS: readonly { readonly code: string; readonly words: Tile
   { code: 'ZIPS', words: { en: 'Zips', it: 'Cerniere', ur: 'زپ' } },
   { code: 'DAMAGED', words: { en: 'Damaged', it: 'Rovinato', ur: 'خراب' } },
 ])
-/** A move's note in the reader's language: the fixed word it is, else the note as it was written. */
+/** A move's note in the reader's language: the fixed word it is or starts with ("Zips: the left one"), else the note as it was written. */
 export function faultOfNote(note: string, language: string | null | undefined): string {
   const lang = language === 'it' || language === 'ur' ? language : 'en'
-  return FAULT_WORDS.find((fault) => fault.words.en === note)?.words[lang] ?? note
+  const fault = FAULT_WORDS.find(({ words }) => note === words.en || note.startsWith(`${words.en}: `))
+  return fault ? fault.words[lang] + note.slice(fault.words.en.length) : note
 }
 
 /** A step of the checklist with the points of the final check its tick answers (none: a plain step); `tile`: not one of the routing's own. */

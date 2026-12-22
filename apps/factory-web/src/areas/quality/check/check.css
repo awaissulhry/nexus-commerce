@@ -220,10 +220,6 @@
   min-width: 0;
 }
 
-.fw-qc-foot > :last-child:not(:first-child, .nds-btn) {
-  margin-inline-start: auto;
-}
-
 /* ── the dialogs ── */
 .fw-qc-form {
   display: flex;

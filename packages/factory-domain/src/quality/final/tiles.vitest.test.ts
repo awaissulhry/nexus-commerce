@@ -3,7 +3,7 @@ import type { MoveFact } from '../../production/baskets/place'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, freshTicks, lotAsksPackaging, notOnIt, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, faultOfNote, freshTicks, lotAsksPackaging, notOnIt, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -118,5 +118,14 @@ describe('where a basket is passed and released in one press', () => {
     expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 0, lotSize: 4 })).toBe(false)
     expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 4, lotSize: 4 })).toBe(true)
     expect(lotAsksPackaging({ checkedBeforePacking: false, packedNotReleased: 0, lotSize: 4 })).toBe(true)
+  })
+})
+
+describe('"Not good" with one word', () => {
+  it('the fixed word is read in the reader\'s language, with what stands behind it; own words stay as written', () => {
+    expect(faultOfNote('Zips', 'it')).toBe('Cerniere')
+    expect(faultOfNote('Zips: the left pocket sticks', 'it')).toBe('Cerniere: the left pocket sticks')
+    expect(faultOfNote('Zips stick', 'it')).toBe('Zips stick')
+    expect(faultOfNote('Zips', 'en')).toBe('Zips')
   })
 })

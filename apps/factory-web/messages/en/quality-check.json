@@ -88,6 +88,7 @@
   "notGood": "Not good…",
   "notGoodFor": "Not good: {group}",
   "notGoodTitle": "Not good: {group}",
+  "notGoodNote": "{group} ({point}): not good",
   "whichPiece": "Which piece?",
   "whichPoint": "What is not good?",
   "mayPass": "You may pass it with a few words. Then a second person releases it.",
@@ -167,7 +168,7 @@
   },
   "outcome": {
     "waits": "{piece} is passed. Its release waits.",
-    "problem": "{piece} was not passed.",
+    "problem": "Nothing changed for {piece}.",
     "label": "{piece} is released, but its garment label did not print.",
     "labelBody": "Print it again from the work order."
   },

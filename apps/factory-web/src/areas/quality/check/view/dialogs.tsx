@@ -37,7 +37,7 @@ export function NotGoodDialog({ model, onAction }: { readonly model: QualityChec
       footer={
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button heldReason={pick} onClick={() => row && point && onAction({ type: 'back', state: { bundleIds: [row.bundleId], word: null, note: wordsOf(point), step: null } })}>
+          <Button heldReason={pick} onClick={() => row && point && onAction({ type: 'back', state: { bundleIds: [row.bundleId], word: null, note: t('notGoodNote', { group: t(`group.${point.group}`), point: wordsOf(point) }), step: null } })}>
             {t('sendBack')}
           </Button>
           {point && !mayPass ? null : (

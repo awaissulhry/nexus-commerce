@@ -88,6 +88,7 @@
   "notGood": "Non va bene…",
   "notGoodFor": "Non va bene: {group}",
   "notGoodTitle": "Non va bene: {group}",
+  "notGoodNote": "{group} ({point}): non va bene",
   "whichPiece": "Quale capo?",
   "whichPoint": "Che cosa non va bene?",
   "mayPass": "Puoi farlo passare con due parole. Poi lo rilascia una seconda persona.",
@@ -167,7 +168,7 @@
   },
   "outcome": {
     "waits": "{piece} è superato. Il rilascio attende.",
-    "problem": "{piece} non è passato.",
+    "problem": "Per {piece} non è cambiato niente.",
     "label": "{piece} è rilasciato, ma la sua etichetta non è stata stampata.",
     "labelBody": "Ristampala dall'ordine di lavoro."
   },
