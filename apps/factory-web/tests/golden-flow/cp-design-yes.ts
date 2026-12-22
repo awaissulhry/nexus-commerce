@@ -6,7 +6,7 @@ import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
 import { draftRowIdsOf, gridCell, linesGrid, tickBox } from './_harness/lines-grid' // session 2: THE lines grid in the portal's order window
 import { byApi, day, pdf, press } from './_harness/ui'
-import { words } from './_harness/words'
+import { startsWith, words } from './_harness/words'
 
 /**
  * owr-s1-r5-5 — UI golden flow CP-DESIGN-YES: THE DESIGN YES BEFORE CONFIRM (no-stops wave 3, S1 row 5; plan-S1 § "Row 5" r5-5; prototype
@@ -32,6 +32,7 @@ import { words } from './_harness/words'
 
 const F = words('order-record-flow')
 const O = words('orders')
+const DC = words('designer-contact')
 const PO = words('portal-orders')
 const RP = words('record-picture')
 const DW = words('order-draft') // the portal's order window: its Subject and "Send to the factory" (cp-portal-draft's)
@@ -144,7 +145,13 @@ export default defineStage({
       const { page } = sales
       await sales.go(`/sales/orders/new?draft=${set.id}`)
       const row = askRow(sales, O('waits.row.designHelp'))
-      await press(row.getByRole('button', { name: F('design.send'), exact: true }), 60_000)
+      // One way for a design to the customer: the office looks at it first (the window shows it and names its file), then sends it.
+      await press(row.getByRole('button', { name: F('design.look'), exact: true }), 60_000)
+      const look = page.getByRole('dialog', { name: startsWith(DC('look.title', { customer: BRAND_ALPHA.tradeName })) })
+      await seen(look, 30_000)
+      await seen(look.getByText(MOCKUP.name, { exact: true }).first(), 60_000)
+      await press(look.getByRole('button', { name: startsWith(DC('look.send', { customer: BRAND_ALPHA.tradeName })) }))
+      await expect(look).toBeHidden({ timeout: 60_000 })
       await seen(askRow(sales, O('waits.row.designWaits')), 60_000)
       await seen(page.getByText(F('tag.DESIGN_WAITS'), { exact: true }).first(), 60_000)
       const asked = ((await flow.read(sales.page, `/approvals-out?recordType=PortalOrderRequest&recordId=${set.id}`)).requests as Json[]).filter((request) => request.status === 'OPEN')
