@@ -7,6 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { designerContactApiOf, type OrderRef } from '../../../lib/designer-contact/api'
 import { onWallChanged } from '../../../lib/designer-contact/bus'
+import { usePutAway } from '../../../lib/designer-contact/put-away'
 import { firstNameOf, marksOf, passableTo, saidKey, stripOf, unansweredOf, usualEnd } from '../../../lib/designer-contact/model'
 import type { ContactsRead, Pass, PassesRead } from '../../../lib/designer-contact/schemas'
 import { PassCards, PassTo, WallBand, WallMarks } from '../../../lib/designer-contact/view/PassCards'
@@ -64,6 +65,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   const locale = useLocale()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const put = usePutAway()
   const wall = useMemo(() => designerContactApiOf(api), [api])
   const order = useMemo<OrderRef | null>(() => (record.type === 'SalesOrder' || record.type === 'PortalOrderRequest' ? { type: record.type, id: record.id } : null), [record.type, record.id])
   const mayOpen = !designer && MAY_OPEN.some((right) => host.permissions.includes(right))
@@ -143,7 +145,9 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   })
 
   const passes = read?.passes ?? []
-  const shown = stripOf(passes, designer ? 'designer' : 'office', new Date())
+  // Something of theirs that was not sent stands until they read it: put away with one press, or gone by itself once they wrote again here.
+  const wroteAt = designer ? ([...host.messages].reverse().find((message) => message.mine && !message.event)?.at ?? null) : null
+  const shown = stripOf(passes, designer ? 'designer' : 'office', new Date(), { wroteAt, away: put.away })
   const marks = useMemo(() => marksOf(read?.passes ?? []), [read])
   const designers = useMemo(() => (people?.designers ?? []).filter((one) => one.works).map((one) => one.user), [people])
 
@@ -202,6 +206,10 @@ export function useDesignerWall(host: WallHost): DesignerWall {
               }
             : {}),
           onTakeBack: (pass) => run(pass, () => wall.takeBack(pass)),
+          onPutAway: (pass) => {
+            put.putAway(pass.id)
+            doneWithUndo({ message: t('said.putAway'), undo: async () => put.bringBack(pass.id) })
+          },
         }}
       />
       {link ? (

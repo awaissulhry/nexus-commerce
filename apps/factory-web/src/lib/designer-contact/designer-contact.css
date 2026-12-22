@@ -34,7 +34,9 @@
 
 /* ── the cards over the box ── */
 /* They keep their height beside the messages (which give way), so their buttons are never under the box. */
-.fw-dc-cards { flex: none; display: grid; gap: 8px; max-block-size: 44vh; overflow: auto; margin: 0; padding: 8px 12px; list-style: none; border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.fw-dc-cards { flex: none; display: grid; gap: 6px; max-block-size: 44vh; overflow: auto; padding: 8px 12px; border-block-start: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
+.fw-dc-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fw-dc-rest.nds-btn { justify-self: center; }
 .fw-dc-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--nds-grid-tone-violet-rule); border-radius: 10px; background: var(--nds-surface); }
 .fw-dc-card.is-change { border-color: var(--nds-grid-tone-orange-rule); }
 .fw-dc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--nds-text); }
