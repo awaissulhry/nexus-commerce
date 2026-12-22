@@ -16,6 +16,8 @@ export interface DesignLookProps {
   readonly order: string
   readonly busy: boolean
   readonly problem?: string | null
+  /** The customer has an older design to answer: this one takes its place, with the same press. */
+  readonly replaces?: boolean
   readonly onSend: () => void
   readonly onClose: () => void
 }
@@ -23,7 +25,7 @@ export interface DesignLookProps {
 const WORDS: readonly string[] = [DESIGNER_CONTACT_NS]
 
 /** The look before a design goes to the customer (./view/DesignLookWindow.tsx), with the file read as it opens: its picture and its name. */
-export function DesignLook({ api, open, fileId, customer, order, busy, problem = null, onSend, onClose }: DesignLookProps) {
+export function DesignLook({ api, open, fileId, customer, order, busy, problem = null, replaces = false, onSend, onClose }: DesignLookProps) {
   const [read, setRead] = useState<FilePicture | { readonly fileId: string; readonly failed: true } | null>(null)
   /** A file without a picture here was opened: it is seen. */
   const [opened, setOpened] = useState<string | null>(null)
@@ -44,7 +46,7 @@ export function DesignLook({ api, open, fileId, customer, order, busy, problem =
   return (
     <WithMessages namespaces={WORDS}>
       <DesignLookWindow
-        model={{ open, customer, order, design, busy, problem }}
+        model={{ open, customer, order, design, busy, problem, replaces }}
         onSend={onSend}
         onClose={onClose}
         onOpenFile={() => {

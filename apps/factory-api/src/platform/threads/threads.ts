@@ -43,6 +43,7 @@ import { peopleTagsOf, taggedFirst, tagLanguageOf, type TaggedPerson } from './p
 // B-TH-083: a measurement sheet on a card is locked for an office reader without sales.measurements.view.
 import { isMeasurementSheet, MEASUREMENT_SHEET_PERMISSION } from '@nexus/factory-domain/files/measurements'
 import { readableLinesOn, readableLinesOutside, sheetOpenerOf } from './file-sight' // session 6 (N22)
+import { customerNameFor, faceChannel, inOwnLanguage, writtenFor } from './reader-words'
 import { assertTellsCustomer, contactOf, onlyOffice, wordsWhere } from './designer-wall' // the designer's wall
 import { designsSomewhere, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
 // B-CP-023 (customer page plan, the money wall D6, L1; review B1): a priced file on a message, and as an attachment.
@@ -508,6 +509,8 @@ export async function messageLinksOf(
     readonly sharedOnly: boolean
     /** The designer's wall (./designer-wall wordsWhere): the messages this reader reads; one that points at a customer's words quotes nothing. */
     readonly words?: Prisma.MessageWhereInput
+    /** The name that stands for the customer's people where this reader reads no person's (./reader-words.ts). */
+    readonly customer?: string | null
     readonly workerShown: boolean
     /** tw-s S.1: the files of these ids the reader may see, by its own file rules (a locked one marked `locked`). */
     readonly visibleFiles?: (fileIds: readonly string[]) => Promise<ReadonlyMap<string, AttachmentView>>
@@ -527,7 +530,7 @@ export async function messageLinksOf(
   const erased = options.sharedOnly ? new Set<string>() : await erasedAmong(client, linkedRows)
   // owr-s1-2 (R18): the messages pointed at that were deleted for everyone (the reader's own scope: a portal reads its party's marks).
   const chatDeleted = (await deletionsOf(client, { userId: null }, linkedRows.map((row) => row.id))).erased
-  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(row, files, options.workerShown, chatDeleted.has(row.id))] as const))
+  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(writtenFor(row, options.customer ?? null), files, options.workerShown, chatDeleted.has(row.id))] as const))
   const linked = new Map<string, LinkedMessage>([...sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: erased.has(source.id) })]))
   // ---- end tw-s S.1
   const correctedBy = new Map<string, { id: string; at: string }>()
@@ -686,12 +689,12 @@ function withChat(view: MessageView, floor: { workOrderId: string; workOrderNumb
 }
 
 /** The links of a page that holds several threads' messages (the order's and its work orders'): each thread's own, merged. */
-async function linksByThread(client: FactoryClient, context: RequestContext, rows: readonly MessageRow[], /* the designer's wall */ words: Prisma.MessageWhereInput, workerShownOf: (threadId: string) => boolean): Promise<MessageLinks> {
+async function linksByThread(client: FactoryClient, context: RequestContext, rows: readonly MessageRow[], /* the designer's wall */ words: Prisma.MessageWhereInput, customer: string | null, workerShownOf: (threadId: string) => boolean): Promise<MessageLinks> {
   const linked = new Map<string, LinkedMessage>()
   const correctedBy = new Map<string, { readonly id: string; readonly at: string }>()
   const sources = new Map<string, LinkedSource>() // owr-s1-2: the quotes as read (their writers' Face keys)
   for (const threadId of new Set(rows.map((row) => row.threadId))) {
-    const part = await messageLinksOf(client, threadId, rows.filter((row) => row.threadId === threadId), { sharedOnly: false, words, workerShown: workerShownOf(threadId), visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) })
+    const part = await messageLinksOf(client, threadId, rows.filter((row) => row.threadId === threadId), { sharedOnly: false, words, customer, workerShown: workerShownOf(threadId), visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) })
     for (const [id, one] of part.linked) linked.set(id, one)
     for (const [id, one] of part.correctedBy) correctedBy.set(id, one)
     for (const [id, one] of part.sources ?? []) sources.set(id, one)
@@ -738,6 +741,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     let floor: FloorThreads = NO_FLOOR
     let words: Prisma.MessageWhereInput = {} // the designer's wall: the messages this reader reads
     let contact: { readonly contact?: ContactStep } = {}
+    let customer: string | null = null // the designer's wall: the name that stands for the customer's people
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
@@ -746,6 +750,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       thread = found.thread
       words = wordsWhere(actor, record.type, found.scope)
       contact = contactOf(actor, record.type, found.scope)
+      customer = await customerNameFor(client, actor, record.type, found.scope)
       if (page.withFloor === true && record.type === 'SalesOrder') floor = await floorThreadsOf(client, actor, record.id) // owr-s1-3 s3.5
       // ---- B-TH-028: a record without a message yet still has who answers it and what waits (a request by its state).
       // owr-s1-3 s3.5: … unless its work orders' floor notes are asked and there are some: then the page holds those.
@@ -773,6 +778,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // owb- po2.3: quiet lines of one side and key inside 10 minutes are ONE line (grouped here, at read time: messages are append-only).
     const grouped = groupQuietLines(page0)
     const shown = page0.filter((row) => !grouped.dropped.has(row.id))
+    const told = office && me ? (await inOwnLanguage(client, me, shown)).map((row) => writtenFor(row, customer)) : shown // as this reader reads them (./reader-words.ts)
     const attachments = await visibleAttachments(client, context, shown.flatMap((row) => row.attachmentFileIds))
     const last = page0.at(-1)
     // A thread sits on one site: its gate is read once, and only for a page with a floor note (the office's: others read none).
@@ -798,7 +804,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     }
     // tw-s S.1: a quote counts the files of what it quotes through the reader's own file walls (visibleAttachments).
     // owr-s1-3 s3.5: each thread's messages point within their own thread (the order's, each work order's).
-    const links = !office ? NO_LINKS : floorIds.length === 0 ? await messageLinksOf(client, thread!.id, shown, { sharedOnly: false, words, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : await linksByThread(client, context, shown, words, (threadId) => (floor.byThread.has(threadId) ? gates.at(floor.byThread.get(threadId)!.siteId).open : workerShown))
+    const links = !office ? NO_LINKS : floorIds.length === 0 ? await messageLinksOf(client, thread!.id, shown, { sharedOnly: false, words, customer, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : await linksByThread(client, context, shown, words, customer, (threadId) => (floor.byThread.has(threadId) ? gates.at(floor.byThread.get(threadId)!.siteId).open : workerShown))
     // ---- B-TH-079: the office reads which messages were erased, an inbound mail's skipped files and the mail waiting for a person.
     const erased = office ? await erasedAmong(client, shown) : new Set<string>()
     // tw-s S.5 ("Email details"): ONE read of the page's inbound mails — their skipped files and their details, the office's only.
@@ -811,7 +817,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const aboutHeld = office ? await aboutsHeldBack(client, actor, shown) : NONE_HELD
     // owb-po-f1b: the office names who caused each quiet line (one read of their names); a portal or link reader never reads who.
     const quietActors = office ? [...new Set(shown.flatMap((row) => quietActorOf(row) ?? []))] : []
-    const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const)) : null
+    const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true, partyId: true } }) : []).filter((user) => customer === null || user.partyId === null).map((user) => [user.id, user.displayName] as const)) : null
     // owr-s1-1 step 5: ONE read of the lines the page's quiet lines name (the office's only; a line of another order: none).
     const lines = office ? await quietLineWordsOf(client, thread ?? { recordType: record.type, recordId: record.id }, shown) : null // owr-s1-3: a floor-only page has no order thread
     // owr-s1-2: the people the page's quiet lines added or took out, as faces (ONE read; the office reads every name).
@@ -820,11 +826,11 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // the quiet lines' people (`whom`); the office names everybody.
     const faced = office && context.audience === 'office'
       ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, [
-          ...shown.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId ?? null })),
-          ...[...(links.sources?.values() ?? [])].map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel, ...(source.authorId !== undefined ? { authorId: source.authorId } : {}) })),
+          ...told.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: faceChannel(row, customer), quiet: row.eventKey !== null, authorId: row.authorId ?? null })),
+          ...[...(links.sources?.values() ?? [])].map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: faceChannel(source, customer), ...(source.authorId !== undefined ? { authorId: source.authorId } : {}) })),
         ], whomIds, serverClock.now())
       : null
-    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = faced?.book.of(userId); return face ? [[userId, face] as const] : [] })) : null
+    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = faced?.book.of(userId); return face && (customer === null || face.side !== 'CUSTOMER') ? [[userId, face] as const] : [] })) : null
     // owr-s1-2 (R18, D1 a): a message deleted for everyone is blanked for every reader; the Owner (threads.erased.read) alone reads its
     // old text and who deleted it.
     const gone = (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased
@@ -836,7 +842,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     return {
       thread: thread ? threadViewOf(thread) : null,
       // owr-s1-3 withChat (the floor label, the @), then owr-s1-2's blank of a deleted message (its @ too) and the writers' Face keys.
-      messages: shown.map((row) => faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)),
+      messages: told.map((row) => faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
@@ -974,6 +980,8 @@ export interface MessageInput {
   // ---- end B-SA-051
   /** The designer's wall: people another notice tells of the same act, and who did it: no second bell item (a system note alone). */
   readonly alreadyTold?: readonly string[] | undefined
+  /** The press that sent it has an Undo: whoever is told outside is told a few seconds later, and not at all once it is taken back. */
+  readonly undoable?: boolean | undefined
   /** owr-s3-asks (N14): the approval request this message answers (approvals-out settle.ts): rides on thread.message_posted. */
   readonly approvalRequestId?: string | undefined
   // ---- B-SA-061: the part of its order the message is about (checked first: aboutProblems; the database checks it again). A
@@ -1116,7 +1124,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   const liveParty = livePartyOf(await wallScopeOf(tools.tx, thread))
   // B-SA-051: a change note names who made the change (never told of it), the order changed and the steps still to do.
   const change = input.change ? { causedById: input.change.causedById, orderId: input.change.orderId, ...(input.change.stillToDo !== undefined ? { stillToDo: input.change.stillToDo } : {}), /* B-SA-052 */ ...(input.change.alreadyTold && input.change.alreadyTold.length > 0 ? { alreadyTold: [...new Set(input.change.alreadyTold)] } : {}) } : {}
-  tools.emit(eventFor(messagePosted, { ...where, payload: { ...about, direction: input.direction, audience, partyId: liveParty, ...change, ...(input.alreadyTold ? { alreadyTold: [...input.alreadyTold] } : {}), ...(input.approvalRequestId ? { approvalRequestId: input.approvalRequestId } : {}) /* owr-s3-asks */ } }))
+  tools.emit(eventFor(messagePosted, { ...where, payload: { ...about, direction: input.direction, audience, partyId: liveParty, ...change, ...(input.alreadyTold ? { alreadyTold: [...input.alreadyTold] } : {}), ...(input.approvalRequestId ? { approvalRequestId: input.approvalRequestId } : {}) /* owr-s3-asks */, ...(input.undoable ? { undoable: true as const } : {}) } }))
   // B-W2a-20 (COL-006, COL-011): each person the note mentions (not its author) gets a mention row with the note (where
   // was I mentioned), follows the record unless they have a follow row (muted stays muted), and is told (the event).
   const told = mentions.filter((userId) => userId !== input.author.id)

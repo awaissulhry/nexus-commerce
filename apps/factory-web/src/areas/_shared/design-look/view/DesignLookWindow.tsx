@@ -24,6 +24,8 @@ export interface DesignLookModel {
   readonly design: 'none' | 'reading' | 'failed' | { readonly name: string; readonly src: string | null; readonly pages: number | null; readonly seen: boolean }
   readonly busy: boolean
   readonly problem: string | null
+  /** An older design still waits for the customer's answer: this one takes its place. */
+  readonly replaces: boolean
 }
 
 /** Why the design does not go yet, as a key of the window's words; null: it may go. */
@@ -49,7 +51,7 @@ export function DesignLookWindow({ model, onSend, onClose, onOpenFile }: { reado
       size="lg"
       title={t('look.title', words)}
       subtitle={file ? `${model.order} · ${file.name}` : model.order}
-      act={{ words: t('look.send', words), icon: <Send size={14} aria-hidden />, onAct: onSend, held: held ? t(held) : null, busy: model.busy }}
+      act={{ words: t(model.replaces ? 'look.sendInstead' : 'look.send', words), icon: <Send size={14} aria-hidden />, onAct: onSend, held: held ? t(held) : null, busy: model.busy }}
     >
       <div className="fw-look-pic" aria-busy={design === 'reading' || undefined}>
         {design === 'reading' ? (
@@ -71,6 +73,7 @@ export function DesignLookWindow({ model, onSend, onClose, onOpenFile }: { reado
         </p>
       ) : null}
       <p className="fw-look-says">{t('look.says', words)}</p>
+      {model.replaces ? <Banner tone="warning" title={t('look.replaces', words)} /> : null}
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
     </WindowShell>
   )

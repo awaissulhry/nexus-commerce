@@ -206,7 +206,9 @@ export function MessageCard({
     : message.authorKind === 'PARTY'
       ? bridge
         ? t('org.customer')
-        : context.partyName
+        : context.partyName === message.authorName
+          ? null // a designer reads the customer's name in place of the person's: once is enough
+          : context.partyName
       : message.authorKind === 'WORKER' && !message.room
         ? real
           ? t('org.shownAs', { name: real.shownName })
