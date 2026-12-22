@@ -995,6 +995,15 @@ export const events = [
     payload: z.strictObject({ salesOrderId: z.uuid(), printId: z.uuid(), workOrderIds: z.array(z.uuid()), baskets: z.number().int().min(0), partyId: livePartyId() }),
     live: { permission: 'orders.view', also: 'workorders.view', fields: ['salesOrderId', 'printId', 'workOrderIds', 'baskets'] },
   }),
+  // The start of the work taken back before any basket was started (print-start/take-back): its work orders cancelled, its baskets void. The
+  // floor's lists read again; ids and a count only, as the start's event.
+  defineEvent({
+    type: 'production.order_print_taken_back',
+    context: 'production',
+    description: 'The start of an order was taken back before any basket of it was started: its work orders cancelled, its baskets void, the order waits for the print again.',
+    payload: z.strictObject({ salesOrderId: z.uuid(), printId: z.uuid(), workOrderIds: z.array(z.uuid()), baskets: z.number().int().min(0), partyId: livePartyId() }),
+    live: { permission: 'orders.view', also: 'workorders.view', fields: ['salesOrderId', 'printId', 'workOrderIds', 'baskets'] },
+  }),
   // ---- end owb- (S3 ss2)
   // ---- owr-s5-2 (lane owr-, S5 the floor, step 1; plan.md § 1 "Floor": live Do this first · Will be late; R4 § 6): the team leader's
   // two basket signals reach the phones of the event's site at once (the basket home reads again; its 30 s beat stays the safety net)

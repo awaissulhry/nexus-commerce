@@ -47,17 +47,40 @@ export const OVERRIDE_REASON = Object.freeze({ min: 3, max: 500 })
 export const OVERRIDE_CODES_MAX = 20
 
 /**
+ * The stops of the Confirm of a customer's order that a tick passes: the customer has not said it yet and it is asked again later (the
+ * sizes, the address), it is the normal way of a made-to-measure order, or going on repairs the product by itself (a colour, a size). The
+ * history keeps the tick with the person's name. A blocked customer, a hold and a minimum quantity still need words.
+ */
+export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
+  'SIZES_TO_FOLLOW',
+  'ADDRESS_LATER',
+  'MTM_AS_ORDER',
+  'OWN_DESIGN_COMPLETED',
+  'STYLE_ARCHIVED',
+  'COLOURWAY_NOT_ACTIVE',
+  'SIZE_NOT_IN_RANGE',
+  'SIZE_NOT_OFFERED',
+  'SIZE_ON_LINE_ONLY',
+  'SHIP_TO_ARCHIVED',
+  'STYLE_NOT_SOLD',
+  'SIZES_NOT_TOTAL',
+  'MTM_CLOSED',
+  'GARMENT_TYPE_GONE',
+])
+
+/**
  * THE one list of stops a tick passes: a thing that is missing through no fault of the person, that is asked again later and that costs
  * nobody a right. Every other stop needs words.
  *
  *   PO_NUMBER_REQUIRED     the customer's own order number is not there yet: "Without it". The invoice asks for it again.
  *   MATERIAL               a material is short when the work is printed and started: "Start anyway".
  *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
+ *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
  *
- * Before a code joins: no database guard, column or paper may read its words. The first two have no guard; the third's (the shipment
- * guard) asks only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
+ * Before a code joins: no database guard, column or paper may read its words. None of these has a guard but the third's (the shipment
+ * guard), and that asks only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', ...CONFIRM_TICK_CODES])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SIZE_NOT_NAMED, sizeNotNamedCheck, sizeNotNamedIn, sizeNotNamedWords, type SizeNotNamed } from './size-not-named'
+import { SIZE_NOT_NAMED, sizeNotNamedCheck, sizeNotNamedIn, sizeNotNamedWords, type SizeNotNamed, sizeToPickCheck, sizeToPickWords } from './size-not-named'
 
 const asSample = (line: string): SizeNotNamed => ({ line, words: 'as the sample', size: '50', guessed: 'BASE' })
 
@@ -23,5 +23,18 @@ describe('a size in own words that names no size of the product, asked before th
     expect(words.it).toContain('Righe 2, 5: ')
     expect(words.it).toContain('Nuova riga 3: ')
     expect(sizeNotNamedIn('Line 2: sizes come later.', 'it')).toBeNull()
+  })
+})
+
+describe('the Confirm of an order never guesses a size', () => {
+  it('is a stop nobody passes, said in both languages, once for each line and words', () => {
+    const rows = [
+      { line: 'Line 1', words: 'M', size: '52', guessed: 'BASE' as const },
+      { line: 'Line 1', words: 'M', size: '52', guessed: 'BASE' as const },
+      { line: 'Line 2', words: 'as the “sample”', size: '52', guessed: 'BASE' as const },
+    ]
+    expect(sizeToPickCheck([])).toBeNull()
+    expect(sizeToPickCheck(rows)).toEqual({ code: SIZE_NOT_NAMED, words: 'Line 1: “M” is not one of our sizes. Pick the size. Line 2: “as the \'sample\'” is not one of our sizes. Pick the size.', overridable: false })
+    expect(sizeToPickWords(rows.slice(0, 1)).it).toBe('Riga 1: “M” non è una delle nostre taglie. Scegliete la taglia.')
   })
 })
