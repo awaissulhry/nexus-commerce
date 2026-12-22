@@ -88,6 +88,8 @@ export async function operationsOf(db: Reader, workOrderIds: readonly string[]):
 
 /** A hand move as the readers read it (factory-domain baskets/place MoveFact), with who and where. */
 export interface MoveRow extends MoveFact {
+  /** The words it was moved with (a send back's "what is wrong"). */
+  readonly note: string | null
   readonly workerId: string | null
   readonly userId: string | null
   readonly deviceId: string | null

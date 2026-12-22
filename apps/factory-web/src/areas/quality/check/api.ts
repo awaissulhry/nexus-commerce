@@ -19,7 +19,7 @@ const rowSchema = z.object({
   size: z.string(),
   garments: z.number().int(),
   label: z.string().nullable(),
-  picture: z.object({ src: z.string() }).nullable().optional(),
+  picture: z.object({ src: z.string().nullable() }).nullable().optional(),
   serials: z.array(z.string()),
   customer: customerSchema,
   salesOrderId: z.string().nullable(),

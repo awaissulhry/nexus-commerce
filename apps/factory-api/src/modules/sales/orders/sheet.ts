@@ -394,6 +394,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand
       factStatus: null,
+      beingPacked: false, // nothing of it is made yet
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
