@@ -20,6 +20,11 @@
       "go": "Continua"
     },
     "provider": {
+      "MAILBOX": {
+        "name": "La tua casella",
+        "for": "Inviti, link e documenti partono dal tuo indirizzo; le risposte arrivano nella stessa casella.",
+        "how": "Una per tutte le società: si collega dalla pagina Collegamenti."
+      },
       "SES": {
         "name": "Invio e-mail (Amazon SES)",
         "for": "Preventivi, ordini d’acquisto e notifiche partono dal tuo dominio; le risposte tornano al loro record.",

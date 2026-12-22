@@ -20,6 +20,11 @@
       "go": "Continue"
     },
     "provider": {
+      "MAILBOX": {
+        "name": "Your mailbox",
+        "for": "Invitations, links and papers leave from your own mail address; answers come to the same mailbox.",
+        "how": "One for every company: connect it on the page Connections."
+      },
       "SES": {
         "name": "Sending e-mail (Amazon SES)",
         "for": "Quotes, purchase orders and notifications leave from your own domain; replies come back to their record.",
