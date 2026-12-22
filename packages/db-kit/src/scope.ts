@@ -16,6 +16,11 @@ export type TenantScopeErrorCode =
   | 'statement_refused'
   /** A statement on a transaction that already ended, or a method the scoped adapter does not offer. */
   | 'scope_closed'
+  /**
+   * A statement on a transaction that was rolled back while the work still ran: Prisma's time limit fired in the middle of one call that
+   * runs several statements (an include, a write that reads its row back). Nothing was written; the caller may send the same work again.
+   */
+  | 'rolled_back'
 
 export class TenantScopeError extends Error {
   constructor(

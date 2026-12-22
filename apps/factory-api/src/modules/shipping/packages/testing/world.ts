@@ -196,8 +196,9 @@ export async function packagesWorld(namespace: string): Promise<World> {
     release,
     office: call,
     floor: call,
+    // By its id (made in the order of time): the portal's acts run on the harness's own clock, minutes ahead of the office's.
     async lastEvent(type) {
-      const [row] = await admin<Json>(`SELECT id::text AS "eventId", type, version, context, "tenantId"::text AS "tenantId", "companyId"::text AS "companyId", "siteId"::text AS "siteId", subject, "correlationId", "causationId", source, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [type])
+      const [row] = await admin<Json>(`SELECT id::text AS "eventId", type, version, context, "tenantId"::text AS "tenantId", "companyId"::text AS "companyId", "siteId"::text AS "siteId", subject, "correlationId", "causationId", source, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 ORDER BY id DESC LIMIT 1`, [type])
       if (!row) throw new Error(`no event ${type}`)
       return { ...row, occurredAt: new Date(row.occurredAt as string).toISOString() } as unknown as EventEnvelope
     },

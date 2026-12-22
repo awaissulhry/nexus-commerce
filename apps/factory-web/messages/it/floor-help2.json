@@ -68,6 +68,7 @@
     "failed": "Non è partito. Riprova.",
     "already": "Già segnalato per {code}: il capo squadra arriva.",
     "saved": "{what}: salvato qui. Arriva al capo squadra quando torna la rete.",
+    "savedUnanswered": "{what}: salvato qui. L'ufficio non ha risposto: riparte da solo.",
     "again": "Indietro",
     "voice": "Voce",
     "close": "Chiudi"

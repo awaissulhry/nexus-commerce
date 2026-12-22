@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeOfStation } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { CALL_COLUMNS, openCallOf, type CallRow, type Reader } from './store'
 
@@ -48,13 +48,30 @@ export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | n
   })
 }
 
+/** A press that was kept on the device: whose, of what, where they stood then (null: at no station) and when. */
+export interface LatePress {
+  readonly siteId: string
+  readonly type: { readonly id: string; readonly code: string }
+  readonly bundleId: string | null
+  readonly workerId: string
+  readonly station: { readonly id: string; readonly code: string; readonly name: string } | null
+  readonly pressedAt: Date
+}
+
 /**
- * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was closed after they pressed.
- * They called again another way and got their help, so the late press rings nobody.
+ * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was SOLVED after they pressed.
+ * They called again another way and got their help, so the late press rings nobody. A call that was taken back answers nothing: nobody came.
+ * SAFETY is about the person, wherever they called from. Every other kind is about a place, and help for another machine is no help for
+ * this one: only a call from the same station answers it, or one from no station that is said to be there or whose place nobody said.
  */
-export function answeredSince(db: Reader, press: { readonly siteId: string; readonly typeId: string; readonly bundleId: string | null; readonly workerId: string; readonly pressedAt: Date }): Promise<CallRow | null> {
+export function answeredSince(db: Reader, press: LatePress): Promise<CallRow | null> {
+  const samePlace: Prisma.HelpCallWhereInput = isPerPersonCode(press.type.code) || press.bundleId !== null
+    ? {}
+    : press.station === null
+      ? { standsElsewhere: true }
+      : { OR: [{ standsElsewhere: false, stationId: press.station.id }, { standsElsewhere: true, place: null }, { standsElsewhere: true, place: placeOfStation(press.station) }] }
   return db.helpCall.findFirst({
-    where: { siteId: press.siteId, typeId: press.typeId, bundleId: press.bundleId, workerId: press.workerId, teamId: null, OR: [{ solvedAt: { gte: press.pressedAt } }, { cancelledAt: { gte: press.pressedAt } }] },
+    where: { siteId: press.siteId, typeId: press.type.id, bundleId: press.bundleId, workerId: press.workerId, teamId: null, status: 'SOLVED', solvedAt: { gte: press.pressedAt }, AND: [samePlace] },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     select: CALL_COLUMNS,
   })

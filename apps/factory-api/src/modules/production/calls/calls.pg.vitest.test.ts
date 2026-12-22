@@ -514,6 +514,7 @@ describe('a call for help is never refused, never waits behind another person\'s
   const NOT_KNOWN = /^(Place not known|Luogo non noto)$/
   const send = (session: string, typeId: string, status = 201) => ok(session, 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, status)
   const cancel = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/cancel`, {})
+  const solve = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/solve`, {})
   const kept = async (id: string) => (await admin<Json>('SELECT "stationId", "standsElsewhere", place, note, "workerId", "perPerson" FROM "HelpCall" WHERE id = $1', [id]))[0]!
   const toldOf = (id: string) => admin<{ messageKey: string; recordLabel: string; title: string }>(`SELECT DISTINCT "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY "messageKey"`, [id])
   let safetyTypeId = ''
@@ -667,20 +668,43 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('phone', lost.call.id)
   })
 
-  it('a saved press rings nobody when the same person called again another way and that call was closed; a press of after it rings', async () => {
+  it('a saved press rings nobody when the same person called again another way and that call was solved; one taken back is no help, and a press of after it rings', async () => {
     await signedInThere()
+    // Called again and taken back: nobody came, so the saved press still goes out.
+    const back = await send('phone', safetyTypeId)
+    await cancel('phone', back.call.id)
+    const still = await saved(safetyTypeId, minutesAgo(85))
+    expect(still).not.toBe(back.call.id)
+    await cancel('operator', still)
     const again = await send('phone', safetyTypeId)
-    await cancel('phone', again.call.id)
+    await solve('phone', again.call.id)
     await fanOutSince([])
     const before = Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)
     expect(await saved(safetyTypeId, minutesAgo(80), undefined, 'duplicate')).toBe(again.call.id)
     expect(Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)).toBe(before)
     expect(await fanOutSince(['help_call.raised'])).toBe(0)
-    // Pressed now, after it was closed: a new call.
+    // Pressed now, after it was solved: a new call.
     const [now] = await sync('operator', [pressed(safetyTypeId, new Date())])
     expect(now).toMatchObject({ status: 'accepted' })
     expect(now!.result.id).not.toBe(again.call.id)
     await cancel('operator', now!.result.id)
+  })
+
+  it('for every kind but SAFETY only help at the same place answers a saved press: another machine that was mended is no help for this one', async () => {
+    await signedInThere()
+    const typeId = (await ok('operator', 'GET', '/production/calls/station')).tiles.find((tile: Json) => tile.type.code === 'UNCLEAR').type.id as string
+    const count = async () => Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall" WHERE "typeId" = $1', [typeId]))[0]!.n)
+    // Called and solved at SEW-02 since: the press at SEW-01 still goes out.
+    const there = await send('operatorAtSew2', typeId)
+    await solve('operatorAtSew2', there.call.id)
+    const here = await saved(typeId, minutesAgo(80))
+    expect(here).not.toBe(there.call.id)
+    expect(await kept(here)).toMatchObject({ stationId: A.sew1, standsElsewhere: false, workerId: A.operator })
+    await solve('operator', here)
+    // Solved at SEW-01 since: an older press of the same place rings nobody.
+    const before = await count()
+    expect(await saved(typeId, minutesAgo(75), undefined, 'duplicate')).toBe(here)
+    expect(await count()).toBe(before)
   })
 
   it('only a press of now tells the place of a call: a saved one says where they stood then', async () => {
