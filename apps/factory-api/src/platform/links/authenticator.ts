@@ -20,7 +20,8 @@ import { asSystem } from '../outbox/system'
  *      token that names another party, or another tenant, finds nothing;
  *   3. the stored SHA-256 must match the token's (constant time), and the link must be live: not revoked, before its
  *      expiry, with uses left (a use that races it is refused again inside its command);
- *   4. its tenant must be ACTIVE (read in the platform scope, the only table factory_platform reads);
+ *   4. its tenant must be ACTIVE (read in the platform scope, the only table factory_platform reads), and for a link that starts work its
+ *      company in use;
  *   5. the context: audience `link`, the tenant, the link as actor, its party, its ONE record, and the grants of its
  *      purpose (never a role's): command() refuses any other record, the partner role's wall any other party.
  *
@@ -56,6 +57,12 @@ export interface LinkSession {
   /** Counted uses when the request came in. */
   readonly uses: number
 }
+
+/**
+ * The links through which somebody outside writes to us or reports a fault: they open nothing while the company is put away, or the words would
+ * land where nobody works any more. Opened again, they work again. The papers a customer still needs stay to be read.
+ */
+const STARTS_WORK: ReadonlySet<LinkPurpose> = new Set(['RECORD_INVITE', 'CLAIM'])
 
 const sessions = new WeakMap<FastifyRequest, LinkSession>()
 
@@ -104,6 +111,7 @@ export function linkAuthenticator(core: { readonly database: FactoryDatabase; re
     const live = linkLiveCheck(link.purpose)
     if (live && !(await core.database.withScope(scope, (client) => live(client, link, now)).catch(() => false))) throw linkUnavailable()
     if (!(await tenantActive())) throw linkUnavailable()
+    if (STARTS_WORK.has(link.purpose) && !(await asSystem(core.database, token.tenantId, newId(), (client) => client.company.findFirst({ where: { id: link.companyId, status: 'ACTIVE' }, select: { id: true } })))) throw linkUnavailable()
 
     const record = { type: link.recordType, id: link.recordId }
     sessions.set(request, {
