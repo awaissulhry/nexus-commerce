@@ -107,6 +107,9 @@ enum IntegrationProvider {
   /// W2b-6 (schema wave 49/57, B-W2b-369; PLT-132): the ECB's daily euro foreign exchange reference rates (a free public
   /// file, read through the gateway): currency.prisma ExchangeRate source ECB.
   ECB
+  /// The push services of the browsers (Google, Apple, Mozilla, Microsoft): an urgent notice or an alarm for a phone (Web Push). No
+  /// account of theirs: the server signs with its own key pair (FACTORY_VAPID_…, the environment's), and each phone gives its address.
+  WEB_PUSH
 }
 
 /// Which system an account's calls reach.
@@ -158,6 +161,8 @@ model SecretValue {
   webhookSecretOf IntegrationAccount[] @relation("IntegrationAccountWebhookSecret")
   // W2b notify-depth.prisma (wave 47/57): the push subscription whose keys it seals (purpose `notifications.push`).
   pushSubscription PushSubscription?
+  // phone-alarm.prisma: the floor phone whose alarm keys it seals (the same purpose).
+  phoneAlarm       PhoneAlarm?
 
   // The target of the accounts' tenant-safe references.
   @@unique([tenantId, id])

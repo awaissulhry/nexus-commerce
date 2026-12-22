@@ -4,14 +4,15 @@ import { isPerPersonCode } from './place'
 import type { CallKind } from './rules'
 
 /**
- * Who hears an open help call, now. One rule for the three places that need it: the calls on a person's own floor screen, the words the caller
- * reads (who has it, or that nobody has it), and the office's bell. Pure.
+ * Who hears an open help call, now. One rule for the four places that need it: the calls on a person's own floor screen, the phones that ring
+ * (./ring), the words the caller reads (who has it, or that nobody has it), and the office's bell. Pure.
  *
  *   to the office      a team leader's ask of the Team card: the people who keep the site's help calls
  *   to the Design desk an ask the designer answers, about a basket of an order (the desk lists it with its order)
  *   to the floor       everything else: only people who may answer a call there; for a person hurt also the site's first aiders
  *
- * On the floor, one group after the other until somebody who is signed in now has it:
+ * On the floor, one group after the other until somebody who is there now has it (signed in, or with a phone of their own that rings for them in
+ * this shift):
  *
  *   1. a person hurt: the first aiders of the site, whatever their role. Then who the kind is for: the team the site named for it; no team named: the inspectors for a quality call, the technicians for a
  *      machine or maintenance call
@@ -32,7 +33,7 @@ export interface FloorEar {
   readonly answers: boolean
   /** The site named them a first aider, in force today: a call for a person hurt is theirs too. */
   readonly firstAider: boolean
-  /** Signed in on a device now. */
+  /** They have it now: signed in on a device, or their own phone rings for them in this shift. */
   readonly on: boolean
   /** May act as a team leader (floor.lead). */
   readonly leader: boolean
@@ -67,7 +68,7 @@ export interface Heard {
   readonly at: HeardAt
   /** The people of the floor whose screen shows it, in the order they are asked. */
   readonly workerIds: readonly string[]
-  /** Those of them signed in now. None: nobody on the floor has it now. */
+  /** Those of them who are there now. None: nobody on the floor has it now. */
   readonly now: readonly string[]
 }
 

@@ -8,7 +8,8 @@ import type { Grain } from '../../auth/grains/grains'
  * PushSubscription: the browser's endpoint and its keys, sealed); apps/factory-api platform/notifications/push encrypts each
  * message for its device (RFC 8291, aes128gcm) and signs it with the server's VAPID key (RFC 8292).
  *
- * Only the office has push (the table is office only): a floor worker's tablet never gets one. Each message is written FOR its
+ * These are the office's. A person of the floor has only the alarm of a call for help, on their own phone and in their shift
+ * (production/calls/ring); a shared tablet never gets a push. Each message is written FOR its
  * reader at the moment it is sent: the notification's own params (made for them at the fan-out) cut again to the grains they
  * hold now (`paramsFor`), so a price reaches only a phone whose person may see prices.
  */
@@ -90,6 +91,14 @@ export interface PushMessage {
   /** Pushes of one record replace each other on the device (one line per record, not a pile). */
   readonly tag: string
   readonly notificationId: string | null
+  /** It rings again though the same line is on the screen already (without it a repeat only changes the words). */
+  readonly again?: true
+  /** It stays on the screen until the person touches it. */
+  readonly stay?: true
+  /** No sound: it only changes the words (somebody comes). */
+  readonly quiet?: true
+  /** The word the phone sends back when it showed this. */
+  readonly shown?: string
 }
 
 const clip = (text: string): string => (text.length <= PUSH_LIMITS.body ? text : `${text.slice(0, PUSH_LIMITS.body - 1)}…`)

@@ -1,0 +1,35 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/phone-alarm.prisma (rules: src/ownership.ts; roles: src/roles.ts). The office's role only: apps/factory-api writes them in the tenant's system context (a floor phone that turns its alarm on, the sender of the alarms, the phone that says it showed one). The floor's own role and the portal and link sessions read and write nothing here: what a phone or a caller may know of it, the API tells them. Personal data: whose phone it is, its push address and its sealed keys (purpose: the call for help reaches the person at work), tagged in the schema comments, not in the People `personal` map (as PushSubscription). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "PhoneAlarm": {
+      "about": "One person's own phone: can it ring when somebody calls for help. The phone turns it on or off and tells why it cannot; the sender marks what the push service said. Never deleted: off, its address and keys go.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": {
+          "privileges": ["select", "insert", "update"]
+        }
+      }
+    },
+    "CallAlarm": {
+      "about": "The alarm of one call for help: how often it rang, when again, why it stopped. Written by the sender and its clock. Never deleted.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": {
+          "privileges": ["select", "insert", "update"]
+        }
+      }
+    },
+    "CallRing": {
+      "about": "One phone an alarm was sent to, what the push service answered, and when the phone said it showed it. Never deleted.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": {
+          "privileges": ["select", "insert", "update"]
+        }
+      }
+    }
+  }
+}

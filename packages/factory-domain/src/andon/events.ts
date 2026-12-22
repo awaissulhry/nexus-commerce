@@ -13,7 +13,8 @@ import { CALL_ACTORS, CALL_KINDS, CALL_STATUSES, CALL_STEPS, OUTCOME_TYPES } fro
  *                          raises nothing): its station, line, type and what it is about
  *   help_call.answered     a step of a call: seen, on the way, solved or cancelled, by a responder or by the station
  *                          that sent it
- *   help_call.changed      a call got its details (words added at the station) or what it led to (a maintenance job…)
+ *   help_call.changed      a call got its details (words added at the station) or what it led to (a maintenance job…), or its alarm did
+ *                          something on the phones of the people who must come
  *   help_call.escalated    owb-fl3: nobody came after the type's minutes; the job marked it once and the office is told
  *   help_call_type.changed a site's help-call type was added, changed, switched off or on again (the floor's tiles and
  *                          the office's routing read it again)
@@ -72,12 +73,12 @@ export const events = [
   defineEvent({
     type: 'help_call.changed',
     context: 'andon',
-    description: 'A help call got its details from the station, or what it led to was named (a maintenance job, a machine request, a nonconformance, a task).',
+    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), or its alarm did something on the phones (how many it was sent to, or one that showed it).',
     payload: z.strictObject({
       callId: z.uuid(),
       stationId: z.uuid(),
       lineId: z.uuid().nullable(),
-      change: z.enum(['DETAILS', 'OUTCOME']),
+      change: z.enum(['DETAILS', 'OUTCOME', 'RANG']),
       outcomeRecordType: z.enum(OUTCOME_TYPES).nullable(),
     }),
     live: { ...callLive, fields: ['callId', 'stationId', 'lineId', 'change'] },

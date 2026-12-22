@@ -880,7 +880,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
    `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
    not removed; no earlier function redefined),
-   `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
+   `…_phone_alarm_guards` (the alarm on a phone that sleeps, after its generated `…_phone_alarm_schema`: PhoneAlarm, CallAlarm, CallRing;
+  a phone's push address and sealed keys stand there only while its alarm is on, and only for the one person of a phone of their own;
+  none of the three is deleted; no earlier function is made again),
+  `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
    `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type

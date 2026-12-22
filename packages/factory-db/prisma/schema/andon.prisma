@@ -162,6 +162,8 @@ model HelpCall {
   customerAskedBy User?        @relation("HelpCallCustomerAskedBy", fields: [tenantId, customerAskedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // labour.prisma: the waiting time booked while it was open (MES-148).
   waiting   OffStandardEntry[]
+  // phone-alarm.prisma: how it rang on the phones of the people who must come.
+  alarm     CallAlarm?
 
   @@unique([tenantId, deviceId, clientEventId])
   // The target of the off-standard entries' reference: on the call's own site.
