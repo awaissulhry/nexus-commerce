@@ -244,7 +244,7 @@ function Page({ lookId }: { lookId: string }) {
       setSave({ state: 'saving' })
       savePaperWords(api, id, next).then(
         () => setSave({ state: 'saved', at: new Date().toISOString() }),
-        () => setSave({ state: 'failed', why: 'kept.words' }),
+        (error: unknown) => setSave({ state: 'failed', why: isApiError(error) && error.kind === 'invalid' ? refusedWords(error.issues[0]?.path ?? '') : 'kept.words' }),
       )
     }, SAVE_AFTER)
   }

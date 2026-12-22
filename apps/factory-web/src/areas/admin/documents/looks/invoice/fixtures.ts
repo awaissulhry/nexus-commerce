@@ -36,6 +36,7 @@ export const designScreen = defineDesignScreen<InvoicePaperModel>({
     { id: 'own', label: 'A look of its own', model: base({ lookId: lookId(9), look: { id: lookId(9), revision: 1, ready: null, own: true } }) },
     { id: 'words', label: 'Own words on each line', model: base(RIDER) },
     { id: 'not-saved', label: 'The words are not saved', model: base(RIDER, { saved: 'failed' }) },
+    { id: 'account', label: 'The words name another bank account', model: base(RIDER, { saved: 'account' }) },
     { id: 'read-only', label: 'Read only', model: base({ ...RIDER, mayChange: false }) },
     { id: 'refused', label: 'Something changed it first', model: base({}, { problem: 'problem.conflict' }) },
   ],

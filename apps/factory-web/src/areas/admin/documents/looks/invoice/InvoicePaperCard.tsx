@@ -7,10 +7,11 @@ import { useOfficeApi } from '../../../../../lib/session/context'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
+import { isApiError } from '../../../../../lib/api/errors'
 import { problemKey } from '../../../shared/model'
 import { draftInvoiceLook, dropInvoiceLook, getInvoicePaper, savePaperWords, type InvoicePaper } from '../api'
 import { designerHref } from '../LooksSection'
-import { InvoicePaperView } from './view/InvoicePaperView'
+import { InvoicePaperView, type InvoicePaperModel } from './view/InvoicePaperView'
 
 /**
  * The paper of a draft invoice on its page (`GET /invoicing/invoices/:id/paper`): "Look of this paper…" opens the designer with a look
@@ -36,7 +37,7 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
   const [words, setWords] = useState<InvoicePaper['paperWords']>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [saved, setSaved] = useState<'saved' | 'saving' | 'failed'>('saved')
+  const [saved, setSaved] = useState<InvoicePaperModel['saved']>('saved')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** The words typed and not sent yet; one save at a time, each with all the words, so the last typed is the last saved. */
   const waiting = useRef<InvoicePaper['paperWords'] | null>(null)
@@ -86,10 +87,11 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
         if (!gone.current) onSaved.current(now)
       }
       if (!gone.current) setSaved('saved')
-    } catch {
+    } catch (error) {
       // Kept: the next letter, or leaving the field, sends them again.
       waiting.current ??= next
-      if (!gone.current) setSaved('failed')
+      const strange = isApiError(error) && error.issues.some((issue) => issue.path.endsWith('/account'))
+      if (!gone.current) setSaved(strange ? 'account' : 'failed')
     }
     saving.current = false
     if (!waiting.current && stale.current && !gone.current) {

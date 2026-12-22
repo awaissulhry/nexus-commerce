@@ -16,7 +16,8 @@ export interface InvoicePaperModel {
   readonly busy: string | null
   /** Why the last act failed (a message key). */
   readonly problem: string | null
-  readonly saved: 'saved' | 'saving' | 'failed'
+  /** `account`: not saved, the words name a bank account that is not the company's. */
+  readonly saved: 'saved' | 'saving' | 'failed' | 'account'
 }
 
 export interface InvoicePaperActions {
@@ -90,7 +91,7 @@ function Paper({ model, actions }: { model: InvoicePaperModel; actions?: Invoice
             </tbody>
           </table>
           <p className="fw-lk-shown" role="status">
-            {model.saved === 'saving' ? t('kept.going') : model.saved === 'failed' ? t('kept.words') : t('invoice.words')}
+            {model.saved === 'saving' ? t('kept.going') : model.saved === 'failed' ? t('kept.words') : model.saved === 'account' ? t('kept.account') : t('invoice.words')}
           </p>
         </div>
       )}
