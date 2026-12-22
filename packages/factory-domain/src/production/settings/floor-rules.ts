@@ -26,6 +26,9 @@ import { CLOCK_FLAG_MS, CLOCK_WARN_MS, UNDO_WINDOW_MS } from '../scans/rules'
  *   qualificationRule     a missing or Learning-only skill (B-W2b-81; MES-024): FREE not checked, WARN the work goes on and
  *                         the team leader is told, STRICT held for a team leader's override (their PIN and a reason).
  *                         Default WARN. A class of machine kept under authorisation always holds, whatever the rule (MES-246).
+ *   basketsAtPrint        "Print and start the work" makes the baskets before the cutting (one for each garment), else the
+ *                         cutting makes them. A site without floor rules: off. A site made from now on starts with it on
+ *                         (NEW_SITE_FLOOR_CHECKS, written with the site).
  *
  * The other rules of the design's section are not per site yet, and the answers say so (the per-site columns are a schema
  * follow-up, named in the step's notes): the undo window (UNDO_WINDOW_MS, the scans' rule), the device clock check
@@ -54,6 +57,8 @@ export interface FloorChecks {
   readonly bundleCodeMode: BundleCodeMode
   readonly stuckBundleHours: number
   readonly qualificationRule: FloorRuleMode
+  /** The print makes the baskets (production/baskets/at-print). */
+  readonly basketsAtPrint: boolean
 }
 
 /** The schema's defaults (factory-db production.prisma): a site without floor rules runs on them. */
@@ -64,7 +69,11 @@ export const DEFAULT_FLOOR_CHECKS: FloorChecks = Object.freeze({
   bundleCodeMode: 'ONE_CODE',
   stuckBundleHours: 4,
   qualificationRule: DEFAULT_QUALIFICATION_MODE,
+  basketsAtPrint: false,
 })
+
+/** What a new site's floor rules row starts with, beside the defaults: the print makes the baskets. */
+export const NEW_SITE_FLOOR_CHECKS = Object.freeze({ basketsAtPrint: true }) satisfies Partial<FloorChecks>
 
 export const isFloorRuleMode = (value: unknown): value is FloorRuleMode => (FLOOR_RULE_MODES as readonly unknown[]).includes(value)
 
@@ -78,11 +87,12 @@ export function floorChecksOf(row: Partial<FloorChecks> | null | undefined): Flo
     bundleCodeMode: row.bundleCodeMode ?? DEFAULT_FLOOR_CHECKS.bundleCodeMode,
     stuckBundleHours: row.stuckBundleHours ?? DEFAULT_FLOOR_CHECKS.stuckBundleHours,
     qualificationRule: row.qualificationRule ?? DEFAULT_FLOOR_CHECKS.qualificationRule,
+    basketsAtPrint: row.basketsAtPrint ?? DEFAULT_FLOOR_CHECKS.basketsAtPrint,
   })
 }
 
 /** The rules this step's change keeps (the bundle code mode and the stuck hours are the bundles step's). */
-export const FLOOR_RULE_FIELDS = ['quantityGuard', 'skippedOperationRule', 'scrapApprovalLimit', 'qualificationRule'] as const
+export const FLOOR_RULE_FIELDS = ['quantityGuard', 'skippedOperationRule', 'scrapApprovalLimit', 'qualificationRule', 'basketsAtPrint'] as const
 export type FloorRuleField = (typeof FLOOR_RULE_FIELDS)[number]
 
 export interface FloorRulesChange {
@@ -91,6 +101,7 @@ export interface FloorRulesChange {
   /** null: scrap needs no approval. */
   readonly scrapApprovalLimit?: number | null | undefined
   readonly qualificationRule?: FloorRuleMode | undefined
+  readonly basketsAtPrint?: boolean | undefined
 }
 
 /** What is wrong with a change of the rules (paths name the body fields); nothing named at all is a problem too. */
@@ -105,6 +116,7 @@ export function floorRulesChangeProblems(change: FloorRulesChange): Issue[] {
   if (limit !== undefined && limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > MAX_SCRAP_APPROVAL_LIMIT)) {
     problems.push({ path: 'body/scrapApprovalLimit', message: `Expected a whole number of pieces from 1 to ${MAX_SCRAP_APPROVAL_LIMIT} (a bundle holds at most ${MAX_SCRAP_APPROVAL_LIMIT}), or none.` })
   }
+  if (change.basketsAtPrint !== undefined && typeof change.basketsAtPrint !== 'boolean') problems.push({ path: 'body/basketsAtPrint', message: 'Expected true or false.' })
   return problems
 }
 
@@ -116,6 +128,7 @@ export function changedChecks(before: FloorChecks, change: FloorRulesChange): Fl
     ...(change.skippedOperationRule === undefined ? {} : { skippedOperationRule: change.skippedOperationRule }),
     ...(change.scrapApprovalLimit === undefined ? {} : { scrapApprovalLimit: change.scrapApprovalLimit }),
     ...(change.qualificationRule === undefined ? {} : { qualificationRule: change.qualificationRule }),
+    ...(change.basketsAtPrint === undefined ? {} : { basketsAtPrint: change.basketsAtPrint }),
   })
 }
 
@@ -152,9 +165,13 @@ export function scrapLimitWords(limit: number | null): string {
     : `Scrap above ${plural(limit, 'piece')} in one scan waits for the team leader's approval before it posts (the replacement, the scrap of stock and the cost wait for it).`
 }
 
+/** Who makes the baskets, in words. */
+export const basketsAtPrintWords = (on: boolean): string =>
+  on ? 'Print and start the work makes the baskets: one for each garment, before the cutting.' : 'The cutting makes the baskets; Print and start the work makes none.'
+
 /** Each rule in words, in the form's order. */
 export function floorChecksWords(checks: FloorChecks): string[] {
-  return [QUANTITY_GUARD_WORDS[checks.quantityGuard], SEQUENCE_WORDS[checks.skippedOperationRule], scrapLimitWords(checks.scrapApprovalLimit), QUALIFICATION_RULE_WORDS[checks.qualificationRule]]
+  return [QUANTITY_GUARD_WORDS[checks.quantityGuard], SEQUENCE_WORDS[checks.skippedOperationRule], scrapLimitWords(checks.scrapApprovalLimit), QUALIFICATION_RULE_WORDS[checks.qualificationRule], basketsAtPrintWords(checks.basketsAtPrint)]
 }
 
 /** What a change means from now on, one sentence per changed rule (nothing changed: none). */
@@ -165,6 +182,7 @@ export function floorRulesChangeWords(before: FloorChecks, after: FloorChecks): 
     if (field === 'skippedOperationRule') words.push(`From now on: ${SEQUENCE_WORDS[after.skippedOperationRule]}`)
     if (field === 'scrapApprovalLimit') words.push(`From now on: ${scrapLimitWords(after.scrapApprovalLimit)}`)
     if (field === 'qualificationRule') words.push(`From now on: ${QUALIFICATION_RULE_WORDS[after.qualificationRule]}`)
+    if (field === 'basketsAtPrint') words.push(`From now on: ${basketsAtPrintWords(after.basketsAtPrint)}`)
   }
   if (words.length > 0) words.push('Scans already taken keep what they recorded.')
   return words

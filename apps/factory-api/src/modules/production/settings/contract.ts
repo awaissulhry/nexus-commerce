@@ -169,6 +169,8 @@ const checksView = output({
   stuckBundleHours: z.number().int(),
   /** B-W2b-81 (MES-024): a missing skill: FREE not checked, WARN told, STRICT held for a team leader's PIN and a reason. */
   qualificationRule: mode,
+  /** Print and start the work makes the baskets (else the cutting does). */
+  basketsAtPrint: z.boolean(),
 })
 
 const floorRulesView = {
@@ -176,7 +178,7 @@ const floorRulesView = {
   checks: checksView,
   /** true: the site has no floor rules yet and runs on the defaults. */
   isDefault: z.boolean(),
-  /** The quantity guard, the sequence, the scrap limit and the qualification rule in words, in that order. */
+  /** The quantity guard, the sequence, the scrap limit, the qualification rule and the baskets at print in words, in that order. */
   words: z.array(z.string()),
   /** The same at every site for now (per-site columns are a schema follow-up). */
   fixed: output({
@@ -213,6 +215,8 @@ export const changeFloorRulesContract = defineContract({
     scrapApprovalLimit: z.number().int().min(1).max(MAX_SCRAP_APPROVAL_LIMIT).nullable().optional(),
     /** B-W2b-81 (MES-024): what a missing skill does at this site. */
     qualificationRule: mode.optional(),
+    /** The print makes the baskets at this site (true), or the cutting does (false). */
+    basketsAtPrint: z.boolean().optional(),
     /** Kept in the audit row. */
     reason,
     /** The version read; left out while the site has no floor rules. */

@@ -180,6 +180,13 @@
       "title": "Regole di reparto per sito",
       "intro": "Cosa controlla un tablet quando una scansione viene registrata in questo sito. Una modifica vale dalla scansione successiva; le scansioni già fatte restano come sono.",
       "introDefault": "Questo sito non ha ancora regole di reparto e segue quelle predefinite. Una modifica vale dalla scansione successiva.",
+      "baskets": {
+        "title": "Crea i cesti quando stampo",
+        "on": "Attivo",
+        "off": "Spento",
+        "onHint": "Stampa e avvia il lavoro crea i cesti: uno per ogni capo (guanti e altri pezzi piccoli: uno per ogni taglia), prima del taglio.",
+        "offHint": "I cesti li crea il taglio. Stampa e avvia il lavoro non ne crea."
+      },
       "sequence": {
         "title": "Sequenza delle operazioni",
         "FREE": {
@@ -248,7 +255,8 @@
         "noLimit": "Gli scarti non attendono mai l'approvazione.",
         "limit_one": "Gli scarti oltre {count} pezzo in una scansione attendono il capo squadra.",
         "limit_other": "Gli scarti oltre {count} pezzi in una scansione attendono il capo squadra.",
-        "qualification": "Competenza mancante: {mode}"
+        "qualification": "Competenza mancante: {mode}",
+        "baskets": "Cesti creati alla stampa: {state}"
       },
       "same": {
         "title": "Uguali in ogni sito, per ora",

@@ -22,6 +22,8 @@ export interface ChecksDraft {
   quantityGuard: FloorRuleMode
   /** B-W2b-81 (MES-024): what a missing skill does at the site. */
   qualificationRule: FloorRuleMode
+  /** The print makes the baskets (else the cutting does). */
+  basketsAtPrint: boolean
   /** Scrap above the limit waits for the team leader (MES-128). */
   limitOn: boolean
   limit: number | ''
@@ -32,6 +34,7 @@ export const checksDraftOf = (rules: Pick<FloorRules, 'checks'>): ChecksDraft =>
   skippedOperationRule: rules.checks.skippedOperationRule,
   quantityGuard: rules.checks.quantityGuard,
   qualificationRule: rules.checks.qualificationRule,
+  basketsAtPrint: rules.checks.basketsAtPrint,
   limitOn: rules.checks.scrapApprovalLimit !== null,
   limit: rules.checks.scrapApprovalLimit ?? 10,
   reason: '',
@@ -43,6 +46,7 @@ export function checksChange(rules: Pick<FloorRules, 'checks' | 'version'>, draf
   if (draft.skippedOperationRule !== rules.checks.skippedOperationRule) body.skippedOperationRule = draft.skippedOperationRule
   if (draft.quantityGuard !== rules.checks.quantityGuard) body.quantityGuard = draft.quantityGuard
   if (draft.qualificationRule !== rules.checks.qualificationRule) body.qualificationRule = draft.qualificationRule
+  if (draft.basketsAtPrint !== rules.checks.basketsAtPrint) body.basketsAtPrint = draft.basketsAtPrint
   const limit = draft.limitOn ? (draft.limit === '' ? null : draft.limit) : null
   if (limit !== rules.checks.scrapApprovalLimit || (draft.limitOn && draft.limit === '')) body.scrapApprovalLimit = limit
   const count = Object.keys(body).length

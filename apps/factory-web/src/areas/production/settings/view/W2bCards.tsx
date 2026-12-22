@@ -13,7 +13,7 @@ import { checksChange, checksDraftOf, checksHeld, couponsChange, couponsDraftOf,
 import type { FloorRulesActions, FloorRulesModel } from './FloorRulesView'
 
 /**
- * The W2b form sections of Floor rules & codes (B-W2b-58): Floor rules per site (design fr-rules, MES-294: the sequence and
+ * The W2b form sections of Floor rules & codes (B-W2b-58): Floor rules per site (design fr-rules, MES-294: who makes the baskets, the sequence and
  * the quantity guard, scrap above a limit of pieces waiting for the team leader (MES-128); the rules the same at every
  * site for now — undo window, tablet clock, offline — and idle sign-out as the tablets' settings keep it), Bundle codes
  * (fr-bundle, MES-067 and MES-168: one bundle code at every operation, or a coupon per operation; the hours after which a
@@ -79,6 +79,12 @@ function ChecksForm({ model, actions, rules }: { model: FloorRulesModel; actions
 
         {editable ? (
           <div className="fw-fr-form-grid">
+            <Field label={t('fr.checks.baskets.title')} hint={t(draft.basketsAtPrint ? 'fr.checks.baskets.onHint' : 'fr.checks.baskets.offHint')}>
+              <span className="fw-fr-row">
+                <Toggle checked={draft.basketsAtPrint} disabled={busy} aria-label={t('fr.checks.baskets.title')} onChange={(basketsAtPrint) => set({ basketsAtPrint })} />
+                <span>{t(draft.basketsAtPrint ? 'fr.checks.baskets.on' : 'fr.checks.baskets.off')}</span>
+              </span>
+            </Field>
             <Field label={t('fr.checks.sequence.title')} hint={t(`fr.checks.sequence.${draft.skippedOperationRule}.body`)}>
               <SegmentedControl size="sm" ariaLabel={t('fr.checks.sequence.title')} value={draft.skippedOperationRule} disabled={busy} options={modeOptions('sequence')} onChange={(value) => set({ skippedOperationRule: value as FloorRuleMode })} />
             </Field>
@@ -105,6 +111,7 @@ function ChecksForm({ model, actions, rules }: { model: FloorRulesModel; actions
           </div>
         ) : (
           <ul className="fw-fr-list">
+            <li>{t('fr.checks.read.baskets', { state: t(rules.checks.basketsAtPrint ? 'fr.checks.baskets.on' : 'fr.checks.baskets.off') })}</li>
             <li>{t('fr.checks.read.sequence', { mode: t(`fr.checks.sequence.${rules.checks.skippedOperationRule}.label`) })}</li>
             <li>{t('fr.checks.read.quantity', { mode: t(`fr.checks.quantity.${rules.checks.quantityGuard}.label`) })}</li>
             <li>{t('fr.checks.read.qualification', { mode: t(`fr.checks.qualification.${rules.checks.qualificationRule}.label`) })}</li>
