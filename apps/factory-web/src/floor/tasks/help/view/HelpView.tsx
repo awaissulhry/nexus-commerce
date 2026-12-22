@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
-import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
+import { ArrowLeft, BellRing, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
@@ -27,6 +27,7 @@ import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
 import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
+import { ComingLines } from '../../../calls/view/ComingLines'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -177,7 +178,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         <div className="fw-floor-stack">
           {model.asOf ? <TaskLine tone="warning" icon={<WifiOff />}>{t('asOf', { time: time(model.asOf) })}</TaskLine> : null}
           {!online ? <TaskLine tone="warning" icon={<WifiOff />} alert>{t('offline')}</TaskLine> : null}
-          {!here ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
+          {!here && !station?.place ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           <section className="fw-floor-section" aria-labelledby="fw-hp-types">
             <h2 id="fw-hp-types" className="fw-floor-subtitle">
               {t('tiles.title')}
@@ -408,6 +409,7 @@ export function WhereAreYou({ departments, placing, online, send, t }: { departm
 function CallCard({ call, step, asOf, online, number, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
+  const tc = useT('floor-calls')
   const coming = comingOf(call)
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
@@ -416,7 +418,8 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} comes={coming?.step === 'ON_THE_WAY' ? name : null} />
+      <ComingLines comers={call.comers ?? []} />
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
       {/* The line above says the number itself while nobody has answered. */}
       {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
@@ -460,6 +463,11 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
         />
       </section>
       <div className="fw-hp-more">
+        {call.type.code === HURT_TILE.type.code ? (
+          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
+            {tc('callAgain')}
+          </FloorButton>
+        ) : null}
         <FloorButton size="lg" variant="secondary" icon={<MessageSquarePlus />} heldReason={online ? null : t('held.detailsOffline')} onClick={() => send({ type: 'details' })}>
           {t('action.details')}
         </FloorButton>

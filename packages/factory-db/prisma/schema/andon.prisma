@@ -133,6 +133,15 @@ model HelpCall {
   cancelledById     String?        @db.Uuid
   /// When the escalation job raised it (past its type's minutes, still open).
   escalatedAt       DateTime?      @db.Timestamptz(3)
+  /// A person hurt (SAFETY) only. The caller pressed again while the call was open: a sign of life, and everybody is rung again.
+  pressedAgainAt    DateTime?      @db.Timestamptz(3)
+  /// When everybody who hears the call was rung again last (the caller pressed again; nobody was there after two minutes; the last who
+  /// came cannot come), and how often in all.
+  rungAt            DateTime?      @db.Timestamptz(3)
+  rungCount         Int            @default(0)
+  /// The system closed it (CANCELLED, by nobody): nobody had closed it, there was no sign of life for half an hour, and the person called
+  /// anew. The office reads "Not closed by anybody".
+  lapsedAt          DateTime?      @db.Timestamptz(3)
   /// What it led to: a MaintenanceJob, a Nonconformance, a material request … (both or neither).
   outcomeRecordType String?
   outcomeRecordId   String?        @db.Uuid
@@ -164,6 +173,7 @@ model HelpCall {
   waiting   OffStandardEntry[]
   // phone-alarm.prisma: how it rang on the phones of the people who must come.
   alarm     CallAlarm?
+  comers    HelpCallComer[]
 
   @@unique([tenantId, deviceId, clientEventId])
   // The target of the off-standard entries' reference: on the call's own site.
@@ -173,6 +183,38 @@ model HelpCall {
   @@index([tenantId, employeeId])
   // owb-fl-lm4: a team's asks (its open one; the office's "Asked by a team leader").
   @@index([tenantId, teamId, status])
+}
+
+/// Who comes to a person hurt (a SAFETY call; every other kind keeps its one taker, HelpCall.onTheWayById). Several may come, each says "I am
+/// here" when they are, and each may take it back ("I cannot come"): one person who said it and never came must not silence the call for
+/// everybody. A person's row is written once and ends once (…_production_help_call_comers_guards): taken back, or closed with the call.
+/// Never deleted. While nobody is there the call is rung again every two minutes, whoever is on the way.
+model HelpCallComer {
+  id        String            @id @db.Uuid
+  tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId    String            @db.Uuid
+  callId    String            @db.Uuid
+  /// Who comes: a floor worker or an office user (an actor id, as the takers of HelpCall).
+  personId  String            @db.Uuid
+  /// "I am coming" and "I am here".
+  comingAt  DateTime          @db.Timestamptz(3)
+  hereAt    DateTime?         @db.Timestamptz(3)
+  /// They come no more, and why (both or neither).
+  endedAt   DateTime?         @db.Timestamptz(3)
+  ended     HelpCallComerEnd?
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  call HelpCall @relation(fields: [tenantId, siteId, callId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, siteId, callId])
+}
+
+enum HelpCallComerEnd {
+  /// "I cannot come."
+  WITHDREW
+  /// The call was solved or cancelled.
+  CLOSED
 }
 
 enum HelpCallStatus {

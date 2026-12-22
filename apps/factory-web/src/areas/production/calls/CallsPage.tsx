@@ -14,7 +14,7 @@ import {
   callCounts,
   callsByHour,
   cancelCall,
-  comeToCall,
+  cannotComeToCall, hereAtCall, comeToCall,
   getCall,
   listCalls,
   listTypes,
@@ -241,6 +241,19 @@ function Container() {
     [api, busy, each, finish],
   )
 
+  /** A person hurt: I am here, or I cannot come (the call as it stands is read again after it). */
+  const say = useCallback(
+    (id: string, act: typeof hereAtCall, notice: string) => {
+      if (busy) return
+      setBusy(true)
+      setNotice(null)
+      void each([id], (call) => act(api, call))
+        .then((result) => finish(result, notice))
+        .finally(() => setBusy(false))
+    },
+    [api, busy, each, finish],
+  )
+
   // One key per opened dialog (a write sent again after a lost answer is answered from its receipt); typing keeps it.
   const dialogOpenKind = useRef<string | null>(null)
   const openDialog = useCallback((next: CallDialog | null) => {
@@ -368,6 +381,8 @@ function Container() {
         onChartBy: setChartBy,
         onAcknowledge: acknowledge,
         onComing: coming,
+        onHere: (id) => say(id, hereAtCall, 'notice.here'),
+        onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
         onDialog: openDialog,
         onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
         onJobOpen: jobOpen,

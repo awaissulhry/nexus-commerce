@@ -58,6 +58,7 @@
   "orders_other": "{count} orders",
   "serial": "serial {serial}",
   "size": "size {size}",
+  "toMeasure": "made to measure",
   "promised": "promised {date}",
   "design": "Design",
   "groups": "{groups} groups, {points} points",
@@ -211,6 +212,7 @@
   "without": {
     "may": "You can release it without the label, with a reason.",
     "title": "Without the label: why?",
-    "own": "In your words"
+    "own": "In your words",
+    "number": "Each garment of this product has its own number, and the label carries it."
   }
 }

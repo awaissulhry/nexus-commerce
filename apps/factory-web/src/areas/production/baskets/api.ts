@@ -138,7 +138,7 @@ export const basketSchema = z.object({
     salesOrderNumber: z.string().nullable().optional(),
     customerCode: z.string().nullable().optional(),
     /** owb-fl-lm3b: the card's words (fl1's read): label, size, leather; and the due day. */
-    words: z.object({ size: z.string().nullable().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),
+    words: z.object({ size: z.string().nullable().optional(), toMeasure: z.boolean().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),
     due: z.string().nullable().optional(),
   }),
   picture: pictureSchema.optional(),

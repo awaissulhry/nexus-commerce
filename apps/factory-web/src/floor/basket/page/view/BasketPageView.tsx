@@ -33,6 +33,7 @@ import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
+import { sinceWords } from '../../design/model'
 // owr-s5-ov-c2a (C35): the team leader's override — the tablet's own pop-up (PIN and a reason), never a copy.
 import { OverrideDialog, type OverrideAction, type OverrideModel } from '../../../tasks/scans/view/OverrideDialog'
 // owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window, never a copy; its button's words (../../anyway.ts).
@@ -274,6 +275,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
   // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
   const name = basketNameOf(view.basket.code)
+  const formatLocale = useFloorFormatLocale()
   const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
   // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
@@ -300,7 +302,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           </div>
           {view.basket.words.size ? (
             <span className="fw-ck-sizeline">
-              <SizeChip size={view.basket.words.size} />
+              <SizeChip size={view.basket.words.size} toMeasure={view.basket.words.toMeasure === true} />
               <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
             </span>
           ) : null}
@@ -375,6 +377,22 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
                 </FloorButton>
               ) : null}
             </span>
+          </div>
+        ) : null}
+        {/* Another design than the one on its paper: since when, and one tap to it (the office's own words of a change stand in the note above). */}
+        {!model.designWords && read.picture?.since ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <ImageIcon aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{tb('design.newSince', { time: sinceWords(read.picture.since, formatLocale) })}</span>
+            </div>
+            {read.designPageHref ? (
+              <span className="fw-bk-needs-acts">
+                <FloorButton size="md" variant="secondary" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
+                  {fw('needs.seeDesign')}
+                </FloorButton>
+              </span>
+            ) : null}
           </div>
         ) : null}
         {model.sentBack ? (

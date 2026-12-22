@@ -13,7 +13,8 @@ import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
 import { TASK_ROUTES } from '../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../tasks/sds/model'
-import { basketOpenFor } from './basket-open'
+import { basketPath } from '../basket/model'
+import { basketOpenFor, pageBasketsFor } from './basket-open'
 import { planScan, readScan, resultCode, resultType, type Lookup, type ScanResult } from './scan-model'
 import { BasketScanView } from './view/BasketScanView'
 import { ScanView, type RecentScan } from './view/ScanView'
@@ -26,7 +27,8 @@ import { ScanView, type RecentScan } from './view/ScanView'
  * camera box, "No camera? Type the basket number", Open): a basket's code opens its page; anything else is answered by Scan anything's
  * card here, as before. owr-s5-4 (R6 D8): a tablet at a production station has the same Scan page; any other tablet keeps today's Scan
  * anything page. owr-s5-12 (W-5): a typed basket number is read as the card is (scan/basket-open.ts): a free code is asked as a basket
- * first, and only a code that is no basket goes on to Scan anything.
+ * first, and only a code that is no basket goes on to Scan anything. The code of a printed design page (its work order's number) opens its
+ * basket, or lists its baskets to tap: first on a phone; on a station's tablet after its lookups (a cutter's card of the work order stays).
  */
 
 const MAX_RECENT = 5
@@ -72,13 +74,28 @@ export function FloorScan() {
       else {
         setLoading(read.code)
         found = { kind: 'unknown', code: read.code, reason: 'notFound' }
+        // A printed design page: its baskets (one: its page opens; several: tap the one in your hands).
+        const page = async (): Promise<ScanResult | 'opened' | null> => {
+          const baskets = await pageBasketsFor(api, me.device.mode, read, modeOf(me.device.station, me.device.mode))
+          const only = baskets?.baskets.length === 1 ? baskets.baskets[0]! : null
+          if (only) store.openWith(basketPath(only.code), only.code)
+          return only ? 'opened' : baskets ? { kind: 'page', ...baskets } : null
+        }
         try {
-          for (const lookup of plan.lookups) {
-            const card = await run(lookup, read.code)
-            if (card) {
-              found = card
-              break
+          const first = me.device.mode === 'PHONE' ? await page() : null
+          if (first === 'opened') return
+          if (first) found = first
+          else {
+            for (const lookup of plan.lookups) {
+              const card = await run(lookup, read.code)
+              if (card) {
+                found = card
+                break
+              }
             }
+            const last = found.kind === 'unknown' && me.device.mode !== 'PHONE' ? await page() : null
+            if (last === 'opened') return
+            if (last) found = last
           }
         } catch (error) {
           if (isApiError(error) && error.kind === 'signed_out') return void sessionEnded()
@@ -87,7 +104,7 @@ export function FloorScan() {
           setLoading(null)
         }
       }
-      feedback(found.kind === 'hide' || found.kind === 'workOrder' || found.kind === 'location' || found.kind === 'machine' || found.kind === 'carton' ? 'success' : found.kind === 'notOnFloor' || found.kind === 'cutTicket' || found.kind === 'trolley' ? 'warning' : 'error')
+      feedback(found.kind === 'hide' || found.kind === 'workOrder' || found.kind === 'page' || found.kind === 'location' || found.kind === 'machine' || found.kind === 'carton' ? 'success' : found.kind === 'notOnFloor' || found.kind === 'cutTicket' || found.kind === 'trolley' ? 'warning' : 'error')
       setResult(found)
       setRecent((current) => [{ code: resultCode(found) || read.code, type: resultType(found), at: new Date().toISOString() }, ...current].slice(0, MAX_RECENT))
     },
@@ -149,6 +166,8 @@ export function FloorScan() {
         if (action.type === 'report') return store.openWith(TASK_ROUTES.machine, action.code)
         // B-W2b-387: a carton's card opens its shipment at the packing bench (SCR-098 takes the marks' code).
         if (action.type === 'pack') return store.openWith(TASK_ROUTES.pack, action.code)
+        // A design page's basket: its page, as after a scan of its card.
+        if (action.type === 'basket') return store.openWith(basketPath(action.code), action.code)
       }}
       camera={zxingCamera}
     />

@@ -19,7 +19,7 @@ const test = z.object({ outcome: z.enum(['SENT', 'GONE', 'FAILED']), sentAt: z.s
 const turnedOn = phone.extend({ test: test.nullable() })
 export type TurnedOn = z.infer<typeof turnedOn>
 
-const opened = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() })
+const opened = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean().optional(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() })
 export type OpenedCall = NonNullable<z.infer<typeof opened>['call']>
 
 export const readAlarm = (api: ApiClient): Promise<TaskOutcome<PhoneAlarm>> => floorRead(api, '/production/calls/phone', { schema: phone })

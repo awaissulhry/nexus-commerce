@@ -9,7 +9,7 @@ import { FloorActionBar, useIdleSignOut } from '@nexus/ui/floor'
 import type { ApiClient } from '../lib/api/client'
 import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
-import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
+import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, localeFromAcceptLanguage, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
@@ -36,11 +36,11 @@ import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
+import { useDeviceHurt } from './calls/use-device-hurt'
+import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
-import { hurtWaiting } from './tasks/help/hurt'
 import { numberHere } from './tasks/help/kept'
-import { queuedCalls } from './tasks/help/model'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
@@ -99,6 +99,8 @@ export interface FloorStore {
   /** Re-read the device and the operator (after a 401, an enrolment, a sign-in). */
   reload: () => Promise<void>
   setDevice: (device: DeviceInfo) => void
+  /** The set-up traded its code: from here the screens speak the language of this device's site. */
+  speakFor: (device: DeviceInfo) => void
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
   /** Why the last operator left (the sign-in screen says it once). */
@@ -253,6 +255,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [picked, setPicked] = useState<FloorLocale | null>(null)
+  const [browserLocale, setBrowserLocale] = useState<string | null>(null)
+  // A phone or tablet just set up: its screens speak the site's language at once, before the app reads the device again.
+  const [justSetUp, setJustSetUp] = useState<DeviceInfo | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
   // owr-s5-f4 (look18 N6): the session's language is kept in the tab for THIS session (./session-locale), so a reload keeps it.
   const sessionMemory = useMemo(() => sessionLocaleMemory(), [])
@@ -315,6 +320,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   useEffect(() => {
     setPicked(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
+    setBrowserLocale(localeFromAcceptLanguage((navigator.languages ?? [navigator.language]).join(',')))
     void reload()
     const keep = (event: Event) => {
       event.preventDefault()
@@ -506,10 +512,11 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [api, online, keepsSheets])
   useEffect(() => router.arrived(), [router, pathname])
 
-  // The screen's language: the operator's (or the one they chose for this session), else the one picked here, else the tenant's.
+  // The screen's language: the operator's (or the one they chose for this session), else the one picked here, else the site's main one.
   // owb-fl7 (pick J): Urdu only where the site's floor languages list it; its words are Urdu over English (`locale` = the base).
-  const siteLocales = me?.site.floorLocales ?? device?.site.floorLocales ?? null
-  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: device?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: device?.defaultLocale, site: siteLocales })
+  const known = device ?? justSetUp
+  const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
+  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: known?.defaultLocale, site: siteLocales, browser: browserLocale })
   const locale = baseLocaleOf(spoken)
   useEffect(() => {
     const html = document.documentElement
@@ -639,11 +646,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // Somebody calls the person signed in here: on every page, by itself.
   const callsForMe = useCallsForMe({ api, queue, snapshot: queueSnapshot, person: workingPersonOf(me), permissions: me?.permissions ?? NO_PERMISSIONS, online, sessionEnded })
-  // This person's own call for a person hurt that waits on the device: every page says that nobody knows of it yet.
+  // A call for a person hurt that waits on the device, of this person or pressed while nobody was signed in: every page says that nobody
+  // knows of it yet.
   const unsentHurt = useMemo(() => {
-    const waits = me ? hurtWaiting(queuedCalls(queueSnapshot.items), me.worker.id, null) : null
+    const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
     return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
   }, [me, queueSnapshot])
+  // Nobody is signed in: the device calls by itself.
+  const alone = device !== null && me === null
+  const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -680,7 +691,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(device?.device.id ?? null), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
+        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id) } : null,
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(device?.device.id ?? null), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -751,7 +763,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -763,6 +775,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     online,
     reload,
     setDevice,
+    speakFor: setJustSetUp,
     setMe,
     signOut,
     signedOut,

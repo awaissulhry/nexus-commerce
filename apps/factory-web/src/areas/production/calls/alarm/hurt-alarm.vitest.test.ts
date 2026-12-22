@@ -7,8 +7,8 @@ import { elapsedOf, hurtAlarmOf } from './model'
 
 const T = Date.parse('2026-12-22T10:00:00.000Z')
 const at = (seconds: number) => new Date(T + seconds * 1000)
-const call = (over: { id?: string; code?: string; status?: string; sent?: number; coming?: number | null } = {}) =>
-  ({ id: over.id ?? 'c1', open: !['SOLVED', 'CANCELLED'].includes(over.status ?? 'SENT'), status: over.status ?? 'SENT', type: { code: over.code ?? 'SAFETY' }, sentAt: at(over.sent ?? 0).toISOString(), onTheWayAt: over.coming == null ? null : at(over.coming).toISOString() }) as unknown as Call
+const call = (over: { id?: string; code?: string; status?: string; sent?: number; coming?: number | null; here?: boolean; rung?: number; old?: boolean } = {}) =>
+  ({ id: over.id ?? 'c1', open: !['SOLVED', 'CANCELLED'].includes(over.status ?? 'SENT'), status: over.status ?? 'SENT', type: { code: over.code ?? 'SAFETY' }, sentAt: at(over.sent ?? 0).toISOString(), old: over.old ?? false, ring: { count: over.rung ?? 0, comingAt: over.coming == null ? null : at(over.coming).toISOString(), here: over.here ?? false } }) as unknown as Call
 const none = new Set<string>()
 
 describe('a person is hurt and nobody answers', () => {
@@ -22,15 +22,17 @@ describe('a person is hurt and nobody answers', () => {
     const coming = call({ status: 'ON_THE_WAY', coming: 40 })
     expect(hurtAlarmOf([coming], none, at(60))).toEqual({ alarm: null, lookAt: T + 160_000 })
     expect(hurtAlarmOf([coming], none, at(161)).alarm).toMatchObject({ nobodyThere: true })
+    expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 40, here: true })], none, at(400))).toEqual({ alarm: null, lookAt: null })
     expect(hurtAlarmOf([call({ status: 'SOLVED', coming: 40 })], none, at(400)).alarm).toBeNull()
   })
 
-  it('closed here it stays closed for that moment only; the longest waiting comes first; an old one is only in the list', () => {
+  it('closed here it stays closed until everybody is called anew; the longest waiting comes first; an old one is only in the list', () => {
     const first = hurtAlarmOf([call()], none, at(31)).alarm!
     expect(hurtAlarmOf([call()], new Set([first.key]), at(60)).alarm).toBeNull()
     expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 70 })], new Set([first.key]), at(200)).alarm).not.toBeNull()
     expect(hurtAlarmOf([call({ id: 'new', sent: 20 }), call({ id: 'old' })], none, at(60)).alarm!.call.id).toBe('old')
-    expect(hurtAlarmOf([call()], none, at(601)).alarm).toBeNull()
+    expect(hurtAlarmOf([call({ rung: 1 })], new Set([first.key]), at(125)).alarm).not.toBeNull()
+    expect(hurtAlarmOf([call({ old: true })], none, at(2_000)).alarm).toBeNull()
   })
 
   it('counts the time in minutes and seconds', () => {

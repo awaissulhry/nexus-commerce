@@ -38,6 +38,10 @@ const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhe
 const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt'>): Prisma.HelpCallWhereInput =>
   who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - CALL_LIMITS.samePressMs), lte: new Date(who.pressedAt.getTime() + CALL_LIMITS.samePressMs) } }
 
+/** Every open call for a person hurt that is this person's (it names nobody: this device's). */
+export const safetyCallsOf = (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>
+  db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 20, select: CALL_COLUMNS })
+
 /** The person's own open call of the kind, or null. */
 export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
   if (!isPerPersonCode(who.type.code) && who.stationId !== null) return openCallOf(db, who.stationId, who.type.id, null)
@@ -62,6 +66,8 @@ export interface LatePress {
   readonly bundleId: string | null
   readonly workerId: string
   readonly station: { readonly id: string; readonly code: string; readonly name: string } | null
+  /** At no station: the place that is known; null: none. */
+  readonly place: string | null
   readonly pressedAt: Date
 }
 
@@ -69,13 +75,13 @@ export interface LatePress {
  * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was SOLVED after they pressed.
  * They called again another way and got their help, so the late press rings nobody. A call that was taken back answers nothing: nobody came.
  * SAFETY is about the person, wherever they called from. Every other kind is about a place, and help for another machine is no help for
- * this one: only a call from the same station answers it, or one from no station that is said to be there or whose place nobody said.
+ * this one: only a call from the same station or department answers it, or one from no station that is said to be there or whose place nobody said.
  */
 export function answeredSince(db: Reader, press: LatePress): Promise<CallRow | null> {
   const samePlace: Prisma.HelpCallWhereInput = isPerPersonCode(press.type.code) || press.bundleId !== null
     ? {}
     : press.station === null
-      ? { standsElsewhere: true }
+      ? { standsElsewhere: true, ...(press.place === null ? {} : { OR: [{ place: null }, { place: press.place }] }) }
       : { OR: [{ standsElsewhere: false, stationId: press.station.id }, { standsElsewhere: true, place: null }, { standsElsewhere: true, place: placeOfStation(press.station) }] }
   return db.helpCall.findFirst({
     where: { siteId: press.siteId, typeId: press.type.id, bundleId: press.bundleId, workerId: press.workerId, teamId: null, status: 'SOLVED', solvedAt: { gte: press.pressedAt }, AND: [samePlace] },

@@ -273,6 +273,11 @@ describe('the page', () => {
     for (const words of ['This order was started without a garment label.', 'You can release it without the label, with a reason.', 'Without the label: why?', 'The label is on the garment already.', 'In your words']) expect(open).toContain(words)
     expect(open).not.toContain('Passed and release')
     expect(page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD, labelReason: 'The label is on the garment already.' })).toContain('Passed and release')
+    // A number on each garment: no reason passes it; the label is made here, in one press.
+    const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId) => createElement('button', { type: 'button' }, `Make the standard label (${styleId})`) })
+    expect(numbered).toContain('Each garment of this product has its own number, and the label carries it.')
+    expect(numbered).toContain('Make the standard label (style-1)')
+    expect(numbered).not.toContain('Without the label: why?')
     const standing = { inspectionId: 'insp-1', passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [LABEL], secondPerson: null, mayRelease: true }
     const waits = page({ chosen: ['bnd-3'], baskets: { value: [checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })], problem: null } })
     expect(waits).toContain('Without the label: why?')

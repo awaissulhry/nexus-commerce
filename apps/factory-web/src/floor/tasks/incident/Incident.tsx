@@ -72,6 +72,8 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 const STARTS = new AsOfMemory<IncidentStart>(1)
+/** While a person hurt waits, how it stands is read again this often. */
+const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
 
@@ -337,8 +339,8 @@ export function FloorIncident() {
     const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
-    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, sentAt: open.sentAt }
+    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt }
     }
     // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
     const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
@@ -347,6 +349,16 @@ export function FloorIncident() {
     if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
   }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+
+  // How the call stands is read again on a beat too: whoever waits for help never looks at an old state because one hint was lost.
+  const waitsForHelp = helpButton.kind === 'open' || helpButton.kind === 'queued'
+  useEffect(() => {
+    if (!me || !online || !waitsForHelp) return
+    const beat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void readAll()
+    }, HURT_BEAT_MS)
+    return () => window.clearInterval(beat)
+  }, [me, online, waitsForHelp, readAll])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {

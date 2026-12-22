@@ -10,7 +10,8 @@ import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { may, officeOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
-import { callByClientEvent, callPlaceOf, peopleOf, stationOf, type CallRow } from '../calls/store'
+import { callByClientEvent, peopleOf, stationOf, type CallRow } from '../calls/store'
+import { standsAt, whereaboutsOf } from '../calls/whereabouts'
 import { routedStationOf } from '../calls/routed-station' // owr-s5-ov-c1 (C51)
 import { floorOf, systemView } from '../scans/access'
 import { scanSubjectFor } from '../settings/subject'
@@ -103,12 +104,12 @@ const askOf = (call: Pick<CallRow, 'id' | 'sentAt'> & { readonly type: { readonl
  * place of a station.
  */
 async function askStationOf(caller: CommandCaller, context: FloorContext, lineId: string | null) {
-  const place = await caller.withClient((db) => callPlaceOf(db, context))
-  const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
+  const own = standsAt(await whereaboutsOf(caller, context))
+  const stationId = own ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
   return caller.withClient(async (db) => {
     const station = await stationOf(db, stationId)
     if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
-    return { station, own: place.stationId !== null }
+    return { station, own: own !== null }
   })
 }
 

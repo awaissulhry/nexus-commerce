@@ -29,7 +29,7 @@ export const phoneStateContract = defineContract({ body: input({ state: z.enum(P
 export const phoneTestContract = defineContract({ response: { 200: phone.extend({ test }) } })
 export const phoneOpenedContract = defineContract({
   params: input({ callId: id() }),
-  response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
+  response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
 export const phoneShownContract = defineContract({ body: input({ shown: z.string().min(1).max(300) }), response: { 200: output({ thanks: z.literal(true) }) } })
 

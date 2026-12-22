@@ -154,6 +154,8 @@ export type WaitingDoor =
   | { readonly kind: 'act'; readonly act: WaitAct }
   /** A designer's floor ask: "Done — tell the worker…" (the design desk's answer, production.calls.answer). */
   | { readonly kind: 'floorDone'; readonly callId: string }
+  /** A worker asks the designer and no designer is on the order: "Give it to <designer>" puts them on it, and the question is theirs. */
+  | { readonly kind: 'giveDesigner'; readonly person: { readonly id: string; readonly name: string } }
   /** A draft or packed shipment of the order: "Open…" its row on Shipments. */
   | { readonly kind: 'shipment'; readonly shipmentId: string }
   /** No door for this reader (P: a door this reader may not use is not drawn). */

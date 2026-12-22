@@ -170,6 +170,19 @@ const queued = async (session: string, step: string, callId: string): Promise<vo
   const event = { clientEventId: `ring-${run}-${++count}`, seq: count, kind: 'andon.call.answer', occurredAt: new Date().toISOString(), payload: { callId, step } }
   expect((await ok(session, 'POST', '/floor/sync', { events: [event] })).events[0]).toMatchObject({ status: 'accepted' })
 }
+/** This much later, for the call, who comes and its alarm: the database takes no time of the future. */
+const older = async (callId: string, seconds: number): Promise<void> => {
+  const back = (...columns: string[]) => columns.map((column) => `"${column}" = "${column}" - make_interval(secs => $2)`).join(', ')
+  await replica(`UPDATE "HelpCall" SET ${back('sentAt', 'createdAt', 'updatedAt', 'seenAt', 'rungAt', 'pressedAgainAt')} WHERE id = $1`, [callId, seconds])
+  await replica(`UPDATE "HelpCallComer" SET ${back('comingAt', 'hereAt', 'createdAt')} WHERE "callId" = $1`, [callId, seconds])
+  await replica(`UPDATE "CallAlarm" SET ${back('startedAt', 'lastRoundAt', 'nextRoundAt', 'endedAt')} WHERE "callId" = $1`, [callId, seconds])
+  await replica(`UPDATE "CallRing" SET ${back('lastSentAt')} WHERE "alarmId" = (SELECT id FROM "CallAlarm" WHERE "callId" = $1)`, [callId, seconds])
+}
+/** The clock of the calls themselves (every minute: is it time to call everybody anew?), and the worker after it. */
+const clockOfCalls = async (): Promise<void> => {
+  await runCallEscalation({ database: h.database, log: silent })
+  await work()
+}
 const saidTo = async (session: string, callId: string): Promise<Json> => (await ok(session, 'GET', '/production/calls/station')).open.find((row: Json) => row.id === callId)?.heard
 const signIn = (who: Who, minutes = { idle: 120, shift: 480 }) =>
   admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + make_interval(mins => $7), now() + make_interval(mins => $8))`, [newId(), A.tenant, A.siteA1, P[who].phone, P[who].worker, randomBytes(32).toString('hex'), minutes.idle, minutes.shift])
@@ -344,27 +357,83 @@ describe('a call for help rings', () => {
     await tick(60)
     expect(rangSince()).toEqual({})
     // Inside the page, where the site names its workers, the name is said; a phone it never rang on reads nothing.
-    expect(await ok('red', 'GET', `/production/calls/phone/opened/${sent.id}`)).toMatchObject({ call: { status: 'ON_THE_WAY', comes: 'Seed Aider', mine: false, hurt: true } })
+    expect(await ok('red', 'GET', `/production/calls/phone/opened/${sent.id}`)).toMatchObject({ call: { status: 'ON_THE_WAY', comes: 'Seed Aider', mine: false, hurt: true, replaced: false } })
     expect(await ok('inspector', 'GET', `/production/calls/phone/opened/${sent.id}`)).toEqual({ call: null })
   })
 
-  it('somebody said that they come and nobody is there two minutes later: it rings everybody again, until the next word', async () => {
+  it('somebody said that they come and nobody is there two minutes later: it rings everybody once more, and is quiet again until the next word', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()
     await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await work()
     rangSince()
-    await tick(60)
+    await clockOfCalls()
     expect(rangSince()).toEqual({})
-    await tick(121)
+    await older(sent.id, 125)
+    await clockOfCalls()
     const again = Object.fromEntries((['red', 'line', 'aider'] as const).map((who) => [who, gotOf(who).map((one) => one.message)]))
     for (const who of ['red', 'line', 'aider'] as const) expect(again[who], who).toMatchObject([{ title: 'Someone is hurt', body: expect.stringContaining('Nobody is there yet'), again: true }])
     rangSince()
+    await tick(60)
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+    // Another one comes after that ring: that is news for the phones. A third one is not.
+    await queued('aider', 'ON_THE_WAY', sent.id)
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is coming'], line: ['Someone is coming'] })
+    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    expect(rangSince()).toEqual({})
     await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
     await work()
-    expect(rangSince()).toEqual({ line: ['It is over'], aider: ['It is over'] })
     await tick(200)
     expect(rangSince()).toEqual({})
+  })
+
+  it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody all the same', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    await ok('red', 'POST', `/production/calls/${sent.id}/here`, {})
+    await work()
+    expect(rangSince()).toEqual({ line: ['Someone is there'], aider: ['Someone is there'] })
+    await older(sent.id, 125)
+    await clockOfCalls()
+    expect(rangSince()).toEqual({})
+    const pressed = await send('caller', SAFETY_CODE)
+    expect(pressed.id).toBe(sent.id)
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    await tick(30)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('the only one who came cannot come: it rings everybody from the start, again and again', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    await work()
+    rangSince()
+    await ok('red', 'POST', `/production/calls/${sent.id}/not-coming`, {})
+    await work()
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    await tick(11)
+    expect(Object.keys(rangSince()).sort()).toEqual(['aider', 'line', 'red'])
+  })
+
+  it('an old call gives way to the press of today: the new one rings, and the old line says to look at it, never the old place', async () => {
+    const old = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    await older(old.id, 40 * 60)
+    const fresh = await send('caller', SAFETY_CODE)
+    expect(fresh.id).not.toBe(old.id)
+    await work()
+    const lines = gotOf('red').map((one) => one.message)
+    expect(lines.find((one) => one.tag === `call:${fresh.id}`)).toMatchObject({ title: 'Someone is hurt', again: true })
+    expect(lines.find((one) => one.tag === `call:${old.id}`)).toMatchObject({ title: 'Called again: look at the newest call', body: 'Someone is hurt', quiet: true })
+    expect(lines).toHaveLength(2)
+    expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { status: 'CANCELLED', replaced: true } })
   })
 
   it('it stops by itself after ten minutes, and a late "I am coming" still silences the phones', async () => {
@@ -524,6 +593,11 @@ describe('the office, and a server without keys', () => {
     rangSince()
     await tick(11)
     expect(rangSince().manager).toEqual(['Someone is hurt'])
+    // Everybody is called anew: the bell and the alarm come in the same moment, and the device rings once.
+    await older(sent.id, 125)
+    await runCallEscalation({ database: h.database, log: silent })
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], manager: ['Someone is hurt'] })
     await ok('manager', 'POST', `/production/calls/${sent.id}/cancel`, { reason: 'A drill' })
     await work({ bell: true })
     expect(rangSince()).toEqual({ red: ['It is over'] })

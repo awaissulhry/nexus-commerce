@@ -1,5 +1,8 @@
+import type { FastifyRequest } from 'fastify'
+import { clientAddressOf } from '../../../core/client-address'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { AUTH_RATE_LIMITS, officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { answerCall, nameOutcome } from './answer'
 import {
   boardContract,
@@ -12,7 +15,7 @@ import {
   forMeContract,
   listCallsContract,
   listTypesContract,
-  onTheWayContract,
+  onTheWayContract, hereContract, notComingContract,
   outcomeContract,
   seenContract,
   sendContract,
@@ -22,6 +25,8 @@ import {
   stationStateContract,
   updateTypeContract,
 } from './contract'
+import { deviceHurtContract, deviceHurtSendContract } from './contract'
+import { deviceHurt, sendHurtFromDevice } from './device-call'
 import { callsForMe } from './heard'
 import { phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
 import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './phone-ring/phone'
@@ -44,6 +49,16 @@ import { clearDesignProblem } from './asks'
  * client event id (`<device>.<client event id>`), so a resent queued call is made once.
  */
 export default defineRoutes('production.calls', manifest, async (app) => {
+  // ---- the device alone: a person hurt, and nobody is signed in ----
+  const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
+  // Its own count for each address, so signing in never uses it up, nor it signing in.
+  const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: (request: FastifyRequest) => `floor-hurt:${clientAddressOf(request)}` } }
+  app.get('/production/calls/device/hurt', { schema: deviceHurtContract, config: alone }, async (request) => deviceHurt(officeAuthOf(app), request))
+  app.post('/production/calls/device/hurt', { schema: deviceHurtSendContract, config: alone }, async (request, reply) => {
+    const answer = await sendHurtFromDevice(officeAuthOf(app), request, request.body)
+    return reply.code(answer.existing ? 200 : 201).send(answer)
+  })
+
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))
 
@@ -79,6 +94,8 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/:callId/seen', { schema: seenContract }, async (request) => answerCall(request, request.params.callId, 'SEEN', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/on-the-way', { schema: onTheWayContract }, async (request) => answerCall(request, request.params.callId, 'ON_THE_WAY', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/here', { schema: hereContract }, async (request) => answerCall(request, request.params.callId, 'HERE', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/not-coming', { schema: notComingContract }, async (request) => answerCall(request, request.params.callId, 'NOT_COMING', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/solve', { schema: solveContract }, async (request) => answerCall(request, request.params.callId, 'SOLVED', request.body, idempotencyKeyFrom(request)))
 

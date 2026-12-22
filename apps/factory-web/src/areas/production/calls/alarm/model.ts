@@ -1,5 +1,6 @@
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
-import { mustRing, RING } from '@nexus/factory-domain/production/calls/phone-ring'
+import { RING } from '@nexus/factory-domain/production/calls/phone-ring'
+import { RING_EVERY_MS } from '@nexus/factory-domain/production/calls/ring'
 import type { Call } from '../api'
 
 /**
@@ -25,19 +26,19 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
   // The longest waiting first: whoever comes goes there first.
   for (const call of [...calls].sort((a, b) => a.sentAt.localeCompare(b.sentAt))) {
     if (!isPerPersonCode(call.type.code) || !call.open) continue
-    const sent = Date.parse(call.sentAt)
-    const comingAt = call.onTheWayAt === null ? null : new Date(call.onTheWayAt)
-    const must = mustRing({ code: call.type.code, status: call.status, pressedAt: new Date(sent), comingAt }, now)
-    const from = must.nobodyThere ? (comingAt?.getTime() ?? sent) : sent
-    if (now.getTime() - from > RING.forMs) continue
-    if (must.wakesAt) later(must.wakesAt.getTime())
-    if (!must.now) continue
-    if (!must.nobodyThere && now.getTime() - sent < RING.unansweredMs) {
-      later(sent + RING.unansweredMs)
+    // No sign of life for long: it stays in the list only.
+    if (call.old) continue
+    const comingAt = call.ring?.comingAt ?? null
+    if (comingAt !== null && call.ring?.here) continue
+    const nobodyThere = comingAt !== null
+    const due = nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : Date.parse(call.sentAt) + RING.unansweredMs
+    if (now.getTime() < due) {
+      later(due)
       continue
     }
-    const key = `${call.id}:${must.nobodyThere ? (call.onTheWayAt ?? '') : 'first'}`
-    if (alarm === null && !closed.has(key)) alarm = { call, nobodyThere: must.nobodyThere, key }
+    // Everybody was called anew: it stands there again, though it was closed here.
+    const key = `${call.id}:${comingAt ?? 'first'}:${call.ring?.count ?? 0}`
+    if (alarm === null && !closed.has(key)) alarm = { call, nobodyThere, key }
   }
   return { alarm, lookAt }
 }

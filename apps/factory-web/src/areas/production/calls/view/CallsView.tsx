@@ -102,6 +102,9 @@ export interface CallsActions {
   onChartBy?: (by: ChartBy) => void
   onAcknowledge?: (ids: readonly string[]) => void
   onComing?: (id: string) => void
+  /** A person hurt: the reader is there; the reader cannot come after all. */
+  onHere?: (id: string) => void
+  onCannotCome?: (id: string) => void
   onDialog?: (dialog: CallDialog | null) => void
   onSolveOpen?: (ids: readonly string[]) => void
   onJobOpen?: (id: string) => void
@@ -445,7 +448,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span className="fw-cl-num">{formatTime(data.sentAt, place)}</span>
-          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-cl-sub">{t(`status.${data.status}`)}</span>}
+          {data.open ? <OpenFor sentAt={data.sentAt} waitingMinutes={waitingMinutes} now={latest.current.model.now} /> : <span className="fw-cl-sub">{t(data.lapsed ? 'status.LAPSED' : `status.${data.status}`)}</span>}
         </span>
       ) : null
     const TeamCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.responderTeam ? data.responderTeam.name : t('routing.leaders')}</span> : null)
@@ -453,7 +456,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span>
-            <StatusPill status={data.status} />
+            <StatusPill status={data.status} lapsed={data.lapsed} />
           </span>
           {data.waitingBooked && (
             <span>

@@ -34,7 +34,7 @@ import {
 // F-SA-282a (B-SA-073): the portal's hold of a text that names another customer, and the writer's tick.
 import { draftAfter, namesOtherAsked, withoutLink } from '../model'
 // F-SA-265 (Discuss): the chip "About: …" in the box's audience words, removable.
-import { aboutWords, withoutAbout } from '../model'
+import { aboutWords, withAsk, withoutAbout } from '../model'
 // F-CP-147 (B-CP-020): the API held words that look like a price — the box warns (no amount repeated) and Send becomes "Send anyway".
 import { namesPriceAsked } from '../model'
 import { NAMES_PRICE_SEND, namesPriceWords } from '../../send-check/model'
@@ -318,6 +318,11 @@ export function Composer(props: ComposerProps) {
       <Euro size={14} aria-hidden />
       <span>{sendWords(namesPriceWords(draft.mode).key)}</span>
     </p>
+  ) : draft.ask ? (
+    // The worker's question these words answer: its basket, never "Which work order?".
+    <LinkBar label={t('ask.label')} drop={{ label: t('ask.drop'), onDrop: () => props.onDraft(withAsk(draft, null), []) }}>
+      <ReplyLine who={t('ask.who')} line={[draft.ask.basket, draft.ask.what].filter(Boolean).join(' · ')} />
+    </LinkBar>
   ) : link ? (
     <LinkBar
       tone={quote?.tone}
@@ -411,7 +416,7 @@ export function Composer(props: ComposerProps) {
   const hint = audiences.length > 0 ? (
     <p className={`fw-rt-cx-hint is-${AUDIENCE_TONE[audience]}`}>
       <HintIcon size={12} aria-hidden />
-      {passOn ? wall('composer.hint', { customer: party }) : t(bridge && audience === 'customer' ? 'hint.bridge' : hintKey(audience))}
+      {passOn ? wall('composer.hint', { customer: party }) : draft.ask ? t('ask.hint') : t(bridge && audience === 'customer' ? 'hint.bridge' : hintKey(audience))}
     </p>
   ) : null
 

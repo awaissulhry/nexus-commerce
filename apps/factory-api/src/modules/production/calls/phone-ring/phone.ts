@@ -4,7 +4,6 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { endpointProblem, keysProblem, type PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
 import { isPerPersonCode, placeFor, readerLocaleOf, toldPlaceOf } from '@nexus/factory-domain/production/calls/place'
 import { testWordsOf, type PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
-import type { CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller } from '../../../../core/command'
 import type { FloorContext } from '../../../../core/context'
 import { serverClock } from '../../../../core/time'
@@ -19,7 +18,7 @@ import { systemView } from '../../scans/access'
 import { scanSubjectFor } from '../../settings/subject'
 import { floorOf } from '../access'
 import { calledPeople } from '../heard'
-import { placeLocalesOf, type Reader } from '../store'
+import { onTheWayOf, placeLocalesOf, statusOf, type Reader } from '../store'
 
 /**
  * "Ring this phone when somebody needs help": the alarm of a person's OWN enrolled phone (Device.mode PHONE), turned on by them, once; from
@@ -186,10 +185,11 @@ export async function openedCall(caller: CommandCaller, callId: string) {
   const context = floorOf(caller)
   return systemView(caller).withClient(async (db: Reader) => {
     const ring = await db.callRing.findFirst({ where: { siteId: context.siteId, alarm: { callId }, phoneAlarm: { deviceId: context.deviceId, workerId: context.actorId } }, select: { id: true } })
-    const call = ring ? await db.helpCall.findUnique({ where: { id: callId }, select: { status: true, onTheWayById: true, standsElsewhere: true, place: true, type: { select: { code: true } }, station: { select: { companyId: true, code: true, name: true } } } }) : null
+    const call = ring ? await db.helpCall.findUnique({ where: { id: callId }, select: { status: true, perPerson: true, seenAt: true, lapsedAt: true, onTheWayAt: true, onTheWayById: true, comers: { where: { endedAt: null }, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } }, standsElsewhere: true, place: true, type: { select: { code: true } }, station: { select: { companyId: true, code: true, name: true } } } }) : null
     if (!call) return { call: null }
-    const named = call.status === 'ON_THE_WAY' && call.onTheWayById !== null && (await scanSubjectFor(db, context.siteId)) === 'WORKER'
-    const comes = named ? await db.worker.findFirst({ where: { id: call.onTheWayById!, siteId: context.siteId }, select: { displayName: true } }) : null
+    const status = statusOf(call)
+    const by = status === 'ON_THE_WAY' ? onTheWayOf(call).by : null
+    const comes = by !== null && (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await db.worker.findFirst({ where: { id: by, siteId: context.siteId }, select: { displayName: true } }) : null
     const locale = readerLocaleOf((await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale, (await placeLocalesOf(db, [call.station.companyId]))(call.station.companyId))
     const departments = call.place === null ? [] : await db.department.findMany({ where: { OR: [{ companyId: null }, { companyId: call.station.companyId }] }, select: { name: true, shortName: true, nameI18n: true } })
     const place = call.place === null ? null : placeFor(call.place, departments, locale)
@@ -197,12 +197,14 @@ export async function openedCall(caller: CommandCaller, callId: string) {
     return {
       call: {
         id: callId,
-        status: call.status as CallStatus,
+        status,
+        /** It gave way to a newer call of the same person: that one is on the screen. */
+        replaced: call.lapsedAt !== null,
         hurt: isPerPersonCode(call.type.code),
         place: told === 'STATION' ? `${call.station.code} · ${call.station.name}` : place,
         /** Who comes, where the site names workers. */
         comes: comes?.displayName ?? null,
-        mine: call.status === 'ON_THE_WAY' && call.onTheWayById === context.actorId,
+        mine: by === context.actorId,
       },
     }
   })

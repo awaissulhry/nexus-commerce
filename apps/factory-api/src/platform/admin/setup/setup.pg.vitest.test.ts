@@ -8,6 +8,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
 import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { STARTER_CLASSES, STARTER_SYMPTOMS } from '@nexus/factory-domain/plant/starter'
+import { USUAL_CARTONS } from '@nexus/factory-domain/shipping/usual-cartons'
 import { routeProblems } from '@nexus/factory-domain/product/routing/rules'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -34,12 +35,15 @@ const FLOOR: Permission[] = ['production.settings.view', 'production.settings.ma
 const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
 const PLACES: Permission[] = ['inventory.locations.view', 'inventory.locations.manage']
 const MORNING: Permission[] = ['planning.view', 'planning.settings.manage']
+const BOXES: Permission[] = ['shipping.settings.view', 'shipping.packaging.manage']
+const PRICES: Permission[] = ['pricelists.view', 'pricelists.manage']
+const TEAMS: Permission[] = ['people.structure.view', 'people.structure.manage']
 const CALLS: Permission[] = ['production.calls.view', 'production.calls.manage']
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const office = (permissions: Permission[], companies: Grant['companies'] = 'all'): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: user, grants: [grant(permissions, companies)] })
 const SESSIONS: Record<string, SessionContext> = {
-  owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, ...PLACES, ...MORNING, ...CALLS, 'companies.view', 'companies.manage', 'sites.view', 'sites.manage']),
+  owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, ...PLACES, ...MORNING, ...CALLS, ...BOXES, ...PRICES, ...TEAMS, 'parties.view', 'parties.manage', 'companies.view', 'companies.manage', 'sites.view', 'sites.manage', 'workers.view']),
   finance: office(NUMBERS),
   manager: office([...DEPARTMENTS, ...FLOOR]),
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
@@ -48,6 +52,7 @@ const SESSIONS: Record<string, SessionContext> = {
   // Keeps the places, but not over every customer: the warehouse holds everybody's goods.
   oneCustomer: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: PLACES, companies: 'all', sites: 'all', parties: [newId()] }] },
   stranger: office(['parties.view']),
+  nobody: office(['home.view']),
 }
 
 type Json = Record<string, any>
@@ -60,7 +65,7 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
-const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
+const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }
 /** The factory's own help-call list, from before most of the calls existed: what it lacks comes with its ready words. */
 const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
 const USUAL = USUAL_CALLS.map((entry) => entry.code as string)
@@ -107,9 +112,21 @@ describe('GET /admin/setup', () => {
     expect(all.helpCalls.sites[0].missing.slice(0, 2)).toEqual([{ code: 'SAFETY', labelIt: 'SAFETY', labelEn: 'SAFETY' }, { code: 'TEAM_LEADER', labelIt: 'Capo squadra', labelEn: 'Team leader' }])
     expect(all.machines).toEqual({ may: true, types: 0, missing: STARTER_CLASSES.length + STARTER_SYMPTOMS.length })
 
+    // What nobody can fill in: a first product, its price, a team, the ground for names on the floor, the languages of its people.
+    const plant = { siteId: oldSite, companyId: company, name: 'Seed old plant' }
+    expect(all.products).toEqual({ may: true, count: 0 })
+    expect(all.cartons.companies).toEqual([{ companyId: company, name: 'Seed Setup Ltd', boxes: 0, missing: [expect.objectContaining({ lengthCm: 45, widthCm: 35, heightCm: 12, maxWeightKg: 5 }), expect.any(Object), expect.any(Object)], may: true }])
+    expect(all.prices).toEqual({ may: true, ready: false, draft: false })
+    expect(all.customers).toEqual({ may: true, count: 0 })
+    expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, may: true }] })
+    // The company stands in Great Britain: the Italian article does not ask its three papers there.
+    expect(all.floorNames).toEqual({ sites: [{ ...plant, state: 'NO_BASIS', inItaly: false, may: true }] })
+    expect(all.languages).toEqual({ sites: [{ ...plant, locales: ['it', 'en'], waiting: [], may: true }] })
+
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('stranger')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The lists of the whole factory are filled by a role over every company.
     expect(await setup('oneCompany')).toMatchObject({ sizes: { may: false, missing: [] }, departments: { may: false }, machines: { may: false } })
@@ -126,17 +143,19 @@ describe('POST /admin/setup/fill', () => {
     morningRun: [oldSite],
     helpCalls: [oldSite],
     machines: true,
+    cartons: [company],
   })
 
   it('does only the part a person may do, says which were left out, and refuses who may do none', async () => {
     const finance = await fill('finance', everything())
     expect(finance.made).toEqual({ ...NOTHING, numbers: START_KINDS.length })
-    expect([...finance.left].sort()).toEqual(['baskets', 'departments', 'helpCalls', 'machines', 'morningRun', 'places', 'sizes'])
+    expect([...finance.left].sort()).toEqual(['baskets', 'cartons', 'departments', 'helpCalls', 'machines', 'morningRun', 'places', 'sizes'])
     expect(await admin(`SELECT count(*)::int AS n FROM "Department"`)).toEqual([{ n: 0 }])
     expect(await admin(`SELECT count(*)::int AS n FROM "SizeScale"`)).toEqual([{ n: 0 }])
     expect(await admin(`SELECT "startValue" FROM "NumberSeries" WHERE kind = 'INVOICE'`)).toEqual([{ startValue: 41 }])
     expect((await call('stranger', 'POST', '/admin/setup/fill', everything())).statusCode).toBe(403)
     expect((await call('owner', 'POST', '/admin/setup/fill', { baskets: [newId()] })).statusCode).toBe(404)
+    expect((await call('owner', 'POST', '/admin/setup/fill', { cartons: [newId()] })).statusCode).toBe(404)
   })
 
   it('makes six departments with the right kinds, one work centre each kind, and the switch with its history', async () => {
@@ -197,7 +216,7 @@ describe('POST /admin/setup/fill', () => {
 
   it('makes the rest for the Owner, and nothing at all the second time', async () => {
     const first = await fill('owner', everything())
-    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, places: 4, morningRun: 1, helpCalls: USUAL.length - 1, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, helpCalls: [{ siteId: oldSite, name: 'Seed old plant', added: expect.any(Array), safetyOn: false }], left: [] })
+    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, places: 4, morningRun: 1, helpCalls: USUAL.length - 1, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length, cartons: 3 }, helpCalls: [{ siteId: oldSite, name: 'Seed old plant', added: expect.any(Array), safetyOn: false }], left: [] })
     expect(first.helpCalls[0].added[0].code).toBe('SAFETY')
     // The words the list lacked came with them; its own are as they were.
     expect(await admin(`SELECT code, "labelEn" FROM "ReasonCode" WHERE list = 'HELP_CALL' AND code IN ('MACHINE', 'SAFETY', 'SOMETHING_OF_OURS') ORDER BY code`)).toEqual([{ code: 'MACHINE', labelEn: 'Machine problem' }, { code: 'SAFETY', labelEn: 'SAFETY' }, { code: 'SOMETHING_OF_OURS', labelEn: 'SOMETHING_OF_OURS' }])
@@ -205,15 +224,20 @@ describe('POST /admin/setup/fill', () => {
       { code: 'EU-44-60', n: 9 },
       { code: 'S-XXL', n: 5 },
     ])
-    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'Station', 'ProductionSettings', 'Location', 'DefaultLocation', 'PlanningSettings', 'HelpCallType', 'MachineClass', 'MachineSymptom']
+    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'Station', 'ProductionSettings', 'Location', 'DefaultLocation', 'PlanningSettings', 'HelpCallType', 'MachineClass', 'MachineSymptom', 'PackagingType']
     const counts = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))[0]!.n] as const)))
+    // Three boxes a packer can close, in the company's language, without a cost, and each in the history.
+    expect(await admin(`SELECT name, kind::text, "innerLengthCm"::float AS l, "innerWidthCm"::float AS w, "innerHeightCm"::float AS h, "tareKg"::float AS own, "maxWeightKg"::float AS most, "costPerUnit" AS cost, active FROM "PackagingType" ORDER BY "maxWeightKg"`)).toEqual(
+      USUAL_CARTONS.map((carton) => ({ name: carton.name.it, kind: 'CARTON', l: Number(carton.innerLengthCm), w: Number(carton.innerWidthCm), h: Number(carton.innerHeightCm), own: Number(carton.tareKg), most: Number(carton.maxWeightKg), cost: null, active: true })),
+    )
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'PackagingType' AND action = 'setup.fill'`)).toEqual([{ n: 3 }])
     const before = await counts()
     expect((await fill('owner', { ...everything(), workCentres: true, stations: true })).made).toEqual(NOTHING)
     expect(await counts()).toEqual(before)
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
-    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 } })
+    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 }, cartons: { companies: [{ boxes: 3, missing: [] }] } })
   })
 
   it('gives a new site its work centres and its stations, and only those: its switch is on from the start', async () => {
@@ -283,5 +307,39 @@ describe('POST /admin/setup/fill', () => {
   it('leaves the lists a factory has of its own alone', async () => {
     await admin(`UPDATE "SizeScale" SET status = 'ARCHIVED' WHERE code = 'S-XXL'`)
     expect((await fill('owner', { sizes: true, machines: true })).made).toEqual(NOTHING)
+  })
+})
+
+describe('what only a person can make', () => {
+  it('sees the team, the ground for names, the product and its price once they are there, never an amount', async () => {
+    const at = async (part: string) => (await setup('owner'))[part].sites.find((row: Json) => row.siteId === oldSite)
+    await admin(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name, "takesOrders") VALUES ($1, $2, $3, $4, 'OFF', 'Seed office', false)`, [newId(), tenant, company, oldSite])
+    expect((await at('teams')).teams).toBe(0)
+    await admin(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'L1', 'Seed line')`, [newId(), tenant, company, oldSite])
+    expect((await at('teams')).teams).toBe(1)
+
+    // A site that names its stations only needs no ground for names.
+    await admin(`UPDATE "ProductionSettings" SET "scanSubject" = 'STATION' WHERE id = $1`, [oldSite])
+    expect((await at('floorNames')).state).toBe('STATION')
+
+    const [style, list, version] = [newId(), newId(), newId()]
+    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory") VALUES ($1, $2, 'SEED-1', 'Seed jacket', 'JACKET', (SELECT id FROM "SizeScale" WHERE status = 'ACTIVE' LIMIT 1), 'NOT_PPE')`, [style, tenant])
+    expect((await setup('owner')).products).toEqual({ may: true, count: 1 })
+    await admin(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind, currency) VALUES ($1, $2, 'SEED', 'Seed list', 'BASE', 'EUR')`, [list, tenant])
+    await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision) VALUES ($1, $2, $3, 1)`, [version, tenant, list])
+    // A list without a price in it is no price.
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: false })
+    await admin(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice") VALUES ($1, $2, $3, $4, 100)`, [newId(), tenant, version, style])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: false, draft: true })
+    await admin(`UPDATE "PriceListVersion" SET status = 'ACTIVE', "validFrom" = current_date, "activatedAt" = now(), "activatedById" = $2 WHERE id = $1`, [version, user])
+    expect((await setup('owner')).prices).toEqual({ may: true, ready: true, draft: false })
+  })
+
+  it('says which language of the people waits, and whether the letter has it', async () => {
+    const waiting = async () => (await setup('owner')).languages.sites.find((row: Json) => row.siteId === oldSite).waiting
+    await admin(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", locale) VALUES ($1, $2, $3, $4, 'Seed Worker', 'ur')`, [newId(), tenant, company, oldSite])
+    expect(await waiting()).toEqual([{ locale: 'ur', workers: 1, letter: false }])
+    await admin(`UPDATE "Site" SET "floorLocales" = '{it,en,ur}' WHERE id = $1`, [oldSite])
+    expect(await waiting()).toEqual([])
   })
 })

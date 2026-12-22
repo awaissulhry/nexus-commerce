@@ -62,6 +62,8 @@
 
 /* ── on a message ── */
 .fw-dc-mark { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 8px; font-size: 12px; color: var(--nds-text-2); }
+.fw-dc-design { color: var(--nds-text); font-size: 13px; font-weight: var(--nds-font-weight-semibold); }
+.fw-dc-design[data-done] { color: var(--nds-success-text); }
 .fw-dc-link { padding: 0; border: 0; background: transparent; color: var(--nds-primary); font: inherit; text-decoration: underline; cursor: pointer; }
 .fw-dc-passto { display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 8px; border: 1px solid var(--nds-border); border-radius: 12px; background: var(--nds-surface); color: var(--nds-primary); font: inherit; font-size: 12px; font-weight: var(--nds-font-weight-semibold); white-space: nowrap; cursor: pointer; }
 .fw-dc-passto:hover { background: var(--nds-primary-soft); }

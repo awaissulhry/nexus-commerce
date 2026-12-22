@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTx } from '../../../core/command'
+import { withOwnLabel } from '../../compliance/labels/own-label'
 
 /**
  * The garment labels' reads and locks (B-W1-44): a work order as the label step sees it (its frozen label template and
@@ -32,7 +33,7 @@ export type LabelHeader = Prisma.WorkOrderGetPayload<{ select: typeof LABEL_HEAD
 
 export async function readHeader(db: Reader, workOrderId: string): Promise<LabelHeader | null> {
   if (!isUuid(workOrderId)) return null
-  return db.workOrder.findUnique({ where: { id: workOrderId }, select: LABEL_HEADER })
+  return withOwnLabel(db, await db.workOrder.findUnique({ where: { id: workOrderId }, select: LABEL_HEADER }))
 }
 
 export interface StyleFacts {

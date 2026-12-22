@@ -5,20 +5,20 @@ import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
 import type { ApiClient } from '../../lib/api/client'
 import { useLiveChanges } from '../../record-panels/live'
 import { readOpened, type OpenedCall } from '../alarm/api'
-import { answerCall, type AnswerStep } from '../basket/help/api'
+import { answerCall, type HurtStep } from '../basket/help/api'
 import { useFloorDeviceSettings } from '../me/settings'
 import type { KeepsActions } from '../queue/online-first'
 import type { QueueSnapshot } from '../queue/queue'
 import { queuedView } from '../tasks/shared/queued'
 import { readCallsForMe, type CallForMe } from './api'
-import { drawnCard, firstOf, openedCard, pressCard, savedCard, soundFor, ticksOf, type Cards, type CardWord, type SentAnswer, type SentAnswers } from './model'
+import { drawnCard, firstOf, openedCard, pressCard, pressedTooSoon, savedCard, soundFor, ticksOf, type Cards, type CardWord, type SentAnswer, type SentAnswers } from './model'
 
 /** Read again on this beat while the screen is in view: a hint can be missed, and who hears a call changes with who is signed in. */
 const REREAD_MS = 30_000
 const NONE: readonly CallForMe[] = []
 const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed'])
 
-type Pressed = Readonly<Record<string, { readonly step: AnswerStep; readonly clientEventId: string }>>
+type Pressed = Readonly<Record<string, { readonly step: HurtStep; readonly clientEventId: string }>>
 
 /** The answers pressed here, with where each stands. */
 const answersOf = (pressed: Pressed, snapshot: QueueSnapshot, calls: readonly CallForMe[]): Record<string, SentAnswer> =>
@@ -32,6 +32,8 @@ export interface CallsForMe {
   readonly press: (callId: string, word: CardWord) => void
   /** The buttons of this card were drawn just now. */
   readonly drawn: (callId: string) => void
+  /** The call whose button was pressed too soon after it appeared: its card says "Press once more". Null: none. */
+  readonly onceMore: string | null
   /** The call whose notice was touched, when somebody else has it by now or it is over; null: none. */
   readonly opened: OpenedCall | null
   readonly closeOpened: () => void
@@ -56,6 +58,7 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
   const [read, setRead] = useState<{ readonly person: string; readonly calls: readonly CallForMe[] } | null>(null)
   const [pressed, setPressed] = useState<Pressed>({})
   const [cards, setCards] = useState<Cards>({})
+  const [onceMore, setOnceMore] = useState<string | null>(null)
   // The truth of this moment: a second tap can come before the screen is drawn again.
   const pressedNow = useRef(pressed)
   const cardsNow = useRef(cards)
@@ -138,7 +141,8 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
       const calls = last.current?.calls ?? NONE
       const call = calls.find((one) => one.id === callId)
       const card = call ? pressCard(cardsNow.current, call, answersOf(pressedNow.current, latest.current, calls)[callId], word, Date.now()) : null
-      if (!card) return
+      if (!card) return setOnceMore(call && pressedTooSoon(cardsNow.current, callId, Date.now()) && pressedNow.current[callId] === undefined ? callId : null)
+      setOnceMore(null)
       keepCards(card.cards)
       const { send } = card
       if (send === null) return feedback('success')
@@ -163,5 +167,5 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
   const heard = person !== null && read?.person === person ? read.calls : NONE
   const calls = useMemo(() => firstOf(heard, tapped), [heard, tapped])
   const sent = useMemo<SentAnswers>(() => answersOf(pressed, snapshot, calls), [pressed, snapshot, calls])
-  return useMemo(() => ({ calls, sent, cards, press, drawn, opened, closeOpened }), [calls, sent, cards, press, drawn, opened, closeOpened])
+  return useMemo(() => ({ calls, sent, cards, press, drawn, onceMore, opened, closeOpened }), [calls, sent, cards, press, drawn, onceMore, opened, closeOpened])
 }

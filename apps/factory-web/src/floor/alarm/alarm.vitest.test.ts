@@ -7,7 +7,8 @@ import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import type { FloorLocale } from '../../lib/i18n/locales'
 import type { CallForMe } from '../calls/api'
 import { phonesLineOf } from '../calls/heard'
-import { drawnCard, firstOf, openedCard, PRESS_PAUSE_MS, pressCard, savedCard, type Cards } from '../calls/model'
+import { drawnCard, firstOf, openedCard, PRESS_PAUSE_MS, pressCard, pressedTooSoon, savedCard, type Cards } from '../calls/model'
+import { CallsStrip } from '../calls/view/CallsStrip'
 import { HeardLine } from '../calls/view/HeardLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { PhoneAlarm } from './api'
@@ -136,5 +137,15 @@ describe('the first press on a call that was opened from its notice', () => {
     expect(press(savedCard(first.cards, 'c'), 10_300)).toBeNull()
     // Drawn once more while the answer is being kept: the pause holds.
     expect(press(openedCard(first.cards, 'c', 10_100), 10_300)).toBeNull()
+  })
+  it('a press that comes too soon on a card that came by itself is never silent: the card says "Press once more"', () => {
+    const drawn = drawnCard({}, 'c', 10_000)
+    expect(pressedTooSoon(drawn, 'c', 10_050)).toBe(true)
+    expect(pressedTooSoon(drawn, 'c', 10_000 + PRESS_PAUSE_MS)).toBe(false)
+    // While the answer is being kept, a second tap is the first one's.
+    expect(pressedTooSoon(press(openedCard({}, 'c', 10_000), 10_050)!.cards, 'c', 10_060)).toBe(false)
+    const card = (onceMore: string | null) => html(createElement(CallsStrip, { calls: [{ id: 'c', status: 'SENT', group: null, hurt: true, mine: false, here: false, comers: [], rung: 0, closed: null, escalated: false, by: null, note: null, basket: null, minutes: 0, sentAt: new Date().toISOString(), place: { told: 'UNKNOWN', name: null }, type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'x', labelEn: 'x', labelI18n: {} } } as unknown as CallForMe], sent: {}, cards: {}, onPress: () => undefined, onDrawn: () => undefined, onBasket: () => undefined, number: '112', onceMore }))
+    expect(card('c')).toContain('Press once more')
+    expect(card(null)).not.toContain('Press once more')
   })
 })

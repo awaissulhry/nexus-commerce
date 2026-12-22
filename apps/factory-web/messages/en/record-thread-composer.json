@@ -134,9 +134,23 @@
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
-    "other": "It could not be sent. Try again."
+    "other": "It could not be sent. Try again.",
+    "SOLVED": "Somebody answered this question already.",
+    "CANCELLED": "The worker took this question back.",
+    "ANSWER_NOT_A_PICTURE": "Only a picture goes to the worker’s phone. Take the other file off.",
+    "ANSWER_NOT_FOR_THE_FLOOR": "This file never goes to the floor: it holds prices or a person’s measures. Take it off.",
+    "ANSWER_NOT_YOURS": "Send a picture you added yourself.",
+    "ANSWER_OTHER_SITE": "This picture is with another site’s floor already. Add it again."
   },
   "placeholderBridge": "Write to the customer and the floor…",
   "placeholderFloor": "Write to the floor…",
-  "placeholderBridgePortal": "Write…"
+  "placeholderBridgePortal": "Write…",
+  "ask": {
+    "label": "The question you answer",
+    "who": "Answer to the worker",
+    "drop": "Do not answer this question here",
+    "hint": "The worker reads this on the basket they asked about. You may add a picture. The customer does not see it.",
+    "sent": "The worker reads your answer on basket {basket}.",
+    "sentPlain": "The worker reads your answer on their basket."
+  }
 }

@@ -1,29 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, mustRing, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, type AlarmFacts } from './phone-ring'
+import { lockPlaceOf, lockWordsOf, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
 
 const T = Date.parse('2026-12-22T10:00:00.000Z')
 const at = (seconds: number) => new Date(T + seconds * 1000)
-const hurt = (over: Partial<Parameters<typeof mustRing>[0]> = {}) => ({ code: 'SAFETY', status: 'SENT', pressedAt: at(0), comingAt: null, ...over })
-
-describe('must it ring', () => {
-  it('a waiting call rings; "I am coming" makes it quiet; solved or taken back it is over', () => {
-    for (const status of ['SENT', 'SEEN']) expect(mustRing(hurt({ status }), at(500))).toEqual({ now: true, wakesAt: null, nobodyThere: false })
-    expect(mustRing(hurt({ status: 'ON_THE_WAY', comingAt: at(20) }), at(30))).toEqual({ now: false, wakesAt: at(140), nobodyThere: false })
-    for (const status of ['SOLVED', 'CANCELLED']) expect(mustRing(hurt({ status, comingAt: at(20) }), at(900)).now).toBe(false)
-  })
-
-  it('a person hurt: two minutes after "I am coming" without another word it rings again; any other call stays quiet', () => {
-    expect(mustRing(hurt({ status: 'ON_THE_WAY', comingAt: at(20) }), at(139)).now).toBe(false)
-    expect(mustRing(hurt({ status: 'ON_THE_WAY', comingAt: at(20) }), at(140))).toEqual({ now: true, wakesAt: null, nobodyThere: true })
-    expect(mustRing(hurt({ code: 'MACHINE', status: 'ON_THE_WAY', comingAt: at(20) }), at(9_000))).toEqual({ now: false, wakesAt: null, nobodyThere: false })
-  })
-})
+const call = (code: string, over: Partial<RingCallFacts> = {}): RingCallFacts => ({ code, status: 'SENT', pressedAt: at(0), arrivedAt: at(0), escalatedAt: null, rungAt: null, comers: [], replaced: false, ...over })
+const comes = (coming: number, here: number | null = null) => ({ comingAt: at(coming), hereAt: here === null ? null : at(here) })
+const rang = (over: Partial<AlarmFacts> = {}): AlarmFacts => ({ rounds: 1, lastRoundAt: at(1), nextRoundAt: at(11), endedAt: null, ...over })
 
 describe('does it ring at this moment', () => {
-  const call = (code: string, over: Partial<Parameters<typeof ringsNow>[0]> = {}) => ({ code, pressedAt: at(0), arrivedAt: at(0), escalatedAt: null, ...over })
-  const rang = (over: Partial<AlarmFacts> = {}): AlarmFacts => ({ rounds: 1, lastRoundAt: at(1), nextRoundAt: at(11), endedAt: null, ...over })
   it('the first time at once; the same moment asked again is no second ring; then when its next ring is due', () => {
     expect(ringsNow(call('SAFETY'), null, at(1))).toBe(true)
     expect(ringsNow(call('SAFETY'), rang(), at(2))).toBe(false)
@@ -36,11 +22,50 @@ describe('does it ring at this moment', () => {
     expect(ringsNow(call('MACHINE', { escalatedAt: at(600) }), rang({ nextRoundAt: null }), at(601))).toBe(true)
     expect(ringsNow(call('MACHINE', { escalatedAt: at(600) }), rang({ lastRoundAt: at(601), nextRoundAt: null }), at(700))).toBe(false)
   })
+  it('while somebody comes it rings only each time everybody is called anew, once; closed it never rings', () => {
+    const coming = { status: 'SEEN', comers: [comes(20)] }
+    expect(ringsNow(call('SAFETY', coming), rang(), at(60))).toBe(false)
+    expect(ringsNow(call('SAFETY', { ...coming, rungAt: at(140) }), rang({ endedAt: at(20), nextRoundAt: null }), at(141))).toBe(true)
+    expect(ringsNow(call('SAFETY', { ...coming, rungAt: at(140) }), rang({ rounds: 2, lastRoundAt: at(141), endedAt: at(141), nextRoundAt: null }), at(200))).toBe(false)
+    // Somebody said "I am here", and the person presses again all the same.
+    expect(ringsNow(call('SAFETY', { status: 'SEEN', comers: [comes(20, 40)], pressedAt: at(90), rungAt: at(90) }), rang({ endedAt: at(20), nextRoundAt: null }), at(91))).toBe(true)
+    // The last one cannot come: from the start.
+    expect(ringsNow(call('SAFETY', { status: 'SEEN', rungAt: at(50) }), rang({ endedAt: at(20), nextRoundAt: null }), at(51))).toBe(true)
+    for (const status of ['SOLVED', 'CANCELLED']) expect(ringsNow(call('SAFETY', { status, rungAt: at(140) }), rang(), at(141))).toBe(false)
+  })
   it('a question waits on the screen until nobody took it in its minutes; a call that is old by now never starts to ring', () => {
     expect(ringKindOf('ASK_LOGO')).toBe('QUIET')
     expect(ringsNow(call('ASK_LOGO'), null, at(1))).toBe(false)
     expect(ringsNow(call('ASK_LOGO', { escalatedAt: at(600) }), null, at(601))).toBe(true)
     expect(ringsNow(call('SAFETY'), null, at(601))).toBe(false)
+  })
+})
+
+describe('the phones may be quiet', () => {
+  const state = (over: Partial<RingCallFacts>) => ringState(call('SAFETY', over))
+  it('somebody comes, somebody is there, it is over, a newer call stands in its place', () => {
+    expect(state({ status: 'SEEN' })).toEqual({ quiet: null, since: null })
+    expect(state({ comers: [comes(20), comes(30)] })).toEqual({ quiet: 'COMING', since: at(30) })
+    expect(state({ comers: [comes(20, 80), comes(90)] })).toEqual({ quiet: 'HERE', since: at(80) })
+    expect(state({ status: 'SOLVED', comers: [comes(20)] })).toEqual({ quiet: 'OVER', since: null })
+    expect(state({ status: 'CANCELLED', replaced: true })).toEqual({ quiet: 'REPLACED', since: null })
+  })
+  it('is told once for each new thing, and not for what was said before the last ring', () => {
+    const coming = (...comers: ReturnType<typeof comes>[]) => state({ comers })
+    expect(tellsQuiet(coming(comes(20)), rang())).toBe(true)
+    expect(tellsQuiet(coming(comes(20)), rang({ endedAt: at(21), nextRoundAt: null }))).toBe(false)
+    // A second one comes: the phones are quiet already. Somebody is there: that is news.
+    expect(tellsQuiet(coming(comes(20), comes(40)), rang({ endedAt: at(21), nextRoundAt: null }))).toBe(false)
+    expect(tellsQuiet(coming(comes(20, 60)), rang({ endedAt: at(21), nextRoundAt: null }))).toBe(true)
+    // It rang again while the first one was on the way: they are no news, the next one is.
+    const again = rang({ rounds: 2, lastRoundAt: at(141), endedAt: at(141), nextRoundAt: null })
+    expect(tellsQuiet(coming(comes(20)), again)).toBe(false)
+    expect(tellsQuiet(coming(comes(20), comes(150)), again)).toBe(true)
+    expect(tellsQuiet(state({ status: 'SOLVED' }), rang())).toBe(true)
+    expect(tellsQuiet(state({ status: 'SOLVED' }), again)).toBe(true)
+    expect(tellsQuiet(state({ status: 'SOLVED' }), rang({ endedAt: at(21), nextRoundAt: null }))).toBe(false)
+    expect(tellsQuiet(state({ status: 'SOLVED' }), null)).toBe(false)
+    expect(tellsQuiet(coming(), rang())).toBe(false)
   })
 })
 
@@ -70,7 +95,10 @@ describe('the lock screen', () => {
     expect(said({ nobodyThere: true, escalated: true }).body).toBe('Stitching · Nobody is there yet')
     expect(said({ place: null }).body).toBe('Open to see where')
     expect(said({ says: 'COMING' })).toEqual({ title: 'Someone is coming', body: 'Someone is hurt · Stitching' })
+    expect(said({ says: 'HERE' })).toEqual({ title: 'Someone is there', body: 'Someone is hurt · Stitching' })
     expect(said({ says: 'OVER', place: null })).toEqual({ title: 'It is over', body: 'Someone is hurt' })
+    // Never the old place: the person is somewhere else now.
+    expect(said({ says: 'REPLACED' })).toEqual({ title: 'Called again: look at the newest call', body: 'Someone is hurt' })
   })
   it('says a place only when the factory itself has it: never words that somebody typed, never a basket', () => {
     expect(lockPlaceOf('NEAR', 'stitching ', ['Stitching'])).toBe('stitching ')

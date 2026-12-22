@@ -102,6 +102,8 @@ export interface FillPlan {
   /** The help calls a site lacks, SAFETY first; `safetyOff`: its SAFETY is switched off, a press switches it on again. */
   readonly helpCalls: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly NamedCall[]; readonly safetyOff: boolean }[]
   readonly machines: number
+  /** The usual boxes of a company that has none in use. */
+  readonly cartons: readonly { readonly companyId: string; readonly name: string; readonly missing: NonNullable<SetupAnswer['cartons']>['companies'][number]['missing'] }[]
 }
 
 /** What a press makes now: the missing things of the parts this person may fill. */
@@ -118,11 +120,12 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
     morningRun: (setup.morningRun?.sites ?? []).filter((site) => site.may && site.at === null).map(({ siteId, name }) => ({ siteId, name, at: setup.morningRun!.usual })),
     helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && lacksCalls(site)).map(({ siteId, name, missing, safety }) => ({ siteId, name, missing, safetyOff: safety === 'OFF' })),
     machines: setup.machines?.may ? setup.machines.missing : 0,
+    cartons: (setup.cartons?.companies ?? []).filter((company) => company.may && company.missing.length > 0).map(({ companyId, name, missing }) => ({ companyId, name, missing })),
   }
 }
 
 /** The parts a plan has something for, in the window's order. */
-export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'] as const
+export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'] as const
 export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
 export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
@@ -175,6 +178,7 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     ...(on('morningRun') ? { morningRun: plan.morningRun.map((site) => site.siteId) } : {}),
     ...(on('helpCalls') ? { helpCalls: plan.helpCalls.map((site) => site.siteId) } : {}),
     ...(on('machines') ? { machines: true } : {}),
+    ...(on('cartons') ? { cartons: plan.cartons.map((company) => company.companyId) } : {}),
   }
 }
 

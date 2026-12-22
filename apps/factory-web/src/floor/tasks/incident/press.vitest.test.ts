@@ -143,6 +143,29 @@ describe('the red button and the place, pressed on the page', () => {
     expect(buttons.has('A person is hurt: call for help')).toBe(true)
   })
 
+  it('an old call that nobody closed is no help of today: no "help is called", the red button is there, and its press goes out', async () => {
+    const long = { ...outCall('Stitching'), status: 'ON_THE_WAY' as const, caller: { kind: 'WORKER' as const, name: 'Seed Caller' }, comers: [{ by: { kind: 'WORKER' as const, name: 'Seed Line' }, at: '2026-01-05T08:00:00.000Z', here: null }] }
+    // Said by the office, or counted here from the last sign of life while there is no network.
+    for (const old of [{ old: true }, { old: false, aliveAt: new Date(Date.now() - 31 * 60_000).toISOString() }]) {
+      world.station = stationWith({ ...long, ...old } as never)
+      const html = draw()
+      expect(html).not.toMatch(/Help is called|on the way/)
+      world.enqueued = []
+      await press('Call for help: Safety')
+      expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    }
+  })
+
+  it('who comes is said as it is, since when and not there yet; and the person may call everybody again', async () => {
+    const at = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString()
+    world.station = stationWith({ ...outCall('Stitching'), status: 'ON_THE_WAY', aliveAt: at, comers: [{ by: { kind: 'WORKER', name: 'Seed Line' }, at, here: null }, { by: { kind: 'USER', name: null }, at, here: at }] } as never)
+    const html = draw()
+    expect(html).toContain('Seed Line is coming, since 3 min. Not there yet.')
+    expect(html).toContain('The office is there.')
+    await press('Call again: everybody hears it')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+  })
+
   it('the place is told: it is not asked again', () => {
     world.station = stationWith(outCall('Stitching'))
     draw()

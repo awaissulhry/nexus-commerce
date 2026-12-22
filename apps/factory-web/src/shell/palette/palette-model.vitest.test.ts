@@ -45,6 +45,8 @@ describe('the palette reads scanned and typed label codes (PLT-155, PLT-126)', (
   it('treats only label-shaped input as a label; anything else with a digit is a number to find', () => {
     expect(looksLikeLabel(hide)).toBe(true)
     expect(looksLikeLabel('FT-2026-00042')).toBe(false)
+    // Office numbers with a label's letters: a work order, a batch, a cut ticket.
+    for (const number of ['WO-2026-03942', 'wo-2026-03942', 'BT-2026-04417', 'CT-2026-00001']) expect(looksLikeLabel(number), number).toBe(false)
     expect(looksLikeLabel('users')).toBe(false)
     expect(paletteResults('FT-2026-00042', source)).toEqual([{ kind: 'number', id: 'number:FT-2026-00042', text: 'FT-2026-00042', looking: false }])
   })

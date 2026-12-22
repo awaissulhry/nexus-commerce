@@ -1,0 +1,61 @@
+import { pickStation, stationsOfDepartment, type SiteStation } from '@nexus/factory-domain/production/baskets/station-pick'
+import type { CommandCaller } from '../../../core/command'
+import type { FloorContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { workerLineOf } from '../baskets/worker-line'
+import { systemView } from '../scans/access'
+import { devicePlaceOf, sessionPlaceOf, type Reader } from './store'
+
+/**
+ * Where the person stands who calls from this device now.
+ *
+ *   a tablet at a station     its station, whatever department is picked on it: it cannot stand elsewhere
+ *   a department was picked   the department, in words. A department brings one station for each kind of work, and two departments may do the
+ *   (an own phone, a tablet   same kind: the station the pick took by itself says nothing of where the person stands, so no call names it.
+ *   at no station)            Only a station they picked by hand is named, behind the department
+ *   nothing was picked        the line of a line's tablet, else not said yet
+ *
+ * A call from a department is no station's call: it hangs on the station picked by hand, else on one of the people who answer it
+ * (./routed-station.ts), and says its place in words (HelpCall.place), which is what everybody who comes reads.
+ */
+export interface Whereabouts {
+  /** The station the call is sent from; null: its place is in words. */
+  readonly stationId: string | null
+  /** The station picked by hand in the department. */
+  readonly picked: { readonly id: string; readonly code: string; readonly name: string } | null
+  readonly departmentId: string | null
+  /** The line whose leaders a call from no station goes to first. */
+  readonly lineId: string | null
+  /** The device's own station: a fixed tablet's (the station's waiting books only there). */
+  readonly deviceStationId: string | null
+}
+
+const STATION = { id: true, code: true, name: true, siteId: true, lineId: true, status: true, workCentre: { select: { kind: true } } } as const
+
+export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorContext, 'siteId' | 'deviceId' | 'actorId'>): Promise<Whereabouts> {
+  const { device, session, department, stations } = await caller.withClient(async (db: Reader) => {
+    const device = await devicePlaceOf(db, context.deviceId)
+    const session = await sessionPlaceOf(db, context)
+    const said = session.departmentId !== null && (session.phone || device.stationId === null)
+    return {
+      device,
+      session,
+      department: said ? await db.department.findUnique({ where: { id: session.departmentId! }, select: { workCentreKind: true } }) : null,
+      stations: said && session.stationId ? await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: STATION }) : [],
+    }
+  })
+  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId }
+
+  const taken = stations.find((station) => station.id === session.stationId) ?? null
+  const known: SiteStation[] = stations.map(({ workCentre, status, ...station }) => ({ ...station, kind: workCentre.kind, active: status === 'ACTIVE' }))
+  const byItself = async (): Promise<string | null> => {
+    const line = stationsOfDepartment(department, context.siteId, known).length > 1 ? await systemView(caller).withClient((db: Reader) => workerLineOf(db, context, serverClock.now())) : null
+    const pick = pickStation(department, { siteId: context.siteId, lineId: line }, known)
+    return pick.kind === 'TAKEN' ? pick.station.id : null
+  }
+  const picked = taken && taken.id !== (await byItself()) ? { id: taken.id, code: taken.code, name: taken.name } : null
+  return { stationId: null, picked, departmentId: session.departmentId, lineId: taken?.lineId ?? device.lineId, deviceStationId: device.stationId }
+}
+
+/** The station whose calls this person sees and may close as their own: the tablet's, or the one they picked by hand. */
+export const standsAt = (where: Pick<Whereabouts, 'stationId' | 'picked'>): string | null => where.stationId ?? where.picked?.id ?? null

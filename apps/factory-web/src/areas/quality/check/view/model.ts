@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Read } from '../../_shared/model'
 import type { LiveState, Notice } from '../../_shared/model'
 import type { CheckBasket, Checks, ReleasedRow, WaitingRow } from '../api'
@@ -39,6 +40,8 @@ export interface QualityCheckModel {
   readonly notice: Notice | null
   /** Who signs. */
   readonly signer: string
+  /** "Make the standard label" of a product, drawn beside the wait that names it. */
+  readonly labelAct?: ((styleId: string) => ReactNode) | undefined
   readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
 }
 

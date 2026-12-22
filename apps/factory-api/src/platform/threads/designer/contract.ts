@@ -80,6 +80,11 @@ export const passView = output({
   change: output({ requestId: id(), status: z.string(), words: z.string().nullable() }).nullable(),
   /** DESIGN, for the office: what the customer is asked with — the picture handed over (else the order's own), the order's number, its language. */
   design: output({ fileId: id().nullable(), number: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
+  /**
+   * DESIGN, sent: what became of it at the customer (a designer reads only that it is approved: a change it asks for is the office's to pass on).
+   * `by`: who signed, for the office. `version`: of the request, to take it back while the customer has not answered (`takeBack`).
+   */
+  approval: output({ requestId: id(), version: z.number().int(), status: z.string(), by: z.string().nullable(), at: instant().nullable(), takeBack: z.boolean() }).nullable(),
   at: instant(),
   moved: output({ at: instant(), by: z.string().nullable(), words: z.string().nullable(), /** The contact was stopped: it did not go. */ stopped: z.boolean() }).nullable(),
   may: output({ send: z.boolean(), decline: z.boolean(), takeBack: z.boolean(), undo: z.boolean() }),

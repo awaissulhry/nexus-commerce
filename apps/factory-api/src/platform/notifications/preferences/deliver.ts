@@ -95,7 +95,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
     }
     for (const { row, email: byMail } of rows) {
       const person = people.get(row.userId)
-      if (byMail && person) for (const [id, quote] of await officeQuotes(client, person.actor, [row])) quotes.set(id, quote)
+      if (byMail && person) for (const [id, quote] of await officeQuotes(client, person.actor, row.userId, [row])) quotes.set(id, quote)
     }
     const ids = [...new Set(rows.flatMap(({ row }) => peopleOf(row)))].filter((id) => !names.has(id))
     if (ids.length) for (const user of await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })) names.set(user.id, user.displayName)

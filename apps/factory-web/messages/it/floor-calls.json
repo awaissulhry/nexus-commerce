@@ -17,9 +17,12 @@
     "BASKET": "Con il cesto {name}",
     "UNKNOWN": "Posto non ancora detto"
   },
+  "onceMore": "Premi ancora una volta",
   "act": {
     "coming": "Arrivo",
     "here": "Sono qui",
+    "cannot": "Non posso venire",
+    "ok": "OK",
     "solved": "Risolto",
     "helped": "Sì, aiutata",
     "notYet": "No, non ancora",
@@ -27,6 +30,7 @@
     "answered": "Risposto"
   },
   "youCome": "Chi chiama legge: stai arrivando.",
+  "youHere": "Chi chiama legge: sei qui.",
   "youTook": "Chi chiede legge: lo hai preso tu.",
   "notKnownYet": "Chi chiama non sa ancora che stai arrivando.",
   "askHelped": "La persona è stata aiutata?",
@@ -39,6 +43,10 @@
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
   "numberToo": "È grave? Chiama anche il {number}.",
+  "callAgain": "Chiama di nuovo: lo sentono tutti",
+  "alone": {
+    "called": "L’aiuto è stato chiamato."
+  },
   "notSent": {
     "title": "NON ANCORA INVIATO",
     "do": "Chiama il {number}. Grida aiuto.",
@@ -50,7 +58,15 @@
     "FLOOR": "Qualcuno del reparto ha chiuso questa chiamata.",
     "OFFICE": "L’ufficio ha chiuso questa chiamata.",
     "HERE": "Qualcuno ha chiuso questa chiamata qui.",
-    "again": "Serve ancora aiuto? Premi di nuovo."
+    "again": "Serve ancora aiuto? Premi di nuovo.",
+    "look": "Se sei vicino, vai a vedere."
+  },
+  "comer": {
+    "coming_one": "{name} sta arrivando, da {count} min. Non è ancora lì.",
+    "coming_other": "{name} sta arrivando, da {count} min. Non è ancora lì.",
+    "here": "{name} è lì.",
+    "office": "L’ufficio",
+    "somebody": "Qualcuno"
   },
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
@@ -61,6 +77,7 @@
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
     "seenBy": "Vista da {names}.",
+    "office": "Inviata all’ufficio. Non ancora vista.",
     "to": "Inviata a {names}.",
     "toMore": "Inviata a {names} e ad altri {count}.",
     "rang_one": "{count} telefono mostra la tua chiamata. Nessuno ha ancora detto che viene.",

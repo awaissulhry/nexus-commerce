@@ -16,7 +16,7 @@ export function OpenedLine({ call, onClose }: { call: OpenedCall; onClose: () =>
   return (
     <div className="fw-alarm-opened">
       <TaskLine tone={comes ? 'info' : 'success'} icon={comes ? <Footprints /> : <CircleCheck />}>
-        {comes ? (call.comes ? t('opened.comes', { name: call.comes }) : fw('opened.someone')) : fw('opened.over')}
+        {comes ? (call.comes ? t('opened.comes', { name: call.comes }) : fw('opened.someone')) : fw(call.replaced ? 'opened.replaced' : 'opened.over')}
         {comes && call.place ? ` ${t('opened.at', { name: call.place })}` : ''}
       </TaskLine>
       <FloorButton size="md" variant="quiet" icon={<X />} aria-label={t('opened.close')} onClick={onClose} />

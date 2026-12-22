@@ -50,7 +50,7 @@ describe('BA-1 the band of a Sent order', () => {
     // owr-s1-r5-3: + send (what "Send the design for approval" sends: the request's own picture and its customer's language).
     expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'send', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
-    expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
+    expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1, name: 'Seed Racing' }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE')`, values: [newId(), w.tenant, w.ids.rq1, w.people.designer] }])
     const designer = await band('designer')

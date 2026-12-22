@@ -95,7 +95,7 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
     }
   })
   // What the floor role may not read (the order: restricted? its teams), through the tenant's system view after the checks above.
-  const order = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: workOrder.id, workOrderSizeId: bundle.workOrderSizeId, siteId: workOrder.siteId }))
+  const order = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: workOrder.id, workOrderSizeId: bundle.workOrderSizeId }))
   const basketTeam = basketTeamOf(order.teams, bundle.id)
 
   if (order.floorRestricted) refuse(HELP_TAKE_REFUSALS.RESTRICTED)

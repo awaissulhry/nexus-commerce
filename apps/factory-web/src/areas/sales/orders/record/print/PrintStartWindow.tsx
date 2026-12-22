@@ -1,11 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { departmentByNo, type Department } from '../../../../../lib/department/model'
 import { useDepartments } from '../../../../../lib/department/use-departments'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
+import { useT } from '../../../../../lib/i18n/provider'
+import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { getOrderTeams, putOrderTeams } from '../../../../production/teams/api'
+import { tellOrderTeamsChanged } from '../../../../production/teams/teams-changed'
+import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
@@ -29,6 +35,10 @@ import { PrintStartView, type PrintStartViewModel, type StartPieceView } from '.
  * placed which page), the order's line routes (`GET /sales/orders/:orderId/line-routes`: the sample card's route) and the departments'
  * look, and draws each page small (a PDF's first page, or the picture) with the code at its place. A tap on a design page opens Place
  * the scan code at that piece; closing it reads the places again.
+ *
+ * An order without a team goes to its site's only team at the press (the preview's `onlyTeam`; the window says so, one press leaves it
+ * without). Closed, the page says to whom it went, with Undo for who gives orders to teams (production.teams.assign): the same take-off as
+ * "Take every team out".
  */
 export interface PrintStartWindowProps {
   readonly open: boolean
@@ -57,6 +67,10 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
   const api = useOfficeApi()
   const session = useOfficeSession()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
+  const t = useT('print-start')
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const [leaveNoTeam, setLeaveNoTeam] = useState(false)
   const [preview, setPreview] = useState<PrintPreview | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [reason, setReason] = useState('')
@@ -153,7 +167,7 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
 
   const start = async () => {
     if (!preview || held) return
-    const body = startBodyOf(preview, reason)
+    const body = startBodyOf(preview, reason, leaveNoTeam)
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
@@ -171,6 +185,26 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
     }
   }
 
+  /** The page says which team got the order, with its Undo (the order's own Team part offers the same to whoever comes later). */
+  const sayTeam = () => {
+    const team = preview?.onlyTeam
+    if (!team || leaveNoTeam || !session.permissions.includes('production.teams.assign')) return
+    doneWithUndo({
+      message: t('start.onlyTeam.given', { team: team.name }),
+      undone: t('start.onlyTeam.takenOff'),
+      undo: async () => {
+        const read = await getOrderTeams(api, orderId)
+        // Given on to another team meanwhile: that stays.
+        if (read.rows.some((row) => row.team.id !== team.id)) {
+          toast(t('start.onlyTeam.other'), 'danger')
+          return 'said'
+        }
+        if (read.rows.length > 0) await putOrderTeams(api, orderId, { version: read.version, rows: [] })
+      },
+      onAnswer: () => tellOrderTeamsChanged(orderId),
+    })
+  }
+
   // Started: the print sheet of the new print over the page; closing it closes the window (owr-s3-fin2, row 48: and says where it starts).
   if (printId)
     return (
@@ -181,6 +215,7 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
         onClose={() => {
           onStarted?.({ departments: startsAt, cards: preview?.basketsAtPrint === true })
           onClose()
+          sayTeam()
         }}
       />
     )
@@ -198,6 +233,7 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
     pieces: pieceViews,
     sampleSteps,
     mayPlace: may,
+    leaveNoTeam,
   }
   return (
     <>
@@ -212,7 +248,9 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
             setProblem(null)
           },
           onStart: () => void start(),
+          onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={load} />,
         }}
       />
       {placing ? (

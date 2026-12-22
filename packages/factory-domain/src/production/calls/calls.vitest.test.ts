@@ -194,7 +194,7 @@ describe('permissions, templates and events', () => {
     // owb-fl3 (S5 floor, R53) adds help_call.escalated: the escalation job marked a call nobody came to (ids, codes and the type's
     // minutes it waited; the same payload rules below hold for it).
     const callEvents = events.filter((event) => event.type.startsWith('help_call'))
-    expect(callEvents.map((event) => event.type)).toEqual(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.escalated', 'help_call_type.changed'])
+    expect(callEvents.map((event) => event.type)).toEqual(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung', 'help_call.escalated', 'help_call_type.changed'])
     for (const event of callEvents) {
       expect(EVENT_CATALOGUE.find(event.type, 1)).toBeDefined()
       expect(event.live).toMatchObject({ permission: 'production.calls.view', floor: 'floor.work' })

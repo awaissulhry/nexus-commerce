@@ -62,6 +62,7 @@
     "comes": "{name} is coming.",
     "someone": "Somebody is coming.",
     "over": "It is over. Nobody needs to come.",
+    "replaced": "They called again. Look at the newest call.",
     "at": "Place: {name}",
     "close": "Close"
   }

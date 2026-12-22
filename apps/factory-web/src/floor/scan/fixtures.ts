@@ -2,6 +2,7 @@ import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id
 import { defineDesignScreen } from '../../lib/design/design-screen'
 import { onFloor, signedInFrame } from '../frame/fixtures'
 import type { CartonScanCard } from '../tasks/scan/result/carton/model'
+import { basketHome } from '../basket/fixtures'
 import type { HideCard, MachineCard, WorkOrderCard } from './scan-model'
 import { ScanView, type RecentScan, type ScanViewModel } from './view/ScanView'
 
@@ -102,6 +103,7 @@ export const designScreen = defineDesignScreen<ScanViewModel>({
       model: scan({ ...hide, state: 'FULL', lot: { ...hide.lot, qualityStatus: 'QUARANTINE', crViStatus: 'PENDING', usable: false, words: null }, workOrders: [] }),
     },
     { id: 'work-order', label: 'A work order', model: scan(workOrder, { canCut: true }), note: 'Style, batch, due date, size run left to cut; "Open at cutting" opens Cut a hide for it. Never a price or a cost.' },
+    { id: 'design-page', label: 'A printed design page with several baskets', model: scan({ kind: 'page', number: 'WO-2026-03942', baskets: basketHome().here }), note: 'The code on a design page is its work order\'s number. One basket opens at once; of several the person taps the one in their hands: their own first, then this department\'s.' },
     { id: 'machine', label: 'A machine (B-W2a-73): status and open job; Report a problem', model: scan(machine, { canReport: true }), note: 'A free code is also tried as a machine tag (plant.report). "Report a problem" opens Machine problem (SCR-179) with the machine.' },
     { id: 'machine-locked', label: 'A machine locked as unsafe', model: scan({ ...machine, status: 'DO_NOT_USE', locked: true, openJob: { number: 'MJ-DEMO-0041', status: 'IN_PROGRESS' } }, { canReport: true }) },
     { id: 'machine-running', label: 'A running machine with nothing open', model: scan({ ...machine, status: 'RUNNING', openJob: null, openRequests: 0 }, { canReport: true }) },

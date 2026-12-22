@@ -17,9 +17,12 @@
     "BASKET": "With basket {name}",
     "UNKNOWN": "Place not said yet"
   },
+  "onceMore": "Press once more",
   "act": {
     "coming": "I am coming",
     "here": "I am here",
+    "cannot": "I cannot come",
+    "ok": "OK",
     "solved": "Solved",
     "helped": "Yes, helped",
     "notYet": "No, not yet",
@@ -27,6 +30,7 @@
     "answered": "Answered"
   },
   "youCome": "They read: you are coming.",
+  "youHere": "They read: you are here.",
   "youTook": "They read: you have it.",
   "notKnownYet": "They do not know yet that you are coming.",
   "askHelped": "Is the person helped?",
@@ -39,6 +43,10 @@
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
+  "callAgain": "Call again: everybody hears it",
+  "alone": {
+    "called": "Help is called."
+  },
   "notSent": {
     "title": "NOT SENT YET",
     "do": "Call {number}. Call out loud.",
@@ -50,7 +58,15 @@
     "FLOOR": "Somebody on the floor closed this call.",
     "OFFICE": "The office closed this call.",
     "HERE": "Somebody closed this call here.",
-    "again": "Still hurt? Press again."
+    "again": "Still hurt? Press again.",
+    "look": "Go and look if you are near."
+  },
+  "comer": {
+    "coming_one": "{name} is coming, since {count} min. Not there yet.",
+    "coming_other": "{name} is coming, since {count} min. Not there yet.",
+    "here": "{name} is there.",
+    "office": "The office",
+    "somebody": "Somebody"
   },
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
@@ -61,6 +77,7 @@
     "nobody": "Nobody has this on the phone now. Go to the office, or call out loud.",
     "seen": "Somebody has seen it.",
     "seenBy": "Seen by {names}.",
+    "office": "Sent to the office. Not seen yet.",
     "to": "Sent to {names}.",
     "toMore": "Sent to {names} and {count} more.",
     "rang_one": "{count} phone shows your call. Nobody has said yet that they come.",

@@ -339,7 +339,8 @@
     "teamOrders_other": "{count} ordini",
     "teamPeople_one": "{count} persona",
     "teamPeople_other": "{count} persone",
-    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso."
+    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso.",
+    "noTeamYet": "Ancora senza squadra"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
@@ -347,6 +348,20 @@
     "open": "Apri"
   },
   "design": {
+    "newSince": "Nuovo disegno dalle {time}",
+    "page": "Pagina {page} di {count}",
+    "pages": "{count} pagine",
+    "openAll": "Apri tutto",
+    "firstOnly": "Solo la prima pagina",
+    "bigger": "tocca per ingrandire",
+    "toMeasure": "Su misura",
+    "toMeasureFrom": "Su misura (l’ordine dice {size})",
+    "measuresOnPaper": "Le misure sono sulla pagina di carta.",
+    "measuresMissing": "L’ufficio non ha ancora dato le misure. Chiedi al capo squadra.",
+    "ofOrder": "Questa è l’immagine dell’ordine. Questo pezzo non ha un disegno suo.",
+    "ofProduct": "Questa è l’immagine del prodotto, non il disegno di questo ordine. Chiedi il disegno al capo squadra.",
+    "none": "Qui non c’è un disegno. Chiedi al capo squadra.",
+    "notHere": "Questo disegno non si apre qui. Guarda la pagina di carta.",
     "front": "Davanti",
     "back": "Dietro",
     "measures": "Misure (cm)",

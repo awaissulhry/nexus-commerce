@@ -74,6 +74,23 @@ export interface Heard {
 
 const NOBODY = { workerIds: [], now: [] } as const
 
+/** A person of the office, and what they are for the call. */
+export interface OfficeEar {
+  /** May answer calls at the site, and is of the group the kind goes to, or keeps the site's help calls. */
+  readonly answers: boolean
+  readonly responder: boolean
+  readonly keepsCalls: boolean
+  /** Keeps the accidents of the site (the safety officer), or is a first aider in force there. */
+  readonly safety: boolean
+  readonly firstAider: boolean
+}
+
+/**
+ * Whose bell in the office rings for a call for help. A person hurt rings also for the safety officer and for a first aider who works in the
+ * office: to know it needs no right to answer it.
+ */
+export const officeHears = (hurt: boolean, ear: OfficeEar): boolean => (ear.answers && (ear.responder || ear.keepsCalls)) || (hurt && (ear.safety || ear.firstAider))
+
 /** The people a kind is for when the site named no team. */
 function kindsOwn(kind: CallKind): (ear: FloorEar) => boolean {
   if (kind === 'QUALITY') return (ear) => ear.inspector
