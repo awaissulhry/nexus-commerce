@@ -25,6 +25,8 @@ export type TenantScopeErrorCode =
   | 'scope_mismatch'
   /** A second connection asked for from inside an open transaction (the scoped clients of an application refuse it). */
   | 'inside_transaction'
+  /** No connection of the pool became free within the pool's own waiting time (pg's `connectionTimeoutMillis`). Nothing ran. */
+  | 'no_connection'
 
 export class TenantScopeError extends Error {
   constructor(

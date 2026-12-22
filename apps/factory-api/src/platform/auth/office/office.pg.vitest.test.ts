@@ -1,6 +1,8 @@
+import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOCKOUT } from '@nexus/factory-domain/auth/lockout/lockout'
 import { SESSION_COOKIE } from '../sessions/cookies'
+import { SIGN_IN_PEOPLE_OF_A_NETWORK } from '../sessions/office-auth'
 import { SESSION_LIFETIME } from '../sessions/session-store'
 import { tokenHash } from '../sessions/secrets'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -422,14 +424,35 @@ describe('company context', () => {
 })
 
 describe('rate limit', () => {
-  it('limits sign-in attempts per client address', async () => {
-    const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
+  const tries = async (app: FastifyInstance, from: string, emails: readonly string[]): Promise<number[]> => {
     const browser = new Browser(app)
     await browser.get('/auth/csrf')
     const statuses: number[] = []
-    for (let attempt = 0; attempt < 4; attempt++) {
-      statuses.push((await browser.post('/auth/office/sign-in', { tenant: 'alpha', email: 'x@example.com', password: 'whatever-it-is' })).status)
-    }
-    expect(statuses).toEqual([401, 401, 401, 429])
+    for (const email of emails) statuses.push((await browser.post('/auth/office/sign-in', { tenant: 'alpha', email, password: 'whatever-it-is' }, { headers: { 'x-forwarded-for': from } })).status)
+    return statuses
+  }
+
+  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', async () => {
+    const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
+    const [house, home] = ['203.0.113.60', '203.0.113.61']
+    expect(await tries(app, house, ['x@example.com', ' X@example.com', 'x@example.com', 'x@example.com'])).toEqual([401, 401, 401, 429])
+    // The same person from elsewhere, and the colleagues at the same address.
+    expect(await tries(app, home, ['x@example.com'])).toEqual([401])
+    const colleagues = Array.from({ length: 3 * SIGN_IN_PEOPLE_OF_A_NETWORK - 4 }, (_, n) => `colleague-${n}@example.com`)
+    expect(new Set(await tries(app, house, colleagues))).toEqual(new Set([401]))
+    expect(await tries(app, house, ['one-more@example.com'])).toEqual([429])
+    expect(await tries(app, home, ['one-more@example.com'])).toEqual([401])
+  })
+
+  it('an account locks after its wrong passwords wherever they come from', async () => {
+    h.clock.set(START)
+    const user = await addUser(h, tenant, { email: 'from-everywhere@example.com' })
+    const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
+    for (let n = 0; n < LOCKOUT.maxFailures; n++) expect(await tries(app, `203.0.113.${70 + n}`, [user.email])).toEqual([401])
+    const browser = new Browser(app)
+    const right = await browser.signIn('alpha', user.email, user.password)
+    expect(right.status).toBe(401)
+    h.clock.advance(60_000)
+    expect((await browser.signIn('alpha', user.email, user.password)).status).toBe(200)
   })
 })

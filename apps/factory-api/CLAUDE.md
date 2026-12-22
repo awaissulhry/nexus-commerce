@@ -200,7 +200,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   decides the key; the budget runs after the access check (`manifest.ts`, also when it refused; its 429 wins); a route with
   its own limit keeps it instead of the budget. Counters: platform/abuse/store.ts (Redis under the rate-limit namespace;
   memory while Redis is down and in tests). A test's `rateLimit: { max }` gets ten budgets as its ceiling unless it sets
-  `perAddressMax`.
+  `perAddressMax`. An address is counted by its network (`clientNetworkOf`: IPv4 whole, IPv6 by its /64), in the routes' own limits too.
 - `client-address.ts` (B-W2b-F57): THE client address, `clientAddressOf(request)` — the rate limit (global and every
   route's own), sessions, sign-in codes, security events, links, approvals and the abuse guard all use it; nothing reads
   `request.ip`, the socket or X-Forwarded-For itself (its vitest holds that). See "Client address" below.
