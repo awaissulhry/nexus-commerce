@@ -22,7 +22,7 @@ class SaidAlready extends Error {}
 
 const latest = (...times: readonly (Date | null)[]): Date => new Date(Math.max(...times.map((at) => at?.getTime() ?? 0)))
 
-export async function comeToHurt(caller: CommandCaller, callId: string, move: ComerMove, body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, idempotencyKey?: string) {
+export async function comeToHurt(caller: CommandCaller, callId: string, move: ComerMove, body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, idempotencyKey?: string, saidAt: Date | null = null) {
   const context = contextOf(caller)
   const personId = context.actorId
   const occurredAt = context.audience === 'floor' && body.occurredAt ? parseInstant(body.occurredAt) : null
@@ -35,7 +35,7 @@ export async function comeToHurt(caller: CommandCaller, callId: string, move: Co
       if (closed) refuse(closed)
       const mine = call.comers.find((comer) => comer.personId === personId) ?? null
       if (move === 'ON_THE_WAY' ? mine : move === 'HERE' ? mine && hereSince(call, mine) : !mine) throw new SaidAlready()
-      const at = latest(sentAtOf(occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null)
+      const at = latest(sentAtOf(saidAt ?? occurredAt, now), call.sentAt, call.seenAt, mine?.comingAt ?? null, mine?.hereAt ?? null)
       const where = { callId, personId, endedAt: null }
       if (move === 'NOT_COMING') await tx.helpCallComer.updateMany({ where, data: { endedAt: at, ended: 'WITHDREW', updatedAt: now } })
       else if (mine) await tx.helpCallComer.updateMany({ where, data: { hereAt: at, updatedAt: now } })

@@ -728,6 +728,20 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect((await hurtCards('green'))[0]).toMatchObject({ here: false, again: true })
   })
 
+  it('the same answer sent again because the first one got no answer back is that answer, never refused, whatever the clock says at each send', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    for (const step of ['ON_THE_WAY', 'HERE', 'NOT_COMING'] as const) {
+      const event = { clientEventId: clientId(), seq: 1, kind: 'andon.call.answer', occurredAt: new Date(Date.now() - 5_000).toISOString(), workerId: P.green.worker, payload: { callId: sent.id, step } }
+      const again = async (sentAt: number) => (await ok('green', 'POST', '/floor/sync', { sentAt: new Date(sentAt).toISOString(), events: [event] })).events[0]
+      expect(await again(Date.now())).toMatchObject({ status: 'accepted' })
+      // The office had done it, and the line of the queue's own list was not written yet.
+      await replica(`DELETE FROM "FloorSyncEvent" WHERE "clientEventId" = $1`, [event.clientEventId])
+      await replica(`DELETE FROM "IdempotencyReceipt" WHERE key = $1`, [`fs.e.${P.green.phone}.${event.clientEventId}`])
+      expect(await again(Date.now() + 8_000), step).toMatchObject({ status: 'duplicate', result: { id: sent.id } })
+    }
+    expect(await admin(`SELECT count(*)::int AS n FROM "FloorRefusedAction" WHERE "deviceId" = $1`, [P.green.phone])).toEqual([{ n: 0 }])
+  })
+
   it('called at a tablet, and pressed again on a phone that says the department of that tablet: nothing new of the place, so the same call stays there, and rings again', async () => {
     const [own] = await admin<{ id: string }>(
       `SELECT d.id FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND d."workCentreKind" = (SELECT c.kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s.id = $2)`,
