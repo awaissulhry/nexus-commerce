@@ -21,8 +21,8 @@ export interface BoxListProps {
 }
 
 /**
- * The boxes of one shipment (Design 2, the PC list): how many were received with a green bar, "Mark the other 2 received", and a row for
- * each box — its number, what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
+ * The boxes of one shipment (Design 2, the PC list): "Mark the other 2 received", a green bar with the count under it, and a row for
+ * each box — its number and the code printed on it, what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
  * tab and the office's shipment record draw the same list. The page brings the words (`box-receipt`).
  */
 export function BoxList({ boxes, door, busy = null, failure = null, held = null, onAct }: BoxListProps) {
@@ -33,17 +33,18 @@ export function BoxList({ boxes, door, busy = null, failure = null, held = null,
   const waiting = busy !== null ? t('saving') : held
   return (
     <div className="fw-box-list">
-      <div className="fw-box-list-head">
-        <span className="fw-box-list-count" role="status">
-          {t('count', { count: total, received: boxes.received })}
-        </span>
-        {all ? (
+      {all ? (
+        <div className="fw-box-list-head">
           <Button size="sm" variant="secondary" heldReason={waiting} onClick={() => onAct?.({ kind: 'all' })}>
             {all}
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       <ProgressBar className="fw-box-list-bar" height={8} tone="complete" value={total === 0 ? 0 : (boxes.received / total) * 100} ariaLabel={t('count', { count: total, received: boxes.received })} />
+      <span className="fw-box-list-count" role="status">
+        {t('count', { count: total, received: boxes.received })}
+      </span>
+      {boxes.state === 'AT_OUR_WAREHOUSE' && boxes.received === total ? <p className="fw-box-list-why">{t('arrivedAtWarehouse')}</p> : null}
       {failure ? <Banner tone="danger" title={failureWords(failure, door, t)} /> : null}
       <ul className="fw-box-rows">
         {boxes.boxes.map((box) => (
@@ -64,7 +65,10 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
   const shown = folds && !open ? lines.slice(0, LINES_SHOWN) : lines
   return (
     <li className="fw-box-row">
-      <b className="fw-box-row-n">{t('box', { seq: box.seq })}</b>
+      <div className="fw-box-row-n">
+        <b>{t('box', { seq: box.seq })}</b>
+        {box.code ? <span className="fw-box-row-code">{box.code}</span> : null}
+      </div>
       <div className="fw-box-row-what">
         {shown.length === 0 ? <span className="fw-box-muted">{t('empty')}</span> : null}
         {shown.map((line, index) => (
@@ -80,7 +84,10 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
       <div className="fw-box-row-act">
         {box.received ? (
           <span className="fw-box-done">
-            <Check size={14} aria-hidden /> <span className="fw-box-sr">{t('receivedWord')}</span> {receivedLine(box.received, door, locale, t)}
+            <Check size={14} aria-hidden />
+            <span>
+              <span className="fw-box-sr">{t('receivedWord')}</span> {receivedLine(box.received, door, locale, t)}
+            </span>
           </span>
         ) : null}
         {act ? (

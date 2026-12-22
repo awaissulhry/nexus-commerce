@@ -131,6 +131,8 @@ describe("a box label's QR is a web link: the floor reads the box's code out of 
     expect(readScan('https://factory.example/box/SH-48213-2', TAG)).toEqual(readScan('SH-48213-2', TAG))
     expect(readScan(' http://localhost:3000/box/SH-48213-2 ', TAG)).toEqual({ kind: 'free', code: 'SH-48213-2' })
     for (const code of ['SH/26-12', 'SH#26-1', 'SH%26-1']) expect(boxCodeOfLink(`https://factory.example/box/${encodeURIComponent(code)}`), code).toBe(code)
+    // Whose portal it is (`?p=`) is for the web page only.
+    for (const query of ['?p=seed~SCA', '?p=', '?x=1', '?p=%E0%A4%A']) expect(boxCodeOfLink(`https://factory.example/box/SH-48213-2${query}`), query).toBe('SH-48213-2')
     expect(boxCodeOfLink('SH-48213-2')).toBeNull()
   })
 
@@ -139,7 +141,6 @@ describe("a box label's QR is a web link: the floor reads the box's code out of 
       'https://factory.example/box/',
       'https://factory.example/box/SH-48213-2/more',
       'https://factory.example/w/SCA/box/SH-48213-2',
-      'https://factory.example/box/SH-48213-2?x=1',
       'https://factory.example/box/SH-48213-2#x',
       'https://user:pass@factory.example/box/SH-48213-2',
       'ftp://factory.example/box/SH-48213-2',

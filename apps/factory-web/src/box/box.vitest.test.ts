@@ -5,8 +5,9 @@ import type { Locale } from '../lib/i18n/locales'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { SAMPLE_SHIPMENT, sampleBoxes } from '../lib/box-receipt/design-data'
+import { signInHref } from '../portal/shell/model'
 import { designScreen } from './fixtures'
-import { boxHref, boxOf, officeBoxData, portalBoxData, signInDoor } from './model'
+import { boxHref, boxOf, officeBoxData, portalBoxData, qrPortal, signInDoor } from './model'
 
 const draw = (id: string, locale: Locale = 'en') =>
   renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
@@ -30,6 +31,17 @@ describe('/box/<code> (Design 2)', () => {
     for (const id of ['reader', 'not-left', 'last']) expect(draw(id), id).not.toContain('<button')
     expect(textOf(draw('not-left'))).toContain('has not left the factory yet')
     expect(textOf(draw('last'))).toContain('ask the factory')
+    expect(textOf(draw('reader'))).toContain('not mark them received')
+  })
+
+  it('the last box at our warehouse: the shipment arrived there', () => {
+    expect(textOf(draw('at-our-warehouse'))).toContain('All 3 boxes are received. The shipment arrived at our warehouse.')
+  })
+
+  it('signed out with an older label: where the portal\'s address is, and no button that leads nowhere', () => {
+    expect(textOf(draw('sign-in'))).toContain('it is in your invitation e-mail')
+    expect(draw('sign-in').match(/<a /g)).toHaveLength(1)
+    expect(draw('sign-in-both').match(/<a /g)).toHaveLength(2)
   })
 
   it('a wrong code: the one answer, in both languages', () => {
@@ -62,5 +74,15 @@ describe('where the page leads', () => {
     expect(signInDoor({ portal: false, office: true })).toBe('office')
     expect(signInDoor({ portal: true, office: true })).toBeNull()
     expect(signInDoor({ portal: false, office: false })).toBeNull()
+    // The QR names a portal: a new device goes there; a device of the office stays the office's; one that knows both is asked.
+    expect(signInDoor({ portal: false, office: false, qr: true })).toBe('portal')
+    expect(signInDoor({ portal: false, office: true, qr: true })).toBe('office')
+    expect(signInDoor({ portal: true, office: true, qr: true })).toBeNull()
+  })
+
+  it("the QR's `p` names the portal, checked as the sign-in checks it; anything else is no portal", () => {
+    expect(qrPortal('seed-a~SCA')).toEqual({ tenant: 'seed-a', company: 'SCA' })
+    for (const bad of [undefined, '', 'seed-a', '~SCA', 'seed-a~SCA~x', 'seed a~SCA', '//evil.example~SCA', 'seed-a~S/CA', 'seed-a%7ESCA', ['seed-a~SCA', 'seed-b~SCB']]) expect(qrPortal(bad), String(bad)).toBeNull()
+    expect(signInHref(boxHref('SH-1-2'), null, qrPortal('seed-a~SCA'))).toBe('/p/signin?tenant=seed-a&company=SCA&next=%2Fbox%2FSH-1-2')
   })
 })

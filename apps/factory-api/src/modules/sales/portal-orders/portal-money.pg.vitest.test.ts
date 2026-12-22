@@ -295,13 +295,15 @@ describe('at the factory’s warehouse (owb- po2.6) and the order’s subject', 
 })
 
 describe('the brand wall on the portal shipments read (owb-po2c)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('no shipment answer carries a `number` key or a value of the office series (SH-…)', async () => {
+  it('no shipment answer carries a `number` key or a value of the office series (SH-…), but for the code printed on each of its own boxes', async () => {
     let seen = 0
     for (const orderId of orders) {
       const read = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/shipments`)
       for (const shipment of read.shipments as Json[]) {
         seen += 1
         expect(shipment).not.toHaveProperty('number')
+        // Box labels with a QR: the reader holds the box with this code in its hands (2026-12-22).
+        for (const box of (shipment.boxes?.boxes ?? []) as Json[]) delete box.code
       }
       expect(JSON.stringify(read)).not.toMatch(/\bSH-\d|SEED-SH-\d/)
     }

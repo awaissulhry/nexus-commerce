@@ -18,6 +18,7 @@
   },
   "markAll_one": "Mark {count} received",
   "markAll_other": "Mark all {count} received",
+  "markBoth": "Mark both received",
   "markOther_one": "Mark the other {count} received",
   "markOther_other": "Mark the other {count} received",
   "showAll": "Show all ({count})",
@@ -28,6 +29,12 @@
   "toCome_other": "Boxes {boxes} are still to come.",
   "allReceived_one": "The box is received.",
   "allReceived_other": "All {count} boxes are received.",
+  "bothReceived": "Both boxes are received.",
+  "arrivedAtWarehouse": "The shipment arrived at our warehouse.",
+  "readOnly": {
+    "office": "Your role can see the boxes but not mark them received. Ask a person who manages the shipments.",
+    "portal": "Your access lets you see the boxes but not mark them received. Ask the person who manages the portal in your company."
+  },
   "failed": "Not saved. Try again.",
   "retry": "Try again",
   "state": {
@@ -72,6 +79,7 @@
     "title": "Sign in to see this box",
     "text": "Where do you have your account?",
     "portal": "I receive the goods (customer portal)",
+    "portalMail": "Open the portal's address first: it is in your invitation e-mail. Sign in there, then scan the box again.",
     "office": "I work at the factory (office)"
   },
   "unavailable": {

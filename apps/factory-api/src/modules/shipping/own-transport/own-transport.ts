@@ -26,7 +26,7 @@ import { PARCEL_TRACKING_WORDS, parcelReasonProblems, parcelTrackingProblems, pa
 // B-OS-022 (os-fx3): the shipment's own consignment number the customer could read asks the same reason as a parcel's.
 import { seenNumbersReasonNeeded } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
-import { BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { ALL_BOXES_RECEIVED_CODE, BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -97,7 +97,7 @@ async function transportView(db: CommandTx, shipmentId: string) {
   const events = await db.trackingEvent.findMany({
     // A box received or taken back (../box-receipt) is its box's own line, never a status typed for the shipment.
     where: { shipmentId: shipment.id, source: 'MANUAL', OR: [{ carrierStatusCode: null }, { carrierStatusCode: { notIn: [...BOX_RECEIPT_CODES] } }] },
-    select: { id: true, status: true, description: true, location: true, occurredAt: true, recordedAt: true, createdById: true },
+    select: { id: true, status: true, carrierStatusCode: true, description: true, location: true, occurredAt: true, recordedAt: true, createdById: true },
     orderBy: [{ occurredAt: 'desc' }, { recordedAt: 'desc' }, { id: 'desc' }],
   })
   return {
@@ -159,6 +159,7 @@ async function transportView(db: CommandTx, shipmentId: string) {
       occurredAt: toUtcIso(event.occurredAt),
       recordedAt: toUtcIso(event.recordedAt),
       typedById: event.createdById,
+      byBoxes: event.carrierStatusCode === ALL_BOXES_RECEIVED_CODE,
     })),
   }
 }

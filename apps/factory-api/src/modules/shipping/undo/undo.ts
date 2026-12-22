@@ -214,14 +214,19 @@ export async function undoDelivered(caller: CommandCaller, shipmentId: string, b
       })
       // A MANUAL line per labelled parcel (and one for the shipment), now: the newest of each parcel, so an older carrier event
       // never moves it again; a newer one does (labels/tracking.ts reads the latest per parcel).
-      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it (their receipt's
-      // own "undone" line); the boxes received before stay received.
+      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it: their receipt's own
+      // "undone" line, beside the labelled parcel's. The boxes received before stay received.
       const reopened = what === 'DELIVERED' ? new Set(reopenedByDeliveryUndo(await readTracking(tools.tx, current.id), (await legOf(tools.tx, current.id))?.forwardedAt ?? null, current.deliveredAt)) : new Set<string>()
-      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, OR: [{ trackingNumber: { not: null } }, { id: { in: [...reopened] } }] }, select: { id: true }, orderBy: { seq: 'asc' } })
+      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, OR: [{ trackingNumber: { not: null } }, { id: { in: [...reopened] } }] }, select: { id: true, trackingNumber: true }, orderBy: { seq: 'asc' } })
+      const lines = [
+        { parcelId: null, code: null },
+        ...parcels.filter((parcel) => parcel.trackingNumber !== null).map((parcel) => ({ parcelId: parcel.id, code: null })),
+        ...parcels.filter((parcel) => reopened.has(parcel.id)).map((parcel) => ({ parcelId: parcel.id, code: BOX_RECEIVED_UNDONE_CODE })),
+      ]
       const description = `${what === 'DELIVERED' ? 'Delivery' : 'Return'} undone: ${reason}`.slice(0, 500)
-      for (const parcelId of [null, ...parcels.map((parcel) => parcel.id)]) {
+      for (const { parcelId, code } of lines) {
         await tools.tx.trackingEvent.create({
-          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', carrierStatusCode: parcelId !== null && reopened.has(parcelId) ? BOX_RECEIVED_UNDONE_CODE : null, description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
+          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', carrierStatusCode: code, description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
           select: { id: true },
         })
       }

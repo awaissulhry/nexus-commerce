@@ -76,6 +76,7 @@ const boxes = (session = 'anna') => ok(session, 'GET', base())
 const parcelOf = async (seq: number, shipmentId = sh1()): Promise<string> => (await admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 AND seq = $2`, [shipmentId, seq]))[0]!.id
 const statusOf = async (): Promise<string> => (await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh1()]))[0]!.status
 const receiptRows = (parcelId: string) => admin<{ code: string; by: string; source: string }>(`SELECT "carrierStatusCode" AS code, "createdById" AS by, source::text AS source FROM "TrackingEvent" WHERE "parcelId" = $1 AND source = 'MANUAL' ORDER BY "recordedAt", id`, [parcelId])
+const tracking = () => ok('anna', 'GET', `/shipping/shipments/${sh1()}/tracking`)
 const audits = async (action: string): Promise<Json[]> => (await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND action = $2 ORDER BY at, id`, [sh1(), action])).map((row) => row.after)
 const receivedSeqs = (read: Json): number[] => (read.boxes as Json[]).filter((box) => box.received !== null).map((box) => box.seq)
 const undoDelivery = () => ok('anna', 'POST', `/shipping/shipments/${sh1()}/undo-delivered`, { override: { reason: 'Test: a box was missing (made-up).', codes: ['DELIVERY_UNDO'] } })
@@ -151,6 +152,14 @@ describe('received, undone, all received', () => {
     expect(await receiptRows(box)).toEqual([{ code: 'BOX_RECEIVED', by: ANNA, source: 'MANUAL' }])
     expect(await audits('shipping.boxReceived')).toEqual([expect.objectContaining({ parcelId: box, box: 1, door: 'office' })])
     expect(await statusOf()).toBe('SHIPPED')
+    expect(read.boxes.map((entry: Json) => entry.code)).toEqual(['SEED-SH-0001-1', 'SEED-SH-0001-2'])
+  })
+
+  it('the tracking read says the box apart: the carrier\'s status and its label stay the carrier\'s', async () => {
+    const read = await tracking()
+    expect(read.parcels.map((parcel: Json) => [parcel.seq, parcel.status, parcel.received])).toEqual([[1, 'LABEL_CREATED', true], [2, 'LABEL_CREATED', false]])
+    expect(read).toMatchObject({ shipment: { status: 'SHIPPED' }, boxes: { state: 'ON_THE_WAY', received: 1, total: 2 }, problem: null })
+    expect(read.events[0]).toMatchObject({ seq: 1, status: 'DELIVERED', carrierStatusCode: 'BOX_RECEIVED', source: 'MANUAL' })
   })
 
   it('pressed again, by another person: nothing is written, the first person and time stay', async () => {
@@ -194,6 +203,9 @@ describe('received, undone, all received', () => {
     await undoDelivery()
     expect(await statusOf()).toBe('SHIPPED')
     expect(receivedSeqs(await boxes())).toEqual([1])
+    // The box taken back leaves its own line and the labelled parcel's: the carrier's older news does not deliver it again.
+    expect((await tracking()).parcels.map((parcel: Json) => [parcel.seq, parcel.status, parcel.received])).toEqual([[1, 'IN_TRANSIT', true], [2, 'IN_TRANSIT', false]])
+    expect((await receiptRows(await parcelOf(2))).map((row) => String(row.code)).sort()).toEqual(['BOX_RECEIVED', 'BOX_RECEIVED_UNDONE', 'null'])
   })
 
   it('delivered already by the carrier: the boxes are still received and undone, the shipment stays delivered', async () => {
@@ -222,6 +234,7 @@ describe('through our warehouse first', () => {
     expect((await leg()).arrivedAt).toBeNull()
     const read = await ok('anna', 'POST', `${base()}/${await parcelOf(2)}/received`, {})
     expect(read).toMatchObject({ state: 'AT_OUR_WAREHOUSE', received: 2 })
+    expect(await tracking()).toMatchObject({ shipment: { status: 'SHIPPED' }, boxes: { state: 'AT_OUR_WAREHOUSE', received: 2, total: 2 } })
     expect(await leg()).toMatchObject({ arrivedAt: expect.any(Date), arrivedById: ANNA, forwardedAt: null })
     expect(await statusOf()).toBe('SHIPPED')
     expect(await audits('shipping.warehouseLeg.arrived')).toHaveLength(1)
@@ -237,6 +250,7 @@ describe('through our warehouse first', () => {
   it('from Send on every box is open again; the last one delivers', async () => {
     await force(`UPDATE "ShipmentWarehouseLeg" SET "forwardedAt" = $3, "forwardedById" = $2 WHERE "shipmentId" = $1`, [sh1(), newId(), new Date()])
     expect(await boxes()).toMatchObject({ state: 'ON_THE_WAY', received: 0 })
+    expect((await tracking()).boxes).toEqual({ state: 'ON_THE_WAY', received: 0, total: 2 })
     expect(await ok('anna', 'POST', `${base()}/received`, {})).toMatchObject({ state: 'DELIVERED', received: 2 })
     expect(await statusOf()).toBe('DELIVERED')
   })

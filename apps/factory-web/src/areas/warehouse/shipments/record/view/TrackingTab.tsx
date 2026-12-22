@@ -7,7 +7,7 @@ import { Pill, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Shipment } from '../../api'
-import { hasLeft, TRACKING_TONE } from '../../model'
+import { boxEventWords, hasLeft, TRACKING_TONE } from '../../model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 import { PartState } from './ShipmentRecordView'
 
@@ -67,7 +67,7 @@ export function TrackingTab({ shipment, model, actions, trackingLink, depth }: {
                   </a>
                 )}
               </span>
-              {parcel.status ? <Pill tone={TRACKING_TONE[parcel.status] ?? 'neutral'}>{t(`trackingStatus.${parcel.status}`)}</Pill> : <span className="fw-sh-muted">{t(parcel.test ? 'tracking.testWaiting' : 'tracking.waiting')}</span>}
+              {parcel.received ? <Pill tone="success">{t('tracking.box.chip')}</Pill> : parcel.status ? <Pill tone={TRACKING_TONE[parcel.status] ?? 'neutral'}>{t(`trackingStatus.${parcel.status}`)}</Pill> : <span className="fw-sh-muted">{t(parcel.test ? 'tracking.testWaiting' : 'tracking.waiting')}</span>}
             </li>
           ))}
         </ul>
@@ -75,23 +75,26 @@ export function TrackingTab({ shipment, model, actions, trackingLink, depth }: {
           <p className="fw-sh-hint">{hasLeft(shipment.status) ? t(onlyTest ? 'tracking.testNoEvent' : 'tracking.noEventYet') : t('tracking.notLeft')}</p>
         ) : (
           <ol className="fw-sh-timeline" aria-label={t('tracking.events')}>
-            {tracking.events.map((event) => (
-              <li key={event.id} className="fw-sh-event" data-tone={TRACKING_TONE[event.status] ?? 'neutral'}>
+            {tracking.events.map((event) => {
+              const box = boxEventWords(event)
+              return (
+              <li key={event.id} className="fw-sh-event" data-tone={box?.tone ?? TRACKING_TONE[event.status] ?? 'neutral'}>
                 <span className="fw-sh-event-dot" aria-hidden />
                 <span className="fw-sh-event-text">
                   <strong>
-                    {t(`trackingStatus.${event.status}`)}
-                    {event.seq !== null ? ` · ${t('tracking.parcel', { seq: event.seq })}` : ''}
+                    {box ? t(box.words.key, box.words.params) : t(`trackingStatus.${event.status}`)}
+                    {!box && event.seq !== null ? ` · ${t('tracking.parcel', { seq: event.seq })}` : ''}
                   </strong>
                   <span className="fw-sh-cell-sub">
                     {formatDateTime(event.occurredAt, { locale })}
                     {event.location ? ` · ${event.location}` : ''}
                     {` · ${t(`tracking.source.${event.source}`)}`}
                   </span>
-                  {event.description && <span className="fw-sh-hint">{event.description}</span>}
+                  {!box && event.description && <span className="fw-sh-hint">{event.description}</span>}
                 </span>
               </li>
-            ))}
+              )
+            })}
           </ol>
         )}
       </Card>

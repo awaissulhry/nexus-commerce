@@ -10,6 +10,7 @@ const product = (styleCode: string, styleName: string, colour: string, sizes: Re
 const box = (seq: number, contents: Box['contents'], received: Box['received'] = null): Box => ({
   parcelId: uid(10 + seq),
   seq,
+  code: `SH-48213-${seq}`,
   pieces: contents.flatMap((order) => order.products.flatMap((entry) => entry.sizes)).reduce((sum, cell) => sum + cell.quantity, 0),
   contents,
   received,

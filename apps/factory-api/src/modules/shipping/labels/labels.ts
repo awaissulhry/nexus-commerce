@@ -20,6 +20,7 @@ import {
   type LabelParcel,
   type ParcelOutcome,
 } from '@nexus/factory-domain/shipping/labels/labels'
+import { withoutUndoneReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { SHIPPING_LABELS_BUY, SHIPPING_LABELS_VOID } from '@nexus/factory-domain/shipping/labels/permissions'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -311,7 +312,7 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
     : null
   if (!parcel) throw new NotFoundError('Parcel not found.')
   // B-W2a-48 (LOG-028): the carrier has the parcel already: said before the carrier is called.
-  const latest = await caller.withClient(async (client) => statusMap(latestStatuses(await readTracking(client, shipment.id))))
+  const latest = await caller.withClient(async (client) => statusMap(latestStatuses(withoutUndoneReceipts(await readTracking(client, shipment.id)))))
   // owr-ov-d (BLOCKS D42): after the goods left, a label the carrier never scanned is voided as a warning with a reason.
   const afterLeaving = voidableAfterLeaving(shipment.status, latest.get(parcel.id) ?? null)
   const problems = voidProblems(shipment.status, { seq: parcel.seq, trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId }, { afterLeaving })
@@ -377,7 +378,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
   const shipment = await officeLabelShipment(caller, shipmentId, SHIPPING_LABELS_VOID)
   const facts = await caller.withClient(async (client) => {
     const rows = await client.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true }, orderBy: { seq: 'asc' } })
-    const latest = statusMap(latestStatuses(await readTracking(client, shipment.id)))
+    const latest = statusMap(latestStatuses(withoutUndoneReceipts(await readTracking(client, shipment.id))))
     return { rows, latest }
   })
   const parcels = facts.rows.map((row) => ({ parcelId: row.id, seq: row.seq, labelled: isLabelled({ trackingNumber: row.trackingNumber, providerId: row.carrierParcelId }), latest: facts.latest.get(row.id) ?? null }))

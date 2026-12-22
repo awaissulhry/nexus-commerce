@@ -3,6 +3,7 @@ import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { latestByParcel, trackingMoveOf, trackingNews, trackingPageOf, type TrackingFact, type TrackingMove, type TrackingSource, type TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import { boxStateOf, receiptsOf, withoutBoxReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { officeShipment } from '../shipments/shipments'
@@ -67,7 +68,7 @@ export async function recordTracking(tools: CommandTools, shipmentId: string, in
   await tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE "id" = ${shipmentId}::uuid FOR UPDATE`
   const shipment = await readShipment(tx, shipmentId)
   if (!shipment) throw new InvalidStateError('The shipment is gone.')
-  const facts = (await readTracking(tx, shipmentId)).map(factOf)
+  const facts = withoutBoxReceipts(await readTracking(tx, shipmentId)).map(factOf) // a box a person received is not the carrier's news
   let recorded = 0
   let lastStatus: TrackingStatus | null = null
   for (const event of [...incoming].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())) {
@@ -136,14 +137,19 @@ export async function recordTracking(tools: CommandTools, shipmentId: string, in
 
 // ---- reading ------------------------------------------------------------------------------------------------------------
 
-/** shipping.view: a shipment's tracking (SCR-067 Tracking): each parcel's latest status, every event newest first. */
+/**
+ * shipping.view: a shipment's tracking (SCR-067 Tracking): each parcel's latest status, every event newest first. A parcel's status is
+ * the CARRIER's; the boxes people received (../box-receipt) are said apart: `received` on the parcel, `boxes` for the shipment.
+ */
 export async function getTracking(caller: CommandCaller, shipmentId: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_VIEW)
   return caller.withClient(async (client) => {
     const events = await readTracking(client, shipment.id)
     // owr-gh-s2-test-carrier (glitch hunt C6): the label's provider id tells a TEST label (no carrier tracks it).
     const parcels = await client.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, trackingUrl: true, labelledAt: true, carrierParcelId: true }, orderBy: { seq: 'asc' } })
-    const latest = latestStatuses(events)
+    const latest = latestStatuses(withoutBoxReceipts(events))
+    const leg = await legOf(client, shipment.id)
+    const receipts = receiptsOf(events, leg?.forwardedAt ?? null)
     const seqOf = new Map(parcels.map((parcel) => [parcel.id, parcel.seq]))
     const move = trackingMoveOf(shipment.status, parcels.filter((parcel) => parcel.trackingNumber !== null), statusMap(latest))
     return {
@@ -172,8 +178,10 @@ export async function getTracking(caller: CommandCaller, shipmentId: string) {
           lastEventAt: last ? toUtcIso(last.occurredAt) : null,
           // owr-gh-s2-test-carrier (C6): a TEST label (test mode): never polled, no webhook — no carrier event ever comes.
           test: isTestLabel(parcel.carrierParcelId),
+          received: receipts.has(parcel.id),
         }
       }),
+      boxes: { state: boxStateOf({ status: shipment.status, leg }), received: parcels.filter((parcel) => receipts.has(parcel.id)).length, total: parcels.length },
       events: [...events].reverse().map((event) => ({
         id: event.id,
         parcelId: event.parcelId,

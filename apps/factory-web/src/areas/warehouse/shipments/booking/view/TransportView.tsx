@@ -142,7 +142,7 @@ function TransportCard({ model, actions }: { model: TransportModel; actions?: Tr
                       {event.location ? ` · ${event.location}` : ''}
                       {` · ${t('transport.typedAt', { when: formatDateTime(event.recordedAt, { locale }) })}`}
                     </span>
-                    {event.description && <span className="fw-sh-hint">{event.description}</span>}
+                    {(event.byBoxes || event.description) && <span className="fw-sh-hint">{event.byBoxes ? t('tracking.box.all') : event.description}</span>}
                   </span>
                 </li>
               ))}

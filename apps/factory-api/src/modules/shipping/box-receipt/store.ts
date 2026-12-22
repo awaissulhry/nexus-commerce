@@ -4,6 +4,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { boxContents, boxStateOf, deliveredByBoxes, receiptsFor, receiveRefusal, undoRefusal, type BoxFacts, type BoxPiece, type ReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { CommandTx } from '../../../core/command'
 import { cartonCodeParts } from '../packing/floor-view'
 import type { ShipmentHeader } from '../store'
@@ -20,7 +21,7 @@ type Reader = FactoryClient | CommandTx
 
 export type BoxReader = { readonly door: 'office'; readonly mayReceive: (shipment: BoxShipment) => boolean } | { readonly door: 'portal'; readonly partyId: string; readonly mayReceive: (shipment: BoxShipment) => boolean }
 
-export type BoxShipment = Pick<ShipmentHeader, 'id' | 'companyId' | 'siteId' | 'partyId' | 'status' | 'deliveredAt'>
+export type BoxShipment = Pick<ShipmentHeader, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'status' | 'deliveredAt'>
 
 /** A wrong code and another brand's box answer the same words: nobody learns that a box exists. */
 export const noBox = (): NotFoundError => new NotFoundError('No box with this code.')
@@ -124,6 +125,7 @@ export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], rea
           return {
             parcelId: parcel.id,
             seq: parcel.seq,
+            code: cartonMarkCode(shipment.number, parcel.seq),
             pieces: inside.reduce((sum, piece) => sum + piece.quantity, 0),
             contents: boxContents(inside),
             received: receipt ? { at: toUtcIso(receipt.at), by: byOf(receipt.byId) } : null,

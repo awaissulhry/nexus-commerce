@@ -30,6 +30,8 @@ import { ShipmentsTab } from './view/ShipmentsTab'
  * `lib/prices-sheet` LifeChip) — fixed by S4 in owr-s4-10 (#2342; LF2/shared-asks.md 10:06 withdrawn). S2's portal surfaces are pinned here: the order
  * page's tabs drawn from reads that DO carry office series (the record's stray `number`, the shipment's `number`, the request's
  * `number` and `salesOrder.number`, a copied line's `source.orderNumber`) print none of them, and the views' code never reads them.
+ * The one exception (box labels with a QR, 2026-12-22): a shipment with boxes shows each box's own code, `<shipment number>-<box number>`,
+ * because it is printed on the box in the customer's hands (lib/box-receipt BoxList; `shipmentsRead()` here has no boxes).
  */
 
 const SERIES = /\b(SO|RQ|SH)-/

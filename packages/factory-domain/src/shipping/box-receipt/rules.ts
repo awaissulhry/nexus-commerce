@@ -34,6 +34,12 @@ export interface ReceiptEvent {
 export const isBoxReceiptEvent = (event: Pick<ReceiptEvent, 'parcelId' | 'carrierStatusCode' | 'source'>): boolean =>
   event.source === 'MANUAL' && event.parcelId !== null && event.carrierStatusCode !== null && BOX_RECEIPT_CODES.includes(event.carrierStatusCode)
 
+/**
+ * The carrier's news: the events without what people said of the boxes. Everything that asks what the CARRIER did reads this one (the
+ * move of the shipment, the poll, the tracking card, the proof): a box a person received is no delivery of the carrier.
+ */
+export const withoutBoxReceipts = <Event extends Pick<ReceiptEvent, 'parcelId' | 'carrierStatusCode' | 'source'>>(events: readonly Event[]): Event[] => events.filter((event) => !isBoxReceiptEvent(event))
+
 export interface BoxReceipt {
   readonly at: Date
   readonly byId: string | null
@@ -61,7 +67,10 @@ export function statusBeforeReceipt(events: readonly Pick<ReceiptEvent, 'parcelI
   return events.filter((event) => event.parcelId === parcelId && !isBoxReceiptEvent(event)).at(-1)?.status ?? 'IN_TRANSIT'
 }
 
-/** The events without the boxes whose receipt was taken back: a receipt undone never says the carrier has the parcel. */
+/**
+ * The events without the boxes whose receipt was taken back: a receipt undone never says the carrier has the parcel, a box received
+ * says it travelled (its label is not voided, its carrier problem is over).
+ */
 export function withoutUndoneReceipts<Event extends ReceiptEvent>(events: readonly Event[]): Event[] {
   const received = receiptsOf(events, null)
   return events.filter((event) => !isBoxReceiptEvent(event) || (event.carrierStatusCode === BOX_RECEIVED_CODE && received.has(event.parcelId!)))
