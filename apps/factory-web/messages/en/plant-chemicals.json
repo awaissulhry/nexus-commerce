@@ -20,7 +20,7 @@
     "export": "Export register",
     "exportHint": "From Export ▾ in the register's toolbar: the rows you see, as CSV or Excel.",
     "requests": "SDS requests",
-    "requestsLater": "Later: asking suppliers for a newer sheet comes in a later wave."
+    "requestsLater": "Ask the supplier for the newer sheet by e-mail, then add it here."
   },
   "tile": {
     "title": "What to update",

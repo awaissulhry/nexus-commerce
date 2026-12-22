@@ -234,7 +234,7 @@
     "close": "Close without a job",
     "makeJob": "Make a job",
     "lockedTitle": "{machine} is locked as unsafe",
-    "lockedBody": "A technician checks it and signs it safe first; until then the request is neither merged nor closed (Owner answer H1).",
+    "lockedBody": "A technician checks it and signs it safe first. Until then the report cannot be joined or closed.",
     "problem": "Problem",
     "noWords": "No words were written.",
     "reportedBy": "Reported by",
@@ -316,7 +316,7 @@
       "RUNNING": "The station may use it at once.",
       "UNDER_MAINTENANCE": "The technician keeps working on it."
     },
-    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71; Owner answer H1)."
+    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71)."
   },
   "report": {
     "title": "Report a problem",
@@ -619,7 +619,7 @@
     "reachPlans": "Its plans end; no work is sent to it.",
     "reachHistory": "It is kept for its history.",
     "reachTag": "Its tag stops offering “Report a problem”.",
-    "reversal": "It cannot be undone: a machine back in use is registered again.",
+    "reversal": "You can take it back in use later. Its yearly checks end: plan them again then.",
     "openWork": "Still open work on {machines}: they are refused until it is closed.",
     "reason": "Why",
     "refusedTitle_one": "{count} machine was not retired",
@@ -629,6 +629,9 @@
     "facts": "Machine",
     "now": "Now",
     "newJob": "New job for it",
+    "backInUse": "Back in use",
+    "backDone": "{machine} is back in use.",
+    "backPlans": "{machine} is back in use. Its yearly checks ended: plan them again.",
     "retire": "Retire machine",
     "nextCheck": "Next check",
     "nextCheckLater": "Comes with the preventive and statutory checks",

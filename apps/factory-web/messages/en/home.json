@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "MACHINE_BROKEN": "Machines that wait for somebody"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -675,7 +676,13 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
+      "MACHINE_BROKEN.blocks": "The work at this machine waits.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines."
     },
     "actions": {
       "menu": "Actions on {record}",
