@@ -17,7 +17,8 @@ export async function takeVersion(caller: CommandCaller, styleId: string, body: 
   const actor = actorOf(context)
   const { style, revision } = await readRevisionFor(caller, styleId, body.versionId)
   assertMayWrite(context, PRODUCT_BOM_RELEASE, style.companyId)
-  if (revision.status === 'DRAFT') throw new NotFoundError('Revision not found.')
+  // A draft, also one that was thrown away, was never in use.
+  if (revision.status === 'DRAFT' || revision.releasedAt === null) throw new NotFoundError('Revision not found.')
   // An order out of the person's reach is not there for them.
   const orders = await caller.withClient((db) => db.salesOrder.findMany({ where: { id: { in: [...body.orders] } }, select: { id: true, companyId: true, partyId: true } }))
   const mine = orders.filter((order) => maySeeOrder(actor, order)).map((order) => order.id)

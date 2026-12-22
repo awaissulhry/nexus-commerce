@@ -16,7 +16,8 @@ import {
 import type { CheckResult, GateMarket, GateTarget, OverrideInForce } from '@nexus/factory-domain/compliance/gates/gate'
 import type { CheckKey, ComplianceGate, ProductType, RequirementRow, RequirementSubject } from '@nexus/factory-domain/compliance/requirements/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import { gateRequestFor } from '../certificates/gate'
+import { gateRequestFor, resultOf, type GateAnswer } from '../certificates/gate'
+import { certificatesOfCells, type CoveredCell } from '../certificates/of-cell'
 import { operatorsFor } from '../operators/operators'
 import { gatePlugOf, type GateCheck, type GateCheckPlug } from './plugs'
 // B-W2b-253's label rules, plugged in by name (its registration runs when this module loads).
@@ -166,6 +167,8 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   // of "the style's sizes" covers none of them: still MISSING, the law stays hard). With no cell asked, it has nothing to cover yet.
   const sizes = sizesToMake(style.row)
   let certificate: { request: GateRequest; colourways: { id: string; code: string }[] } | null = null
+  // A target that names a cell is asked as that garment (certificates/of-cell: a size, or made to measure).
+  let answers: ReadonlyMap<string, GateAnswer> = new Map()
   const levels = new Map<string, Record<string, string> | null>()
   if (checks.has('certificate.coverage') || checks.has('certificate.gloveLevels')) {
     const colourways = await read.colourway.findMany({ where: { styleId, status: 'ACTIVE' }, select: { id: true, code: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
@@ -174,6 +177,8 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
     if (anyColourway && anySize) {
       const { request } = await gateRequestFor(read, { styleId, colourwayId: anyColourway.id, size: anySize }, day)
       certificate = { request, colourways }
+      const cells = (options.targets ?? []).flatMap((target): [string, CoveredCell][] => (target.colourwayId && target.size ? [[target.key, { styleId, colourwayId: target.colourwayId, size: target.size, madeToMeasure: target.madeToMeasure === true, measurementProfileId: target.measurementProfileId ?? null }]] : []))
+      answers = await certificatesOfCells(read, new Map(cells), day)
       if (checks.has('certificate.gloveLevels')) {
         const ids = [...new Set(request.covers.map((cover) => cover.certificate.id))]
         const rows = ids.length > 0 ? await read.certificate.findMany({ where: { id: { in: ids } }, select: { id: true, performanceLevels: true } }) : []
@@ -235,7 +240,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
         : { state: 'NOT_NEEDED', message: `Style ${style.row.code} needs no certificate.`, fix: null, facts: { code: 'certificate.notRequired' }, evidence: null }
     }
     if (target.colourwayId && target.size) {
-      const cell = certificateCoverageResult(certificateGate({ ...certificate.request, colourwayId: target.colourwayId, size: target.size }), day)
+      const cell = certificateCoverageResult(resultOf(answers.get(target.key)!), day)
       // FR-EC review S1: a coverage may name only the style's own sizes (compliance/certificates coverage.ts), so for a style with
       // none the true door is to add its sizes first — never "cover this colourway and size", which that page refuses.
       return sizes.length === 0 && cell.state === 'MISSING' ? { ...cell, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).' } : cell
@@ -255,6 +260,8 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
 
   const covering = (target: GateTarget): { id: string; number: string } | null => {
     if (!certificate) return null
+    const own = answers.get(target.key)
+    if (own) return own.certificate ? { id: own.certificate.id, number: own.certificate.number } : null
     const colourwayId = target.colourwayId ?? certificate.colourways[0]?.id
     const size = target.size ?? sizes[0]
     if (!colourwayId || !size) return null

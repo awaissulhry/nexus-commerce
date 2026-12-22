@@ -94,7 +94,7 @@ export function OneFirstWindow({ model, actions }: { readonly model: OneFirstMod
               </div>
             </Field>
           ) : null}
-          {model.refusal ? null : <p>{[t('then', { count: restOf(line, old) }), offer && !model.another && othersToo(offer, line) ? t('others') : null, old === 'OUT' && !counts ? t('another.noUndo') : null].filter(Boolean).join(' ')}</p>}
+          {model.refusal ? null : <p>{[t('then', { count: restOf(line, old) }), offer && !model.another && othersToo(offer, line) ? t('others') : null, old ? t('another.noUndo') : null].filter(Boolean).join(' ')}</p>}
         </>
       )}
     </WindowShell>

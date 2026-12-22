@@ -1,0 +1,175 @@
+-- Written by hand (Prisma does not model functions), after 202612222330_quality_makers_guards.
+--
+-- REDEFINED here, word for word from there but for ONE question:
+--   factory_quality_release_check   a garment made to one person's measures (its work order's kind, or its cell names a measurement profile) is
+--                                   released when a certificate it names covers what is MADE TO MEASURE. Before, the certificate had to cover the
+--                                   size its pattern starts from as well, so a certificate for made to measure that names no such size released
+--                                   nothing. A garment in a size is asked for its size, as before. The same question as the app's
+--                                   (factory-domain compliance/cert-gate garmentRequest).
+
+CREATE OR REPLACE FUNCTION "factory_quality_release_check"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  order_state text;
+  style_id uuid;
+  inspection record;
+  cell record;
+  released bigint;
+  from_inspection bigint;
+  category text;
+  zone text;
+  release_day date;
+  stale uuid;
+  reasons "ReleaseSecondPersonReason"[] := ARRAY[]::"ReleaseSecondPersonReason"[];
+  company_rule text;
+  tenant_rule text;
+  company_parties uuid[];
+  tenant_parties uuid[];
+  company_conditions "ReleaseSecondPersonReason"[];
+  tenant_conditions "ReleaseSecondPersonReason"[];
+  conditions "ReleaseSecondPersonReason"[];
+  same_person boolean;
+  -- owr-ov-d (BLOCKS D9): released from an OPEN or FAILED inspection with a reason (RELEASE_WITHOUT_PASSED_INSPECTION).
+  unpassed boolean := false;
+  -- Made to one person's measures: the certificate is asked for that, never for the size its pattern starts from.
+  to_measure boolean;
+BEGIN
+  IF NEW."quantity" < 1 OR btrim(NEW."signatureSha256") = '' THEN
+    RAISE EXCEPTION 'quality: release % is of at least one garment, signed', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (NEW."releasedById" IS NULL) = (NEW."releasedByWorkerId" IS NULL) THEN
+    RAISE EXCEPTION 'quality: release % names exactly one releaser: an office user or a floor inspector of the site', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF current_user = 'factory_floor_runtime' AND NEW."releasedById" IS NOT NULL THEN
+    RAISE EXCEPTION 'quality: the floor records the release of a worker (the signed-in floor inspector), not of an office user (release %)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- Why a second person is needed (Owner answer Q1 (a)): written here from the inspection and the company's rules.
+  NEW."secondPersonReasons" := ARRAY[]::"ReleaseSecondPersonReason"[];
+  SELECT w."status"::text, w."styleId", w."kind"::text = 'MADE_TO_MEASURE' INTO order_state, style_id, to_measure
+    FROM "WorkOrder" w WHERE w."tenantId" = NEW."tenantId" AND w."siteId" = NEW."siteId" AND w."id" = NEW."workOrderId";
+  IF NOT FOUND THEN
+    -- Outside this session's scope: the policies refuse the row.
+    RETURN NEW;
+  END IF;
+  IF order_state NOT IN ('RELEASED', 'IN_PROGRESS', 'COMPLETED') THEN
+    RAISE EXCEPTION 'quality: work order % is %; its garments are released while it is RELEASED, IN_PROGRESS or COMPLETED', NEW."workOrderId", order_state
+      USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT i."status"::text AS status, i."lotSize", i."inspectorWorkerId", i."inspectorUserId", i."notMakerStatement", i."overrideReason" INTO inspection
+    FROM "Inspection" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."inspectionId";
+  -- owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection releases with a reason (RELEASE_WITHOUT_PASSED_INSPECTION), and a second
+  -- person always releases it (OVERRIDE, below); a CANCELLED one never. The lot cap, the makers and four eyes hold as before.
+  IF FOUND AND inspection.status <> 'PASSED' THEN
+    IF inspection.status NOT IN ('OPEN', 'FAILED') THEN
+      RAISE EXCEPTION 'quality: inspection % is %; garments are released only from a PASSED inspection (QHS-058)', NEW."inspectionId", inspection.status
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT "factory_override_allows"('RELEASE_WITHOUT_PASSED_INSPECTION') THEN
+      RAISE EXCEPTION 'quality: inspection % is %; garments are released only from a PASSED inspection (QHS-058)', NEW."inspectionId", inspection.status
+        USING ERRCODE = 'check_violation';
+    END IF;
+    unpassed := true;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.release', NEW."tenantId", NEW."workOrderId"), 0));
+  SELECT c."quantity", c."colourwayId", c."size", c."measurementProfileId", c."partyId" INTO cell
+    FROM "WorkOrderSize" c WHERE c."tenantId" = NEW."tenantId" AND c."id" = NEW."workOrderSizeId";
+  IF FOUND THEN
+    SELECT (SELECT coalesce(sum(r."quantity"), 0) FROM "QualityRelease" r WHERE r."tenantId" = NEW."tenantId" AND r."workOrderSizeId" = NEW."workOrderSizeId")
+         - (SELECT coalesce(sum(v."quantity"), 0) FROM "QualityReleaseReversal" v WHERE v."tenantId" = NEW."tenantId" AND v."workOrderSizeId" = NEW."workOrderSizeId")
+      INTO released;
+    -- owr-ov-d (BLOCKS D11): overproduction released above the cell's pieces with a reason (RELEASE_OVER_CELL); the inspection's
+    -- lot cap below stays (overs are released only from a lot that judged them).
+    IF released + NEW."quantity" > cell."quantity" THEN
+      IF NOT "factory_override_allows"('RELEASE_OVER_CELL') THEN
+        RAISE EXCEPTION 'quality: cell % has % piece(s) and % released (less reversals); release % of % more is refused', NEW."workOrderSizeId", cell."quantity", released, NEW."id", NEW."quantity"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  IF inspection.status IS NOT NULL THEN
+    SELECT coalesce(sum(r."quantity"), 0) INTO from_inspection
+      FROM "QualityRelease" r WHERE r."tenantId" = NEW."tenantId" AND r."inspectionId" = NEW."inspectionId";
+    IF from_inspection + NEW."quantity" > inspection."lotSize" THEN
+      RAISE EXCEPTION 'quality: inspection % judged a lot of % garment(s), % released already; release % of % more is refused', NEW."inspectionId", inspection."lotSize", from_inspection, NEW."id", NEW."quantity"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- check once: a signed check was asked the sentence at its signature, and is not asked again.
+    PERFORM "factory_quality_check_not_maker"(NEW."tenantId", NEW."workOrderId", inspection."inspectorWorkerId", inspection."inspectorUserId",
+      inspection."notMakerStatement" OR inspection.status <> 'OPEN', 'inspection', NEW."inspectionId");
+  END IF;
+  PERFORM "factory_quality_check_not_maker"(NEW."tenantId", NEW."workOrderId", NEW."releasedByWorkerId", NEW."releasedById", true, 'release', NEW."id");
+
+  -- Four eyes as a setting (Owner answer Q1 (a); QualitySettings: the company's row, else the tenant-wide one, else
+  -- WHEN_REQUIRED; the customers listed on either row): OVERRIDE when the inspection overrode its computed result,
+  -- CUSTOMER when the cell's customer is listed, ALWAYS when the rule asks it for every release. W2b (B-W2b-79; design
+  -- qs-sod "Four-eyes release for"): OVERRIDE and CUSTOMER apply while fourEyesConditions names them: a company's list
+  -- adds to the tenant-wide one; no row at all: both.
+  SELECT q."releaseFourEyes"::text, q."secondPersonPartyIds", q."fourEyesConditions" INTO company_rule, company_parties, company_conditions
+    FROM "QualitySettings" q WHERE q."tenantId" = NEW."tenantId" AND q."id" = NEW."companyId";
+  SELECT q."releaseFourEyes"::text, q."secondPersonPartyIds", q."fourEyesConditions" INTO tenant_rule, tenant_parties, tenant_conditions
+    FROM "QualitySettings" q WHERE q."tenantId" = NEW."tenantId" AND q."id" = NEW."tenantId";
+  conditions := CASE WHEN company_conditions IS NULL AND tenant_conditions IS NULL THEN ARRAY['OVERRIDE', 'CUSTOMER']::"ReleaseSecondPersonReason"[]
+                     ELSE coalesce(company_conditions, ARRAY[]::"ReleaseSecondPersonReason"[]) || coalesce(tenant_conditions, ARRAY[]::"ReleaseSecondPersonReason"[]) END;
+  -- owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person.
+  IF unpassed OR ('OVERRIDE' = ANY (conditions) AND inspection.status IS NOT NULL AND inspection."overrideReason" IS NOT NULL) THEN
+    reasons := reasons || 'OVERRIDE'::"ReleaseSecondPersonReason";
+  END IF;
+  IF 'CUSTOMER' = ANY (conditions) AND cell."partyId" IS NOT NULL
+     AND cell."partyId" = ANY (coalesce(company_parties, ARRAY[]::uuid[]) || coalesce(tenant_parties, ARRAY[]::uuid[])) THEN
+    reasons := reasons || 'CUSTOMER'::"ReleaseSecondPersonReason";
+  END IF;
+  IF coalesce(company_rule, tenant_rule, 'WHEN_REQUIRED') = 'ALWAYS' THEN
+    reasons := reasons || 'ALWAYS'::"ReleaseSecondPersonReason";
+  END IF;
+  NEW."secondPersonReasons" := reasons;
+  -- Then the release is the second signature: the releaser is not the inspector who signed the result (the same worker,
+  -- the same user, or, read only by the office, a worker linked to the other's user).
+  IF cardinality(reasons) > 0 AND inspection.status IS NOT NULL THEN
+    same_person := (NEW."releasedByWorkerId" IS NOT NULL AND NEW."releasedByWorkerId" = inspection."inspectorWorkerId")
+                OR (NEW."releasedById" IS NOT NULL AND NEW."releasedById" = inspection."inspectorUserId");
+    IF NOT same_person AND current_user <> 'factory_floor_runtime' THEN
+      same_person := EXISTS (SELECT 1 FROM "Worker" w
+                              WHERE w."tenantId" = NEW."tenantId"
+                                AND ((w."id" = inspection."inspectorWorkerId" AND w."userId" = NEW."releasedById")
+                                     OR (w."id" = NEW."releasedByWorkerId" AND w."userId" = inspection."inspectorUserId")));
+    END IF;
+    IF same_person THEN
+      RAISE EXCEPTION 'quality: release % needs a second person (%): the inspector who signed inspection % does not release it alone (four eyes, Owner answer Q1)', NEW."id", array_to_string(reasons, ', '), NEW."inspectionId"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  SELECT s."ppeCategory"::text INTO category FROM "Style" s WHERE s."tenantId" = NEW."tenantId" AND s."id" = style_id;
+  IF FOUND AND category <> 'NOT_PPE' THEN
+    SELECT coalesce(co."timezone", 'Europe/Rome') INTO zone FROM "Company" co WHERE co."tenantId" = NEW."tenantId" AND co."id" = NEW."companyId";
+    release_day := (NEW."releasedAt" AT TIME ZONE coalesce(zone, 'Europe/Rome'))::date;
+    IF cardinality(NEW."certificateIds") = 0 THEN
+      RAISE EXCEPTION 'quality: style % is PPE (%); release % names the certificates that cover it (the certificate gate, Reg. 2016/425)', style_id, category, NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT x."id" INTO stale FROM unnest(NEW."certificateIds") AS x("id")
+     WHERE NOT EXISTS (SELECT 1 FROM "Certificate" ce
+                        WHERE ce."tenantId" = NEW."tenantId" AND ce."id" = x."id" AND ce."status" = 'VALID'
+                          AND release_day BETWEEN ce."validFrom" AND ce."validTo")
+     LIMIT 1;
+    IF FOUND THEN
+      RAISE EXCEPTION 'quality: certificate % is not VALID on %; release % names only certificates valid that day', stale, release_day, NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF cell."quantity" IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM "CertificateCoverage" v
+                        WHERE v."tenantId" = NEW."tenantId" AND v."certificateId" = ANY (NEW."certificateIds") AND v."styleId" = style_id
+                          AND v."status" = 'ACTIVE'
+                          AND (cardinality(v."colourwayIds") = 0 OR cell."colourwayId" = ANY (v."colourwayIds"))
+                          AND CASE WHEN to_measure OR cell."measurementProfileId" IS NOT NULL THEN v."allowsMadeToMeasure"
+                                   ELSE cardinality(v."sizes") = 0 OR cell."size" = ANY (v."sizes") END) THEN
+      RAISE EXCEPTION 'quality: no certificate named by release % covers style % in colourway % and % (the certificate gate, A1 §2.5)', NEW."id", style_id, cell."colourwayId", CASE WHEN to_measure THEN 'made to measure' ELSE 'size ' || cell."size" END
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;

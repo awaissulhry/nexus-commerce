@@ -113,7 +113,8 @@
       "NO_LEATHER": "Protegge le persone, e la sua pelle non è ancora scelta.",
       "NO_CE_CLASS": "Protegge le persone, e la sua classe CE non è ancora scelta.",
       "CHANGE_ORDER_NOT_APPROVED": "Una sua modifica non è ancora approvata.",
-      "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi."
+      "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi.",
+      "NO_START_SIZE": "Riga {line}: non è scritta la taglia di partenza. Si usa la {size}."
     },
     "floor": {
       "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",

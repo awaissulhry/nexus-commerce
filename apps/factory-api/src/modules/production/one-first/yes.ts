@@ -1,11 +1,11 @@
-import { FIRST_YES_WAITS, firstYesWaitsWords, linesToStart, REST_WITHOUT_YES, restWithoutYesWords, sameThing, whichPieceWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
+import { FIRST_YES_WAITS, firstYesWaitsWords, linesToStart, noPieceWithYesWords, REST_WITHOUT_YES, restWithoutYesWords, sameThing, whichPieceWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { thingsChanged } from '@nexus/factory-domain/product/versions/changed'
 import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { readSnapshots, REVISION_COLUMNS } from '../../product/versions/read'
 import { draftGroupsOf, workOrdersOf, type PrintLine, type PrintOrder } from '../print-start/store'
-import { livePieces, restStarted, type PieceRow, type Reader } from './store'
+import { answeredPieces, restStarted, type PieceRow, type Reader } from './store'
 
 /**
  * Before the series of an order starts, by whatever door (../print-start "Print and start the work" and "Make the rest", ../work-orders the
@@ -15,11 +15,12 @@ import { livePieces, restStarted, type PieceRow, type Reader } from './store'
  * started nothing is asked any more.
  */
 export async function piecesWithoutYes(db: Reader, orderId: string): Promise<{ readonly piece: PieceRow; readonly words: Words }[]> {
-  const pieces = await livePieces(db, [orderId])
+  const pieces = await answeredPieces(db, [orderId])
   const started = await restStarted(db, pieces)
   const out: { piece: PieceRow; words: Words }[] = []
   for (const piece of pieces.filter((one) => !started.has(one.id))) {
-    const words = piece.state === 'SAID_YES' ? await seenAnotherVersion(db, piece) : restWithoutYesWords(piece.state as FirstPieceState)
+    // The other one that was made in its place was taken back: what the customer said stands.
+    const words = piece.state === 'REPLACED' ? noPieceWithYesWords(piece.note) : piece.state === 'SAID_YES' ? await seenAnotherVersion(db, piece) : restWithoutYesWords(piece.state as FirstPieceState)
     if (words) out.push({ piece, words })
   }
   return out
@@ -34,7 +35,7 @@ export interface AtStart {
   readonly over: boolean
 }
 export async function linesAtStart(db: Reader, order: Pick<PrintOrder, 'id' | 'companyId'>, lines: readonly PrintLine[], printed: boolean, anyway = false): Promise<AtStart> {
-  const pieces = await livePieces(db, [order.id])
+  const pieces = await answeredPieces(db, [order.id])
   if (pieces.length === 0) return { lines: printed ? [] : lines, left: [], ask: [], over: printed }
   const started = await restStarted(db, pieces)
   const without = await piecesWithoutYes(db, order.id)

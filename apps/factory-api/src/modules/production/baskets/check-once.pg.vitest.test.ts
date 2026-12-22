@@ -71,6 +71,8 @@ const FLOOR: Permission[] = ['floor.work', 'production.cut', 'production.bundles
 const floor = (deviceId: string): SessionContext => ({ audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId, grants: [{ permissions: FLOOR, companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] })
 const SESSIONS: Record<string, SessionContext> = {
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release'])]),
+  // Who prints and starts an order, and releases a product as it is.
+  starter: office([grant(['orders.view', 'orders.manage', 'workorders.view', 'workorders.manage', 'workorders.release', 'production.print.start', 'product.styles.view', 'product.bom.view', 'product.bom.release', 'product.release.override'])]),
   cutter: floor(A.cutter),
   sew1: floor(A.sew1),
   pack: floor(A.pack),
@@ -235,7 +237,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan'
+type Orders = 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1727,5 +1729,107 @@ describe('a product that is checked on a sampling plan', () => {
     expect(await todayRows(inspector1)).toMatchObject([{ state: 'OPEN' }])
     await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/cancel`, { version: inspection.version, reason: 'Later' })
     expect((await rowOf(basket))!.way.why).toBe('PLAN')
+  })
+})
+
+// ---- made to one person's measures ------------------------------------------------------------------------------------------------------
+
+describe('made to measure: from the print to the release, the certificate is asked for that and never for a size', () => {
+  const WITHOUT = { override: { reason: 'The label is on the garment already.', codes: ['GARMENT_LABELS_OUTSIDE'] } }
+  const fixture = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  const covers = (sizes: string, toMeasure: boolean) => fixture(`UPDATE "CertificateCoverage" SET sizes = '${sizes}', "allowsMadeToMeasure" = ${toMeasure} WHERE "styleId" = '${A.style}'`)
+
+  /** A confirmed order of one suit made to measure (its measures are in the order's files, or in a record). */
+  async function measuredOrder(number: string, startSize: string | null, record: string | null = null): Promise<string> {
+    const line = await salesOrderLine(12, number)
+    await fixture(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = '${line}'; UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = ${record === null ? 'NULL' : `'${record}'`}, "baseSize" = ${startSize === null ? 'NULL' : `'${startSize}'`}, quantity = 1 WHERE id = '${line}'`)
+    return (await admin<{ id: string }>('SELECT "orderId"::text AS id FROM "SalesOrderLine" WHERE id = $1', [line]))[0]!.id
+  }
+  /** Printed and started, past everything a person may pass; what cannot be passed is the answer. */
+  async function start(name: Orders, orderId: string): Promise<{ readonly asked: string[]; readonly refused: Json | null }> {
+    let codes: string[] = []
+    for (let tries = 0; tries < 5; tries += 1) {
+      const response = await call('starter', 'POST', `/production/orders/${orderId}/print-and-start`, codes.length === 0 ? {} : { materialReason: 'Made-up: it comes tomorrow', override: { reason: 'Made-up: start it all the same', codes } }, freshKey())
+      if (response.statusCode < 300) {
+        const [work] = await admin<{ id: string }>(`SELECT DISTINCT c."workOrderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1`, [orderId])
+        WO[name] = (await ok('planner', 'GET', `/production/work-orders/${work!.id}`)).workOrder
+        BASKETS[name] = await admin('SELECT id::text AS id, code, quantity FROM "Bundle" WHERE "workOrderId" = $1', [work!.id])
+        return { asked: codes, refused: null }
+      }
+      const issues = (response.json() as Json).error.issues as Json[]
+      const next = [...new Set([...codes, ...issues.map((issue) => (issue.path as string).split('/').at(-1)!)])]
+      if (next.length === codes.length) return { asked: codes, refused: (response.json() as Json).error }
+      codes = next
+    }
+    throw new Error(`Still refused: ${codes.join(', ')}`)
+  }
+  async function sewn(name: Orders): Promise<Json> {
+    const basket = BASKETS[name][0]!
+    await report('cutter', name, basket, 10)
+    await report('sew1', name, basket, 20)
+    return basket
+  }
+
+  beforeAll(async () => {
+    await fixture(`UPDATE "ProductionSettings" SET "basketsAtPrint" = true WHERE id = '${A.siteA1}'; UPDATE "Style" SET "garmentTracking" = 'BATCH', "mtmAllowed" = true WHERE id = '${A.style}'`)
+    // Its papers (a new version of the ones there are).
+    const [revision] = await admin<{ id: string }>(`SELECT id::text AS id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED'`, [A.style])
+    for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revision!.id, language)
+  })
+
+  it('a suit made to measure of a product with sizes: the certificate names another size and covers what is made to measure', async () => {
+    await covers('{48}', true)
+    const { asked } = await start('measured', await measuredOrder('SO-MTM', null))
+    // Nobody wrote the size its pattern starts from: the one that is used is said, and a tick is enough.
+    expect(asked).toContain('NO_START_SIZE')
+    await withoutLabel('measured')
+    const basket = await sewn('measured')
+    expect(await pressOffice(inspector2, basket, WITHOUT)).toMatchObject({ released: true, waits: [] })
+  })
+
+  it('a certificate that does not cover it stops the print, and the final check of one that was started before, each in words', async () => {
+    await covers('{}', true)
+    await start('refused', await measuredOrder('SO-MTN', '50'))
+    await withoutLabel('refused')
+    const basket = await sewn('refused')
+    await covers('{}', false)
+    const { refused } = await start('measured', await measuredOrder('SO-MTO', '50'))
+    expect(JSON.stringify(refused)).toContain('does not cover made-to-measure units')
+    const answer = await pressOffice(inspector2, basket, WITHOUT)
+    expect(answer.released).toBe(false)
+    expect(JSON.stringify(answer.waits)).toContain('does not cover made-to-measure units')
+  })
+
+  it('a record of measures is compared with the covered sizes, on the floor too, whose own role may not see a body', async () => {
+    const chest = (min: string, max: string) =>
+      fixture(`UPDATE "Size" SET "bodyMeasures" = '{"chest":{"min":"${min}","max":"${max}","unit":"cm"}}' WHERE "scaleId" = (SELECT "sizeScaleId" FROM "Style" WHERE id = '${A.style}')`)
+    // The record that is there says a chest of 100 cm or less; it is of the customer of the order.
+    const [record] = await admin<{ id: string; chest: string }>(`SELECT id::text AS id, measurements->'chest'->>'value' AS chest FROM "MeasurementProfile" WHERE "tenantId" = $1 AND "partyId" = $2 AND measurements ? 'chest' ORDER BY id LIMIT 1`, [A.tenant, A.brand])
+    expect(Number(record!.chest)).toBeGreaterThan(80)
+    await covers('{}', true)
+    await chest('80', '120')
+    await start('recorded', await measuredOrder('SO-MTQ', '50', record!.id))
+    await withoutLabel('recorded')
+    const basket = await sewn('recorded')
+    await chest('40', '60')
+    await tickAll(basket)
+    const held = await pressBench(basket, WITHOUT)
+    expect(held.released).toBe(false)
+    expect(JSON.stringify(held.waits)).toContain('is outside the body measures of the covered sizes')
+    await chest('80', '120')
+    expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: true, waits: [] })
+  })
+
+  it('a product without sizes', async () => {
+    await covers('{}', true)
+    // The label of such a product is a part of its own (compliance/labels): here it has none.
+    await fixture(`UPDATE "Style" SET sizes = '{}', "baseSize" = NULL WHERE id = '${A.style}'; UPDATE "LabelTemplate" SET status = 'RETIRED' WHERE "styleId" = '${A.style}'`)
+    const { asked, refused } = await start('sizeless', await measuredOrder('SO-MTP', null))
+    expect(refused).toBeNull()
+    // It has no size to start from: nothing is guessed, nothing is asked.
+    expect(asked).not.toContain('NO_START_SIZE')
+    await withoutLabel('sizeless')
+    const basket = await sewn('sizeless')
+    expect(await pressOffice(inspector2, basket, WITHOUT)).toMatchObject({ released: true, waits: [] })
   })
 })

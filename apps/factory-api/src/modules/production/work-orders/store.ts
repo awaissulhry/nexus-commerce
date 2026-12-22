@@ -10,6 +10,7 @@ import type { PlannedOperation } from '@nexus/factory-domain/production/work-ord
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { madeToMeasureOf } from '../../compliance/certificates/of-cell'
 import { piecesWithRest } from '../one-first/store'
 import { STANDING_PRINT } from '../print-start/store'
 // B-W2b-368 (XF1:01): a made-to-measure unit reads as one piece of its base size.
@@ -115,6 +116,10 @@ export interface CellRow {
   readonly colourwayCode: string
   readonly colourwayName: string
   readonly size: string
+  /** Made to one person's measures: its size says only where the pattern starts. */
+  readonly madeToMeasure: boolean
+  /** The revision of the measures it is cut to. */
+  readonly measurementProfileId: string | null
   readonly quantity: number
   /** B-W2b-284: null (all four) for a SAMPLE cell of an internal or uncharged round: it makes no order line. */
   readonly salesOrderLineId: string | null
@@ -129,7 +134,7 @@ export interface CellRow {
 export async function readCells(db: Reader, workOrderId: string, styleSizes: readonly string[]): Promise<CellRow[]> {
   const rows = await db.workOrderSize.findMany({
     where: { workOrderId },
-    select: { id: true, version: true, colourwayId: true, size: true, quantity: true, salesOrderLineId: true, partyId: true, /* B-W2b-340 */ optionValueIds: true },
+    select: { id: true, version: true, colourwayId: true, size: true, quantity: true, salesOrderLineId: true, partyId: true, /* B-W2b-340 */ optionValueIds: true, measurementProfileId: true, workOrder: { select: { kind: true } } },
   })
   if (rows.length === 0) return []
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.colourwayId))] } }, select: { id: true, code: true, name: true } })
@@ -141,8 +146,9 @@ export async function readCells(db: Reader, workOrderId: string, styleSizes: rea
     return index === -1 ? styleSizes.length : index
   }
   return rows
-    .map((row) => ({
+    .map(({ workOrder, ...row }) => ({
       ...row,
+      madeToMeasure: madeToMeasureOf(workOrder, row),
       // B-W2b-284: a SAMPLE cell of an internal or uncharged round names no order line (B-W2b-275's nullable cell).
       colourwayCode: colourwayOf.get(row.colourwayId)?.code ?? '',
       colourwayName: colourwayOf.get(row.colourwayId)?.name ?? '',

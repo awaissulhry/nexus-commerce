@@ -105,6 +105,7 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *   PO_NUMBER_REQUIRED     the customer's own order number is not there yet: "Without it". The invoice asks for it again.
  *   MATERIAL               a material is short when the work is printed and started: "Start anyway".
  *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
+ *   NO_START_SIZE          a made-to-measure piece names no size its pattern starts from: the product's own is used, by name.
  *   PACKAGE_CHANGE_WAITS   the customer has not answered our change of its package, and the goods leave: "Send as last agreed". What both
  *                          sides agreed on goes, our change ends, and the customer is told.
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
@@ -119,7 +120,7 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
  * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

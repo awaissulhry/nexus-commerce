@@ -56,6 +56,17 @@ export async function restStarted(db: Reader | ScanReader, pieces: readonly Piec
   return new Set(pieces.filter((piece) => started.has(thingOfPiece(piece))).map((piece) => piece.id))
 }
 
+/**
+ * The pieces the customer has a word about: the live ones, and of a product and colour whose other piece was taken back again the last one that was
+ * replaced — nobody said yes, and what they said to it stands.
+ */
+export async function answeredPieces(db: Reader | ScanReader, orderIds: readonly string[]): Promise<PieceRow[]> {
+  const live = await livePieces(db, orderIds)
+  const replaced = await db.firstPiece.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: 'REPLACED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PIECE })
+  const seen = new Set(live.map(thingOfPiece))
+  return [...live, ...replaced.filter((piece) => !seen.has(thingOfPiece(piece)) && seen.add(thingOfPiece(piece)))]
+}
+
 /** The piece the person may act on with this right, else 404 in the words of an unknown one. */
 export async function pieceFor(caller: CommandCaller, pieceId: string, permission: Permission): Promise<PieceRow> {
   const context = officeContextOf(caller)

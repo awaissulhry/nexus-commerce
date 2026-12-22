@@ -87,7 +87,10 @@ export interface SizeGateRequest extends GateBase {
   readonly size: string
 }
 
-/** A made-to-measure unit: the rider's measurements and the body measures of the style's sizes. */
+/**
+ * A made-to-measure unit: the rider's measurements and the body measures of the style's sizes; null: there is no record of measures to compare,
+ * only whether the certificate covers what is made to measure.
+ */
 export interface MadeToMeasureGateRequest extends GateBase {
   readonly madeToMeasure: {
     readonly measurements: Measurements
@@ -95,10 +98,27 @@ export interface MadeToMeasureGateRequest extends GateBase {
     readonly sizeMeasures: Readonly<Record<string, BodyMeasures | null>>
     /** The sizes that still say the usual measures of a man, which nobody of the maker looked at: nothing is covered from them. */
     readonly notLookedAt?: readonly string[]
-  }
+    /** Only what was measured is compared: a measure nobody took says nothing (a garment that is made already; its record is judged where it is taken). */
+    readonly onlyMeasured?: true
+  } | null
 }
 
 export type GateRequest = SizeGateRequest | MadeToMeasureGateRequest
+
+/** A garment as its work order makes it: in a size, or to one person's measures (its size then says only where the pattern starts). */
+export interface CertifiedGarment {
+  readonly colourwayId: string
+  readonly size: string
+  readonly madeToMeasure: boolean
+  /** The measures it was cut to beside those of the product's sizes, compared as far as they were taken; null or absent: nothing to compare. */
+  readonly measures?: MadeToMeasureGateRequest['madeToMeasure']
+}
+/**
+ * THE question of a garment to its certificate, from a request read for its style, so that a made-to-measure suit is never asked for the size its
+ * pattern starts from. The steps ask it through the API's one door (compliance/certificates/of-cell).
+ */
+export const garmentRequest = ({ style, date, covers }: GateRequest, garment: CertifiedGarment): GateRequest =>
+  garment.madeToMeasure ? { style, date, covers, colourwayId: garment.colourwayId, madeToMeasure: garment.measures ? { ...garment.measures, onlyMeasured: true } : null } : { style, date, covers, colourwayId: garment.colourwayId, size: garment.size }
 
 export const GATE_REASON_CODES = [
   'no_certificate',
@@ -152,8 +172,9 @@ const isMadeToMeasure = (request: GateRequest): request is MadeToMeasureGateRequ
 /** The made-to-measure reasons of one coverage: the rider's measures against the covered sizes' body measures. */
 function measureReasons(cover: GateCover, coveredSizes: readonly string[], request: MadeToMeasureGateRequest): GateReason[] {
   const certificateId = cover.certificate.id
-  const { measurements, sizeMeasures } = request.madeToMeasure
-  const waiting = coveredSizes.filter((size) => (request.madeToMeasure.notLookedAt ?? []).includes(size))
+  if (request.madeToMeasure === null) return []
+  const { measurements, sizeMeasures, notLookedAt, onlyMeasured } = request.madeToMeasure
+  const waiting = coveredSizes.filter((size) => (notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
     return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
@@ -163,12 +184,14 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
     for (const [point, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(point, [...(ranges.get(point) ?? []), { size, range }])
   }
   if (ranges.size === 0) {
+    if (onlyMeasured) return []
     return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${coveredSizes.join(', ') || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
   }
   const reasons: GateReason[] = []
   for (const point of [...ranges.keys()].sort()) {
     const measured = Object.hasOwn(measurements, point) ? measurements[point] : undefined
     if (!measured) {
+      if (onlyMeasured) continue
       reasons.push({ code: 'measurement_missing', certificateId, point, message: `The rider's ${point} is not measured; the certified range is checked on it.` })
       continue
     }
@@ -244,7 +267,7 @@ export function certificateGate(request: GateRequest): GateResult {
   }
 
   const reasons: GateReason[] = []
-  if (route === 'MADE_TO_MEASURE' && !style.mtmAllowed) {
+  if (isMadeToMeasure(request) && request.madeToMeasure !== null && !style.mtmAllowed) {
     reasons.push({ code: 'style_not_made_to_measure', message: `Style ${style.code} is not made to measure.` })
   }
   if (request.covers.length === 0) {

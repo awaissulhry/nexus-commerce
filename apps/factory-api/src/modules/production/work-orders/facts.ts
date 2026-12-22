@@ -1,4 +1,3 @@
-import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
@@ -37,7 +36,7 @@ import { gateRequirements } from '../../compliance/requirements/store'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
 import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { gateRequestFor } from '../../compliance/certificates/gate'
+import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
 import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
@@ -241,21 +240,19 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
 
 // ---- certificate and deposit --------------------------------------------------------------------------------------------
 
-/** The certificate gate for every cell on the day (one read of the style's coverages, then the domain gate per cell). */
+/** The certificate gate for every cell on the day (compliance/certificates/of-cell: one read of the style's coverages). */
 export async function readGates(db: Reader, styleId: string, cells: readonly CellRow[], date: BusinessDate): Promise<CellGate[]> {
-  if (cells.length === 0) return []
-  const first = cells[0]!
-  const { request } = await gateRequestFor(db, { styleId, colourwayId: first.colourwayId, size: first.size }, date)
+  const answers = await certificatesOfCells(db, new Map(cells.map((cell) => [cell.id, { ...cell, styleId }])), date)
   return cells.map((cell) => {
-    const result = certificateGate({ ...request, colourwayId: cell.colourwayId, size: cell.size })
+    const result = answers.get(cell.id)!
     return {
       cellId: cell.id,
       label: cellLabel(cell),
       outcome: result.outcome,
-      certificateNumber: result.outcome === 'covered' ? result.certificate.number : null,
-      validTo: result.outcome === 'covered' ? result.certificate.validTo : null,
-      reasons: result.outcome === 'refused' ? result.reasons.map((reason) => reason.message) : [],
-      message: result.outcome === 'not_required' ? result.message : null,
+      certificateNumber: result.certificate?.number ?? null,
+      validTo: result.certificate?.validTo ?? null,
+      reasons: result.reasons.map((reason) => reason.message),
+      message: result.message,
     }
   })
 }

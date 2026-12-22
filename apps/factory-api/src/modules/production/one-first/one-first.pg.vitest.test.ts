@@ -526,6 +526,27 @@ describe('another first piece in place of the one that is there', () => {
     expect(now.piece.another.lines[0].speaksFor).toBe(all - 1)
   })
 
+  it('another one that is taken back again gives nobody a yes: what they said still asks at the print; the rest started, a piece is not taken back', async () => {
+    const id = await order()
+    const { piece: first, basket } = await started(id)
+    const { salesOrderLineId, size } = (await ok('sales', 'GET', door(id))).piece as Json
+    await finish(basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'CHANGE', note: 'Another leather.' })
+    const next = await another(id, { salesOrderLineId, size, another: { pieceId: first.id, old: 'OUT' } })
+    await ok('sales', 'POST', `/production/one-first/${next.piece.id}/undo`, {})
+    const preview = await ok('sales', 'GET', `/production/orders/${id}/print-start`)
+    expect((preview.problems as Json[]).find((problem) => problem.code === 'REST_WITHOUT_YES')).toMatchObject({ said: { en: expect.stringContaining('“Another leather.”'), it: expect.stringContaining('“Another leather.”') } })
+    const refused = await call('sales', 'POST', `/production/orders/${id}/print-and-start`, {})
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.body).toContain('REST_WITHOUT_YES')
+    // One is made first again, and everything is started without a yes, on purpose: that piece stays.
+    const third = await started(id)
+    const url = `/production/orders/${id}/make-the-rest`
+    const codes = (await paths('manager', url, {})).map((path) => path.slice('override/'.length))
+    await ok('manager', 'POST', url, { override: { reason: 'Made-up: they said go on by phone', codes } })
+    expect(await paths('sales', `/production/one-first/${third.piece.id}/undo`, {})).toEqual(['refusal/STARTED'])
+  })
+
   it('a piece whose work is closed counts as one of the order; one whose work was cancelled is lost, and its place is free', async () => {
     const id = await order()
     const all = await piecesOf(id)

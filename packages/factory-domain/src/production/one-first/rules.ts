@@ -33,6 +33,12 @@ export const restWithoutYesWords = (state: FirstPieceState): Words =>
     ? { en: 'The customer wants something changed on the first piece: the rest is made as it is.', it: 'Il cliente vuole un cambio sul primo pezzo: il resto si fa com’è.' }
     : { en: 'The customer did not say yes to the first piece yet.', it: 'Il cliente non ha ancora detto di sì al primo pezzo.' }
 
+/** Another first piece was made in place of the one they answered about, and it was taken back: no piece has their yes, and what they said stands. */
+export const noPieceWithYesWords = (note: string | null): Words => ({
+  en: `No first piece has the customer’s yes.${note ? ` They said: “${note}”` : ''}`,
+  it: `Nessun primo pezzo ha il sì del cliente.${note ? ` Ha detto: “${note}”` : ''}`,
+})
+
 /** The print's line for what does not start with it: these pieces wait for the yes to their own first piece. */
 export const FIRST_YES_WAITS = 'FIRST_YES_WAITS'
 export const firstYesWaitsWords = (line: number, count: number): Words => ({
