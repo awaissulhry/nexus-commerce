@@ -1,3 +1,4 @@
+import { pricesToldOf } from '../../../../modules/sales/order-price/told'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -109,6 +110,13 @@ async function toldConfirmed(tx: CommandTx, orderId: string): Promise<boolean> {
 // record keeps its label.
 const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })
 
+/** The confirmed news with what it says about the price (never an amount): the customer who read none hears that it is there now, or still comes. */
+async function confirmedNamed(tx: CommandTx, order: Parameters<typeof orderNamed>[0]) {
+  const named = orderNamed(order)
+  const prices = await pricesToldOf(tx, order.id)
+  return { ...named, params: { ...named.params, ...(prices ? { prices } : {}) } }
+}
+
 /** The customer's own number of an order (the chip and the sentence's params). */
 export function orderNamed(order: { readonly id: string; readonly customerSeq: number | null }) {
   return { record: { type: 'SalesOrder', id: order.id, label: customerRefOf('ORDER', order.customerSeq) ?? '—' }, params: { yourKind: 'ORDER', yourSeq: order.customerSeq } }
@@ -164,7 +172,7 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // ── end B-TH-006 ──
       // Made confirmed, and the yes was taken back (or the order cancelled) before this notice was made: nothing is told.
       if (!(await yesStands(context.tx, order, context.event))) return []
-      return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
+      return [draft({ partyId: order.partyId, companyId: order.companyId, ...(await confirmedNamed(context.tx, order)), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
   // ── B-TH-006 (L2-G06): the yes on a waiting order (credit, a SALES_ORDER rule, measures checked) is the confirmed news. ──
@@ -177,7 +185,7 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // The party from the record, never from the event (W06).
       const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, customerSeq: true } })
       if (!order || !(await yesStands(context.tx, order, context.event))) return []
-      return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
+      return [draft({ partyId: order.partyId, companyId: order.companyId, ...(await confirmedNamed(context.tx, order)), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
   // ── end B-TH-006 ──

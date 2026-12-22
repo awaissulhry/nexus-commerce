@@ -141,6 +141,20 @@
       "who": "{who} gets a card to set it. No invoice before that.",
       "nobody": "Nobody in the office may set prices yet. No invoice before there is one."
     },
+    "cost": {
+      "title": "The price",
+      "each": "{price} a piece",
+      "AGREED": "agreed with this customer",
+      "LIST": "from the price list",
+      "HAND": "typed for this order",
+      "rows_one": "Row {seqs}",
+      "rows_other": "Rows {seqs}",
+      "more_one": "and {count} more price",
+      "more_other": "and {count} more prices",
+      "unread": "{customer} read no price yet: the confirmation tells them.",
+      "theCustomer": "The customer",
+      "deposit": "With the confirmation they are asked for a deposit of {amount}."
+    },
     "stillOpen": {
       "title_one": "{count} detail still open",
       "title_other": "{count} details still open",

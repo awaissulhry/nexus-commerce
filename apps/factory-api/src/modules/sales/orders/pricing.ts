@@ -65,6 +65,8 @@ export interface LineDraft {
   readonly materialValueId?: string | null
   /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
   readonly priceToFollow?: boolean
+  /** The line of the order it takes the place of (amendments AmendLineInput.comesFrom). */
+  readonly comesFrom?: string
   /**
    * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the line's count when it is above its size rows (the sizes known so far; the rest
    * follow) — priced at the line's unit price, written as the line's quantity; absent or null: its size rows are its pieces.
@@ -376,6 +378,9 @@ export async function newLineDraft(
   }
 }
 
+/** A line whose price is still to come: no price, no source, no price of a size. */
+export const stillToFollow = (draft: LineDraft): LineDraft => ({ ...draft, unitPrice: '0', priceToFollow: true, priceSource: null, agreedUnitPrice: null, sizes: draft.sizes.map((size) => ({ ...size, unitPrice: null })) })
+
 /** The snapshot of a priced line (prices, never a cost). */
 export const snapshotLine = (line: PricedDraft & { readonly id: string; readonly closedShortQuantity: number | null }): SnapshotLine => ({
   id: line.id,
@@ -387,6 +392,7 @@ export const snapshotLine = (line: PricedDraft & { readonly id: string; readonly
   note: line.note,
   quantity: line.quantity,
   unitPrice: priceText(line.unitPrice),
+  ...(line.priceToFollow === true ? { priceToFollow: true as const } : {}),
   netAmount: line.netAmount,
   vatRatePct: line.vatRatePct === null ? null : new Dec(line.vatRatePct).toFixed(2),
   vatAmount: line.vatAmount,

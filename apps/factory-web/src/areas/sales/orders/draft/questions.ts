@@ -30,6 +30,31 @@ export const NO_ANSWERS: ConfirmAnswers = Object.freeze({ picks: {}, ticks: { MT
  */
 export const JUST_SAID: ReadonlySet<string> = new Set(['STYLE_NOT_SOLD'])
 const justSaid = (question: Question): boolean => JUST_SAID.has(question.code) && question.answer === 'TICK'
+/**
+ * What the window says about the price before the press: each line's price with where it comes from (equal lines once), whether the customer read
+ * none yet, and the deposit. A line without a price is said by its own note. Null: nothing to say.
+ */
+export interface PriceSaid {
+  readonly rows: readonly { readonly seqs: readonly number[]; readonly from: 'AGREED' | 'LIST' | 'HAND'; readonly price: string | null }[]
+  readonly unread: boolean
+  readonly deposit: number | null
+  readonly currency: string
+}
+export function priceSaidOf(look: ConfirmLook | null): PriceSaid | null {
+  const prices = look?.prices
+  if (!prices) return null
+  const rows: { seqs: number[]; from: 'AGREED' | 'LIST' | 'HAND'; price: string | null }[] = []
+  for (const line of prices.lines) {
+    if (line.from === 'NONE' || line.from === 'COLOUR') continue
+    const { from } = line
+    const price = line.price ?? null
+    const same = rows.find((row) => row.from === from && row.price === price)
+    if (!same) rows.push({ seqs: [line.seq], from, price })
+    else if (!same.seqs.includes(line.seq)) same.seqs.push(line.seq)
+  }
+  return rows.length === 0 ? null : { rows, unread: prices.lines.some((line) => !line.seen), deposit: prices.depositAmount ?? null, currency: prices.currency }
+}
+
 export const saidOnly = (look: ConfirmLook | null): Question[] => (look?.questions ?? []).filter(justSaid)
 
 export const sizeKey = (asked: { readonly lineId: string; readonly words: string }): string => `${asked.lineId}|${asked.words.trim().toLowerCase()}`

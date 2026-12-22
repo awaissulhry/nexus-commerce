@@ -5,7 +5,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import type { ConfirmLook, Question, SizeAsked } from './look-api'
-import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
@@ -52,6 +52,15 @@ describe('the questions of the Confirm window', () => {
     expect(answersBody(now, [], NO_ANSWERS).override).toEqual({ reason: '', codes: ['STYLE_NOT_SOLD'], ticked: ['STYLE_NOT_SOLD'] })
     // Who may not pass it, or passes it in words, is asked as ever.
     expect(questionsShown(look({ questions: [ask('STYLE_NOT_SOLD', 'WORDS')] }), NO_ANSWERS, [])).toHaveLength(1)
+  })
+  it('the price is said before the press with where it comes from: equal lines once, what the customer has not read, the deposit', () => {
+    const line = (seq: number, price: string | null, from: 'LIST' | 'AGREED' | 'HAND' | 'NONE', seen = true) => ({ seq, from, pieces: 2, seen, ...(price === null ? {} : { price }) })
+    const now = look({ prices: { currency: 'EUR', lines: [line(1, '420', 'LIST', false), line(2, '420', 'LIST', false), line(3, '400', 'AGREED'), line(4, null, 'NONE')], depositAmount: 30744 } })
+    expect(priceSaidOf(now)).toEqual({ currency: 'EUR', unread: true, deposit: 30744, rows: [{ seqs: [1, 2], from: 'LIST', price: '420' }, { seqs: [3], from: 'AGREED', price: '400' }] })
+    // Who sees no prices reads where they come from; an order whose prices all come later says nothing here.
+    expect(priceSaidOf(look({ prices: { currency: 'EUR', lines: [line(1, null, 'LIST')] } }))).toMatchObject({ rows: [{ seqs: [1], from: 'LIST', price: null }], deposit: null })
+    expect(priceSaidOf(look({ prices: { currency: 'EUR', lines: [line(1, null, 'NONE')] } }))).toBeNull()
+    expect(priceSaidOf(look())).toBeNull()
   })
   it('a stop that comes with the press joins the others once', () => {
     const now = look({ questions: [ask('ADDRESS_LATER', 'TICK')] })

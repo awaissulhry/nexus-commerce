@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSpeaksOf, lineSumOf, orderPriceStateOf, priceBackHeld, priceHoldOf, type GivenOnce, type PricedLine } from './rules'
+import { orderPriceFrom, priceOfColours, askSpeaksOf, lineSumOf, orderPriceStateOf, priceBackHeld, priceHoldOf, type GivenOnce, type PricedLine } from './rules'
 
 const line = (price: string | null, agreed = false, lineId = 'line-1'): PricedLine => ({ lineId, price, agreed })
 const shown = (...prices: string[]) => prices.map((price, index) => ({ lineId: `line-${index + 1}`, price }))
@@ -88,5 +88,23 @@ describe('a price just given, taken back', () => {
     expect(priceBackHeld({ ...facts, answered: true })?.en).toContain('answered already')
     expect(priceBackHeld({ ...facts, unchanged: false })?.en).toContain('changed after')
     expect(priceBackHeld({ ...facts, confirmed: true })?.en).toContain('confirmed')
+  })
+})
+
+describe('where a price comes from: one answer for every page', () => {
+  const list = (price: string) => ({ price, from: 'LIST' as const })
+  it('a line without its colour: one price for every colour is its price; two prices come with the colour; a colour without one leaves it open', () => {
+    expect(priceOfColours([list('420'), list('420.00')])).toEqual({ price: '420', from: 'LIST' })
+    expect(priceOfColours([list('420'), list('450')])).toEqual({ price: null, from: 'COLOUR' })
+    expect(priceOfColours([list('420'), null])).toEqual({ price: null, from: 'NONE' })
+    expect(priceOfColours([])).toEqual({ price: null, from: 'NONE' })
+    expect(priceOfColours([{ price: '400', from: 'AGREED' }, { price: '400', from: 'AGREED' }])).toEqual({ price: '400', from: 'AGREED' })
+  })
+  it('a price that comes with the colour is nobody’s to set; one that nobody knows is', () => {
+    expect(orderPriceStateOf([{ lineId: '1', price: null, agreed: false, from: 'COLOUR' }], null)).toBe('SET')
+    expect(orderPriceStateOf([{ lineId: '1', price: null, agreed: false, from: 'COLOUR' }, { lineId: '2', price: null, agreed: false, from: 'NONE' }], null)).toBe('MISSING')
+  })
+  it('the order in one word', () => {
+    expect([orderPriceFrom([]), orderPriceFrom([{ from: 'LIST' }, { from: 'LIST' }]), orderPriceFrom([{ from: 'LIST' }, { from: 'AGREED' }]), orderPriceFrom([{ from: 'LIST' }, { from: 'NONE' }])]).toEqual([null, 'LIST', 'MIXED', 'NONE'])
   })
 })

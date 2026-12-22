@@ -141,6 +141,20 @@
       "who": "{who} riceve una scheda per metterlo. Prima di allora niente fattura.",
       "nobody": "In ufficio nessuno può ancora mettere i prezzi. Senza prezzo niente fattura."
     },
+    "cost": {
+      "title": "Il prezzo",
+      "each": "{price} al pezzo",
+      "AGREED": "concordato con questo cliente",
+      "LIST": "dal listino",
+      "HAND": "scritto per questo ordine",
+      "rows_one": "Riga {seqs}",
+      "rows_other": "Righe {seqs}",
+      "more_one": "e {count} altro prezzo",
+      "more_other": "e altri {count} prezzi",
+      "unread": "{customer} non ha ancora letto un prezzo: glielo dice la conferma.",
+      "theCustomer": "Il cliente",
+      "deposit": "Con la conferma si chiede un acconto di {amount}."
+    },
     "stillOpen": {
       "title_one": "{count} dettaglio ancora aperto",
       "title_other": "{count} dettagli ancora aperti",

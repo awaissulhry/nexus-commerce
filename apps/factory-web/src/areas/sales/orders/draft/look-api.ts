@@ -15,6 +15,15 @@ const lookSchema = z.object({
   notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })),
   /** The delivery addresses the customer added that the yes to the order is the yes to, each at the version it is read. */
   newAddresses: z.array(z.object({ id: z.string(), version: z.number().int(), words: z.string() })).default([]),
+  /** What each line costs and where that comes from; the amounts are absent for who sees no prices; null: the order cannot be made yet. */
+  prices: z
+    .object({
+      currency: z.string(),
+      lines: z.array(z.object({ seq: z.number().int(), from: z.enum(['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE']), price: z.string().nullable().optional(), pieces: z.number().int(), seen: z.boolean() })),
+      depositAmount: z.number().int().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
   ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE']), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),

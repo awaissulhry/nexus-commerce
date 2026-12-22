@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
@@ -186,6 +187,17 @@ async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonl
       const record = await priceRecordOf(db, orderIds.includes(id) ? 'ORDER' : 'REQUEST', id)
       if (record && (await priceFactsOf(db, record, now)).state === 'TOO_HIGH') add(id, ask.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.createdAt, door: { to: 'PRICE', id } })
     }
+  }
+  // A part that was split off while its price was asked: the ask stands on the order it came from (../order-price/facts follows it).
+  const parts = orderIds.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: { in: orderIds.filter((id) => !seen.has(id)) }, action: SPLIT_OFF_ACTION }, select: { recordId: true } })
+  for (const id of new Set(parts.map((row) => row.recordId))) {
+    const scope = scopeOf.get(id)
+    const record = scope && reader.seesApprovals(scope) ? await priceRecordOf(db, 'ORDER', id) : null
+    if (!scope || !record) continue
+    const { ask, state } = await priceFactsOf(db, record, now, { holds: false })
+    if (ask === null) continue
+    if (state === 'WAITS') add(id, record.partyId, { kind: 'PRICE', since: ask.askedAt, door: { to: 'APPROVAL', id: ask.id } })
+    else if (state === 'TOO_HIGH' && reader.setsPrice(scope)) add(id, record.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.askedAt, door: { to: 'PRICE', id } })
   }
 }
 

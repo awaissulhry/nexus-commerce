@@ -11,8 +11,12 @@ export interface PriceOf {
 const stateSchema = z.object({
   state: z.enum(['MISSING', 'AGREED', 'SET', 'WAITS', 'YES', 'TOO_HIGH']),
   missing: z.number().int(),
+  /** Where its prices come from, in one word; absent: an older read. */
+  from: z.enum(['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE', 'MIXED']).nullable().optional(),
   who: z.array(z.string()),
   mine: z.boolean(),
+  /** A second person of ours is asked about this price first: no answer yet, or a no; absent: an older read. */
+  second: z.enum(['WAITS', 'NO']).nullable().optional(),
   at: z.string().nullable(),
   words: z.string().nullable().optional(),
 })
@@ -39,6 +43,7 @@ const viewSchema = z.object({
       open: z.boolean(),
       listed: z.string().nullable(),
       agreed: z.boolean(),
+      from: z.enum(['AGREED', 'LIST', 'HAND', 'COLOUR', 'NONE']).optional(),
       keepable: z.boolean(),
       styleId: z.string().nullable(),
       materialValueId: z.string().nullable(),
@@ -47,7 +52,7 @@ const viewSchema = z.object({
   state: stateSchema,
   heard: z.boolean(),
   open: z.boolean(),
-  invoiceWaits: z.enum(['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP']).nullable(),
+  invoiceWaits: z.enum(['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP', 'YES_WAITS', 'YES_NO']).nullable(),
   agreedElsewhere: z.object({ id: z.string(), by: z.string().nullable(), at: z.string(), words: z.string() }).nullable(),
 })
 export type PriceView = z.infer<typeof viewSchema>

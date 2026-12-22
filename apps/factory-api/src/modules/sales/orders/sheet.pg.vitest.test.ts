@@ -440,7 +440,7 @@ describe('SH-11 the filter bar (N33)', () => {
 describe('one shipment for two orders', () => {
   it('counts for each order it carries: the second is delivered with it, also in the list', async () => {
     const line = newId()
-    const T = w.world.tenantId
+    const T = w.tenant
     const [was] = await w.admin<{ order: string; shipment: string; delivered: Date | null }>(`SELECT o.status::text AS "order", s.status::text AS shipment, s."deliveredAt" AS delivered FROM "SalesOrder" o, "Shipment" s WHERE o."tenantId" = $1 AND o.number = 'SEED-SO-0003' AND s."tenantId" = $1 AND s.number = 'SEED-SH-0001'`, [T])
     const states = (order: string, shipment: string, delivered: Date | null) => w.planted([
       { sql: `UPDATE "SalesOrder" SET status = $2::text::"SalesOrderStatus" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, values: [T, order] },

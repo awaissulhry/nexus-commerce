@@ -12,6 +12,8 @@ import { STYLE_DRAFTS_MAX } from '@nexus/factory-domain/sales/inquiries/rules'
 import { decisionProblem, refuseReasonProblem, type AcceptAs, type DraftLaterPart } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
+import { samePrice } from '@nexus/factory-domain/pricing/agreed'
+import type { PriceFrom } from '@nexus/factory-domain/sales/order-price/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -1284,15 +1286,33 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     heldWords(error)
     return { checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
   })
-  return { current, warnings, held, ...met, about: held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : null }
+  return { current, warnings, held, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
 }
-/** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered; null: it cannot be made yet. */
-async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<AboutOrder | null> {
+/** What each line of the order this Confirm would make costs and where that comes from, and the deposit it asks: said before the press, never taken silently. */
+export interface ConfirmPrices {
+  readonly currency: string
+  /** `seq`: the customer's own line. `seen`: the customer read this price before (shown, agreed, or its own); false: it read none, the confirmation tells it. */
+  readonly lines: readonly { readonly seq: number; readonly from: PriceFrom; readonly price: string | null; readonly pieces: number; readonly seen: boolean }[]
+  readonly depositAmount: number | null
+}
+/** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered, and its prices; null: it cannot be made yet. */
+async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<{ readonly about: AboutOrder | null; readonly prices: ConfirmPrices | null }> {
   const { read, plan } = await acceptPlanIn(tools.tx, current, body, true)
   const codes = [...new Set(checks.filter((check) => check.overridable).map((check) => check.code))]
   const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
-  if (isIssueList(order)) return null
-  return { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false }
+  if (isIssueList(order)) return { about: null, prices: null }
+  const asked = new Map(read.map((line) => [line.seq, line]))
+  const lines = order.priced.lines.flatMap((line, place): ConfirmPrices['lines'][number][] => {
+    const seq = plan.lines[place]?.requestSeq
+    if (seq === undefined) return []
+    const from: PriceFrom = line.priceToFollow === true ? 'NONE' : (line.priceSource ?? 'LIST')
+    const shown = [asked.get(seq)?.unitPriceShown, asked.get(seq)?.brandUnitPrice].flatMap((value) => priceOrNull(value ?? null) ?? [])
+    return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || shown.some((price) => samePrice(price, line.unitPrice)) }]
+  })
+  return {
+    about: { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false },
+    prices: { currency: order.currency, lines, depositAmount: order.depositAmount },
+  }
 }
 /** A stop in words (anything else is thrown on). */
 function heldWords(error: unknown): string {

@@ -3,14 +3,14 @@
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Skeleton } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
-import { formatDate } from '../../../../../lib/i18n/format'
+import { currencyPlaces, formatDate, formatMoney } from '../../../../../lib/i18n/format'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
 import type { ConfirmLook, Question, SizeAsked } from '../look-api'
-import { answered, openCount, PO_NUMBER, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
+import { answered, openCount, PO_NUMBER, priceSaidOf, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
 import './confirm-questions.css'
 
 const dayWords = (day: string, locale: 'it' | 'en'): string => formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale })
@@ -69,6 +69,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const who = priceLater ? whoSaid(priceLater.who, f) : null
   const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
   const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED')
+  const priceSaid = priceSaidOf(look)
   const stillOpen = model.stillOpen ?? []
   const known = saidOnly(look)
   return (
@@ -117,6 +118,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       ) : null}
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
+      {priceSaid ? <PriceSaidNote said={priceSaid} customer={model.customer} /> : null}
       {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
@@ -144,3 +146,26 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
 
 /** The words beside a stop's tick; any other: "Go on". */
 const TICK_WORDS: Readonly<Record<string, string>> = { [PO_NUMBER]: 'cf.q.withoutIt', SIZES_TO_FOLLOW: 'cf.q.comesLater', ADDRESS_LATER: 'cf.q.comesLater', INVOICE_ADDRESS_LATER: 'cf.q.comesLater', ADDRESSES_LATER: 'cf.q.comesLater', SHIP_TO_ARCHIVED: 'cf.q.comesLater', MTM_AS_ORDER: 'cf.q.asOrder', OWN_DESIGN_COMPLETED: 'cf.q.addIt', STYLE_ARCHIVED: 'cf.q.addIt', COLOURWAY_NOT_ACTIVE: 'cf.q.addIt', SIZE_NOT_IN_RANGE: 'cf.q.addIt', SIZE_NOT_OFFERED: 'cf.q.addIt' }
+
+const PRICES_SHOWN = 6
+/** The price the press takes, and where it comes from: read before it, never taken silently. Who sees no prices reads where they come from. */
+function PriceSaidNote({ said, customer }: { readonly said: NonNullable<ReturnType<typeof priceSaidOf>>; readonly customer: string | null }) {
+  const f = useFlowWords()
+  const locale = useLocale()
+  const several = said.rows.length > 1
+  return (
+    <Banner className="fw-cf-note" tone="info" title={f('cf.cost.title')}>
+      <ul className="fw-od-notes">
+        {said.rows.slice(0, PRICES_SHOWN).map((row) => (
+          <li key={`${row.from}:${row.price}`}>
+            {several ? `${f('cf.cost.rows', { seqs: row.seqs.join(', '), count: row.seqs.length })}: ` : ''}
+            {row.price === null ? f(`cf.cost.${row.from}`) : <><b>{f('cf.cost.each', { price: formatMoney(Number(row.price), said.currency, locale) })}</b>, {f(`cf.cost.${row.from}`)}</>}
+          </li>
+        ))}
+        {said.rows.length > PRICES_SHOWN ? <li>{f('cf.cost.more', { count: said.rows.length - PRICES_SHOWN })}</li> : null}
+        {said.unread ? <li>{f('cf.cost.unread', { customer: customer ?? f('cf.cost.theCustomer') })}</li> : null}
+        {said.deposit ? <li>{f('cf.cost.deposit', { amount: formatMoney(said.deposit / 10 ** currencyPlaces(said.currency), said.currency, locale) })}</li> : null}
+      </ul>
+    </Banner>
+  )
+}

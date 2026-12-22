@@ -43,6 +43,8 @@ export interface ConfirmationLine {
   readonly quantity: number
   /** On the order's price basis. */
   readonly unitPrice: string
+  /** Its price is still to come: the paper says so, and prints no 0. */
+  readonly priceToFollow?: true | undefined
   /** The list price the line's waterfall starts from (shown only when the price list shows the discount). */
   readonly listUnitPrice: string | null
   readonly netAmount: MinorUnits
@@ -94,6 +96,8 @@ const WORDS = {
     season: (code: string, name: string) => `Stagione: ${code} - ${name}.`,
     complete: 'Spedizione completa: tutto parte insieme.',
     deposit: (amount: string) => `Acconto richiesto: ${amount}.`,
+    later: 'prezzo da definire',
+    laterNote: 'Una riga il cui prezzo è da definire non è compresa nel totale: vi comunichiamo il prezzo appena c’è.',
     confirm: "Con questo documento confermiamo l'ordine alle condizioni indicate. Vi preghiamo di segnalarci subito ogni differenza.",
   },
   en: {
@@ -103,6 +107,8 @@ const WORDS = {
     season: (code: string, name: string) => `Season: ${code} - ${name}.`,
     complete: 'Ship complete: everything leaves together.',
     deposit: (amount: string) => `Deposit asked: ${amount}.`,
+    later: 'price to follow',
+    laterNote: 'A line whose price is to follow is not in the total: we tell you the price as soon as it is there.',
     confirm: 'With this document we confirm the order on the terms shown. Please tell us at once of any difference.',
   },
 } as const
@@ -124,13 +130,15 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
       line.description,
       ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
       ...(line.ppe ? [line.ppe] : []),
+      ...(line.priceToFollow ? [words.later] : []),
       ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${delivery.date} × ${delivery.quantity}`).join(' · ')}`] : []),
     ].join(' — '),
     quantity: String(line.quantity),
     uom: words.pieces,
-    unitPrice: line.unitPrice,
-    discountPercent: discountOf(line),
-    amountMinor: lineAmountOf(line, order.priceBasis),
+    ...(line.priceToFollow ? { priceToFollow: true as const } : {}),
+    unitPrice: line.priceToFollow ? null : line.unitPrice,
+    discountPercent: line.priceToFollow ? null : discountOf(line),
+    amountMinor: line.priceToFollow ? null : lineAmountOf(line, order.priceBasis),
     // B-W2b-374: printed after the description (layout ORDER_CONFIRMATION/2).
     options: line.options ?? null,
   }))
@@ -145,6 +153,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
     ...(order.season ? [words.season(order.season.code, order.season.name)] : []),
     ...(order.shipComplete ? [words.complete] : []),
     ...(order.deposit ? [words.deposit(money(order.deposit.amount))] : []),
+    ...(order.lines.some((line) => line.priceToFollow) ? [words.laterNote] : []),
     words.confirm,
   ].join('\n')
   return {

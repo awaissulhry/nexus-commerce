@@ -80,7 +80,7 @@ export const bodyOf = (view: PriceView, typed: TypedPrices, ask: boolean, why = 
 export const priceStays = (view: PriceView): boolean => view.kind === 'ORDER' && view.lines.some((line) => line.price === null)
 
 /** The part "They said yes elsewhere": while the invoice waits for the customer and the prices on the page are the ones that stand. */
-export const mayAgree = (view: PriceView, typed: TypedPrices): boolean => view.invoiceWaits !== null && view.invoiceWaits !== 'TO_FOLLOW' && !view.lines.some((line) => (typed[line.lineId] ?? '').trim() !== '' && changedOrWrong(line, typed))
+export const mayAgree = (view: PriceView, typed: TypedPrices): boolean => view.invoiceWaits !== null && !['TO_FOLLOW', 'YES_WAITS', 'YES_NO'].includes(view.invoiceWaits) && !view.lines.some((line) => (typed[line.lineId] ?? '').trim() !== '' && changedOrWrong(line, typed))
 const changedOrWrong = (line: PriceLine, typed: TypedPrices): boolean => priceIn(line, typed) === null || changed(line, typed)
 
 /** The goods left already: a price that stands is fixed, only a line without one takes its first. */

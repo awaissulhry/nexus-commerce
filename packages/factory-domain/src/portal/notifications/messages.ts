@@ -20,7 +20,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // reader's language) when the notice names one, else the record's label (a supplier's PO keeps its number).
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
-  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed', it: '{Yours} è confermato' },
+  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{prices}', it: '{Yours} è confermato{prices}' },
   // B-TH-006 (L2-G06): an order that waits for our yes (credit, an approval rule, measures to check) is received, not
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
@@ -140,6 +140,13 @@ export interface PartnerNotice {
   readonly params: unknown
 }
 
+/** What "your order is confirmed" says of a price the customer had not read when it sent the order: never an amount. */
+export type PricesTold = 'NOW' | 'LATER'
+const PRICES_TOLD_WORDS: Readonly<Record<PricesTold, { readonly en: string; readonly it: string }>> = Object.freeze({
+  NOW: { en: '. Its price is on the order now', it: '. Il prezzo ora è sull’ordine' },
+  LATER: { en: '. Its price follows', it: '. Il prezzo segue' },
+})
+
 const paramsOf = (params: unknown): Record<string, unknown> => (params !== null && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : {})
 
 /** "5 Nov" / "5 nov", in the business zone. */
@@ -220,6 +227,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{label}', () => notice.recordLabel)
     .replace('{due}', due)
     .replace('{reason}', () => reason)
+    .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)
     .replace('{more}', () => more)
