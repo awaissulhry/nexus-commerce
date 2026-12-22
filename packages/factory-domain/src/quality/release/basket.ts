@@ -57,14 +57,14 @@ export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): Releas
  * same code as on the check's own page), and the record keeps the words. The label of a garment traced by its own serial stays a stop: the
  * label is what carries the number.
  */
-export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
+export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
 /**
  * Why there is no label: the order was started with a revision that names none; there is no label printer, or its labels are smaller; the
  * size says no body measures, or the usual ones that nobody looked at; the garment is made to measure, and those measures are missing, not
  * confirmed, or not the same as when the person was measured again; a language of the buyer is not on it; its words do not fit; it was retired; its certificate does not hold the garment; a rule of the label print refuses it; or something else on it.
  */
 export type LabelWait = (typeof LABEL_WAITS)[number]
-const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', PERSON: 'NO_PERSON_MEASURES', PERSON_TO_CHECK: 'PERSON_TO_CHECK', PERSON_CHANGED: 'PERSON_CHANGED', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
+const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', PERSON: 'NO_PERSON_MEASURES', PERSON_NO_POINT: 'PERSON_NO_POINT', PERSON_TO_CHECK: 'PERSON_TO_CHECK', PERSON_CHANGED: 'PERSON_CHANGED', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
 export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: boolean): LabelWait {
   if (refusal.code === 'CERTIFICATE') return 'CERTIFICATE'
   if (!named) return 'NO_TEMPLATE'
@@ -76,7 +76,7 @@ export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: 
  * A garment may be released before it has this label: there is no label or no printer for it yet, or the office still writes something on
  * it. Never for what the law or a certificate says of the garment itself, and never for a reason nobody has a name for.
  */
-const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
+const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
 export const labelMayWait = (label: LabelWait): boolean => MAY_WAIT.has(label)
 
 /** The override code a wait is passed with, by how the style traces its garments and why it has no label; null: no reason passes it. */

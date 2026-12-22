@@ -43,4 +43,4 @@ export async function labelStopOf(caller: CommandCaller, header: LabelHeader, qu
 
 /** The facts a screen says beside why a label cannot print; null: there are none. */
 export const labelWhyOf = (why: LabelRefusal['why']) =>
-  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, profileId: why.profileId ?? null, again: why.again ? { takenOn: why.again.takenOn, points: [...why.again.points] } : null, open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null
+  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, profileId: why.profileId ?? null, again: why.again ? { takenOn: why.again.takenOn, points: [...why.again.points] } : null, lacks: [...(why.lacks ?? [])], open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null

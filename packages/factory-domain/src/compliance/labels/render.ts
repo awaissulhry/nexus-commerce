@@ -124,6 +124,8 @@ export interface RenderedLabel {
   readonly openMeasures?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
   /** Made to measure: the person was measured again, when, and which measures differ (codes, never a number). */
   readonly measuredAgain?: PersonOnLabel['again']
+  /** Made to measure: the measures the label needs and nobody wrote (codes). */
+  readonly lacksMeasures?: readonly string[]
 }
 
 /** The template as the renderer reads it. `storedProblems`: what its stored JSON had wrong (unreadable layout…). */
@@ -398,6 +400,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           const person = personOnLabel(classification.standardCode, size.person ?? [])
           if (!values.sample && person.state === 'TO_CHECK') problems.push({ path: 'personMeasuresToCheck', message: 'The garment is made to measure, and nobody confirmed those measures yet: the label waits (EN ISO 13688 size designation).' })
           if (!values.sample && person.state === 'CHANGED') problems.push({ path: 'personMeasuresChanged', message: 'The person was measured again, and not the same: somebody says which measures this garment is cut to before its label says a body (EN ISO 13688 size designation).' })
+          if (!values.sample && person.state === 'NO_POINT') problems.push({ path: 'personMeasuresNoPoint', message: `The garment is made to measure, and the PPE label shows the ${person.lacks.join(' and the ')} it is made for (EN ISO 13688 size designation): the list its measures are written from has no such point.` })
           if (!values.sample && person.state === 'MISSING') {
             problems.push({
               path: 'personMeasures',
@@ -702,7 +705,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     printable: problems.length === 0,
     missingLanguages: missing,
     openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
-    measuredAgain: values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []).again : null,
+    ...(({ again, lacks }) => ({ measuredAgain: again, lacksMeasures: lacks }))(values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []) : { again: null, lacks: [] }),
   }
 }
 

@@ -57,6 +57,8 @@ export const labelWhyOut = output({
   profileId: id().nullable(),
   /** The person was measured again, not the same: when, and which measures (their codes, never a number). */
   again: output({ takenOn: businessDate(), points: z.array(z.string()) }).nullable(),
+  /** The person's measures that are missing (codes). */
+  lacks: z.array(z.string()),
   /** Its body measures with one end only, and which end is missing. */
   open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
   languages: z.array(z.string()),

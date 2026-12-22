@@ -53,6 +53,7 @@
     "NO_MEASURES": "Size {size} does not say which body it is for.",
     "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
     "NO_PERSON_MEASURES": "It is made to measure, and a body measure for the label is missing.",
+    "PERSON_NO_POINT": "It is made to measure, and your list of measures does not ask one that the label needs.",
     "PERSON_TO_CHECK": "It is made to measure, and nobody has confirmed the measures yet.",
     "PERSON_CHANGED": "It is made to measure, and the person was measured again, not the same. Write a new record with the measures it was cut to.",
     "NO_LANGUAGE": "A language of the buyer is not on the label.",
@@ -67,6 +68,7 @@
     "printerChange": "Change the printer",
     "sizes": "Open the size list",
     "measures": "Open the measures",
+    "points": "Open the list",
     "certificate": "Open the change",
     "label": "Open the label"
   }

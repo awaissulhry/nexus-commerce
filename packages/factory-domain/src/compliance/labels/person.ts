@@ -14,6 +14,8 @@ export interface PersonMeasures {
   /** Somebody of the maker looked at it and confirmed it. */
   readonly checked: boolean
   readonly measures: Readonly<Record<string, { readonly value: string; readonly unit: string }>>
+  /** The points that the factory's own list of this garment asks (height and weight are always asked). Left out: not read. */
+  readonly asked?: readonly string[]
 }
 
 /** In the languages the label's other fixed words have; another one: in English. */
@@ -33,7 +35,12 @@ const BY_STANDARD: Readonly<Record<string, Designation>> = Object.freeze({
 })
 export const designationOf = (standardCode: string | null): Designation => (standardCode !== null && Object.hasOwn(BY_STANDARD, standardCode) ? BY_STANDARD[standardCode]! : BODY)
 
-const codeOf = (point: string): string => point.trim().toLowerCase().replace(/[\s-]+/g, '_')
+/** A point as every list may write it: "Chest girth" is the chest. The points with a name of their own (the girth of a hand) keep it. */
+const NAMED: ReadonlySet<string> = new Set([BODY, ...Object.values(BY_STANDARD)].flatMap(({ points }) => points))
+const codeOf = (point: string): string => {
+  const code = point.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return NAMED.has(code) ? code : code.replace(/_(?:girth|circumference)$/, '')
+}
 const isMeasure = (value: string): boolean => /^\d{1,4}(?:\.\d{1,2})?$/.test(value) && !/^[0.]+$/.test(value)
 
 /** The measures of the record that the label says; null: one it cannot do without is missing. */
@@ -45,14 +52,16 @@ export function designationMeasures(standardCode: string | null, person: PersonM
 }
 
 export interface PersonOnLabel {
-  /** CHANGED: the person was measured again, not the same, and the measures the garment was cut to are not enough for its label. */
-  readonly state: 'READY' | 'MISSING' | 'TO_CHECK' | 'CHANGED'
+  /** NO_POINT: the list the measures are written from has no such point. CHANGED: the person was measured again, not the same, and the measures the garment was cut to are not enough for its label. */
+  readonly state: 'READY' | 'MISSING' | 'NO_POINT' | 'TO_CHECK' | 'CHANGED'
   /** The revision it is about; null: the garment names no record of measures. */
   readonly profileId: string | null
   /** READY only. */
   readonly measures: LabelBodyMeasures | null
   /** CHANGED only: when, and which measures differ (their codes, never a number). */
   readonly again: { readonly takenOn: string; readonly points: readonly string[] } | null
+  /** MISSING: the measures to add (one name of each that is needed). NO_POINT: the ones the factory's own list does not ask, so nobody can write them. */
+  readonly lacks: readonly string[]
 }
 
 /** One length as a number of millimetres; another unit as it is written. */
@@ -73,18 +82,23 @@ function differentPoints(one: PersonMeasures, other: PersonMeasures): string[] {
  * the garment is cut to. `revisions`: the garment's own first, then the later ones, the newest first.
  */
 export function personOnLabel(standardCode: string | null, revisions: readonly PersonMeasures[]): PersonOnLabel {
-  const waits = (state: PersonOnLabel['state'], profileId: string | null, again: PersonOnLabel['again'] = null): PersonOnLabel => ({ state, profileId, measures: null, again })
+  const waits = (state: PersonOnLabel['state'], profileId: string | null, { again = null, lacks = [] }: Partial<Pick<PersonOnLabel, 'again' | 'lacks'>> = {}): PersonOnLabel => ({ state, profileId, measures: null, again, lacks })
   const [cut, ...later] = revisions
   if (!cut) return waits('MISSING', null)
   const same = later.filter((other) => differentPoints(cut, other).length === 0)
   // What nobody confirmed is not said: of a cut record that waits for its look only what the later one holds itself.
   const lent = (lender: PersonMeasures) => designationMeasures(standardCode, cut.checked ? { ...cut, measures: { ...lender.measures, ...cut.measures } } : lender)
   const measures = (cut.checked ? designationMeasures(standardCode, cut) : null) ?? same.filter((other) => other.checked).map(lent).find((said) => said !== null) ?? null
-  if (measures) return { state: 'READY', profileId: cut.profileId, measures, again: null }
+  if (measures) return { state: 'READY', profileId: cut.profileId, measures, again: null, lacks: [] }
   const newest = later[0]
-  if (newest && !same.includes(newest)) return waits('CHANGED', newest.profileId, { takenOn: newest.takenOn, points: differentPoints(cut, newest) })
+  if (newest && !same.includes(newest)) return waits('CHANGED', newest.profileId, { again: { takenOn: newest.takenOn, points: differentPoints(cut, newest) } })
   // A look at the newest one is enough; else a measure is added to it.
   const unseen = newest ?? cut
   const enough = !unseen.checked && (unseen === cut ? designationMeasures(standardCode, cut) : lent(unseen)) !== null
-  return waits(enough ? 'TO_CHECK' : 'MISSING', unseen.profileId)
+  if (enough) return waits('TO_CHECK', unseen.profileId)
+  const written = new Set([cut, unseen].flatMap((record) => Object.entries(record.measures).flatMap(([point, entry]) => (isMeasure(entry.value) ? [codeOf(point)] : []))))
+  const lacks = designationOf(standardCode).needs.filter((group) => !group.some((point) => written.has(point)))
+  const asked = cut.asked === undefined ? null : new Set([...cut.asked.map(codeOf), 'height'])
+  const unasked = asked === null ? [] : lacks.filter((group) => !group.some((point) => asked.has(point)))
+  return unasked.length > 0 ? waits('NO_POINT', null, { lacks: unasked.map((group) => group[0]!) }) : waits('MISSING', unseen.profileId, { lacks: lacks.map((group) => group[0]!) })
 }

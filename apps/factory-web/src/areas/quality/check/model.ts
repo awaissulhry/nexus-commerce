@@ -306,6 +306,8 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: wait.label === 'NO_MEASURES' ? 'MEASURES' : 'MEASURES_TO_CHECK', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'PERSON_NO_POINT':
+      return may.sizes ? { key: 'PERSON_NO_POINT', href: `${prefix}/products/sizes?view=templates` } : null
     case 'NO_PERSON_MEASURES':
     case 'PERSON_TO_CHECK':
     case 'PERSON_CHANGED': {
@@ -374,6 +376,7 @@ export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'lang
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
   if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
   if (wait.label === 'NO_PERSON_MEASURES' && !wait.labelWhy?.profileId) return 'wait.NO_PERSON_RECORD'
+  if (wait.label === 'NO_PERSON_MEASURES' && (wait.labelWhy?.lacks ?? []).length === 0) return 'wait.PERSON_INCOMPLETE'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
 /** The body measures the page has a name for; another one is said by its code. */
@@ -383,7 +386,7 @@ export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages'>, named: { r
   const { labelWhy: why } = wait
   return {
     size: why?.size ?? '',
-    points: named.list([...(why?.open ?? []).map((one) => one.point), ...(why?.again?.points ?? [])].map(named.point)),
+    points: named.list([...(why?.open ?? []).map((one) => one.point), ...(why?.again?.points ?? why?.lacks ?? [])].map(named.point)),
     day: why?.again ? named.day(why.again.takenOn) : '',
     languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
     printer: why?.printer?.code ?? '',

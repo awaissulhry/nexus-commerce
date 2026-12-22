@@ -24,9 +24,14 @@ export async function personsOnLabels(client: Reader, profileIds: readonly strin
   if (ids.length === 0) return new Map()
   const own = await client.measurementProfile.findMany({ where: { id: { in: ids } }, select: { ...REVISION, partyId: true, riderName: true, garmentType: true, revision: true } })
   const out = new Map<string, PersonMeasures[]>()
+  // The list the measures of such a garment are written from (sales/mtm): a point it does not have is written by nobody.
+  const lists = await client.measurementTemplate.findMany({ where: { code: { in: [...new Set(own.map((row) => row.garmentType))] } }, select: { id: true, code: true } })
+  const points = await client.measurementPoint.findMany({ where: { templateId: { in: lists.map((list) => list.id) }, status: 'ACTIVE' }, select: { templateId: true, code: true } })
   for (const row of own) {
     const later = await client.measurementProfile.findMany({ where: { partyId: row.partyId, riderName: row.riderName, garmentType: row.garmentType, revision: { gt: row.revision } }, select: REVISION, orderBy: { revision: 'desc' } })
-    out.set(row.id, [row, ...later].map((revision) => ({ profileId: revision.id, takenOn: businessDate(revision.takenAt), checked: revision.reviewStatus === 'CONFIRMED', measures: measurementsOf(revision.measurements) })))
+    const list = lists.find((one) => one.code === row.garmentType)
+    const asked = list ? points.filter((point) => point.templateId === list.id).map((point) => point.code) : undefined
+    out.set(row.id, [row, ...later].map((revision) => ({ ...(asked ? { asked } : {}), profileId: revision.id, takenOn: businessDate(revision.takenAt), checked: revision.reviewStatus === 'CONFIRMED', measures: measurementsOf(revision.measurements) })))
   }
   return out
 }

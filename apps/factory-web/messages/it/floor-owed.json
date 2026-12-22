@@ -51,6 +51,7 @@
     "NO_MEASURES": "La taglia {size} non ha ancora le misure del corpo. Le scrive l'ufficio.",
     "MEASURES_TO_CHECK": "Prima l'ufficio guarda le misure del corpo della taglia {size}.",
     "NO_PERSON_MEASURES": "È su misura, e manca una misura del corpo. L'ufficio la aggiunge.",
+    "PERSON_NO_POINT": "È su misura, e manca una misura del corpo. L'ufficio la aggiunge.",
     "PERSON_TO_CHECK": "È su misura. Prima l'ufficio guarda le misure.",
     "PERSON_CHANGED": "È su misura. Prima l'ufficio dice con quali misure è tagliato.",
     "NO_LANGUAGE": "Sull'etichetta manca una lingua. La aggiunge l'ufficio.",

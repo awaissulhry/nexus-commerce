@@ -53,6 +53,8 @@ export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: Owed
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: 'sizes', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'PERSON_NO_POINT':
+      return may.sizes ? { key: 'points', href: `${prefix}/products/sizes?view=templates` } : null
     case 'NO_PERSON_MEASURES':
     case 'PERSON_TO_CHECK':
     case 'PERSON_CHANGED': {

@@ -53,6 +53,7 @@
     "NO_MEASURES": "La taglia {size} non dice per quale corpo è.",
     "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
     "NO_PERSON_MEASURES": "È su misura, e manca una misura del corpo per l'etichetta.",
+    "PERSON_NO_POINT": "È su misura, e il tuo elenco delle misure non ne chiede una che serve all'etichetta.",
     "PERSON_TO_CHECK": "È su misura, e nessuno ha ancora confermato le misure.",
     "PERSON_CHANGED": "È su misura, e le misure sono state prese di nuovo e non sono le stesse. Scrivi una scheda nuova con quelle con cui è tagliato.",
     "NO_LANGUAGE": "Una lingua del cliente non è sull'etichetta.",
@@ -67,6 +68,7 @@
     "printerChange": "Cambia la stampante",
     "sizes": "Apri le taglie",
     "measures": "Apri le misure",
+    "points": "Apri l'elenco",
     "certificate": "Apri la modifica",
     "label": "Apri l'etichetta"
   }

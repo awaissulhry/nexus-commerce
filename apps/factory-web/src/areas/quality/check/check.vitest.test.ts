@@ -58,6 +58,12 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line(waits, { ...may, personReview: false })).not.toContain('<a')
     const bare = { ...waits, label: 'NO_PERSON_MEASURES' }
     expect(line(bare)).toContain('a body measure for the label is missing')
+    expect(line({ ...bare, labelWhy: { ...bare.labelWhy, lacks: ['height'] } })).toContain('Its label needs a measure that is missing: height.')
+    // Nobody can write a measure the list does not ask: the list opens.
+    const unasked = { ...bare, label: 'PERSON_NO_POINT', labelWhy: { ...NOTHING, lacks: ['hand'] } }
+    expect(line(unasked)).toContain('Your list of measures does not ask one that the label needs: hand.')
+    expect(line(unasked)).toContain('href="/w/A/products/sizes?view=templates"')
+    expect(line(unasked, { ...may, sizes: false })).not.toContain('<a')
     expect(line(bare)).toContain('href="/w/A/sales/made-to-measure/profile-1?do=revision"')
     // The order names nobody's measures: there is no record to open.
     expect(line({ ...bare, labelWhy: NOTHING })).toContain('This order names no measures. Add them on the order before you print the next one.')
