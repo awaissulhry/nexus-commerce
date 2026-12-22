@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hearersOf, type FloorEar, type HeardCall } from './hearers'
 
-const ear = (workerId: string, extra: Partial<FloorEar> = {}): FloorEar => ({ workerId, on: true, leader: false, inspector: false, technician: false, teamIds: [], leads: [], ...extra })
+const ear = (workerId: string, extra: Partial<FloorEar> = {}): FloorEar => ({ workerId, answers: true, firstAider: false, on: true, leader: false, inspector: false, technician: false, teamIds: [], leads: [], ...extra })
 const leaderOf = (workerId: string, team: string, extra: Partial<FloorEar> = {}) => ear(workerId, { leader: true, teamIds: [team], leads: [team], ...extra })
 const call = (code: string, extra: Partial<HeardCall> = {}): HeardCall => ({ code, kind: 'OTHER', chosen: null, onOrder: false, callerId: 'caller', responderTeamId: null, callerTeamId: 'red', basketTeamId: null, placeTeamIds: [], escalated: false, ...extra })
 
@@ -58,6 +58,16 @@ describe('who hears a call for help', () => {
     expect(hearersOf(call('SAFETY'), all).workerIds).toEqual(['red-lead', 'blue-lead', 'green-lead'])
     expect(hearersOf(call('SAFETY'), [off(red), technician]).workerIds).toEqual(['red-lead', 'technician'])
     expect(hearersOf(call('MATERIAL', { kind: 'MATERIAL', escalated: true }), all).workerIds).toEqual(['red-lead', 'blue-lead', 'green-lead'])
+  })
+
+  it('a person hurt: the first aiders first, also one whose role answers no call; no other call reaches them for that', () => {
+    const aider = ear('aider', { answers: false, firstAider: true })
+    expect(hearersOf(call('SAFETY'), [...all, aider])).toEqual({ at: 'FLOOR', workerIds: ['aider', 'red-lead', 'blue-lead', 'green-lead'], now: ['aider', 'red-lead', 'blue-lead', 'green-lead'] })
+    // The only one here: somebody has it, so nobody reads that nobody has.
+    expect(hearersOf(call('SAFETY'), [off(red), aider]).now).toEqual(['aider'])
+    for (const code of ['TEAM_LEADER', 'MATERIAL', 'PAPER']) expect(hearersOf(call(code), [off(red), aider]).workerIds, code).toEqual(['red-lead'])
+    // The caller is a first aider: never their own call.
+    expect(hearersOf(call('SAFETY', { callerId: 'aider' }), [red, aider]).workerIds).toEqual(['red-lead'])
   })
 
   it('about a basket: the leader of its team hears it as well', () => {

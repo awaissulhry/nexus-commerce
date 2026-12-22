@@ -5,7 +5,6 @@ import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
 import type { ApiClient } from '../../lib/api/client'
 import { useLiveChanges } from '../../record-panels/live'
 import { answerCall, type AnswerStep } from '../basket/help/api'
-import { answersCalls } from '../basket/help/model'
 import { useFloorDeviceSettings } from '../me/settings'
 import type { KeepsActions } from '../queue/online-first'
 import type { QueueSnapshot } from '../queue/queue'
@@ -31,7 +30,8 @@ export interface CallsForMe {
  */
 export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: KeepsActions; readonly snapshot: QueueSnapshot; readonly person: string | null; readonly permissions: readonly string[]; readonly online: boolean; readonly sessionEnded: () => void }): CallsForMe {
   const { api, queue, snapshot, online, sessionEnded } = input
-  const person = input.person !== null && answersCalls(input.permissions) ? input.person : null
+  // Everybody of the floor asks: a first aider hears a call for a person hurt whatever their role answers (the office says who hears what).
+  const person = input.person !== null && input.permissions.includes('floor.work') ? input.person : null
   // This stands outside the frame, so it asks the device's own setting itself: a muted phone stays silent.
   const { sound: loud } = useFloorDeviceSettings()
   const play = useConfirmFeedback()

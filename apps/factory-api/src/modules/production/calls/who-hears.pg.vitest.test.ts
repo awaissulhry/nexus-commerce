@@ -32,7 +32,7 @@ import { openDesignerAsks, openDesignerProblems } from './asks'
  *   Red team     the caller and its leader "red" (the team works on no line)
  *   L1-A         the seed's team of line 1; its leader "line"
  *   Green team   its leader "green"
- *   "inspector", "technician"; the office: "manager" (keeps the site's help calls), who is on no floor
+ *   "inspector", "technician"; "aider", an operator the site names a first aider in one case; the office: "manager" (keeps the site's help calls), who is on no floor
  */
 
 let h: Harness
@@ -55,7 +55,7 @@ const A = {
   lineTeam: idOf('people:team:A1:L1-A'),
 }
 const TENANT: TestTenant = { id: A.tenant, slug: ns, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }
-type Who = 'caller' | 'red' | 'line' | 'green' | 'inspector' | 'technician'
+type Who = 'caller' | 'red' | 'line' | 'green' | 'inspector' | 'technician' | 'aider'
 const P: Record<Who, { worker: string; phone: string }> = {
   caller: { worker: newId(), phone: newId() },
   red: { worker: newId(), phone: newId() },
@@ -63,12 +63,14 @@ const P: Record<Who, { worker: string; phone: string }> = {
   green: { worker: newId(), phone: newId() },
   inspector: { worker: newId(), phone: newId() },
   technician: { worker: newId(), phone: newId() },
+  /** An operator: their role answers no call. */
+  aider: { worker: newId(), phone: newId() },
 }
 const HEARERS = ['red', 'line', 'green', 'inspector', 'technician'] as const
 const T = { atStation: newId(), nowhere: newId(), redTeam: newId(), greenTeam: newId(), officeTeam: newId(), ownKind: newId() }
 
 const ANSWERS: Permission[] = ['floor.work', 'production.scan', 'production.calls.view', 'production.calls.answer']
-const RIGHTS: Record<Who, Permission[]> = { caller: ['floor.work', 'production.scan'], red: [...ANSWERS, 'floor.lead'], line: [...ANSWERS, 'floor.lead'], green: [...ANSWERS, 'floor.lead'], inspector: ANSWERS, technician: ANSWERS }
+const RIGHTS: Record<Who, Permission[]> = { caller: ['floor.work', 'production.scan'], red: [...ANSWERS, 'floor.lead'], line: [...ANSWERS, 'floor.lead'], green: [...ANSWERS, 'floor.lead'], inspector: ANSWERS, technician: ANSWERS, aider: ['floor.work', 'production.scan'] }
 const floorAt = (deviceId: string, who: Who): SessionContext => ({ audience: 'floor', tenantId: A.tenant, actorId: P[who].worker, siteId: A.siteA1, deviceId, grants: [{ permissions: RIGHTS[who], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] })
 const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries((Object.keys(P) as Who[]).map((who) => [who, floorAt(P[who].phone, who)])),
@@ -133,7 +135,7 @@ const signIn = async (who: Who, deviceId = P[who].phone) => {
 const signOut = (...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker)])
 /** Only these people are signed in now (and the caller). */
 const onShift = async (...people: Who[]) => {
-  await signOut('red', 'line', 'green', 'inspector', 'technician')
+  await signOut('red', 'line', 'green', 'inspector', 'technician', 'aider')
   for (const who of people) await signIn(who)
 }
 
@@ -150,8 +152,8 @@ beforeAll(async () => {
   await addRole(h, TENANT, A.member, 'floor_supervisor')
 
   // The people of the floor: a copy of the seed's operator with another name, a worker, a role, an own phone.
-  const names: Record<Who, string> = { caller: 'Seed Caller', red: 'Seed Red', line: 'Seed Line', green: 'Seed Green', inspector: 'Seed Inspector', technician: 'Seed Technician' }
-  const roleOf: Record<Who, string> = { caller: 'operator', red: 'team_leader', line: 'team_leader', green: 'team_leader', inspector: 'floor_inspector', technician: 'technician' }
+  const names: Record<Who, string> = { caller: 'Seed Caller', red: 'Seed Red', line: 'Seed Line', green: 'Seed Green', inspector: 'Seed Inspector', technician: 'Seed Technician', aider: 'Seed Aider' }
+  const roleOf: Record<Who, string> = { caller: 'operator', red: 'team_leader', line: 'team_leader', green: 'team_leader', inspector: 'floor_inspector', technician: 'technician', aider: 'operator' }
   const [like] = await admin<{ employeeId: string }>('SELECT "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
   for (const [id, code, name] of [[T.redTeam, 'RED', 'Red team'], [T.greenTeam, 'GREEN', 'Green team'], [T.officeTeam, 'PEOPLE', 'People office']] as const) {
     await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, $5, $6)`, [id, A.tenant, A.companyA, A.siteA1, `${code}-${run}`, name])
@@ -254,7 +256,7 @@ describe('every kind of call reaches a person, on every way of calling', () => {
     for (const [code, who] of Object.entries(HEARS)) {
       const sent = await send('caller', code, BASKET)
       if (DESK.includes(code)) {
-        expect(sent.heard, code).toEqual({ at: 'DESIGN_DESK', now: false, names: [] })
+        expect(sent.heard, code).toEqual({ at: 'DESIGN_DESK', now: false, names: [], more: 0 })
         expect(await screensOf(sent.id), code).toEqual([])
         expect(await onDesk(sent.id), `${code}: the Design desk`).toBe(true)
         // The worker picked the team leader for the same question: it is on the floor.
@@ -302,12 +304,12 @@ describe('who is here decides who hears it', () => {
     await onShift('line', 'green')
     const sent = await leaderCall()
     expect(await screensOf(sent.id)).toEqual(['red', 'line'])
-    expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Line'] })
+    expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Line'], more: 0 })
     await onShift('green')
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green'])
     await onShift('technician')
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green', 'inspector', 'technician'])
-    expect(await heardBy('caller', sent.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Technician'] })
+    expect(await heardBy('caller', sent.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Technician'], more: 0 })
     await onShift('red', 'technician')
     expect(await screensOf(sent.id)).toEqual(['red'])
   })
@@ -316,8 +318,8 @@ describe('who is here decides who hears it', () => {
     await onShift()
     for (const code of ['TEAM_LEADER', 'MATERIAL', SAFETY_CODE]) {
       const sent = await send('caller', code)
-      expect(sent.heard, code).toEqual({ at: 'FLOOR', now: false, names: [] })
-      expect(await heardBy('caller', sent.id), code).toEqual({ at: 'FLOOR', now: false, names: [] })
+      expect(sent.heard, code).toEqual({ at: 'FLOOR', now: false, names: [], more: 0 })
+      expect(await heardBy('caller', sent.id), code).toEqual({ at: 'FLOOR', now: false, names: [], more: 0 })
       expect(await bellsOf(sent.id), code).toContain(A.actor)
     }
     // A question about a basket that nobody of the floor has rings in the office at once as well.
@@ -369,9 +371,77 @@ describe('who is here decides who hears it', () => {
   })
 })
 
+describe('a person hurt: the first aiders of the site', () => {
+  const forMe = async (who: Who) => (await ok(who, 'GET', '/production/calls/for-me')).calls as Json[]
+  /** As the phone's queue sends it. */
+  const queued = async (who: Who, step: string, callId: string): Promise<Json> => {
+    const event = { clientEventId: clientId(), seq: count, kind: 'andon.call.answer', occurredAt: new Date().toISOString(), payload: { callId, step } }
+    return (await ok(who, 'POST', '/floor/sync', { events: [event] })).events[0]
+  }
+
+  it('they hear it whatever their role, first in the words of the caller, and say that they come; no other call reaches them; when the naming ended it is over', async () => {
+    const appointment = newId()
+    await replica(`INSERT INTO "SafetyAppointment" (id, "tenantId", "companyId", "siteId", role, "employeeId", "fromDate") SELECT $1, w."tenantId", w."companyId", w."siteId", 'FIRST_AID', w."employeeId", current_date - 10 FROM "Worker" w WHERE w.id = $2`, [appointment, P.aider.worker])
+    await onShift('red', 'line', 'green', 'aider')
+    const hurt = await send('caller', SAFETY_CODE)
+    const material = await send('caller', 'MATERIAL')
+    expect(await screensOf(hurt.id)).toEqual(['red', 'line', 'green'])
+    expect(await forMe('aider')).toMatchObject([{ id: hurt.id, hurt: true, by: 'Seed Caller', mine: false }])
+    expect(await heardBy('caller', hurt.id)).toEqual({ at: 'FLOOR', now: true, names: ['Seed Aider', 'Seed Red', 'Seed Line'], more: 1 })
+
+    // REFUSED: a call that is not for a person hurt, and to cancel somebody's call for help.
+    expect(await queued('aider', 'ON_THE_WAY', material.id)).toMatchObject({ status: 'refused' })
+    expect(await queued('aider', 'CANCELLED', hurt.id)).toMatchObject({ status: 'refused' })
+    // "I am coming", then "Solved", from their phone's queue; the caller reads who.
+    expect(await queued('aider', 'ON_THE_WAY', hurt.id)).toMatchObject({ status: 'accepted' })
+    expect(await forMe('aider')).toMatchObject([{ id: hurt.id, mine: true }])
+    expect(await screensOf(hurt.id)).toEqual([])
+    expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === hurt.id)).toMatchObject({ coming: { by: { name: 'Seed Aider' } } })
+    expect(await queued('aider', 'SOLVED', hurt.id)).toMatchObject({ status: 'accepted' })
+
+    // Only the first aider is here: somebody has it, and nobody reads that nobody has.
+    await onShift('aider')
+    const again = await send('caller', SAFETY_CODE)
+    expect(again.heard).toEqual({ at: 'FLOOR', now: true, names: ['Seed Aider'], more: 0 })
+    await replica(`UPDATE "SafetyAppointment" SET "untilDate" = current_date - 1 WHERE id = $1`, [appointment])
+    expect(await forMe('aider')).toEqual([])
+    expect(await queued('aider', 'ON_THE_WAY', again.id)).toMatchObject({ status: 'refused' })
+    expect(await heardBy('caller', again.id)).toMatchObject({ now: false })
+  })
+})
+
+describe('the office reads it in its own words', () => {
+  it('two people hurt are read as two in the list: a person hurt names who calls; every other kind names nobody', async () => {
+    await onShift('red', 'line')
+    const mine = await send('caller', SAFETY_CODE)
+    const other = await send('line', SAFETY_CODE)
+    const material = await send('caller', 'MATERIAL')
+    const rows = (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls as Json[]
+    const called = (id: string) => rows.find((row) => row.id === id)!.calledBy
+    expect(called(mine.id)).toBe('Seed Caller')
+    // This leader has not read the worker notice, so no record names them.
+    expect(called(other.id)).toBeNull()
+    expect(called(material.id)).toBeNull()
+  })
+
+  it('the bell says the place in the language of each person', async () => {
+    const [place] = await admin<{ id: string; en: string; it: string }>(`SELECT id, "nameI18n"->>'en' AS en, "nameI18n"->>'it' AS it FROM "Department" WHERE "tenantId" = $1 AND "nameI18n"->>'en' <> "nameI18n"->>'it' ORDER BY number LIMIT 1`, [A.tenant])
+    await admin(`UPDATE "User" SET locale = CASE id WHEN $1 THEN 'en' ELSE 'it' END WHERE id IN ($1, $2)`, [A.actor, A.member])
+    await admin('UPDATE "FloorSession" SET "stationId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+    const sent = await send('caller', 'TEAM_LEADER')
+    await ok('caller', 'POST', `/production/calls/station/${sent.id}/details`, { departmentId: place!.id })
+    expect(await bellsOf(sent.id)).toEqual(expect.arrayContaining([A.actor, A.member]))
+    const labels = Object.fromEntries((await admin<{ userId: string; label: string }>(`SELECT "userId", "recordLabel" AS label FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.calls.raisedNear'`, [sent.id])).map((row) => [row.userId, row.label]))
+    expect(labels).toEqual({ [A.actor]: place!.en, [A.member]: place!.it })
+  })
+})
+
 describe('the walls', () => {
-  it('REFUSED: a person who may answer no call reads none (403); another factory\'s and another site\'s calls are nowhere', async () => {
-    expect((await call('caller', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
+  it('a person whose role answers no call reads none, also not for a person hurt; the office has its own page (403)', async () => {
+    await onShift('red', 'aider')
+    await send('caller', SAFETY_CODE)
+    await send('red', 'MATERIAL')
+    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [] })
     expect((await call('manager', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
   })
 
@@ -380,7 +450,7 @@ describe('the walls', () => {
     try {
       await onShift('red', 'line')
       const sent = await send('caller', 'TEAM_LEADER')
-      expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: [] })
+      expect(sent.heard).toEqual({ at: 'FLOOR', now: true, names: [], more: 0 })
       expect(await screensOf(sent.id)).toContain('red')
       expect(JSON.stringify(await ok('red', 'GET', '/production/calls/for-me'))).not.toContain('Seed Caller')
     } finally {

@@ -7,6 +7,10 @@
   "now": "now",
   "since_one": "{count} min ago",
   "since_other": "{count} min ago",
+  "sinceHours_one": "{count} hour ago",
+  "sinceHours_other": "{count} hours ago",
+  "sinceDays_one": "{count} day ago",
+  "sinceDays_other": "{count} days ago",
   "place": {
     "STATION": "At {name}",
     "NEAR": "Near {name}",
@@ -31,6 +35,7 @@
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
     "sentTo": "Sent to {names}. Not seen yet.",
+    "sentToMore": "Sent to {names} and {count} more. Not seen yet.",
     "sentFloor": "Sent to people who can help and are here now. Not seen yet.",
     "desk": "It is on the designer’s desk in the office. Not seen yet.",
     "nobody": "Nobody has this on the phone now. Go to the office, or call out loud.",

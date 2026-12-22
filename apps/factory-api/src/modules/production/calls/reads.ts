@@ -150,7 +150,7 @@ export async function listCalls(caller: CommandCaller, query: ListQuery) {
     const after = query.cursor && isUuid(query.cursor) ? query.cursor : undefined
     const rows = await (query.view === 'open' ? hurtFirst(db, filters, newest, after, query.limit + 1) : newest(filters, after, query.limit + 1))
     const page = rows.slice(0, query.limit)
-    return { calls: await callViews(db, page, context, now), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
+    return { calls: await callViews(db, page, context, now, { callers: true }), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
   })
 }
 
