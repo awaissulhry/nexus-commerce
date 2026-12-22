@@ -27,7 +27,8 @@
     "RESTRICTED": "Riservato",
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
-    "REMAKE": "Rifacimento"
+    "REMAKE": "Rifacimento",
+    "DESIGN_BEFORE": "Approvata: l’immagine precedente"
   },
   "people": {
     "button": "Persone",
@@ -498,8 +499,10 @@
       "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
-      "CHANGE": "Grafica: il cliente chiede una modifica"
-    }
+      "CHANGE": "Grafica: il cliente chiede una modifica",
+      "BEFORE": "Il sì era per l’immagine precedente"
+    },
+    "again": "Chiedi di nuovo…"
   },
   "factoryPeople": {
     "title": "Persone della fabbrica",
@@ -969,7 +972,8 @@
         "NONE": "Non inviata per l’approvazione",
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
-        "CHANGE": "Il cliente chiede una modifica"
+        "CHANGE": "Il cliente chiede una modifica",
+        "BEFORE": "Il sì era per l’immagine precedente"
       },
       "chat": "Modifica della grafica: apri la chat"
     },

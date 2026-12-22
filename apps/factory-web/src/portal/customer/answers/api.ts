@@ -27,6 +27,8 @@ export interface Answer {
   readonly version: number
   readonly decision: ApprovalDecision
   readonly answer: string | null
+  /** The files that were on the screen: the yes is for them, and for no other picture. */
+  readonly files?: readonly string[] | undefined
 }
 
 export const sendAnswers = (api: ApiClient, answers: readonly Answer[], idempotencyKey: string): Promise<HoldRead> => api.post('/portal/approvals/hold', { body: { answers }, schema: holdSchema, idempotencyKey })

@@ -235,7 +235,7 @@ export const chatCardView = output({
   id: id(),
   kind: z.enum(CARD_KINDS),
   /** The questions its one answer is for (several designs are one card), each at the version read. */
-  requests: z.array(output({ id: id(), version: z.number().int() })),
+  requests: z.array(output({ id: id(), version: z.number().int(), /** Its files as this card was made: the yes says what it was for. */ files: z.array(id()) })),
   /** What it is about, in both languages; null: an amount goes with it and this person sees none. */
   about: cardWords.nullable(),
   question: z.string().nullable(),

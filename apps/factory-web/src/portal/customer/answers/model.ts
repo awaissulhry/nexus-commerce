@@ -101,7 +101,7 @@ export function answersOf(asks: readonly Ask[], drafts: Drafts): Answer[] {
   return asks
     .flatMap((ask): Answer[] => {
       const draft = draftOf(drafts, ask.id)
-      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null }]
+      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null, files: ask.files.map((file) => file.id) }]
       const words = draft.words.trim()
       return words === '' ? [] : [{ requestId: ask.id, version: ask.version, decision: 'REFUSED', answer: words }]
     })

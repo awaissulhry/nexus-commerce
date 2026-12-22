@@ -68,10 +68,12 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
         { name: 'files.presign_upload', idempotent: true, signedHere: true, request: { key: target.key, contentType: target.contentType, sizeBytes: target.sizeBytes } },
         (call) => adapterFor(call.account).presignUpload(call, target),
       ),
-    presignDownload: (caller, accountId, target) =>
-      gateway.call(gatewayAccount(caller, accountId), { name: 'files.presign_download', idempotent: true, signedHere: true, request: { key: target.key } }, (call) =>
-        adapterFor(call.account).presignDownload(call, target),
-      ),
+    // Outside the office a file is saved under its shown name, whichever module hands it out (./shown-names.ts; read when used: it reads the records).
+    presignDownload: async (caller, accountId, target) => {
+      const { dispositionShown } = await import('./shown-names')
+      const shown = { ...target, disposition: await dispositionShown(caller, target) }
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.presign_download', idempotent: true, signedHere: true, request: { key: target.key } }, (call) => adapterFor(call.account).presignDownload(call, shown))
+    },
     // B-W2b-F56: a key storageKeyFor could not have made holds no object: null at once. Sent on, the store refuses the key,
     // the gateway counts that as a failed call and enough of them open the account's circuit: every file call an outage.
     head: async (caller, accountId, key) =>

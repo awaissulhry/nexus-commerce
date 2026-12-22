@@ -17,6 +17,7 @@ import { installErrorHandling } from './errors'
 import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
+import { installShownNames } from '../platform/files/shown-names'
 import { installReadLog } from '../platform/audit/reads/hooks'
 import { installTokenGate, settleTokens } from '../platform/auth/token-gate'
 import { installSecurityEvents } from '../platform/audit/security-events/hooks'
@@ -189,6 +190,8 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     await limiter.budget(request, reply)
   })
   installGrainFilter(app)
+  // Outside the office no answer carries the name a file of ours was uploaded with.
+  installShownNames(app)
   // B-W2b-399: the security events (refusals; the request's address for its commands' events) and the read log.
   installSecurityEvents(app)
   installReadLog(app)
