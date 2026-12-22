@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { twoLanguages } from '@nexus/factory-domain/threads/two-languages'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -290,15 +291,26 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 
   it("a finished design waits for the office; the customer's change comes back to the office, with its words, and goes to the designer with one press", async () => {
-    const ask = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is the design right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: false, language: 'en' }
+    const ask = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: twoLanguages({ it: 'Inventata: va bene la grafica?', en: 'Made-up: is the design right?' }), dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [R.picture], send: false, language: 'en' }
     expect(await ok(designer.post('/approvals-out', ask, key()), 201)).toMatchObject({ request: null, url: null })
     const design = (await passes(sales)).find((pass) => pass.kind === 'DESIGN')!
     expect(design).toMatchObject({ state: 'WAITS', design: { fileId: R.picture }, may: { send: false, decline: true } })
+    const first = (await ok(sales.post('/approvals-out', ask, key()), 201)).request
+    const went = async (reader: typeof sales) => (await passes(reader)).find((pass) => pass.id === design.id)!
+    // The card of the design says where it is, for everybody who opens the chat; the office takes it back while the customer has not answered.
+    expect(await went(sales)).toMatchObject({ state: 'SENT', messageId: design.messageId, approval: { requestId: first.id, status: 'OPEN', by: null, takeBack: true } })
+    expect(await went(designer)).toMatchObject({ state: 'SENT', approval: { status: 'OPEN', takeBack: false } })
+    await ok(sales.post(`/approvals-out/${first.id}/withdraw`, { version: (await went(sales)).approval.version, reason: null }, key()))
+    expect(await went(sales)).toMatchObject({ state: 'WAITS', approval: null })
     const { request } = await ok(sales.post('/approvals-out', ask, key()), 201)
-    expect((await passes(designer)).find((pass) => pass.id === design.id)).toMatchObject({ state: 'SENT' })
+    expect(await went(designer)).toMatchObject({ state: 'SENT' })
     const page = await ok(buyer.get(`/portal/approvals/${request.id}`))
+    // The question is read in the reader's own language, never both in one.
+    expect(page.request.question).toBe(page.locale === 'it' ? 'Inventata: va bene la grafica?' : 'Made-up: is the design right?')
     await ok(buyer.post(`/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'CHANGEWORDS the blue is too dark', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     // The office has the words and whom to pass them to; the designer nothing yet: no card, no line, no approval.
+    expect((await went(sales)).approval).toMatchObject({ status: 'REFUSED', by: 'Made-up Buyer', takeBack: false })
+    expect((await went(designer)).approval).toMatchObject({ status: 'OPEN', by: null, at: null })
     const { changes } = await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))
     expect(changes).toMatchObject([{ requestId: request.id, words: 'CHANGEWORDS the blue is too dark', designers: [{ id: designerId }] }])
     const sees = async () => text([await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`)), await ok(designer.get(`/threads/SalesOrder/${R.order}/designer-passes`)), await ok(designer.get('/design-desk')), await ok(designer.get(`/approvals-out?recordType=SalesOrder&recordId=${R.order}`))])

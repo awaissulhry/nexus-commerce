@@ -78,17 +78,32 @@ export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', 
   )
 }
 
-/** What a message of the conversation is on the wall: a word of the customer passed on, or the office's message for a designer. */
-export type MessageMark = { readonly kind: 'shown' | 'sentFor'; readonly pass: Pass }
+/**
+ * What a message of the conversation is on the wall: a word of the customer passed on, the office's message for a designer, or a design (the note
+ * "The design is ready"): where it is now, for everybody who opens the chat.
+ */
+export type MessageMark = { readonly kind: 'shown' | 'sentFor' | 'design'; readonly pass: Pass }
 export function marksOf(passes: readonly Pass[]): ReadonlyMap<string, readonly MessageMark[]> {
   const out = new Map<string, MessageMark[]>()
   const put = (id: string, mark: MessageMark) => out.set(id, [...(out.get(id) ?? []), mark])
   for (const pass of passes) {
+    if (pass.kind === 'DESIGN' && pass.messageId && (pass.state === 'SENT' || pass.state === 'DECLINED')) put(pass.messageId, { kind: 'design', pass })
     if (pass.state !== 'SENT') continue
     if (pass.kind === 'SHOWN' && pass.messageId) put(pass.messageId, { kind: 'shown', pass })
     if (pass.kind === 'MESSAGE' && pass.sentMessageId) put(pass.sentMessageId, { kind: 'sentFor', pass })
   }
   return out
+}
+
+/** Where a design is, in one line: sent, approved, a change asked, not sent; and when. */
+export function designLineOf(pass: Pass): { readonly key: 'sent' | 'approved' | 'approvedWithChanges' | 'change' | 'no'; readonly at: string; readonly by: string | null } {
+  const { approval } = pass
+  const sentAt = pass.moved?.at ?? pass.at
+  if (pass.state === 'DECLINED') return { key: 'no', at: sentAt, by: pass.moved?.by ?? null }
+  if (approval?.status === 'APPROVED') return { key: 'approved', at: approval.at ?? sentAt, by: approval.by }
+  if (approval?.status === 'APPROVED_WITH_CHANGES') return { key: 'approvedWithChanges', at: approval.at ?? sentAt, by: approval.by }
+  if (approval?.status === 'REFUSED') return { key: 'change', at: approval.at ?? sentAt, by: approval.by }
+  return { key: 'sent', at: sentAt, by: null }
 }
 
 /** The designers a customer's message may still be passed to. */
