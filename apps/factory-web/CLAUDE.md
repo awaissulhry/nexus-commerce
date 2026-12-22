@@ -982,7 +982,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 ## Rules
 - An act a person takes back with one press: write it at once, then `useUndo().doneWithUndo({ message, undo })` (`src/lib/undo/`) — never a
   timer that sends later. Only for an act whose take-back the API has; its refusal (what stands on it, by name with the door) is said by
-  the bar. ONE place for messages per shell (OfficeShell, PortalShell): no page mounts a `ToastProvider` (`toast-provider.vitest.test.ts`).
+  the bar. While a window is open the bar stands inside the top one, above its buttons, and moves to the foot of the page when it closes
+  (`src/lib/undo/windows.ts`): a page need not close its window first. ONE place for messages per shell (OfficeShell, PortalShell): no page
+  mounts a `ToastProvider` (`toast-provider.vitest.test.ts`).
 - A stop an act may pass: `src/lib/window-shell/view/DoItAnywayWindow.tsx`, one tick per stop, a reason only when a stop needs words
   (the domain's OVERRIDE_TICK_CODES, never a page's list). A window that asks its stops before the press draws each with `StopAnswer`.
 - `FACTORY_API_URL` has NO fallback: without it `next dev`, `next build` and `next start` refuse to start
