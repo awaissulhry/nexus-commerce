@@ -184,6 +184,9 @@ services:
   factory-worker:
     <<: *program
     command: ['node', 'dist/background.js', 'worker']
+    # When it is stopped, the worker first finishes the work it has begun (src/background.ts), such as handing a mail to a
+    # mail server. Docker's own 10 seconds can be too short for that.
+    stop_grace_period: 2m30s
     environment:
       <<: *program-env
       # Node's own limit, written down so that it does not change with the machine: about 0.4 GB before any database
