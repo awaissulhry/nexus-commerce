@@ -22,6 +22,8 @@ export const officeMeSchema = z.object({
     stepUpUntil: z.string().nullable(),
   }),
   mfa: z.object({ enabled: z.boolean(), required: z.boolean(), satisfied: z.boolean(), recoveryCodesLeft: z.number() }),
+  /** The page this person begins with; null or absent: Today. */
+  startPage: z.string().nullable().optional(),
   /** What the session's grants allow; the web hides what is not listed (the API refuses it anyway). */
   permissions: z.array(z.string()),
 })

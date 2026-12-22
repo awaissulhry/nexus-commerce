@@ -131,7 +131,7 @@ describe('@mentions (COL-006) and the notification centre (PLT-138)', () => {
 
   it('reads, finishes and snoozes until new activity: a newer note on the record brings it back', async () => {
     const [first] = (await notifications('reader')).items as Json[]
-    expect(await ok('reader', 'POST', '/notifications/read', { ids: [first!.id] })).toEqual({ changed: 1, unknown: [] })
+    expect(await ok('reader', 'POST', '/notifications/read', { ids: [first!.id] })).toEqual({ changed: 1, unknown: [], at: expect.any(String) })
     expect(await ok('reader', 'GET', '/notifications/counts')).toMatchObject({ unread: 0 })
     expect(await ok('reader', 'POST', '/notifications/snooze', { ids: [first!.id], until: null })).toMatchObject({ changed: 1 })
     expect((await notifications('reader')).items).toEqual([])
@@ -149,6 +149,26 @@ describe('@mentions (COL-006) and the notification centre (PLT-138)', () => {
     expect(await ok('reader', 'POST', '/notifications/done', { ids: open[0]!.group.ids })).toMatchObject({ changed: 2 })
     expect((await notifications('reader')).items).toEqual([])
     expect(((await notifications('reader', '?state=DONE')).items as Json[])[0]!.group.count).toBe(2)
+  })
+})
+
+describe('"All read" and its Undo', () => {
+  it('takes back exactly what that one press marked, and only for the person who pressed', async () => {
+    const mine = async () => (await admin(`SELECT id, "readAt" IS NOT NULL AS read FROM "Notification" WHERE "tenantId" = $1 AND "userId" = $2 AND "doneAt" IS NULL ORDER BY "createdAt"`, [tenant.id, PEOPLE.reader])) as { id: string; read: boolean }[]
+    mark = new Date()
+    for (const words of ['First of three.', 'Second of three.', 'Third of three.']) await note('sales', words, ['reader'])
+    expect(await fanOutSince(['thread.user_mentioned'])).toBe(3)
+    const [one, two, three] = await mine()
+    await ok('reader', 'POST', '/notifications/read', { ids: [one!.id] })
+    const press = await ok('reader', 'POST', '/notifications/read', { tab: 'ALL' })
+    expect(press).toMatchObject({ changed: 2, unknown: [] })
+    // Another person's Undo of the same moment touches nothing of theirs.
+    expect(await ok('sales', 'POST', '/notifications/read', { readAt: press.at, read: false })).toMatchObject({ changed: 0 })
+    expect((await mine()).every((row) => row.read)).toBe(true)
+    expect(await ok('reader', 'POST', '/notifications/read', { readAt: press.at, read: false })).toMatchObject({ changed: 2 })
+    expect(await mine()).toEqual([{ id: one!.id, read: true }, { id: two!.id, read: false }, { id: three!.id, read: false }])
+    expect((await call('reader', 'POST', '/notifications/read', { readAt: press.at, read: true })).status).toBe(400)
+    await ok('reader', 'POST', '/notifications/done', { ids: [one!.id, two!.id, three!.id] })
   })
 })
 

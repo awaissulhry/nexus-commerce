@@ -74,6 +74,8 @@ export const meContract = defineContract({
       mfa: mfaView.extend({ recoveryCodesLeft: z.number().int() }),
       /** The screen's company's staff privacy notice in force and whether this person acknowledged it (B-W1-36); null: none. */
       staffNotice: output({ noticeId: id(), label: z.string(), acknowledged: z.boolean() }).nullable(),
+      /** The page this person begins with, inside their company ("Start with this page"); null: Today. */
+      startPage: z.string().nullable(),
       /** What the session's grants allow (the web hides what is not listed). */
       permissions: z.array(z.string()),
     }),
@@ -116,6 +118,17 @@ export const passwordChangeContract = defineContract({
 export const localeContract = defineContract({
   body: input({ locale: z.enum(LOCALES) }),
   response: { 200: output({ locale: z.enum(LOCALES) }) },
+})
+
+/**
+ * "Start with this page": the page an office person begins with, kept with the person (every computer of theirs). An address inside a
+ * company: a page, or a saved view of a list. It gives no right: the web opens it only while they may open the page. Null: Today.
+ */
+export const START_PAGE = /^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*(?:\?savedView=[0-9a-fA-F-]{36})?$/
+const startPage = z.string().max(200).regex(START_PAGE, 'Expected a page such as /sales/orders.').nullable()
+export const startPageContract = defineContract({
+  body: input({ page: startPage }),
+  response: { 200: output({ startPage: z.string().nullable() }) },
 })
 
 export const resetRequestContract = defineContract({

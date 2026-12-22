@@ -1,9 +1,17 @@
 import { defineDesignScreen } from '../../lib/design/design-screen'
-import { DEMO_LABELS, DEMO_TAG, demoPages, OWNER_PERMISSIONS, SALES_PERMISSIONS, typo } from '../design-data'
+import { DEMO_LABELS, DEMO_TAG, demoPages, OWNER_PERMISSIONS, rolePermissions, typo } from '../design-data'
+import { actsFor, settingsFor } from './find-list'
 import type { PaletteRecord, PaletteRecords } from './palette-model'
 import { CommandPaletteView, type CommandPaletteViewModel } from './view/CommandPaletteView'
 
+/** What each of the two may start and set up, by plain words. */
+const findsOf = (permissions: readonly string[]) => {
+  const can = (right: string) => permissions.includes(right)
+  return [...actsFor(can), ...settingsFor(can, '0190f0e2-1111-7000-8000-000000000001')].map((entry) => ({ ...entry, href: `/w/DEMO${entry.href}` }))
+}
 const owner = { open: true, pages: demoPages(OWNER_PERMISSIONS), tenantTag: DEMO_TAG }
+/** A role with its real rights: what it may start, set up and open. */
+const as = (role: Parameters<typeof rolePermissions>[0]) => ({ open: true, pages: demoPages(rolePermissions(role)), finds: findsOf(rolePermissions(role)), tenantTag: DEMO_TAG })
 
 // Made-up records (B-W2a-32): what the search would answer. No real company, person or number.
 const id = (n: number) => `0190f0e2-5555-7000-8000-${String(n).padStart(12, '0')}`
@@ -32,9 +40,12 @@ export const designScreen = defineDesignScreen<CommandPaletteViewModel>({
   title: 'Search & command palette',
   view: CommandPaletteView,
   cases: [
-    { id: 'pages', label: 'Opened: every page', model: { ...owner, query: '' }, note: 'Owner: every page they may open, by area.' },
+    { id: 'pages', label: 'Opened: what to do, then every page', model: { ...as('owner'), query: '' }, note: 'Owner: the acts people start most, then every page they may open, by area.' },
+    { id: 'new', label: 'Do: "new"', model: { ...as('owner'), query: 'new', records: ready('new', [record(11, 'SalesOrder', 'ORD-2026-00042', 'Seed Racing', 'new team suits', 'IN_PRODUCTION'), record(12, 'Party', null, 'Newton Gear', null, 'ACTIVE')]) }, note: 'A verb: what can be started stands first; Enter opens the first window over this page.' },
+    { id: 'holiday', label: 'A setting and an act by a plain word', model: { ...as('owner'), query: 'holiday' }, note: 'The setting "Holidays", then the act that also knows the word.' },
+    { id: 'orders', label: 'A page by its name stands before the acts', model: { ...as('owner'), query: 'orders' } },
     { id: 'search', label: 'Typing a page name', model: { ...owner, query: 'us' }, note: '"us" finds Users; ↑ ↓ and Enter.' },
-    { id: 'few-pages', label: 'Few pages (sales)', model: { open: true, pages: demoPages(SALES_PERMISSIONS), tenantTag: DEMO_TAG, query: '' }, note: 'A sales person sees only the pages their roles open.' },
+    { id: 'few-pages', label: 'Few pages (sales)', model: { ...as('sales'), query: '' }, note: 'A sales person sees only the pages their roles open.' },
     {
       id: 'records',
       label: 'Records by name (W2a)',

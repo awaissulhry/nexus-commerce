@@ -3,7 +3,7 @@ import { StartPageView, type StartPageViewModel } from './view/StartPageView'
 
 /**
  * SCR-007-start — My profile's "Where I work" card (B-W2b-05; design shell.scope sec:defaults "Start page: Today
- * (default) / a saved view I pick"). Made-up lists and views.
+ * (default) / a page I pick, as it is or in a saved view"). Made-up lists and views.
  */
 
 const PAGES = [
@@ -24,10 +24,10 @@ export const designScreen = defineDesignScreen<StartPageViewModel>({
   part: true,
   cases: [
     { id: 'today', label: 'Today (the default)', model: base, note: 'Save is held: nothing changed.' },
-    { id: 'pick-list', label: 'A saved view: choose a list', model: { ...base, choice: 'view', changed: true }, note: 'Save is held until a view is chosen.' },
+    { id: 'pick-list', label: 'A page: choose it', model: { ...base, choice: 'view', changed: true }, note: 'Save is held until a page is chosen.' },
     { id: 'loading', label: 'Reading the list\'s views', model: { ...base, choice: 'view', page: '/sales/orders', views: { status: 'loading' }, changed: true } },
     { id: 'pick-view', label: 'A saved view chosen', model: { ...base, choice: 'view', page: '/sales/orders', views: { status: 'ready', items: VIEWS }, viewId: VIEWS[0]!.id, changed: true } },
-    { id: 'no-views', label: 'The list has no saved view', model: { ...base, choice: 'view', page: '/warehouse/stock', views: { status: 'ready', items: [] }, changed: true }, note: 'Says where to save one (the list\'s Columns menu).' },
+    { id: 'no-views', label: 'The list has no saved view', model: { ...base, choice: 'view', page: '/warehouse/stock', views: { status: 'ready', items: [] }, changed: true }, note: 'The page as it is.' },
     { id: 'error', label: 'The views could not be read', model: { ...base, choice: 'view', page: '/sales/orders', views: { status: 'error' }, changed: true } },
     { id: 'saved', label: 'Saved', model: { ...base, choice: 'view', page: '/sales/orders', views: { status: 'ready', items: VIEWS }, viewId: VIEWS[1]!.id, saved: true }, note: 'Opens at the next sign-in, while the person may open that list.' },
   ],

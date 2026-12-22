@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { waLink } from '../../../../lib/whatsapp'
-import { paletteActsFor, palettePages, OFFICE_NAV } from '../../../../shell/nav/office-nav'
+import { actsFor } from '../../../../shell/palette/find-list'
 import { designScreen, DRAFT, GIVE, READY } from './fixtures'
 import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, LOGIN_ROLES, linkOf, loginStop, mailWords, messageOf, pressProblem } from './model'
 
@@ -110,8 +110,9 @@ describe('the window', () => {
 
 describe('the doors', () => {
   it('the search starts it for a person who may make customers, and for nobody else', () => {
-    expect(paletteActsFor((permission) => permission === 'parties.manage').map((act) => act.href)).toEqual(['/sales/customers?new=1'])
-    expect(paletteActsFor(() => false)).toEqual([])
-    expect(palettePages(OFFICE_NAV).some((page) => page.id === 'act-new-brand')).toBe(false)
+    const offered = (...rights: string[]) => actsFor((permission) => rights.includes(permission)).some((act) => act.id === 'newBrand')
+    expect(offered('parties.view', 'parties.manage')).toBe(true)
+    expect(offered('parties.view')).toBe(false)
+    expect(offered('parties.manage')).toBe(false)
   })
 })

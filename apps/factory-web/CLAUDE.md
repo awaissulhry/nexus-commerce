@@ -449,7 +449,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - B-W2a-40 (every day at Home): `src/areas/home/notifications/` (SCR-005, `/home/notifications?tab=&state=`, catalogue
   `home-notifications`; the shell's bell is `shell/office/use-bell.ts`: ONE `GET /notifications/counts` when the shell
   mounts, then live `notification.created`, a reconnect, or the window event `factory:notifications-changed` that any
-  screen sends after it marks notifications read, done or snoozed), `src/areas/home/tasks/` (SCR-233, `/home/tasks?tile=
+  screen sends after it marks notifications read, done or snoozed) and `shell/office/bell/` (the small list it opens, read when it opens; "All
+  read" has its Undo: the press answers its moment, `undoTabRead` sends it back), `src/areas/home/tasks/` (SCR-233, `/home/tasks?tile=
   &scope=&q=&open=&new=1`, catalogue `home-tasks`), the docked thread's Add task, Follow / Followers
   (`record-panels/tasks/` = every task and follower call and its zod, `tasks/view/TaskNewDialog.tsx` = the ONE New task dialog,
   `tasks/view/FollowersControl.tsx`),
@@ -469,7 +470,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - B-W2b-05 shell foundations: `src/shell/scope/` (`useOfficeScope()` = the top bar's company and site: `siteId` for the
   API, `allSites` → `siteColumn(...)` + `<ScopeSiteChip model={scope} />` "Site from the top bar"; the sites are
   `me.sites`, the person's reach; a switch re-reads the pages that put `scope.siteId` in their reads; `start/` = My
-  profile's "Where I work" start page, kept in the scope cookie), `src/shell/live/` (ONE live connection per tab:
+  profile's "Where I work" and the person menu's "Start with this page" (`shell/office/use-own-menu.ts`), kept with the person:
+  `session.startPage`; the scope cookie's older choice counts only while the person has none), `src/shell/live/` (ONE live connection per tab:
   `useLiveBus` / `useLiveChanges`; never `new EventSource` in a screen), NO office print view and no Print in any band
   (owr-b-21, the Owner 2026-11-30; owr-b-27: `src/shell/print/` went, and the thread head takes no print address),
   window pages = `WINDOW_PAGES` in shell/nav/office-nav.ts (window frame, their row opens a new tab), the phone's tabs
@@ -835,8 +837,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `areas/admin/overview/` (SCR-165 Admin › Settings: one page for everything a factory sets up) with `areas/admin/settings/` (`cards.ts`: six cards
   from facts, each row its true state and the ONE button that repairs it, only for who may change something, `CARD_RIGHTS`; facts no other read
   gives come from `GET /admin/settings`; a connection is called working only when a mail, an invoice or a label really leaves; catalogue
-  `settings-page`) and `shell/palette/find-list.ts` (every setting by plain words of both languages, catalogue `find`: a new settings page adds
-  its line there; who may open the page's row of the menu finds it). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
+  `settings-page`) and `shell/palette/find-list.ts` (SETTINGS: every setting by plain words of both languages; ACTS: what ⌘K starts, with every
+  right its command asks; catalogue `find`: a new settings page or a new window behind an address adds its line there; who may open the
+  page's row of the menu finds it, no other; `ACT_WINDOWS` in `OfficeShell.tsx` open over the page the person is on). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
   with the route builder's own calls and words, `WorkSelect` = "What happens here?". `areas/admin/new-company/` (catalogue

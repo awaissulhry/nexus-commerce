@@ -1,6 +1,6 @@
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { changedSchema, countsSchema, digestSchema, listSchema, type Digest, type DigestDraft, type NotificationCounts, type NotificationList, type NotificationView, type NotificationTab } from './model'
+import { changedSchema, countsSchema, digestSchema, listSchema, readSchema, type Digest, type DigestDraft, type NotificationCounts, type NotificationList, type NotificationView, type NotificationTab } from './model'
 
 /**
  * The notification centre's calls (apps/factory-api platform/notifications), through the one API client (`useOfficeApi`
@@ -24,9 +24,14 @@ export function markRead(api: ApiClient, ids: readonly string[], read = true): P
   return api.post('/notifications/read', { body: { ids, read }, schema: changedSchema, idempotencyKey: newIdempotencyKey() })
 }
 
-/** ⇧E: every unread notification of the tab. */
-export function markTabRead(api: ApiClient, tab: NotificationTab): Promise<Changed> {
-  return api.post('/notifications/read', { body: { tab, read: true }, schema: changedSchema, idempotencyKey: newIdempotencyKey() })
+/** ⇧E: every unread notification of the tab; the answer names the moment of the press (`at`) for its Undo. */
+export function markTabRead(api: ApiClient, tab: NotificationTab): Promise<Changed & { readonly at: string }> {
+  return api.post('/notifications/read', { body: { tab, read: true }, schema: readSchema, idempotencyKey: newIdempotencyKey() })
+}
+
+/** The Undo of one "All read": exactly what that press marked is unread again. */
+export function undoTabRead(api: ApiClient, at: string, idempotencyKey: string): Promise<Changed> {
+  return api.post('/notifications/read', { body: { readAt: at, read: false }, schema: changedSchema, idempotencyKey })
 }
 
 /** Done (it is read too), or back on the list (`done` false: Undo). */

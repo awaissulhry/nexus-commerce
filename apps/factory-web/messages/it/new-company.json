@@ -1,9 +1,9 @@
 {
-  "title": "Nuova azienda",
+  "title": "Nuova società",
   "sub": "Può prendere ordini appena premi.",
   "subNoNumbers": "I suoi numeri li fa il Titolare. Poi può prendere ordini.",
   "field": {
-    "name": "Nome dell’azienda",
+    "name": "Nome della società",
     "country": "Paese",
     "kind": "Che cosa c’è lì?",
     "street": "Via e numero",
@@ -41,7 +41,7 @@
     "places": "{count} posti abituali",
     "looks": "l’aspetto dei documenti di {name}",
     "change": "Cambia…",
-    "numbersNotYours": "I numeri li fa il Titolare o l’amministrazione. Fino ad allora l’azienda non prende ordini.",
+    "numbersNotYours": "I numeri li fa il Titolare o l’amministrazione. Fino ad allora la società non prende ordini.",
     "done": "Fatto"
   },
   "own": {
@@ -56,7 +56,7 @@
     "en": "Inglese"
   },
   "foot": "Puoi metterla via di nuovo finché non ha ordini.",
-  "go": "Crea l’azienda",
+  "go": "Crea la società",
   "wrong": {
     "name": "Scrivi il nome.",
     "street": "Scrivi la via.",
@@ -69,7 +69,7 @@
     "codeTaken": "Questa sigla è già usata. Scrivine un’altra.",
     "fix": "Sopra manca qualcosa.",
     "again": "Un’altra persona ha creato qualcosa nello stesso momento. Premi di nuovo.",
-    "right": "Non puoi creare un’azienda. Chiedi al Titolare.",
+    "right": "Non puoi creare una società. Chiedi al Titolare.",
     "unavailable": "Il server non ha risposto. Premi di nuovo: non la crea mai due volte.",
     "other": "Non ha funzionato. Premi di nuovo: non la crea mai due volte."
   },
@@ -159,8 +159,8 @@
     "code": "La sigla {code} resta usata: sta sui documenti.",
     "go": "Mettila via",
     "standing": "{name} non si può ancora mettere via. Lì c’è ancora:",
-    "last": "È l’unica azienda in uso. Resta.",
-    "right": "Non puoi mettere via un’azienda. Chiedi al Titolare.",
+    "last": "È l’unica società in uso. Resta.",
+    "right": "Non puoi mettere via una società. Chiedi al Titolare.",
     "reading": "Guardo che cosa c’è ancora…",
     "failed": "Non si è potuto leggere. Chiudi e prova di nuovo.",
     "more_one": "e {count} altro",

@@ -50,6 +50,8 @@ export interface OfficeSession {
   allSites?: boolean
   permissions: readonly string[]
   mfa: { enabled: boolean; required: boolean; satisfied: boolean }
+  /** The page this person begins with (shell/scope/start); null or absent: Today. */
+  startPage?: string | null
 }
 
 export function sessionFromMe(me: OfficeMe): OfficeSession {
@@ -62,6 +64,7 @@ export function sessionFromMe(me: OfficeMe): OfficeSession {
     allSites: me.allSites ?? false,
     permissions: me.permissions,
     mfa: { enabled: me.mfa.enabled, required: me.mfa.required, satisfied: me.mfa.satisfied },
+    startPage: me.startPage ?? null,
   }
 }
 

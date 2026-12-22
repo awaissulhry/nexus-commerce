@@ -211,7 +211,7 @@ describe('N18 (the Owner, 2026-12-17) — the eye that hides every amount: befor
   it('a window page: the eye after the live notice, beside the theme button (it has no person menu)', () => {
     const bar = topBar(draw('window'))
     expect(bar).toContain('fw-topbar-money')
-    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('theme. Switch'))
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('Press for'))
     expect(view.indexOf('{moneyEye}')).toBeGreaterThan(view.indexOf('{liveStatus}'))
   })
 

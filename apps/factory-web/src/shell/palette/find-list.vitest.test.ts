@@ -4,7 +4,7 @@ import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../lib/i18n/messages'
 import { navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
-import { CARDS, findAmong, findScore, foldWords, GROUPS, oneTypo, SETTINGS, settingsFor, type Findable } from './find-list'
+import { ACTS, actsFor, CARDS, findAmong, findScore, foldWords, GROUPS, oneTypo, SETTINGS, settingsFor, type Findable } from './find-list'
 import { findTexts } from './find-words'
 
 /** Settings found by plain words, in both languages, and only by who may open them. */
@@ -45,10 +45,10 @@ describe('the list', () => {
 describe('found by plain words', () => {
   it.each([
     ['vat', 'vatNumber'], ['customer login', 'logins'], ['holiday', 'holidays'], ['logo', 'looks'], ['next invoice number', 'numbers'], ['who may do what', 'roles'], ['iban', 'bank'], ['badge', 'floorPeople'],
-    ['excel', 'import'], ['courier', 'sending'], ['tablet', 'devices'], ['gmail', 'mail'], ['new company', 'companies'], ['backup', 'security'], ['urdu', 'languages'], ['dollar', 'exchangeRates'],
+    ['excel', 'import'], ['courier', 'sending'], ['tablet', 'devices'], ['gmail', 'mail'], ['backup', 'security'], ['urdu', 'languages'], ['dollar', 'exchangeRates'],
   ])('"%s" finds %s', (query, id) => expect(find(query)).toContain(id))
   it.each([
-    ['ferie', 'holidays'], ['accesso cliente', 'logins'], ['partita iva', 'vatNumber'], ['conto', 'bank'], ['ruolo', 'roles'], ['etichette', 'printers'], ['nuova società', 'companies'], ['nuova societa', 'companies'], ['chi ha fatto', 'audit'], ['solleciti', 'money'],
+    ['ferie', 'holidays'], ['accesso cliente', 'logins'], ['partita iva', 'vatNumber'], ['conto', 'bank'], ['ruolo', 'roles'], ['etichette', 'printers'], ['chi ha fatto', 'audit'], ['solleciti', 'money'],
   ])('in Italian "%s" finds %s, also while the office speaks English', (query, id) => {
     expect(find(query, 'it')).toContain(id)
     expect(find(query, 'en')).toContain(id)
@@ -88,5 +88,52 @@ describe('only what the person may open', () => {
     expect(settingsFor(rightsOf('company_doctor'), 'c1').some((entry) => ['roles', 'money', 'logins', 'companies'].includes(entry.id))).toBe(false)
     expect(settingsFor(() => true, null).find((entry) => entry.id === 'holidays')?.href).toBe('/admin/companies')
     expect(everything.find((entry) => entry.id === 'holidays')?.href).toBe('/admin/companies/c1?tab=calendars')
+  })
+})
+
+describe('what can be started', () => {
+  const acts = actsFor(() => true)
+  it('each act once, on a page the menu has, with rights that exist and its words in both languages', () => {
+    const pages = new Set(navPages(OFFICE_NAV).map((page) => page.href))
+    expect(new Set([...ACTS, ...SETTINGS].map((entry) => entry.id)).size).toBe(ACTS.length + SETTINGS.length)
+    for (const act of ACTS) {
+      expect(pages.has(act.page), act.page).toBe(true)
+      expect(act.href.startsWith(`${act.page}?`), act.href).toBe(true)
+      expect(act.needs.length).toBeGreaterThan(0)
+      for (const right of act.needs) expect(FACTORY_PERMISSIONS.isDeclared(right), right).toBe(true)
+      for (const locale of LOCALES) for (const key of [`act.${act.id}`, `does.${act.id}`, `words.${act.id}`]) expect(CATALOGUE[locale]['find']![key]?.trim(), `${locale} ${key}`).toBeTruthy()
+    }
+  })
+
+  it.each([
+    ['new customer', 'newBrand'], ['new brand', 'newBrand'], ['new order', 'newOrder'], ['customer login', 'giveLogin'], ['forgot pin', 'newPin'], ['new worker', 'addWorker'], ['add people', 'addWorker'], ['sick', 'newAbsence'], ['holiday', 'newAbsence'],
+    ['new company', 'newCompany'], ['money came in', 'newPayment'], ['leather', 'newMaterial'],
+    ['nuovo cliente', 'newBrand'], ['nuova società', 'newCompany'], ['ferie', 'newAbsence'], ['accesso cliente', 'giveLogin'], ['nuovo ordine', 'newOrder'], ['operaio', 'addWorker'],
+  ])('"%s" finds %s, in English and in Italian', (query, id) => {
+    expect(find(query, 'en', acts)).toContain(id)
+    expect(find(query, 'it', acts)).toContain(id)
+  })
+
+  it.each([
+    ['new customer', 'newBrand'], ['add a customer', 'newBrand'], ['create a customer', 'newBrand'], ['new order', 'newOrder'], ['customer login', 'giveLogin'], ['new link', 'giveLogin'], ['new user', 'inviteOffice'], ['new worker', 'addWorker'], ['forgot pin', 'newPin'],
+    ['nuovo cliente', 'newBrand'], ['nuova società', 'newCompany'], ['nuovo utente', 'inviteOffice'], ['nuovo ordine', 'newOrder'],
+  ])('"%s" and Enter starts %s: a phrase people type counts before words that only happen to be there', (query, id) => {
+    expect(find(query, 'en', acts)[0]).toBe(id)
+    expect(find(query, 'it', acts)[0]).toBe(id)
+  })
+
+  it('each of the roles is offered only acts whose page it opens and whose every right it holds; who may only read is offered none', () => {
+    expect(officeRoles.length).toBeGreaterThanOrEqual(16)
+    for (const role of officeRoles) {
+      const can = rightsOf(role.key)
+      const open = new Set(navPages(officeNavFor(can)).map((page) => page.href))
+      for (const act of actsFor(can)) {
+        const entry = ACTS.find((one) => one.id === act.id)!
+        expect(open.has(entry.page), `${role.key} ${act.id}`).toBe(true)
+        expect(entry.needs.every(can), `${role.key} ${act.id}`).toBe(true)
+      }
+    }
+    expect(actsFor(rightsOf('read_only'))).toEqual([])
+    expect(actsFor(() => false)).toEqual([])
   })
 })

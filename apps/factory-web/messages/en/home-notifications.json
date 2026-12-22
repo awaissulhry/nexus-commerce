@@ -162,7 +162,8 @@
     "muted": "{record} muted: its news no longer reaches you (a mention still does).",
     "muteNoRecord": "{record} has no news to mute.",
     "muteForbidden": "You may not follow {record} any more.",
-    "allRead": "Everything in this tab is marked read."
+    "allRead": "Everything in this tab is marked read.",
+    "allUnread": "They are unread again."
   },
   "problem": {
     "read": "The list could not be read. Try again.",

@@ -6,7 +6,7 @@ import { rolePermissions } from '../design-data'
 import { officeNavFor } from '../nav/office-nav'
 import { siteColumn } from './scope-context'
 import { scopeChip, scopeOf, scopeQuery, siteNameOf } from './scope-model'
-import { sameStart, startAddressOf, startChoiceOf, startPageFor, startPagesOf } from './start/start-page'
+import { sameStart, startAddressOf, startChoiceOf, startHereOf, startLabelOf, startPageFor, startPagesOf } from './start/start-page'
 import { matchCompanies, needsCompanySearch } from './switcher-search'
 
 const company = { id: 'c1', code: 'DEMO', name: 'Officina Demo' }
@@ -98,10 +98,21 @@ describe('the start page (design shell.scope sec:defaults)', () => {
     expect(startAddressOf({ kind: 'today' })).toBeNull()
     expect(startAddressOf({ kind: 'view', page: '/sales/orders', viewId: 'v 1' })).toBe('/sales/orders?savedView=v%201')
     expect(startChoiceOf('/sales/orders?savedView=v%201')).toEqual({ kind: 'view', page: '/sales/orders', viewId: 'v 1' })
-    expect(startChoiceOf('/sales/orders')).toEqual({ kind: 'today' })
+    expect(startAddressOf({ kind: 'view', page: '/sales/orders', viewId: null })).toBe('/sales/orders')
+    expect(startChoiceOf('/sales/orders')).toEqual({ kind: 'view', page: '/sales/orders', viewId: null })
+    expect(startChoiceOf('/home/today')).toEqual({ kind: 'today' })
     expect(startChoiceOf(null)).toEqual({ kind: 'today' })
     expect(sameStart({ kind: 'today' }, { kind: 'today' })).toBe(true)
     expect(sameStart({ kind: 'view', page: '/a', viewId: '1' }, { kind: 'view', page: '/a', viewId: '2' })).toBe(false)
+  })
+
+  it('the person\'s menu names the page they are on and the one they begin with', () => {
+    expect(startHereOf(nav, '/sales/orders', null)).toEqual({ page: '/sales/orders', label: 'shell:nav.sales.orders', is: false })
+    expect(startHereOf(nav, '/sales/orders', '/sales/orders')?.is).toBe(true)
+    expect(startHereOf(nav, '/sales/orders', '/sales/orders?savedView=v1')?.is).toBe(false)
+    expect(startHereOf(nav, '/home/today', null)?.is).toBe(true)
+    expect([startHereOf(nav, '/planning/board', null), startHereOf(nav, null, null)]).toEqual([null, null])
+    expect([startLabelOf(nav, '/sales/orders'), startLabelOf(nav, null), startLabelOf(nav, '/gone')]).toEqual(['shell:nav.sales.orders', 'shell:nav.home.today', 'shell:nav.home.today'])
   })
 
   it('the entry opens it only while the person may open its page; never a window page', () => {

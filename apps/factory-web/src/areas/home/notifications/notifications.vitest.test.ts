@@ -83,7 +83,7 @@ describe('Notifications call the API through its one client (SCR-005)', () => {
   })
 
   it('read, done (and back), snooze, wake, mark a tab read and mute: my own rows, with the CSRF token and an idempotency key', async () => {
-    const writes = client(() => json(200, { changed: 1, unknown: [] }))
+    const writes = client(() => json(200, { changed: 1, unknown: [], at: '2026-12-22T09:00:00.000Z' }))
     await markRead(writes.api, ['n1'])
     await markDone(writes.api, ['n1', 'n2'], false)
     await snoozeNotifications(writes.api, ['n1'], null)

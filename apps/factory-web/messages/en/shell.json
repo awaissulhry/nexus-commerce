@@ -291,10 +291,6 @@
     },
     "frame": {
       "topBar": "Top bar"
-    },
-    "act": {
-      "newBrand": "New brand…",
-      "newBrandWords": "new customer, add a customer, create a customer, register a brand, new shop, new club, customer login, create a login, give a login, invite a customer, invite people of a brand, portal access"
     }
   },
   "topbar": {
@@ -302,11 +298,11 @@
     "searchLabel": "Search: opens the command palette",
     "searchPlaceholder": "Find an order, a basket, a customer…",
     "theme": {
-      "light": "Light theme. Switch to dark",
-      "dark": "Dark theme. Switch to the system's",
-      "system": "System theme. Switch to light"
+      "light": "Light now. Press for dark",
+      "dark": "Dark now. Press for as the computer",
+      "system": "As the computer now. Press for light"
     },
-    "themeRow": "Theme",
+    "themeRow": "Light or dark",
     "userMenu": "{name}: profile and sign out",
     "profile": "My profile",
     "localMailbox": "Local mailbox",
@@ -330,7 +326,14 @@
     "money": {
       "hide": "Hide amounts",
       "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
-    }
+    },
+    "language": "Language",
+    "languageNext": {
+      "it": "English now. Press for Italian",
+      "en": "Italian now. Press for English"
+    },
+    "languageSaid": "The app speaks English now.",
+    "notKept": "It was not kept. Try again."
   },
   "banner": {
     "testMode": {
@@ -375,13 +378,15 @@
   },
   "palette": {
     "title": "Search",
-    "placeholder": "Number, name, label code or page",
+    "placeholder": "Type a number, a name, or what you want to do",
     "results": "Results",
     "group": {
       "labels": "Label",
       "exact": "Exact number",
-      "records": "Records",
-      "pages": "Pages"
+      "records": "Found",
+      "pages": "Pages",
+      "do": "Do",
+      "settings": "Settings"
     },
     "empty": "Nothing found for “{query}”. Try a number, a name or scan a label.",
     "keys": {
@@ -592,22 +597,43 @@
       "legend": "Start page",
       "today": "Today",
       "todayHint": "Your day: what needs you now (the default).",
-      "view": "A saved view I pick",
-      "viewHint": "One of the saved views of a list you open.",
-      "page": "List",
-      "pickPage": "Choose a list",
+      "view": "A page I pick",
+      "viewHint": "A page of your menu, as it is or in one of its saved views. Quicker: open the page, then your name › Start with this page.",
+      "page": "Page",
+      "pickPage": "Choose a page",
       "savedView": "Saved view",
-      "pickView": "Choose a saved view",
-      "pickPageFirst": "Choose a list first",
-      "noViews": "This list has no saved view you can open yet: save one from its Columns menu.",
+      "pickPageFirst": "Choose a page first",
       "loadingViews": "Reading the saved views…",
       "viewsFailed": "The saved views could not be read. Try again later.",
-      "signIn": "Sign-in opens the company and site you used last. This choice is kept on this device.",
+      "signIn": "Sign-in opens the company and site you used last. This choice is kept with you: every computer begins there.",
       "save": "Save",
       "discard": "Discard",
       "saved": "Saved: it opens at your next sign-in.",
       "heldNoChange": "Nothing changed",
-      "heldPickView": "Choose a saved view first"
+      "heldPickPage": "Choose a page first",
+      "asItIs": "The page as it is",
+      "failed": "It was not kept. Try again."
     }
+  },
+  "start": {
+    "withThis": "Start with this page",
+    "withToday": "Start with Today again",
+    "now": "Now you start with {page}",
+    "said": "You start with {page} from the next time."
+  },
+  "bell": {
+    "title": "New for you",
+    "allRead": "All read",
+    "busy": "One moment…",
+    "reading": "Reading what is new…",
+    "failed": "What is new could not be read.",
+    "retry": "Try again",
+    "none": "Nothing new. You have seen everything.",
+    "new": "new",
+    "all": "All messages",
+    "rings": "What rings…",
+    "allReadSaid_one": "{count} message is read.",
+    "allReadSaid_other": "{count} messages are read.",
+    "unreadAgain": "They are new again."
   }
 }

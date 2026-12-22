@@ -291,10 +291,6 @@
     },
     "frame": {
       "topBar": "Barra superiore"
-    },
-    "act": {
-      "newBrand": "Nuovo marchio…",
-      "newBrandWords": "nuovo cliente, aggiungi cliente, crea cliente, registra un marchio, nuovo negozio, accesso cliente, crea accesso, dai un accesso, invita un cliente, invita persone di un marchio, accesso al portale"
     }
   },
   "topbar": {
@@ -302,11 +298,11 @@
     "searchLabel": "Cerca: apre la palette dei comandi",
     "searchPlaceholder": "Cerca un ordine, un cesto, un cliente…",
     "theme": {
-      "light": "Tema chiaro. Passa allo scuro",
-      "dark": "Tema scuro. Passa a quello di sistema",
-      "system": "Tema di sistema. Passa al chiaro"
+      "light": "Ora chiaro. Premi per scuro",
+      "dark": "Ora scuro. Premi per come il computer",
+      "system": "Ora come il computer. Premi per chiaro"
     },
-    "themeRow": "Tema",
+    "themeRow": "Chiaro o scuro",
     "userMenu": "{name}: profilo ed esci",
     "profile": "Il mio profilo",
     "localMailbox": "Posta locale",
@@ -330,7 +326,14 @@
     "money": {
       "hide": "Nascondi gli importi",
       "tip": "Per la privacy: ogni importo sullo schermo appare come •••• su questo dispositivo finché non lo mostri di nuovo. Esportazioni e documenti stampati mantengono gli importi."
-    }
+    },
+    "language": "Lingua",
+    "languageNext": {
+      "it": "Ora inglese. Premi per l’italiano",
+      "en": "Ora italiano. Premi per l’inglese"
+    },
+    "languageSaid": "L’app ora parla italiano.",
+    "notKept": "Non è stato salvato. Prova di nuovo."
   },
   "banner": {
     "testMode": {
@@ -375,13 +378,15 @@
   },
   "palette": {
     "title": "Cerca",
-    "placeholder": "Numero, nome, codice etichetta o pagina",
+    "placeholder": "Scrivi un numero, un nome o che cosa vuoi fare",
     "results": "Risultati",
     "group": {
       "labels": "Etichetta",
       "exact": "Numero esatto",
-      "records": "Record",
-      "pages": "Pagine"
+      "records": "Trovati",
+      "pages": "Pagine",
+      "do": "Fai",
+      "settings": "Impostazioni"
     },
     "empty": "Nessun risultato per “{query}”. Prova un numero, un nome o scansiona un'etichetta.",
     "keys": {
@@ -592,22 +597,43 @@
       "legend": "Pagina iniziale",
       "today": "Oggi",
       "todayHint": "La tua giornata: cosa ti aspetta adesso (predefinita).",
-      "view": "Una vista salvata che scelgo",
-      "viewHint": "Una delle viste salvate di un elenco che apri.",
-      "page": "Elenco",
-      "pickPage": "Scegli un elenco",
+      "view": "Una pagina che scelgo",
+      "viewHint": "Una pagina del tuo menu, com’è o in una sua vista salvata. Più veloce: apri la pagina, poi il tuo nome › Inizia da questa pagina.",
+      "page": "Pagina",
+      "pickPage": "Scegli una pagina",
       "savedView": "Vista salvata",
-      "pickView": "Scegli una vista salvata",
-      "pickPageFirst": "Prima scegli un elenco",
-      "noViews": "Questo elenco non ha ancora una vista salvata che puoi aprire: salvane una dal menu Colonne.",
+      "pickPageFirst": "Prima scegli una pagina",
       "loadingViews": "Lettura delle viste salvate…",
       "viewsFailed": "Non è stato possibile leggere le viste salvate. Riprova più tardi.",
-      "signIn": "L'accesso apre la società e la sede usate per ultime. Questa scelta resta su questo dispositivo.",
+      "signIn": "L’accesso apre la società e la sede usate per ultime. Questa scelta resta con te: ogni computer inizia da lì.",
       "save": "Salva",
       "discard": "Annulla modifiche",
       "saved": "Salvato: si apre al prossimo accesso.",
       "heldNoChange": "Nulla è cambiato",
-      "heldPickView": "Prima scegli una vista salvata"
+      "heldPickPage": "Prima scegli una pagina",
+      "asItIs": "La pagina com’è",
+      "failed": "Non è stato salvato. Prova di nuovo."
     }
+  },
+  "start": {
+    "withThis": "Inizia da questa pagina",
+    "withToday": "Inizia di nuovo da Oggi",
+    "now": "Ora inizi da {page}",
+    "said": "Dalla prossima volta inizi da {page}."
+  },
+  "bell": {
+    "title": "Novità per te",
+    "allRead": "Segna tutto letto",
+    "busy": "Un momento…",
+    "reading": "Leggo le novità…",
+    "failed": "Non ho potuto leggere le novità.",
+    "retry": "Prova di nuovo",
+    "none": "Niente di nuovo. Hai visto tutto.",
+    "new": "nuovo",
+    "all": "Tutti i messaggi",
+    "rings": "Che cosa suona…",
+    "allReadSaid_one": "{count} messaggio è letto.",
+    "allReadSaid_other": "{count} messaggi sono letti.",
+    "unreadAgain": "Sono di nuovo nuovi."
   }
 }

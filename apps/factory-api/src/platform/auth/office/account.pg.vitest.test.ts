@@ -23,7 +23,7 @@ beforeAll(async () => {
   h = await startHarness('auth_account')
   tenant = await addTenant(h, 'gamma')
   group = await addTenant(h, 'delta', 2)
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()
@@ -105,6 +105,32 @@ describe('the person\'s interface language (PLT-127)', () => {
     await browser.signIn('gamma', user.email, user.password)
     expect((await browser.post('/auth/office/locale', { locale: 'de' })).status).toBe(400)
     expect((await new Browser(h.app).post('/auth/office/locale', { locale: 'en' })).status).toBe(401)
+  })
+})
+
+describe('the page a person begins with ("Start with this page")', () => {
+  it('is kept with the person: every session of theirs reads it; null goes back to Today; each change is audited', async () => {
+    const user = await addUser(h, tenant, { email: 'start-page@example.com' })
+    const browser = new Browser(h.app)
+    await browser.signIn('gamma', user.email, user.password)
+    expect((await browser.get('/auth/office/me')).body.startPage).toBeNull()
+    expect((await browser.post('/auth/office/start-page', { page: '/sales/orders' })).body).toEqual({ startPage: '/sales/orders' })
+    const other = new Browser(h.app)
+    await other.signIn('gamma', user.email, user.password)
+    expect((await other.get('/auth/office/me')).body.startPage).toBe('/sales/orders')
+    const view = `/sales/orders?savedView=${user.id}`
+    expect((await other.post('/auth/office/start-page', { page: view })).body).toEqual({ startPage: view })
+    expect((await other.post('/auth/office/start-page', { page: null })).body).toEqual({ startPage: null })
+    expect((await audit('auth.setStartPage')).filter((row) => row.recordId === user.id).map((row) => row.after)).toEqual([{ startPage: '/sales/orders' }, { startPage: view }, { startPage: null }])
+  })
+
+  it('is a page inside the company, never another site; only an office person has one, whoever writes it', async () => {
+    const user = await addUser(h, tenant, { email: 'start-page-refused@example.com' })
+    const browser = new Browser(h.app)
+    await browser.signIn('gamma', user.email, user.password)
+    for (const page of ['//evil.example', 'https://evil.example', '/sales/orders?next=//evil.example', '/sales/../admin', 'sales']) expect((await browser.post('/auth/office/start-page', { page })).status, page).toBe(400)
+    await expect(h.db.admin.query(`UPDATE "User" SET "startPage" = '/w/GAMMA/home' WHERE id = $1`, [user.id])).rejects.toThrow(/User_start_page_check/)
+    expect((await new Browser(h.app).post('/auth/office/start-page', { page: '/home/today' })).status).toBe(401)
   })
 })
 

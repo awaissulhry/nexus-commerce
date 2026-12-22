@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { Columns3, Home, ShoppingBag, Truck } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
+import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { findAreaNavPlace } from '@nexus/ui/patterns/shell/index'
 import { CATALOGUE } from '../../lib/i18n/messages'
 import { permissionCheck } from '../../lib/session/session'
 import { rolePermissions } from '../design-data'
-import { officeNavFor } from '../nav/office-nav'
-import { areaTabHref, DESIGN_DESK, lastPageOf, PHONE_TABS, phoneBarOf } from './phone-bar'
+import { navPages, officeNavFor } from '../nav/office-nav'
+import { areaTabHref, DESIGN_DESK, lastPageOf, OWN_WORK, ownWorkOf, PHONE_TABS, phoneBarOf } from './phone-bar'
 
 /**
  * owr-b-3 step 3.3 (pins moved from B-W2b-05's "the person's 4 area tabs and More"; plan § 1 group 2 "Phone bar", R2 B, prototype
@@ -87,7 +89,7 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
 
   it('the shell draws them: the bar opens each tab\'s own page; on a phone the places follow the switcher and the search in the person menu', () => {
     const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])')
+    expect(view).toContain('const phone = useMemo(() => phoneBarOf(nav, named, model.ownWork), [nav, named, model.ownWork])')
     expect(view).toContain('nav={phone.bar}')
     expect(view).toMatch(/nav=\{phone\.bar\}\s*pathname=\{model\.path\}\s*LinkComponent=\{ShellLink\}\s*href=\{toHref\}/)
     const rows = view.slice(view.indexOf('const phoneRows: MenuItemDef[] = model.phoneMenu'), view.indexOf('const personItems'))
@@ -110,6 +112,34 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     expect(source).not.toMatch(/\bKanban\b/)
     // The Design area is no phone tab of its own any more (the Today tab opens the desk for the designer).
     expect(readFileSync(new URL('../../areas/design/nav.ts', import.meta.url), 'utf8')).not.toContain("phone: 'tab'")
+  })
+})
+
+describe('an empty place of the bar holds the first page of the person\'s own work', () => {
+  const officeRoles = ROLE_TEMPLATES.filter((role) => role.audience === 'office')
+  const barOf = (permissions: readonly string[]) => {
+    const can = permissionCheck([...permissions])
+    return phoneBarOf(officeNavFor(can), words, ownWorkOf(can))
+  }
+  it('told by the right that work needs: machines for maintenance, invoices for finance, never a page they only look at', () => {
+    const second = (key: string) => barOf(rolePermissions(key as never)).bar.areas.map((tab) => tab.href)
+    expect(second('maintenance')).toEqual(['/home/today', '/plant/jobs', '/plant/machines'])
+    expect(second('buyer')).toEqual(['/home/today', '/purchasing/orders', '/products/materials'])
+    expect(second('finance')).toEqual(['/home/today', '/sales/orders', '/warehouse/ready-to-ship', '/finance/invoices'])
+    expect(second('admin')[1]).toBe('/admin')
+    expect(second('read_only')).toEqual(phoneBarOf(navOf(rolePermissions('read_only'))).bar.areas.map((tab) => tab.href))
+  })
+  it('for every role: at most four, each one page the role may open, an area with a tab is no second row of the menu', () => {
+    for (const role of officeRoles) {
+      const nav = navOf(role.permissions as readonly string[])
+      const { bar, places } = barOf(role.permissions as readonly string[])
+      const open = new Set(navPages(nav).map((page) => page.href))
+      expect(bar.areas.length, role.key).toBeLessThanOrEqual(4)
+      expect(new Set(bar.areas.map((tab) => tab.href)).size, role.key).toBe(bar.areas.length)
+      for (const tab of bar.areas) if (open.size > 0) expect(open.has(tab.href), `${role.key} ${tab.href}`).toBe(true)
+      for (const place of places) expect(bar.areas.some((tab) => findAreaNavPlace(nav, tab.href)?.area.id === place.id), `${role.key} ${place.id}`).toBe(false)
+    }
+    for (const entry of OWN_WORK) expect(FACTORY_PERMISSIONS.isDeclared(entry.right), entry.right).toBe(true)
   })
 })
 
