@@ -7,6 +7,7 @@ import { PAYABLES_SETTINGS, PAYABLES_VIEW } from '@nexus/factory-domain/payables
 import type { Refusal } from '@nexus/factory-domain/payables/rules'
 import {
   effectivePayablesSettings,
+  limitsRaised,
   matchSettingsOf,
   sdiApprovalProblem,
   PAYABLES_SETTING_FIELDS,
@@ -31,7 +32,8 @@ import { officeOf, type Reader } from './store'
  *   PUT /payables/settings             payables.settings: { companyId (null: tenant-wide), version (absent: the row is
  *                                      made), the six values … } — ONE command on the row FOR UPDATE at the version read;
  *                                      payables_settings.changed. What it changes applies to the next match of an invoice
- *                                      (each match row copies its tolerances) and the next approval.
+ *                                      (each match row copies its tolerances) and the next approval. A limit that goes up asks
+ *                                      for a fresh code: whoever keeps it may be the one who approves and pays the invoice.
  *
  * The tolerances and the billing basis are the accountant's figures (GATE-ACCOUNTANT): finance types them once agreed; the
  * answer says whether every match figure is set (`decided`).
@@ -64,6 +66,8 @@ const rowOf = (row: SettingsRecord | null): PayablesSettingsRow | null =>
         accepterMayNotApprove: row.accepterMayNotApprove,
       }
     : null
+
+const NOTHING_SET: PayablesSettingsRow = { quantityTolerancePct: null, priceTolerancePct: null, differenceToleranceAmount: null, billingBasis: null, sdiApproval: null, sdiApproverIds: [], accepterMayNotApprove: null }
 
 const tenantIdOf = (context: OfficeContext): string => context.tenantId
 
@@ -159,7 +163,7 @@ export interface PutPayablesSettings extends PayablesSettingsInput {
 }
 
 /** PUT /payables/settings (payables.settings): the values sent change; the values left out stay. */
-export async function putPayablesSettings(caller: CommandCaller, body: PutPayablesSettings, idempotencyKey?: string) {
+export async function putPayablesSettings(caller: CommandCaller, body: PutPayablesSettings, options: { readonly stepUp: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
   const context = officeOf(caller)
   if (!mayAt(context, PAYABLES_SETTINGS, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The payables settings of every company are changed only by a role over every company.' : undefined)
   const tenantId = tenantIdOf(context)
@@ -168,7 +172,16 @@ export async function putPayablesSettings(caller: CommandCaller, body: PutPayabl
   // The values sent, checked on their own first (400 before any version question); the whole row is checked again in the command.
   const sent = payablesSettingsProblems({ quantityTolerancePct: body.quantityTolerancePct ?? null, priceTolerancePct: body.priceTolerancePct ?? null, differenceToleranceAmount: body.differenceToleranceAmount ?? null, billingBasis: null, sdiApproval: null, sdiApproverIds: [], accepterMayNotApprove: body.accepterMayNotApprove ?? null })
   if (sent.length > 0) throw new ValidationError('The payables settings are not valid.', sent)
-  await command(caller, { name: 'payables.settings', idempotencyKey, input: body }, async (tools) => {
+  // What applies after the save against what applies now, the group's figures where the row has none.
+  const raisedBy = (rows: { readonly company: SettingsRecord | null; readonly tenant: SettingsRecord | null }) => {
+    const own = body.companyId === null ? rows.tenant : rows.company
+    const next = { ...(rowOf(own) ?? NOTHING_SET), ...Object.fromEntries(fields.map((field) => [field, body[field]])) } as PayablesSettingsRow
+    const tenant = rowOf(rows.tenant)
+    return body.companyId === null ? limitsRaised(effectivePayablesSettings(null, tenant), effectivePayablesSettings(null, next)) : limitsRaised(effectivePayablesSettings(rowOf(rows.company), tenant), effectivePayablesSettings(next, tenant))
+  }
+  const raised = raisedBy(await caller.withClient((client) => rowsOf(client, body.companyId)))
+  if (raised.length > 0) await options.stepUp()
+  await command(caller, { name: 'payables.settings', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const id = body.companyId ?? tenantId
     if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -177,8 +190,9 @@ export async function putPayablesSettings(caller: CommandCaller, body: PutPayabl
     if (existing && body.version !== existing.version) {
       throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
     }
+    if (raisedBy(await rowsOf(tx, body.companyId)).some((limit) => !raised.includes(limit))) throw new ValidationError('These settings changed meanwhile: read them again, then raise the limit with a fresh code.', [{ path: 'body/version', message: 'Read the settings again.' }])
     if (!existing && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
-    const before = rowOf(existing) ?? { quantityTolerancePct: null, priceTolerancePct: null, differenceToleranceAmount: null, billingBasis: null, sdiApproval: null, sdiApproverIds: [], accepterMayNotApprove: null }
+    const before = rowOf(existing) ?? NOTHING_SET
     // A rule that is not LISTED lists nobody: switching away from LISTED clears the list unless it is sent.
     const sdiApproval = body.sdiApproval !== undefined ? body.sdiApproval : before.sdiApproval
     const after: PayablesSettingsRow = {

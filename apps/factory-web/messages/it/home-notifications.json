@@ -441,6 +441,31 @@
         "customerSentMeasurements": "{customer} ha segnato come inviate le misure richieste su {record}",
         "customerAnsweredMessage": "{customer} ha segnato come risposto il nostro messaggio su {record}",
         "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}"
+      },
+      "rules": {
+        "softer": {
+          "quoteDiscount": "{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere",
+          "quoteMargin": "{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì",
+          "quoteDeposit": "{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo",
+          "cancelFee": "{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente",
+          "returnFee": "{actor} ha cambiato una regola di {record}: un reso costa meno al cliente",
+          "invoiceQuantity": "{actor} ha cambiato una regola di {record}: la fattura di un fornitore può contare più di quanto è arrivato",
+          "invoicePrice": "{actor} ha cambiato una regola di {record}: la fattura di un fornitore può chiedere più dell’ordine",
+          "leatherMore": "{actor} ha cambiato una regola di {record}: la pelle può differire di più dal suo documento",
+          "smallRest": "{actor} ha cambiato una regola di {record}: a un cliente non si chiede più un piccolo resto più alto",
+          "costKeeper": "{actor} ha cambiato una regola di {record}: una sola persona può fare e approvare un costo",
+          "backDays": "{actor} ha cambiato una regola di {record}: un movimento di magazzino può avere una data più vecchia",
+          "adjustYes": "{actor} ha cambiato una regola di {record}: una correzione di magazzino più grande non ha bisogno di un sì",
+          "countYes": "{actor} ha cambiato una regola di {record}: chi conta il magazzino può anche dire sì all’inventario",
+          "receiveYes": "{actor} ha cambiato una regola di {record}: chi riceve la merce può anche dire sì alla sua fattura",
+          "whoReleases": "{actor} ha cambiato una regola di {record}: i capi finiti hanno bisogno di una seconda persona meno spesso",
+          "whoLetsGo": "{actor} ha cambiato una regola di {record}: chi ha bloccato la merce può anche sbloccarla",
+          "leatherReport": "{actor} ha cambiato una regola di {record}: per la pelle basta di nuovo il rapporto del fornitore",
+          "smallestGroup": "{actor} ha cambiato una regola di {record}: i dati si vedono per gruppi di persone più piccoli",
+          "noSkill": "{actor} ha cambiato una regola di {record}: un addetto senza la competenza per una fase è fermato di meno",
+          "lockReport": "{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo"
+        },
+        "softerMany": "{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole"
       }
     },
     "fallback": "Novità su {record}",

@@ -87,7 +87,8 @@ const levelOf = (source: string | null | undefined): Level => (source === 'COMPA
 /** How a save is made: a fresh code where the part asks one, the words of why, and the key of the press. */
 export interface How {
   readonly stepUp: () => void
-  readonly reason: string
+  /** The person's own words; absent: none was given, and the rule's own part refuses where it asks them. */
+  readonly reason?: string | undefined
   readonly key?: string | undefined
 }
 type SaveField = (field: string, value: never, how: How) => Promise<unknown>
@@ -186,7 +187,7 @@ const supplierInvoices: CompanyRead = async (caller, companyId) => {
   const found = await getPayablesSettings(caller, { companyId })
   const { effective, company: own } = found
   const usual = MATCH_SETTINGS
-  const saveOf = (field: 'quantityTolerancePct' | 'priceTolerancePct'): SaveField | null => (own && effective.source[field] === 'COMPANY' ? (_field, value, how) => putPayablesSettings(caller, { companyId, version: own.version, [field]: value }, how.key) : null)
+  const saveOf = (field: 'quantityTolerancePct' | 'priceTolerancePct'): SaveField | null => (own && effective.source[field] === 'COMPANY' ? (_field, value, how) => putPayablesSettings(caller, { companyId, version: own.version, [field]: value }, { stepUp: how.stepUp, idempotencyKey: how.key }) : null)
   return [
     ...rows('PayablesSettings', found.mayManage, { invoiceQuantity: [effective.quantityTolerancePct, usual.quantityTolerancePct, 'quantityTolerancePct'] }, saveOf('quantityTolerancePct'), levelOf(effective.source.quantityTolerancePct)),
     ...rows('PayablesSettings', found.mayManage, { invoicePrice: [effective.priceTolerancePct, usual.priceTolerancePct, 'priceTolerancePct'] }, saveOf('priceTolerancePct'), levelOf(effective.source.priceTolerancePct)),

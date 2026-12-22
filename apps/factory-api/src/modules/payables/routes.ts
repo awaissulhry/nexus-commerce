@@ -87,7 +87,7 @@ export default defineRoutes('payables', manifest, async (app) => {
 
   // B-W2b-21: the payables settings (Z8:03) and the SDI inbox (Z8:06). Literal paths, before nothing that could shadow them.
   app.get('/payables/settings', { schema: getSettingsContract }, async (request) => getPayablesSettings(request, request.query))
-  app.put('/payables/settings', { schema: putSettingsContract }, async (request) => putPayablesSettings(request, request.body, idempotencyKeyFrom(request)))
+  app.put('/payables/settings', { schema: putSettingsContract }, async (request) => putPayablesSettings(request, request.body, { stepUp: () => requireStepUp(officeAuthOf(app), request), idempotencyKey: idempotencyKeyFrom(request) }))
   app.get('/payables/sdi/inbox', { schema: listInboxContract }, async (request) => listInbox(request, request.query))
   app.post('/payables/sdi/inbox/:itemId/dismiss', { schema: dismissInboxContract }, async (request) => dismissInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/sdi/inbox/:itemId/reopen', { schema: reopenInboxContract }, async (request) => reopenInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))

@@ -1,3 +1,4 @@
+import { SOFTER_RULE_NOTICES } from '../../admin/rules/softer'
 import type { FanOutRule } from '../fan-out'
 import { ALERT_RULES } from './alerts'
 import { APPROVAL_RULES } from './approvals'
@@ -140,4 +141,6 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...WORK_ORDER_CHANGE_RULES,
   // B-CP-021: sales_order.brand_price_changed_by_customer (ALERT to the order's maker and the Owner, each only with the price grain
   // over the order at fan-out; no amount in the words, never a thread line).
-  ...BRAND_PRICE_NOTICE_RULES])
+  ...BRAND_PRICE_NOTICE_RULES,
+  // A rule of law, of safety or of money got softer, on whichever page (ALERT to the Owner, never to who did it).
+  ...SOFTER_RULE_NOTICES])
