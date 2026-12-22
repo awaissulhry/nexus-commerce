@@ -8,6 +8,8 @@
     "nothingHere": "Nessun cesto qui ora",
     "otherTeam_one": "{count} cesto di un'altra squadra aspetta qui",
     "otherTeam_other": "{count} cesti di un'altra squadra aspettano qui",
+    "onlyNamed_one": "{count} cesto qui è solo per persone indicate",
+    "onlyNamed_other": "{count} cesti qui sono solo per persone indicate",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
     "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",
@@ -507,6 +509,7 @@
     "releasedTitle": "Rilasciati oggi",
     "undoFor": "Annulla il rilascio di {code}",
     "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "ahead": "Puoi controllarlo ora. Si rilascia quando questo è a posto.",
     "wait": {
       "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",
       "CERTIFICATE": "Manca il certificato",

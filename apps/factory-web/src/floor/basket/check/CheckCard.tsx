@@ -8,7 +8,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { floorTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
-import type { StandingCheck } from '../api'
+import type { ReleaseWaitRead, StandingCheck } from '../api'
 import { BASKET_NS } from '../parts'
 import { nameOf, plainWaitsOf, waitWordsOf } from './model'
 import './check.css'
@@ -86,6 +86,23 @@ export function CheckCard({ standing, busy, fresh = false, onRelease }: { readon
         </FloorButton>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Before the check: what its release would wait for, and who adds it, so that the paper can be on its way while the garment is looked at.
+ * The check can be done now; nobody reads of a missing paper for the first time after the PIN.
+ */
+export function AheadCard({ waits }: { readonly waits: readonly ReleaseWaitRead[] }) {
+  const tb = useT(BASKET_NS)
+  return (
+    <div className="fw-bk-card fw-ck-card" role="note">
+      {waits.map((wait) => {
+        const name = nameOf(wait.people)
+        return <Line key={wait.code} tone="warning" icon={<TriangleAlert />} title={tb(`check.wait.${waitWordsOf(wait.code)}`)} text={wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')} />
+      })}
+      <p className="fw-ck-aheadnote">{tb('check.ahead')}</p>
+    </div>
   )
 }
 

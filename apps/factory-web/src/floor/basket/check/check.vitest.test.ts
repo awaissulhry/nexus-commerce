@@ -12,7 +12,7 @@ import { QcCard } from '../dock/QcCard'
 import { atQuality, basketHome, basketRead } from '../fixtures'
 import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { runReleaseUndo } from '../undo/release'
-import { CheckCard } from './CheckCard'
+import { AheadCard, CheckCard } from './CheckCard'
 import { checkedOnItsPage, marksOf, opensPoints, passesHere, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
 import { SizeChip } from './SizeChip'
 
@@ -169,6 +169,13 @@ describe('"Passed and release"', () => {
 
 describe('a checked basket whose release waits', () => {
   const OTTO = { name: 'Otto Owner', where: 'OFFICE' as const }
+
+  it('before the check already: what is missing and who adds it, and that the check can be done now', () => {
+    const waits = [{ code: 'CERTIFICATE', paper: true, people: [OTTO], toldAt: null }, { code: 'LOTS', paper: false, people: [], toldAt: null }]
+    const html = draw(createElement(AheadCard, { waits }))
+    for (const words of ['The certificate is missing', 'Otto Owner adds it.', 'A material waits for its own release', 'The office clears it.', 'You can check it now.']) expect(html).toContain(words)
+    expect(draw(createElement(AheadCard, { waits }), 'it')).toContain('Puoi controllarlo ora.')
+  })
 
   it('a paper: what is missing, who adds it and when they were told; the check is kept; no Release for this reader', () => {
     const standing: StandingCheck = { ...STANDING, waits: [{ code: 'DOCUMENTS', paper: true, people: [OTTO], toldAt: '2026-12-22T09:32:00.000Z' }] }

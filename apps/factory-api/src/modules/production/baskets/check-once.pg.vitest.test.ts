@@ -371,6 +371,7 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     // Said before anybody signs: what will be missing, who adds it, and that this reader is not one of them.
     const before = (await basketRead(bench, basket)).check.rights
     expect(before.waits.map((wait: Json) => [wait.code, wait.paper, wait.mine, wait.toldAt])).toEqual([['DOCUMENTS', true, false, null]])
+    expect(before.waits[0]).toMatchObject({ styleId: A.style, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] })
     expect(before.waits[0].people.length).toBeGreaterThan(0)
     await tickAll(basket)
     const answer = await pressBench(basket)
@@ -568,6 +569,38 @@ describe('at the bench: tick, tick, passed and released', () => {
     } finally {
       await standsIn(step!.departmentId)
     }
+  })
+
+  it('the home of who checks: a basket of another team that waits for the check stands there by its code; one of a restricted order is a number only', async () => {
+    const basket = BASKETS.way[0]!
+    const home = () => as(bench, 'GET', '/production/baskets/home')
+    const rowOf = (read: Json) => (read.here as Json[]).find((row) => row.bundleId === basket.id)
+    const past = (sql: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('way')])
+    const [ours, theirs, employee] = [newId(), newId(), newId()]
+    // The inspector is in one team, the order is with another one.
+    await past(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ('${ours}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'Q-${run}', 'Made-up quality team'), ('${theirs}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'S-${run}', 'Made-up sewing team');
+      UPDATE "Worker" SET "employeeId" = '${employee}' WHERE id = '${benchWorker}';
+      INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", "isLead", since) VALUES ('${newId()}', '${A.tenant}', '${A.siteA1}', '${ours}', '${employee}', false, current_date - 30);
+      INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ('${newId()}', '${A.tenant}', '${A.companyA}', '${A.brand}', '${A.siteA1}', '${order!.id}', '${theirs}', true)`)
+    try {
+      expect((await basketRead(bench, basket)).restricted).toBe('OTHER_TEAM')
+      const seen = await home()
+      expect(rowOf(seen)).toMatchObject({ code: basket.code, size: '50', check: { state: 'TO_CHECK' } })
+      expect([seen.otherTeam, seen.onlyNamed]).toEqual([0, 0])
+      await past(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = '${order!.id}'`)
+      expect((await basketRead(bench, basket)).restricted).toBe('RESTRICTED')
+      const hidden = await home()
+      expect(rowOf(hidden)).toBeUndefined()
+      expect(JSON.stringify(hidden)).not.toContain(basket.code)
+      expect(hidden.onlyNamed).toBeGreaterThan(0)
+    } finally {
+      await past(`UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = '${order!.id}';
+        DELETE FROM "OrderTeam" WHERE "salesOrderId" = '${order!.id}';
+        DELETE FROM "TeamMember" WHERE "teamId" = '${ours}';
+        UPDATE "Worker" SET "employeeId" = NULL WHERE id = '${benchWorker}'`)
+    }
+    expect(rowOf(await home())).toBeDefined()
   })
 })
 

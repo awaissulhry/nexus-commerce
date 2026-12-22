@@ -1,12 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import type { Person, Wait } from '../api'
-import { CHECK_NS, knownWait, type Outcome } from '../model'
+import { CHECK_NS, knownWait, wayTo, type Outcome } from '../model'
 
 /** "Otto Owner (in the office)": who can clear it; a person whose name this reader may not see is "an inspector". */
 export function usePeopleWords(): (people: readonly Person[]) => string {
@@ -14,22 +15,34 @@ export function usePeopleWords(): (people: readonly Person[]) => string {
   return (people) => people.map((person) => t(`where.${person.where}`, { name: person.name ?? t('anInspector') })).join(', ')
 }
 
-/** One thing a release waits for: what, who clears it, and when they were told (only when they were). */
-export function WaitLine({ wait }: { readonly wait: Pick<Wait, 'code' | 'message' | 'fix' | 'people' | 'toldAt'> }) {
+/**
+ * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is
+ * not named to themselves: they get the button that opens the place to do it. `sizes`: only these of the pieces chosen wait for it.
+ */
+export function WaitLine({ wait, prefix, sizes = null }: { readonly wait: Wait; readonly prefix: string; readonly sizes?: string | null }) {
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const people = usePeopleWords()
+  const way = wayTo(wait, prefix)
   return (
-    <li>
-      {knownWait(wait.code) ? t(`wait.${wait.code}`) : `${wait.message} ${wait.fix}`}
-      {wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
-      {wait.toldAt ? ` ${t('toldAt', { time: formatTime(wait.toldAt, { locale }) })}` : ''}
+    <li className="fw-qc-wait">
+      <span>
+        {sizes ? `${t('forSizes', { sizes })} ` : ''}
+        {knownWait(wait.code) ? t(`wait.${wait.code}`) : `${wait.message} ${wait.fix}`}
+        {way ? ` ${t('youCan')}` : wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
+        {!way && wait.toldAt ? ` ${t('toldAt', { time: formatTime(wait.toldAt, { locale }) })}` : ''}
+      </span>
+      {way ? (
+        <Button size="sm" asChild>
+          <Link href={way.href}>{t(`do.${way.key}`)}</Link>
+        </Button>
+      ) : null}
     </li>
   )
 }
 
 /** What the last press could not finish: passed but still waiting, refused, or a label that is not on the printer. The rest is in the toast. */
-export function OutcomeLines({ outcome, onDismiss }: { readonly outcome: Outcome; readonly onDismiss: () => void }) {
+export function OutcomeLines({ outcome, prefix, onDismiss }: { readonly outcome: Outcome; readonly prefix: string; readonly onDismiss: () => void }) {
   const t = useT(CHECK_NS)
   const close = (
     <Button size="sm" variant="quiet" onClick={onDismiss}>
@@ -42,7 +55,7 @@ export function OutcomeLines({ outcome, onDismiss }: { readonly outcome: Outcome
         <Banner key={row.bundleId} tone="info" title={t('outcome.waits', { piece: basketNameOf(row.code) })} action={close}>
           <ul className="fw-q-lines">
             {row.waits.map((wait) => (
-              <WaitLine key={wait.code} wait={wait} />
+              <WaitLine key={wait.code} wait={wait} prefix={prefix} />
             ))}
           </ul>
         </Banner>

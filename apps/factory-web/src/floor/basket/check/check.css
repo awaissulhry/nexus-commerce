@@ -281,6 +281,15 @@ section > .fw-ck-head {
   grid-template-columns: auto auto auto minmax(0, 1fr);
 }
 
+/* before the check: what will be missing for the release */
+.fw-ck-aheadnote {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-block-start: 1px solid var(--nds-border);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+
 /* ── the signature: what is signed is not released yet, and why ── */
 .fw-ck-notyet {
   display: flex;

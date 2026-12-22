@@ -41,6 +41,10 @@ const passFields = {
 export const passAndReleaseBody = input(passFields)
 export type PassAndReleaseBody = z.infer<typeof passAndReleaseBody>
 
+/** The papers of a style that a release asks for, beside its certificate. */
+export const PAPERS = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
+export type Paper = (typeof PAPERS)[number]
+
 export const clearerOut = output({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 export const waitOut = output({
   code: z.enum([...RELEASE_CHECKS, 'COMPLIANCE']),
@@ -52,6 +56,9 @@ export const waitOut = output({
   toldAt: instant().nullable(),
   /** This reader's own role clears it: their screen gives the way to it. */
   mine: z.boolean(),
+  /** The style whose paper it is, and (DOCUMENTS) which of its papers are not on file. */
+  styleId: id(),
+  papers: z.array(z.enum(PAPERS)),
 })
 
 export const passAndReleaseAnswer = output({

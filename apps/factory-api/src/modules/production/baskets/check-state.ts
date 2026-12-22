@@ -24,6 +24,7 @@ import { pressPrinter } from '../serials/facts'
 import { gatedLabel } from '../serials/labels'
 import { LABEL_HEADER } from '../serials/store'
 import { needSecondPerson } from './check-list-store'
+import { PAPERS, type Paper } from './check-once-contract'
 import type { CheckStanding, CheckRights } from './check-state-contract'
 import { readEdits } from './store'
 
@@ -70,7 +71,10 @@ async function peopleFor(caller: CommandCaller, header: FinalHeader, input: { re
 /** This reader's own role clears it: the paper's keeper, whoever may release a lot. */
 export const clearsIt = (context: Inspector, code: ReleaseWait['code'], header: FinalHeader): boolean => mayOn(context, clearedBy(code), header)
 
-const waitViewOf = (context: Inspector, header: FinalHeader, wait: ReleaseWait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({ ...wait, paper: isPaperWait(wait.code), ...peopleOf(wait.code), mine: clearsIt(context, wait.code, header) })
+/** The papers a DOCUMENTS wait names, by their own code. */
+export const papersOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): Paper[] => (code === 'DOCUMENTS' ? PAPERS.filter((paper) => gate.facts.documents.some((document) => document.code === paper)) : [])
+
+const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wait: ReleaseWait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({ ...wait, paper: isPaperWait(wait.code), ...peopleOf(wait.code), mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: papersOf(wait.code, gate) })
 
 /**
  * What the release of this basket would wait for if its check were signed now: the press's own gate, asked before the signature, so that a
@@ -94,7 +98,7 @@ async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { 
   }
   if (waits.length === 0) return []
   const peopleOf = await peopleFor(caller, header, { inspectionId: null, inspector: pre.releaser, codes: waits.map((wait) => wait.code) })
-  return waits.map((wait) => waitViewOf(context, header, wait, peopleOf))
+  return waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf))
 }
 
 /**
@@ -135,7 +139,7 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
   return {
     ...base,
     release: null,
-    waits: waits.map((wait) => waitViewOf(context, header, wait, peopleOf)),
+    waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)),
     secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     mayRelease: waits.length === 0 && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
   }

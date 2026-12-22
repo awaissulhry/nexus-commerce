@@ -308,6 +308,8 @@ export const basketHomeSchema = z.object({
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
+  /** How many baskets stand here that only the people they were given to may open. Optional (no default), as `worker`. */
+  onlyNamed: z.number().int().optional(),
 })
 export type BasketHome = z.infer<typeof basketHomeSchema>
 
