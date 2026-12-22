@@ -41,6 +41,7 @@
     "pdfkit": "^0.18.0",
     "postal-mime": "^3.0.1",
     "qrcode": "^1.5.4",
+    "sharp": "0.34.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {

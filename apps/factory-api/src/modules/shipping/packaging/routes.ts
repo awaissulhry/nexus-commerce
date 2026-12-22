@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { attachmentDisposition } from '../../../platform/files/rules'
 import {
   changeDefaultContract,
   changeTemplateContract,
@@ -10,9 +11,11 @@ import {
   listDefaultsContract,
   listTemplatesContract,
   listTypesContract,
+  testLabelContract,
 } from './contract'
 import { manifest } from './manifest'
 import { changeDefault, changeTemplate, changeType, createDefault, createTemplate, createType, listDefaults, listTemplates, listTypes } from './packaging'
+import { testLabel } from './test-label'
 
 /**
  * Packaging and carton marks (B-W2b-384; LOG-008, LOG-013): a company's carton, box, pallet, polybag and hanger types, its
@@ -29,5 +32,8 @@ export default defineRoutes('shipping.packaging', manifest, async (app) => {
 
   app.get('/shipping/packaging/mark-templates', { schema: listTemplatesContract }, async (request) => listTemplates(request, request.query))
   app.post('/shipping/packaging/mark-templates', { schema: createTemplateContract }, async (request, reply) => reply.code(201).send(await createTemplate(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/shipping/packaging/mark-templates/test-label', { schema: testLabelContract }, async (request, reply) =>
+    reply.type('application/pdf').header('content-disposition', attachmentDisposition('box-label-test.pdf')).header('cache-control', 'no-store').send(await testLabel(request, request.body)),
+  )
   app.patch('/shipping/packaging/mark-templates/:templateId', { schema: changeTemplateContract }, async (request) => changeTemplate(request, request.params.templateId, request.body, idempotencyKeyFrom(request)))
 })

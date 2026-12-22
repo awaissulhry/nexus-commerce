@@ -17,5 +17,6 @@ export const manifest = defineManifest({
   'PATCH /shipping/packaging/defaults/:defaultId': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
   'GET /shipping/packaging/mark-templates': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },
   'POST /shipping/packaging/mark-templates': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
+  'POST /shipping/packaging/mark-templates/test-label': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
   'PATCH /shipping/packaging/mark-templates/:templateId': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
 })
