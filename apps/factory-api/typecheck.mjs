@@ -18,11 +18,13 @@ import { typecheckInBatches } from '../../scripts/factory/typecheck-in-batches.m
 // ONE folder and one checker that no batch size could cut; every sales lane grew it, and after the order Files tab's S2 its batch ran
 // out of the 7 GB heap. Its parts (src/modules/sales/<part>) are folders of their own now: the engine packs them into batches like
 // any other folder. The same program, the same files, the same diagnostics; only the cut between checkers changes.
-const SALES_PART = /^src\/modules\/sales\/[^/]+/
+// 2026-12-22: src/modules/production grew to the same size (10 M characters) and its batch ran out of the 8 GB heap: its parts are folders of
+// their own too. The same files and diagnostics, as for sales.
+const BIG_PART = /^src\/modules\/(sales|production)\/[^/]+/
 
 typecheckInBatches({
   workspace: fileURLToPath(new URL('.', import.meta.url)),
-  folderOf: (path) => (path.match(SALES_PART) ?? path.match(/^src\/(modules|platform)\/[^/]+/) ?? path.match(/^\.\.\/\.\.\/packages\/[^/]+\/src\/[^/]+/))?.[0] ?? null,
+  folderOf: (path) => (path.match(BIG_PART) ?? path.match(/^src\/(modules|platform)\/[^/]+/) ?? path.match(/^\.\.\/\.\.\/packages\/[^/]+\/src\/[^/]+/))?.[0] ?? null,
   // Measured 11-15 (16 batches, the heap capped at 7 GB in package.json): about 110 s and 7.7 GB of memory, against 148 s
   // and 15 GB for one tsc program.
   // owr-b-f1 (2026-11-30): after the owr- schema wave 1 (22 tables) the parse base stayed 5.7 GB but batch 6 (6.8 GB of 7 before the
