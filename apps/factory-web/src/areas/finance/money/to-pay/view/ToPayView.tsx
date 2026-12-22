@@ -29,6 +29,8 @@ export interface ToPayModel {
   readonly ticked: ReadonlySet<string>
   readonly day: string
   readonly words: string
+  /** A credit note of a picked one is still open: pay it whole? null: nothing to ask. */
+  readonly whole: boolean | null
   /** The month of the day is closed softly: it goes in with a reason. */
   readonly lock: { readonly asked: boolean; readonly reason: string }
   readonly busy: string | null
@@ -45,6 +47,7 @@ export interface ToPayActions {
   onClear?: () => void
   onDay?: (day: string) => void
   onWords?: (words: string) => void
+  onWhole?: (whole: boolean) => void
   onLockReason?: (reason: string) => void
   onPay?: () => void
   onCopy?: () => void
@@ -180,10 +183,29 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
             </span>
           ))}
           {row.orders.length === 0 && ` · ${t('row.noOrder')}`}
-          {row.inList && ` · ${t('row.inList')}`}
+          {row.inList && (
+            <>
+              {' · '}
+              {row.inList.approved ? (
+                <Link className="fw-fin-link" href={`${model.prefix}/finance/payables?proposal=${row.inList.id}`}>
+                  {t('row.inApprovedList')}
+                </Link>
+              ) : (
+                t('row.inList')
+              )}
+            </>
+          )}
+          {row.creditNotes.map((credit) => (
+            <span key={credit.id}>
+              {' · '}
+              {credit.amount === undefined || row.amount === undefined
+                ? t(credit.hasYes ? 'row.creditPlain' : 'row.creditWaits', { number: credit.number })
+                : t(credit.hasYes ? 'row.credit' : 'row.creditWaitsOf', { number: credit.number, amount: money(credit.amount, row.currency, locale), whole: money(row.amount, row.currency, locale) })}
+            </span>
+          ))}
         </span>
       </span>
-      {row.amount !== undefined && <b className="fw-mtp-amount">{money(row.amount, row.currency, locale)}</b>}
+      {row.transfer !== undefined && <b className="fw-mtp-amount">{money(row.transfer, row.currency, locale)}</b>}
       <span className={late ? 'fw-mtp-due is-late' : 'fw-mtp-due'}>{row.dueDate ? <>{formatDate(dayInstant(row.dueDate), { locale })}{late && <span className="fw-fin-hint">{t('row.late')}</span>}</> : t('row.noDay')}</span>
       <span className="fw-mtp-state">
         <Pill tone={STATE_TONE[row.state]}>{said}</Pill>
@@ -257,6 +279,7 @@ function Bar({ model, actions }: { readonly model: ToPayModel; readonly actions?
         <DateField value={model.day} onChange={(day) => actions?.onDay?.(day)} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('bar.day')} />
         <Input value={model.words} onChange={(event) => actions?.onWords?.(event.target.value)} aria-label={t('bar.words')} placeholder={t('bar.words')} maxLength={120} autoComplete="off" />
       </span>
+      {model.whole !== null && <Checkbox checked={model.whole} label={t('bar.whole')} onChange={(event) => actions?.onWhole?.(event.target.checked)} />}
       {model.lock.asked && (
         <Field label={t('in.lock.label')} hint={t('in.lock.hint')}>
           <Input value={model.lock.reason} onChange={(event) => actions?.onLockReason?.(event.target.value)} maxLength={500} autoComplete="off" />

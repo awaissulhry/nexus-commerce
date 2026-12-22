@@ -71,7 +71,8 @@
     "add": "Aggiungi un costo…",
     "goal": "Obiettivo…",
     "whole": "Tutto su questo ordine",
-    "wholeNote": "Dal preventivo a ora, ogni riga, ogni ordine di lavoro, i documenti"
+    "wholeNote": "Dal preventivo a ora, ogni riga, ogni ordine di lavoro, i documenti",
+    "notBooked": "{number} è finito, ma non è registrato niente per: {parts}."
   },
   "add": {
     "title": "Aggiungi un costo a {number}",

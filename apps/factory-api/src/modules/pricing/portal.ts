@@ -3,7 +3,7 @@ import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { listPriceText, type ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { yearOfDay, type RequestPriceSource } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { countingFactsOf, yearOfDay, type AgreedPriceFact, type RequestPriceSource } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../core/command'
 import { priceChainOf, type PriceChain } from '../sales/pricelists/store'
@@ -56,13 +56,13 @@ export async function ownAgreedOf(db: Reader, input: { readonly companyId: strin
   if (styleIds !== undefined && styleIds.length === 0) return out
   const rows = await db.agreedPrice.findMany({
     where: { companyId: input.companyId, partyId: input.partyId, year: { lte: yearOfDay(input.day) }, ...(styleIds ? { styleId: { in: [...new Set(styleIds)] } } : {}) },
-    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, standingPrice: true },
+    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, standingPrice: true, step: { select: { fromQty: true } } },
   })
   const keyOf = (row: { readonly styleId: string; readonly materialValueId: string }): string => `${row.styleId}|${row.materialValueId}`
-  const latest = new Map<string, number>()
-  for (const row of rows) latest.set(keyOf(row), Math.max(latest.get(keyOf(row)) ?? row.year, row.year))
+  const byKey = new Map<string, AgreedPriceFact[]>()
+  for (const row of rows) byKey.set(keyOf(row), [...(byKey.get(keyOf(row)) ?? []), { styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, ...countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }) }])
   const prices = new Map<string, Decimal[]>()
-  for (const row of rows) if (row.year === latest.get(keyOf(row))) prices.set(row.styleId, [...(prices.get(row.styleId) ?? []), new Dec(countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }).unitPrice)])
+  for (const facts of byKey.values()) for (const fact of countingFactsOf(facts, input.day)) prices.set(fact.styleId, [...(prices.get(fact.styleId) ?? []), new Dec(fact.unitPrice)])
   for (const [styleId, list] of prices) {
     const sorted = [...list].sort((a, b) => a.comparedTo(b))
     out.set(styleId, { low: listPriceText(sorted[0]!.toString()), high: listPriceText(sorted.at(-1)!.toString()) })

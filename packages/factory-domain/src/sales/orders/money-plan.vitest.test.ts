@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageOf, overdueOf, planByHandMarkOf, settledByOf, UNDO_HELD, UNDO_HELD_WORDS, undoVerdictOf, type PlanStep, type UndoFacts } from './money-plan'
+import { depositInvoiceHolds, coverageOf, overdueOf, planByHandMarkOf, settledByOf, UNDO_HELD, UNDO_HELD_WORDS, undoVerdictOf, type PlanStep, type UndoFacts } from './money-plan'
 // B-OM-011 … 016: the hand planner.
 import { amountOfPct, BY_HAND_NOTES, MONEY_PLAN_REFUSALS, MONEY_PLAN_REFUSAL_WORDS, planByHand, sharePctOf, type MoneyPlanAction, type MoneyPlanOutcome, type PlannerFacts, type PlannerRequest, type PlannerStep } from './money-plan'
 // B-OM-024: a request short, within the tolerance — one rule for the plan read and ACCEPT_SHORT.
@@ -74,6 +74,12 @@ describe('undo a payment on a deposit: the verdict, held in words', () => {
 
   it('a deposit paid in full may too, while no invoice of it stands: a mistake is found after the last cent as well', () => {
     for (const fiscalDocument of ['TD02', 'NONE'] as const) expect(undoVerdictOf(facts({ request: { status: 'PAID', fiscalDocument } })).may).toBe(true)
+  })
+
+  it('a wrong second part goes back while the first part still covers what is invoiced', () => {
+    expect(depositInvoiceHolds({ paid: 80_000, taking: 50_000, invoiced: 30_000 })).toBe(false)
+    expect(depositInvoiceHolds({ paid: 80_000, taking: 60_000, invoiced: 30_000 })).toBe(true)
+    expect(depositInvoiceHolds({ paid: 80_000, taking: 80_000, invoiced: 0 })).toBe(false)
   })
 
   it('held by the first reason, in this order: carried, a deposit invoice issued, its draft, a write-off, a month closed for good', () => {
