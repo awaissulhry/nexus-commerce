@@ -121,6 +121,25 @@ describe('renderDocumentPdf', () => {
     for (const expected of ['How to pay', 'Banca Finta · IT00 X000 0000 0000 0000 0000 000', 'Please write: 2026/000143', 'N3.2: Made-up law 41']) expect(text, expected).toContain(expected)
   })
 
+  it('a bank number is never broken at the end of a line, and is copied with plain spaces', async () => {
+    const number = 'IT00 X000 0000 0000 0000 0000 000'
+    // One that fits beside its bank, and longer and longer ones that do not: the line ends before the number, never in it.
+    for (const bankName of ['Banca Finta', 'Banca Finta di Seedville', 'Banca Finta di Seedville e Provincia', 'Banca Finta di Seedville, Provincia e Dintorni, agenzia di Seedstadt']) {
+      const invoice: DocumentInput = {
+        ...ddt(),
+        type: 'INVOICE_COPY',
+        language: 'en',
+        transport: null,
+        lines: [{ description: 'Leather jacket', quantity: '1', uom: 'PCS', unitPrice: '250', amountMinor: 25000, vatRate: '22' }],
+        totals: { netMinor: 25000, vat: [{ rate: '22', taxableMinor: 25000, vatMinor: 5500 }], grossMinor: 30500 },
+        payment: { method: 'MP05', bank: { iban: number, bankName, accountHolder: 'Pelletteria Fittizia S.r.l.' } },
+      }
+      const lines = pdfText(await renderDocumentPdf(composeDocument(invoice))).split('\n')
+      expect(lines.filter((line) => line.includes('IT00')), bankName).toEqual([expect.stringMatching(new RegExp(`(^|· )${number}$`))])
+      expect(lines.join('\n'), bankName).not.toContain('\u00a0')
+    }
+  })
+
   // B-W2b-GF2 (G076): the fonts are embedded, so every European letter prints as written.
   it('prints Polish, Greek, Czech and Cyrillic as written (embedded fonts); only what the fonts lack becomes "?"', async () => {
     expect(printableText('Società € “x” — Łódź\n')).toBe('Società € “x” — Łódź ')

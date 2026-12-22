@@ -895,6 +895,7 @@
     "style_not_made_to_measure": "The product is not made to measure.",
     "made_to_measure_not_allowed": "The certificate does not allow made-to-measure units.",
     "body_measures_missing": "The size has no body measures.",
+    "body_measures_not_looked_at": "The sizes have the usual body measures for men, and nobody has looked at them yet.",
     "measurement_missing": "A measurement is missing.",
     "measurement_invalid": "A measurement is not valid.",
     "measurement_outside": "A measurement is outside what the certificate covers."

@@ -1,3 +1,4 @@
+import { USUAL_SCALES, usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { canFor, NOW, PREFIX } from '../../library/demo'
 import { failed, ready } from '../../library/model'
@@ -27,6 +28,17 @@ const base: ScaleRecordViewModel = {
 }
 const fresh: ScaleRecordViewModel = { ...base, scale: { status: 'ready', value: NEW_SCALE }, styles: ready({ styles: [], count: 0 }) }
 
+/** The list "Fill in" makes: its sizes with their usual body measures, not looked at yet; and the same list from before they came with it. */
+const usualScale = (measured: boolean) => ({
+  ...NEW_SCALE,
+  code: USUAL_SCALES[0]!.code,
+  name: USUAL_SCALES[0]!.name,
+  codes: [...USUAL_SCALES[0]!.sizes],
+  usualMeasures: measured,
+  sizes: USUAL_SCALES[0]!.sizes.map((code, index) => ({ ...NEW_SCALE.sizes[0]!, id: `${NEW_SCALE.sizes[0]!.id.slice(0, -2)}${String(index + 10)}`, code, seq: index + 1, bodyMeasures: measured ? { ...usualMeasuresOf(code)! } : null })),
+  measureUnits: (measured ? { chest: 'cm', height: 'cm', waist: 'cm' } : {}) as typeof NEW_SCALE.measureUnits,
+})
+
 export const designScreen = defineDesignScreen<ScaleRecordViewModel>({
   screen: 'SCR-049-scale',
   title: 'Size scale',
@@ -34,6 +46,8 @@ export const designScreen = defineDesignScreen<ScaleRecordViewModel>({
   cases: [
     { id: 'sizes', label: 'Sizes with body measures (Owner)', model: base, note: 'Chest and height per size, as the PPE label prints them; 64 still lacks a height (said under the table). The order stays: styles use the scale.' },
     { id: 'sizes-new', label: 'Sizes: a scale no style uses', model: fresh, note: 'The order may change (↑ ↓); no measures yet.' },
+    { id: 'sizes-usual', label: 'Sizes: the usual body measures, to be looked at', model: { ...fresh, scale: { status: 'ready', value: usualScale(true) } }, note: 'What "Fill in" makes. "They are right" takes the line away (with Undo).' },
+    { id: 'sizes-usual-none', label: 'Sizes: a usual list without body measures', model: { ...fresh, scale: { status: 'ready', value: usualScale(false) } }, note: 'One press writes the usual ones; a list with other sizes gets no such button.' },
     { id: 'sizes-quality', label: 'Sizes: quality (reads)', model: { ...base, can: canFor('quality') }, note: 'Edit held with its reason.' },
     { id: 'size-dialog', label: 'A size: label and measures', model: { ...base, dialog: { kind: 'size', sizeId: EU_SCALE.sizes[4]!.id } }, note: 'Code locked (in use); measures per point with min ≤ max; a point keeps the scale\'s unit.' },
     { id: 'size-dialog-free', label: 'A size of a new scale', model: { ...fresh, dialog: { kind: 'size', sizeId: NEW_SCALE.sizes[0]!.id } }, note: 'The code may change; add a measurement point (chest, waist …).' },

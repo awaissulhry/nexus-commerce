@@ -94,6 +94,9 @@ export function changesOf<Change extends RuleChange>(changes: readonly Change[],
 }
 export const lastChangeOf = <Change extends RuleChange>(changes: readonly Change[], recordType: string, paths: readonly string[], usual?: RuleAnswer): Change | null => changesOf(changes, recordType, paths, usual)[0] ?? null
 
+/** What a settings row held at `path`, also where it is more than one answer (a list, a figure for each role). */
+export const valueAt = (row: unknown, path: string): unknown => bare(at(row, path))
+
 /** The answer a settings row held at the first of these paths it speaks of; undefined: it speaks of none, or holds more than one value there. */
 export function answerAt(row: unknown, paths: readonly string[]): RuleAnswer | undefined {
   for (const path of paths) {

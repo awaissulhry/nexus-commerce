@@ -20,6 +20,7 @@ import { partyFacts } from '../facts'
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail } from '../store'
 import { orderTermsSource } from '../terms'
 import { lockInvoicing } from './locks'
+import { depositInvoicesFirst } from '../../payments/deposit-invoice'
 import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
 // owb- (order workflow, S3 ss1): what invoicing may bill of a shipment through our warehouse.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
@@ -245,6 +246,8 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
     const key = treatmentKey(line.core.vat)
     goodsNet.set(key, (goodsNet.get(key) ?? 0) + goodsTotals.lines[index]!.netAmount)
   })
+  // Deposit money that still waits for its own invoice gets it first: this one takes it off.
+  await depositInvoicesFirst(tools, scope, orderIds)
   const deposits = await depositInvoicesOf(tx, { orderIds }, { deductions: 'all', except: null })
   const deductions = planDeductions(deposits.filter((deposit) => deposit.companyId === scope.companyId), goodsNet, currency)
 

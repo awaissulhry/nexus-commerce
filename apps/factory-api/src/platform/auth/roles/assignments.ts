@@ -1,9 +1,9 @@
-import { isAdminAssignment, isLive, moneyNotHeld, ONLY_OWNER_GIVES_PRICES, ONLY_OWNER_SEES_MONEY, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
+import { ACCOUNT_OUT_OF_REACH, isAdminAssignment, isLive, moneyNotHeld, ONLY_OWNER_GIVES_PRICES, ONLY_OWNER_SEES_MONEY, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant } from '@nexus/factory-domain/core/permissions'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
@@ -149,6 +149,18 @@ export async function assertOwnerActsOnOwner(tx: CommandTx, targetUserId: string
   if (!(await holdsOwnerRole(tx, targetUserId, now))) return
   if (await holdsOwnerRole(tx, actorId, now)) return
   throw new DomainError('forbidden', OWNER_ONLY.message, [{ path: `${path}/${OWNER_ONLY.code}`, message: OWNER_ONLY.message }])
+}
+
+/**
+ * Refuses (403, `<path>/accountOutOfReach`) making a link into the account of a person who holds a role, now or from a day already set, over
+ * a place this right of the presser does not reach: an administrator of one company never comes into the account of a person of another.
+ * The whole of every role must be inside; a person who holds no role yet shows nothing.
+ */
+export async function assertReachesTheirRoles(tx: CommandTx, personId: string, grants: readonly Grant[], right: Permission, now: Date, path: string): Promise<void> {
+  const person = (await heldRolesToCome(tx, [personId], now)).get(personId) ?? []
+  const siteCompanies = await siteCompaniesOf(tx, person.flatMap((held) => held.scope.siteIds))
+  if (person.every((held) => uncoveredScope(grants, held.scope, siteCompanies, right).length === 0)) return
+  throw new DomainError('forbidden', ACCOUNT_OUT_OF_REACH.message, [{ path: `${path}/${ACCOUNT_OUT_OF_REACH.code}`, message: ACCOUNT_OUT_OF_REACH.message }])
 }
 
 /**

@@ -36,6 +36,7 @@
   background: var(--nds-surface);
 }
 .fw-px-first {
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-12);
   border: 2px solid var(--fw-dept-solid, var(--fw-dept-rule, var(--nds-border-strong)));
 }
@@ -121,10 +122,17 @@
   background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
   color: var(--fw-dept-on, var(--nds-surface));
 }
-.fw-px-chips > * {
+/* A long name breaks inside the card, it never makes the card wider than the phone. */
+.fw-px-chips > *,
+.fw-px-first > .fw-bk-flag {
+  min-width: 0;
   max-width: 100%;
   border-radius: var(--nds-radius-xl);
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fw-px-first > .fw-bk-flag {
+  justify-self: start;
 }
 
 /* ── the camera and its answer ─────────────────────────────────────────────────────────────────────────────────────── */

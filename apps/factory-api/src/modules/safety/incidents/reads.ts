@@ -206,6 +206,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
         ...whereOf(row),
         immediateAction: row.immediateAction,
         maintenanceRequest: request ? { id: request.id, status: request.status, unsafe: request.unsafe } : null,
+        fromCall: row.helpCall ? { id: row.helpCall.id, calledAt: row.helpCall.sentAt.toISOString() } : null,
         severity: row.severity,
         status: row.status as IncidentStatus,
         reportedVia: row.reportedVia,

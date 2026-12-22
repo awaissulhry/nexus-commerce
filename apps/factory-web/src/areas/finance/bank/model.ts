@@ -224,6 +224,9 @@ const has = (list: readonly string[], code: string) => list.includes(code)
 /** A month the write falls in is soft-locked: send it again with a reason (accounting's override). */
 export const softLocked = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'period/SOFT_LOCKED')
 
+/** Why the money of an acceptance stays (the codes of POST /payments/:id/take-back, which goes the same way). */
+export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT'] as const
+
 /** A refused write in this page's words: each refusal it names (in order, once), else the kind of failure. */
 export function writeProblem(error: unknown): Phrase[] {
   if (!isApiError(error)) return [{ key: 'problem.write.internal' }]
@@ -237,6 +240,7 @@ export function writeProblem(error: unknown): Phrase[] {
     if (head === 'import' && code) add(has(IMPORT_REFUSALS, code) ? { key: `import.refusal.${code}` } : { key: 'import.refusal.other' })
     else if (head === 'file' && code) add(has(STATEMENT_REFUSALS, code) ? { key: `import.file.${code}` } : { key: 'import.file.sheet' })
     else if (head === 'writeOff' && code) add(has(WRITE_OFF_REFUSALS, code) ? { key: `writeOff.refusal.${code}` } : { key: 'writeOff.refusal.other' })
+    else if (head === 'refusal' && code && has(TAKE_BACK_REFUSALS, code)) add({ key: `reverse.refusal.${code}` })
     else if (path === 'line/RECORDED_ALREADY') add({ key: 'match.refusal.recorded' })
     else if (path === 'period/SOFT_LOCKED') add({ key: 'period.soft' })
     else if (path === 'period/HARD_LOCKED') add({ key: 'period.hard' })

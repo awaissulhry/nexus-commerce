@@ -396,6 +396,8 @@ export type WorkerView = z.infer<typeof workerView>
  * letter to the workers in that language (WAITS), or the floor screens do not speak it (NO_WORDS). Null: the change was not about a language.
  */
 const savedWorker = workerView.extend({ language: output({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+/** A new one also says that a staff record of the same name has no floor sign-in: most likely the same person, and nobody joined the two yet. */
+const addedWorker = savedWorker.extend({ sameName: output({ employeeId: id(), name: z.string() }).nullable() })
 
 export const listWorkersContract = defineContract({
   querystring: input({ siteId: id().optional() }),
@@ -411,7 +413,7 @@ export const createWorkerContract = defineContract({
     userId: id().optional(),
     roleIds: z.array(id()).max(10).optional(),
   }),
-  response: { 200: savedWorker },
+  response: { 200: addedWorker },
 })
 
 export const editWorkerContract = defineContract({

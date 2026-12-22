@@ -178,5 +178,14 @@ describe('the locations import (adapter)', () => {
         locationsImportAdapter.write(tools, { action: 'UPDATE', key: { site: 'A1', code: 'A1-BIN-01' }, recordId: ids.bin1, before: { kind: 'BIN' }, values: { kind: 'SUBCONTRACTOR' } }, scope),
       ),
     ).rejects.toThrow(/a workshop location stays one/)
+    // A hold place with goods without a lot stays one, by the sheet too; its name may change.
+    const hold = await create({ code: 'A1-HELD', name: 'Hold shelf', kind: 'QUARANTINE' })
+    const put = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.protector, locationId: hold.id, direction: 'IN', quantity: '2', note: 'Test stock.' }, key())
+    expect(put.statusCode, put.body).toBe(201)
+    const sheet = (n: number, before: Json, values: Json) =>
+      command(caller, { name: 'test.applyLocations', input: { n } }, (tools) => locationsImportAdapter.write(tools, { action: 'UPDATE', key: { site: 'A1', code: 'A1-HELD' }, recordId: hold.id, before, values } as never, scope))
+    await expect(sheet(6, { kind: 'QUARANTINE' }, { kind: 'BIN' })).rejects.toThrow(/is a hold place, and goods without a lot lie there/)
+    await sheet(7, { name: 'Hold shelf' }, { name: 'Hold shelf two' })
+    expect(await f.admin(`SELECT kind::text AS kind, name FROM "Location" WHERE id = $1`, [hold.id])).toEqual([{ kind: 'QUARANTINE', name: 'Hold shelf two' }])
   })
 })

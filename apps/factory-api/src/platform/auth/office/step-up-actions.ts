@@ -43,7 +43,7 @@ export const STEP_UP_ACTIONS: readonly StepUpAction[] = Object.freeze([
   action('workers.credentials', ['workers.credentials']),
   // The other risky actions.
   action('invoices.issue', ['invoices.issue']),
-  action('money.settings', ['costing.method.manage', 'costing.actuals.manage', 'invoices.tax.switch', 'accounting.unlock', 'orders.waive', 'accounting.close', 'accounting.journals.switch', 'costing.massUpdate.apply']),
+  action('money.settings', ['costing.method.manage', 'costing.actuals.manage', 'invoices.tax.switch', 'accounting.unlock', 'orders.waive', 'accounting.close', 'accounting.journals.switch', 'costing.massUpdate.apply', 'receivables.differences.limit']),
   // B-W2b-402: the Owner's collections switches (Ri.Ba., the payment notice to customers) and a customer's trusted reminder level.
   // B-W2b-403: the remittance advice to suppliers is one of the Owner's mail switches.
   action('reminders.switch', ['receivables.reminders.switch', 'purchasing.reminders.switch', 'receivables.collections.switch', 'receivables.reminders.trust', 'payables.remittance.switch']),

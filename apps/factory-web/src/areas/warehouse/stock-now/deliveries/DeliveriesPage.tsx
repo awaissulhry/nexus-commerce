@@ -94,6 +94,8 @@ export function DeliveriesPage() {
         return came.open(action.purchaseOrderId)
       case 'cameFromCustomer':
         return customer.open(action.orderId)
+      case 'moreComes':
+        return void customer.moreComes(action.row)
       case 'pick': {
         const mine = list?.coming.filter((row) => row.mayReceive) ?? []
         return mine.length === 1 ? came.open(mine[0]!.purchaseOrderId) : setPicking(true)

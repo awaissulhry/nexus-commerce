@@ -407,6 +407,9 @@ describe('the material balance per job (SCM-144) and its adjustment after the re
     open = await ok('planner', 'GET', '/purchasing/subcontracting/balances?open=true')
     expect(open.counts.balanceOpen).toBe(0)
     expect(await atWorkshop()).toBe('0.0000')
+    // All of it is booked: the close asks nothing.
+    const [now] = await admin<{ version: number }>(`SELECT version FROM "SubcontractOrder" WHERE id = $1`, [current.id])
+    expect((await ok('buyer', 'POST', url(current.id, '/close'), { version: now!.version })).order.status).toBe('CLOSED')
   })
 })
 

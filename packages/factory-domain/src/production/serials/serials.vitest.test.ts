@@ -8,6 +8,7 @@ import {
   batchReprintRefusal,
   finishedBundles,
   gateRefusal,
+  printerTooSmall,
   labelState,
   labelsReadyRefusal,
   MAX_BATCH_LABELS,
@@ -111,6 +112,16 @@ describe('gateRefusal: the certificate gate in its own words, per size', () => {
   })
   it('says a retired label layout, and any other problem, in words', () => {
     expect(gateRefusal(c60, { printable: false, problems: [{ path: 'status', message: 'Label L r1 is RETIRED: garment labels print only from an ACTIVE label.' }] })).toMatchObject({ code: 'TEMPLATE_NOT_ACTIVE', fix: 'Tell the office.' })
+    // A printer that is there with smaller labels: the one that comes nearest, its labels and this one, as people say the sizes.
+    const printers = [{ id: 'a', code: 'LBL-2', labelWidthMm: 76, labelHeightMm: 48 }, { id: 'b', code: 'LBL-1', labelWidthMm: 100, labelHeightMm: 50 }]
+    const small = printerTooSmall(printers, { widthMm: '50.00', heightMm: '80.00' })
+    expect(small.message).toBe('The label printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.')
+    expect(small.why).toEqual({ cause: 'PRINTER', printer: { id: 'b', code: 'LBL-1', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } })
+    expect(printerTooSmall(printers, { widthMm: '47.50', heightMm: '80' }).why?.label).toEqual({ widthMm: '47.5', heightMm: '80' })
+    // The facts behind it, for a screen that says them in its reader's words; something it has no words for keeps the sentence only.
+    expect(gateRefusal(c60, { printable: false, problems: [{ path: 'bodyMeasures', message: 'x' }] })?.why).toEqual({ cause: 'MEASURES', size: c60.size, open: [] })
+    expect(gateRefusal(c60, { printable: false, problems: [{ path: 'heightMm', message: 'x' }, { path: 'languages', message: 'y' }], missingLanguages: ['de'] })?.why).toEqual({ cause: 'LANGUAGE', languages: ['de'] })
+    expect(gateRefusal(c60, { printable: false, problems: [{ path: 'bodyMeasures', message: 'x' }, { path: 'pictogram', message: 'y' }] })?.why).toBeUndefined()
     expect(gateRefusal(c60, { printable: false, problems: [{ path: 'languages', message: 'The buyer needs de.' }] })).toMatchObject({ code: 'LABEL_NOT_PRINTABLE', message: 'The garment label of BLK 60 cannot print: The buyer needs de.' })
   })
 })

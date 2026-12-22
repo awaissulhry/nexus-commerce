@@ -32,7 +32,7 @@ import { useGateway } from '../../platform/gateway/service'
 import { notificationsHandler } from '../../platform/notifications/fan-out'
 import type { EventHandler } from '../../platform/outbox/dispatch'
 import { systemContext } from '../../platform/outbox/system'
-import { partnerNotificationsHandler } from '../../platform/portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from '../../platform/portal/notifications/fan-out'
 // B-MS-009 (K2): the stage set by hand — the customer's count words and hidden keys, the notice's window, the keeper's History row.
 import { COUNT_TO_FOLLOW_WORDS, forbiddenKeysIn } from '@nexus/factory-domain/production-brand/portal-read'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
@@ -341,7 +341,7 @@ beforeAll(async () => {
   world = await urgencyWorld('pr36_golden_prod', NS, { clockBehindMs: 8 * 60_000 })
   await seedCalendar({ db: world.h.database, namespace: NS })
   worker = { h: world.h, tenant: world.tenant, retried: [] as string[] } as unknown as World
-  handlers = [...gateHandlers(), brandKeeperHandler(), supervisorFollowsHandler(), issueAnsweredHandler(), notificationsHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock })]
+  handlers = [...gateHandlers(), brandKeeperHandler(), supervisorFollowsHandler(), issueAnsweredHandler(), notificationsHandler(), partnerNotificationsHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock }), partnerInstantMailHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET, clock: world.h.clock })]
 
   owner = await world.officePerson('oriana.owner@pr36-office.example.com', 'owner')
   adminPerson = await world.officePerson('adele.admin@pr36-office.example.com', 'admin')

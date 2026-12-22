@@ -186,10 +186,21 @@ describe('Sizes & measurements rules (SCR-049)', () => {
     ]
     expect(measuresOf(rows)).toEqual({ chest: { min: '100', max: '104', unit: 'cm' } })
     expect(measureProblems(rows, { chest: 'cm' })).toEqual([])
+    // A label prints from which measure to which: the end that is missing is named.
+    expect(measureProblems([{ point: 'chest', min: '100', max: '', unit: 'cm' }, { point: 'waist', min: '', max: '90', unit: 'cm' }], {})).toEqual([{ point: 'chest', reason: 'to' }, { point: 'waist', reason: 'from' }])
     expect(measureProblems([{ point: 'chest', min: '104', max: '100', unit: 'cm' }], {})).toEqual([{ point: 'chest', reason: 'order' }])
-    expect(measureProblems([{ point: 'chest', min: '100', max: '', unit: 'in' }], { chest: 'cm' })).toEqual([{ point: 'chest', reason: 'unit' }])
-    expect(measureProblems([{ point: 'Chest', min: '1', max: '', unit: 'cm' }], {})).toEqual([{ point: 'Chest', reason: 'point' }])
+    expect(measureProblems([{ point: 'chest', min: '100', max: '104', unit: 'in' }], { chest: 'cm' })).toEqual([{ point: 'chest', reason: 'unit' }])
+    expect(measureProblems([{ point: 'Chest', min: '1', max: '2', unit: 'cm' }], {})).toEqual([{ point: 'Chest', reason: 'point' }])
     expect(measuresOf([{ point: 'chest', min: '', max: '', unit: 'cm' }])).toBeNull()
+  })
+
+  it('the usual body measures: said until somebody looked at them; one press writes them into a list that has none, and only where they are for its sizes', () => {
+    const model = (id: string) => scaleScreen.cases.find((entry) => entry.id === id)!.model
+    const html = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'library', 'lists', 'ds-words', 'records', 'products-sizes-depth']) }, createElement(scaleScreen.view, { model: model(id) } as never))).replaceAll('&#x27;', "'")
+    expect(html('sizes-usual')).toContain('These are the usual body measures for men. Are they right for your garments?')
+    expect(html('sizes-usual')).toContain('They are right')
+    expect(html('sizes-usual-none')).toContain('Fill in the usual ones for men')
+    for (const id of ['sizes', 'sizes-new']) expect(html(id)).not.toMatch(/They are right|Fill in the usual ones/)
   })
 
   it('the order stays once styles use the scale; a move at an end is none', () => {
@@ -230,7 +241,8 @@ describe('navigation, pages and record links', () => {
 const AREA = fileURLToPath(new URL('..', import.meta.url))
 const FOLDERS = ['library', 'materials', 'operations', 'sizes']
 // B-W2b-238: materials in depth speak their own catalogue (products-materials-depth; its own key test in materials/approval).
-const OWN_CATALOGUE = new Set(['approval', 'properties', 'whereused'])
+// `quick`: a material made where it is missed speaks the products' catalogue.
+const OWN_CATALOGUE = new Set(['approval', 'properties', 'quick', 'whereused'])
 // B-W2b-235: operations in depth speak their own catalogue (products-operations-depth; its own key test in operations/depth).
 const OWN_OPERATIONS_CATALOGUE = new Set(['depth'])
 // B-W2b-240: sizes in depth speak their own catalogue (products-sizes-depth; its own key test in sizes/depth).
@@ -269,7 +281,7 @@ const built = [
   ...['overview', 'colours', 'properties', 'suppliers', 'compliance', 'stock'].map((tab) => `material.tab.${tab}`),
   ...['definition', 'minutes', 'whereused'].map((tab) => `operation.tab.${tab}`),
   ...['empty', 'number', 'law'].map((reason) => `material.cp.limit.${reason}`),
-  ...['point', 'number', 'order', 'unit', 'tooMany'].map((reason) => `scale.size.held.${reason}`),
+  ...['point', 'number', 'from', 'to', 'order', 'unit', 'tooMany'].map((reason) => `scale.size.held.${reason}`),
   ...['loading', 'error', 'notFound', 'forbidden'].flatMap((state) => [`record.state.${state}.title`, `record.state.${state}.body`]),
   ...['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'contract', 'internal'].map((kind) => `problem.read.${kind}`),
   ...['moved', 'state', 'codeTaken', 'invalid', 'stepUp', 'signed_out', 'forbidden', 'not_found', 'rate_limited', 'unavailable', 'internal'].map((kind) => `problem.write.${kind}`),

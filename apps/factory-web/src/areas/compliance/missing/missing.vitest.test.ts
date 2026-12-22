@@ -8,6 +8,8 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { paperTabsFor } from '../_tabs/PaperTabs'
 import { designScreen, GLOVES, JACKET, SUIT } from './fixtures'
+import { fiveYearsAfter } from '../certificates/model'
+import { FiveYears } from '../certificates/view/parts'
 import { freshProgress, openWindow, register, standardOf, windowHeld, type Steps } from './certificate'
 import { countOf, firstName, LABELS, languagesOf, NS, problemOf } from './model'
 
@@ -97,6 +99,16 @@ describe('a certificate from its paper', () => {
     expect(windowHeld({ ...full(), draft: { ...full().draft, standard: '' } })).toMatchObject({ key: expect.stringContaining('standard') })
     // Never the dates or the number: they stand on the paper.
     expect(openWindow(PRODUCT, 'c1', { style, bodies, register: [] }).draft).toMatchObject({ number: '', validFrom: '', validTo: '', notifiedBodyNumber: '' })
+  })
+
+  it('gives the usual end in one press: five years, the longest the law allows, and says the day', () => {
+    expect(fiveYearsAfter('2026-01-10')).toBe('2031-01-10')
+    expect(fiveYearsAfter('')).toBeNull()
+    expect(windowHeld({ ...full(), draft: { ...full().draft, validFrom: '2026-01-10', validTo: fiveYearsAfter('2026-01-10')! } })).toBeNull()
+    const press = (from: string, to: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['certificates']) }, createElement(FiveYears, { from, to, onPick: () => undefined })))
+    expect(press('2026-01-10', '')).toMatch(/5 years: .*2031/)
+    expect(press('2026-01-10', '2031-01-10')).toBe('')
+    expect(press('', '')).toBe('')
   })
 
   it('needs the paper itself and every field right, by the register’s own rules', () => {

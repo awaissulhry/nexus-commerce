@@ -146,6 +146,8 @@ export function ReportDialog({ model, state, actions }: { model: IncidentsPageMo
         <fieldset className="fw-inc-fieldset">
           <legend>{t('report.people')}</legend>
           <PrivacyNote level="protected" variant="panel" text={t('report.peopleNote')} whoMore={t('people.who')} law={<PeopleLaw />} labels={ds.privacyNote} />
+          {draft.callId && draft.callerKnown && draft.kind === 'INJURY' && <Checkbox checked={draft.callerHurt ?? false} onChange={(event) => set({ callerHurt: event.target.checked })} label={t('hurtCall.callerHurt')} />}
+          {draft.callId && draft.callerHurt && draft.kind === 'INJURY' && <p className="fw-inc-muted">{t('hurtCall.callerHurtHint')}</p>}
           {!model.can.pickPeople && <p className="fw-inc-muted">{t('report.noStaffList')}</p>}
           {draft.people.map((person, index) => (
             <PersonCard key={person.key} n={index + 1} person={person} kind={draft.kind} state={state} canPick={model.can.pickPeople} actions={actions} at={at} />

@@ -15,6 +15,8 @@ export const PERSON_STATES = ['LEFT', 'LEAVES', 'STARTS', 'PAUSED', 'CLOSED', 'N
 export type PersonState = (typeof PERSON_STATES)[number]
 
 export const PERSON_NEEDS = [
+  /** They left, or their last day has passed, and the office sign-in still works: it stays open until somebody closes it. */
+  'OFFICE_OPEN',
   /** Too many wrong PINs: it opens by itself after some minutes; a forgotten one needs a new PIN. */
   'PIN_LOCKED',
   /** A worker without a badge. */
@@ -38,7 +40,7 @@ export const PERSON_NEEDS = [
 ] as const
 export type PersonNeed = (typeof PERSON_NEEDS)[number]
 
-export const PERSON_ACTS = ['NEW_PIN', 'NEW_BADGE', 'PRINT_AGAIN', 'SEND_AGAIN', 'GIVE_SIGN_IN', 'MAKE_RECORD', 'SET_SKILL', 'STAYS', 'CAME_BACK', 'OPEN_AGAIN'] as const
+export const PERSON_ACTS = ['NEW_PIN', 'NEW_BADGE', 'PRINT_AGAIN', 'SEND_AGAIN', 'GIVE_SIGN_IN', 'MAKE_RECORD', 'SET_SKILL', 'STAYS', 'CAME_BACK', 'OPEN_AGAIN', 'CLOSE_OFFICE'] as const
 export type PersonAct = (typeof PERSON_ACTS)[number]
 
 /** The floor sign-in of a person, as the rules read it. */
@@ -91,12 +93,16 @@ export function stateOf(facts: PersonFacts): PersonState {
   return 'NOT_YET_IN'
 }
 
-/** What is missing, the most urgent first. Nothing is missing of a person who left. */
+/** Their work here is over: they left, or the last day has passed and the case is not closed yet. */
+export const isOver = (record: PersonFacts['record'], today: BusinessDate): boolean => record !== null && (record.status === 'LEFT' || (record.lastWorkingDay !== null && record.lastWorkingDay < today))
+
+/** What is missing, the most urgent first. Of a person who left only one thing can be: an office sign-in nobody closed. */
 export function needsOf(facts: PersonFacts): PersonNeed[] {
-  if (facts.record?.status === 'LEFT') return []
-  const needs = new Set<PersonNeed>()
-  const floor = floorLive(facts)
   const office = officeLive(facts)
+  const open: PersonNeed[] = office && isOver(facts.record, facts.today) ? ['OFFICE_OPEN'] : []
+  if (facts.record?.status === 'LEFT') return open
+  const needs = new Set<PersonNeed>(open)
+  const floor = floorLive(facts)
   if (floor) {
     if (floor.locked) needs.add('PIN_LOCKED')
     if (!floor.hasBadge) needs.add('BADGE')
@@ -111,6 +117,7 @@ export function needsOf(facts: PersonFacts): PersonNeed[] {
 }
 
 const ACT_OF: Readonly<Record<PersonNeed, PersonAct>> = {
+  OFFICE_OPEN: 'CLOSE_OFFICE',
   PIN_LOCKED: 'NEW_PIN',
   BADGE: 'NEW_BADGE',
   PIN: 'NEW_PIN',
@@ -125,6 +132,8 @@ const ACT_OF: Readonly<Record<PersonNeed, PersonAct>> = {
 
 /** The row's own button: the act the state asks for, else the act of the first need the reader may repair; null: none. */
 export function actOf(state: PersonState, needs: readonly PersonNeed[], may: (act: PersonAct) => boolean): PersonAct | null {
+  // Before everything else: somebody who left can still sign in.
+  if (needs.includes('OFFICE_OPEN') && may('CLOSE_OFFICE')) return 'CLOSE_OFFICE'
   const byState: Partial<Record<PersonState, PersonAct>> = { LEFT: 'CAME_BACK', LEAVES: 'STAYS', PAUSED: 'OPEN_AGAIN', CLOSED: 'OPEN_AGAIN' }
   const first = byState[state]
   if (first) return may(first) ? first : null

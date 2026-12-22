@@ -1,4 +1,4 @@
-import { defineManifest } from '../../../core/manifest'
+import { defineManifest, SIGNED_IN } from '../../../core/manifest'
 
 /**
  * Batch or serial at the final operation and the garment labels behind the certificate gate (B-W1-44; MES-076,
@@ -9,6 +9,12 @@ import { defineManifest } from '../../../core/manifest'
  * order with can() (`record`).
  */
 export const manifest = defineManifest({
+  // Labels still to print (./owed.ts): read by who checks, prints, packs, ships or follows the work order (the handler asks each right);
+  // printed by who prints or releases; "from elsewhere" and its undo by who may release.
+  'GET /production/serials/owed': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  'POST /production/serials/owed/print': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  'POST /production/serials/owed/elsewhere': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
+  'POST /production/serials/owed/elsewhere/:noteId/undo': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'GET /production/serials/work-orders/:workOrderId': { audiences: ['office', 'floor'], permission: 'production.serials', scope: 'record' },
   'GET /production/serials/scan': { audiences: ['office', 'floor'], permission: 'production.serials', scope: 'record' },
   'POST /production/serials/work-orders/:workOrderId/labels': { audiences: ['floor'], permission: 'production.serials', scope: 'record' },

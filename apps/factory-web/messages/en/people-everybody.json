@@ -47,6 +47,7 @@
     "none": "No sign-in"
   },
   "need": {
+    "OFFICE_OPEN": "Office sign-in still open",
     "RECORD": "No staff record",
     "SKILL": "No department"
   },
@@ -73,7 +74,8 @@
     "NO_SIGN_IN": "No sign-in",
     "INVITE_OVER": "Link ran out",
     "INVITED": "Invited",
-    "NOT_YET_IN": "Not yet in"
+    "NOT_YET_IN": "Not yet in",
+    "LEAVES_PAST": "Last day was {day}"
   },
   "last": {
     "left": "On {day}",
@@ -91,7 +93,8 @@
     "SET_SKILL": "Give a department…",
     "STAYS": "Stays",
     "CAME_BACK": "Came back…",
-    "OPEN_AGAIN": "Open again"
+    "OPEN_AGAIN": "Open again",
+    "CLOSE_OFFICE": "Close the office sign-in"
   },
   "waits": {
     "badges": "The floor supervisor does this",
@@ -152,7 +155,7 @@
     "since": "since {day}",
     "pinOwnAt": "Their own · chosen {day}, {time} at {tablet}",
     "pinOwnOn": "Their own · chosen {day}, {time}",
-    "ownerOnly": "They see money you do not see: only the Owner gives a new phone.",
+    "ownerOnly": "They see money, or work where you do not look after the accounts: only the Owner gives a new phone, or who does.",
     "pinToTell": "None. They sign with the PIN: make one and tell it to them"
   },
   "office": {
@@ -261,7 +264,9 @@
     "tasks_one": "{count} task is open. Hand it over.",
     "tasks_other": "{count} tasks are open. Hand them over.",
     "office": "The office sign-in stays open until somebody closes it.",
-    "invitation": "They have an open invitation to the office. Take it back under Users."
+    "invitation": "They have an open invitation to the office. Take it back under Users.",
+    "subPastOffice": "The last day has passed: badge, PIN and team stop now. The office sign-in stays open: close it on their row.",
+    "sameName": "A floor sign-in has the same name and no staff record: {names}. If it is the same person, join the two first (“Make the record”): else that badge goes on working."
   },
   "back": {
     "title": "{name} came back",
@@ -372,10 +377,12 @@
     "takenBack_one": "1 person taken back.",
     "takenBack_other": "{count} people taken back.",
     "takenBackSome_one": "1 person taken back. These stay: {names}.",
-    "takenBackSome_other": "{count} people taken back. These stay: {names}."
+    "takenBackSome_other": "{count} people taken back. These stay: {names}.",
+    "officeClosed": "{name} cannot sign in to the office any more. The way back: “Open again”."
   },
   "reason": {
-    "stays": "Stays"
+    "stays": "Stays",
+    "left": "They left."
   },
   "problem": {
     "read": "The people could not be read. Nothing is lost.",
@@ -386,7 +393,8 @@
     "internal": "That did not work. Try again.",
     "ownerPrices": "This role sees prices: only the Owner gives it.",
     "ownerOnly": "Only the Owner changes the sign-in of an Owner.",
-    "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone."
+    "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone.",
+    "outOfReach": "This person also works where you do not look after the accounts. Whoever looks after that company does it, or the Owner."
   },
   "refusal": {
     "LEFT": "This person left already.",

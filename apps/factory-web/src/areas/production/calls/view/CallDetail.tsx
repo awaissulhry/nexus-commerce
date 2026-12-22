@@ -197,7 +197,10 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
                 hint: call.bundle ? t('detail.bundle', { code: call.bundle.code }) : undefined,
               },
               { label: t('detail.team'), value: call.responderTeam ? call.responderTeam.name : t('routing.leaders') },
-              ...((call.comers ?? []).length > 0
+              // Over: everybody who came, with their times; also who said it and could not.
+              ...(!call.open && (call.came ?? []).length > 0
+                ? call.came!.map((one) => ({ label: t('detail.came'), value: who(one.by), hint: one.ended === 'WITHDREW' ? t('detail.cameNot', { time: formatTime(one.at, place) }) : one.here ? t('detail.cameThere', { time: formatTime(one.at, place), there: formatTime(one.here, place) }) : t('detail.cameOnly', { time: formatTime(one.at, place) }) }))
+                : (call.comers ?? []).length > 0
                 ? call.comers!.map((comer) => ({ label: t('detail.comingLabel'), value: who(comer.by), hint: comer.here ? t('detail.thereSince', { time: formatTime(comer.here, place) }) : t('detail.comesSince', { time: formatTime(comer.at, place) }) }))
                 : call.coming ? [{ label: t('detail.comingLabel'), value: t(`coming.${call.coming.step}`, { who: who(call.coming.by), team: call.coming.team?.name ?? t('routing.leaders') }) }] : []),
               ...(call.caller ? [{ label: t('detail.caller'), value: who(call.caller), hint: t('detail.callerHint') }] : []),
@@ -206,11 +209,15 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
               { label: t('detail.onTheWay'), value: <Duration seconds={call.times.onTheWaySeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               { label: t('detail.resolve'), value: <Duration seconds={call.times.resolveSeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               ...(asks ? [{ label: t('detail.asks'), value: asks }] : []),
-              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : []),
+              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : call.healthHidden ? [{ label: t('detail.note'), value: t('detail.healthHidden') }] : []),
               ...(resolution || call.resolutionNote ? [{ label: t('detail.resolution'), value: resolution ?? '—', hint: call.resolutionNote ?? undefined }] : []),
               {
                 label: t('detail.outcome'),
-                value: call.outcome && outcomeHref ? (
+                value: call.report ? (
+                  <Link className="fw-cl-link" href={`${model.prefix}/plant/incidents/${encodeURIComponent(call.report.id)}`}>
+                    {t('detail.report', { number: call.report.number })}
+                  </Link>
+                ) : call.outcome && outcomeHref ? (
                   <Link className="fw-cl-link" href={outcomeHref}>
                     {t(`outcome.${call.outcome.recordType}`)}
                   </Link>

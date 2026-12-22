@@ -374,7 +374,7 @@ function Home({ view }: { readonly view: View }) {
     void loadHome()
   }
 
-  const again = async (row: NotGoneMail, said: { twice?: boolean; newAddress?: boolean } = {}) => {
+  const again = async (row: NotGoneMail, said: { twice?: boolean; newAddresses?: readonly string[] } = {}) => {
     setBusyMail(row.id)
     try {
       const answer = await sendAgain(api, row.id, said)
@@ -439,7 +439,7 @@ function Home({ view }: { readonly view: View }) {
   } else if (open?.kind === 'tax' || open?.kind === 'carrier') window = <HowToWindow kind={open.kind} onClose={close} />
   else if (open?.kind === 'twice') window = <TwiceWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { twice: true })} onClose={close} />
   else if (open?.kind === 'stop') window = <StopWindow mail={open.mail} busy={busyMail === open.mail.id} refused={refused} onGo={() => void stop(open.mail)} onClose={close} />
-  else if (open?.kind === 'moved') window = <MovedWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { newAddress: true, twice: true })} onClose={close} />
+  else if (open?.kind === 'moved') window = <MovedWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { newAddresses: open.mail.moved.map((entry) => entry.to), twice: true })} onClose={close} />
   else if (open?.kind === 'let') window = <LetWindow row={open.row} busy={busy} refused={refused} onGo={() => void let_(open.row)} onClose={close} />
 
   return (

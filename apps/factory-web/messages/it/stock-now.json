@@ -94,7 +94,11 @@
       "WAITS_YES": "attende un sì",
       "NO_ORDER": "attende chi compra"
     },
-    "moreRows": "Ci sono più ordini aperti di quanti ne mostri una pagina. Scrivi un fornitore o un numero per trovarne uno."
+    "moreRows": "Ci sono più ordini aperti di quanti ne mostri una pagina. Scrivi un fornitore o un numero per trovarne uno.",
+    "saidAll": "È tutto, detto il {day}",
+    "saidAllBy": "È tutto, detto da {name} il {day}",
+    "nothingMore": "non arriva altro",
+    "moreComes": "Arriva ancora qualcosa"
   },
   "pick": {
     "title": "Che cosa è arrivato?",
@@ -231,7 +235,9 @@
     "word": "Una parola in più, se vuoi",
     "wordItalian": "In italiano, come lo leggono loro.",
     "wordEnglish": "In inglese, come lo leggono loro.",
-    "mayNot": "Va in attesa. Avvisa chi compra: scrive al fornitore."
+    "mayNot": "Va in attesa. Avvisa chi compra: scrive al fornitore.",
+    "photosCannot_one": "{count} foto non può andare al fornitore: questo tipo (HEIC) qui non si apre. Resta da noi. Rifalla qui, o scegli un JPEG.",
+    "photosCannot_other": "{count} foto non possono andare al fornitore: questo tipo (HEIC) qui non si apre. Restano da noi. Rifalle qui, o scegli dei JPEG."
   },
   "photo": {
     "add": "Aggiungi una foto",
@@ -311,7 +317,13 @@
     "place": "Va in",
     "noLot": "Questo materiale non è gestito a lotti: quello di un cliente non si può distinguere. Chiedi al responsabile di produzione.",
     "done": "A magazzino per {customer}: {number}.",
-    "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova."
+    "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova.",
+    "thatIsAll": "È tutto: per questo ordine non arriva altro",
+    "sayAll": "È tutto, si va avanti",
+    "saidAll": "{customer} non manda altro per l’ordine {number}. Ora nessuno lo aspetta.",
+    "doneAll": "In giacenza per {customer}: {number}. Per questo ordine non arriva altro.",
+    "moreComes": "Deve ancora arrivare per l’ordine {number}.",
+    "moreProblem": "Non è stato possibile cambiarlo. Guarda l’elenco e riprova."
   },
   "uom": {
     "PCS": "pz",
@@ -461,6 +473,7 @@
     "whyExample": "per esempio: due si sono rotti",
     "shade": "Queste pelli sono di un altro bagno di tintura rispetto all’ordine. Perché vanno bene?",
     "onHold": "Altri {quantity} sono qui ma bloccati: nessuno può darli.",
+    "rolls": "Altri {quantity} sono in rotoli con la loro etichetta: quelli li prende il banco di taglio, uno per uno.",
     "nobody": "Nessun lavoro aperto ne ha bisogno.",
     "nobodyHint": "Un ordine può prenderlo quando il suo lavoro è stampato e la sua distinta lo contiene.",
     "done": "{quantity} {thing} dati all’ordine {order}.",
@@ -471,7 +484,8 @@
       "there": "Non ce n’è così tanto.",
       "over": "È più di quanto serve all’ordine {order}. Chiedi a un collega che può darne di più.",
       "why": "Di’ in una parola perché l’ordine ne riceve di più.",
-      "shade": "Di’ perché un altro bagno va bene."
+      "shade": "Di’ perché un altro bagno va bene.",
+      "rolls": "Qui sciolto non ce n’è tanto: il resto è in rotoli con la loro etichetta."
     },
     "problem": {
       "NOT_ENOUGH": "Ora a questo ordine possono andare solo {free}: il resto è tenuto per altri ordini.",
@@ -484,7 +498,7 @@
       "OUT_OF_SHADE": "Il colore di una di queste pelli non è giusto per l’ordine. Di’ perché va bene, o scegline altre.",
       "RESERVED_FOR_OTHER": "È tenuto per un altro ordine. Danne di meno, o fai passare prima quell’ordine.",
       "NOT_OPEN": "Il lavoro di questo ordine non è più aperto ai materiali.",
-      "NOT_ENOUGH_ROLLS": "Ora a questo ordine possono andare solo {free}. Altri {rolls} sono in rotoli con la loro etichetta: un rotolo si dà con la sua etichetta."
+      "NOT_ENOUGH_ROLLS": "Ora a questo ordine possono andare solo {free}. Altri {rolls} sono in rotoli con la loro etichetta: quelli li prende il banco di taglio."
     }
   },
   "move": {
@@ -591,6 +605,7 @@
     "asked": "Il conteggio {number} aspetta una seconda persona. Dopo il suo sì la differenza torna indietro.",
     "isBack": "riportato indietro",
     "cut": "già tagliato",
+    "partBack": "una parte è già tornata",
     "taken": "è stato annullato",
     "signed": "l’anno è firmato",
     "quality": "solo la Qualità lo sblocca",
@@ -601,6 +616,7 @@
       "TAKEN_BACK": "È già stato annullato.",
       "ITS_PAGE": "Si annulla dalla sua pagina.",
       "CUT": "Ne è già stato tagliato un pezzo: non torna sullo scaffale.",
+      "PART_BACK": "Una parte è già tornata sullo scaffale. Riporta il resto da Prelievi e kit.",
       "SIGNED": "L’inventario dell’anno è firmato: i suoi numeri restano.",
       "WAITS": "È già stato chiesto. Una seconda persona dice sì in Conteggi.",
       "QUALITY": "Ha messo questa merce in blocco. Solo la Qualità dice che va bene.",

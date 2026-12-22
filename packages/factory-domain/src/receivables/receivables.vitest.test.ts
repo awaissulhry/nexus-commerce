@@ -173,8 +173,11 @@ describe('the reminder ladder', () => {
     const paid = planLadder({ ladder: LADDER, today: '2026-10-30', invoices: [], reminders: [reminder('r1', 2, 'PREPARED', ['a'], 600)], minimumAmount: null, interest: NONE, prepare: true })
     expect(paid.cancel[0]!.reason).toContain('nothing it names is open')
     expect(claimNow(reminder('r1', 2, 'PREPARED', ['a'], 600, { preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-10-20', 600)]]), LADDER)).toBe(600)
-    // Prepared by hand: all that is open, whatever the step.
-    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(600)
+    // Prepared by hand: all that was late that day, whatever the step; nothing of what was not due.
+    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-10-27', 600)]]), LADDER)).toBe(600)
+    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(0)
+    // A friendly note from before the day (they were written so once) still asks what it asked.
+    expect(claimNow(reminder('r3', 1, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28', oldestDueDate: '2026-12-20' }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(600)
   })
 
   it('adds agreed late-payment interest per instalment late; none before the due date', () => {
@@ -185,14 +188,22 @@ describe('the reminder ladder', () => {
     expect(plan.prepare[0]).toMatchObject({ amountDue: 100_000, interestAmount: 219 })
   })
 
-  it('a reminder by hand: the next level of the chosen invoices, all that is open on them', () => {
+  it('a reminder by hand: the next level of the chosen invoices, and only what is late on them', () => {
     const planned = reminderByHand(LADDER, [invoice('a', '2026-12-31', 300), invoice('b', '2026-10-20', 200)], [reminder('r1', 1, 'SENT', ['b'], 200)], '2026-10-30', NONE)
-    expect(planned).toMatchObject({ level: 2, action: 'EMAIL', invoiceIds: ['a', 'b'], amountDue: 500, offsetDays: null })
+    expect(planned).toMatchObject({ level: 2, action: 'EMAIL', invoiceIds: ['b'], amountDue: 200, offsetDays: null })
+    // 30 / 60 / 90 days: 100.00 of 300.00 is late, so 100.00 is asked, with the days of that part; the rest starts its own steps later.
+    const parts = { ...invoice('c', '2026-09-28', 0), instalments: [{ dueDate: '2026-09-28', open: 10_000 }, { dueDate: '2026-10-30', open: 10_000 }, { dueDate: '2026-11-28', open: 10_000 }] } as never
+    const late = reminderByHand(LADDER, [parts], [], '2026-10-30', NONE)!
+    expect(late).toMatchObject({ amountDue: 10_000, oldestDueDate: '2026-09-28', lines: [expect.objectContaining({ claimed: 10_000, daysLate: 32 })] })
+    const sent = { ...reminder('r2', late.level, 'SENT', ['c'], late.amountDue), byHand: true, preparedOn: '2026-10-30' }
+    expect(claimNow(sent, new Map([['c', parts]]), LADDER)).toBe(10_000)
+    expect([instalmentCoveredLevel('c', '2026-09-28', [sent], LADDER), instalmentCoveredLevel('c', '2026-10-30', [sent], LADDER)]).toEqual([late.level, 0])
+    expect(reminderByHand(LADDER, [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toBeNull()
     // Without steps a person still reminds: a mail, the second time in the firmer words.
-    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toMatchObject({ level: 1, action: 'EMAIL', template: null, amountDue: 300 })
-    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [reminder('r1', 1, 'SENT', ['a'], 300)], '2026-10-30', NONE)).toMatchObject({ level: 2, action: 'EMAIL', template: 'LATE_30' })
+    expect(reminderByHand([], [invoice('a', '2026-10-20', 300)], [], '2026-10-30', NONE)).toMatchObject({ level: 1, action: 'EMAIL', template: null, amountDue: 300 })
+    expect(reminderByHand([], [invoice('a', '2026-10-20', 300)], [reminder('r1', 1, 'SENT', ['a'], 300)], '2026-10-30', NONE)).toMatchObject({ level: 2, action: 'EMAIL', template: 'LATE_30' })
     expect(reminderByHand([], [], [], '2026-10-30', NONE)).toBeNull()
-    expect(reminderByHand(LADDER, [invoice('a', '2026-12-31', 300)], [reminder('r1', 3, 'SENT', ['a'], 300)], '2026-10-30', NONE)?.level).toBe(3)
+    expect(reminderByHand(LADDER, [invoice('a', '2026-10-20', 300)], [reminder('r1', 3, 'SENT', ['a'], 300)], '2026-10-30', NONE)?.level).toBe(3)
   })
 })
 
@@ -240,7 +251,9 @@ describe('the ladder per instalment (B-W2b-21)', () => {
   it('a reminder covers the instalments it claimed; the first instalment climbs to level 2 alone', () => {
     expect(instalmentCoveredLevel('x', '2026-09-30', [first], LADDER)).toBe(1)
     expect(instalmentCoveredLevel('x', '2026-11-30', [first, second], LADDER)).toBe(0)
-    expect(instalmentCoveredLevel('x', '2026-11-30', [reminder('h', 2, 'SENT', ['x'], 1000, { byHand: true })], LADDER)).toBe(2)
+    // By hand on 8 October: only the late one was asked, so the other starts its own steps on its own day.
+    const hand = reminder('h', 2, 'SENT', ['x'], 500, { byHand: true, preparedOn: '2026-10-08' })
+    expect([instalmentCoveredLevel('x', '2026-09-30', [hand], LADDER), instalmentCoveredLevel('x', '2026-11-30', [hand], LADDER)]).toEqual([2, 0])
     const plan = planLadder({ ladder: LADDER, today: '2026-10-08', invoices: [twoInstalments()], reminders: [first], minimumAmount: null, interest: NONE, prepare: true })
     expect(plan.prepare.map((entry) => [entry.level, entry.invoiceIds, entry.amountDue, entry.oldestDueDate])).toEqual([[2, ['x'], 500, '2026-09-30']])
   })

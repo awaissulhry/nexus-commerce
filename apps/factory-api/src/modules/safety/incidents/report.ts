@@ -1,11 +1,12 @@
 import type { BodyPart, BodySide, IncidentKind, InjuryNature, Involvement, PersonInput, Where } from '@nexus/factory-domain/safety/incidents/rules'
-import { anonymousRefusal, INCIDENT_LIMITS, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
+import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
 import { SAFETY_INCIDENTS_REPORT } from '@nexus/factory-domain/safety/incidents/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+import { takeCallInCommand } from './hurt-calls'
 import { actorIdOf, anonymousCaller, anonymousKey, assertMayWrite, floorOf, officeOf, problemsError, refuse } from './access'
 
 /**
@@ -52,6 +53,10 @@ export interface OfficeReportBody {
   readonly immediateAction?: string | undefined
   readonly maintenanceRequestId?: string | undefined
   readonly people?: readonly PersonBody[] | undefined
+  /** The call for a hurt person this report is made of (./hurt-calls.ts): the report takes its place when it names none. */
+  readonly helpCallId?: string | undefined
+  /** The one who called is the one who was hurt: their name comes from the call, never from the screen (it does not show it). */
+  readonly callerHurt?: boolean | undefined
 }
 
 export interface FloorPersonBody {
@@ -118,6 +123,7 @@ interface Draft {
   readonly deviceId: string | null
   readonly createdById: string | null
   readonly people: readonly PersonRow[]
+  readonly helpCallId?: string | null
 }
 
 const text = (value: string | null | undefined, longest: number): string | null => {
@@ -165,7 +171,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
         createdAt: now,
         updatedAt: now,
         // Office-only columns: the floor is not granted them (a floor insert names none).
-        ...(draft.via === 'OFFICE' ? { reportedById: draft.reportedById, createdById: draft.createdById } : {}),
+        ...(draft.via === 'OFFICE' ? { reportedById: draft.reportedById, createdById: draft.createdById, helpCallId: draft.helpCallId ?? null } : {}),
       },
     ],
   })
@@ -244,18 +250,29 @@ const toDate = (value: string, path: string): Date => {
   return date
 }
 
+/** Who called, as the one who was hurt: the staff record, else the name of the floor sign-in. */
+async function callerOf(tools: CommandTools, call: { readonly workerId: string | null; readonly employeeId: string | null }): Promise<PersonInput> {
+  const worker = call.workerId ? await tools.tx.worker.findUnique({ where: { id: call.workerId }, select: { displayName: true, employeeId: true } }) : null
+  const employeeId = call.employeeId ?? worker?.employeeId ?? null
+  if (!employeeId && !worker) throw new ValidationError('The call does not say who called.', [{ path: 'body/callerHurt', message: 'The call does not say who called: name the person.' }])
+  return { involvement: 'INJURED', ...(employeeId ? { employeeId } : { outsideName: worker!.displayName }) }
+}
+
 /** POST /safety/incidents (office). */
 export async function reportFromOffice(caller: CommandCaller, body: OfficeReportBody, idempotencyKey?: string): Promise<ReportAnswer & { readonly replayed: boolean }> {
   const context = officeOf(caller)
   const place = { companyId: body.companyId, siteId: body.siteId }
   assertMayWrite(context, SAFETY_INCIDENTS_REPORT, place, 'Incidents are reported from the office by a role that reports them; anyone reports from a tablet.')
-  const people = body.people ?? []
-  shapeProblems(people)
+  const named = body.people ?? []
+  shapeProblems(named)
   const occurredAt = toDate(body.occurredAt, 'occurredAt')
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'safety.reportIncident', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const where: Where = { areaId: body.areaId, stationId: body.stationId, machineId: body.machineId, place: body.place }
+    const call = body.helpCallId ? await takeCallInCommand(tools, body.helpCallId, body.siteId) : null
+    const asked: Where = { areaId: body.areaId, stationId: body.stationId, machineId: body.machineId, place: body.place }
+    const where: Where = call && !hasWhere(asked) ? (call.standsElsewhere ? { ...asked, place: call.place ?? undefined } : { ...asked, stationId: call.stationId }) : asked
+    const people = call && body.callerHurt ? [...named, await callerOf(tools, call)] : named
     refuse(reportRefusal({ kind: body.kind, anonymous: false, via: 'OFFICE', people, where, occurredAt, now: new Date(now.getTime() + 60_000) }))
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
     if (!site || site.companyId !== body.companyId) throw new ValidationError('The site is one of the company’s.', [{ path: 'body/siteId', message: 'A site of the company.' }])
@@ -284,6 +301,7 @@ export async function reportFromOffice(caller: CommandCaller, body: OfficeReport
       deviceId: null,
       createdById: actorId,
       people: people.map(personRow),
+      helpCallId: call?.id ?? null,
     })
     return { incident: { id: made.id, number: made.number, kind: body.kind, status: 'OPEN' as const, anonymous: false, version: 1 } }
   })

@@ -28,11 +28,11 @@ import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, t
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
-import { answerNotice, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, listPresses, lookBefore, mailInvoice, paperLink, undoPresses, type Asked, type Goods, type MailState, type Press, type Work } from './api'
-import { answerOf, beforeOf, deskAddressOf, failedAt, goodsOf, groupsOf, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
+import { answerOf, beforeOf, deskAddressOf, failedAt, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
-import { LatePanel, NoPricePanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
+import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
 
@@ -88,7 +88,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [sideProblem, setSideProblem] = useState<Phrase | null>(null)
   const [notice, setNotice] = useState<{ tone: 'danger' | 'warning' | 'info'; words: Phrase; list?: readonly string[] } | null>(null)
-  const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; run: (override: OverrideInput) => void } | null>(null)
+  const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; run: (override: OverrideInput) => void } | null>(null)
   const [statement, setStatement] = useState<StatementState | null>(null)
   const [papers, setPapers] = useState<PapersModel>({ q: '', found: null, problem: null, order: null, papers: null, papersProblem: null, busy: null })
 
@@ -242,18 +242,35 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (!goodsPicked || !before || !seen) return
       const key = newIdempotencyKey()
       await ensureFresh('stepUp.sentence.issue')
-      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
       setAnyway(null)
       const row = asked.results[0]!
       if (!row.press) {
         const warnings = warningsOf(row.problems)
-        if (warnings) return setAnyway({ warnings, run: (reason) => void invoiceAndSend(reason) })
+        if (warnings) return setAnyway({ warnings, words: t('go.send'), run: (reason) => void invoiceAndSend(reason) })
         const why = pressProblemOf(row.problems[0] ?? { code: 'OTHER', path: '', message: '' })
         setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
         return void look()
       }
       settled(asked, [seen.party.name])
       go({ pick: null })
+      await read()
+    })
+
+  /** One reminder, with the person's own words; what may be passed asks why, in the same window as an invoice's. */
+  const sendReminder = (customer: string, override?: OverrideInput) =>
+    act('remind', async () => {
+      if (!side?.reminder) return
+      const mine = side.text && (side.text.body !== side.reminder.text?.body || side.text.subject !== side.reminder.text?.subject) ? side.text : null
+      const asked = await askReminders(api, [{ id: side.reminder.id, version: side.reminder.version, ...(mine ? { body: mine.body, ...(mine.subject ? { subject: mine.subject } : {}) } : {}) }], newIdempotencyKey(), override)
+      setAnyway(null)
+      const problems = asked.results[0]!.problems
+      const warnings = warningsOf(problems)
+      if (warnings) return setAnyway({ warnings: warnings.map(({ code }) => ({ code, words: t(holdKey(code)) })), words: t('late.send'), run: (reason) => void sendReminder(customer, reason) })
+      if (!settled(asked, [customer]) && problems[0]) {
+        const why = pressProblemOf(problems[0])
+        setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
+      }
       await read()
     })
 
@@ -287,6 +304,14 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     const invoice = await getInvoice(api, invoiceId)
     if (!invoice.pdfFileId) return setSideProblem({ key: 'mail.why.NO_PAPER' })
     const { download } = await downloadLink(api, invoice.pdfFileId)
+    window.open(storeUrl(download.url), '_blank', 'noopener')
+  }
+
+  /** The e-invoice file for the bookkeeper; it is made with the number, and once more here when it is still missing. */
+  const saveFile = async (invoiceId: string) => {
+    const invoice = await getInvoice(api, invoiceId)
+    if (!invoice.xmlFileId) return setSideProblem({ key: 'notSent.noFile' })
+    const { download } = await downloadLink(api, invoice.xmlFileId)
     window.open(storeUrl(download.url), '_blank', 'noopener')
   }
 
@@ -390,6 +415,8 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             problem={sideProblem}
             mayRemind={remind}
             mayWrite={receivablesCan.manage}
+            asOf={work?.asOf}
+            off={!!work && !work.remindersOn.includes(row.companyId)}
             invoiceHref={invoiceHref(row.id)}
             onMoney={can.recordPayments ? () => cameIn.open({ customer: { id: row.party.id, name: row.party.name, companyId: row.companyId }, invoiceId: row.id }) : null}
             more={[
@@ -397,22 +424,16 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
               { id: 'stop', label: t('more.stop'), href: receivablesHref },
             ]}
             onText={(text) => setSide((now) => (now ? { ...now, text } : now))}
-            onSend={() =>
-              void act('remind', async () => {
-                if (!side?.reminder) return
-                const mine = side.text && (side.text.body !== side.reminder.text?.body || side.text.subject !== side.reminder.text?.subject) ? side.text : null
-                const asked = await askReminders(api, [{ id: side.reminder.id, version: side.reminder.version, ...(mine ? { body: mine.body, ...(mine.subject ? { subject: mine.subject } : {}) } : {}) }], newIdempotencyKey())
-                const refused = asked.results[0]!.problems[0]
-                if (!settled(asked, [row.party.name]) && refused) {
-                  const why = pressProblemOf(refused)
-                  setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
-                }
-                await read()
-              })
-            }
+            onSend={() => void sendReminder(row.party.name)}
             onWrite={() =>
               void act('write', async () => {
-                await prepareReminder(api, { companyId: row.companyId, partyId: row.party.id, invoiceIds: [row.id] }, newIdempotencyKey())
+                try {
+                  await prepareReminder(api, { companyId: row.companyId, partyId: row.party.id, invoiceIds: [row.id] }, newIdempotencyKey())
+                } catch (error) {
+                  const why = failedAt(error)
+                  if (!why?.startsWith('reminder/')) throw error
+                  setSideProblem({ key: pressProblemOf({ code: why.slice('reminder/'.length), path: why, message: '' }).key })
+                }
                 await read()
               })
             }
@@ -444,6 +465,41 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       }
       case 'refused':
         return <RefusedPanel row={picked.row} href={invoiceHref(picked.row.id, '?tab=sdi')} onClose={close} />
+      case 'notSent': {
+        const row = picked.row
+        const same = (work?.notSent?.rows ?? []).filter((other) => other.id !== row.id && other.why === 'NO_LINK').map((other) => other.id)
+        return (
+          <NotSentPanel
+            row={row}
+            others={row.why === 'NO_LINK' ? same.length : 0}
+            busy={busy !== null}
+            problem={sideProblem}
+            mayIssue={can.issueInvoices}
+            mayManage={can.manageInvoices}
+            href={invoiceHref(row.id)}
+            onSend={() =>
+              void act('tax', async () => {
+                const key = newIdempotencyKey()
+                await ensureFresh('stepUp.sentence.sdi')
+                await guard('stepUp.sentence.sdi', () => sendNow(api, row.id, key))
+                go({ pick: null })
+                await read()
+              })
+            }
+            onElsewhere={(all) =>
+              void act('elsewhere', async () => {
+                const ids = all ? [row.id, ...same] : [row.id]
+                await saySentElsewhere(api, ids, true, newIdempotencyKey())
+                doneWithUndo({ message: t('notSent.said', { count: ids.length, number: row.number ?? '—' }), undo: async (key) => saySentElsewhere(api, ids, false, key), onAnswer: () => void read() })
+                go({ pick: null })
+                await read()
+              })
+            }
+            onFile={() => void act('file', () => saveFile(row.id))}
+            onClose={close}
+          />
+        )
+      }
       case 'unsent': {
         const row = picked.row
         return (
@@ -617,7 +673,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           }}
         />
       )}
-      <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: t('go.send'), run: (override) => anyway?.run(override), busy: busy !== null }} />
+      <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: anyway?.words ?? '', run: (override) => anyway?.run(override), busy: busy !== null }} />
 <StepUpModal open={stepUp.open} title={f('stepUp.title')} sentence={stepUp.sentence ? f(stepUp.sentence) : ''} busy={stepUp.busy} error={stepUp.problem ? f(stepUp.problem) : null} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} confirmLabel={f('stepUp.confirm')} />
     </>
   )

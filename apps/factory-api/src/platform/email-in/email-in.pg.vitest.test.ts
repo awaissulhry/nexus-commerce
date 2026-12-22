@@ -345,6 +345,18 @@ describe('a reply by its headers', () => {
     expect(byReply).toMatchObject({ status: 'MATCHED', matchedBy: 'HEADERS', threadId: thread.id })
     const byReferences = await deliver({ from: 'luca@buyer-two.example.com', to: ['ordini@in-a.example.com'], subject: 'Re: offerta', messageId: '<h2@buyer-two.example.com>', references: ['<nobody@elsewhere.example.org>', '<out-2a@in-a.example.com>'], text: 'Ok.' })
     expect(byReferences).toMatchObject({ status: 'MATCHED', matchedBy: 'HEADERS', threadId: thread.id })
+    // The company was put away meanwhile: an answer to its old mail waits in Mail to sort, with why, and joins nothing.
+    const { companyId } = await first(`SELECT "companyId" FROM "Thread" WHERE id = $1`, [thread.id])
+    await admin(`UPDATE "Company" SET status = 'ARCHIVED' WHERE id = $1`, [companyId])
+    try {
+      const late = await deliver({ from: 'luca@buyer-two.example.com', to: ['ordini@in-a.example.com'], subject: 'Re: offerta', messageId: '<h9@buyer-two.example.com>', inReplyTo: '<out-2b@in-a.example.com>', text: 'Ancora una cosa.' })
+      expect(late).toMatchObject({ status: 'TRIAGE', threadId: thread.id, messageId: null })
+      const listed = (await triager.get('/email/inbound?limit=50')).body.mails as Json[]
+      expect(listed.find((mail) => mail.id === late.id)).toMatchObject({ status: 'TRIAGE', putAway: true })
+      expect(listed.filter((mail) => mail.id !== late.id && mail.putAway)).toEqual([])
+    } finally {
+      await admin(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = $1`, [companyId])
+    }
     // Their own earlier mail is no key: only what we sent is.
     const notOurs = await deliver({ from: 'luca@buyer-two.example.com', to: ['ordini@in-a.example.com'], subject: 'Re', messageId: '<h3@buyer-two.example.com>', inReplyTo: '<h1@buyer-two.example.com>', text: 'x', verdicts: { dmarc: 'GRAY' } })
     expect(notOurs).toMatchObject({ status: 'TRIAGE', threadId: null, senderPartyId: partyTwo })

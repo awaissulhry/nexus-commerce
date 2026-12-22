@@ -15,9 +15,11 @@ const db = (facts: { order?: { status: string; closedAt: Date | null }; purchase
   ({
     salesOrder: { findUnique: async () => facts.order ?? { status: 'CONFIRMED', closedAt: null } },
     purchaseOrder: { findUnique: async () => facts.purchase ?? null },
-    message: { findUnique: async () => ({ attachmentFileIds: facts.newerPaperAt ? ['f1'] : [] }) },
+    user: { findMany: async () => [] },
+    emailOutbound: { findMany: async () => [] },
+    message: { findUnique: async () => ({ attachmentFileIds: facts.newerPaperAt ? ['f1'] : [], bodyText: 'Hello.' }) },
     generatedDocument: {
-      findMany: async () => [{ recordType: 'SalesOrder', recordId: 'o', kind: 'ORDER_CONFIRMATION', version: 1 }],
+      findMany: async () => [{ recordType: 'SalesOrder', recordId: 'o', fileId: 'f1', kind: 'PACKING_LIST', version: 1 }],
       findFirst: async ({ where }: { where: { createdAt: { gt: Date } } }) => (facts.newerPaperAt! > where.createdAt.gt ? { id: 'd2' } : null),
     },
   }) as unknown as FactoryClient

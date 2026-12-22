@@ -368,7 +368,11 @@ export type Worker = z.infer<typeof workerSchema>
  * A worker just added or changed, and what became of their language at the site: THERE already, ON with this change, WAITS for a letter to
  * the workers in it, or the floor screens do not speak it (NO_WORDS); null: the change was not about a language.
  */
-const savedWorkerSchema = workerSchema.extend({ language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+const savedWorkerSchema = workerSchema.extend({
+  language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable(),
+  /** A staff record of the same name that has no floor sign-in: most likely the same person, and nobody joined the two (only of a new worker). */
+  sameName: z.object({ employeeId: z.string(), name: z.string() }).nullable().optional(),
+})
 export type WorkerLanguage = NonNullable<z.infer<typeof savedWorkerSchema>['language']>
 export type SavedWorker = z.infer<typeof savedWorkerSchema>
 
@@ -395,8 +399,9 @@ export const issueBadge = (api: ApiClient, workerId: string, idempotencyKey: str
   })
 export const revokeBadge = (api: ApiClient, badgeId: string, status: 'LOST' | 'REVOKED') =>
   api.post(`/auth/floor/badges/${encodeURIComponent(badgeId)}/revoke`, { body: { status }, schema: z.object({ id: z.string(), status: z.string() }) })
-export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string) =>
-  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
+/** `stopBadge`: the badge is lost too; it stops with the old PIN. */
+export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string, stopBadge = false) =>
+  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: stopBadge ? { stopBadge } : {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
 
 // ---- platform/print ----------------------------------------------------------------------------------------------
 

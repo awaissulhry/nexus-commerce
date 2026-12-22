@@ -225,16 +225,21 @@ export async function issuedTo(db: Reader, siteId: string, open: readonly string
   return [...net.values()].filter((entry) => entry.quantity.gt(0)).map((entry) => ({ ...entry, quantity: q4(entry.quantity) }))
 }
 
-const KIT_OUT = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED'] as const satisfies readonly SubcontractOrderStatus[]
+/** A closed job too: what it used and nobody booked is with its work order, never to be bought a second time. */
+const KIT_OUT = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED'] as const satisfies readonly SubcontractOrderStatus[]
+
+/** The key of a move that a receipt from a workshop writes (purchasing/subcontracting/receive.ts). */
+const RECEIVED_BACK = 'purchasing.subcontract.receive:'
 
 /**
- * What still lies at the workshops for each work order: its kits' lines that were sent, as far as the workshop's place still holds them
- * (used there it is issued to the work order, sent back it is on our shelf again). The kit sent last has it first.
+ * What still lies at the workshops for each work order: of each kit's line what was sent and is neither used, nor lost, nor back in our house
+ * (used there it is issued to the work order, sent back it is on our shelf again), and never more than the workshop's place holds. A kit line
+ * stays SENT for good, so the whole of it is never what is out: two jobs with one lot at one workshop would take each other's.
  */
 export async function atWorkshopsFor(db: Reader, siteId: string): Promise<WorkOrderIssue[]> {
   const lines = await db.subcontractKitLine.findMany({
     where: { siteId, status: 'SENT', subcontractOrder: { is: { status: { in: [...KIT_OUT] } } } },
-    select: { itemId: true, itemColourId: true, lotId: true, baseQuantity: true, subcontractOrder: { select: { locationId: true, workOrderId: true } } },
+    select: KIT_LINE_OUT,
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
   })
   if (lines.length === 0) return []
@@ -247,14 +252,63 @@ export async function atWorkshopsFor(db: Reader, siteId: string): Promise<WorkOr
   const left = new Map<string, Decimal>()
   for (const row of into) left.set(keyAt(row.toLocationId!, row), new Dec(row._sum.baseQuantity?.toString() ?? '0'))
   for (const row of outOf) left.set(keyAt(row.fromLocationId!, row), (left.get(keyAt(row.fromLocationId!, row)) ?? ZERO).minus(row._sum.baseQuantity?.toString() ?? '0'))
-  return lines.flatMap((line) => {
+  const lying = lines.filter((line) => (left.get(keyAt(line.subcontractOrder.locationId, line)) ?? ZERO).gt(0))
+  const out = await stillOutOf(db, siteId, lying)
+  return lying.flatMap((line) => {
     const key = keyAt(line.subcontractOrder.locationId, line)
     const there = left.get(key) ?? ZERO
-    const quantity = Dec.min(there, line.baseQuantity.toString())
+    const quantity = Dec.min(there, out.get(line.id) ?? ZERO)
     if (!quantity.gt(0)) return []
     left.set(key, there.minus(quantity))
     return [{ workOrderId: line.subcontractOrder.workOrderId, itemId: line.itemId, itemColourId: line.itemColourId, quantity: q4(quantity) }]
   })
+}
+
+const KIT_LINE_OUT = {
+  id: true,
+  itemId: true,
+  itemColourId: true,
+  lotId: true,
+  hideId: true,
+  quantity: true,
+  baseQuantity: true,
+  subcontractOrder: { select: { id: true, number: true, locationId: true, workOrderId: true } },
+} as const satisfies Prisma.SubcontractKitLineSelect
+
+/** Per sent kit line, in base units: sent, less what the workshop used or lost (as booked), less what came back into the house (booked or not). */
+async function stillOutOf(db: Reader, siteId: string, lines: readonly Prisma.SubcontractKitLineGetPayload<{ select: typeof KIT_LINE_OUT }>[]): Promise<ReadonlyMap<string, Decimal>> {
+  if (lines.length === 0) return new Map()
+  const orders = new Map(lines.map((line) => [line.subcontractOrder.id, line.subcontractOrder]))
+  const booked = new Map((await db.subcontractConsumption.groupBy({ by: ['kitLineId'], where: { kitLineId: { in: lines.map((line) => line.id) } }, _sum: { usedQuantity: true, scrappedQuantity: true } })).map((row) => [row.kitLineId, new Dec(row._sum.usedQuantity?.toString() ?? '0').plus(row._sum.scrappedQuantity?.toString() ?? '0')]))
+  // The material a receipt brought back: named by the receipt, on an older one by the order's number.
+  const receipts = await db.subcontractReceipt.findMany({ where: { subcontractOrderId: { in: [...orders.keys()] } }, select: { subcontractOrderId: true, returnMoveIds: true } })
+  const orderOf = new Map(receipts.flatMap((receipt) => receipt.returnMoveIds.map((id) => [id, receipt.subcontractOrderId] as const)))
+  const back = await db.stockMove.findMany({
+    where: {
+      siteId,
+      fromLocationId: { in: [...new Set([...orders.values()].map((order) => order.locationId))] },
+      reversals: { none: {} },
+      OR: [{ id: { in: [...orderOf.keys()] } }, { idempotencyKey: { startsWith: RECEIVED_BACK }, reference: { in: [...orders.values()].map((order) => order.number) } }],
+    },
+    select: { id: true, fromLocationId: true, reference: true, itemId: true, itemColourId: true, lotId: true, hideId: true, baseQuantity: true },
+  })
+  const goods = (orderId: string, row: { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => [orderId, row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')
+  const came = new Map<string, Decimal>()
+  for (const move of back) {
+    const orderId = orderOf.get(move.id) ?? [...orders.values()].find((order) => order.number === move.reference && order.locationId === move.fromLocationId)?.id
+    if (orderId) came.set(goods(orderId, move), (came.get(goods(orderId, move)) ?? ZERO).plus(move.baseQuantity.toString()))
+  }
+  // Lines of the same goods of one job share what came back.
+  return new Map(
+    lines.map((line) => {
+      const [sent, base, used] = [new Dec(line.quantity.toString()), new Dec(line.baseQuantity.toString()), booked.get(line.id) ?? ZERO]
+      const rest = Dec.max(ZERO, base.minus(sent.isZero() ? used : used.times(base).div(sent)))
+      const key = goods(line.subcontractOrder.id, line)
+      const taken = Dec.min(rest, came.get(key) ?? ZERO)
+      came.set(key, (came.get(key) ?? ZERO).minus(taken))
+      return [line.id, rest.minus(taken)]
+    }),
+  )
 }
 
 // ---- stock and lots ---------------------------------------------------------------------------------------------------

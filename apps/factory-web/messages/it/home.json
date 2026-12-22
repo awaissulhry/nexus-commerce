@@ -116,9 +116,11 @@
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
       "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
+      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
+      "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare",
       "FLOOR_ASK": "Domande della produzione a cui rispondere",
-      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
-      "MACHINE_BROKEN": "Macchine che aspettano qualcuno"
+      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -134,15 +136,15 @@
       "on": "Scade il {date}"
     },
     "row": {
+      "openRecord": "Apri {record} (⌘-clic: una nuova scheda)",
+      "ageToday": "In attesa da oggi",
+      "age_one": "In attesa da {count} giorno",
+      "age_other": "In attesa da {count} giorni",
       "mail": {
         "SIGN_IN": "Ricollega…",
         "LIMIT": "Guarda",
         "NO_ANSWER": "Guarda"
-      },
-      "openRecord": "Apri {record} (⌘-clic: una nuova scheda)",
-      "ageToday": "In attesa da oggi",
-      "age_one": "In attesa da {count} giorno",
-      "age_other": "In attesa da {count} giorni"
+      }
     },
     "flow": {
       "title": "Dov'è il lavoro",
@@ -563,9 +565,9 @@
           "register": "il registro dei trattamenti",
           "publicNotice": "l'informativa privacy pubblica",
           "staffNotice": "l'informativa al personale",
+          "portalTerms": "le regole del portale",
           "workerNotice": "l'informativa ai lavoratori",
-          "dpia": "la DPIA firmata",
-          "portalTerms": "le regole del portale"
+          "dpia": "la DPIA firmata"
         },
         "complianceChecks": {
           "REVISION": "nessuna revisione rilasciata",
@@ -685,6 +687,18 @@
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
       "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
+      "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine.",
+      "HURT_REPORT.WAITS": "{place}: il {calledAt} qualcuno ha chiamato per una persona ferita. Non c’è ancora una segnalazione.",
+      "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "L’ultimo giorno di {name} è stato il {day}. L’accesso all’ufficio funziona ancora.",
+      "LEFT_SIGN_IN_OPEN.blocks": "Può ancora leggere quello che legge l’ufficio: chiudi l’accesso.",
+      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "Tieni tu gli accessi.",
       "FLOOR_ASK.ASK_LOGO": "La produzione chiede: manca il logo · {number} · {about}",
       "FLOOR_ASK.ASK_PATCH": "La produzione chiede: manca la toppa · {number} · {about}",
       "FLOOR_ASK.ASK_TO_PATCH": "La produzione chiede: va al reparto toppe · {number} · {about}",
@@ -700,13 +714,7 @@
       "MAIL_STOPPED.NO_ANSWER.blocks": "Le email aspettano. L’app riprova ogni pochi minuti e le manda da sola.",
       "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
       "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
-      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",
-      "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
-      "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
-      "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
-      "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
-      "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
-      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine."
+      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica."
     },
     "actions": {
       "menu": "Azioni su {record}",
@@ -948,6 +956,10 @@
         "short": "Conversazione chiusa",
         "body": "Risponde a una conversazione chiusa. Sbloccala per metterla comunque in quella conversazione, oppure assegnala a un altro record."
       }
+    },
+    "putAway": {
+      "short": "Società messa via",
+      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
     },
     "whyTitle": {
       "TRIAGE": "Nessun record trovato",

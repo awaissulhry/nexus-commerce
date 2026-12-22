@@ -57,7 +57,7 @@ async function inUseOf(db: Db, companyId: string): Promise<ReadonlySet<Part>> {
         OR EXISTS (SELECT 1 FROM "TechnicalFile" r WHERE r."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "SustainabilityClaim" r WHERE r."companyId" = a.company)) AS "fullQuality",
       EXISTS (SELECT 1 FROM places p CROSS JOIN LATERAL (SELECT 1 FROM "PlanVersion" v JOIN "PromiseRecord" r ON r."tenantId" = v."tenantId" AND r."planVersionId" = v."id" WHERE v."tenantId" = p."tenantId" AND v."siteId" = p."id" LIMIT 1) one) AS "planAhead",
-      EXISTS (SELECT 1 FROM "MeasurementProfile" m JOIN "SalesOrderLine" r ON r."tenantId" = m."tenantId" AND r."measurementProfileId" = m."id" WHERE r."companyId" = a.company) AS "riders",
+      EXISTS (SELECT 1 FROM "SalesOrderLine" r WHERE r."companyId" = a.company AND r."measurementProfileId" IS NOT NULL) AS "riders",
       (EXISTS (SELECT 1 FROM "WorkOrderKit" r JOIN "WorkOrder" w ON w."tenantId" = r."tenantId" AND w."id" = r."workOrderId" WHERE w."companyId" = a.company)
         OR EXISTS (SELECT 1 FROM "TransferOrder" r WHERE r."companyId" = a.company)) AS "giveOut",
       (EXISTS (SELECT 1 FROM "SampleRound" r WHERE r."companyId" = a.company)

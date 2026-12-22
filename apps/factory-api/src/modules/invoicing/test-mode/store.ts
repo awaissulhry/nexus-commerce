@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { SEND_WITHIN_DAYS } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import type { SimulatedOutcome } from '@nexus/factory-domain/invoicing/test-mode/test-mode'
 import type { CommandTx } from '../../../core/command'
 import type { Reader } from '../store'
@@ -18,13 +19,15 @@ export interface EInvoiceSettings {
   readonly liveSetById: string | null
   readonly simulateOutcome: SimulatedOutcome
   readonly selfInvoicesOn: boolean
+  /** By how many days an issued invoice is at the tax office. */
+  readonly sendWithinDays: number
   /** The row's version, or null while the company has none. */
   readonly version: number | null
 }
 
-const COLUMNS = { testMode: true, liveSince: true, liveSetById: true, simulateOutcome: true, selfInvoicesOn: true, version: true } as const satisfies Prisma.CompanyEInvoiceSettingsSelect
+const COLUMNS = { testMode: true, liveSince: true, liveSetById: true, simulateOutcome: true, selfInvoicesOn: true, sendWithinDays: true, version: true } as const satisfies Prisma.CompanyEInvoiceSettingsSelect
 
-export const NO_ROW: EInvoiceSettings = Object.freeze({ testMode: true, liveSince: null, liveSetById: null, simulateOutcome: 'DELIVERED', selfInvoicesOn: false, version: null })
+export const NO_ROW: EInvoiceSettings = Object.freeze({ testMode: true, liveSince: null, liveSetById: null, simulateOutcome: 'DELIVERED', selfInvoicesOn: false, sendWithinDays: SEND_WITHIN_DAYS.usual, version: null })
 
 /** A company's settings (no row: the defaults). */
 export async function readSettings(db: Reader, companyId: string): Promise<EInvoiceSettings> {
@@ -37,8 +40,8 @@ export async function readSettings(db: Reader, companyId: string): Promise<EInvo
  * waits for this command), so what the command read is what the database's guards read.
  */
 export async function lockSettings(tx: CommandTx, companyId: string): Promise<EInvoiceSettings> {
-  const rows = await tx.$queryRaw<{ testMode: boolean; liveSince: Date | null; liveSetById: string | null; simulateOutcome: SimulatedOutcome; selfInvoicesOn: boolean; version: number }[]>`
-    SELECT "testMode", "liveSince", "liveSetById", "simulateOutcome"::text AS "simulateOutcome", "selfInvoicesOn", "version" FROM "CompanyEInvoiceSettings" WHERE "id" = ${companyId}::uuid FOR SHARE`
+  const rows = await tx.$queryRaw<{ testMode: boolean; liveSince: Date | null; liveSetById: string | null; simulateOutcome: SimulatedOutcome; selfInvoicesOn: boolean; sendWithinDays: number; version: number }[]>`
+    SELECT "testMode", "liveSince", "liveSetById", "simulateOutcome"::text AS "simulateOutcome", "selfInvoicesOn", "sendWithinDays", "version" FROM "CompanyEInvoiceSettings" WHERE "id" = ${companyId}::uuid FOR SHARE`
   return rows[0] ?? NO_ROW
 }
 

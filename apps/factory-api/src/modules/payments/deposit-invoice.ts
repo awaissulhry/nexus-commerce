@@ -1,13 +1,13 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
-import { depositInvoiceDecision, depositInvoiceWaitMs } from '@nexus/factory-domain/invoicing/deposit'
-import { command, type CommandCaller, type CommandTx } from '../../core/command'
+import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
+import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
+import { mayOn } from '../invoicing/store'
+import { goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
-import { lockMoney } from './locks'
-// B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
-import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
+import { lockAll, lockMoney } from './locks'
 
 /**
  * The deposit invoice (TD02) of a deposit whose payment's own command did not make it (B-W2b-F48, after B-W2b-436's bug 2;
@@ -68,19 +68,24 @@ function namesOf(through: PaidThrough, depositRequestId: string): { readonly iss
   return { issued: 'payments.bankDepositInvoice', held: 'payments.bankDepositInvoiceHeld', key: `bank-td02.${through.matchId}.${depositRequestId}`, heldKey: `bank-td02-held.${through.matchId}.${depositRequestId}`, input: { matchId: through.matchId, depositRequestId }, source: { matchId: through.matchId } }
 }
 
+/** The history row of a deposit's invoice made before the invoice of its goods. */
+const FIRST = 'payments.depositInvoiceFirst'
+
 type Owed = { readonly outcome: 'not_required' | 'exists'; readonly companyId: string } | { readonly outcome: 'owed'; readonly amount: number; readonly companyId: string }
 
 /** What the request is owed in a TD02 for this payment (read again under the request's lock in the command). */
 async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, companyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
   if (!request) return null
-  const payment = await db.payment.findUnique({ where: { id: paid.paymentId }, select: { status: true } })
+  const payment = await db.payment.findUnique({ where: { id: paid.paymentId }, select: { status: true, createdAt: true } })
   // What this payment placed on the request, its reversals counted (a taken-back acceptance places nothing).
   const placed = payment?.status === 'RECEIVED' ? ((await db.paymentAllocation.aggregate({ where: { paymentId: paid.paymentId, depositRequestId: request.id }, _sum: { amount: true } }))._sum.amount ?? 0) : 0
-  // B-OP-043 (order page N6): any shipment made for the order or carrying its garments.
-  const shipped = request.orderId ? await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(request.orderId), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } }) : null
-  const decision = depositInvoiceDecision({ fiscalDocument: request.fiscalDocument, fiscalRule: request.fiscalRule, paidAmount: placed, paidOn: paid.paidOn, goodsLeftOn: shipped?.shippedAt ? businessDate(shipped.shippedAt) : null })
+  // Goods that left in the minutes this invoice waited were paid before they left: the time the money was written says it, not the end of the wait.
+  const left = await goodsLeftAt(db, request.orderId)
+  const decision = depositInvoiceDecision({ fiscalDocument: request.fiscalDocument, fiscalRule: request.fiscalRule, paidAmount: placed, paidOn: paid.paidOn, goodsLeftOn: left?.on ?? null, writtenBeforeTheyLeft: left !== null && !!payment && left.at > payment.createdAt })
   if (!decision.required || placed <= 0) return { outcome: 'not_required', companyId: request.companyId }
+  // Made already, before the invoice of its goods (depositInvoicesFirst).
+  if (await db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: request.id, action: FIRST, after: { path: ['paymentId'], equals: paid.paymentId } }, select: { id: true } })) return { outcome: 'exists', companyId: request.companyId }
   if ((await db.invoice.count({ where: { depositRequestId: request.id, docType: 'TD02', status: 'DRAFT' } })) > 0) return { outcome: 'exists', companyId: request.companyId }
   const { paid: paidOnRequest, invoiced } = await depositNotInvoiced(db, request.id)
   const amount = Math.min(placed, paidOnRequest - invoiced)
@@ -113,6 +118,44 @@ export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: De
     })
     return 'held'
   }
+}
+
+const firstHeld = (code: DepositFirstHeld, facts?: { readonly minutes?: number; readonly why?: string }): DomainError => {
+  const words = depositFirstWords(code, facts)
+  return new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
+}
+
+/**
+ * Inside the command that makes an invoice of these orders' goods, before it takes the deposits off: money of a deposit that still waits for
+ * its own invoice gets it now, so the goods' invoice takes it off. (Paid, shipped and invoiced within the ten minutes is the normal day of
+ * "pay before shipping".) By whoever may issue invoices; for anybody else the goods' invoice waits, in words. A refusal of the deposit's
+ * invoice refuses the goods' invoice: never one without the other. The worker finds it made when its minutes are over.
+ */
+export async function depositInvoicesFirst(tools: CommandTools, scope: { readonly companyId: string; readonly partyId: string }, orderIds: readonly string[]): Promise<string[]> {
+  const { tx, context, now } = tools
+  const seen = (await waitingDepositsOf(tx, orderIds)).filter((deposit) => deposit.companyId === scope.companyId)
+  if (seen.length === 0) return []
+  await lockAll(tx, context, 'deposit', seen.map((deposit) => deposit.depositRequestId))
+  const made: string[] = []
+  for (const deposit of (await waitingDepositsOf(tx, orderIds)).filter((row) => row.companyId === scope.companyId)) {
+    if (deposit.drafted) throw firstHeld('DEPOSIT_INVOICE_DRAFT')
+    if (context.audience !== 'system' && !(context.audience === 'office' && mayOn(context, INVOICES_ISSUE, scope))) {
+      throw firstHeld('DEPOSIT_INVOICE_WAITS', { minutes: Math.ceil(Math.max(...deposit.money.map((money) => depositInvoiceWaitMs(money.writtenAt, now))) / 60_000) })
+    }
+    for (const money of deposit.money) {
+      let invoiceId: string
+      try {
+        invoiceId = await issueDeposit(tools, (await readDepositRequest(tx, deposit.depositRequestId))!, money.amount, money.paidOn)
+      } catch (error) {
+        if (error instanceof DomainError) throw firstHeld('DEPOSIT_INVOICE_FIRST', { why: error.message })
+        throw error
+      }
+      const number = (await tx.invoice.findUnique({ where: { id: invoiceId }, select: { number: true } }))?.number ?? null
+      tools.audit({ action: FIRST, recordType: 'DepositRequest', recordId: deposit.depositRequestId, companyId: deposit.companyId, after: { paymentId: money.paymentId, invoiceId, number } })
+      made.push(invoiceId)
+    }
+  }
+  return made
 }
 
 /** On bank_match.accepted: the TD02 of each deposit request the acceptance's recorded payment placed money on. */

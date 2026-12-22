@@ -69,6 +69,7 @@ export function PersonSide({ person, model, onAction }: { readonly person: Perso
       >
         {may.giveOffice ? button(t('side.give'), ask('giveOffice')) : null}
         {office && person.act === 'SEND_AGAIN' ? button(t('act.SEND_AGAIN'), now('sendAgain')) : null}
+        {office && person.act === 'CLOSE_OFFICE' ? button(t('act.CLOSE_OFFICE'), now('closeOffice')) : null}
         {may.newPhone ? button(t('side.newPhone'), ask('newPhone')) : null}
         {office?.ownerOnly && office.status === 'ACTIVE' ? <span className="fw-ev-hint">{t('side.ownerOnly')}</span> : null}
         {office?.status === 'SUSPENDED' && model.all?.mayAdd.office && !office.self ? button(t('act.OPEN_AGAIN'), now('openOffice')) : null}

@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
-import { DAY_WINDOW_MS, fitsToday, isNoAnswerProblem, isPublicMail, isSignInProblem, mailTurnOf, MAX_PUBLIC_A_DAY, MAX_WAIT_MS, nextTurnAt, NO_ANSWER_REST_MS, NO_ANSWER_SAID_MS, NOT_NOW_REST_MS, turnLimit, type EmailFailureCode, type EmailWaitReason, type MailboxProblem, type MailTurn } from '@nexus/factory-domain/email/mailbox'
+import { DAY_WINDOW_MS, fitsToday, isNoAnswerProblem, isNotTakenProblem, isPublicMail, isSignInProblem, mailTurnOf, MAX_PUBLIC_A_DAY, MAX_WAIT_MS, nextTurnAt, NO_ANSWER_REST_MS, NO_ANSWER_SAID_MS, NOT_NOW_REST_MS, NOT_TAKEN_SAID, turnLimit, type EmailFailureCode, type EmailWaitReason, type MailboxProblem, type MailTurn } from '@nexus/factory-domain/email/mailbox'
 import type { OutboundStatus } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import type { FactoryDatabase } from '@nexus/factory-db'
@@ -19,7 +19,8 @@ import { mailboxOf, makeSenders, markSenders, restsUntil, senderStateOf, senders
  * The queue of the factory's own mailbox. A mailbox sends some hundred mails a day, and it can be paused or stop letting us in:
  *
  *   hold      asked for each mail before it is claimed (outbound.ts): may it go now? Every person a mail goes to in the last 24
- *             hours counts. The day's last mails are kept for invitations and sign-in links (factory-domain email/mailbox).
+ *             hours counts. The day's last mails are kept for invitations and links, and the codes have a number of their own (factory-domain
+ *             email/mailbox).
  *   wait      a mail on a record's thread waits in the queue (its text is kept: waitingFor, waitingSince); a mail whose text is
  *             never kept (a sign-in link, a notice) cannot, so it did not go, and says why.
  *   go on     the scheduler (every 5 minutes), and at once "Go on" and "Connect", let the oldest go while the day has room.
@@ -62,16 +63,19 @@ export interface HeldMail {
   readonly bcc: readonly string[]
   /** The person of the office who sent it; null: the app itself, or somebody without a login. */
   readonly createdById: string | null
+  /** Its whole text is kept, so it can go later (outbound.ts isKept). */
+  readonly kept: boolean
 }
 
-const turnOf = (mail: Pick<HeldMail, 'templateKey' | 'messageId' | 'createdById'>): MailTurn => mailTurnOf({ templateKey: mail.templateKey, onThread: mail.messageId !== null, byOffice: mail.createdById !== null })
+type Turned = Pick<HeldMail, 'templateKey' | 'messageId' | 'createdById' | 'kept'>
+const turnOf = (mail: Turned): MailTurn => mailTurnOf({ templateKey: mail.templateKey, onThread: mail.messageId !== null, canWait: mail.kept, byOffice: mail.createdById !== null })
 
 /** Why this mail may not go now from the mailbox, or null. */
 export async function holdOf(db: Db, mailbox: Mailbox, mail: HeldMail, now: Date): Promise<EmailWaitReason | null> {
   const stop = stopOf(mailbox, now)
   const turn = turnOf(mail)
-  // Nobody answered a moment ago: papers rest a little; who stands at a door cannot wait, so theirs is tried all the same.
-  const tries = stop === 'NO_ANSWER' && !mailbox.settings.silence?.saidAt && (turn === 'FIRST' || turn === 'PUBLIC')
+  // Nobody answered a moment ago: papers rest a little; what cannot wait is tried all the same.
+  const tries = stop === 'NO_ANSWER' && !mailbox.settings.silence?.saidAt && turn !== 'NORMAL' && turn !== 'LAST'
   if (stop && !tries) return stop
   const sent = await sentLately(db, mailbox.settings.address, now)
   return fitsToday({ used: usedBy(sent), usedPublic: usedByPublic(sent), dailyLimit: mailbox.settings.dailyLimit, recipients: mail.to.length + mail.cc.length + mail.bcc.length, turn }) ? null : 'DAILY_LIMIT'
@@ -97,12 +101,12 @@ export async function tooManyAsked(db: Db, mail: Pick<HeldMail, 'templateKey' | 
  * What the mail service said when it did not take a mail (or a test): kept on the account, and every company's sender follows, so
  * nothing says "sent" meanwhile. A sign-in answer stops the mailbox until a person connects it again; "enough for today" rests it; no
  * answer at all is a silence, said once it has lasted. `keyId`: the key the try was made with — an answer to an older key says nothing
- * about the mailbox a person has just connected again.
+ * about the mailbox a person has just connected again. `mailId`: the mail it did not take.
  */
-export async function recordStop(tools: CommandTools, accountId: string, problem: MailboxProblem, keyId: string | null): Promise<void> {
+export async function recordStop(tools: CommandTools, accountId: string, problem: MailboxProblem, keyId: string | null, mailId?: string): Promise<void> {
   const { tx, now } = tools
   const mailbox = await mailboxOf(tx)
-  const said = mailbox && mailbox.id === accountId && mailbox.credentialsSecretId === keyId ? newsOf(mailbox, problem, now) : null
+  const said = mailbox && mailbox.id === accountId && mailbox.credentialsSecretId === keyId ? newsOf(mailbox, problem, now, mailId) : null
   if (!mailbox || !said) {
     tools.audit({ action: 'email.mailboxSaid', recordType: 'IntegrationAccount', recordId: accountId, after: { problem, unchanged: true } })
     return
@@ -114,11 +118,19 @@ export async function recordStop(tools: CommandTools, accountId: string, problem
 }
 
 /** What changes on the account for this answer, and what is told; null: known already, or nothing about the mailbox itself. */
-function newsOf(mailbox: Mailbox, problem: MailboxProblem, now: Date): { readonly settings: Partial<Mailbox['settings']>; readonly change: 'STOPPED' | 'NO_ANSWER' | 'LIMIT' | null } | null {
+function newsOf(mailbox: Mailbox, problem: MailboxProblem, now: Date, mailId: string | undefined): { readonly settings: Partial<Mailbox['settings']>; readonly change: 'STOPPED' | 'NO_ANSWER' | 'LIMIT' | 'REFUSES' | null } | null {
   const { settings } = mailbox
   const at = toUtcIso(now)
   if (isSignInProblem(problem)) return isSignInProblem(settings.problem) ? null : { settings: { problem, problemAt: at, silence: null }, change: 'STOPPED' }
   if (problem === 'DAILY_LIMIT') return restsUntil(settings, now) ? null : { settings: { limitHitAt: at, fullSaidAt: at }, change: 'LIMIT' }
+  if (isNotTakenProblem(problem)) {
+    // Different mails: one that is tried again and again is about itself.
+    const known = settings.notTaken
+    if (!mailId || known?.saidAt || known?.mails.includes(mailId)) return null
+    const mails = [...(known?.mails ?? []), mailId]
+    const says = mails.length >= NOT_TAKEN_SAID
+    return { settings: { notTaken: { mails, since: known?.since ?? at, saidAt: says ? at : null } }, change: says ? 'REFUSES' : null }
+  }
   if (!isNoAnswerProblem(problem) || isSignInProblem(settings.problem)) return null
   const since = settings.silence?.since ?? at
   const lasts = now.getTime() - Date.parse(since) >= NO_ANSWER_SAID_MS
@@ -126,19 +138,23 @@ function newsOf(mailbox: Mailbox, problem: MailboxProblem, now: Date): { readonl
   return { settings: { silence: { since, triedAt: at, problem, saidAt } }, change: saidAt === at && settings.silence?.saidAt !== at ? 'NO_ANSWER' : null }
 }
 
-/** The mail service answered again after a silence: what waited goes, and when the silence was said, its end is said too. Inside a command. */
-export async function endSilence(tools: CommandTools, accountId: string): Promise<number> {
+/**
+ * It took a mail, or let us in after a silence: what was wrong is over. After a silence what waited goes; what was said is said to be over.
+ * `took`: a mail was really taken (a sign-in alone says nothing about mails that were not). Inside a command.
+ */
+export async function answersAgain(tools: CommandTools, accountId: string, took: boolean): Promise<number> {
   const mailbox = await mailboxOf(tools.tx)
-  const silence = mailbox && mailbox.id === accountId ? mailbox.settings.silence : null
-  if (!mailbox || !silence) {
+  const known = mailbox && mailbox.id === accountId ? mailbox.settings : null
+  const notTaken = took ? (known?.notTaken ?? null) : null
+  if (!mailbox || !known || (!known.silence && !notTaken)) {
     tools.audit({ action: 'email.mailboxAnswers', recordType: 'IntegrationAccount', recordId: accountId, after: { unchanged: true } })
     return 0
   }
-  const settings = await writeSettings(tools.tx, mailbox, { silence: null })
-  await markSenders(tools.tx, accountId, senderStateOf({ ...mailbox, settings }, tools.now), tools.now)
-  const gone = await letWaitingGo(tools, { ...mailbox, settings })
-  tools.audit({ action: 'email.mailboxAnswers', recordType: 'IntegrationAccount', recordId: accountId, before: { silentSince: silence.since, problem: silence.problem }, after: { silentSince: null, gone } })
-  if (silence.saidAt) tools.emit(eventFor(mailboxChanged, { subject: accountId, companyId: null, payload: { accountId, change: 'RESUMED', problem: null } }))
+  const settings = await writeSettings(tools.tx, mailbox, { silence: null, ...(notTaken ? { notTaken: null } : {}) })
+  if (known.silence) await markSenders(tools.tx, accountId, senderStateOf({ ...mailbox, settings }, tools.now), tools.now)
+  const gone = known.silence ? await letWaitingGo(tools, { ...mailbox, settings }) : 0
+  tools.audit({ action: 'email.mailboxAnswers', recordType: 'IntegrationAccount', recordId: accountId, before: { silentSince: known.silence?.since ?? null, problem: known.silence?.problem ?? null, notTaken: notTaken?.mails.length ?? 0 }, after: { silentSince: null, gone } })
+  if (known.silence?.saidAt || notTaken?.saidAt) tools.emit(eventFor(mailboxChanged, { subject: accountId, companyId: null, payload: { accountId, change: 'RESUMED', problem: null } }))
   return gone
 }
 
@@ -146,17 +162,18 @@ export async function endSilence(tools: CommandTools, accountId: string): Promis
 const FULL_SAID_MS = 20 * 60 * 60_000
 
 /**
- * The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. The codes have a
- * number of their own, so theirs is another sentence: papers wait and go by themselves, a code that finds no room does not go.
+ * The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. Papers wait and
+ * go by themselves; a code did not go, nor did a mail with a link: two other sentences. A notice also stands on the screen: nothing is said.
  */
-export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>, mail: Pick<HeldMail, 'templateKey' | 'messageId' | 'createdById'>): Promise<void> {
-  const mailbox = await mailboxOf(tools.tx)
+export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>, mail: Turned): Promise<void> {
+  const turn = turnOf(mail)
+  const mailbox = turn === 'LAST' ? null : await mailboxOf(tools.tx)
   if (!mailbox || mailbox.id !== id) return
-  const codes = turnOf(mail) === 'PUBLIC'
-  const saidAt = codes ? mailbox.settings.codesSaidAt : mailbox.settings.fullSaidAt
+  const [change, key] = turn === 'PUBLIC' ? (['CODES', 'codesSaidAt'] as const) : turn === 'NORMAL' ? (['LIMIT', 'fullSaidAt'] as const) : (['LINKS', 'linksSaidAt'] as const)
+  const saidAt = mailbox.settings[key]
   if (saidAt && tools.now.getTime() - Date.parse(saidAt) < FULL_SAID_MS) return
-  await writeSettings(tools.tx, mailbox, codes ? { codesSaidAt: toUtcIso(tools.now) } : { fullSaidAt: toUtcIso(tools.now) })
-  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: codes ? 'CODES' : 'LIMIT', problem: 'DAILY_LIMIT' } }))
+  await writeSettings(tools.tx, mailbox, { [key]: toUtcIso(tools.now) })
+  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change, problem: 'DAILY_LIMIT' } }))
 }
 
 /** The waiting mails that may go now, oldest first, while the day has room: back to the worker. Inside a command. */
@@ -193,13 +210,14 @@ export async function endWaiting(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'
   for (;;) {
     const rows = await tx.emailOutbound.findMany({ where: { AND: [{ status: 'QUEUED', waitingFor: { not: null } }, where] }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, waitingFor: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], take: 500 })
     if (rows.length === 0) return ended
-    await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ANY(${rows.map((row) => row.id)}::uuid[]) FOR UPDATE`
-    await tx.emailOutbound.updateMany({ where: { id: { in: rows.map((row) => row.id) }, status: 'QUEUED', waitingFor: { not: null } }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true } })
-    for (const row of rows) {
+    // Only those that still wait once they are ours: one the worker has just taken goes its own way, and nothing is written of it here.
+    const ours = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "EmailOutbound" WHERE id = ANY(${rows.map((row) => row.id)}::uuid[]) AND "status" = 'QUEUED' AND "waitingFor" IS NOT NULL FOR UPDATE`).map((row) => row.id))
+    await tx.emailOutbound.updateMany({ where: { id: { in: [...ours] } }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true } })
+    for (const row of rows.filter((entry) => ours.has(entry.id))) {
       tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'QUEUED', waitingFor: row.waitingFor }, after: { status: 'FAILED', failureCode: code } })
       tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' satisfies OutboundStatus } }))
     }
-    ended += rows.length
+    ended += ours.size
   }
 }
 
@@ -232,8 +250,10 @@ async function endLapsed(tools: Pick<CommandTools, 'tx' | 'now' | 'emit' | 'audi
 export interface QueueView {
   /** The people mails went to in the last 24 hours. */
   readonly used: number
+  /** Without the codes, which have a number of their own. */
+  readonly papers: number
   readonly dailyLimit: number
-  /** From here on normal mails wait; the rest of the day is for invitations and sign-in links. */
+  /** From so many `papers` on normal mails wait; the rest of the day is for links, invitations and codes. */
   readonly keptFrom: number
   readonly waiting: { readonly count: number; readonly for: EmailWaitReason; readonly oldestAt: Date; readonly nextAt: Date | null } | null
 }
@@ -247,6 +267,7 @@ export async function queueView(db: Db, mailbox: Mailbox, now: Date): Promise<Qu
   const reason = stop ?? oldest?.waitingFor ?? null
   return {
     used: usedBy(sent),
+    papers: usedBy(sent) - usedByPublic(sent),
     dailyLimit: mailbox.settings.dailyLimit,
     keptFrom: turnLimit(mailbox.settings.dailyLimit, 'NORMAL'),
     waiting: oldest && reason ? { count, for: reason, oldestAt: oldest.queuedAt, nextAt: reason === 'DAILY_LIMIT' ? (restsUntil(mailbox.settings, now) ?? nextTurnAt(sent, mailbox.settings.dailyLimit, now)) : null } : null,
@@ -272,7 +293,7 @@ async function askAgain(options: MailboxCronOptions, tenantId: string, requestId
   const caller = callerFor(options.database, systemContext(tenantId, requestId))
   const problem = await problemOf(() => (options.check ?? ((asked, id) => processEmail().mail.checkMailbox(asked, id)))(caller, mailbox.id))
   const { result } = await runCommand(caller, { name: 'email.askMailbox', input: { accountId: mailbox.id, problem } }, async (tools) => {
-    if (problem === null) return { gone: await endSilence(tools, mailbox.id) }
+    if (problem === null) return { gone: await answersAgain(tools, mailbox.id, false) }
     await recordStop(tools, mailbox.id, problem, mailbox.credentialsSecretId)
     return { gone: 0 }
   }, settings)

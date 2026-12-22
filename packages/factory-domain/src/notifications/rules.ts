@@ -105,6 +105,9 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
   'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: papers and messages wait and go by themselves', it: 'Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli' },
   'notifications.mailbox.codes': { en: 'Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand', it: 'Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano' },
+  'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
+  'notifications.mailbox.refuses': { en: 'The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why', it: 'Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché' },
+  'notifications.mailbox.limitSet': { en: '{actor} set the limit of {title} to {count} mails in 24 hours', it: '{actor} ha messo il limite di {title} a {count} email in 24 ore' },
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
@@ -148,6 +151,8 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
+  'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
+  'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before
@@ -334,6 +339,7 @@ export const MESSAGE_TEMPLATES = {
   // {record}: the company, the site or the group whose rule it is; {count}: how many, when one save made several softer.
   'notifications.rules.softer.quoteDiscount': { en: '{actor} changed a rule at {record}: more discount may be given without asking', it: '{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere' },
   'notifications.rules.softer.quoteMargin': { en: '{actor} changed a rule at {record}: a quote may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì' },
+  'notifications.rules.softer.quoteMarginRole': { en: '{actor} changed a rule at {record}: the quotes of one role may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: i preventivi di un ruolo possono rendere meno prima che serva un sì' },
   'notifications.rules.softer.quoteDeposit': { en: '{actor} changed a rule at {record}: a customer pays less before we start', it: '{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo' },
   'notifications.rules.softer.cancelFee': { en: '{actor} changed a rule at {record}: a cancelled order costs the customer less', it: '{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente' },
   'notifications.rules.softer.returnFee': { en: '{actor} changed a rule at {record}: a return costs the customer less', it: '{actor} ha cambiato una regola di {record}: un reso costa meno al cliente' },
@@ -350,6 +356,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.rules.softer.whoLetsGo': { en: '{actor} changed a rule at {record}: who put goods on hold may also let them go', it: '{actor} ha cambiato una regola di {record}: chi ha bloccato la merce può anche sbloccarla' },
   'notifications.rules.softer.leatherReport': { en: '{actor} changed a rule at {record}: a report of the supplier is enough for leather again', it: '{actor} ha cambiato una regola di {record}: per la pelle basta di nuovo il rapporto del fornitore' },
   'notifications.rules.softer.smallestGroup': { en: '{actor} changed a rule at {record}: figures are shown for smaller groups of people', it: '{actor} ha cambiato una regola di {record}: i dati si vedono per gruppi di persone più piccoli' },
+  'notifications.rules.softer.figureRoles': { en: '{actor} changed a rule at {record}: one more role sees the figures of one person', it: '{actor} ha cambiato una regola di {record}: un altro ruolo vede i dati di una sola persona' },
   'notifications.rules.softer.noSkill': { en: '{actor} changed a rule at {record}: a worker without the skill for a step is held back less', it: '{actor} ha cambiato una regola di {record}: un addetto senza la competenza per una fase è fermato di meno' },
   'notifications.rules.softer.lockReport': { en: '{actor} changed a rule at {record}: locking a machine reports no danger any more', it: '{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo' },
   'notifications.rules.softerMany': { en: '{actor} made {count} rules at {record} softer: look in Settings › Rules', it: '{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole' },

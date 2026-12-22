@@ -37,6 +37,7 @@ export const TESTING_FAKE: CompanyEInvoicing = {
   state: { code: 'TEST', banner: 'E-invoice test mode — nothing goes to SDI', simulated: false },
   connection: { state: 'ACTIVE', accounts: [account(1, 'FAKE')] },
   goLive: { allowed: true, problems: [] },
+  sendWithinDays: 12,
   testSent: 4,
   simulateOptions: [{ outcome: 'DELIVERED' }, { outcome: 'REJECTED' }, { outcome: 'NOT_DELIVERABLE' }],
   rules: { selfInvoicesOn: false },
@@ -52,6 +53,7 @@ export const TESTING_SIMULATED: CompanyEInvoicing = {
   state: { code: 'TEST', banner: 'E-invoice test mode — nothing goes to SDI', simulated: true },
   connection: { state: 'ACTIVE', accounts: [account(2, 'SANDBOX')] },
   goLive: { allowed: false, problems: [{ code: 'PROVIDER_NOT_CHOSEN' }] },
+  sendWithinDays: 12,
   testSent: 1,
 }
 

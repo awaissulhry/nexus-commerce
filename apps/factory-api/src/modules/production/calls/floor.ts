@@ -14,6 +14,7 @@ import { processFiles } from '../../../platform/files/service'
 // owr-s5-9: a floor voice note keeps its length (StoredFile.durationSeconds).
 import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { reachesWorkOrder } from '../work-orders/scope'
+import { readsHealthOfCall } from '../../safety/incidents/call-health'
 import { contextOf, floorOf, refuse } from './access'
 import { isSendersCall } from './station'
 import { codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
@@ -209,9 +210,11 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
       where: { bundleId: bundle.id },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       take: BASKET_CALLS_MAX,
-      select: { id: true, status: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, askTo: true, type: { select: { code: true } } },
+      select: { id: true, siteId: true, status: true, workerId: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, askTo: true, type: { select: { code: true } }, station: { select: { companyId: true } } },
     })
-    const ids = rows.map((row) => row.id)
+    // A closed call for a person hurt: its answer and its files are for safety and the caller.
+    const health = new Set(rows.filter((row) => readsHealthOfCall(actorOf(context), { companyId: row.station.companyId, siteId: row.siteId }, { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)).map((row) => row.id))
+    const ids = [...health]
     const files = ids.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'HelpCall', recordId: { in: ids }, kind: { in: ['PHOTO', 'AUDIO'] }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, kind: true } })
     return {
       basket: { id: bundle.id, code: bundle.code },
@@ -228,7 +231,7 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
           sentAt: row.sentAt.toISOString(),
           minutes: open ? minutesOpen(row.sentAt, now) : null,
           escalated: row.escalatedAt !== null,
-          answer: row.status === 'SOLVED' ? row.resolutionNote : null,
+          answer: row.status === 'SOLVED' && health.has(row.id) ? row.resolutionNote : null,
           answeredAt: row.status === 'SOLVED' && row.solvedAt ? row.solvedAt.toISOString() : null,
           spot: row.spot ?? null,
           files: files.filter((file) => file.recordId === row.id).map((file) => ({ id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO' })),
