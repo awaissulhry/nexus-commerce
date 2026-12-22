@@ -54,7 +54,8 @@ export interface World {
   /** The declaration and the paper for the user of the product put on file, so goods may leave (a file store must be in use). */
   filePapers(): Promise<void>
   /** `planner`: who plans shipments; `planningDesigner`: a factory designer who plans them too; `reader`: who only reads them; `shipper`: answers, and may let goods leave without their papers on file;
-   *  `designer`: reads files and orders, as a designer of the factory does; `fileReader`: the same, and plans shipments; `warehouse`, `sales`: the real roles, with their real rights. */
+   *  `designer`: reads files and orders, as a designer of the factory does; `fileReader`: the same, and plans shipments; `warehouse`, `sales`:
+   *  the real roles, with their real rights. */
   office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'planningDesigner' | 'shipper' | 'designer' | 'fileReader' | 'warehouse' | 'sales', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   /** The same with an Idempotency-Key, as a tablet sends every write. */

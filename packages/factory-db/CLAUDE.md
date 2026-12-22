@@ -910,6 +910,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    too but goes the other way: keep it IN `prisma/migrations`, under a timestamp before its schema folder, while
    `npm run migration` runs (the generated index needs the extension). A guards folder with no schema folder of its own (…_inventory_issue_work_order_guards) still gets a policy
    folder after it (the generator's output again): the policy folder is always the last migration.
+   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
+   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
+   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

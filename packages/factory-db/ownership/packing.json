@@ -29,6 +29,15 @@
         "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["createdById"] }
       }
     },
+    "ParcelBasket": {
+      "about": "The office and the site's floor (the card of a basket scanned into a carton) add and remove which basket lies in which carton of a DRAFT shipment. Baskets are the factory's own: a portal or link session reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "delete"] },
+        "factory_floor_runtime": { "privileges": ["select", "insert", "delete"], "scopedBy": ["site"] }
+      }
+    },
     "ShippingMarkTemplate": {
       "about": "The office keeps what a company's carton marks show per customer or brand, and its default (LOG-013), and switches a template off; box labels (2026-12-22): its rows, logos and QR switch too. The floor reads them (Close carton prints the marks).",
       "kind": "tenant",

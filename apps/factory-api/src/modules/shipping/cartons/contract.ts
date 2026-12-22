@@ -109,7 +109,7 @@ export const scanContract = defineContract({
   params: shipmentParams,
   body: input({
     version,
-    /** The serial, SKU, barcode or batch label as scanned. */
+    /** The basket's card, the serial, SKU, barcode or batch label as scanned. */
     code,
     /** The cell chosen on the size grid (a batch label names no size). */
     cellId: id().optional(),
@@ -120,7 +120,8 @@ export const scanContract = defineContract({
   }),
   response: {
     200: output({
-      scan: output({ kind: z.enum(['SERIAL', 'SKU', 'BATCH']), cellId: id(), parcelId: id(), cartonSeq: z.number().int(), shipmentLineId: id(), serialId: id().nullable(), newCarton: z.boolean() }),
+      /** `quantity`: how many garments went in with it (a basket's card: all of the basket the shipment needs), `basket`: the card's code. */
+      scan: output({ kind: z.enum(['SERIAL', 'SKU', 'BATCH', 'BASKET']), cellId: id(), parcelId: id(), cartonSeq: z.number().int(), shipmentLineId: id(), serialId: id().nullable(), newCarton: z.boolean(), quantity: z.number().int(), basket: z.string().nullable() }),
       bench: benchSchema,
     }),
   },
@@ -129,7 +130,7 @@ export const scanContract = defineContract({
 export const takeOutContract = defineContract({
   params: cartonParams,
   body: input({ version, code, cellId: id().optional() }),
-  response: { 200: output({ takenOut: output({ parcelId: id(), cartonSeq: z.number().int(), cellId: id(), serialId: id().nullable(), reopened: z.boolean() }), bench: benchSchema }) },
+  response: { 200: output({ takenOut: output({ parcelId: id(), cartonSeq: z.number().int(), cellId: id(), serialId: id().nullable(), quantity: z.number().int(), reopened: z.boolean() }), bench: benchSchema }) },
 })
 
 const copies = z.number().int().min(1).max(10).optional()

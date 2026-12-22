@@ -26,10 +26,10 @@ const SHIPMENT = { id: true, companyId: true, siteId: true, partyId: true, statu
 export const portalBoxReader = (reader: PortalReader): BoxReader => {
   const { session, actor } = reader
   const may = !session.preview && can(actor, PORTAL_BOXES_RECEIVE, { companyId: session.company.id, partyId: session.partyId })
-  return { door: 'portal', partyId: session.partyId, mayReceive: () => may }
+  return { door: 'portal', partyId: session.partyId, personId: session.userId, mayReceive: () => may }
 }
 
-const viewOf = async (reader: PortalReader, shipment: BoxShipment): Promise<BoxesView> => (await reader.inTenant(async (client) => boxesOf(client, [(await readShipment(client, shipment.id)) ?? shipment], portalBoxReader(reader)))).get(shipment.id)!
+const viewOf = async (reader: PortalReader, shipment: BoxShipment, now: Date): Promise<BoxesView> => (await reader.inTenant(async (client) => boxesOf(client, [(await readShipment(client, shipment.id)) ?? shipment], portalBoxReader(reader), now))).get(shipment.id)!
 
 /** GET /portal/boxes/by-code. */
 export async function portalBoxByCode(app: FastifyInstance, request: FastifyRequest, code: string) {
@@ -40,7 +40,7 @@ export async function portalBoxByCode(app: FastifyInstance, request: FastifyRequ
     client.shipment.findFirst({ where: { number: { in: numbers }, partyId: session.partyId, companyId: session.company.id, status: { in: [...SHOWN_SHIPMENT_STATUSES] }, parcels: { some: { seq } } }, select: SHIPMENT }),
   )
   if (!shipment || shipment.partyId !== session.partyId) throw noBox()
-  return { number: shipment.number, seq, orderId: shipment.salesOrderId, boxes: await viewOf(reader, shipment) }
+  return { number: shipment.number, seq, orderId: shipment.salesOrderId, boxes: await viewOf(reader, shipment, portalOf(app).auth.clock.now()) }
 }
 
 async function act(
@@ -71,7 +71,7 @@ async function act(
       return { shipmentId: current.id }
     }),
   ).catch(ifNothingChanged(() => null))
-  return viewOf(reader, shipment)
+  return viewOf(reader, shipment, auth.clock.now())
 }
 
 /** POST /portal/shipments/:shipmentId/boxes/:parcelId/received, and …/boxes/received for every box still to come. */

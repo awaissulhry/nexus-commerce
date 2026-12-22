@@ -1,3 +1,4 @@
+import { deliveryFollowWaitMs } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
@@ -55,6 +56,8 @@ export function orderHandlers(): EventHandler[] {
       name: 'sales.ordersFollowShipments',
       events: ['shipment.status_changed'],
       attempts: 10,
+      // A delivery can be taken back for a minute by who received the last box: the order and its payment days follow after that.
+      delayMs: deliveryFollowWaitMs,
       async handle(event, { caller }) {
         const payload = event.payload as { shipmentId: string; number?: string; to: string }
         if (!SHIPPED_MOVES.has(payload.to)) return

@@ -1,0 +1,209 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ComponentType } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
+import { CARTON_REFUSALS } from '@nexus/factory-domain/shipping/cartons/rules'
+import { CATALOGUE, messagesFor, URDU } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { basketHome, PACKING } from '../../../basket/fixtures'
+import { BasketHomeView, type BasketHomeViewModel } from '../../../basket/home/view/BasketHomeView'
+import { deptOf, homeOf } from '../../../basket/model'
+import { signedInFrame } from '../../../frame/fixtures'
+import { phoneNavOf } from '../../../frame/phone-nav'
+import type { QueueItem } from '../../../queue/model'
+import { FLOOR_NAMESPACES } from '../../routes'
+import type { BoxPage } from './api'
+import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
+import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
+import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, refusedScans, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
+import { scannerGate } from './use-scanner-off'
+
+/** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
+
+const kept = (code: string, extra: Partial<QueueItem> = {}): QueueItem => ({ kind: 'shipping.carton.scan', payload: { shipmentId: 'box-1', code }, recordedAt: null, refusal: null, ...extra }) as unknown as QueueItem
+const open = page({ contents: [SUIT(1), GLOVE(), JERSEY()] }, [carton(1, 1)])
+
+describe('the pieces of a box', () => {
+  it('a scan kept on the phone counts as in, by the card or by the name a person typed; never more than the box needs', () => {
+    const rows = pieceRows(open.box, [kept('BN-DEMO-0467J1-7'), kept('b-0468j1')])
+    expect(rows.map((row) => [row.name, row.packed, row.saved, row.done])).toEqual([
+      ['Racing suit', 1, 0, true],
+      ['Racing gloves', 0, 1, true],
+      ['Team shirt', 0, 1, true],
+    ])
+    expect(pieceRows(open.box, [kept('BN-DEMO-0466J1-7')])[0]!.saved).toBe(0)
+  })
+  it('keeps only this box\'s own scans that nobody answered yet', () => {
+    const items = [kept('A'), kept('B', { recordedAt: '2026-12-22T09:00:00.000Z' } as Partial<QueueItem>), kept('C', { state: 'refused', refusal: { code: 'X' } } as unknown as Partial<QueueItem>), { ...kept('D'), payload: { shipmentId: 'box-2', code: 'D' } } as QueueItem, { ...kept('E'), kind: 'production.scan.report' } as unknown as QueueItem]
+    expect(keptScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['A'])
+    expect(refusedScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['C'])
+  })
+  it('draws one bar for each piece, twelve at most, and a striped one for what waits', () => {
+    expect(progressOf({ pieces: 3, packed: 1, waits: null }).bars).toEqual(['in', 'out', 'out'])
+    expect(progressOf({ pieces: 1, packed: 1, waits: { quantity: 1, until: null } }).bars).toEqual(['in', 'waits'])
+    const many = progressOf({ pieces: 100, packed: 99, waits: null }).bars
+    expect([many.length, many.filter((bar) => bar === 'in').length]).toEqual([12, 11])
+    expect(progressOf({ pieces: 2, packed: 1, waits: null }, 1).packed).toBe(2)
+  })
+})
+
+describe('where the packer is with a box', () => {
+  const of = (box: Partial<BoxPage['box']>, cartons = [carton(1, 1)], saved = 0) => stageOf(page(box, cartons), saved)
+  it('scans, then the weight, then its label', () => {
+    expect(of({})).toBe('pack')
+    expect(of({ contents: [SUIT(1)] })).toBe('full')
+    expect(of({ contents: [SUIT(1), GLOVE()] }, [carton(1, 1)], 1)).toBe('full')
+    expect(of({ contents: [SUIT(1)] }, [shut(1, 1, 1, '2')])).toBe('packed')
+    expect(of({ status: 'PACKED', contents: [SUIT(1)] }, [shut(1, 1, 1, '2')])).toBe('packed')
+    expect(of({ status: 'SHIPPED' })).toBe('gone')
+  })
+  it('a piece that joins later keeps the box open; somebody else\'s box and a held one take no scan', () => {
+    expect(of({ contents: [SUIT(1)], waits: { quantity: 1, until: null } })).toBe('waiting')
+    expect(of({ packer: { name: 'Omar Demo', hidden: false, mine: false, since: '2026-12-22T08:00:00Z' } })).toBe('taken')
+    expect(of({ packer: { name: 'Sana Demo', hidden: false, mine: true, since: '2026-12-22T08:00:00Z' } })).toBe('pack')
+    expect(of({ hold: 'CREDIT' })).toBe('hold')
+  })
+  it('the next box is one somebody can pack now: not this one, not held, not another packer\'s, not full', () => {
+    expect(nextBox(BOXES.toPack, 'box-1')?.shipmentId).toBe('box-2')
+    expect(nextBox(BOXES.toPack.filter((row) => row.shipmentId !== 'box-2'), 'box-1')?.shipmentId).toBe('box-4')
+    expect(nextBox([BOXES.toPack[2]!], 'box-1')).toBeNull()
+  })
+})
+
+describe('the weight', () => {
+  it('goes to the office with two decimals, above 0', () => {
+    expect([weightKg(6.2), weightKg(4.256), weightKg(0), weightKg(null), weightKg(Number.NaN)]).toEqual(['6.2', '4.26', null, null, null])
+  })
+  it('shows three sizes around the one that fits, pallets last; says when the box carries less', () => {
+    expect(boxSizes(PACKAGING, 'type-m', null)).toMatchObject({ pickedId: 'type-m', shown: [{ id: 'type-s' }, { id: 'type-m' }, { id: 'type-l' }], more: [{ id: 'type-p' }] })
+    expect(boxSizes(PACKAGING, 'type-m', 'type-p').shown.map((type) => type.id)).toEqual(['type-m', 'type-l', 'type-p'])
+    expect(boxSizes(PACKAGING, null, null).pickedId).toBeNull()
+    expect(boxSizes([PACKAGING[0]!], null, null).pickedId).toBe('type-s')
+    expect([tooHeavy('6.2', PACKAGING[0]), tooHeavy('5', PACKAGING[0]), tooHeavy('999', PACKAGING[3])]).toEqual(['5', null, null])
+  })
+})
+
+describe('a hand scanner fired while the window asks the weight', () => {
+  const fire = (keys: readonly string[], gap: number, value: number | null) => {
+    const gate = scannerGate()
+    return keys.map((key, index) => gate(key, 1000 + index * gap, index === 0 ? value : 99))
+  }
+  it('types nothing into it: the number is again what it was before the first key, and the scan is told', () => {
+    const steps = fire([...'0034043416', 'Enter'], 5, 6.2)
+    expect(steps[0]).toEqual({ swallow: false })
+    expect(steps.slice(1, -1).every((step) => step.swallow && step.value === 6.2 && !step.scan)).toBe(true)
+    expect(steps.at(-1)).toEqual({ swallow: true, value: 6.2, scan: true })
+  })
+  it('a person at the keys is no scanner', () => {
+    expect(fire(['6', '.', '2', 'Enter'], 260, null).some((step) => step.swallow)).toBe(false)
+  })
+})
+
+describe('a scan that does not go in', () => {
+  const refused = (code: string) => wrongOf({ kind: 'refused', code, message: '' } as never)
+  it('has words of its own for each code the phone knows, and "put it back" for any other', () => {
+    expect(refused('NOT_RELEASED')).toBe('NOT_RELEASED')
+    expect(refused('SOMETHING_NEW')).toBe('other')
+    expect([wrongOf({ kind: 'offline' } as never), wrongOf({ kind: 'unavailable' } as never), wrongOf({ kind: 'notFound' } as never)]).toEqual(['offline', 'unavailable', 'other'])
+    for (const code of WRONG_CODES) expect(CARTON_REFUSALS as readonly string[], code).toContain(code)
+  })
+  it('is never red when the piece lies in the box already', () => {
+    expect([...HARMLESS].sort()).toEqual(['ALREADY_PACKED', 'BASKET_IN_CARTON'])
+  })
+})
+
+describe('the customer\'s package', () => {
+  it('says what waits and what could be another piece; a tapped piece finds its line', () => {
+    expect(packageRows(PACK).map((row) => [row.line.id, row.kind])).toEqual([['pl-glove', 'other']])
+    expect(packageRows({ ...PACK, lines: [{ ...PACK.lines[1]!, waits: 1 }] }).map((row) => row.kind)).toEqual(['waits'])
+    expect(packageRows(null)).toEqual([])
+    expect(lineOfPiece(PACK, GLOVE())?.id).toBe('pl-glove')
+    expect(lineOfPiece(PACK, SUIT())).toBeNull()
+  })
+})
+
+describe('small things', () => {
+  it('a label is printed, on its way, or not printed', () => {
+    expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['printed', 'printing', 'failed', 'failed', 'failed'])
+  })
+  it('why a label did not print has words for each code, and for one nobody knows', () => {
+    expect([labelProblemOf('invalid_state'), labelProblemOf('something_new'), labelProblemOf(null)]).toEqual(['invalid_state', 'other', 'other'])
+    for (const code of [...LABEL_PROBLEMS, 'other']) expect(CATALOGUE.en['floor-box']![`done.why.${code}`], code).toBeTruthy()
+  })
+  it('a day is today, late or its date', () => {
+    expect([dayWord('2026-12-22', '2026-12-22'), dayWord('2026-12-21', '2026-12-22'), dayWord('2026-12-23', '2026-12-22'), dayWord(null, '2026-12-22')]).toEqual(['today', 'late', 'day', 'none'])
+  })
+  it('the lists read again on what changes a box, and on nothing else', () => {
+    expect([boxesReadAgainOn('shipping.carton_packed'), boxesReadAgainOn('package.moved'), boxesReadAgainOn('production.basket_flag_changed')]).toEqual([true, true, false])
+    // Each one exists and is sent to a packer's phone: a name nobody sends would leave the page waiting.
+    for (const type of BOX_LIVE_TYPES) expect(['shipping.pack', 'print.view'], type).toContain(EVENT_CATALOGUE.get(type, 1)?.live?.floor)
+  })
+})
+
+// ---- the screen --------------------------------------------------------------------------------------------------------------------
+
+const TOP = Object.keys(JSON.parse(readFileSync(new URL('../../../../../messages/en/floor-box.json', import.meta.url), 'utf8')) as Record<string, unknown>)
+const LEFT_KEY = new RegExp(`(?:^|[\\s>"])(?:${TOP.join('|')})\\.[a-zA-Z_]+(?:\\.[a-zA-Z_]+)*(?=[\\s<"])`)
+function draw(node: ReturnType<typeof createElement>, locale: 'en' | 'it' | 'ur'): string {
+  return renderToString(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, FLOOR_NAMESPACES) }, node))
+}
+
+describe('every case draws in the floor\'s three languages', () => {
+  const View = designScreen.view as ComponentType<{ model: unknown }>
+  for (const locale of ['en', 'it', 'ur'] as const) {
+    it(`${locale}: no key left on the page`, () => {
+      for (const item of designScreen.cases) {
+        const html = draw(createElement(View, { model: { ...item.model, locale: locale === 'it' ? 'it' : 'en', rtl: locale === 'ur' } }), locale)
+        expect(html.length, item.id).toBeGreaterThan(300)
+        expect(html.match(LEFT_KEY)?.[0] ?? null, `${item.id} (${locale})`).toBeNull()
+      }
+    })
+  }
+  it('Urdu has every word of it', () => {
+    expect(Object.keys(CATALOGUE.en['floor-box']!).filter((key) => !(key in URDU['floor-box']!))).toEqual([])
+  })
+
+  const html = (id: string) => draw(createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model }), 'en')
+  it('a phone has the camera on; a tablet has its hand scanner\'s field and two columns', () => {
+    expect(html('scan-in')).toContain('fw-px-cam')
+    expect(html('tablet')).not.toContain('fw-px-cam')
+    expect(html('tablet')).toContain('data-wide="true"')
+    expect(html('scan-in')).not.toContain('data-wide')
+  })
+  it('what stops the packer is said, with the next box one tap away', () => {
+    for (const id of ['taken', 'hold', 'paper']) expect(html(id), id).toContain('Next box: SEED-K2')
+    expect(html('paper')).toContain('Quinn Demo')
+    expect(html('taken')).toContain('Omar Demo')
+  })
+  it('a box closed but not marked packed asks for the one press that is left', () => {
+    expect(html('not-marked')).toContain('It is packed')
+    expect(html('done')).not.toContain('It is packed')
+  })
+  it('a label of the test mode says that it is a test', () => {
+    expect(html('courier-label')).toContain('TEST label')
+  })
+})
+
+describe('the packing home', () => {
+  const home = (extra: Partial<BasketHomeViewModel>): BasketHomeViewModel => ({
+    frame: signedInFrame('tile.baskets', { showHome: false, device: 'phone', phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null }), person: 'w-1' } }),
+    pick: { current: deptOf(PACKING, 'en'), open: false, departments: [], stations: null, problem: null, busy: false },
+    state: 'ready',
+    lists: homeOf(basketHome(), []),
+    locale: 'en',
+    readAt: 0,
+    flash: null,
+    ...extra,
+  })
+  it('boxes to pack first, the packed ones that wait, then the baskets here', () => {
+    const drawn = draw(createElement(BasketHomeView, { model: home({ boxes: BOXES, boxesReadAt: 0 }), onAction: () => undefined }), 'en')
+    const at = ['Boxes to pack', 'fw-px-packed', 'In this department'].map((word) => drawn.indexOf(word))
+    expect(at.every((place) => place > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(drawn).toContain('Pack 3 pieces')
+  })
+  it('anywhere else: no such part', () => {
+    expect(draw(createElement(BasketHomeView, { model: home({ boxes: null }), onAction: () => undefined }), 'en')).not.toContain('Boxes to pack')
+  })
+})

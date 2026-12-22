@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import type { Locale } from '../lib/i18n/locales'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
-import { SAMPLE_SHIPMENT, sampleBoxes } from '../lib/box-receipt/design-data'
+import { SAMPLE_SHIPMENT, sampleBoxes, withReceived } from '../lib/box-receipt/design-data'
 import { signInHref } from '../portal/shell/model'
 import { designScreen } from './fixtures'
-import { boxHref, boxOf, officeBoxData, portalBoxData, qrPortal, signInDoor } from './model'
+import { boxPath } from '../lib/box-receipt/model'
+import { boxHref, boxOf, officeBoxData, portalBoxData, qrPortal, scanAct, scannedBoxHref, signInDoor } from './model'
 
 const draw = (id: string, locale: Locale = 'en') =>
   renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
@@ -25,6 +26,13 @@ describe('/box/<code> (Design 2)', () => {
   it('received: who and when, what is still to come, Undo', () => {
     const text = textOf(draw('received'))
     for (const words of ['Box 2 received', '22 Dec, 14:05 by Lia Cliente', 'Box 3 is still to come.', 'Undo']) expect(text, words).toContain(words)
+  })
+
+  it('marked by the scan itself: the page says so, and Undo is right there; also on the last box', () => {
+    expect(textOf(draw('by-scan'))).toContain('Your scan marked it. Box 3 is still to come.')
+    expect(textOf(draw('by-scan', 'it'))).toContain('segnato la scansione')
+    for (const id of ['by-scan', 'last-own']) expect(textOf(draw(id)), id).toContain('Undo')
+    expect(textOf(draw('received'))).not.toContain('Your scan')
   })
 
   it('nothing to press: a reader, a shipment that has not left (with why), the last box (the factory undoes it)', () => {
@@ -47,10 +55,37 @@ describe('/box/<code> (Design 2)', () => {
   it('a wrong code: the one answer, in both languages', () => {
     expect(textOf(draw('not-found'))).toContain('No box with this code. Check the code on the label.')
     expect(textOf(draw('not-found', 'it'))).toContain('Nessun collo con questo codice.')
+    // A customer may hold a box that has not left yet: the page says when a box opens, the same for every code.
+    expect(textOf(draw('not-found-customer'))).toContain('No box with this code. Check the code on the label. A box opens here once it has left the factory.')
+    expect(textOf(draw('not-found'))).not.toContain('left the factory')
   })
 
   it('no catalogue key is drawn as itself', () => {
     for (const entry of designScreen.cases) for (const locale of ['en', 'it'] as const) expect(textOf(draw(entry.id, locale)), `${entry.id} ${locale}`).not.toMatch(/\b(?:page|held|state|notFound|signIn|unavailable)\.[a-zA-Z_]+/)
+  })
+})
+
+describe('the scan that marks by itself', () => {
+  const read = (boxes: ReturnType<typeof sampleBoxes>) => ({ number: 'SH-1', seq: 2, orderId: 'o1', boxes })
+  const open = withReceived(sampleBoxes(), [1])
+  const box2 = open.boxes.find((box) => box.seq === 2)!
+
+  it('the QR, by a person who receives the goods: received', () => {
+    expect(scanAct(portalBoxData('SH-1-2', read(open), 'C1', true))).toEqual({ kind: 'receive', parcelId: box2.parcelId })
+  })
+
+  it('nothing: a link without the label\'s mark, a box received already (never its Undo), a reader, a shipment that has not left, the office', () => {
+    expect(scanAct(portalBoxData('SH-1-2', read(open), 'C1'))).toBeNull()
+    expect(scanAct(portalBoxData('SH-1-2', read(withReceived(sampleBoxes(), [1, 2])), 'C1', true))).toBeNull()
+    expect(scanAct(portalBoxData('SH-1-2', read({ ...open, may: { ...open.may, receive: false } }), 'C1', true))).toBeNull()
+    expect(scanAct(portalBoxData('SH-1-2', read({ ...open, may: { ...open.may, held: 'NOT_LEFT' } }), 'C1', true))).toBeNull()
+    expect(scanAct({ ...officeBoxData('SH-1-2', { number: 'SH-1', seq: 2, company: { id: 'c1', code: 'SCA', name: 'Seed A' }, alsoIn: [], boxes: open }), scanned: true })).toBeNull()
+  })
+
+  it('the label\'s mark goes through the sign-in, so the scan still counts after it', () => {
+    const address = scannedBoxHref('SH/26-2', qrPortal('seed-a~SCA')!)
+    expect(address).toBe('/box/SH%2F26-2?p=seed-a~SCA')
+    expect(boxPath(address)).toBe(address)
   })
 })
 

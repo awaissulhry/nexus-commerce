@@ -145,7 +145,7 @@ type Change = 'lines' | 'parcels' | 'serials' | 'status'
 type PackingView = Awaited<ReturnType<typeof packingView>>
 
 /** One packing command on the shipment, answered with the packing view after it. */
-async function packCommand<Extra extends object = Record<never, never>>(
+export async function packCommand<Extra extends object = Record<never, never>>(
   caller: CommandCaller,
   shipmentId: string,
   spec: { name: `shipping.${string}`; idempotencyKey: string | undefined; input: object; version: number | undefined; change: Change },
@@ -421,7 +421,7 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 
 // ---- DRAFT ⇄ PACKED -------------------------------------------------------------------------------------------------
 
-/** Inside a command on the shipment: DRAFT → PACKED or back (also ../finish: the one press and its way back). */
+/** Inside a command on the shipment: DRAFT → PACKED or back (also ../finish: the one press and its way back; ../packing-phone: a box opened again). */
 export async function moveInCommand(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
   let warnings: CheckResult[] = []

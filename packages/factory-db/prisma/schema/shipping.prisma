@@ -372,6 +372,7 @@ model Shipment {
   splitFrom          Shipment?           @relation("ShipmentSplit", fields: [tenantId, siteId, partyId, splitFromId], references: [tenantId, siteId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   splits             Shipment[]          @relation("ShipmentSplit")
   parcelLines        ParcelLine[]
+  parcelBaskets        ParcelBasket[]
   holds              ShipmentHold[]
   // W2b-6 (wave 48/57): the customer's signature at collection and the day's sheet it is on (Restrict, not Prisma's
   // SetNull default: that would also clear tenantId and siteId).
@@ -591,6 +592,8 @@ model Parcel {
   packagingType  PackagingType?  @relation(fields: [tenantId, packagingTypeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   contents       ParcelLine[]
   serials        GarmentSerial[]
+  /// The baskets whose card was scanned into it (packing.prisma).
+  baskets        ParcelBasket[]
 
   @@unique([tenantId, shipmentId, seq])
   // The target of the lines' and tracking events' references: a parcel of the same site and shipment.

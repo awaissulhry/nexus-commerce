@@ -13,6 +13,7 @@ import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } fro
 import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
+import { useBoxesHere } from '../../tasks/pack/phone/use-boxes'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
 import { keepHome, keptHomeWith, offlineHomeOf } from './kept'
 import { homeReadsAgainOn } from './live'
@@ -36,6 +37,7 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
  * leader's signal (./live.ts), and everything after a break in the stream (pattern: floor/board/Board.tsx).
  * owr-s5-26 step 7 (look W-84; P keeps its list with no network): with no network it draws this person's last lists read on this visit
  * (./kept.ts, page memory only) under the frame's foot line; nothing read yet: "No network: the baskets show when it is back." as before.
+ * At packing (a person who may pack, standing there): the boxes to pack come first (tasks/pack/phone/use-boxes.ts), one tap opens one.
  * Fix round 21 Dec (FR-5, R3 #12): the lists show this person's own Start, Pause and Done that the read does not hold yet (./kept.ts
  * keptHomeWith); a row whose act is still kept on the phone carries the "Saved here" mark.
  */
@@ -61,6 +63,8 @@ export function BasketHome() {
   // owb-fl6: an Undo went through (the bar at the foot): the lists are read again.
   const undone = useUndoChanges()
   const lineId = lineOf(me, device)
+  // At packing the boxes to pack come first, the baskets under them.
+  const packing = useBoxesHere(head.picks)
 
   const read = useCallback(async () => {
     // owr-s5-26 step 7: no network — this person's last lists read on this visit (./kept.ts), else the offline state
@@ -131,6 +135,8 @@ export function BasketHome() {
       case 'open':
         if (action.item) mark(action.item)
         return router.push(basketPath(action.code))
+      case 'openBox':
+        return router.push(`/floor/pack?box=${action.row.shipmentId}`)
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -158,6 +164,8 @@ export function BasketHome() {
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans,
         scanField: me.device.mode !== 'PHONE',
+        boxes: packing.boxes,
+        boxesReadAt: packing.readAt,
       }}
       onFrame={onFrame}
       onAction={onAction}

@@ -1,0 +1,709 @@
+/*
+ * Packing on the phone: layout and DS tokens only. One column on a phone; on a tablet (the frame without the phone's head) the box and its
+ * scan stand beside its pieces. Nothing to press under 48 px, the next step always at the foot in reach of the thumb; logical properties
+ * (Urdu reads right to left), numbers and the printed label stay left to right.
+ */
+.fw-px {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-px-side,
+.fw-px-main {
+  display: grid;
+  align-content: start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .fw-px[data-wide='true']:has(> .fw-px-main) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: var(--nds-space-20);
+    align-items: start;
+  }
+}
+
+/* ── the head of a box ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-head,
+.fw-px-first {
+  display: grid;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+}
+.fw-px-first {
+  gap: var(--nds-space-12);
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-rule, var(--nds-border-strong)));
+}
+.fw-px-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+.fw-px-head-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fw-px-code {
+  font-size: 21px;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fw-px-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.fw-px-sub > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.fw-px-count {
+  flex: none;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.fw-px-bars {
+  display: flex;
+  gap: var(--nds-space-4);
+}
+.fw-px-bars > i {
+  flex: 1;
+  height: 10px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-border-strong);
+}
+.fw-px-bars > i[data-bar='in'] {
+  background: var(--nds-success);
+}
+.fw-px-bars > i[data-bar='waits'] {
+  background: repeating-linear-gradient(135deg, var(--nds-warning) 0 5px, var(--nds-warning-soft) 5px 10px);
+}
+
+/* ── the first box of the list ─────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-pics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-px-pics > li {
+  display: grid;
+  justify-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  padding: var(--nds-space-8) var(--nds-space-4);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+}
+.fw-px-pic-words {
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-bold);
+  text-align: center;
+}
+.nds-floor-btn.fw-px-go {
+  width: 100%;
+  border-color: transparent;
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
+  color: var(--fw-dept-on, var(--nds-surface));
+}
+.fw-px-chips > * {
+  max-width: 100%;
+  border-radius: var(--nds-radius-xl);
+  white-space: normal;
+}
+
+/* ── the camera and its answer ─────────────────────────────────────────────────────────────────────────────────────── */
+.fw-bscan-cam.fw-px-cam {
+  min-height: 184px;
+  padding-bottom: 0;
+}
+.fw-px-cam .fw-bscan-frame {
+  width: 112px;
+  margin-bottom: 26px;
+  border-width: 4px;
+}
+.fw-px-cam .fw-bscan-laser {
+  animation-name: fw-px-laser;
+}
+@keyframes fw-px-laser {
+  0%,
+  100% {
+    transform: translateY(-32px);
+  }
+  50% {
+    transform: translateY(32px);
+  }
+}
+.fw-px-said-place {
+  position: absolute;
+  inset-inline: var(--nds-space-10);
+  bottom: var(--nds-space-10);
+}
+.fw-px-said {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-green-700);
+  color: var(--nds-white);
+  font-size: 17px;
+  line-height: 1.3;
+}
+.fw-px-said[data-tone='saved'] {
+  background: var(--nds-grey-700);
+}
+.fw-px-said[data-tone='bad'] {
+  padding-block: var(--nds-space-16);
+  background: var(--nds-red-700);
+  font-size: 19px;
+}
+.fw-px-said-icon > svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.fw-px-said-words {
+  display: grid;
+  min-width: 0;
+}
+.fw-px-said-line {
+  min-height: 72px;
+  margin: 0;
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  font-size: 20px;
+  line-height: 1.35;
+}
+.fw-px-said-line[data-tone='good'] {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+.fw-px-said-line[data-tone='bad'] {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+/* No camera: one line to type the number on. A tap anywhere on it opens the keyboard (the part's own button lies over the line until then). */
+.nds-floor-scan.fw-px-type .nds-floor-scan-field {
+  position: relative;
+  flex-wrap: nowrap;
+  min-height: 56px;
+  padding-block: 0;
+}
+.nds-floor-scan.fw-px-type .nds-floor-scan-input {
+  flex: 1 1 0;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 16px;
+}
+/* The words end before the keyboard's icon. */
+.nds-floor-scan.fw-px-type .nds-floor-scan-field:has(> .nds-floor-btn[aria-pressed='false']) .nds-floor-scan-input {
+  margin-inline-end: 40px;
+  text-overflow: ellipsis;
+}
+.nds-floor-scan.fw-px-type .nds-floor-scan-field > .nds-floor-btn {
+  flex: none;
+  padding-inline: var(--nds-space-12);
+}
+.nds-floor-scan.fw-px-type .nds-floor-scan-field > .nds-floor-btn[aria-pressed='false'] {
+  position: absolute;
+  inset: 0;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 100%;
+}
+.nds-floor-scan.fw-px-type .nds-floor-scan-field .nds-floor-btn-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A tablet's field stands in the narrow column: its two buttons on a line of their own, words whole. */
+.nds-floor-scan.fw-px-gun .nds-floor-scan-field {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-8);
+  padding-block: var(--nds-space-6);
+}
+.nds-floor-scan.fw-px-gun .nds-floor-scan-input {
+  flex: 1 1 calc(100% - var(--nds-density-icon) - var(--nds-space-10));
+  font-family: inherit;
+  font-size: 17px;
+}
+.nds-floor-scan.fw-px-gun .nds-floor-scan-field > .nds-floor-btn {
+  flex: 1 1 0;
+  min-inline-size: min-content;
+}
+.nds-floor-scan.fw-px-gun .nds-floor-btn-label {
+  overflow-wrap: normal;
+}
+.fw-px-two {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--nds-space-8);
+}
+
+/* ── the pieces ────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-pieces,
+.fw-px-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  list-style: none;
+}
+.fw-px-pieces > li + li,
+.fw-px-rows > li + li {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-px-piece {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 0;
+  background: none;
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+}
+button.fw-px-piece {
+  cursor: pointer;
+}
+.fw-px-piece[data-state='waits'] {
+  background: var(--nds-warning-soft);
+}
+.fw-px-piece[data-choose='true'] {
+  box-shadow: inset 0 0 0 3px var(--nds-primary);
+}
+.fw-px-piece-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.25;
+}
+/* A code reads left to right; in Urdu it still stands under its name. */
+.fw-px-piece-codes,
+.fw-px-boxline .fw-bkc-id {
+  justify-self: start;
+}
+.fw-px-piece-codes {
+  color: var(--nds-text-2);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.fw-px-piece-note {
+  color: var(--nds-warning-text);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-px-mtm {
+  flex: none;
+  max-width: 5rem;
+  color: var(--nds-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+.fw-px-tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 2.5px dashed var(--nds-border-strong);
+  border-radius: 50%;
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.fw-px-tick > svg {
+  width: 22px;
+  height: 22px;
+}
+.fw-px-piece[data-state='in'] .fw-px-tick,
+.fw-px-tick[data-state='in'] {
+  border: 0;
+  background: var(--nds-green-700);
+  color: var(--nds-white);
+}
+.fw-px-piece[data-state='saved'] .fw-px-tick {
+  border: 0;
+  background: var(--nds-grey-700);
+  color: var(--nds-white);
+}
+.fw-px-wait-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  color: var(--nds-warning-text);
+}
+.fw-px-wait-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* ── what stops the packer; a line that opens something ────────────────────────────────────────────────────────────── */
+.fw-px-stop {
+  display: flex;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-danger);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-danger-soft);
+  color: var(--nds-text);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.fw-px-stop[data-tone='plain'] {
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface);
+}
+.fw-px-stop strong {
+  font-size: 19px;
+}
+.fw-px-stop p {
+  margin: var(--nds-space-4) 0 0;
+}
+.fw-px-stop .nds-floor-btn {
+  margin-top: var(--nds-space-12);
+}
+.fw-px-stop-icon > svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  color: var(--nds-danger-text);
+}
+.fw-px-stop[data-tone='plain'] .fw-px-stop-icon > svg {
+  color: var(--nds-text-2);
+}
+.fw-px-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: 17px;
+  text-align: start;
+}
+button.fw-px-line {
+  cursor: pointer;
+}
+.fw-px-line > span {
+  flex: 1;
+  min-width: 0;
+}
+.fw-px-line > svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--nds-text-2);
+}
+
+/* ── the foot ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-foot {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-px-dock {
+  display: flex;
+  align-items: stretch;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-px-dock > .nds-floor-btn:not(.fw-px-second) {
+  flex: 1;
+  min-width: 0;
+}
+.nds-floor-btn.fw-px-second {
+  flex: none;
+}
+.fw-px-left {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--nds-space-8);
+  border: 2px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: 17px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-px-left > svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.fw-px-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-size: 17px;
+}
+
+/* ── the weight ────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-weight,
+.fw-px-other {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+/* The scale is read once and typed: a big number over big keys, all of it on one screen. The steps of 1 kg and Clear are not needed here
+   (the last key takes a digit back). */
+.fw-px-pad .nds-floor-qty-step,
+.fw-px-pad .nds-floor-qty-quick {
+  display: none;
+}
+.fw-px-pad .nds-floor-qty-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fw-px-pad .nds-floor-qty-display {
+  min-height: 68px;
+}
+.fw-px-pad .nds-floor-qty-body {
+  gap: var(--nds-space-12);
+}
+.fw-px-pad .nds-floor-pin-keys {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 60px;
+  gap: var(--nds-space-8);
+  width: 100%;
+  max-width: none;
+}
+/* On a narrow phone the part makes its keys square: here they fill their row. */
+.fw-px-pad .nds-floor-pin-key {
+  aspect-ratio: auto;
+  min-height: 0;
+}
+/* A short phone: lower keys (still 48 px), so the box sizes stay in view. */
+@media (max-height: 760px) {
+  .fw-px-pad .nds-floor-pin-keys {
+    grid-auto-rows: 48px;
+  }
+  .fw-px-pad .nds-floor-qty-display {
+    min-height: 56px;
+  }
+}
+.fw-px-pad .nds-floor-pin-key-word {
+  display: none;
+}
+.fw-px-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-px-sizes .nds-floor-btn {
+  min-width: 0;
+  padding-inline: var(--nds-space-10);
+  font-size: 16px;
+}
+.fw-px-press {
+  display: grid;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-width: 0;
+}
+/* What the press says for every piece, right above it. */
+.fw-px-points {
+  font-size: 15px;
+}
+.fw-px-points ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-14);
+  margin: var(--nds-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-px-points li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-px-points svg {
+  width: 20px;
+  height: 20px;
+  color: var(--nds-success-text);
+}
+
+/* A tablet: the box sizes beside the keys, so nothing hides under the edge. */
+@media (min-width: 720px) {
+  .fw-px-weight {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .fw-px-weight > .fw-px-sizes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-px-weight > :not(.fw-px-pad, .fw-px-sizes) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── another piece ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-other-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-4) 0 0;
+  color: var(--nds-text-2);
+  font-size: 16px;
+}
+.fw-px-other-head > svg {
+  width: 20px;
+  height: 20px;
+}
+.nds-floor-btn.fw-px-pick {
+  justify-content: flex-start;
+  text-align: start;
+}
+.fw-px-pick .nds-floor-btn-label {
+  flex: 1;
+}
+.fw-px-pick-words {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+.fw-px-pick-words > span:first-child {
+  display: grid;
+}
+.fw-px-pick-words small {
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-medium);
+}
+
+/* ── the box is closed ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-px-ok {
+  display: grid;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-success);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+}
+.fw-px-ok-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+.fw-px-ok-head strong {
+  font-size: 21px;
+}
+.fw-px-ok-head .fw-px-tick {
+  width: 46px;
+  height: 46px;
+}
+.fw-px-label {
+  display: grid;
+  gap: 2px;
+  padding: var(--nds-space-12);
+  border: 1.5px solid var(--nds-text);
+  border-radius: var(--nds-radius-md);
+  font-size: 16px;
+}
+.fw-px-label strong {
+  font-size: 25px;
+  line-height: 1.15;
+}
+.fw-px-label bdi {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-px-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-10);
+  min-height: 64px;
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.fw-px-row[data-tone='ask'] {
+  background: var(--nds-warning-soft);
+}
+.fw-px-row[data-tone='bad'] {
+  background: var(--nds-danger-soft);
+}
+.fw-px-row-icon > svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  color: var(--nds-text-2);
+}
+.fw-px-row[data-tone='good'] .fw-px-row-icon > svg {
+  color: var(--nds-success-text);
+}
+.fw-px-row[data-tone='bad'] .fw-px-row-icon > svg {
+  color: var(--nds-danger-text);
+}
+.fw-px-row-text {
+  flex: 1 1 7rem;
+  min-width: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.fw-px-row-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-px-row-end .nds-floor-btn {
+  padding-inline: var(--nds-space-14);
+}
+
+/* Urdu needs more room between its lines. */
+[dir='rtl'] .fw-px-piece-text,
+[dir='rtl'] .fw-px-sub,
+[dir='rtl'] .fw-px-said,
+[dir='rtl'] .fw-px-stop,
+[dir='rtl'] .fw-px-row-text {
+  line-height: 1.8;
+}

@@ -114,8 +114,12 @@ export function boxCodeOfSegment(segment: string): string | null {
   }
 }
 
-/** The box page's address inside this web, or null: exactly `/box/<code>`, nothing after it. */
+/**
+ * The box page's address inside this web, or null: exactly `/box/<code>`, and after it nothing but the label's own `?p=<tenant>~<company>`
+ * — it says that the person came by the QR on the box, so after the sign-in it still counts as a scan.
+ */
 export function boxPath(value: string | null | undefined): string | null {
-  const code = boxCodeOfSegment(/^\/box\/([^/?#]+)$/.exec(value ?? '')?.[1] ?? '')
-  return code === null ? null : `/box/${encodeURIComponent(code)}`
+  const found = /^\/box\/([^/?#]+)(\?p=[A-Za-z0-9._-]{1,64}~[A-Za-z0-9._-]{1,32})?$/.exec(value ?? '')
+  const code = boxCodeOfSegment(found?.[1] ?? '')
+  return code === null ? null : `/box/${encodeURIComponent(code)}${found?.[2] ?? ''}`
 }

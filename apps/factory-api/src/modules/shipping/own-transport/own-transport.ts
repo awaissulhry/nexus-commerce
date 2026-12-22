@@ -170,7 +170,7 @@ export async function getOwnTransport(caller: CommandCaller, shipmentId: string)
   return caller.withClient((client) => transportView(client, shipment.id))
 }
 
-const changed = (tools: CommandTools, shipment: ShipmentHeader) =>
+export const changed = (tools: CommandTools, shipment: ShipmentHeader) =>
   tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, status: shipment.status, change: 'details', partyId: shipment.partyId /* B-SA-004 */ } })
 
 // ── B-OP-030 (order page plan N5): a typed tracking number tells the office (the order's thread: ./tracking-notes.ts) ──
@@ -178,7 +178,7 @@ const changed = (tools: CommandTools, shipment: ShipmentHeader) =>
  * The tracking number of a carrier booked by hand typed, corrected or cleared: every order the shipment carries (B-OP-034: its
  * lines' orders, ordersOfShipment — several since B-OP-047), and whether a tracking link is typed beside it.
  */
-const trackingChanged = async (tools: CommandTools, shipment: ShipmentHeader, hasNumber: boolean, /* B-OP-034 */ hasLink: boolean, /* B-OS-022 */ parcels = 0) =>
+export const trackingChanged = async (tools: CommandTools, shipment: ShipmentHeader, hasNumber: boolean, /* B-OP-034 */ hasLink: boolean, /* B-OS-022 */ parcels = 0) =>
   tools.emit({
     type: 'shipment.tracking_changed',
     subject: shipment.id,

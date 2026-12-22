@@ -477,6 +477,8 @@ model WorkOrderSize {
   garmentDowngrades   GarmentDowngrade[]
   // W2b portal-supply.prisma (wave 22/22): the workshop's progress reports of the cell.
   subcontractProgressReports SubcontractProgressReport[]
+  /// The cartons a basket of it was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, workOrderId, colourwayId, size])
   // The target of the materials', cut pieces' and bundles' references: a cell of the same site and work order.
@@ -804,6 +806,8 @@ model Bundle {
   // quality.prisma: the checks of this basket and its releases ("Passed and release").
   inspections             Inspection[]       @relation("InspectionBundle")
   qualityReleases         QualityRelease[]   @relation("QualityReleaseBundle")
+  /// The cartons its card was scanned into (packing.prisma).
+  packedIn ParcelBasket[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])

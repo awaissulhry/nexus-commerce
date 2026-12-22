@@ -43,8 +43,8 @@ export const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null =
 const forms = (code: string): string[] => [...new Set([code.trim(), code.trim().toUpperCase()])]
 
 /**
- * What a scanned code is: a garment serial, a SKU or barcode (GTIN) of the colour × size matrix, or a batch (or work
- * order) number of a batch label — preferring the work order on this shipment — with the cell the packer chose. Null:
+ * What a scanned code is: a garment serial, a SKU or barcode (GTIN) of the colour × size matrix, the card of a basket, or a
+ * batch (or work order) number of a batch label — preferring the work order on this shipment — with the cell the packer chose. Null:
  * nothing of this factory has it.
  */
 export async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines: readonly BenchLine[]): Promise<ScannedPiece | null> {
@@ -58,7 +58,8 @@ export async function pieceOf(tx: CommandTx, code: string, cellId: string | null
       shipmentLineId: true,
       parcelId: true,
       workOrderSizeId: true,
-      workOrderSize: { select: { salesOrderLineId: true, size: true, colourway: { select: { id: true, code: true } }, workOrder: { select: { style: { select: { id: true, code: true } } } } } },
+      bundleId: true,
+      workOrderSize: { select: { workOrderId: true, salesOrderLineId: true, size: true, colourway: { select: { id: true, code: true } }, workOrder: { select: { style: { select: { id: true, code: true } } } } } },
     },
   })
   if (serial) {
@@ -77,11 +78,21 @@ export async function pieceOf(tx: CommandTx, code: string, cellId: string | null
       shipmentLineId: serial.shipmentLineId,
       onThisShipment: serial.shipmentLineId !== null && lines.some((line) => line.id === serial.shipmentLineId),
       parcelId: serial.parcelId,
+      bundleId: serial.bundleId,
+      workOrderId: serial.workOrderSize.workOrderId,
     }
   }
   const variant = await tx.variant.findFirst({ where: { OR: [{ sku: { in: codes } }, { gtin: { in: codes } }] }, select: { size: true, colourway: { select: { id: true, code: true, style: { select: { id: true, code: true } } } } } })
   if (variant) {
     return { kind: 'SKU', code: code.trim(), styleId: variant.colourway.style.id, styleCode: variant.colourway.style.code, colourwayId: variant.colourway.id, colourwayCode: variant.colourway.code, size: variant.size }
+  }
+  const basket = await tx.bundle.findFirst({
+    where: { status: { not: 'VOID' }, code: { in: codes } },
+    select: { id: true, code: true, quantity: true, workOrderId: true, workOrderSizeId: true, workOrderSize: { select: { size: true, colourway: { select: { id: true, code: true } }, workOrder: { select: { style: { select: { id: true, code: true } } } } } } },
+  })
+  if (basket) {
+    const { size, colourway, workOrder } = basket.workOrderSize
+    return { kind: 'BASKET', bundleId: basket.id, code: basket.code, workOrderId: basket.workOrderId, cellId: basket.workOrderSizeId, styleId: workOrder.style.id, styleCode: workOrder.style.code, colourwayId: colourway.id, colourwayCode: colourway.code, size, quantity: basket.quantity }
   }
   const orders = await tx.workOrder.findMany({ where: { OR: [{ batchNumber: { in: codes } }, { number: { in: codes } }] }, select: { id: true }, take: 20 })
   const order = orders.find((entry) => lines.some((line) => line.workOrderId === entry.id)) ?? orders[0]
@@ -89,12 +100,12 @@ export async function pieceOf(tx: CommandTx, code: string, cellId: string | null
 }
 
 /** The carton contents of a line in its carton changed by `by` garments (made, grown, shrunk or removed). */
-export async function changeContents(tools: CommandTools, shipment: ShipmentHeader, line: { readonly id: string; readonly parcelId: string; readonly size: string }, by: 1 | -1): Promise<void> {
+export async function changeContents(tools: CommandTools, shipment: ShipmentHeader, line: { readonly id: string; readonly parcelId: string; readonly size: string }, by: number): Promise<void> {
   const row = await tools.tx.parcelLine.findFirst({ where: { shipmentLineId: line.id, parcelId: line.parcelId }, select: { id: true, quantity: true } })
   if (!row) {
     if (by < 0) throw new ConflictError('This line has no garment in that carton.')
     await tools.tx.parcelLine.create({
-      data: { id: newId(), siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, parcelId: line.parcelId, shipmentLineId: line.id, size: line.size, quantity: 1, createdById: actorIdOf(tools) },
+      data: { id: newId(), siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, parcelId: line.parcelId, shipmentLineId: line.id, size: line.size, quantity: by, createdById: actorIdOf(tools) },
       select: { id: true },
     })
   } else if (row.quantity + by === 0) {
@@ -105,22 +116,22 @@ export async function changeContents(tools: CommandTools, shipment: ShipmentHead
 }
 
 /**
- * One garment of `from` moves to `toParcelId` (a carton, or null: loose): the line itself (`whole`), onto the cell's line
- * there (`into`), or as a new line of one garment. The source shrinks or goes first (the cell's caps are counted over the
+ * `count` garments of `from` (one, unless a basket's card says more) move to `toParcelId` (a carton, or null: loose): the line
+ * itself (`whole`), onto the cell's line there (`into`), or as a new line of them. The source shrinks or goes first (the cell's caps are counted over the
  * lines). Answers the line that now holds the garment. Its contents and serial are the caller's. `floorReason`: cells.ts
  * floorUnreleasedReason.
  */
-export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader, from: BenchLine, into: BenchLine | null, toParcelId: string | null, whole: boolean, floorReason: string | null): Promise<{ readonly id: string; readonly parcelId: string | null; readonly size: string }> {
+export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader, from: BenchLine, into: BenchLine | null, toParcelId: string | null, whole: boolean, floorReason: string | null, count = 1): Promise<{ readonly id: string; readonly parcelId: string | null; readonly size: string }> {
   if (whole) {
     await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { parcelId: toParcelId, version: { increment: 1 } }, select: { id: true } })
     return { id: from.id, parcelId: toParcelId, size: from.size }
   }
   // owr-ov-d (BLOCKS D22): garments beyond their releases move with the shipment's own passed reason (cells.ts).
   await passStoredUnreleased(tools, shipment.id, from.workOrderSizeId, floorReason)
-  if (from.quantity === 1) await tools.tx.shipmentLine.delete({ where: { id: from.id }, select: { id: true } })
-  else await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { quantity: from.quantity - 1, version: { increment: 1 } }, select: { id: true } })
+  if (from.quantity === count) await tools.tx.shipmentLine.delete({ where: { id: from.id }, select: { id: true } })
+  else await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { quantity: from.quantity - count, version: { increment: 1 } }, select: { id: true } })
   if (into) {
-    await tools.tx.shipmentLine.update({ where: { id: into.id }, data: { quantity: into.quantity + 1, version: { increment: 1 } }, select: { id: true } })
+    await tools.tx.shipmentLine.update({ where: { id: into.id }, data: { quantity: into.quantity + count, version: { increment: 1 } }, select: { id: true } })
     return { id: into.id, parcelId: toParcelId, size: into.size }
   }
   const id = newId()
@@ -135,7 +146,7 @@ export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader,
       workOrderSizeId: from.workOrderSizeId,
       salesOrderLineId: from.salesOrderLineId,
       size: from.size,
-      quantity: 1,
+      quantity: count,
       createdById: actorIdOf(tools),
     },
     select: { id: true },
