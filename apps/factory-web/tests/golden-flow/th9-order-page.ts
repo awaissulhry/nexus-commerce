@@ -8,6 +8,7 @@ import { answerOf, byApi, day, dialog, pickDate, press, routerActivity } from '.
 import { chooseFromMenu, pdf } from './_harness/ui' // F-OF T.2: a card's ⋯, the made-up files of step 16
 import { exactly, startsWith, words } from './_harness/words'
 import { changesBar, expectNoMoney, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
+import { openOrdersLook } from './_harness/portal-sheet'
 // F-MS-106 (set the stage by hand): the customer's own stage and count words, and the domain's held words (no catalogue key has them).
 import { COUNT_TO_FOLLOW_WORDS } from '@nexus/factory-domain/production-brand/portal-read'
 import { STAGE_SET_REFUSAL_WORDS } from '@nexus/factory-domain/production-brand/stage-set'
@@ -107,11 +108,12 @@ const DEPTH = words('warehouse-shipments-depth')
 const POPUPS = words('record-thread-popups')
 const PO = words('portal-orders')
 const SHIP = words('shipments')
+const SPAGE = words('shipment-page')
 const SWIN = words('shipment-window') // owr-s3-5: the shipment window's own words (its link to the page)
 // F-OS-301 (order SHIPMENTS tab): the tab's own words (Tracking numbers…, the consignment number, Save the numbers).
 const OS = words('order-shipments')
 // F-MS-106: the portal's production list and the order's History.
-const PPROD = words('portal-production')
+const ACTS = words('portal-order-acts')
 const CHL = words('change-log') // owr-s2-bgf3: the order log's words (the Changes tab's History)
 // F-PT T.2: the lift dialog's and the note dialog's own words.
 const PWO = words('production-work-orders')
@@ -210,6 +212,9 @@ const SHIP_WORDS = Object.freeze({
  * part of it). Every other check of steps 9 and 10 asserts behaviour, never this status.
  */
 const LIFE = words('order-life') // owb-of-f3: the nine words of a life (L9), the Where card's answer
+const PROFILE = words('chat-profile')
+const ANSWER = words('portal-answers')
+const HOME = words('portal-customer-home')
 const FLOW = words('order-record-flow') // owb-of-f3: the order page's look-match words (Asks & changes' All changes)
 /** This stage's own order custom field (for every customer, office only) and its made-up values. */
 const FIELD = { code: 'th9ui_box_note', labelEn: 'Box note TH9 (made up)', labelIt: 'Nota scatola TH9 (inventata)' } as const
@@ -261,7 +266,8 @@ async function openShipment(desk: Desk, orderId: string, number: string, section
     await press(win.getByRole('link', { name: SWIN('openInWarehouse', { number }), exact: true }))
   }
   await page.waitForURL(/\/warehouse\/shipments\/[^/?]+/, { timeout: 60_000 })
-  if (section) await press(page.getByRole('navigation', { name: SHIP('record.tabsLabel'), exact: true }).getByRole('link', { name: startsWith(SHIP(`tab.${section}`)) }).first())
+  // The shipment is ONE page now; its parts (lines and boxes, courier and tracking …) are rows of its ⋯.
+  if (section) await chooseFromMenu(page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), page.getByRole('menuitem', { name: SPAGE(`parts.${section}`), exact: true }))
   await seen(section === 'carrier' ? page.getByRole('heading', { name: DEPTH('transport.title'), exact: true }) : page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), 60_000)
 }
 /** owb-ss-f4: an act of the shipment page's ⋯ (Split…, Move garments to…, Merge into…, travels without a DDT…), its window in place. */
@@ -322,6 +328,21 @@ async function typeTracking(desk: Desk, orderId: string, number: string, trackin
 // ---- F-OO-215: the Overview's cards and the tab badges, as a reader finds them ----
 /** An Overview card by its heading (the cards without a class of their own: Progress, Linked records, Order facts). */
 const cardOf = (page: Page, title: string): Locator => page.locator('.fw-so-overview .nds-card').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+/** The Production tab's "Plan and material" (dates, material, papers, the way of each line), opened. */
+async function openPlan(page: Page): Promise<void> {
+  const plan = page.locator('details').filter({ has: page.locator('summary', { hasText: startsWith(FLOW('tb.plan')) }) }).first()
+  await seen(plan, 60_000)
+  if ((await plan.getAttribute('open')) === null) await plan.locator('summary').first().click()
+  await seen(page.locator('#dates'), 60_000)
+}
+/** The one card "Facts and links", with its "More facts and links" open: the working facts, the linked records and the custom fields. */
+async function factsAndLinks(page: Page): Promise<Locator> {
+  const card = cardOf(page, FLOW('tb.facts.title')).first()
+  await seen(card, 60_000)
+  const more = card.locator('details.fw-flow-morefacts').first()
+  if ((await more.getAttribute('open')) === null) await more.locator('summary').first().click()
+  return card
+}
 /** A tab's badge (its count), or null when the tab draws none. */
 async function badgeOf(page: Page, tab: string): Promise<number | null> {
   // owr-s2-27 (the design face): a count that needs you ("Changes 3 · Something here waits on you") is drawn in the tab's own toned
@@ -834,22 +855,16 @@ export default defineStage({
         await page.keyboard.press('Escape')
       } else notHere('a line’s ⋯: no line of SEED-SO-0002 offers this reader a move')
 
-      // 3 · People → owr-s2-41 / owr-s2-42 (the design face; prototype rec.js:104 `peopleRow`): the people on the order as faces, ONE chip
-      // each — the name, and under it the roles production gave ("Supervisor · Answers the customer"); none yet: the card's ONE line.
-      // F1 (S2's local run of th9): it looked for the older list's labelled rows ("Where it is made", "No owner yet").
-      const people = page.locator('.fw-so-people')
-      await seen(people, 60_000)
-      const chips = people.locator('.fw-flow-ppl-chip')
-      await seen(chips.first().or(people.getByText(FLOW('lm.people.nobody'), { exact: true })), 60_000)
-      const roleWords = ['supervisor', 'backup', 'answers'].map((role) => FLOW(`owr.people.${role}`))
-      for (let index = 0; index < (await chips.count()); index += 1) {
-        const chip = chips.nth(index)
-        // every chip names a person (never "—"); its roles, when it has any, are the three role words only
-        expect((await chip.locator('b').first().innerText()).trim(), 'a chip names its person, never "—"').not.toMatch(/^(—|)$/)
-        const said = chip.locator('small')
-        const sub = (await said.count()) > 0 ? (await said.first().innerText()).trim() : ''
-        if (roleWords.some((word) => sub.includes(word))) for (const part of sub.split(' · ')) expect(roleWords, `the role words of chip ${index}`).toContain(part.trim())
-      }
+      // 3 · People: they stand in the band ("Add people", or "2 people" with their faces); its one press opens who is on the order in the
+      // chat panel, with the people who may be added. Nobody of another brand is ever offered.
+      const peopleDoor = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`(^${escape(FLOW('people.add'))}$|\\d+ (${['one', 'other'].map((n) => escape(FLOW(`lm.band.people_${n}`).replace(/\{count\}\s*/, ''))).join('|')}))`) }).first()
+      await press(peopleDoor, 60_000)
+      const who = page.locator('aside.fw-cp')
+      await seen(who.getByText(new RegExp(`^\\d+ (${['one', 'other'].map((n) => escape(PROFILE(`info.peopleOrder_${n}`).replace(/\{count\}\s*/, ''))).join('|')})$`)).first(), 60_000)
+      await expectNothingOf(page, BRAND_BETA, world.betaNumbers, 'the people of SEED-SO-0002, and who may be added')
+      await page.keyboard.press('Escape')
+      await sales.go(`/sales/orders/${world.so2.id}?tab=overview`)
+      await seen(page.locator('.fw-so-overview'), 60_000)
 
       // 4 · Next dates: Decide… on a new date the customer refused (the ONE promise dialog); Wanted for · Promised as the design's facts.
       const dates = page.locator('.fw-so-dates')
@@ -886,10 +901,10 @@ export default defineStage({
       // (the Shipments tab says them).
       // owr-buildc-lk1 (the last walk; P rec.js:110-113 `.linkrow`): each row is the ONE Linked row of both order pages — a boxed row
       // (`.fw-flow-link`: icon · the label with the record in bold · ›), the row itself the door; no label | value list on the real page.
-      const linked = cardOf(page, OD('overview.linked.title'))
-      await seen(linked, 60_000)
+      // They stand in the one card "Facts and links", under its "More facts and links".
+      const linked = await factsAndLinks(page)
       const linkedRow = (label: string) => linked.locator('.fw-flow-link').filter({ hasText: startsWith(label) })
-      await seen(linked.locator('a.fw-flow-link').filter({ hasText: startsWith(FLOW('linked.customer')) }).first(), 60_000) // a door: the row is the link
+      await seen(linked.locator('.fw-flow-kv a').filter({ hasText: BRAND_ALPHA.tradeName }).first(), 60_000) // the customer is a fact of the card, and a door
       await expect(linkedRow(OD('overview.linked.shipments'))).toHaveCount(0)
       const so2Chain = ((await flow.read(page, `/sales/orders/${world.so2.id}`)).order as Json).chain as Json
       const so2WorkOrders = (so2Chain.workOrders ?? []) as Json[]
@@ -927,11 +942,12 @@ export default defineStage({
 
       // 8 · Custom fields: the card right after Order facts in the Overview's flow of cards (owb-of-f3: the prototype's two flowing
       // columns, owb-of-lm2, replaced the pairs) — the order page only, never at the body's end.
+      await factsAndLinks(page)
       const fields = page.getByRole('region', { name: CF('cf.title'), exact: true })
       await seen(fields, 60_000)
-      const flowCards = page.locator('.fw-so-ov-flow')
-      await expect(flowCards.filter({ has: fields })).toHaveCount(1)
-      const factsHeading = flowCards.getByRole('heading', { name: OD('overview.facts.title'), exact: true })
+      const overview = page.locator('.fw-so-overview')
+      await expect(overview.filter({ has: fields })).toHaveCount(1)
+      const factsHeading = overview.getByRole('heading', { name: FLOW('tb.facts.title'), exact: true })
       await expect(factsHeading).toBeVisible()
       const afterFacts = await fields.evaluate((region, facts) => !!facts && (facts.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, await factsHeading.elementHandle())
       expect(afterFacts, 'Custom fields comes after Order facts').toBe(true)
@@ -959,11 +975,7 @@ export default defineStage({
 
       // 7 · Order facts: the office note, saved through the sheet's own write at the version the page holds NOW — the page read the
       // order again after the custom value moved it (F-OO-213), so this is not refused as changed.
-      const facts = cardOf(page, OD('overview.facts.title'))
-      // owr-s2-4 step 2 (the design face; D12): today's working facts — the office note among them — are under the card's ONE closed
-      // "More facts" (a <details>): opened first (F1, S2's local run of th9: the row was there but hidden).
-      const moreFacts = facts.locator('details.fw-flow-morefacts')
-      if ((await moreFacts.count()) > 0 && (await moreFacts.first().getAttribute('open')) === null) await moreFacts.first().locator('summary').first().click()
+      const facts = await factsAndLinks(page)
       const noteRow = facts.locator('li.fw-so-fact-note')
       await seen(noteRow, 60_000)
       await press(noteRow.getByRole('button', { name: OD('doors.change'), exact: true }))
@@ -1076,20 +1088,22 @@ export default defineStage({
       await seen(alpha.page.getByText(STAGE_WORDS.SEWING.en, { exact: true }).first(), 60_000)
       await saysNothingOfTheHand('P1’s order at Sewing')
       await flow.shot(alpha.page, 'hand-stage-portal-sewing')
+      // The old production page is the look "Where it is" of the customer's Orders; every act on an order is one menu, in each look.
       await alpha.go('/production')
-      const ref = fresh.customerRef as string | null
-      if (ref) {
-        const menu = alpha.page.getByRole('button', { name: new RegExp(`^${escape(lead(PPROD('row.menu')))}\\s*${escape(ref)}`) }).first()
-        await seen(menu, 60_000)
-        await press(menu)
-        await seen(alpha.page.getByRole('menuitem', { name: PPROD('row.open'), exact: true }))
-        const mark = alpha.page.getByRole('menuitem', { name: startsWith(PPROD('row.markUrgent')) }).first()
-        if ((await mark.count()) > 0) {
-          await expect(mark, 'never held for a cut that did not happen').not.toContainText(PPROD('held.cut'))
-          if ((await mark.getAttribute('aria-disabled')) === 'true') notHere(`P1’s Mark urgent on SEED-SO-W39-02: held for another reason — ${(await mark.innerText()).trim()}`)
-        } else notHere('P1’s Mark urgent on SEED-SO-W39-02: urgency is off for P1 in this world')
-        await alpha.page.keyboard.press('Escape')
-      } else notHere('P1’s production list row of SEED-SO-W39-02: it has no reference of the customer to find it by')
+      await seen(alpha.page.locator('.fw-pband').getByRole('heading', { name: PO('list.bandTitle'), exact: true }), 60_000)
+      await saysNothingOfTheHand('P1’s orders, where they are')
+      const own = ((await flow.read(alpha.page, '/portal/production/board')).items as Json[]).find((item) => item.customerRef === fresh.customerRef)
+      expect(own, 'the order is on the customer’s board').toBeTruthy()
+      expect(own!.stage.code, 'the board knows the stage the office set').toBe('SEWING')
+      await openOrdersLook(alpha.page, 'list')
+      const menu = alpha.page.getByRole('button', { name: ACTS('menu', { name: own!.yourNumber.words.en as string }), exact: true }).first()
+      await seen(menu, 60_000)
+      await press(menu)
+      const sooner = alpha.page.getByRole('menuitem', { name: startsWith(ACTS('acts.SOONER')) }).first()
+      await seen(sooner)
+      await expect(sooner, 'never held for a cut that did not happen').not.toHaveAttribute('aria-disabled', 'true')
+      await expect(sooner).not.toContainText(ACTS('why.notStarted'))
+      await alpha.page.keyboard.press('Escape')
       await saysNothingOfTheHand('P1’s production list')
 
       // F-SC-W5: Ready to ship by hand — clicked on the strip while Sewing stands (a Change… with Ready picked): the dialog warns that
@@ -1199,9 +1213,9 @@ export default defineStage({
     // ---- end F-MS-106
 
     // ---- F-PT T.2 (order PRODUCTION tab, 15-steps T.2; C1, L7, L9): the Production tab at the end -----------------------------------
-    await flow.step('12 · the Production tab: Ask for an update asks in ONE press — "Update asked · time"; the supervisor’s reply answered the world’s ask — "Latest update"; the promise history and the promise door in Dates & plan; a hold lifted from Problems & holds; Read-only reads it with no act', async () => {
-      const made = await productionWorld(flow, world.order.id)
+    const inWork = await flow.step('12 · set-up: a supervisor, a hold of the planner, an ask the supervisor answered, the promise moved twice', () => productionWorld(flow, world.order.id))
 
+    await flow.step('12 · the Production tab: Ask for an update asks in ONE press — "Update asked · time"; the supervisor’s reply answered the world’s ask — "Latest update"', async () => {
       // Sales: owr-a-f8a (row 27; prototype rec.js:423 prodAsk, :445): Production now's Ask for an update asks in ONE press — the office
       // note on the order, its supervisor asked, an answer needed (POST /production/notes, the note dialog's own route) — and the head then
       // says "Update asked · time" with no second Ask (one ask open at a time). The world's own ask was answered before (C1), so the door is
@@ -1218,15 +1232,21 @@ export default defineStage({
       await seen(now.getByText(new RegExp(escape(lead(FLOW('owr.now.asked'))))).first(), 60_000)
       await expect(now.getByRole('button', { name: FLOW('owr.now.ask'), exact: true })).toHaveCount(0)
       // C1 (B-PT-015): the supervisor's reply in the thread answered the ask — the tab's latest update names it and quotes it.
-      expect((await askState(flow, world.order.id, made.ask.issueId)).status).toBe('ANSWERED')
+      expect((await askState(flow, world.order.id, inWork.ask.issueId)).status).toBe('ANSWERED')
       // owr-s2-bgf3 (the design face; prototype rec.js:444): "Latest update from the floor · name · time · words" under Production now
       // (F1, S2's local run of th9: the design face drew no such line — added to FlowNow, the asks read the page holds).
       await seen(now.getByText(startsWith(lead(FLOW('owr.now.latest')))).first(), 60_000)
       await seen(now.getByText(WORLD_WORDS.reply).first())
       await flow.shot(sales.page, 'production-now-answered')
+    })
+
+    await flow.step('12b · the Production tab, "Plan and material": the promise history (the newest move open, the earlier ones folded) and the ONE promise door', async () => {
+      await sales.go(`/sales/orders/${world.order.id}?tab=production`)
 
       // Dates & plan: the promise history (the newest move open, the earlier one folded); We promised's Change… is the ONE promise
       // dialog with its honest hint (the portal tells the customer; the floor is not told) — closed unsaved (the world moved it).
+      // Dates, material, papers and routes are the tab's fourth part, folded until it is asked for: "Plan and material".
+      await openPlan(sales.page)
       const dates = sales.page.locator('#dates')
       const history = sales.page.locator('#promise-moves')
       await seen(history.getByText(OD('productionTab.history.title'), { exact: true }), 60_000)
@@ -1243,13 +1263,16 @@ export default defineStage({
       await seen(promise.getByText(FLOW('owr.promise.sees'), { exact: true }))
       await press(promise.getByRole('button', { name: OD('common.cancel'), exact: true }))
       await flow.shot(sales.page, 'production-dates-history')
+    })
+
+    await flow.step('12c · the Production tab: the planner lifts a hold in the ONE lift dialog; Read-only reads the whole tab and finds no act', async () => {
 
       // The planner (the hold right): the hold is Problems & holds' strip — Overview's own — with its office note; its Lift the hold…
       // opens the ONE lift dialog; the reason typed, released; the strip goes.
       const planner = await flow.desk('planner')
       await planner.go(`/sales/orders/${world.order.id}?tab=production`)
       const holds = planner.page.locator('#holds')
-      const strip = holds.locator('li', { hasText: made.hold.workOrderNumber }).filter({ has: planner.page.getByRole('button', { name: OD('wo.act.lift'), exact: true }) }).first()
+      const strip = holds.locator('li', { hasText: inWork.hold.workOrderNumber }).filter({ has: planner.page.getByRole('button', { name: OD('wo.act.lift'), exact: true }) }).first()
       await seen(strip, 60_000)
       await seen(holds.getByText(WORLD_WORDS.holdNote).first())
       await press(strip.getByRole('button', { name: OD('wo.act.lift'), exact: true }))
@@ -1268,13 +1291,14 @@ export default defineStage({
       await reader.go(`/sales/orders/${world.order.id}?tab=production`)
       await seen(reader.page.locator('#now'), 60_000)
       await seen(reader.page.locator('#holds'))
+      await openPlan(reader.page)
       for (const name of [OD('productionTab.ask.button'), FLOW('owr.now.ask') /* the design face's ask */, FLOW('owr.promise.door') /* its promise door */, OD('wo.act.lift'), OD('doors.change'), OD('step.makeWorkOrders'), OD('productionTab.receipt.open')]) await expect(reader.page.locator('.fw-pt').getByRole('button', { name, exact: true }), name).toHaveCount(0)
       await flow.shot(reader.page, 'production-read-only')
     })
     // ---- end F-PT T.2
 
     // ---- F-OC T.2 (order CHANGES tab, 15-steps T.2; L5, R1, B-OC-001, B-OC-002, B-OC-011): the Changes tab at the end -------------
-    await flow.step('13 · the Changes tab: a Lines save with the tick asks Brand Alpha by e-mail (the FAKE mailbox) → Waiting on Brand Alpha draws the revised order; its buyer says yes in the portal → the row is gone and What changed says "Customer said yes"; the planner decides the waiting work-order change from Waiting; Read-only sees no act', async () => {
+    const revised = await flow.step('13 · the Changes tab: a Lines save with the tick asks Brand Alpha by e-mail (the FAKE mailbox) → Waiting on Brand Alpha draws the revised order', async () => {
       const { page } = sales
       // Who the ask goes to: the confirmation's own rule — the quote's contact, else the first active orders contact with an e-mail
       // (this order was typed: no quote).
@@ -1343,28 +1367,44 @@ export default defineStage({
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, "A's Changes tab")
       await flow.shot(page, 'changes-waiting-on-customer')
 
-      // The customer answers in its portal: its order's "Accept the new order" (owr-s2-6 G2: the notice's words, the key read here),
-      // Confirm version N, signed with the typed name (D14: the window keeps it).
+      return { requestId: asked.request.id as string, revision: applied.amendment.revision as number }
+    })
+
+    await flow.step('13b · Brand Alpha’s buyer opens "Accept the new order": the window says what changed and both sums; one Yes, signed with the name they are signed in with', async () => {
       await buyerMayApprove(flow, await flow.desk('owner'), alphaId)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.order.id}`)
       // owr-s2-31 / -36 (the design face): the portal page says it twice, the band's door and its Asks & changes row's — the SAME window
       const reviewDoor = alpha.page.getByRole('button', { name: PO('reconfirm.review'), exact: true }).first()
-      await seen(reviewDoor, 60_000)
-      await press(reviewDoor)
-      const reconfirm = dialog(alpha.page)
-      await seen(reconfirm.getByText(PO('reconfirm.title', { version: applied.amendment.revision })).first(), 60_000)
-      await reconfirm.getByRole('radio', { name: startsWith(lead(PO('reconfirm.approve'))) }).check()
-      await reconfirm.getByRole('textbox', { name: startsWith(PO('reconfirm.name')) }).fill(BRAND_ALPHA.portalPerson.name)
-      await answerOf(alpha.page, 'POST', /^\/portal\/approvals\/[^/]+\/answer$/, () => press(reconfirm.getByRole('button', { name: startsWith(lead(PO('reconfirm.go.APPROVED'))) })))
-      await seen(reconfirm.getByText(PO('reconfirm.done.APPROVED', { version: applied.amendment.revision })).first(), 60_000)
+      await press(reviewDoor, 60_000)
+      const answer = alpha.page.getByRole('dialog', { name: startsWith(ANSWER('window.titleOne', { name: ANSWER('kind.REVISED_ORDER') })) })
+      // Before the yes the customer reads what they say yes to: the line, its pieces before and after, and the order's two sums before and after.
+      const read = await flow.read(alpha.page, `/portal/approvals/${revised.requestId}`)
+      const change = read.content.revisedOrder as Json
+      const line = (change.lines as Json[])[0]!
+      await seen(answer.getByText(HOME('approve.order', { number: change.orderNumber, revision: revised.revision }), { exact: true }), 60_000)
+      await expect(answer).toContainText(HOME('approve.arrow', { before: line.piecesBefore, after: line.piecesAfter }))
+      expect(line.piecesAfter, 'one fewer').toBe(line.piecesBefore - 1)
+      const euro = (minor: number) => new RegExp(`€\\s?${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits: minor % 100 === 0 ? 0 : 2 })}`)
+      for (const sum of ['netAmountBefore', 'netAmountAfter', 'grossAmountBefore', 'grossAmountAfter'] as const) {
+        expect(change[sum], sum).toBeGreaterThan(0)
+        await expect(answer, `${sum} is read before the yes`).toContainText(euro(change[sum] as number))
+      }
+      expect(change.netAmountAfter, 'one piece fewer costs less').toBeLessThan(change.netAmountBefore as number)
+      await expect(answer).toContainText(ANSWER('window.signed', { name: BRAND_ALPHA.portalPerson.name }))
+      await flow.shot(alpha.page, 'portal-revision-read')
+      await answerOf(alpha.page, 'POST', /^\/portal\/approvals\/hold$/, () => press(answer.getByRole('button', { name: ANSWER('window.yesOne'), exact: true })))
+      await seen(alpha.page.getByText(ANSWER('said.yes', { count: 1 })).first(), 60_000)
       await flow.shot(alpha.page, 'portal-revision-confirmed')
       await flow.settle()
+    })
 
+    await flow.step('13c · the office reads the yes: the row is gone; the planner decides the work order’s change; Read-only finds no act', async () => {
+      const { page } = sales
       // The office: the row is gone from Waiting on Brand Alpha; What changed says "Customer said yes" on that revision (B-OC-011).
       await sales.go(`/sales/orders/${world.order.id}?tab=changes`)
       await seen(page.locator('#history'), 60_000)
-      await expect(page.locator(`#about-ApprovalRequest-${asked.request.id}`)).toHaveCount(0, { timeout: 60_000 })
+      await expect(page.locator(`#about-ApprovalRequest-${revised.requestId}`)).toHaveCount(0, { timeout: 60_000 })
       // owb-of-f3: the yes is read in Customer's agreement (What changed is the ONE order log): no revision waits for their yes any more.
       await expect(page.locator('#confirmation').getByText(FLOW('owr.agree.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 }) // the design's tag (above)
       await flow.shot(page, 'changes-customer-said-yes')
