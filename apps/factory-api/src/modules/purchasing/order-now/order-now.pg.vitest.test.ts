@@ -19,6 +19,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { sendApproved } from '../po-approvals/approved-send'
 import { orderGoes } from './going'
 
 /**
@@ -276,7 +277,7 @@ describe('what a person asked for never vanishes with the order', () => {
 
   it('while a rule still asks a yes the asker hears nothing; cancelled then, it is to buy again; sent after the yes, they hear it once', async () => {
     const [role] = await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [tenant])
-    const rule = (await wall('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: companyA, name: 'Every order (made-up)', condition: { combinator: 'and', rows: [{ id: 'r1', field: 'netAmount', operator: 'gt', value: '1' }] }, approver: { roleId: role!.id }, sequence: 5, dueHours: 24 }, 201)).rule
+    const rule = (await wall('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: companyA, name: 'Every order (made-up)', condition: { combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gt', value: '1' }] }, approver: { roleId: role!.id }, sequence: 5, dueHours: 24 }, 201)).rule
     const on = (await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: rule.version, active: true })).rule
     try {
       const asked = await ask()
@@ -286,6 +287,25 @@ describe('what a person asked for never vanishes with the order', () => {
       expect(await told(asked.id)).toEqual([])
       await cancel(waits.order.id)
       expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+
+      // The other way: the yes comes, the worker sends it, and only then the asker hears it, once.
+      const second = await ask()
+      const goesLater = await as('POST', '/purchasing/order-now', press(second, 'MAIL'), 201)
+      expect(await goes(goesLater.order.id)).toBe('ASKED')
+      const colleague = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'fiona.finance@seed-a.example.com', role: 'finance' })
+      const finance = new Browser(h.app)
+      expect((await finance.signIn(NS, colleague.email, colleague.password)).status).toBe(200)
+      await enrolTotp(h, finance)
+      const [task] = await admin<{ id: string }>(`SELECT id FROM "ApprovalTask" WHERE "recordId" = $1 AND status = 'PENDING'`, [goesLater.order.id])
+      const seen = (await finance.send('GET' as 'POST', `/approvals/tasks/${task!.id}`)).body as Json
+      const yes = await finance.send('POST', `/approvals/tasks/${task!.id}/approve`, { version: seen.task.version, comment: 'Yes (made-up).' }, { headers: { 'idempotency-key': key() } })
+      expect(yes.status, JSON.stringify(yes.body)).toBe(200)
+      expect(await told(second.id)).toEqual([])
+      const event = (await eventsOf('purchase_order.approved', goesLater.order.id)).at(-1)!
+      expect(await sendApproved(system(), { eventId: newId(), payload: event.payload })).toBe('SENT')
+      expect(await told(second.id)).toEqual(['CONVERTED'])
+      expect(await sendApproved(system(), { eventId: newId(), payload: event.payload })).toBe('SETTLED')
+      expect(await told(second.id)).toEqual(['CONVERTED'])
     } finally {
       await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: on.version, active: false })
     }

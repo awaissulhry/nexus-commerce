@@ -516,6 +516,26 @@ describe('one order with two work orders', { timeout: 120_000 }, () => {
     await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: tape, lotId: older, locationId: RACK, direction: 'IN', quantity: '19', note: 'Made-up lot.' })
     expect((await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, orderId: order, quantity: '42' })).given).toBe('42.0000')
     expect([await left(older), await left(newer)]).toEqual([0, 87])
+    // Work that a second order shares is not this order's own: it is given to by its number, as the panel shows it.
+    const needs = async () => (await item(tape, null)).needs as Json[]
+    expect((await needs()).map((row) => [row.orderId, row.workOrders.length])).toEqual([[order, 2]])
+    const shared = (await admin<{ id: string }>(`SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = $1 ORDER BY id LIMIT 1`, [second]))[0]!.id
+    const [otherLine] = await admin<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l WHERE l."orderId" <> $1 AND l."tenantId" = $2 LIMIT 1`, [order, A.tenant])
+    const own = (await admin<{ line: string }>(`SELECT "salesOrderLineId" AS line FROM "WorkOrderSize" WHERE id = $1`, [shared]))[0]!.line
+    const setLine = async (lineId: string) => {
+      await client.query('BEGIN')
+      await client.query(`SET LOCAL session_replication_role = replica`)
+      await client.query(`UPDATE "WorkOrderSize" SET "salesOrderLineId" = $2 WHERE id = $1`, [shared, lineId])
+      await client.query('COMMIT')
+    }
+    await setLine(otherLine!.id)
+    expect((await needs()).map((row) => [row.orderId, row.workOrderId, row.workOrders]).sort()).toEqual([[order, null, ['SEED-WO-0001']], [null, second, ['T-WO-TWO']]].sort())
+    // The first work order has its 21 already: nothing more is this order's own.
+    expect((await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, orderId: order, quantity: '1' }, 409)).facts.needs).toBe('0.0000')
+    const byNumber = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, workOrderId: second, quantity: '1', overReason: 'Made-up.' })
+    expect(byNumber.workOrders).toEqual(['T-WO-TWO'])
+    await back(byNumber.actId)
+    await setLine(own)
     // All there is, and not one more.
     expect((await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, orderId: order, quantity: '90', overReason: 'Made-up.' }, 409)).facts.free).toBe('87.0000')
   })
@@ -677,5 +697,25 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     await yes(asked.waits.id)
     expect(await zipsAt(RACK)).toBe(start - 40)
     expect((await actNow()).back).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
+  })
+})
+
+describe('a very long act', { timeout: 120_000 }, () => {
+  it('a count of more lines than one post of the ledger holds goes back in one press', async () => {
+    const start = await zipsAt(RACK)
+    const long = newId()
+    await db.admin.query('BEGIN')
+    await db.admin.query(`SET LOCAL session_replication_role = replica`)
+    await db.admin.query(
+      `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', gen_random_uuid()::text, 'reason', 'COUNT', 'fromLocationId', NULL, 'toLocationId', $1::text, 'quantity', '1', 'baseQuantity', '1', 'reversalOfId', NULL, 'note', 'Made-up count.', 'idempotencyKey', 'inventory.count:' || $2::text || ':' || n, 'createdAt', to_jsonb(now() - interval '40 days')))).* FROM (SELECT * FROM "StockMove" WHERE "itemId" = $3 AND "toLocationId" = $1::uuid AND reason = 'ADJUSTMENT' LIMIT 1) m CROSS JOIN generate_series(1, 730) n`,
+      [RACK, long, ZIP],
+    )
+    await db.admin.query('COMMIT')
+    expect(await zipsAt(RACK)).toBe(start + 730)
+    const [one] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "idempotencyKey" = $1`, [`inventory.count:${long}:7`])
+    expect(await back(one!.id)).toMatchObject({ kind: 'COUNTED', moves: 730 })
+    expect(await zipsAt(RACK)).toBe(start)
+    // It stays one act in the history, taken back as a whole.
+    expect((await refused('warehouse', 'POST', `/inventory/now/acts/${one!.id}/back`, {}, 409)).paths).toContain('refusal/TAKEN_BACK')
   })
 })

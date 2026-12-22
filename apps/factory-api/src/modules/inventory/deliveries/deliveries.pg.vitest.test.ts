@@ -351,6 +351,19 @@ describe('not good', () => {
     expect(await admin(`SELECT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'CLOSED' }])
   })
 
+  it('taken back on the old record’s page its unsent bad delivery goes too, and nothing is told later', async () => {
+    const order = await makeOrder([zips('20')])
+    const mails = h.ses.mails.length
+    const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], came: '20', notGood: { fault: 'BROKEN', quantity: '3' } }], tell: 'MAIL' })
+    expect((await claimOf(done.badDelivery.id)).status).toBe('DRAFT')
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "GoodsReceipt" WHERE id = $1`, [done.receipt.id])
+    await ok('warehouse', 'POST', `/inventory/receipts/${done.receipt.id}/reverse`, { version: row!.version, reason: 'The wrong delivery (made-up).' }, 201)
+    expect((await claimOf(done.badDelivery.id)).status).toBe('CANCELLED')
+    expect(await admin(`SELECT DISTINCT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'CLOSED' }])
+    expect(await tells(done.receipt.id)).toBe('SETTLED')
+    expect(h.ses.mails.length).toBe(mails)
+  })
+
   it('a person who may not write to a supplier: the part is on hold, nobody is told, telling is refused', async () => {
     const order = await makeOrder([lining('20')])
     const line = { purchaseOrderLineId: order.lines[0], came: '20', notGood: { fault: 'BROKEN', quantity: '4' } }
