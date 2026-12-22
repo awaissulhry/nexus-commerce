@@ -10,7 +10,10 @@ import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
-import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
+import { storeGeneratedFile } from '../../files/files'
+import { processFiles } from '../../files/service'
+import { inTenant } from '../../search/partner/testing/world'
+import { adminOf, DESIGNER, everywhere, fileOf, idOf, officeAs, onOrder, OWNER, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
 
 /**
  * The three steps of a factory designer's contact with a customer, through the real app, the real sign-ins and row-level security
@@ -61,6 +64,11 @@ beforeAll(async () => {
   h.clock.set(new Date())
   freshGuard(h)
   world = await s3World(h, NS)
+  // The buyer says yes or "change it" to a design.
+  await inTenant(h, world, async (client) => {
+    const role = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key: 'partner-approve' }, select: { id: true } })
+    for (const person of [world.people.buyer]) await client.roleAssignment.create({ data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+  })
   buyer = await portalAs(h, world, world.people.buyer)
   R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   R.other = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
@@ -77,11 +85,14 @@ beforeAll(async () => {
   await enrolTotp(h, sales)
   for (const orderId of [R.order, R.other]) await onOrder(h, world, 'SalesOrder', orderId, designerId)
   await pooled(h, world, world.p1, designerId)
+  // Who follows the order is told first; the seed's own people follow it too.
+  await onOrder(h, world, 'SalesOrder', R.order, salesId)
   const reply = await written(h, world, { type: 'SalesOrder', id: R.order }, { bodyText: 'Made-up: which size is the logo?', direction: 'OUTBOUND', channel: 'PORTAL' })
   R.thread = reply.threadId
   R.said = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, CUSTOMER_WORDS)
   R.more = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, OTHER_WORDS)
-  R.picture = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up both logos.jpg' })
+  // A real file of the store: it is shown to the customer, and an ask copies it.
+  R.picture = (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: 'Made-up both logos.jpg', contentType: 'image/jpeg', body: Buffer.from('made-up both logos') })).id
 }, 900_000)
 
 beforeEach(() => freshGuard(h))
@@ -251,6 +262,8 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(design).toMatchObject({ state: 'WAITS', design: { fileId: R.picture }, may: { send: false, decline: true } })
     const { request } = await ok(sales.post('/approvals-out', ask, key()), 201)
     expect((await passes(designer)).find((pass) => pass.id === design.id)).toMatchObject({ state: 'SENT' })
+    // The question carries the database's own time: the answer is never older than it.
+    h.clock.set(new Date())
     const page = await ok(buyer.get(`/portal/approvals/${request.id}`))
     await ok(buyer.post(`/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'CHANGEWORDS the blue is too dark', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     // The office has the words and whom to pass them to; the designer nothing yet: no card, no line, no approval.

@@ -161,7 +161,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     const path = `body/attachments/${index}`
     if (walled.has(fileId) || (file.partyId !== null && file.partyId !== thread.partyId)) return [{ path, message: CONTENT_WALL_WORDS }]
     if (file.visibility.includes('PARTNER')) return []
-    if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, floorSiteId: null, partyId: thread.partyId })) return []
+    if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
     const words = chatDoorWords('NO_SHARE_RIGHT', 'office', 'en')
     return [{ path: 'refusal/NO_SHARE_RIGHT', message: words }, { path, message: words }]
   })

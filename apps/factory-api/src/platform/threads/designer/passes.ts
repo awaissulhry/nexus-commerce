@@ -83,7 +83,8 @@ async function viewsOf(client: Client, context: OfficeContext, rows: readonly Ro
   return rows.map((row) => {
     const kind = row.kind as DesignerPassKind
     const state = row.state as DesignerPassState
-    const change = row.approvalRequestId ? changes.get(row.approvalRequestId) : undefined
+    // Only on what the office passed on: the design's own line keeps the request it became, never the customer's words.
+    const change = row.kind === 'SHOWN' && row.approvalRequestId ? changes.get(row.approvalRequestId) : undefined
     const by = row.movedById ?? (kind === 'SHOWN' ? row.createdById : null)
     const movedAt = row.movedAt ?? (kind === 'SHOWN' ? row.createdAt : null)
     const waits = state === 'WAITS'

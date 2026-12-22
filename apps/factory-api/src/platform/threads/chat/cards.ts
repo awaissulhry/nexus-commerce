@@ -5,6 +5,7 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -55,7 +56,7 @@ export interface ChatCard {
   /** An amount goes with it. */
   readonly priced: boolean
   /** `extra`: on top of the order; else what the order comes to (before it was …). */
-  readonly money: { readonly currency: string; readonly now: number; readonly before: number | null; readonly extra: boolean } | null
+  readonly money: Money<'price', { readonly currency: string; readonly now: number; readonly before: number | null; readonly extra: boolean } | null>
   readonly answers: 'YOU' | 'COLLEAGUE'
   /** COLLEAGUE: who of the reader's own company answers it, by name (none: nobody can now). */
   readonly who: string[]
@@ -97,7 +98,7 @@ function cardOf(question: ChatQuestion, whoAnswers: (question: ChatQuestion) => 
   const { priced } = may
   const base = { id: row.id, requests: [{ id: row.id, version: row.version }], priced, answers: may.mine ? ('YOU' as const) : ('COLLEAGUE' as const), who: may.mine ? [] : whoAnswers(question), dueAt: row.dueAt.toISOString() }
   // Behind the money wall: that there is one, and who answers it. Nothing of what it says.
-  if (!page) return { ...base, kind: 'PRICE', about: null, question: null, facts: [], pictures: [], files: 0, money: null, oneTap: false }
+  if (!page) return { ...base, kind: 'PRICE', about: null, question: null, facts: [], pictures: [], files: 0, money: asMoney('price', null), oneTap: false }
   const order = page.content.revisedOrder
   // With its sum on the card the line "your buyer sees the price" says nothing more.
   const facts = extra ? page.content.facts.filter((fact) => !PRICE_LABELS.has(fact.label)) : page.content.facts
@@ -110,7 +111,7 @@ function cardOf(question: ChatQuestion, whoAnswers: (question: ChatQuestion) => 
     facts: facts.slice(0, 6),
     pictures: pictures.slice(0, PICTURES).map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType })),
     files: page.files.length,
-    money: order ? { currency: order.currency, now: order.grossAmountAfter, before: order.grossAmountBefore, extra: false } : extra ? { currency: extra.currency, now: extra.fee, before: null, extra: true } : null,
+    money: asMoney('price', order ? { currency: order.currency, now: order.grossAmountAfter, before: order.grossAmountBefore, extra: false } : extra ? { currency: extra.currency, now: extra.fee, before: null, extra: true } : null),
     oneTap: may.mine && ONE_TAP.has(kind),
   }
 }

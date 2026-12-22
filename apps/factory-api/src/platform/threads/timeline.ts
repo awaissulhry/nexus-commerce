@@ -133,7 +133,7 @@ export async function readTimeline(
     // ---- owr-s1-2 (R18, D1 a): the page's messages deleted for everyone: blanked; the Owner (threads.erased.read) alone reads who and the text.
     const gone = (await deletionsOf(client, { userId: null }, messages.map((row) => row.id))).erased
     const readsText = gone.size > 0 && readsErasedText(actor, scope)
-    const goneByIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
+    const goneByIds = readsText ? [...new Set([...gone.values()].flatMap((mark) => mark.byId ?? []))] : []
     const goneBy = new Map((goneByIds.length > 0 ? await client.user.findMany({ where: { id: { in: goneByIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
     // The writers' Face keys (the profile route's; the office names everybody, a portal post by who posted it).
     const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, messages.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
@@ -160,7 +160,7 @@ export async function readTimeline(
               erased: erased.has(row.id), // B-TH-079
               skippedAttachments: skipped.get(row.id) ?? [], // B-TH-079
               // owr-s1-2 (R18, D1 a): when, and for the Owner alone who and the old text.
-              ...(gone.has(row.id) ? { deleted: { at: toUtcIso(gone.get(row.id)!.at), ...(readsText ? { byName: goneBy.get(gone.get(row.id)!.byId) ?? null } : {}) }, ...(readsText ? { deletedText: row.bodyText } : {}) } : {}),
+              ...(gone.has(row.id) ? { deleted: { at: toUtcIso(gone.get(row.id)!.at), ...(readsText ? { byName: goneBy.get(gone.get(row.id)!.byId ?? '') ?? null } : {}) }, ...(readsText ? { deletedText: row.bodyText } : {}) } : {}),
             },
           }
         }),

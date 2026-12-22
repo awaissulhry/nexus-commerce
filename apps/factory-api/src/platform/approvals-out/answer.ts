@@ -506,8 +506,8 @@ export async function answerManyInPortal(
     const replayed = key !== undefined && (await answeredBefore(request, key, userId))
     if (!replayed) {
       try {
-        const prepared = await prepare(app, request, who, row.id, body)
-        await commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: key, input: { requestId: row.id, ...body } }, (tools) => answerInCommand(tools, request, who, prepared, body))
+        const prepared = await prepare(clockOf(app).now(), request, who, row.id, body)
+        await commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: key, input: { requestId: row.id, ...body } }, (tools) => answerInCommand(tools, request, who, prepared, body, evidenceOf(request)))
       } catch (error) {
         if (!isDomainError(error)) throw error
         const now = await request.withClient((client) => readPartner(client, row.id))

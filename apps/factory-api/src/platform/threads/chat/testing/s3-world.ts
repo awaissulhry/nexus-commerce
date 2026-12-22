@@ -164,8 +164,8 @@ export async function fileOf(
   await planted(h, [
     {
       sql: `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256,
-              "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", priced, "thumbnailKey", "createdAt", "updatedAt")
-            VALUES ($1, $2, $3, $4, $5, $6::"FileKind", $7, $8, 100, $9, $10, $11, 'AVAILABLE', $12::"FileAudience"[], $13, now(), $14, $15, now(), now())`,
+              "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", priced, "thumbnailKey", "exifStrippedAt", "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4, $5, $6::"FileKind", $7, $8, 100, $9, $10, $11, 'AVAILABLE', $12::"FileAudience"[], $13, now(), $14, $15::text, CASE WHEN $15::text IS NULL THEN NULL ELSE now() END, now(), now())`,
       values: [
         id,
         world.tenantId,
