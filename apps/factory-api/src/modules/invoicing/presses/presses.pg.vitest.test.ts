@@ -203,7 +203,7 @@ describe('what waits, the four numbers, the papers by number', () => {
   it('goods that left stand in To do with their sum and their last day; a draft of them stands under drafts instead', async () => {
     const work = await as('GET', `/invoicing/work?companyId=${A.companyA}`)
     const mine = work.goods.rows.find((row: Json) => row.ddtId === ddt.id)
-    expect(mine).toMatchObject({ key: `ddt|${ddt.id}`, party: { id: A.brand }, pieces: '2', amount: 84_000, currency: 'EUR', noPrice: false, until: expect.any(String) })
+    expect(mine).toMatchObject({ key: `ddt|${ddt.id}`, party: { id: A.brand }, pieces: '2', amount: 84_000, currency: 'EUR', noPrice: false, terms: expect.any(String), until: expect.any(String) })
     expect(work.goods.count).toBeGreaterThanOrEqual(1)
     expect(work.drafts.rows.map((row: Json) => row.docType)).toContain('TD01')
     for (const group of ['refused', 'said', 'late']) expect(work[group], group).toMatchObject({ count: expect.any(Number) })
@@ -275,6 +275,16 @@ describe('goods that left: look, press, undo, the number', () => {
     expect(seen.taxOffice).toBe('practice')
     expect(await counts()).toEqual(before)
     expect(await goods()).toContain(ddt.id)
+  })
+
+  it('a deposit without an invoice of its own that they paid already is said before the press', async () => {
+    const request = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, '2026-12-01', 'NONE', 'NO_DEPOSIT_INVOICE')`, [request, A.tenant, A.companyA, A.brand, moneyA.shipping.quality.serialSalesOrderId])
+    const { payment } = await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 30000, currency: 'EUR', receivedOn: '2026-11-13', externalRef: 'TRN-PRESS-DEPOSIT', allocations: [{ depositRequestId: request, amount: 30000 }] }, 201)
+    expect(await as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })).toMatchObject({ paidBefore: 30000, depositsFirst: [] })
+    await as('POST', `/payments/${payment.id}/take-back`, { reason: 'Only for this look' })
+    expect((await as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })).paidBefore).toBe(0)
+    await admin(`UPDATE "DepositRequest" SET status = 'CANCELLED', "statusNote" = 'Only for this look' WHERE id = $1`, [request])
   })
 
   it('no fresh code, no press', async () => {
@@ -362,6 +372,36 @@ describe('what comes between the press and its time', () => {
       // A draft that stood there before stays when the press is taken back.
       if (!numbered) expect(await invoice(one.id)).toMatchObject({ status: 'DRAFT' })
     }
+  })
+
+  it('the day changed since it was looked at, or while it waited over midnight: no number, and it says so', async () => {
+    await code()
+    const mine = await draft()
+    const [seen] = await ask([{ invoiceId: mine.id, version: mine.version, seenDay: '2026-11-12' }], { mail: false })
+    expect(seen).toMatchObject({ press: null, problems: [{ code: 'DAY_CHANGED' }] })
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version, seenDay: '2026-11-13' }], { mail: false })
+    expect(asked!.problems).toEqual([])
+    const now = Date.now()
+    vi.setSystemTime(new Date(now + 86_400_000))
+    try {
+      await go(asked!.press.id, 0)
+    } finally {
+      vi.setSystemTime(new Date(now))
+    }
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'REFUSED', problem: [{ code: 'DAY_CHANGED' }] })
+    expect(await invoice(mine.id)).toMatchObject({ status: 'DRAFT', number: null })
+    await as('DELETE', `/invoicing/invoices/${mine.id}`)
+  })
+
+  it('goods at a price of zero go only with a reason', async () => {
+    await code()
+    const free = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: `${YEAR}-12-31` }, lines: [{ description: 'Made-up gift', quantity: '1', unitPrice: '0' }, { description: 'Made-up repair', quantity: '1', unitPrice: '100' }] }, 201)).invoice
+    const [stopped] = await ask([{ invoiceId: free.id, version: free.version }], { mail: false })
+    expect(stopped).toMatchObject({ press: null, problems: [{ path: 'override/PRICE_ZERO' }] })
+    const [asked] = await ask([{ invoiceId: free.id, version: free.version }], { mail: false, override: { reason: 'A gift of ours', codes: ['PRICE_ZERO'] } })
+    expect(asked!.problems).toEqual([])
+    await go(asked!.press.id)
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE' })
   })
 
   it('two people press on the same draft: one press', async () => {

@@ -65,6 +65,7 @@ export const PRESS_REFUSED = {
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
   FAILED: 'It could not be done, and nothing went out. Press again.',
+  DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 
@@ -87,6 +88,8 @@ export interface PickedGoods {
   readonly salesOrderId?: string | null
   /** The day they left (YYYY-MM-DD): one invoice holds the delivery notes of one month. */
   readonly leftOn: string
+  /** The payment terms their orders were made with: goods sold on 90 days do not fall due with goods sold on 30. */
+  readonly terms?: string | undefined
 }
 export interface GoodsAsk {
   readonly ddtIds?: readonly string[]
@@ -94,7 +97,8 @@ export interface GoodsAsk {
   readonly salesOrderId?: string
 }
 /**
- * One invoice for each customer of what was picked: their delivery notes of one month together (one deferred invoice holds one month);
+ * One invoice for each customer of what was picked: their delivery notes of one month and of the same payment terms together (one deferred
+ * invoice holds one month);
  * goods that left without a delivery note each their own (the law asks an immediate invoice for them). In the order they were picked.
  */
 export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
@@ -102,7 +106,7 @@ export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
   const asks: (GoodsAsk | { readonly key: string })[] = []
   for (const row of picked) {
     if (row.ddtId) {
-      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}`
+      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}|${row.terms ?? ''}`
       const ids = together.get(key)
       if (ids) {
         if (!ids.includes(row.ddtId)) ids.push(row.ddtId)
@@ -134,6 +138,8 @@ export interface InvoiceMailFacts {
   readonly dueDate: string | null
   /** What is left to pay (0: nothing is asked for). */
   readonly open: MinorUnits
+  /** Money they paid before for these goods that is not placed on the invoice yet (a deposit without an invoice of its own): it is not asked again. */
+  readonly before?: MinorUnits
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -157,12 +163,15 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
     : it
       ? `in allegato trovate la fattura n. ${facts.number} del ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
       : `attached is invoice ${facts.number} of ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
-  const pay = facts.creditNote || facts.open <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
+  const before = Math.min(Math.max(0, facts.before ?? 0), facts.open)
+  const left = facts.open - before
+  const paid = facts.creditNote || before <= 0 ? null : left > 0 ? (it ? `Avete già pagato ${money(before)} di acconto: restano ${money(left)}.` : `You paid ${money(before)} as a deposit already: ${money(left)} is left.`) : it ? `Con il vostro acconto è già pagata.` : `Your deposit has paid it already.`
+  const pay = facts.creditNote || left <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...(paid ? ['', paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

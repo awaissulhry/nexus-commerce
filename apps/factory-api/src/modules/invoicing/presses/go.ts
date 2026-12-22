@@ -1,6 +1,7 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { holdChecks } from '@nexus/factory-domain/receivables/reminders'
 import { PRESS_REFUSED, pressWaitMs, type PressOutcome, type PressRefused } from '@nexus/factory-domain/invoicing/presses/rules'
 import { events as pressEvents } from '@nexus/factory-domain/invoicing-presses/events'
@@ -44,6 +45,8 @@ class NotWaiting extends Error {
 }
 
 interface Asked {
+  /** The day it had when it was pressed. */
+  readonly day?: string
   readonly mail?: boolean
   readonly taxOffice?: boolean
   readonly contactId?: string
@@ -84,6 +87,8 @@ async function actOnInvoice(person: CommandCaller, row: PressRow, causationId: s
   await command(person, { name: 'invoices.pressIssue', idempotencyKey: `press-issue.${row.id}`, input: { pressId: row.id }, causationId, record: { type: 'Invoice', id: row.recordId, expectedVersion: row.recordVersion } }, async (tools) => {
     const press = await lockPress(tools, row.id)
     if (press.status !== 'WAITING') throw new NotWaiting()
+    // The number, the date and the year are those of this moment: over midnight they are not the ones that were seen.
+    if (asked.day && asked.day !== businessDate(tools.now)) throw new DomainError('conflict', PRESS_REFUSED.DAY_CHANGED, [{ path: 'press/DAY_CHANGED', message: PRESS_REFUSED.DAY_CHANGED }])
     const issued = await issueInCommand(tools, press.recordId, asked.periodLockOverride, asked.override)
     await movePress(tools, press, 'ACTED', { outcome: { number: issued.number } })
     return { number: issued.number }

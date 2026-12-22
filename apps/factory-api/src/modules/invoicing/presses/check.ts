@@ -10,7 +10,7 @@ import { lookAtIssue } from '../paper-facts'
 import { officeContextOf, readLines } from '../store'
 import { taxOfficeOf } from '../tax-office'
 import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
-import { invoiceContacts, mailHindrance } from './mail'
+import { invoiceContacts, mailHindrance, paidBefore } from './mail'
 
 /**
  * POST /invoicing/presses/check (invoices.manage): the invoice these goods would make, looked at before the press: its sums, its number, the
@@ -52,6 +52,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       issueDate: checks.issueDate,
       dueDate: due,
       numberPreview: checks.numberPreview,
+      paidBefore: asMoney('price', Math.min(await paidBefore(tx, invoice), invoice.grossTotal)),
       depositsFirst: first.map((row) => ({ number: row.number!, gross: asMoney('price', row.grossTotal) })),
       orders,
       problems: checks.problems.map((problem) => ({ code: problem.code, path: problem.path, message: problem.message })),

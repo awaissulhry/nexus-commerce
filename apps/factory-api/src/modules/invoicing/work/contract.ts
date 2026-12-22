@@ -30,6 +30,8 @@ export const workContract = defineContract({
           pieces: z.string(),
           what: z.string().nullable(),
           leftOn: businessDate(),
+          /** By which payment terms its orders are paid (a key): goods of other terms become another invoice. */
+          terms: z.string(),
           /** Net, at the order's prices. */
           amount: money.price(z.number().int()),
           currency: z.string(),
