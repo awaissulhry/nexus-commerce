@@ -301,7 +301,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const off = short.filter((entry) => entry.safety === 'OFF')
     const [what, sites] = bare.length > 0 ? (['none', bare] as const) : never.length > 0 ? (['noSafety', never] as const) : off.length > 0 ? (['safetyOff', off] as const) : (['some', short] as const)
     const names = namesOf(sites.map((entry) => entry.name))
-    const words = what === 'some' ? { names, count: sites.reduce((sum, entry) => sum + entry.missing.length, 0) } : { names }
+    const words: Readonly<Record<string, string | number>> = what === 'some' ? { names, count: sites.reduce((sum, entry) => sum + entry.missing.length, 0) } : { names }
     return point('helpCalls', said('open', `detail.helpCalls.${what}.${sites.some((entry) => entry.may) ? 'fill' : 'notMine'}`, words), door)
   }
 
