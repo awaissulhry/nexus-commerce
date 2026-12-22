@@ -1,12 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { render } from '../../../lib/record-thread/parts/testing'
 import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orders/status'
 import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
-import { AskChangeBody } from './view/AskChangeWindow'
 
 /**
  * owr-s2-36 — look round 6 fixes, part 1, the portal order page (Bianca). Written, not run (Owner rule: checks at the end).
@@ -83,11 +80,4 @@ describe('owr-s2-36 (b) — the portal Overview, All changes and Ask for a chang
     expect(src('./view/AsksChangesWindow.tsx')).toContain("date: ddmmOf((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10), locale)")
   })
 
-  it('Ask for a change: "Change a line" with the columns icon; the cards\' titles bold in the body\'s dark text (both windows\' cards)', () => {
-    const html = render(createElement(AskChangeBody, { model: { open: true, subtitle: 'Your order 14 · Race suits 2027', linesHref: `${PREFIX}/orders/order-14?tab=lines`, askHeld: null, cancelHeld: null }, actions: { onClose: () => undefined } }))
-    const line = html.slice(html.indexOf('data-choice="line"'), html.indexOf('data-choice="question"'))
-    expect(line).toContain('lucide-columns3')
-    expect(line).not.toContain('lucide-kanban')
-    expect(src('../../../lib/order-claim/claim-window.css')).toContain('.fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }')
-  })
 })

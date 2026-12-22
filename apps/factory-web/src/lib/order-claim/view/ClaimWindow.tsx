@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { AlertTriangle, Check, RotateCcw } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
@@ -38,6 +39,8 @@ export interface ClaimWindowModel {
    */
   readonly channel?: { readonly codes: readonly string[]; readonly value: string } | null
   readonly text: string
+  /** Photos of it, as the page draws them (the portal; absent: none here). */
+  readonly photos?: ReactNode
   /** Why the act waits (words), or null. */
   readonly held: string | null
   readonly busy: boolean
@@ -143,6 +146,7 @@ export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; a
         {/* owr-s2-36 step 3 (W-14f; the prototype focuses the field on open): the DS window's `[data-autofocus]` takes the first focus. */}
         <Input value={model.text} maxLength={CLAIM_TEXT_MAX} placeholder={t('textPh')} aria-label={t('textAria')} onChange={(event) => actions.onText?.(event.target.value)} data-autofocus="true" />
       </Field>
+      {model.photos ?? null}
       {model.failed ? <Banner tone="danger" title={model.failed} /> : null}
     </div>
   )

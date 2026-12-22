@@ -245,6 +245,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/portal/customer/orders/acts/` — what a customer can do with one order: `orderActsOf` (which acts there are), `useOrderActs` (what a
   press does, and its windows), `OrderActsMenu` and `WaitsButton`. The board's card, the list's row, the ticked rows and the order's page use
   the same list: a new act goes there once. An act the factory closed for this customer is not drawn; a grey one says why and passes.
+- One order in the portal: the band has the ONE button the order needs now (`orders/band.ts`: "Ask…" in work, "Something is wrong" on its
+  way, "Order again" delivered), the chat and ⋯ (`acts/`, the same list as on the card and the row); `onePhone` makes that one line on a
+  phone. "Ask…" opens every ask that is open now (`ask-doors.ts`, `view/AskChangeWindow.tsx`); a line is changed in the Lines tab. An ask
+  goes at once with its Undo; what it means is shown before only when there is something to say (`nothingToSay`). Every yes of this order
+  opens the answers' own window (`answers/use-answers.tsx`), more than one as one row ("Look at all 3…").
 - `src/portal/customer/orders/look.ts` — the Orders page's tabs and looks (Where it is · List · Sheet). `/production` only opens it there.
 - F-PR-24 `src/portal/customer/production/problem/` (CSS `fw-pprob-`) — THE "Report a problem" dialog: `api.ts` (B-PR-45's POST
   `/portal/production/problems`; the pointer sources of ONE order: its shared documents and its thread's messages), `model.ts`

@@ -1288,6 +1288,55 @@ span.fw-pband-pic {
     margin-left: 0;
   }
 
+  /* A record with many acts (an order): the one button that is needed now fills the line, then the chat as its icon and ⋯. What waits for
+     the customer goes before the page's own button; every act that is not drawn here stands in ⋯. */
+  .fw-pband-away {
+    display: none;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions:not(.is-more-only) {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--nds-space-8);
+    padding-right: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-ow-head,
+  .fw-pband.is-one-phone .fw-pband-buttons {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-ow-head > .fw-ow-btn,
+  .fw-pband.is-one-phone .fw-pband-buttons > .nds-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-pband-thread {
+    order: 1;
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding-inline: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-pmore {
+    position: static;
+    order: 2;
+    flex: none;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-thread-words,
+  .fw-pband.is-one-phone .fw-pband-people,
+  .fw-pband.is-one-phone .fw-cpp-pbtn,
+  .fw-pband.is-one-phone .fw-pband-actions:has(> .fw-ow-head > .fw-ow-btn) > .fw-pband-buttons,
+  .fw-pband.is-one-phone .fw-ow-head:not(:has(> .fw-ow-btn)),
+  .fw-pband.is-one-phone .fw-ow-other {
+    display: none;
+  }
+
   /* pp-fx7 (re-walk R2-02): no cut word — on a phone the title wraps to a second line instead of the DS ellipsis ("Quality claim
      SEED-CMP…"); its lines are still row 1 (‹ · title · Messages · ⋯), a word breaks only when it alone is wider than the row. From
      1280 px the title never shrinks (N-01). */

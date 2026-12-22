@@ -26,12 +26,7 @@ import {
   cancelBodyOf,
   cancelFeeOf,
   cancelHeld,
-  changeBodyOf,
-  changedCells,
-  changeHeld,
   EMPTY_CANCEL,
-  EMPTY_CHANGE,
-  emptiedLines,
   milestoneSteps,
   movesOf,
   neighbourOf,
@@ -156,30 +151,6 @@ describe('where the order is', () => {
     // An older answer (no paidAmount on a request): the PAID requests' amounts, as before.
     expect(depositPaid([{ ...open, paidAmount: undefined }])).toBe(0)
     expect(depositPaid([{ ...open, status: 'CANCELLED', paidAmount: 270000 }, { ...open, id: 'x', paidAmount: 5000 }])).toBe(5000)
-  })
-})
-
-describe('Ask for a change', () => {
-  const rules = rulesOf()
-  const line2 = rules.lines[1]!.lineId
-
-  it('sends only what changed: the sizes, a new date, an address, the note', () => {
-    const draft = { ...EMPTY_CHANGE, cells: { [line2]: { '50': 8, '52': 4 } }, requestedDate: '2026-12-01', note: ' two more ' }
-    expect(changedCells(rules, draft)).toEqual([{ lineId: line2, seq: 2, size: '50', before: 6, after: 8 }])
-    expect(changeBodyOf(rules, draft)).toEqual({ kind: 'CHANGE', cells: [{ lineId: line2, size: '50', quantity: 8 }], requestedDate: '2026-12-01', note: 'two more' })
-  })
-
-  it('waits with its reason, in order: preview, may not ask, the rules, the order’s verdict, offline, a line emptied, nothing asked', () => {
-    expect(changeHeld(rules, EMPTY_CHANGE, { ...FACTS, preview: true })).toBe('held.preview')
-    expect(changeHeld(rules, EMPTY_CHANGE, { ...FACTS, mayAsk: false })).toBe('held.mayAsk')
-    expect(changeHeld(null, EMPTY_CHANGE, FACTS)).toBe('held.reading')
-    expect(changeHeld({ ...rules, change: { ...rules.change, possible: false } }, EMPTY_CHANGE, FACTS)).toBe('held.verdict')
-    expect(changeHeld(rules, EMPTY_CHANGE, { ...FACTS, offline: true })).toBe('held.offline')
-    const emptied = { ...EMPTY_CHANGE, cells: { [line2]: { '46': 0, '48': 0, '50': 0, '52': 0 } } }
-    expect(emptiedLines(rules, emptied)).toEqual([2])
-    expect(changeHeld(rules, emptied, FACTS)).toBe('change.problem.emptied')
-    expect(changeHeld(rules, EMPTY_CHANGE, FACTS)).toBe('change.problem.nothing')
-    expect(changeHeld(rules, { ...EMPTY_CHANGE, shipToAddressId: rules.addresses[0]!.id }, FACTS)).toBeNull()
   })
 })
 
@@ -308,9 +279,9 @@ describe('words', () => {
         ...['APPROVED', 'REFUSED'].flatMap((decision) => [`reconfirm.done.${decision}`, `reconfirm.done.next.${decision}`, `reconfirm.go.${decision}`]),
         ...['ADDED', 'REMOVED', 'CHANGED'].map((change) => `revision.change.${change}`),
         ...['customerRef', 'requestedDate'].map((field) => `revision.field.${field}`),
-        ...['held.preview', 'held.mayAsk', 'held.reading', 'held.verdict', 'held.offline', 'held.busy', 'held.mayApprove', 'held.mayPay', 'change.problem.emptied', 'change.problem.nothing', 'change.problem.long'],
+        ...['held.preview', 'held.mayAsk', 'held.reading', 'held.verdict', 'held.offline', 'held.busy', 'held.mayApprove', 'held.mayPay'],
         ...['cancel.problem.lines', 'cancel.problem.reason', 'cancel.problem.note', 'cancel.problem.long', 'reconfirm.problem.choose', 'reconfirm.problem.why', 'reconfirm.problem.long', 'reconfirm.problem.name', 'reconfirm.problem.changed'],
-        ...['reconfirm.held.answered', 'reconfirm.held.closed', 'deposit.card.unavailable', 'deposit.card.notPayable', 'notice.changeSent', 'notice.cancelSent', 'notice.withdrawn'],
+        ...['reconfirm.held.answered', 'reconfirm.held.closed', 'deposit.card.unavailable', 'deposit.card.notPayable', 'notice.withdrawn'],
         ...['changed', 'forbidden', 'missing', 'invalid', 'rateLimited', 'unavailable', 'internal'].map((problem) => `problem.${problem}`),
         ...['docs.withdrawn', 'docs.downloadFailed'],
       ]

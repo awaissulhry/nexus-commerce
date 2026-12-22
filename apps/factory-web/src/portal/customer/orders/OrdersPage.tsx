@@ -84,6 +84,7 @@ import { ProductionBoardView } from '../production/board/view/ProductionBoardVie
 import { useProductionPageWords } from '../production/words'
 import { waitingButtonOf, type ActId, type ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
+import { COMPOSE_NS } from '../../../lib/request-compose/model'
 import { useUrgentOrder } from './acts/use-urgent-order'
 import { OrderActsMenu, WaitsButton } from './acts/view/RowActs'
 import { LOOK_KEY, lookNamed, lookOf, looksFor, placeQuery, tabNamed, type OrderLook } from './look'
@@ -101,7 +102,7 @@ import './acts/acts.css'
  */
 export function CustomerOrdersPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
+    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, COMPOSE_NS /* the photos of a problem */, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
       <Suspense fallback={null}>
         <OrdersRoute />
       </Suspense>

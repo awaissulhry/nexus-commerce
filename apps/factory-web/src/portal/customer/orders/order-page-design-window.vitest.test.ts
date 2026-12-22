@@ -37,7 +37,6 @@ function modelOf(record = waiting(), over: Partial<OrderRecordViewModel> = {}): 
     progress: { state: 'hidden', read: null },
     requests: { state: 'ready', items: [] },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     fileHeld: null,
     openLine: null,

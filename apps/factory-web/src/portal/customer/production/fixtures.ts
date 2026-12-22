@@ -140,7 +140,7 @@ const STATUS_BOARD: ProductionBoard = {
 }
 // ---- end N20
 
-const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false, mayApprove: true, mayAnswer: true, askKinds: ['HOLD', 'CANCEL'] }
+const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false, askKinds: ['HOLD', 'CANCEL'] }
 
 // ── what the acts open (the same pure parts the live page's hooks use) ──
 const pick = (...ns: number[]) => pickedRowsOf(ROWS, ns.map(id))

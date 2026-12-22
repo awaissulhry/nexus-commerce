@@ -6,14 +6,12 @@ import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { saveBytes } from '../../orders/hooks'
 import { downloadProduction, markUrgency, saveUrgentOrder, undoUrgency, type ProductionList, type ProductionRow, type UndoAnswer, type UrgencyAnswer } from '../api'
-import { rowName, type Notice } from '../model'
+import { type Notice } from '../model'
 import type { ProblemOrder } from '../problem/model'
 import type { BulkReviewActions, BulkReviewModel } from '../view/BulkReview'
 import { downloadFilesZip, withdrawAskBatch, type WithdrawAnswer } from './api'
-// ---- F-PR-23b: Approve N and Ask N
+// ---- F-PR-23b: Ask N
 import type { AskManyReviewActions, AskManyReviewModel } from '../view/AskManyReview'
-import type { BulkApproveActions, BulkApproveDialogModel } from '../../waiting/view/BulkApproveDialog'
-import { useApproveMany } from './useApproveMany'
 import { useAskMany } from './useAskMany'
 import type { BulkAskKind } from './api'
 // ---- end F-PR-23b
@@ -69,8 +67,6 @@ export interface BulkSetup {
   /** Opens THE Report a problem dialog (F-PR-24) with these orders named. */
   readonly onReport: (orders: ProblemOrder[]) => void
   // ---- F-PR-23b
-  /** The portal's address prefix (`/p/<party>`). */
-  readonly prefix: string
   /** The order page's words (`portal-orders`): an ask's verdicts and impact, as F-PR-13 says them. */
   readonly tOrders: Translate
   readonly day: (iso: string) => string
@@ -117,7 +113,6 @@ function useKeySlot(): { readonly keyFor: (body: unknown) => string; readonly re
 export interface BulkActions {
   readonly onAction: (id: BulkActionId, ids: readonly string[]) => void
   readonly review: BulkReviewActions
-  readonly approve: BulkApproveActions // F-PR-23b
   readonly ask: AskManyReviewActions // F-PR-23b
 }
 
@@ -127,11 +122,10 @@ export function useBulk(setup: BulkSetup): {
   /** The asks this customer may send (null: being read; undefined: this person asks nothing). */
   readonly askKinds: readonly BulkAskKind[] | null | undefined
   readonly review: BulkReviewModel | null
-  readonly approve: BulkApproveDialogModel | null
   readonly ask: AskManyReviewModel | null
   readonly actions: BulkActions
 } {
-  const { api, read, locale, t, facts, onChanged, onNotice, onReport, prefix, tOrders, day, money } = setup
+  const { api, read, locale, t, facts, onChanged, onNotice, onReport, tOrders, day, money } = setup
   const rows = useMemo(() => read?.items ?? [], [read])
   const [state, setState] = useState<ReviewState | null>(null)
   const [filing, setFiling] = useState(false)
@@ -140,9 +134,7 @@ export function useBulk(setup: BulkSetup): {
   const undoKey = useKeySlot()
   const withdrawKey = useKeySlot()
 
-  // ---- F-PR-23b: Approve N (the approvals waiting on the picked orders) and Ask N (one request per order, one batch)
-  const names = useMemo(() => new Map(rows.map((row) => [row.id, rowName(row, locale, t)])), [rows, locale, t])
-  const approve = useApproveMany({ api, locale, t, prefix, facts: { preview: facts.preview, offline: facts.offline, mayAnswer: facts.mayAnswer ?? false }, nameOf: (id) => names.get(id) ?? null, onChanged, onDone: () => setup.onDone?.() })
+  // ---- F-PR-23b: Ask N (one request per order, one batch)
   const ask = useAskMany({ api, locale, t, tOrders, day, money, facts: { preview: facts.preview, offline: facts.offline }, onChanged, onDone: () => setup.onDone?.() })
   // The asks the customer's limits open: read once, from one of its orders.
   const first = rows[0]?.id ?? null
@@ -153,7 +145,7 @@ export function useBulk(setup: BulkSetup): {
   }, [facts.mayAsk, first])
   // ---- end F-PR-23b
 
-  const busy = state?.phase === 'saving' || filing || exporting || approve.busy || ask.busy
+  const busy = state?.phase === 'saving' || filing || exporting || ask.busy
   const allFacts: BulkFacts = { ...facts, busy, askKinds: facts.mayAsk ? (ask.kinds === undefined ? null : ask.kinds) : undefined }
 
   // ── the review: computed from the list as it is while it waits for Send; as sent afterwards ─────────────────────────────
@@ -305,9 +297,6 @@ export function useBulk(setup: BulkSetup): {
         void exportPicked(picked)
         return
       // F-PR-23b
-      case 'APPROVE':
-        approve.open(picked.map((row) => row.id))
-        return
       case 'ASK_HOLD':
       case 'ASK_CANCEL':
       case 'ASK_RESUME': {
@@ -340,10 +329,8 @@ export function useBulk(setup: BulkSetup): {
     heldOf,
     askKinds: facts.mayAsk ? ask.kinds ?? null : undefined,
     review,
-    approve: approve.model,
     ask: ask.model,
     actions: {
-      approve: approve.actions,
       ask: ask.actions,
       onAction,
       review: {

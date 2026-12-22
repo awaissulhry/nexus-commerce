@@ -328,14 +328,14 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           <span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>
             {actions.map((action) =>
               action.href ? (
-                <Button key={action.id} asChild size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} asChild className={band.onePhone && action.phone === 'none' ? 'fw-pband-away' : undefined} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
                   <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
                     {action.icon}
                     {action.label}
                   </Link>
                 </Button>
               ) : (
-                <Button key={action.id} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} className={band.onePhone && action.phone === 'none' ? 'fw-pband-away' : undefined} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
                   {action.icon}
                   {action.label}
                 </Button>
@@ -478,7 +478,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           {/* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML` + rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is
               never cut: … its buttons go to a second row"): an order's band — the one that opens its chat — is TWO rows: the title row
               (‹ Orders · picture · title · chip) and under it "Chat · n new" · the people · the ONE filled act; every other band keeps one row. */}
-          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : ''].filter(Boolean).join(' ')}>
+          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : '', model.band?.onePhone ? 'is-one-phone' : ''].filter(Boolean).join(' ')}>
             {area && pages.length >= 2 ? (
               <WorkspaceSubheader
                 chrome={chrome}

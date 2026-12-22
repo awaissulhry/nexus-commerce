@@ -28,10 +28,13 @@ describe('the Lines tab by the order\'s state', () => {
     for (const status of ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(linesModeOf(status), status).toBe('confirmed')
     for (const status of ['SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(linesModeOf(status), status).toBe('shipped')
   })
-  it('the bar says how many asks wait, with Undo, Discard and "Review and ask…" (en + it)', () => {
-    for (const words of ['1 change not asked yet', 'Undo', 'Discard', 'Review and ask…']) expect(textOf(draw('po6-lines-asked')), words).toContain(words)
+  it('the bar says the one change itself, with "Put it back" and "Ask the factory"; nothing else to press (en + it)', () => {
+    const text = textOf(draw('po6-lines-asked'))
+    expect(text).toMatch(/1 change: .+, .+ → .+/)
+    for (const words of ['Look at it', 'Put it back', 'Ask the factory']) expect(text, words).toContain(words)
+    for (const words of ['Undo', 'Discard', 'Review and ask…']) expect(text, words).not.toContain(words)
     const portal = createElement(ReaderProvider, { reader: 'outside' }, createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === 'po6-lines-asked')!.model }))
-    expect(textOf(render(portal, 'it'))).toContain('Controllate e chiedete…')
+    expect(textOf(render(portal, 'it'))).toContain('Chiedete alla fabbrica')
   })
 })
 

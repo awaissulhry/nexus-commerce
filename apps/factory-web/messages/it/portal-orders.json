@@ -15,10 +15,9 @@
   },
   "notice": {
     "hide": "Nascondi",
-    "changeSent": "La vostra richiesta di modifica è stata inviata. Rispondiamo qui e via e-mail.",
-    "cancelSent": "La vostra richiesta di annullamento è stata inviata. Rispondiamo qui e via e-mail.",
     "withdrawn": "La vostra richiesta è stata ritirata.",
     "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine.",
+    "claimPhotosMissing": "Inviato: la fabbrica lo ha. Alcune foto non sono arrivate: apritelo in Resi e reclami e aggiungetele lì.",
     "asked": "Chiesto: ce l’ha la fabbrica. Risponde qui e per e-mail.",
     "askedAgain": "Chiesto di nuovo: ce l’ha la fabbrica.",
     "lineTakenBack": "Ritirata. La trovate sotto “Tolte”, dove potete chiederla di nuovo."
@@ -32,7 +31,9 @@
   "band": {
     "updated": "Aggiornato alle {time}",
     "export": "Esporta questa vista (CSV)",
-    "change": "Chiedete una modifica…",
+    "ask": "Chiedete…",
+    "wrong": "C’è un problema",
+    "again": "Ordinate di nuovo",
     "pay": "Paga l’acconto",
     "newOrder": "Nuovo ordine",
     "back": "Ordini"
@@ -163,7 +164,7 @@
     "failed": "Non è stato possibile leggere le vostre richieste",
     "asked": "Chiesta il {when}",
     "askedByYou": "Avete chiesto il {when}",
-    "withdraw": "Ritira",
+    "withdraw": "Ritirate la richiesta",
     "ourAnswer": "La nostra risposta: {answer}",
     "acceptedOn": "Accettata il {date}",
     "wholeOrder": "Tutto l’ordine",
@@ -387,45 +388,12 @@
     "close": "Chiudi",
     "cancel": "Annulla"
   },
-  "discard": {
-    "title": "Scartare la modifica?",
-    "body": "Quello che avete scritto non è ancora inviato e andrà perso.",
-    "stay": "Resta",
-    "go": "Scarta"
-  },
   "change": {
     "reviewStep": "Passo 2 di 2: controllate e inviate",
     "failed": "Non è stato possibile leggere cosa si può cambiare",
-    "hint": "Cambiate i pezzi per taglia, la data o l’indirizzo di consegna. Rispondiamo qui e via e-mail.",
     "line": "Riga {seq} · {style} · {colour}",
-    "was": "Era {count}",
-    "date": "Lo vorremmo entro il",
-    "dateNow": "Richiesto ora: {date}",
-    "dateNone": "Lasciate vuoto per tenere la data.",
-    "shipTo": "Consegna a",
-    "shipToSame": "Come concordato",
-    "shipToNow": "Come concordato: {address}",
-    "newAddress": "Un nuovo indirizzo? Aggiungetelo prima in Account.",
-    "note": "Nota",
-    "noteHint": "Qualcosa che dobbiamo sapere (facoltativo).",
-    "review": "Controlla la modifica",
     "back": "Indietro",
-    "send": "Invia la richiesta",
-    "reviewHint": "Ecco cosa chiedete. Nulla cambia finché non rispondiamo.",
-    "reviewLabel": "La vostra modifica, prima → dopo",
-    "size": "Taglia {size}",
-    "pieces": "{delta} pezzi",
-    "sendKeys": "⌘ Invio invia.",
-    "problem": {
-      "nothing": "Prima cambiate una taglia, un colore, la data o l’indirizzo.",
-      "emptied": "Una riga resterebbe senza pezzi: chiedete invece di annullare quella riga.",
-      "long": "La nota è troppo lunga: restate sotto i 2000 caratteri.",
-      "colourSizes": "La variante colore che avete scelto non è prodotta in tutte le taglie che tenete: portate quelle taglie a 0 o scegliete un'altra variante."
-    },
-    "colourway": "Variante colore",
-    "colourwayHint": "Un'altra variante colore di questo prodotto: vi produciamo le taglie che indicate.",
-    "colourwayKeep": "Tenete {colour}",
-    "colourwayChanged": "Variante colore cambiata"
+    "sendKeys": "⌘ Invio invia."
   },
   "cancel": {
     "title": "Chiedete di annullare · {number}",
@@ -639,59 +607,26 @@
     }
   },
   "ask": {
-    "title": "Chiedete una modifica · {number}",
-    "step": {
-      "what": "Passo 1 di 3 · Cosa desiderate",
-      "details": "Passo 2 di 3 · I dettagli",
-      "impact": "Passo 3 di 3 · Cosa comporta"
-    },
-    "hint": "Scegliete cosa volete chiederci. Decidiamo noi e vi rispondiamo qui e nella conversazione dell'ordine.",
-    "what": "Cosa volete chiederci",
-    "next": "Avanti",
-    "send": "Invia la richiesta",
+    "send": "Chiedete alla fabbrica",
     "failed": "Non siamo riusciti a leggere cosa potete chiedere su questo ordine.",
-    "waiting": "La vostra richiesta del {day} attende la nostra risposta.",
-    "waitingNoDay": "La vostra richiesta attende la nostra risposta.",
-    "counter": "Vi proponiamo un'alternativa: rispondete in Cosa vi aspetta",
-    "colourNote": "Per cambiare un colore scriveteci nella conversazione dell'ordine.",
-    "colourPick": "Un colore: scegliete un'altra variante colore del prodotto, riga per riga, nella modifica.",
-    "sent": "La vostra richiesta è stata inviata. Rispondiamo qui e via e-mail.",
     "kind": {
-      "CHANGE": {
-        "title": "Cambiare taglie, quantità, un colore, la data o l'indirizzo di consegna",
-        "hint": "Scegliete taglie e data; prima dell'invio vi diciamo cosa comporta."
-      },
-      "CANCEL": {
-        "title": "Annullare l'ordine o alcune righe",
-        "hint": "Diteci quali righe e perché."
-      },
       "RUSH": {
-        "title": "Renderlo urgente (Urgente – richiesto)",
-        "hint": "Rivediamo la data e vi rispondiamo; potete indicare la data entro cui vi serve."
+        "title": "Mi serve prima"
       },
       "HOLD": {
-        "title": "Mettere in pausa la lavorazione",
-        "hint": "Fermiamo la lavorazione dell'ordine finché non ci chiedete di riprendere."
+        "title": "Fermare questo ordine"
       },
       "RESUME": {
-        "title": "Riprendere la lavorazione",
-        "hint": "Riprendiamo la lavorazione dell'ordine e vi confermiamo la data."
+        "title": "Riprendere questo ordine"
       },
       "SPLIT_SHIPMENT": {
-        "title": "Spedire prima ciò che è pronto",
-        "hint": "Indicate i capi da spedire prima; il resto parte quando è pronto."
+        "title": "Spedire quello che è pronto"
       },
       "SAMPLE_ROUND": {
-        "title": "Un altro campione",
-        "hint": "Scegliete la riga e il tipo di campione."
+        "title": "Prima un altro campione"
       },
       "DESIGN": {
-        "title": "Modifica del design",
-        "hint": "Diteci cosa cambiare nel design di alcune righe, con file se aiutano. Decidiamo noi e vi rispondiamo."
-      },
-      "PROBLEM": {
-        "title": "Segnalate un problema",
-        "hint": "Qualcosa non va con questo ordine. Vi rispondiamo nella sua chat."
+        "title": "Cambiare il disegno"
       }
     },
     "verdict": {
@@ -717,7 +652,6 @@
       "waiting": "Una richiesta di questo tipo attende la nostra risposta: prima ritiratela, o rispondete alla nostra proposta."
     },
     "problem": {
-      "choose": "Scegliete cosa volete chiederci.",
       "long": "Il testo è troppo lungo: al massimo 2000 caratteri.",
       "past": "Scegliete una data da oggi in poi.",
       "rushLater": "L'ordine è già promesso per quella data o prima: scegliete una data precedente, o lasciatela vuota.",
@@ -773,8 +707,7 @@
       "hint": "Controllate cosa chiedete e cosa comporta. Nulla cambia finché non rispondiamo.",
       "what": "Chiedete",
       "first": "Parte prima",
-      "cell": "Riga {seq}, taglia {size}: {count}",
-      "go": "Vedete cosa comporta"
+      "cell": "Riga {seq}, taglia {size}: {count}"
     },
     "impact": {
       "title": "Cosa comporta",
@@ -854,8 +787,7 @@
         "files_one": "{count} file",
         "files_other": "{count} file",
         "noFiles": "Nessun file"
-      },
-      "sent": "Richiesta inviata. Vi rispondiamo qui e nella conversazione dell'ordine."
+      }
     }
   },
   "reported": {

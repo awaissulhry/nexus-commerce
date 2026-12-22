@@ -201,10 +201,21 @@ function dialogModel(over: Partial<ReportProblemModel> = {}): ReportProblemModel
 const drawDialog = (over: Partial<ReportProblemModel> = {}, locale: Locale = 'en') => render(createElement(ReportProblemDialog, { model: dialogModel(over) }), locale)
 
 describe('the Report a problem dialog (it and en)', () => {
+  it('one order takes photos with its words; many orders do not; Send waits while one goes up', () => {
+    const pictures = { open: true, closedWords: null, held: [], leftOut: 0, when: 'hold' as const, readOnly: false, removeSent: true }
+    expect(textOf(drawDialog({ pictures }))).toContain('Photos (optional)')
+    expect(textOf(drawDialog({ pictures: null }))).not.toContain('Photos (optional)')
+    const facts = { preview: false, offline: false, mayWrite: true, sending: false }
+    const draft = { orders: [B1], over: 0, text: 'The seam is open.', pointer: null }
+    expect(problemHeld(facts, { ...draft, pictures: 'uploading' })?.key).toBe('problem.held.uploading')
+    expect(problemHeld(facts, { ...draft, pictures: 'scanning' })?.key).toBe('problem.held.scanning')
+    expect(problemHeld(facts, { ...draft, pictures: null })).toBeNull()
+  })
+
   it('one order: what is wrong (required), what it is about (a file or a message, optional), where we answer — no person named', () => {
     const html = drawDialog()
     const text = textOf(html)
-    expect(text).toContain('Report a problem')
+    expect(text).toContain('Something is wrong')
     expect(text).toContain(`About ${B1.name}`)
     expect(text).toContain('What is wrong?')
     expect(text).toContain('It is about (optional)')
@@ -214,7 +225,7 @@ describe('the Report a problem dialog (it and en)', () => {
     expect(text).toContain("We answer in this order's messages.")
     expect(text).not.toMatch(/supervisor|Pelletteria Esempio signs|signed by/i)
     const italian = textOf(drawDialog({}, 'it'))
-    expect(italian).toContain('Segnalate un problema') // pp-fx5 (walk W-19): voi
+    expect(italian).toContain('C’è un problema')
     expect(italian).toContain('Che cosa non va?')
     expect(italian).toContain('Rispondiamo nei messaggi di questo ordine.')
   })

@@ -35,7 +35,6 @@ function overview(record = orderRecord(), over: Partial<OrderRecordViewModel> = 
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     fileHeld: null,
     openLine: null,
@@ -60,7 +59,7 @@ describe('items 2, 3 — the band’s primary at the design’s size; the open t
   it('the primary is DS lg; the order’s tabs are the DS lg strip (a bar under the open tab, the hairline under the strip)', () => {
     // owb-po-lm6b (S1-webA's ask): the size is the band action's own (`size`), lg on the order's primary.
     expect(read('../../shell/view/PortalShellView.tsx')).toContain("size={action.size ?? 'sm'}")
-    expect(read('./band.ts')).toContain("variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight,")
+    expect(read('./band.ts')).toContain("variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(ArrowLeftRight)")
     for (const file of ['./view/OrderRecordView.tsx', './view/RequestOrderView.tsx']) expect(read(file), file).toContain('size="lg" overflow="scroll" linkAs={TabLink}')
     expect(draw('overview')).toContain('nds-tabs lg')
   })

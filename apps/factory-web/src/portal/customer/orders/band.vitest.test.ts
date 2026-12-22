@@ -40,33 +40,33 @@ const bandOf = (facts: Partial<OrderBandFacts> = {}, status: OrderRecord['order'
 const drawBand = (band: PortalBand, locale: Locale) => render(createElement(CustomerCase, { model: (at: Locale): CustomerCaseModel => ({ shell: shellOf(at, band), body: { kind: 'noAccess', admins: [] } }) }), locale)
 const plain = (band: PortalBand) => JSON.stringify(band, (_key, value) => (typeof value === 'function' ? undefined : value))
 
-describe('w1.2 — ONE "Ask for a change…" in the band (O1-B1, O1-B2, O1-B7)', () => {
-  it('the primary is the Ask dialog, held with its words; none on a cancelled or delivered order', () => {
-    expect(bandOf().actions?.map((action) => [action.id, action.label, action.variant])).toEqual([['ask', 'Ask for a change…', 'primary']])
-    // pp-fx5 (walk W-19): the customer reads voi — "Chiedete una modifica…" (the picture's one tu word loses to the voi rule).
-    expect(bandOf({}, 'IN_PRODUCTION', 'it').actions?.[0]?.label).toBe('Chiedete una modifica…')
-    expect(bandOf({ ask: { held: 'Asking is not part of your access.' } }).actions?.[0]?.heldReason).toBe('Asking is not part of your access.')
-    expect(bandOf({}, 'CANCELLED').actions).toEqual([])
-    expect(bandOf({}, 'DELIVERED').actions).toEqual([])
-  })
+describe('the ONE button an order needs now, by its state', () => {
+  const acts = { onAsk: () => undefined, onWrong: () => undefined, onAgain: () => undefined }
+  const of = (status: OrderRecord['order']['status'], may: Partial<typeof acts> = acts, locale: Locale = 'en') =>
+    orderBandOf({ words: orderWords(locale), record: orderRecord({ status }), prefix: PREFIX, facts: FACTS, ...may }).actions!.map((action) => [action.label, action.variant ?? 'secondary', action.phone])
 
-  // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): Confirm again (Overview's notice), Cancel (the Ask's first step), Pay
-  // (Overview, Money) and the confirmation (Files) are where the design shows them. owr-s2-6 (P2, moved on purpose — was "the ⋯ holds
-  // only Report a problem"): "Report a problem" is the Ask's last first-step choice too, so the band holds no ⋯ at all.
-  it('no ⋯ at all — never "Report a problem", a second Ask, Cancel, Pay, Confirm again, the confirmation or "Promise date history"', () => {
-    const band = bandOf()
-    expect(band.more).toEqual([])
-    const words = textOf(plain(band))
-    expect(words).not.toContain('Promise date history')
-    expect(words).not.toContain('Report a problem')
-    expect(bandOf({}, 'DELIVERED').more).toEqual([])
-    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).not.toContain('onProblem')
-    for (const locale of ['en', 'it'] as const) {
-      expect(CATALOGUE[locale]['portal-orders']!['band.history'], locale).toBeUndefined()
-      expect(CATALOGUE[locale]['portal-orders']!['band.ask'], locale).toBeUndefined()
-    }
+  it('in work "Ask…"; on its way "Something is wrong"; delivered "Order again", and what is wrong beside it (on a phone in ⋯)', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(of(status), status).toEqual([['Ask…', 'primary', 'band']])
+    expect(of('SHIPPED')).toEqual([['Something is wrong', 'secondary', 'band']])
+    expect(of('DELIVERED')).toEqual([['Something is wrong', 'secondary', 'none'], ['Order again', 'primary', 'band']])
+    expect(of('CONFIRMED', acts, 'it')[0]![0]).toBe('Chiedete…')
   })
-
+  it('only what this person may do: without the right to order again, what is wrong keeps its place on the phone', () => {
+    expect(of('DELIVERED', { onWrong: acts.onWrong })).toEqual([['Something is wrong', 'secondary', 'band']])
+    expect(of('DELIVERED', {})).toEqual([])
+  })
+  it('nothing to ask before the factory’s yes, nothing on a cancelled order', () => {
+    expect(of('REQUESTED')).toEqual([])
+    expect(of('CANCELLED')).toEqual([])
+  })
+  it('held with its words in a preview or without a connection', () => {
+    expect(bandOf({ ask: { held: 'A preview reads only.' } }).actions?.[0]?.heldReason).toBe('A preview reads only.')
+  })
+  it('⋯ is the page’s own list, and on a phone the band is one button, the chat and ⋯', () => {
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS, more: [{ id: 'WAIT', label: 'Wait with this order…' }] })
+    expect(band.more?.map((item) => item.id)).toEqual(['WAIT'])
+    expect(band.onePhone).toBe(true)
+  })
   // owb-f1d (on purpose: the order page docks no conversation since owb-po6.4): ⌘J showed or hid the dock — gone with it; ⌘↵ stays (the panel).
   it('the keys window gains ⌘↵ (send), in both languages — no ⌘J (no docked conversation on the order page)', () => {
     for (const locale of ['en', 'it'] as const) {
@@ -288,11 +288,11 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
   it('W-19: the customer reads voi — the Ask, cancel, question and problem words on every portal page that uses them', () => {
     const voi: Record<string, Record<string, string>> = {
       // owr-s2-6 (P2): "Report a problem" moved from the band's ⋯ into the Ask's first step (its key moved with it).
-      'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'ask.kind.PROBLEM.title': 'Segnalate un problema' },
+      'portal-orders': { 'band.ask': 'Chiedete…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda' },
       portal: { 'band.ask': 'Fate una domanda' },
       'portal-documents': { 'pay.ask': 'Fate una domanda' },
       'portal-ordering': { 'request.ask': 'Fate una domanda' },
-      'portal-production': { 'row.report': 'Segnalate un problema', 'problem.title': 'Segnalate un problema', 'bulk.report': 'Segnalate un problema' },
+      'portal-production': { 'row.report': 'Segnalate un problema', 'problem.title': 'C’è un problema', 'bulk.report': 'Segnalate un problema' },
       'portal-jobs': { 'problem.title': 'Segnalate un problema' },
     }
     for (const [ns, words] of Object.entries(voi)) for (const [key, value] of Object.entries(words)) expect(CATALOGUE.it[ns]![key], `${ns} ${key}`).toBe(value)

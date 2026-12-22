@@ -1,7 +1,7 @@
 'use client'
 
 import { Check, Clock, Ellipsis, MessageCircle, Package, Pause, Pencil, Play, RefreshCw, Rewind, Send, Trash2, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
-import { Menu } from '@nexus/ui/components'
+import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { ActId, OrderAct, WaitingButton } from '../model'
@@ -24,6 +24,21 @@ const ICONS: Readonly<Record<ActId, LucideIcon>> = {
   DELETE: Trash2,
 }
 
+type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
+
+/** The acts as the items of a menu; `t`: the words of this folder. */
+export const actMenuItems = (t: Translate, acts: readonly OrderAct[], onAct: (id: ActId) => void): MenuItemDef[] =>
+  acts.map((act) => {
+    const Icon = ICONS[act.id]
+    return {
+      id: act.id,
+      label: t(act.words),
+      icon: <Icon size={16} aria-hidden />,
+      ...(act.id === 'DELETE' ? { tone: 'danger' as const } : {}),
+      ...(act.why ? { disabled: true, description: 'key' in act.why ? t(act.why.key) : act.why.words } : { onSelect: () => onAct(act.id) }),
+    }
+  })
+
 /** ⋯ of one order: the same acts in the same words wherever the order is shown; one that cannot be done now says why under it. */
 export function OrderActsMenu({ name, acts, onAct, touch = false }: { readonly name: string; readonly acts: readonly OrderAct[]; readonly onAct: (id: ActId) => void; readonly touch?: boolean }) {
   const t = useT(NS)
@@ -35,16 +50,7 @@ export function OrderActsMenu({ name, acts, onAct, touch = false }: { readonly n
       touch={touch}
       label={<Ellipsis size={18} aria-hidden />}
       triggerProps={{ 'aria-label': t('menu', { name }), title: t('menu', { name }) }}
-      items={acts.map((act) => {
-        const Icon = ICONS[act.id]
-        return {
-          id: act.id,
-          label: t(act.words),
-          icon: <Icon size={16} aria-hidden />,
-          ...(act.id === 'DELETE' ? { tone: 'danger' as const } : {}),
-          ...(act.why ? { disabled: true, description: 'key' in act.why ? t(act.why.key) : act.why.words } : { onSelect: () => onAct(act.id) }),
-        }
-      })}
+      items={actMenuItems(t, acts, onAct)}
     />
   )
 }

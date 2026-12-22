@@ -94,6 +94,16 @@ describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on 
     expect(phone).toMatch(/\.fw-pband-buttons\.is-barred,[^{}]*\{\s*display: none;/)
     expect(phone).toContain('.fw-pband-actions,\n  .fw-pband-buttons {\n    flex-wrap: wrap;\n    justify-content: flex-start;\n  }')
   })
+
+  // An order can do many things: on a phone its band is one line — what waits, else the page's own button; the chat as its icon; ⋯.
+  it('a page of one button (onePhone) hides the rest of the band on a phone only; every other page keeps its words', () => {
+    const css = read('./portal-shell.css')
+    const phone = css.slice(css.indexOf('@media (max-width: 719px)'))
+    expect(css.slice(0, css.indexOf('@media (max-width: 719px)'))).not.toContain('is-one-phone')
+    expect(phone).toContain('.fw-pband.is-one-phone .fw-pband-thread-words,')
+    expect(phone).toContain('.fw-pband.is-one-phone .fw-pband-actions:has(> .fw-ow-head > .fw-ow-btn) > .fw-pband-buttons,')
+    expect(read('./view/PortalShellView.tsx')).toContain("model.band?.onePhone ? 'is-one-phone' : ''")
+  })
 })
 
 describe('item 5 — the Lines tab is the one lines grid (session 2 PR 4, pin moved); no "Notes on the order" line', () => {
@@ -117,9 +127,10 @@ describe('item 6 (+ owb-po-lm6d) — no ⋯ on the Home, Orders or the order pag
     // owr-s1-14 (look r34; prototype portal.js Your people: "Invite a person" alone): Your people as the Home and Orders — no ⋯.
     expect(shell).toContain(": (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list' || (place?.area.id === 'people' && !place.card)")
     expect(shell).toContain('const showMore = moreItems.length > 0')
-    // The order page: its Chat opens the order's chat, nothing else is in the ⋯ (no problem to report here) — so no ⋯.
+    // The order page: its Chat opens the order's chat; its ⋯ holds what can be done with the order, never "Ask a question" once more.
     const order = drawRecord('overview')
     expect(order).toContain('fw-pband-thread')
-    expect(order).not.toContain('fw-pmore')
+    expect(order).toContain('fw-pmore')
+    expect(textOf(order)).not.toContain('Ask a question')
   })
 })

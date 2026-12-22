@@ -582,6 +582,8 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 export const REQUEST_KINDS = ['CHANGE', 'CANCEL', 'DESIGN', 'RUSH', 'HOLD', 'RESUME', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND'] as const
 
 export const changeRequestSchema = z.object({
+  /** It took the place of the change that waited (that one's asks are in it): taking it back takes back both. */
+  addsToId: z.string().nullable().optional(),
   id: z.string(),
   orderId: z.string(),
   // pp-w1 (13-backend C-1b): no office `orderNumber` (the web never read it); the order is the page's own.

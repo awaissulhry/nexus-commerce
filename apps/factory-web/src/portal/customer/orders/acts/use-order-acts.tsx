@@ -90,13 +90,10 @@ export function useOrderActs(host: {
       mayFiles: may('portal.customerDocuments.view'),
       preview,
       offline,
-      mayApprove: false, // a yes is given in the answers' own window
-      mayAnswer: false,
     },
     onChanged: host.onChanged,
     onNotice: (notice) => toast(notice.words, notice.tone),
     onReport: (orders) => problem.open(orders),
-    prefix: frame.prefix,
     tOrders,
     day: words.day,
     money: (minor, currency) => words.money(minor, currency),

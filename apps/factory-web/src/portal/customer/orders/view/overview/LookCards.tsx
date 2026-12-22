@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, List, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, Eye, FileText, History, Hourglass, ImageIcon, KanbanSquare, List, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
 import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
@@ -164,6 +164,7 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
   const answered = inWindow ? [] : group('answered')
   const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
   const also = count?.also ?? []
+  const together = waits?.together ?? null
   const mine = count ? count.you.length : you.length + youRequests.length
   // Next round 2026-12-18 (B1, Owner Q3 = A): the card's count is the order's ONE number (yours, else the factory's: oneNumberOf), as the
   // header, "Open" and the office's card; each group keeps its own count. An older read without the waits: the card's own rows, as before.
@@ -252,7 +253,22 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
             <>
               {mine ? (
                 <RowGroup title={t('look.asks.onYou')} count={mine}>
-                  {count.you.map((row) => counted(row, true))}
+                  {together ? (
+                    <Row
+                      key="together"
+                      icon={<Eye size={16} aria-hidden />}
+                      mine
+                      end={
+                        <Button size="sm" variant="primary" onClick={() => (waits?.onGo?.(), together.onOpen())}>
+                          {together.act}
+                        </Button>
+                      }
+                    >
+                      {together.words}
+                      <small>{together.under}</small>
+                    </Row>
+                  ) : null}
+                  {count.you.filter((row) => !together?.ids.has(row.wait.door.id)).map((row) => counted(row, true))}
                 </RowGroup>
               ) : null}
               {count.factory.length ? (
