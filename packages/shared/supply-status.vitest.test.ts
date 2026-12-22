@@ -3,7 +3,7 @@ import { fbaBand } from './fba-send-qty.js'
 import {
   FBA_BAND_TO_SUPPLY_LEVEL, SUPPLY_OVER_DAYS, URGENCY_TO_SUPPLY_LEVEL, combineLanes, isAtRisk, levelOfFbaBand, levelOfUrgency,
   familyWorst, supplyHref, supplyLevel, supplyNext, supplyOtherPoolsWords, supplyPoolName, worstLevel,
-  type SupplyLaneStatus, type SupplyStatus, type SupplyLevel, type SupplyNextFacts, type SupplyPipeline,
+  type SupplyLaneStatus, type SupplyOrderGap, type SupplyStatus, type SupplyLevel, type SupplyNextFacts, type SupplyPipeline,
 } from './supply-status.js'
 
 const lane = (l: Partial<SupplyLaneStatus> & Pick<SupplyLaneStatus, 'lane' | 'level'>): SupplyLaneStatus => ({
@@ -119,6 +119,34 @@ describe('supplyNext — one sentence and the page that acts', () => {
     expect(supplyNext(facts({ own: 'LOW', pipeline: p })).words).toBe('Send PO-2664')
     p.po.first = { poId: 'po1', poNumber: 'PO-2611', status: 'SUBMITTED', eta: '2026-12-21T00:00:00.000Z', etaSource: 'PO_DATE', draft: false }
     expect(supplyNext(facts({ own: 'LOW', pipeline: p }))).toMatchObject({ words: 'PO-2611 on order · lands 21 Dec', page: 'replenishment', waits: true })
+  })
+  it('a draft too small for the need is never the next step: raise it, set a supplier or draft the rest', () => {
+    const p = emptyPipeline()
+    p.po.first = { poId: 'po1', poNumber: 'PO-2664', status: 'DRAFT', eta: null, etaSource: null, draft: true }
+    const gap = (over: Partial<SupplyOrderGap> = {}): SupplyOrderGap => ({
+      need: 22, held: 1, covered: false, ask: 22, raise: { poId: 'po1', poNumber: 'PO-2664', from: 1, to: 22 }, noSupplier: false,
+      draft: { poId: 'po1', poNumber: 'PO-2664' }, arrivalsCover: false, ...over,
+    })
+    const words = (orderGap: SupplyOrderGap, over: Partial<SupplyNextFacts> = {}) => supplyNext({ ...facts({ own: 'CRITICAL', pipeline: p }), orderGap, ...over })
+    expect(words(gap())).toMatchObject({ words: 'Raise PO-2664 1 → 22', page: 'replenishment', waits: false })
+    expect(words(gap({ held: 0, raise: null, draft: null, noSupplier: true })).words).toBe('Set supplier to order 22')
+    expect(words(gap({ held: 0, raise: null, draft: null })).words).toBe('Draft PO · 22')
+    // Enough on the draft: send it, and name the draft that holds the units.
+    expect(words(gap({ held: 20, covered: true, ask: 0, raise: null, draft: { poId: 'po9', poNumber: 'PO-9' } })).words).toBe('Send PO-9')
+    // A dismissed suggestion waits; it is not raised behind the person's back.
+    expect(words(gap(), { dismissedUntil: '2026-12-29T10:00:00.000Z' })).toMatchObject({ words: 'Order dismissed until 29 Dec', waits: true })
+  })
+  it('an order or inbound on its way is only waited for when it is enough', () => {
+    const p = emptyPipeline()
+    p.po.first = { poId: 'po1', poNumber: 'PO-2611', status: 'SUBMITTED', eta: null, etaSource: null, draft: false }
+    const gap: SupplyOrderGap = { need: 22, held: 0, covered: false, ask: 22, raise: null, noSupplier: false, draft: null, arrivalsCover: false }
+    const words = (orderGap: SupplyOrderGap) => supplyNext({ ...facts({ own: 'CRITICAL', pipeline: p }), orderGap }).words
+    expect(words(gap)).toBe('Draft PO · 22')
+    expect(words({ ...gap, arrivalsCover: true })).toBe('PO-2611 on order')
+    p.inbound.first = { shipmentId: 'ib1', reference: 'PO-2662', eta: null, late: false, lateDays: 0 }
+    expect(words(gap)).toBe('Draft PO · 22')
+    expect(words({ ...gap, arrivalsCover: true })).toBe('PO-2662 on the way')
+    expect(words({ ...gap, need: 0, covered: true, ask: 0, arrivalsCover: true })).toBe('PO-2662 on the way')
   })
   it('own at risk with an inbound on its way → Inbound at that shipment; late says so', () => {
     const p = emptyPipeline()

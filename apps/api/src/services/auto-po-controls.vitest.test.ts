@@ -16,10 +16,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   runLogCreates: 0,
   poCreates: 0,
+  poData: [] as Array<Record<string, any>>,
   recs: [] as Array<Record<string, unknown>>,
   rules: [] as Array<{ productId: string; autoTriggerEnabled: boolean }>,
   suppliers: [] as Array<Record<string, unknown>>,
-  draftLines: [] as Array<{ productId: string | null; sku: string }>,
+  draftLines: [] as Array<{ productId: string | null; sku: string; quantityOrdered: number; purchaseOrder: { id: string; poNumber: string; status: string; supplierId: string | null } }>,
+  offers: [] as Array<{ productId: string; supplierId: string; moq: number | null; casePack: number | null }>,
   pooled: new Set<string>(),
 }))
 
@@ -38,7 +40,9 @@ vi.mock('../db.js', () => ({
           && (args.where.autoTriggerEnabled === undefined || s.autoTriggerEnabled === args.where.autoTriggerEnabled))),
     },
     purchaseOrderItem: { findMany: vi.fn(async () => state.draftLines) },
-    purchaseOrder: { create: vi.fn(async () => { state.poCreates++; return { id: 'po-1', poNumber: 'AUTO-1' } }) },
+    supplierProduct: { findMany: vi.fn(async () => state.offers) },
+    // Only `create`: a sweep that changed an existing PO would throw here.
+    purchaseOrder: { create: vi.fn(async (args: { data: Record<string, any> }) => { state.poCreates++; state.poData.push(args.data); return { id: 'po-1', poNumber: 'AUTO-1' } }) },
   },
 }))
 vi.mock('./replenishment/suggestions.service.js', () => ({
@@ -62,10 +66,16 @@ const supplier = (id: string, optedIn: boolean, maxQty: number | null = null, ma
   autoTriggerMaxCostCentsPerPo: maxCost, autoTriggerEventPrep: false, defaultCurrency: 'EUR',
 })
 
+const draftLine = (id: string, quantityOrdered: number, supplierId: string | null) => ({
+  productId: `p-${id}`, sku: `SKU-${id}`, quantityOrdered, purchaseOrder: { id: `draft-${id}`, poNumber: `PO-${id}`, status: 'DRAFT', supplierId },
+})
+
 const savedFlag = process.env.NEXUS_ENABLE_AUTO_PO_CRON
 beforeEach(() => {
   state.runLogCreates = 0
   state.poCreates = 0
+  state.poData = []
+  state.offers = []
   state.recs = []
   state.rules = []
   state.suppliers = []
@@ -115,7 +125,7 @@ describe('RP-3c — the dry run, per supplier', () => {
       rec('g', 'sup-cap', 50, 100), // over the supplier's own qty ceiling
     ]
     state.rules = [{ productId: 'p-c', autoTriggerEnabled: false }]
-    state.draftLines = [{ productId: 'p-d', sku: 'SKU-d' }]
+    state.draftLines = [draftLine('d', 2, 'sup-on')]
     state.pooled = new Set(['p-e'])
     state.suppliers = [supplier('sup-on', true), supplier('sup-off', false), supplier('sup-cap', true, 20, null)]
 
@@ -155,6 +165,24 @@ describe('RP-3c — the dry run, per supplier', () => {
       ceilings: { maxQtyPerPo: 20, maxQtySource: 'supplier' },
     })
     expect(by['sup-cap'].lines).toMatchObject([{ sku: 'SKU-g', decision: 'SKIP', skipReason: 'QTY_CEILING_EXCEEDED' }])
+  })
+
+  it('🔴 a draft too small for the need: only the rest is ordered, on a new draft; the draft itself is never changed', async () => {
+    process.env.NEXUS_ENABLE_AUTO_PO_CRON = '1'
+    state.recs = [rec('small', 'sup-on', 22, 100), rec('nosup', 'sup-on', 22, 100), rec('full', 'sup-on', 22, 100), rec('case', 'sup-on', 24, 100)]
+    state.suppliers = [supplier('sup-on', true)]
+    // One line of 1 unit; the live case (1 unit on a draft without a supplier); a covering draft; a case pack of 12.
+    state.draftLines = [draftLine('small', 1, 'sup-on'), draftLine('nosup', 1, null), draftLine('full', 20, 'sup-on'), draftLine('case', 1, 'sup-on')]
+    state.offers = [{ productId: 'p-case', supplierId: 'sup-on', moq: 1, casePack: 12 }]
+
+    const r = await runAutoPoSweep({ triggeredBy: 'manual', dryRun: false })
+
+    expect(state.poData).toHaveLength(1)
+    expect(state.poData[0]!.items.create.map((i: { sku: string; quantityOrdered: number }) => [i.sku, i.quantityOrdered])).toEqual([['SKU-small', 21], ['SKU-nosup', 22], ['SKU-case', 24]])
+    expect(state.poData[0]!.totalCents).toBe(6700)
+    expect(r.totalUnitsCreated).toBe(67)
+    expect(r.suppliers[0]!.lines.filter((l) => l.decision === 'SKIP').map((l) => [l.sku, l.skipReason])).toEqual([['SKU-full', 'DRAFT_PO_EXISTS']])
+    expect(r.notes.some((n) => n.includes('SKU-small: 21 of 22'))).toBe(true)
   })
 
   it('a supplier whose every line was skipped early is still listed, with nothing to order', async () => {

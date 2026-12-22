@@ -97,6 +97,8 @@ export interface OpenPurchaseOrderRef {
   purchaseOrderId: string
   poNumber: string
   status: string
+  /** Null: a draft nobody can send yet (order-gap.ts: it covers no need). */
+  supplierId: string | null
   expectedAt: Date | null
   remainingUnits: number
   /** False for DRAFT / REVIEW: shown, never counted as supply. */
@@ -343,7 +345,7 @@ export async function resolveAtp(
       quantityReceived: true,
       quantityCancelled: true,
       purchaseOrder: {
-        select: { id: true, poNumber: true, status: true, expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true },
+        select: { id: true, poNumber: true, status: true, supplierId: true, expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true },
       },
     },
   })
@@ -488,6 +490,7 @@ export async function resolveAtp(
         purchaseOrderId: po.id,
         poNumber: po.poNumber,
         status: po.status,
+        supplierId: po.supplierId,
         expectedAt,
         remainingUnits: 0,
         countsAsSupply: !isDraft,

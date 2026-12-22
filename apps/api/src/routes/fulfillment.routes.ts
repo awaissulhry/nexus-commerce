@@ -9143,6 +9143,8 @@ Return ONLY valid JSON, no prose:
           // R.3 — operator's quantity override (if quantity != suggested).
           quantityOverride?: number | null
           overrideNotes?: string | null
+          // Set the line of this open draft to `quantity` instead of adding a line (order-gap.ts `raise`).
+          raisePoId?: string | null
         }>
         notes?: string
       }
@@ -9472,6 +9474,8 @@ Return ONLY valid JSON, no prose:
         recommendationId?: string
         quantityOverride?: number | null
         overrideNotes?: string | null
+        // Set the line of this open draft to `quantity` (order-gap.ts `raise`).
+        raisePoId?: string | null
       }
       // ISR v2 RP-1a — no quantity, no line (the old default of 1 unit is gone).
       if (body.quantity == null || !Number.isFinite(body.quantity) || Math.floor(body.quantity) <= 0) {
@@ -9486,21 +9490,30 @@ Return ONLY valid JSON, no prose:
           recommendationId: body.recommendationId ?? null,
           quantityOverride: body.quantityOverride ?? null,
           overrideNotes: body.overrideNotes ?? null,
+          raisePoId: body.raisePoId ?? null,
         }],
         expectedDeliveryDate: expectedDeliveryDate && !Number.isNaN(expectedDeliveryDate.getTime()) ? expectedDeliveryDate : null,
         actor: sessionActor(request) ?? null,
       })
       if (result.skipped[0]?.reason === 'PRODUCT_NOT_FOUND') return reply.code(404).send({ error: 'Product not found' })
+      if (result.skipped[0]?.reason === 'DRAFT_CHANGED') {
+        return reply.code(409).send({
+          error: `${result.skipped[0].poNumber ?? 'The draft'} changed meanwhile: it is no longer an open draft with this product. Nothing was ordered.`,
+          code: 'DRAFT_CHANGED',
+        })
+      }
       if (result.createdWorkOrders[0]) {
         return { ...result.createdWorkOrders[0], kind: 'WORK_ORDER' as const }
       }
-      // A new draft, the supplier's open draft with this line added, or (ALREADY_ON_DRAFT) that draft unchanged.
-      const poId = result.createdPos[0]?.id ?? result.skipped[0]?.purchaseOrderId
+      // A new draft, the supplier's open draft with this line added or raised, or (ALREADY_ON_DRAFT) that draft unchanged.
+      const raised = result.raised[0]
+      const poId = result.createdPos[0]?.id ?? raised?.purchaseOrderId ?? result.skipped[0]?.purchaseOrderId
       const po = poId ? await readDraftPo(poId) : null
       if (!po) return reply.code(500).send({ error: 'draft not found after create' })
       return {
         ...po,
         addedToExisting: result.createdPos[0]?.addedToExisting ?? false,
+        raised: raised ? { from: raised.from, to: raised.to } : null,
         alreadyOnDraft: result.skipped[0]?.reason === 'ALREADY_ON_DRAFT',
       }
     } catch (error: any) {

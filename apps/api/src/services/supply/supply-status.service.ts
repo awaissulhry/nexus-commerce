@@ -237,7 +237,10 @@ export async function readSupplyStatuses(
     const pos = (s.openPurchaseOrders ?? []).filter((po) => po.remainingUnits > 0)
     const byEta = (a: { expectedAt: Date | null }, b: { expectedAt: Date | null }) =>
       (a.expectedAt ? new Date(a.expectedAt).getTime() : Infinity) - (b.expectedAt ? new Date(b.expectedAt).getTime() : Infinity)
-    const firstPo = pos.filter((po) => po.countsAsSupply).sort(byEta)[0] ?? pos.filter((po) => !po.countsAsSupply)[0] ?? null
+    // No order on its way: the draft that holds the units (order-gap.ts), before one that nobody can send.
+    const drafts = pos.filter((po) => !po.countsAsSupply)
+    const firstPo = pos.filter((po) => po.countsAsSupply).sort(byEta)[0]
+      ?? drafts.find((po) => po.purchaseOrderId === s.orderGap?.draft?.poId) ?? drafts[0] ?? null
     const send = f ? ruled.get(s.productId) ?? f : null
     const capped = !!f && !!send && !f.skip && send.need > 0 && send.limitedBy === 'WAREHOUSE'
     const pipeline: SupplyPipeline = {
@@ -266,7 +269,7 @@ export async function readSupplyStatuses(
       productId: s.productId, sku: s.sku, name: s.name ?? null,
       level: combined.level, rule: combined.rule, where,
       coverDays: { own: own.coverDays, fba: fba?.coverDays ?? null },
-      next: supplyNext({ productId: s.productId, sku: s.sku, level: combined.level, where, pipeline, reorderQuantity: s.needsReorder ? s.reorderQuantity : 0, dismissedUntil: dismissals.get(s.productId)?.until ?? null }),
+      next: supplyNext({ productId: s.productId, sku: s.sku, level: combined.level, where, pipeline, reorderQuantity: s.needsReorder ? s.reorderQuantity : 0, orderGap: s.orderGap ?? null, dismissedUntil: dismissals.get(s.productId)?.until ?? null }),
       pipeline,
       // Ads changes for stock live in the advertising context (private models, check-context-boundary): not read here.
       ads: null,
