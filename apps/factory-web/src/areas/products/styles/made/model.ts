@@ -1,0 +1,174 @@
+import type { Department } from '../../../../lib/department/model'
+import type { BomLine, BomView, RoutingView } from '../api'
+import { decimalInput } from '../model'
+import type { SaveOut } from './api'
+
+/**
+ * "How it is made", pure: the route as tiles and the materials as rows, what the person changed on them, the changes in words, and what one
+ * press sends. The page keeps the changes until the press; nothing is written before.
+ */
+export const MADE_NS = 'products-made'
+
+/** A department of the route. `stepId`: it was there before (it keeps everything its step holds); null: new. */
+export interface Tile {
+  readonly key: string
+  readonly stepId: string | null
+  readonly departmentId: string
+}
+
+/** A material that comes in with the press. */
+export interface NewMaterial {
+  readonly key: string
+  readonly itemId: string
+  readonly name: string
+  readonly qty: string
+  readonly uom: BomLine['uom']
+  readonly placement: string
+}
+
+export interface Draft {
+  /** null: the route is as it was. */
+  readonly route: readonly Tile[] | null
+  /** A row's amount as typed. */
+  readonly amounts: Readonly<Record<string, string>>
+  /** A row's amount for each size as typed (a material whose amount changes with the size). */
+  readonly sizes: Readonly<Record<string, Readonly<Record<string, string>>>>
+  readonly out: readonly string[]
+  readonly add: readonly NewMaterial[]
+}
+export const NO_CHANGE: Draft = Object.freeze({ route: null, amounts: {}, sizes: {}, out: [], add: [] })
+
+/** The route as tiles; null: work of it is done outside or by no department, and only the full list below changes such a route. */
+export function tilesOf(routing: Pick<RoutingView, 'steps'> | null): readonly Tile[] | null {
+  if (!routing) return null
+  const tiles = routing.steps.map((step) => ({ key: step.id, stepId: step.id, departmentId: step.department?.id ?? '' }))
+  return tiles.every((tile) => tile.departmentId !== '') ? tiles : null
+}
+
+export const without = (tiles: readonly Tile[], key: string): Tile[] => tiles.filter((tile) => tile.key !== key)
+
+/** The tile one place earlier (-1) or later (1); at the end of the route nothing moves. */
+export function moved(tiles: readonly Tile[], key: string, by: -1 | 1): readonly Tile[] {
+  const from = tiles.findIndex((tile) => tile.key === key)
+  return from < 0 ? tiles : placed(tiles, key, from + by)
+}
+
+/** The tile at that place. */
+export function placed(tiles: readonly Tile[], key: string, to: number): readonly Tile[] {
+  const from = tiles.findIndex((tile) => tile.key === key)
+  if (from < 0 || to < 0 || to >= tiles.length || to === from) return tiles
+  const next = [...tiles]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
+/** A new department stands before the last one: a route ends with Packing. */
+export function added(tiles: readonly Tile[], departmentId: string, key: string): Tile[] {
+  const at = Math.max(0, tiles.length - 1)
+  return [...tiles.slice(0, at), { key, stepId: null, departmentId }, ...tiles.slice(at)]
+}
+
+/** A ready route put on the product: a department that was there keeps its step, each once. */
+export function taken(base: readonly Tile[], departmentIds: readonly string[], keyOf: (index: number) => string): Tile[] {
+  const free = [...base]
+  return departmentIds.map((departmentId, index) => {
+    const at = free.findIndex((tile) => tile.departmentId === departmentId)
+    return at < 0 ? { key: keyOf(index), stepId: null, departmentId } : free.splice(at, 1)[0]!
+  })
+}
+
+export const sameRoute = (a: readonly Tile[], b: readonly Tile[]): boolean => a.length === b.length && a.every((tile, index) => tile.stepId === b[index]!.stepId && tile.departmentId === b[index]!.departmentId)
+
+/** An amount as the server takes it; null: not a number above nothing. */
+export function amountOf(typed: string): string | null {
+  const value = decimalInput(typed, 4)
+  return value === null || value === undefined || Number(value) <= 0 ? null : value
+}
+/** For one size: empty means "this size has none written". */
+const sizeAmountOf = (typed: string): string | null | undefined => decimalInput(typed, 4)
+const sameNumber = (a: string, b: string): boolean => Number(a) === Number(b)
+
+export interface Words {
+  readonly key: string
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
+export interface Facts {
+  readonly bom: BomView | null
+  readonly routing: RoutingView | null
+  readonly departments: readonly Department[]
+  /** An amount with its unit, as the page writes it. */
+  readonly amount: (value: string, uom: BomLine['uom']) => string
+}
+
+const nameOf = (departments: readonly Department[], id: string): string => departments.find((one) => one.id === id)?.shortName ?? '…'
+/** A material's row in one word: its name, and where it goes when the name stands twice. */
+const lineName = (line: BomLine, lines: readonly BomLine[]): string => (line.placement && lines.filter((one) => one.item.name === line.item.name).length > 1 ? `${line.item.name} (${line.placement})` : line.item.name)
+
+/** The rows whose amount is no number: the press waits for them. */
+export function wrongRows(draft: Draft): readonly string[] {
+  const amounts = Object.entries(draft.amounts).filter(([, typed]) => amountOf(typed) === null)
+  const sizes = Object.entries(draft.sizes).filter(([, cells]) => Object.values(cells).some((typed) => sizeAmountOf(typed) === undefined))
+  return [...new Set([...amounts, ...sizes].map(([id]) => id))]
+}
+
+function changedAmounts(draft: Draft, bom: BomView | null) {
+  const lines = (bom?.lines ?? []).filter((line) => !draft.out.includes(line.id))
+  return {
+    one: lines.flatMap((line) => {
+      const typed = draft.amounts[line.id]
+      const next = typed === undefined ? null : amountOf(typed)
+      return next !== null && !sameNumber(next, line.qty) ? [{ line, next }] : []
+    }),
+    sizes: lines.flatMap((line) => {
+      const cells = Object.entries(draft.sizes[line.id] ?? {}).flatMap(([size, typed]) => {
+        const next = sizeAmountOf(typed)
+        const was = line.sizes.find((cell) => cell.size === size)?.qty ?? null
+        if (next === undefined || (next === null ? was === null : was !== null && sameNumber(next, was))) return []
+        return [{ size, qty: next }]
+      })
+      return cells.length > 0 ? [{ line, cells }] : []
+    }),
+  }
+}
+
+/** Every change in a few words: the foot of the page says them before the press. */
+export function changesOf(draft: Draft, facts: Facts): readonly Words[] {
+  const words: Words[] = []
+  const base = tilesOf(facts.routing)
+  if (draft.route && base && !sameRoute(draft.route, base)) {
+    const route = draft.route
+    const kept = new Set(route.flatMap((tile) => (tile.stepId ? [tile.stepId] : [])))
+    for (const tile of route) if (!tile.stepId) words.push({ key: 'change.departmentIn', params: { name: nameOf(facts.departments, tile.departmentId) } })
+    for (const tile of base) if (!kept.has(tile.stepId!)) words.push({ key: 'change.departmentOut', params: { name: nameOf(facts.departments, tile.departmentId) } })
+    const before = base.filter((tile) => kept.has(tile.stepId!)).map((tile) => tile.stepId)
+    const after = route.flatMap((tile) => (tile.stepId ? [tile.stepId] : []))
+    if (before.some((id, index) => id !== after[index])) words.push({ key: 'change.order' })
+  }
+  const lines = facts.bom?.lines ?? []
+  const changed = changedAmounts(draft, facts.bom)
+  for (const { line, next } of changed.one) words.push({ key: 'change.amount', params: { name: lineName(line, lines), from: facts.amount(line.qty, line.uom), to: facts.amount(next, line.uom) } })
+  for (const { line, cells } of changed.sizes) words.push({ key: 'change.sizes', params: { name: lineName(line, lines), sizes: cells.map((cell) => cell.size).join(', ') } })
+  for (const line of lines) if (draft.out.includes(line.id)) words.push({ key: 'change.materialOut', params: { name: lineName(line, lines) } })
+  for (const row of draft.add) words.push({ key: 'change.materialIn', params: { name: row.name } })
+  return words
+}
+
+/** What one press sends; `use` false keeps it as a started version. */
+export function saveOut(draft: Draft, facts: Pick<Facts, 'bom' | 'routing'>, at: { readonly revisionId: string; readonly version: number }, use: boolean, ask?: string): SaveOut {
+  const base = tilesOf(facts.routing)
+  const changed = changedAmounts(draft, facts.bom)
+  const change = [...changed.one.map(({ line, next }) => ({ lineId: line.id, qty: next })), ...changed.sizes.map(({ line, cells }) => ({ lineId: line.id, sizes: cells }))]
+  const add = draft.add.map(({ itemId, qty, uom, placement }) => ({ itemId, qty, uom, ...(placement.trim() ? { placement: placement.trim() } : {}) }))
+  const materials = { ...(change.length > 0 ? { change } : {}), ...(add.length > 0 ? { add } : {}), ...(draft.out.length > 0 ? { remove: draft.out } : {}) }
+  return {
+    ...at,
+    ...(draft.route && base && !sameRoute(draft.route, base) ? { route: draft.route.map((tile) => ({ ...(tile.stepId ? { stepId: tile.stepId } : {}), departmentId: tile.departmentId })) } : {}),
+    ...(Object.keys(materials).length > 0 ? { materials } : {}),
+    use,
+    ...(!use && ask ? { ask: ask.slice(0, 200) } : {}),
+  }
+}
+
+/** Rows that stand open from the start; the rest behind "n more materials". */
+export const FIRST_ROWS = 8

@@ -139,6 +139,7 @@ import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner rou
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { seedPackages } from './testing/packages' // packages a customer asks for
+import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -247,6 +248,13 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     )
     expect(free, 'a draft or sent order request of the customer with no open delivery (seed/portal-sales.ts)').toBeDefined()
     return { ...copy, recordType: 'PortalOrderRequest', recordId: free!.id, endedAt: null }
+  }
+  // ONE open first piece per order (FirstPiece_one_open), and its work order makes that one piece: the copy takes the place of the piece that
+  // was taken back (testing/first-piece.ts).
+  if (model === 'FirstPiece') {
+    const [free] = await admin(`SELECT "companyId"::text AS "companyId", "partyId"::text AS "partyId", "salesOrderId"::text AS "salesOrderId", "salesOrderLineId"::text AS "salesOrderLineId", size, "siteId"::text AS "siteId", "workOrderId"::text AS "workOrderId" FROM "FirstPiece" WHERE "tenantId" = $1::uuid AND state = 'TAKEN_BACK' LIMIT 1`, [copy.tenantId])
+    expect(free, 'a first piece that was taken back').toBeDefined()
+    return { ...copy, ...free, state: 'MAKING', version: 1, note: null, answeredAt: null, answeredById: null }
   }
   // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
   if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
@@ -1088,6 +1096,9 @@ beforeAll(async () => {
   await seedSalesOrderSeen({ db: factory, namespace: 'iso-a' })
   await seedSalesOrderSeen({ db: factory, namespace: 'iso-b' })
   // ---- end N15
+  // One piece of an order made before the rest: an open one and one that was taken back, in each tenant (testing/first-piece.ts).
+  await seedFirstPiece({ db: factory, namespace: 'iso-a' })
+  await seedFirstPiece({ db: factory, namespace: 'iso-b' })
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1328,6 +1339,7 @@ it('covers every classified table and every runtime role', () => {
     'FileMarkup',
     'FileUploadSession',
     'FirstLoadStep',
+    'FirstPiece',
     'FitnessJudgement',
     'FittingResult',
     'FloorLateWarning', // owb-b1

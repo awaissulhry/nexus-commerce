@@ -202,18 +202,16 @@ describe('Sizes & measurements rules (SCR-049)', () => {
 })
 
 describe('navigation, pages and record links', () => {
-  it('Products holds Materials & trims in Main and Operations, Sizes & measurements in Libraries (the approved tree\'s order)', () => {
+  it('Products holds Materials & trims in Main, and Operations and Product set-up in Libraries (the approved tree\'s order)', () => {
     const products = officeNavFor(permissionCheck(['product.styles.view', 'product.materials.view', 'product.routing.view'])).areas.find((area) => area.id === 'products')!
     expect(products.sections?.map((section) => [section.id, section.items.map((item) => item.id)])).toEqual([
       ['products-main', ['products-styles', 'products-materials']],
-      // B-W2b-247: Colours & artwork after Sizes (product.styles.view).
-      ['products-libraries', ['products-operations', 'products-sizes', 'products-colours', /* B-W2b-242 */ 'products-options']],
-      // B-W2b-239: Settings › Product settings, the area's last group (product.styles.view).
-      ['products-settings', ['products-settings-page']],
+      // One row for sizes, colours, choices and kinds (product.styles.view).
+      ['products-libraries', ['products-operations', 'products-set-up']],
     ])
     // Sales reads materials and styles, not routings: no Operations row.
     const sales = officeNavFor(permissionCheck(['product.styles.view', 'product.materials.view'])).areas.find((area) => area.id === 'products')!
-    expect(sales.sections?.flatMap((section) => section.items.map((item) => item.id))).toEqual(['products-styles', 'products-materials', 'products-sizes', 'products-colours', /* B-W2b-242 */ 'products-options', /* B-W2b-239 */ 'products-settings-page'])
+    expect(sales.sections?.flatMap((section) => section.items.map((item) => item.id))).toEqual(['products-styles', 'products-materials', 'products-set-up'])
     // B-W2b-266: the status board heads Compliance › Main (the approved tree's order).
     expect(OFFICE_NAV.areas.find((area) => area.id === 'compliance')?.sections?.[0]?.items.map((item) => item.id)).toEqual(['compliance-status', 'compliance-certificates', /* B-W2b-268 */ 'compliance-declarations', /* B-W2b-269 */ 'compliance-techfiles', 'compliance-labels', 'compliance-tests'])
   })

@@ -84,7 +84,14 @@
       "answer_one": "{count} department.",
       "answer_other": "{count} departments.",
       "none": "No route yet.",
-      "info": "The departments this product goes through. The production manager sets the route on the Route tab."
+      "info": "The departments this product goes through, and what it is made of. “Change…” opens it: type, then Save and use it.",
+      "change": "Change…",
+      "look": "Look at it",
+      "material": "Material",
+      "for": "For",
+      "amount": "For one piece",
+      "more_one": "{count} more material",
+      "more_other": "{count} more materials"
     },
     "used": {
       "draft": "Draft",
@@ -104,6 +111,12 @@
       "open": "Show the variants and markets",
       "close": "Hide the variants and markets",
       "info": "Colourways and sizes, the SKU matrix with its GTINs, the markets it is sold in, the pictures and the product's other details. Closed to keep the page short."
+    },
+    "picture": {
+      "title": "Picture",
+      "alt": "The product",
+      "none": "No picture yet.",
+      "hint": "JPG, PNG or WebP. Front first."
     }
   },
   "sizes": {
@@ -140,7 +153,7 @@
       "none": "No measurement point yet.",
       "noWords": "No words for this point yet.",
       "failed": "How to measure could not be read: the size table above says why.",
-      "info": "One plain sentence for each point. The customer reads the same words, and they are in the tech pack. The words are the point's own (Products › Sizes & measurements)."
+      "info": "One plain sentence for each point. The customer reads the same words, and they are in the tech pack. The words are the point's own (Products › Product set-up › Sizes)."
     },
     "sized": {
       "label": "How it is sized",

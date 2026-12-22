@@ -1,0 +1,234 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useToast } from '@nexus/ui/components'
+import { ApiError } from '../../../../lib/api/errors'
+import { newIdempotencyKey } from '../../../../lib/api/client'
+import { useT } from '../../../../lib/i18n/provider'
+import { useOfficeApi } from '../../../../lib/session/context'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { undoLost } from '../../../../lib/undo/model'
+import { listTypes } from '../../settings/api'
+import { createStyle, listBrands, listScales, startRevision, type BrandRow, type ScaleRow } from '../api'
+import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
+import { writeProblem } from '../problems'
+import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
+import { fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, withProduct, type NewForm, type Way } from './model'
+import { NewProductWindow } from './view/NewProductWindow'
+
+/**
+ * "A new product": reads what it offers, makes it in one press, says it with its Undo and opens its page. Used by the product list (New
+ * product…), and by the card "What is still open" of a product that came with an order (the design named).
+ *
+ *   one key for one try   pressed again after a lost answer, a product is never made twice
+ *   the guess             a design picked brings the product the app thinks it is like; the person's own pick stays
+ */
+export interface NewProduct {
+  readonly open: (start?: { readonly way?: Way; readonly designId?: string | null }) => void
+  readonly window: ReactNode
+}
+
+const SEARCH_WAIT_MS = 250
+
+export function useNewProduct(host: {
+  readonly companyId: string | null
+  /** The person may list the customers (parties.view). */
+  readonly brands: boolean
+  /** A product is made or filled: open its page. */
+  readonly onMade: (styleId: string) => void
+  /** Something changed that the page behind reads. */
+  readonly onChanged: () => void
+  readonly onClosed?: () => void
+}): NewProduct {
+  const api = useOfficeApi()
+  const t = useT(NEW_NS)
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const [form, setForm] = useState<NewForm | null>(null)
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const [find, setFind] = useState('')
+  const [choosing, setChoosing] = useState(false)
+  const [scales, setScales] = useState<ScaleRow[] | null>(null)
+  const [types, setTypes] = useState<readonly TypeChip[] | null>(null)
+  const [brands, setBrands] = useState<readonly BrandRow[] | null>(null)
+  const tp = useT('products')
+  const kinds = useMemo(() => kindsOffered(types, (kind) => tp(`productType.${kind}`)), [tp, types])
+  const customers = useMemo(() => brands?.map((brand) => ({ id: brand.id, name: brand.tradeName ?? brand.legalName })) ?? null, [brands])
+  const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [round, setRound] = useState(0)
+  const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  const isOpen = form !== null
+  const designId = form?.way === 'DESIGN' ? (form.designId ?? undefined) : undefined
+
+  useEffect(() => {
+    if (!isOpen) return
+    const controller = new AbortController()
+    const wait = setTimeout(
+      () =>
+        void readOffer(api, { designId, find }, controller.signal)
+          .then((next) => {
+            setOffer(next)
+            // The design's guess is picked until the person picks another; a product picked before stays while it is listed.
+            setForm((current) => {
+              if (!current || current.way !== 'DESIGN') return current
+              const design = current.designId ?? next.designs[0]?.id ?? null
+              const guess = current.fromId === null && design === (designId ?? null) ? next.products.find((product) => product.id === next.guess) : undefined
+              return { ...(guess ? withProduct(current, guess) : current), designId: design }
+            })
+          })
+          .catch((error: unknown) => {
+            if (controller.signal.aborted) return
+            // The design was filled or taken meanwhile: read the list without it.
+            if (designId && error instanceof ApiError && error.status === 404) {
+              setProblem(t('problem.gone'))
+              setForm((current) => (current ? { ...current, designId: null, fromId: null } : current))
+            } else setProblem(t('problem.read'))
+          }),
+      find ? SEARCH_WAIT_MS : 0,
+    )
+    return () => {
+      clearTimeout(wait)
+      controller.abort()
+    }
+  }, [api, designId, find, isOpen, round, t])
+
+  // The kinds and the customers it can be for: read once, when the window first opens. Without them both follow the product it is like.
+  const { companyId, brands: mayBrands } = host
+  useEffect(() => {
+    if (!isOpen || types !== null) return
+    let live = true
+    listTypes(api, companyId)
+      .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType }))) : undefined))
+      .catch(() => undefined)
+    if (mayBrands)
+      listBrands(api)
+        .then((rows) => (live ? setBrands(rows) : undefined))
+        .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [api, companyId, isOpen, mayBrands, types])
+
+  useEffect(() => {
+    if (form?.way !== 'EMPTY' || scales !== null) return
+    let live = true
+    listScales(api, host.companyId)
+      .then((rows) => (live ? setScales(rows) : undefined))
+      .catch(() => (live ? setProblem(t('problem.read')) : undefined))
+    return () => {
+      live = false
+    }
+  }, [api, form?.way, host.companyId, scales, t])
+
+  const open = useCallback((start: { readonly way?: Way; readonly designId?: string | null } = {}) => {
+    setForm(newForm(start))
+    setOffer(null)
+    setFind('')
+    setChoosing(false)
+    setTried(false)
+    setProblem(null)
+  }, [])
+  const close = () => {
+    setForm(null)
+    host.onClosed?.()
+  }
+
+  const held = form ? heldOf(form, offer, { kinds: kinds.length, scales: scales?.length ?? null }) : null
+
+  /** The one try's key: the same body sent again is the same act. */
+  const keyFor = (body: unknown): string => {
+    const text = JSON.stringify(body)
+    if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
+    return key.current.key
+  }
+
+  const makeEmpty = async (now: NewForm): Promise<void> => {
+    const kind = kinds.find((one) => one.id === now.kindId)
+    const make = async (attempt: number): Promise<{ id: string }> => {
+      try {
+        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, sizeScaleId: scales![0]!.id, sizes: [], baseSize: null, ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null, mtmAllowed: false })
+      } catch (error) {
+        if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
+        throw error
+      }
+    }
+    const style = await make(1)
+    await startRevision(api, style.id).catch(() => undefined)
+    close()
+    host.onChanged()
+    host.onMade(style.id)
+  }
+
+  const make = async (): Promise<void> => {
+    if (!form || busy) return
+    if (held || (form.way === 'EMPTY' && (!scales || types === null))) {
+      setTried(true)
+      return
+    }
+    setBusy(true)
+    setProblem(null)
+    try {
+      if (form.way === 'EMPTY') return await makeEmpty(form)
+      const way = form.way
+      const body = way === 'LIKE' ? likeBodyOf(form, offer, t) : fillBodyOf(form, offer, t)
+      if (!body) return
+      const idempotencyKey = keyFor({ way, designId: form.designId, body })
+      const made = way === 'LIKE' ? await makeLike(api, body as NonNullable<ReturnType<typeof likeBodyOf>>, idempotencyKey) : await fillDesign(api, form.designId!, body, idempotencyKey)
+      key.current = null
+      close()
+      const said = madeWords(made, way, t)
+      if (made.mayUndo)
+        doneWithUndo({
+          message: said,
+          undone: t('said.undone'),
+          undo: async (undoKey) => {
+            await undoMade(api, made.product.id, undoKey)
+          },
+          refusal: (error) => (error instanceof ApiError && error.status === 409 ? t('problem.ordered') : null),
+          onAnswer: host.onChanged,
+        })
+      else toast(said, 'success')
+      host.onChanged()
+      host.onMade(made.product.id)
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : null
+      if (undoLost(error)) setProblem(t('problem.lost'))
+      else {
+        key.current = null
+        setProblem(t(status === 403 ? 'problem.forbidden' : status === 409 || status === 404 ? 'problem.gone' : (status === 400 || status === 422) && form.kindId !== productOf(offer, form)?.kindId ? 'problem.kindFits' : 'problem.failed'))
+        if (status === 409 || status === 404) setRound((current) => current + 1)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return {
+    open,
+    window: form ? (
+      <NewProductWindow
+        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, busy, held: held ? t(held) : null, tried, problem }}
+        actions={{
+          onForm: (next) => {
+            setForm(next)
+            setProblem(null)
+            if (next.way !== form.way) {
+              setTried(false)
+              setFind('')
+              setChoosing(false)
+            }
+          },
+          onFind: setFind,
+          onChoosing: (on) => {
+            setChoosing(on)
+            setFind('')
+          },
+          onMake: () => void make(),
+          onClose: close,
+        }}
+      />
+    ) : null,
+  }
+}

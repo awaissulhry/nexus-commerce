@@ -1,0 +1,368 @@
+{
+  "head": {
+    "title": "Produzione",
+    "line": "Cosa aspetta, perché, e chi ce l’ha.",
+    "find": "Cerca un ordine o un cesto"
+  },
+  "tabs": {
+    "label": "Pagine della produzione",
+    "now": "Adesso",
+    "baskets": "Tabellone",
+    "teams": "Squadre",
+    "history": "Chi ha avuto cosa"
+  },
+  "read": {
+    "reading": "Leggo gli ordini…",
+    "failed": "Ora non si può leggere la pagina.",
+    "forbidden": "Non puoi vedere la pagina della produzione.",
+    "again": "Riprova",
+    "more": "C’è più lavoro di quanto mostra una pagina. Qui c’è il più vecchio. Scegli una sede in alto, o cerca."
+  },
+  "departments": {
+    "label": "Reparti",
+    "baskets_one": "cesto",
+    "baskets_other": "cesti",
+    "nobody_one": "{count} senza nessuno",
+    "nobody_other": "{count} senza nessuno",
+    "canGo_one": "{count} ordine può partire",
+    "canGo_other": "{count} ordini possono partire"
+  },
+  "work": {
+    "HOURS": "alcune ore di lavoro",
+    "HALF_DAY": "mezza giornata di lavoro",
+    "DAYS_one": "{count} giorno di lavoro",
+    "DAYS_other": "{count} giorni di lavoro"
+  },
+  "place": {
+    "ready": "Pronti",
+    "unknown": "Nessun reparto",
+    "notStarted": "non iniziato"
+  },
+  "filter": {
+    "ALL": "Tutti",
+    "LATE": "In ritardo",
+    "ASKS": "Il reparto chiede",
+    "NOBODY": "Non ce l’ha nessuno",
+    "HOLD": "Fermi",
+    "START": "Da iniziare",
+    "READY": "Pronti"
+  },
+  "by": {
+    "label": "Mostra la lista",
+    "ORDER": "Per ordine",
+    "CUSTOMER": "Per cliente"
+  },
+  "group": {
+    "DO": {
+      "title": "Prima questi",
+      "line": "prima i ritardi, poi ciò che è fermo"
+    },
+    "WELL": {
+      "title": "Va bene",
+      "line": "qui non c’è niente da fare"
+    },
+    "all": "Mostra tutti",
+    "less": "Mostra meno",
+    "noCustomer": "Nessun cliente"
+  },
+  "empty": {
+    "title": "Nessun lavoro in produzione",
+    "body": "Un ordine confermato compare qui subito.",
+    "filtered": "Nessun ordine corrisponde",
+    "showAll": "Mostra tutti gli ordini"
+  },
+  "row": {
+    "noName": "Lavoro",
+    "noOrder": "nessun ordine indicato"
+  },
+  "someone": "Qualcuno",
+  "floor": "Il reparto",
+  "due": {
+    "over_one": "{count} giorno fa",
+    "over_other": "{count} giorni fa",
+    "today": "oggi",
+    "tomorrow": "domani",
+    "days_one": "tra {count} giorno",
+    "days_other": "tra {count} giorni",
+    "weeks_one": "tra {count} settimana",
+    "weeks_other": "tra {count} settimane",
+    "none": "nessuna data",
+    "called": "hanno chiesto"
+  },
+  "since": {
+    "minutes_one": "da {count} min",
+    "minutes_other": "da {count} min",
+    "time": "dalle {time}",
+    "yesterday": "da ieri {time}",
+    "day": "dal {day}"
+  },
+  "why": {
+    "label": "Perché",
+    "asks": "{name} chiede, {since}",
+    "TO_START": "Confermato, non iniziato",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "READY_one": "{count} cesto è pronto",
+    "READY_other": "{count} cesti sono pronti",
+    "checked": "Controllati e imballati",
+    "HOLD": "Fermo",
+    "FLOOR_SAYS_one": "“{count} giorno di ritardo”, dice il reparto",
+    "FLOOR_SAYS_other": "“{count} giorni di ritardo”, dice il reparto",
+    "says": "{name}: {why}",
+    "NO_TEAM": "Ancora nessuna squadra",
+    "workWaits": "Il lavoro aspetta {since}",
+    "NOBODY_one": "{count} cesto: non ce l’ha nessuno",
+    "NOBODY_other": "{count} cesti: non ce li ha nessuno",
+    "waitAt_one": "Aspetta a {place}",
+    "waitAt_other": "Aspettano a {place}",
+    "wait_one": "Aspetta",
+    "wait_other": "Aspettano",
+    "DAY_OVER": "La sua data è passata",
+    "open_one": "{count} cesto non è pronto",
+    "open_other": "{count} cesti non sono pronti",
+    "works": "{name} ci lavora",
+    "WORKING_one": "{count} cesto in lavoro",
+    "WORKING_other": "{count} cesti in lavoro",
+    "has_one": "{name} ha {count} cesto",
+    "has_other": "{name} ha {count} cesti",
+    "GIVEN_one": "{count} cesto è assegnato",
+    "GIVEN_other": "{count} cesti sono assegnati",
+    "WAITS": "Aspetta il suo turno",
+    "FIRST_YES": "Il cliente ha detto di sì",
+    "FIRST_CHANGE": "Il cliente vuole un cambio",
+    "FIRST_WAITS": "Il primo pezzo è pronto",
+    "firstYes": "Il primo pezzo va bene. Si può fare il resto",
+    "firstAsk": "Il cliente dice di sì?"
+  },
+  "act": {
+    "ANSWER": "Rispondi…",
+    "START": "Stampa e inizia…",
+    "SHIP": "Spedisci…",
+    "LET_GO": "Fallo ripartire…",
+    "LATE": "Rispondi…",
+    "ASK_SALES": "Chiedi alle vendite…",
+    "TEAM": "Dai a una squadra…",
+    "GIVE": "Dai a…",
+    "LOOK": "Guarda",
+    "of": "{act} {name}",
+    "warehouse": "Lo spedisce il magazzino",
+    "REST": "Fai il resto",
+    "FIRST": "Rispondi…"
+  },
+  "calm": {
+    "title": "Adesso non c’è niente da fare",
+    "well_one": "{count} ordine va bene.",
+    "well_other": "{count} ordini vanno bene.",
+    "next": "Il prossimo è per il {day}."
+  },
+  "panel": {
+    "back": "Torna alla lista",
+    "openOrder": "Apri l’ordine",
+    "openWork": "Apri l’ordine di lavoro",
+    "baskets": "Cesti",
+    "acts": "Per i cesti scelti",
+    "tickFirst": "Scegli un cesto",
+    "withTicked_one": "Con il cesto scelto",
+    "withTicked_other": "Con i {count} cesti scelti",
+    "tickHint": "Prima scegli uno o più cesti."
+  },
+  "pane": {
+    "GIVE": "Dai a…",
+    "MOVE": "Sposta a…",
+    "ROUTE": "Percorso…",
+    "HOLD": "Ferma…",
+    "PRINT": "Ristampa…",
+    "ASK": "Chiedi…"
+  },
+  "basket": {
+    "size": "taglia {size}",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "ready": "pronto da spedire",
+    "held": "fermo",
+    "nobody": "non ce l’ha nessuno · aspetta",
+    "works": "{name} · ci lavora",
+    "paused": "{name} · in pausa",
+    "given": "ce l’ha {name}",
+    "tick": "Scegli {code}",
+    "more": "Altro per {code}",
+    "first": "Fai prima questo",
+    "notFirst": "Non più per primo",
+    "isFirst": "Primo",
+    "whoHadIt": "Chi l’ha avuto",
+    "countWrong": "Il conto è sbagliato…",
+    "printLabel": "Stampa l’etichetta…",
+    "makeAgain": "Rifallo…"
+  },
+  "give": {
+    "to": "Dai a {name}",
+    "person": "A una persona",
+    "team": "A una squadra, tutto l’ordine",
+    "otherTeam": "A un’altra squadra, tutto l’ordine",
+    "wholeOrder": "per tutto l’ordine",
+    "has_one": "{count} cesto",
+    "has_other": "{count} cesti",
+    "noNew": "non prende nuovi ordini",
+    "share": "Dividilo tra le squadre…",
+    "free": "libero",
+    "noBasket": "ora non ha cesti",
+    "worksOn": "lavora su {code}",
+    "elsewhere": "fa un altro lavoro",
+    "waiting_one": "{count} cesto già assegnato",
+    "waiting_other": "{count} cesti già assegnati",
+    "everybody": "Mostra tutte le {count} persone",
+    "nobody": "Ora nessuno di questa sede può prendere un cesto.",
+    "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori. Il capo squadra dà i cesti alle persone dal telefono."
+  },
+  "move": {
+    "to": "Sposta a {name}",
+    "HERE": "ora è qui",
+    "BACK": "indietro · chiede perché",
+    "FORWARD": "avanti",
+    "why": "Indietro a {name}: perché?",
+    "backAsks": "Uno spostamento indietro chiede perché, con un tocco.",
+    "whoBack": "Solo il responsabile di produzione o il capo squadra sposta indietro un cesto."
+  },
+  "route": {
+    "HERE": "ora è qui",
+    "DONE": "fatto",
+    "LAST": "sempre",
+    "leaveOut": "salta",
+    "putBack": "saltato · rimettilo",
+    "outOfSome": "saltato in alcuni · salta",
+    "added": "aggiunto",
+    "add": "Aggiungi un reparto…",
+    "normal": "Il percorso normale",
+    "save": "Usa questo percorso",
+    "hint": "Premi un reparto per saltarlo.",
+    "reason": {
+      "NOT_NEEDED": "Non serve",
+      "REDO": "Da rifare",
+      "CUSTOMER": "Lo chiede il cliente",
+      "OTHER": "Altro"
+    }
+  },
+  "hold": {
+    "these_one": "Solo questo cesto",
+    "these_other": "Solo questi {count} cesti",
+    "theseLine": "Gli altri cesti vanno avanti. Lo fa ripartire la qualità, con il suo codice.",
+    "whole": "Tutto l’ordine",
+    "wholeLine": "Nessuno può iniziare un suo cesto.",
+    "shared": "Nessuno può iniziare un suo cesto. Un altro ordine si fa insieme, e si ferma anche quello.",
+    "onlyWhole": "Puoi fermare tutto l’ordine. Un cesto solo lo ferma la qualità.",
+    "act": "Ferma",
+    "pickWhy": "Prima scegli perché.",
+    "writeWhy": "Questo motivo vuole qualche parola.",
+    "note": "Scrivi perché",
+    "noteFree": "Parole per l’ufficio (puoi lasciarlo vuoto)",
+    "after": "Resta sotto “Fermi” con il pulsante “Fallo ripartire”.",
+    "afterBasket": "Lo fa ripartire la qualità, con il suo codice.",
+    "letGo": "Fallo ripartire",
+    "goesOn": "Il lavoro riparte",
+    "takenBack": "Fermato per errore",
+    "qualityLets": "Lo fa ripartire la qualità, con il suo codice."
+  },
+  "call": {
+    "onMyWay": "Arrivo",
+    "solved": "Risolto",
+    "isOnTheWay": "qualcuno arriva",
+    "designer": "Ce l’ha anche il designer, sul banco Design.",
+    "whoAnswers": "Risponde il responsabile di produzione o il capo squadra."
+  },
+  "late": {
+    "dayOver_one": "{count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "over_one": "La sua data è passata: {count} giorno di ritardo",
+    "over_other": "La sua data è passata: {count} giorni di ritardo",
+    "floorSays_one": "Il reparto dice: circa {count} giorno di ritardo",
+    "floorSays_other": "Il reparto dice: circa {count} giorni di ritardo",
+    "kept_one": "Il reparto ha detto {count} giorno di ritardo. La risposta: la data resta",
+    "kept_other": "Il reparto ha detto {count} giorni di ritardo. La risposta: la data resta",
+    "changed_one": "Il reparto ha detto {count} giorno di ritardo. La data promessa è cambiata",
+    "changed_other": "Il reparto ha detto {count} giorni di ritardo. La data promessa è cambiata",
+    "notKnown": "il cliente non lo sa ancora",
+    "holds": "La data resta",
+    "change": "Cambia la data promessa…"
+  },
+  "start": {
+    "line": "L’ordine è confermato. Stampa le pagine e i cartellini dei cesti, e il lavoro inizia.",
+    "who": "Lo stampa e lo avvia il responsabile di produzione.",
+    "oneFirst": "Fanne uno prima…"
+  },
+  "ready": {
+    "ship": "Ogni cesto è controllato e imballato."
+  },
+  "team": {
+    "who": "Lo dà a una squadra il responsabile di produzione."
+  },
+  "ask": {
+    "sales": "Chiedi alle vendite…",
+    "buy": "Chiedi di comprare…",
+    "chat": "Scrivi nella chat dell’ordine",
+    "words": "Cosa chiedi alle vendite?",
+    "hint": "Compare nel loro Oggi come scheda, per oggi.",
+    "write": "Scrivi cosa chiedi.",
+    "send": "Manda alle vendite",
+    "floorSays_one": "{order}: il reparto dice {count} giorno di ritardo. La data resta?",
+    "floorSays_other": "{order}: il reparto dice {count} giorni di ritardo. La data resta?",
+    "dayOver_one": "{order} ha {count} giorno di ritardo. Cosa diciamo al cliente?",
+    "dayOver_other": "{order} ha {count} giorni di ritardo. Cosa diciamo al cliente?",
+    "about": "{order}: ",
+    "call": "{order}: {words}. Puoi rispondere?",
+    "first": "{order}: il primo pezzo è pronto. Il cliente dice di sì?",
+    "firstChange": "{order}: il cliente vuole cambiare il primo pezzo. Che cosa facciamo?"
+  },
+  "print": {
+    "reading": "Leggo cosa è stato stampato…",
+    "none": "Di questi cesti non è stato stampato ancora niente. Prima stampa e avvia l’ordine.",
+    "cards_one": "Il cartellino del cesto",
+    "cards_other": "I cartellini dei {count} cesti",
+    "pages_one": "La pagina del disegno",
+    "pages_other": "Le {count} pagine del disegno",
+    "sameCode": "Il codice resta lo stesso",
+    "act": "Ristampa"
+  },
+  "said": {
+    "gave": "{baskets}: adesso ce li ha {name}.",
+    "andMore_one": "{names} e {count} altro",
+    "andMore_other": "{names} e altri {count}",
+    "undonePart_one": "Annullato. {count} cesto è cambiato dopo: resta così.",
+    "undonePart_other": "Annullato. {count} cesti sono cambiati dopo: restano così.",
+    "team": "{order}: adesso ce l’ha {name}.",
+    "moved_one": "{count} cesto spostato a {name}.",
+    "moved_other": "{count} cesti spostati a {name}.",
+    "routed_one": "{count} cesto fa il nuovo percorso.",
+    "routed_other": "{count} cesti fanno il nuovo percorso.",
+    "nothing": "Non è cambiato niente.",
+    "heldOrder": "{order} è fermo.",
+    "heldBaskets": "{baskets}: fermo. Lo fa ripartire la qualità.",
+    "letGo": "{order} riparte.",
+    "solved": "Risolto. Il reparto lo vede subito.",
+    "onMyWay": "Il reparto vede che arrivi.",
+    "holds": "La data resta. Il reparto lo vede.",
+    "promise": "La data promessa è cambiata. Il cliente vede la nuova.",
+    "asked": "{name} ha la tua domanda nel suo Oggi.",
+    "askedNobody": "La domanda aspetta le vendite. Nessuno lì può ancora rispondere.",
+    "first": "{baskets}: per primo. Il reparto lo vede subito.",
+    "notFirst": "{baskets}: non più per primo.",
+    "firstYes": "{order}: il cliente ha detto di sì. Si può fare il resto.",
+    "firstChange": "{order}: è scritto che cosa il cliente vuole cambiare.",
+    "firstAgain": "{order}: aspetta di nuovo il cliente."
+  },
+  "first": {
+    "waits": "Il primo pezzo è pronto. Che cosa dice il cliente?",
+    "yes": "Il cliente ha detto di sì al primo pezzo",
+    "change": "Il cliente vuole un cambio",
+    "says": "Il cliente dice di sì",
+    "changes": "Vuole un cambio…",
+    "words": "Che cosa vuole cambiare?",
+    "write": "Scrivi che cosa vuole cambiare.",
+    "save": "Salva",
+    "again": "È cambiato: chiedi di nuovo",
+    "back": "Annulla la risposta",
+    "rest": "Fai il resto",
+    "who": "Le Vendite scrivono che cosa dice il cliente.",
+    "whoRest": "Il resto lo fa chi gestisce la produzione.",
+    "stopped": "Il resto non è iniziato"
+  }
+}

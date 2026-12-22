@@ -49,7 +49,8 @@
       "colours": "Colours & artwork",
       "options": "Options & rules",
       "settingsGroup": "Settings",
-      "settings": "Product settings"
+      "settings": "Product settings",
+      "setUp": "Product set-up"
     },
     "sales": {
       "area": "Sales",
@@ -167,6 +168,7 @@
       "calls": "Help calls",
       "labour": "Labour & corrections",
       "instructions": "Work instructions",
+      "now": "Now",
       "baskets": "Baskets board",
       "basketsOnBoard_one": "Baskets board, {count} basket",
       "basketsOnBoard_other": "Baskets board, {count} baskets",

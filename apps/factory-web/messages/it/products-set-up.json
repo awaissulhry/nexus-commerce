@@ -1,0 +1,106 @@
+{
+  "intro": "Taglie, colori, scelte e tipi. Premi una cosa per cambiarla. Il più ne aggiunge una.",
+  "add": "Aggiungi",
+  "busy": "Un momento, si sta salvando.",
+  "failed": "Non è andato. Niente è cambiato. Rileggi e riprova.",
+  "failedRead": "Non è stato possibile leggerlo.",
+  "retry": "Riprova",
+  "more_one": "altro {count}",
+  "more_other": "altri {count}",
+  "products_one": "{count} prodotto",
+  "products_other": "{count} prodotti",
+  "sizes": {
+    "title": "Taglie",
+    "new": "Nuova lista…",
+    "none": "Ancora nessuna lista di taglie.",
+    "open": "Taglia {size} di {name}",
+    "addTo": "Aggiungi una taglia a {name}",
+    "size": "La nuova taglia",
+    "points": "Punti di misura, più grande e più piccolo, schede misure"
+  },
+  "colours": {
+    "title": "Colori e loghi",
+    "new": "Nuovo colore…",
+    "none": "Ancora nessun colore.",
+    "sets_one": "Loghi ed etichette dei marchi ({count})",
+    "sets_other": "Loghi ed etichette dei marchi ({count})",
+    "setsNone": "Loghi ed etichette dei marchi",
+    "unused_one": "Non usati da nessun prodotto ({count})",
+    "unused_other": "Non usati da nessun prodotto ({count})"
+  },
+  "choices": {
+    "title": "Scelte del cliente",
+    "new": "Nuova scelta…",
+    "none": "Ancora nessuna scelta.",
+    "typed": "scritto dal cliente",
+    "open": "{answer}, una risposta di {name}",
+    "addTo": "Aggiungi una risposta a {name}",
+    "answer": "La nuova risposta",
+    "rules": "Quali scelte non vanno insieme"
+  },
+  "kinds": {
+    "title": "Tipi di prodotto",
+    "new": "Nuovo tipo…",
+    "none": "Ancora nessun tipo.",
+    "rules": "Che cosa può cambiare dopo il primo ordine"
+  },
+  "kind": {
+    "noSizes": "nessuna taglia abituale",
+    "plain": "non protettivo",
+    "protective": "protettivo",
+    "protectiveClass": "protettivo, classe {level}",
+    "way": "percorso “{name}”",
+    "normalWay": "percorso normale"
+  },
+  "held": {
+    "name": "Scrivi prima il nome.",
+    "sizes": "Scrivi prima le taglie.",
+    "wrongSize": "Una taglia ha solo lettere e numeri, al massimo 10.",
+    "hex": "Scegli prima il colore.",
+    "answers": "Scrivi prima le risposte.",
+    "standard": "Scegli prima la norma."
+  },
+  "window": {
+    "new": {
+      "LIST": "Una nuova lista di taglie",
+      "COLOUR": "Un nuovo colore",
+      "CHOICE": "Una nuova scelta",
+      "KIND": "Un nuovo tipo di prodotto"
+    },
+    "size": "Taglia {size}",
+    "add": "Aggiungi",
+    "save": "Salva",
+    "takeOff": "Togli dalla lista",
+    "label": "Il suo nome sui documenti",
+    "labelHint": "Lascia vuoto: si stampa la taglia.",
+    "name": "Il suo nome",
+    "sizes": "Le taglie, dalla piccola alla grande",
+    "sizesHint": "Con una virgola o uno spazio in mezzo.",
+    "colour": "Il colore",
+    "colourHint": "Premi il quadrato, o scrivi il codice (#1A1A1A).",
+    "pick": "Scegli il colore",
+    "typed": "Lo scrive il cliente (un nome, un numero)",
+    "answers": "Le risposte",
+    "answersHint": "Con una virgola in mezzo.",
+    "answersExample": "nessuno, davanti, davanti e dietro",
+    "base": "Che cos’è",
+    "usualSizes": "Taglie abituali",
+    "kindOnly": "I nuovi prodotti di questo tipo iniziano così. I prodotti che hai non cambiano.",
+    "used_one": "{count} prodotto lo usa",
+    "used_other": "{count} prodotti lo usano",
+    "usedNone": "Niente lo usa ancora.",
+    "usedCount_one": "{count} prodotto o materiale lo usa.",
+    "usedCount_other": "{count} prodotti e materiali lo usano.",
+    "allOf": "Tutto su questa scelta: prezzi, immagini, che cosa cambia",
+    "usualWay": "Percorso abituale",
+    "usualWayHint": "I reparti da cui passano i suoi prodotti, finché qualcuno non scrive il loro percorso.",
+    "normalWay": "il percorso normale"
+  },
+  "said": {
+    "added": "{name} è aggiunto.",
+    "changed": "{name} è cambiato.",
+    "off": "{name} non è più nella lista. Chi lo usa lo tiene.",
+    "size": "La taglia {size} è cambiata.",
+    "sizeIn": "La taglia {size} è in {name}."
+  }
+}

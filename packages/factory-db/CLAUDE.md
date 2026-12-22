@@ -886,6 +886,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
    `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`),
+   `…_production_now_guards` (the office's page Production, 2026-12-22: a solved help call opened again by the office, a second answer to
+   "will be late" and an answer taken back; it redefines the floor work's `factory_help_call_guard` and the order workflow's
+   `factory_floor_late_warning_guard` in their UPDATE branch only; the office role writes `BasketFlag`, whose guard knew it already),
    `…_portal_answer_holds_guards` (a customer's answer that can be taken back for a minute at most, after its generated
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and

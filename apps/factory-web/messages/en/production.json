@@ -337,7 +337,7 @@
     "size": "{cell}: the size is not in the style any more",
     "scope": "{cell}: not released yet — release more of the revision (Products › Products › Versions & changes), or take it out of the work order",
     "measures": "{cell}: the rider's measures wait for the factory review (Sales › Made-to-measure: the production manager confirms them)",
-    "mtm": "{cell}: made-to-measure has stopped for its measurement template (Products › Sizes & measurements › Measurement templates)",
+    "mtm": "{cell}: made-to-measure has stopped for its measurement template (Products › Product set-up › Sizes › Measurement templates)",
     "material": {
       "short": "{material}: {short} {uom} short ({needed} needed, {available} available)",
       "held": "On hand but not usable: {quantity} {uom} — {reason}",
@@ -1477,9 +1477,9 @@
     }
   },
   "late": {
-    "dayOver_one": "{count} day over",
-    "dayOver_other": "{count} days over",
-    "floorSays_one": "The floor says {count} day",
-    "floorSays_other": "The floor says {count} days"
+    "dayOver_one": "{count} day late",
+    "dayOver_other": "{count} days late",
+    "floorSays_one": "will be late: {count} day",
+    "floorSays_other": "will be late: {count} days"
   }
 }

@@ -65,7 +65,7 @@
     "stripped": "Shown without location data; the opening is recorded.",
     "held": {
       "reading": "The photos are being read.",
-      "off": "Made-to-measure has not started for {garment}: no photo is added until it starts (Products › Sizes & measurements › Measurement templates).",
+      "off": "Made-to-measure has not started for {garment}: no photo is added until it starts (Products › Product set-up › Sizes › Measurement templates).",
       "rightRecord": "Your roles do not allow this: it needs the right to record measurements.",
       "rightFittings": "Your roles do not allow this: it needs the right to manage fittings.",
       "rightDate": "Your roles do not allow changing this photo's delete date.",

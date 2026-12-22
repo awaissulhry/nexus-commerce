@@ -28,7 +28,7 @@ const step = output({ departmentNumber: z.number().int(), shortName: z.string(),
 export const printSheetContract = defineContract({
   params: orderParams,
   /** Left out: the order's current sheet for "Print again" (every page, every ACTIVE basket card of its FIRST print). */
-  querystring: input({ printId: id().optional() }),
+  querystring: input({ printId: id().optional(), /** The papers of the ONE piece made first (../one-first). */ firstPieceId: id().optional() }),
   response: {
     200: output({
       printId: id(),

@@ -28,8 +28,8 @@ import {
 } from '@nexus/factory-domain/product/styles/copy'
 import { generatePlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
-import { newStyle, type StyleInput } from '@nexus/factory-domain/product/styles/rules'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { newStyle, type ProductType, type StyleInput } from '@nexus/factory-domain/product/styles/rules'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { readLines } from '../bom/store'
 import { mayWrite } from '../materials/store'
@@ -103,12 +103,12 @@ interface PartOffer {
 }
 
 /** Each part, whether this person can copy it from this revision now, and why not (the dialog and the copy's check). */
-async function partOffers(client: Client, actor: Actor, source: StyleRowData, revision: SourceRevision | null): Promise<PartOffer[]> {
+export async function partOffers(client: Client, actor: Actor, source: StyleRowData, revision: SourceRevision | null, asDraft = false): Promise<PartOffer[]> {
   const offers: PartOffer[] = []
   const why = (code: OfferReason['code'], facts: Parameters<typeof offerReason>[2] = {}): OfferReason => offerReason(code, source.code, facts)
   const may = (part: CopyablePart): OfferReason | null => {
     const permission = PART_PERMISSION[part]
-    return permission === undefined || mayWrite(actor, permission, source.companyId) ? null : why('NEEDS_PERMISSION', { permission, everyCompany: source.companyId === null })
+    return permission === undefined || asDraft || mayWrite(actor, permission, source.companyId) ? null : why('NEEDS_PERMISSION', { permission, everyCompany: source.companyId === null })
   }
   const offer = (part: CopyPart, reason: OfferReason | null, count: number | null = null): PartOffer => {
     const { code, ...facts } = reason ?? { code: null }
@@ -158,11 +158,11 @@ async function partOffers(client: Client, actor: Actor, source: StyleRowData, re
   return offers
 }
 
-async function revisionsOf(client: Client, styleId: string): Promise<SourceRevision[]> {
+export async function revisionsOf(client: Client, styleId: string): Promise<SourceRevision[]> {
   return client.styleRevision.findMany({ where: { styleId }, select: SOURCE_REVISION_COLUMNS, orderBy: { revision: 'desc' } })
 }
 
-function chosenRevision(revisions: readonly SourceRevision[], fromRevisionId: string | undefined): SourceRevision | null {
+export function chosenRevision(revisions: readonly SourceRevision[], fromRevisionId: string | undefined): SourceRevision | null {
   const revision = sourceRevisionOf(revisions, fromRevisionId)
   if (fromRevisionId !== undefined && revision === null) throw new NotFoundError('Revision not found.')
   return revision
@@ -202,172 +202,7 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
   }
   const companyId = seen.companyId
 
-  const { result } = await command(caller, { name: 'product.styles.duplicate', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
-    const { tx, now } = tools
-    await lockStyle(tx, styleId)
-    const source = await findStyleRow(tx, styleId)
-    if (!source) throw new NotFoundError('Style not found.')
-    const revision = chosenRevision(await revisionsOf(tx, styleId), body.fromRevisionId)
-    const offers = await partOffers(tx, actor, source, revision)
-    const refused: Issue[] = parts.flatMap((part, index) => {
-      const offer = offers.find((entry) => entry.part === part)
-      return offer && !offer.available ? [{ path: `body/parts/${index}`, message: offer.reason ?? `${PART_NAME[part]} cannot be copied.` }] : []
-    })
-    if (refused.length > 0) throw new DomainError('invalid_state', `${refused.length} part(s) cannot be copied from ${source.code}.`, refused)
-    if (await codeTaken(tx, body.code)) throw codeConflict(body.code)
-
-    const scale = await scaleProblems(tx, source.sizeScaleId, companyId, true)
-    if (scale.length > 0) throw invalid(scale)
-    const scaleSizes = await readScaleSizes(tx, source.sizeScaleId)
-    const range = copiedRange(fieldsOf(source), scaleSizes)
-    const typed = { code: body.code, name: body.name, season: body.season, brandPartyId: body.brandPartyId }
-    const outcome = newStyle(copiedFields(fieldsOf(source), typed, parts, range) as StyleInput, scaleSizes)
-    if (!outcome.ok) throw invalid(prefixed(outcome.issues))
-    const style = outcome.style
-    // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
-    const reach = brandReachProblems(context, companyId, style.brandPartyId, source.brandPartyId !== null)
-    // D1 = A (next round PR-12, C1): a copy that stays with its source's own customer (a plain customer's design: a shop, a club,
-    // a person) is that customer's as its source is — any customer role then, as at its making; another brand still needs BRAND.
-    const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
-    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
-    if (problems.length > 0) throw invalid(problems)
-
-    // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).
-    const sourceTypeId = (await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { productTypeProfileId: true } })).productTypeProfileId
-    const keptType = sourceTypeId === null ? null : await tx.productTypeProfile.findFirst({ where: { id: sourceTypeId, status: 'ACTIVE', productType: style.productType }, select: { id: true } })
-    const notes: CopyNote[] = []
-    if (range.dropped.length > 0) notes.push(leftOutNote('SIZES_ARCHIVED', { sizes: range.dropped }))
-    const id = newId()
-    const createdById = context.audience === 'office' ? context.actorId : null
-    const stamp = { createdAt: now, updatedAt: now, createdById }
-    // W2b (B-W2b-25): the copy names its source and the revision its parts came from (the database sets them once).
-    await tx.style.create({
-      data: { ...(columnsOf(style) as Prisma.StyleUncheckedCreateInput), id, companyId, garmentTracking: source.garmentTracking, copiedFromStyleId: styleId, copiedFromRevisionId: revision?.id ?? null, productTypeProfileId: keptType?.id ?? null, ...stamp },
-      select: { id: true },
-    })
-    tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
-
-    // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them). s2-lines-tabs (the brand wall, D7): a
-    // colour made for one customer comes along only in that customer's own copy; its pictures and material lines stay behind with it.
-    const colourways = (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
-    const archived = await tx.colourway.count({ where: { styleId, status: 'ARCHIVED' } })
-    if (archived > 0) notes.push(leftOutNote('COLOURWAYS_ARCHIVED', { count: archived }))
-    const ofCustomers = await tx.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: { not: null }, ...(style.brandPartyId ? { NOT: { brandPartyId: style.brandPartyId } } : {}) } })
-    if (ofCustomers > 0) notes.push(leftOutNote('COLOURWAYS_CUSTOMER', { count: ofCustomers }))
-    const colourwayMap = new Map<string, string>()
-    const copiedColourways = []
-    for (const [index, colourway] of colourways.entries()) {
-      const keepColour = colourway.colourId !== null && (await colourProblems(tx, colourway.colourId, companyId, `colourways/${index}/colourId`)).length === 0
-      if (colourway.colourId !== null && !keepColour) notes.push(leftOutNote('COLOUR_LEFT_OUT', { colourway: colourway.code }))
-      const copyId = newId()
-      colourwayMap.set(colourway.id, copyId)
-      copiedColourways.push({ id: copyId, styleId: id, code: colourway.code, name: colourway.name, colourId: keepColour ? colourway.colourId : null, description: colourway.description, ...stamp })
-    }
-    if (copiedColourways.length > 0) await tx.colourway.createMany({ data: copiedColourways })
-
-    let revisionRow: Prisma.StyleRevisionGetPayload<{ select: typeof REVISION_COLUMNS }> | null = null
-    let bomLines = 0
-    let routingSteps = 0
-    // B-W2b-95: the pattern pieces copied with the BOM (what was left out or cleared goes in the revision's audit row).
-    let pieces: Awaited<ReturnType<typeof copyPiecesInCommand>> | null = null
-    const label = parts.includes('LABELS')
-    if (needsRevision(parts)) {
-      const revisionId = newId()
-      revisionRow = await tx.styleRevision.create({
-        data: {
-          id: revisionId,
-          styleId: id,
-          revision: 1,
-          status: 'DRAFT',
-          changeNote: copyNote(source, revision, body.changeNote),
-          plannedHideYieldPct: parts.includes('BOM') ? (revision?.plannedHideYieldPct ?? null) : null,
-          labelTemplateId: label ? (revision?.labelTemplateId ?? null) : null,
-          ...stamp,
-        },
-        select: REVISION_COLUMNS,
-      })
-      tools.emit({ type: 'style.revision_created', subject: id, companyId, payload: { styleId: id, code: style.code, revisionId, revision: 1 } })
-      // B-W2b-223: the source's active option offers first: the routing's steps and the BOM's lines name their values.
-      const offers = (parts.includes('ROUTING') || parts.includes('BOM')) && revision ? await copyOffersInCommand(tools, styleId, id) : 0
-      if (offers > 0) tools.audit({ recordType: 'Style', recordId: id, companyId, after: { optionOffersCopied: offers } })
-      // B-W2b-88: the routing BEFORE the BOM: a line names its step by place (BomLine.routingSeq's key).
-      if (parts.includes('ROUTING') && revision) {
-        const steps = copyRoutingSteps(await readSteps(tx, revision.id), await readSubcontracts(tx, revision.id), newId)
-        routingSteps = steps.length
-        await insertSteps(
-          tools,
-          { styleId: id, revisionId },
-          steps.map((entry) => entry.step),
-          new Map(steps.flatMap((entry) => (entry.subcontract ? [[entry.step.id, entry.subcontract] as const] : []))),
-        )
-      }
-      if (parts.includes('BOM') && revision) {
-        const sourceLines = await readLines(tx, revision.id)
-        const copied = copyBomLines(sourceLines, colourwayMap, range.sizes, newId)
-        if (copied.dropped > 0) notes.push(leftOutNote('BOM_LINES_LEFT_OUT', { count: copied.dropped }))
-        const lines = copied.lines
-        bomLines = lines.length
-        if (lines.length > 0) {
-          await tx.bomLine.createMany({
-            data: lines.map((line) => ({
-              id: line.id,
-              styleId: id,
-              revisionId,
-              seq: line.seq,
-              itemId: line.itemId,
-              placement: line.placement,
-              qty: line.qty,
-              uom: line.uom,
-              wastagePct: line.wastagePct,
-              sizeDependent: line.sizeDependent,
-              colourDependent: line.colourDependent,
-              itemColourId: line.itemColourId,
-              colourwayId: line.colourwayId,
-              supplierId: line.supplierId,
-              note: line.note,
-              // B-W2b-88: the step that uses it, by place (the copied routing keeps every place); none without the routing.
-              routingSeq: parts.includes('ROUTING') ? (line.routingSeq ?? null) : null,
-              ...stamp,
-            })),
-          })
-          const sizes = lines.flatMap((line) => line.sizes.map((row) => ({ id: newId(), revisionId, bomLineId: line.id, size: row.size, qty: row.qty, ...stamp })))
-          if (sizes.length > 0) await tx.bomLineSize.createMany({ data: sizes })
-          const cells = lines.flatMap((line) => line.colours.map((cell) => ({ id: newId(), styleId: id, revisionId, bomLineId: line.id, itemId: line.itemId, colourwayId: cell.colourwayId, itemColourId: cell.itemColourId, ...stamp })))
-          if (cells.length > 0) await tx.bomLineColour.createMany({ data: cells })
-        }
-        // B-W2b-223: the lines' structure, alternates and the output, AFTER the lines (said in their own audit row).
-        const structure = await copyStructureInCommand(tools, { revisionId: revision.id }, { styleId: id, revisionId }, lineMapBySeq(sourceLines, lines))
-        if (!emptyCopy(structure)) tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId, after: { styleId: id, structure } })
-        // B-W2b-95: the pieces AFTER the lines they name (a line left out leaves its pieces without a line); the copy's range.
-        const copyRange = (await tx.style.findUniqueOrThrow({ where: { id }, select: { sizes: true } })).sizes
-        pieces = await copyPiecesInCommand(tools, { revisionId: revision.id }, { styleId: id, revisionId }, lineMapBySeq(sourceLines, lines), copyRange)
-      }
-    }
-
-    let skus = 0
-    if (body.generateSkus) {
-      const rows = await tx.colourway.findMany({ where: { styleId: id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
-      const target = { id, code: style.code, companyId }
-      const applied = await applyMatrixPlan(tools, target, generatePlan(style.code, offerOf(style.sizes, rows), []))
-      skus = applied.created.length
-      emitSkus(tools, target, applied)
-    }
-
-    const from = { styleId, code: source.code, revisionId: revision?.id ?? null, revision: revision?.revision ?? null }
-    const copied = { from, parts, colourways: copiedColourways.length, bomLines, routingSteps, label, skus }
-    tools.audit({
-      recordType: 'Style',
-      recordId: id,
-      companyId,
-      after: { ...style, status: 'DRAFT', garmentTracking: source.garmentTracking, colourways: copiedColourways.map((entry) => ({ code: entry.code, name: entry.name, colourId: entry.colourId, description: entry.description })), copiedFrom: from, parts },
-    })
-    tools.audit({ recordType: 'Style', recordId: styleId, companyId, after: { copiedTo: { styleId: id, code: style.code, parts } } })
-    if (revisionRow) {
-      tools.audit({ recordType: 'StyleRevision', recordId: revisionRow.id, companyId, after: { styleId: id, revision: 1, status: 'DRAFT', changeNote: revisionRow.changeNote, copiedFrom: from, lines: bomLines, routingSteps, ...(pieces ? { pieces } : {}), labelTemplateId: revisionRow.labelTemplateId } })
-    }
-    tools.emit({ type: 'style.duplicated', subject: id, companyId, payload: { styleId: id, code: style.code, sourceStyleId: styleId, sourceCode: source.code, sourceRevisionId: from.revisionId, parts } })
-    return { style: await styleViewInTx(tx, id), revision: revisionRow ? revisionViewOf(revisionRow) : null, copied, notes: notes.map(copyNoteWords), noteCodes: notes.map((note) => ({ ...note, sizes: [...note.sizes] })) }
-  }).catch((error: unknown) => {
+  const { result } = await command(caller, { name: 'product.styles.duplicate', idempotencyKey, input: { styleId, ...body } }, (tools) => duplicateInCommand(tools, context, styleId, body)).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw codeConflict(body.code)
     throw error
   })
@@ -382,4 +217,220 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     return { ...result, copied: { ...result.copied, pictures: pictures.copied }, notes: [...result.notes, ...left.map(copyNoteWords)], noteCodes: [...result.noteCodes, ...left.map((note) => ({ ...note, sizes: [...note.sizes] }))] }
   }
   return result
+}
+
+/**
+ * The copy, inside a command that is open already (the caller checked who may: duplicateStyle above, or ../new-product/make.ts, which releases
+ * the copy in the same press). The pictures are copied after the command (copyPicturesOfCopy): their files move in the store first.
+ */
+export async function duplicateInCommand(tools: CommandTools, context: ReturnType<typeof contextOf>, styleId: string, body: DuplicateStyleBody, options: {
+    /** Whoever may write a DRAFT may copy the parts into one (../new-product); the Duplicate dialog asks each part's own right. */
+    readonly asDraft?: boolean
+    /** Another kind of the factory's own than the source's (active, checked by the caller). */
+    readonly kind?: { readonly id: string; readonly productType: ProductType } | undefined
+    /** false: the source's colours stay behind, and with them the materials of one colour only. */
+    readonly colours?: boolean
+  } = {}) {
+  const actor = actorOf(context)
+  const parts = [...new Set(body.parts)] as CopyablePart[]
+  const { tx, now } = tools
+  await lockStyle(tx, styleId)
+  const source = await findStyleRow(tx, styleId)
+  if (!source) throw new NotFoundError('Style not found.')
+  const revision = chosenRevision(await revisionsOf(tx, styleId), body.fromRevisionId)
+  const companyId = source.companyId
+  const offers = await partOffers(tx, actor, source, revision, options.asDraft ?? false)
+  const refused: Issue[] = parts.flatMap((part, index) => {
+    const offer = offers.find((entry) => entry.part === part)
+    return offer && !offer.available ? [{ path: `body/parts/${index}`, message: offer.reason ?? `${PART_NAME[part]} cannot be copied.` }] : []
+  })
+  if (refused.length > 0) throw new DomainError('invalid_state', `${refused.length} part(s) cannot be copied from ${source.code}.`, refused)
+  if (await codeTaken(tx, body.code)) throw codeConflict(body.code)
+
+  const scale = await scaleProblems(tx, source.sizeScaleId, companyId, true)
+  if (scale.length > 0) throw invalid(scale)
+  const scaleSizes = await readScaleSizes(tx, source.sizeScaleId)
+  const range = copiedRange(fieldsOf(source), scaleSizes)
+  const typed = { code: body.code, name: body.name, season: body.season, brandPartyId: body.brandPartyId }
+  const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}) } as StyleInput, scaleSizes)
+  if (!outcome.ok) throw invalid(prefixed(outcome.issues))
+  const style = outcome.style
+  // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
+  const reach = brandReachProblems(context, companyId, style.brandPartyId, source.brandPartyId !== null)
+  // D1 = A (next round PR-12, C1): a copy that stays with its source's own customer (a plain customer's design: a shop, a club,
+  // a person) is that customer's as its source is — any customer role then, as at its making; another brand still needs BRAND.
+  const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
+  const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+  if (problems.length > 0) throw invalid(problems)
+
+  // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).
+  const sourceTypeId = (await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { productTypeProfileId: true } })).productTypeProfileId
+  const keptType = options.kind ? { id: options.kind.id } : sourceTypeId === null ? null : await tx.productTypeProfile.findFirst({ where: { id: sourceTypeId, status: 'ACTIVE', productType: style.productType }, select: { id: true } })
+  const notes: CopyNote[] = []
+  if (range.dropped.length > 0) notes.push(leftOutNote('SIZES_ARCHIVED', { sizes: range.dropped }))
+  const id = newId()
+  const createdById = context.audience === 'office' ? context.actorId : null
+  const stamp = { createdAt: now, updatedAt: now, createdById }
+  // W2b (B-W2b-25): the copy names its source and the revision its parts came from (the database sets them once).
+  await tx.style.create({
+    data: { ...(columnsOf(style) as Prisma.StyleUncheckedCreateInput), id, companyId, garmentTracking: source.garmentTracking, copiedFromStyleId: styleId, copiedFromRevisionId: revision?.id ?? null, productTypeProfileId: keptType?.id ?? null, ...stamp },
+    select: { id: true },
+  })
+  tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
+
+  // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them). s2-lines-tabs (the brand wall, D7): a
+  // colour made for one customer comes along only in that customer's own copy; its pictures and material lines stay behind with it.
+  const colourways = options.colours === false ? [] : (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
+  const archived = await tx.colourway.count({ where: { styleId, status: 'ARCHIVED' } })
+  if (archived > 0) notes.push(leftOutNote('COLOURWAYS_ARCHIVED', { count: archived }))
+  const ofCustomers = await tx.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: { not: null }, ...(style.brandPartyId ? { NOT: { brandPartyId: style.brandPartyId } } : {}) } })
+  if (ofCustomers > 0) notes.push(leftOutNote('COLOURWAYS_CUSTOMER', { count: ofCustomers }))
+  const colourwayMap = new Map<string, string>()
+  const copiedColourways = []
+  for (const [index, colourway] of colourways.entries()) {
+    const keepColour = colourway.colourId !== null && (await colourProblems(tx, colourway.colourId, companyId, `colourways/${index}/colourId`)).length === 0
+    if (colourway.colourId !== null && !keepColour) notes.push(leftOutNote('COLOUR_LEFT_OUT', { colourway: colourway.code }))
+    const copyId = newId()
+    colourwayMap.set(colourway.id, copyId)
+    copiedColourways.push({ id: copyId, styleId: id, code: colourway.code, name: colourway.name, colourId: keepColour ? colourway.colourId : null, description: colourway.description, ...stamp })
+  }
+  if (copiedColourways.length > 0) await tx.colourway.createMany({ data: copiedColourways })
+
+  let revisionRow: Prisma.StyleRevisionGetPayload<{ select: typeof REVISION_COLUMNS }> | null = null
+  let bomLines = 0
+  let routingSteps = 0
+  let pieces: PartsCopied['pieces'] = null
+  const label = parts.includes('LABELS')
+  if (needsRevision(parts)) {
+    const revisionId = newId()
+    revisionRow = await tx.styleRevision.create({
+      data: {
+        id: revisionId,
+        styleId: id,
+        revision: 1,
+        status: 'DRAFT',
+        changeNote: copyNote(source, revision, body.changeNote),
+        plannedHideYieldPct: parts.includes('BOM') ? (revision?.plannedHideYieldPct ?? null) : null,
+        labelTemplateId: label ? (revision?.labelTemplateId ?? null) : null,
+        ...stamp,
+      },
+      select: REVISION_COLUMNS,
+    })
+    tools.emit({ type: 'style.revision_created', subject: id, companyId, payload: { styleId: id, code: style.code, revisionId, revision: 1 } })
+    ;({ bomLines, routingSteps, pieces } = await copyPartsInCommand(tools, { sourceStyleId: styleId, revision, parts, target: { styleId: id, revisionId, companyId }, colourwayMap, sizes: range.sizes, notes, stamp }))
+  }
+
+  let skus = 0
+  if (body.generateSkus) {
+    const rows = await tx.colourway.findMany({ where: { styleId: id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
+    const target = { id, code: style.code, companyId }
+    const applied = await applyMatrixPlan(tools, target, generatePlan(style.code, offerOf(style.sizes, rows), []))
+    skus = applied.created.length
+    emitSkus(tools, target, applied)
+  }
+
+  const from = { styleId, code: source.code, revisionId: revision?.id ?? null, revision: revision?.revision ?? null }
+  const copied = { from, parts, colourways: copiedColourways.length, bomLines, routingSteps, label, skus }
+  tools.audit({
+    recordType: 'Style',
+    recordId: id,
+    companyId,
+    after: { ...style, status: 'DRAFT', garmentTracking: source.garmentTracking, colourways: copiedColourways.map((entry) => ({ code: entry.code, name: entry.name, colourId: entry.colourId, description: entry.description })), copiedFrom: from, parts },
+  })
+  tools.audit({ recordType: 'Style', recordId: styleId, companyId, after: { copiedTo: { styleId: id, code: style.code, parts } } })
+  if (revisionRow) {
+    tools.audit({ recordType: 'StyleRevision', recordId: revisionRow.id, companyId, after: { styleId: id, revision: 1, status: 'DRAFT', changeNote: revisionRow.changeNote, copiedFrom: from, lines: bomLines, routingSteps, ...(pieces ? { pieces } : {}), labelTemplateId: revisionRow.labelTemplateId } })
+  }
+  tools.emit({ type: 'style.duplicated', subject: id, companyId, payload: { styleId: id, code: style.code, sourceStyleId: styleId, sourceCode: source.code, sourceRevisionId: from.revisionId, parts } })
+  return { style: await styleViewInTx(tx, id), revision: revisionRow ? revisionViewOf(revisionRow) : null, copied, notes: notes.map(copyNoteWords), noteCodes: notes.map((note) => ({ ...note, sizes: [...note.sizes] })) }
+}
+
+/** What the parts of a source revision put into a draft revision. */
+export interface PartsCopied {
+  readonly bomLines: number
+  readonly routingSteps: number
+  /** The pattern pieces that came with the BOM (what was left out or cleared goes in the revision's audit row). */
+  readonly pieces: Awaited<ReturnType<typeof copyPiecesInCommand>> | null
+}
+
+/**
+ * The BOM and the routing of a revision, copied into a DRAFT revision that has neither: a copy's new one (duplicateInCommand), or the one of a
+ * draft product that an order made (../new-product/fill.ts). `colourwayMap`: the source's colourway → the draft's; `sizes`: the draft's range (a
+ * quantity of a size outside it is left out). What is left out is added to `notes`.
+ */
+export async function copyPartsInCommand(
+  tools: CommandTools,
+  input: {
+    readonly sourceStyleId: string
+    readonly revision: Pick<SourceRevision, 'id'> | null
+    readonly parts: readonly CopyablePart[]
+    readonly target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }
+    readonly colourwayMap: ReadonlyMap<string, string>
+    readonly sizes: readonly string[]
+    readonly notes: CopyNote[]
+    readonly stamp: { readonly createdAt: Date; readonly updatedAt: Date; readonly createdById: string | null }
+  },
+): Promise<PartsCopied> {
+  const { tx } = tools
+  const { sourceStyleId, revision, parts, colourwayMap, notes, stamp } = input
+  const { styleId: id, revisionId, companyId } = input.target
+  let bomLines = 0
+  let routingSteps = 0
+  let pieces: PartsCopied['pieces'] = null
+  // B-W2b-223: the source's active option offers first: the routing's steps and the BOM's lines name their values.
+  const offers = (parts.includes('ROUTING') || parts.includes('BOM')) && revision ? await copyOffersInCommand(tools, sourceStyleId, id) : 0
+  if (offers > 0) tools.audit({ recordType: 'Style', recordId: id, companyId, after: { optionOffersCopied: offers } })
+  // B-W2b-88: the routing BEFORE the BOM: a line names its step by place (BomLine.routingSeq's key).
+  if (parts.includes('ROUTING') && revision) {
+    const steps = copyRoutingSteps(await readSteps(tx, revision.id), await readSubcontracts(tx, revision.id), newId)
+    routingSteps = steps.length
+    await insertSteps(
+      tools,
+      { styleId: id, revisionId },
+      steps.map((entry) => entry.step),
+      new Map(steps.flatMap((entry) => (entry.subcontract ? [[entry.step.id, entry.subcontract] as const] : []))),
+    )
+  }
+  if (parts.includes('BOM') && revision) {
+    const sourceLines = await readLines(tx, revision.id)
+    const copied = copyBomLines(sourceLines, colourwayMap, input.sizes, newId)
+    if (copied.dropped > 0) notes.push(leftOutNote('BOM_LINES_LEFT_OUT', { count: copied.dropped }))
+    const lines = copied.lines
+    bomLines = lines.length
+    if (lines.length > 0) {
+      await tx.bomLine.createMany({
+        data: lines.map((line) => ({
+          id: line.id,
+          styleId: id,
+          revisionId,
+          seq: line.seq,
+          itemId: line.itemId,
+          placement: line.placement,
+          qty: line.qty,
+          uom: line.uom,
+          wastagePct: line.wastagePct,
+          sizeDependent: line.sizeDependent,
+          colourDependent: line.colourDependent,
+          itemColourId: line.itemColourId,
+          colourwayId: line.colourwayId,
+          supplierId: line.supplierId,
+          note: line.note,
+          // B-W2b-88: the step that uses it, by place (the copied routing keeps every place); none without the routing.
+          routingSeq: parts.includes('ROUTING') ? (line.routingSeq ?? null) : null,
+          ...stamp,
+        })),
+      })
+      const sizes = lines.flatMap((line) => line.sizes.map((row) => ({ id: newId(), revisionId, bomLineId: line.id, size: row.size, qty: row.qty, ...stamp })))
+      if (sizes.length > 0) await tx.bomLineSize.createMany({ data: sizes })
+      const cells = lines.flatMap((line) => line.colours.map((cell) => ({ id: newId(), styleId: id, revisionId, bomLineId: line.id, itemId: line.itemId, colourwayId: cell.colourwayId, itemColourId: cell.itemColourId, ...stamp })))
+      if (cells.length > 0) await tx.bomLineColour.createMany({ data: cells })
+    }
+    // B-W2b-223: the lines' structure, alternates and the output, AFTER the lines (said in their own audit row).
+    const structure = await copyStructureInCommand(tools, { revisionId: revision.id }, { styleId: id, revisionId }, lineMapBySeq(sourceLines, lines))
+    if (!emptyCopy(structure)) tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId, after: { styleId: id, structure } })
+    // B-W2b-95: the pieces AFTER the lines they name (a line left out leaves its pieces without a line); the copy's range.
+    const copyRange = (await tx.style.findUniqueOrThrow({ where: { id }, select: { sizes: true } })).sizes
+    pieces = await copyPiecesInCommand(tools, { revisionId: revision.id }, { styleId: id, revisionId }, lineMapBySeq(sourceLines, lines), copyRange)
+  }
+  return { bomLines, routingSteps, pieces }
 }

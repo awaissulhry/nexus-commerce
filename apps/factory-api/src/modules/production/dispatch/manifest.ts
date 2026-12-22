@@ -23,6 +23,8 @@ export const manifest = defineManifest({
   'POST /production/dispatch/assignments/:assignmentId/take-back': { audiences: ['floor'], permission: 'production.baskets.takeBackOwn', scope: 'record' },
   // S5 N25 (owner round 2026-12-17): the team leader and the office take back any time, give or take back a whole order, undo it.
   'POST /production/dispatch/assignments/:assignmentId/withdraw': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
+  // The baskets named to one person, whatever their steps and work orders (the office's Production page; the team leader's phone may use it).
+  'POST /production/dispatch/give': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/dispatch/orders/:salesOrderId/give': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/dispatch/orders/:salesOrderId/withdraw': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/dispatch/give-groups/:groupId/undo': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },

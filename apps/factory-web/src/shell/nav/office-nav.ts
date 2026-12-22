@@ -310,6 +310,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/products/materials/[id]',
   '/products/operations',
   '/products/operations/[id]',
+  // Products › Product set-up: the four short lists behind a product on one page.
+  '/products/set-up',
   '/products/sizes',
   '/products/sizes/[id]',
   // B-W2b-362: Products › Sizes & measurements › a measurement template (SCR-049-template; the list is the page's `?view=templates`).
@@ -529,6 +531,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2b-56: Production › Dispatch (SCR-138) and its print window (a new tab, no navigation row).
   '/production/dispatch',
   // owb- S5 (fl9): Production › Baskets board and Chains (flipped from DECLARED_PAGES at the land).
+  '/production/now',
   '/production/baskets',
   '/production/chains',
   '/production/history', // S5 N26

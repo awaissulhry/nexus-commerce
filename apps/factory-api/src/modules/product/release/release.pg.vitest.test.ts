@@ -354,9 +354,9 @@ describe('Release anyway (owr-s4-f10)', () => {
 })
 
 // owr-s4-ea (BLOCKS.md E1, E4; the lead's yes 2026-12-04): a draft with no BOM line and no routing step — "Release as is" with a reason;
-// ONE scanned "Make" step goes on the revision so its work orders keep a scan point (E6 stays hard).
+// the factory's normal route goes on the revision so its work orders keep their scan points (E6 stays hard).
 describe('Release as is (owr-s4-ea)', () => {
-  it('every stop may be passed: refused without a reason (409, each override/…); released with one, one scanned "Make" step, the audit keeps it', async () => {
+  it('every stop may be passed: refused without a reason (409, each override/…); released with one, the normal route, scanned, the audit keeps it', async () => {
     const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
     const created = (
       await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
@@ -373,9 +373,12 @@ describe('Release as is (owr-s4-ea)', () => {
     const released = (await ok('asIs', 'POST', url, { version: row.version, override: { reason, codes } })).bom
     expect(released.revision.status).toBe('RELEASED')
     const steps = await admin<Json>('SELECT name, "scanRequired", "standardMinutes"::text AS minutes FROM "RoutingOperation" WHERE "revisionId" = $1', [draft.id])
-    expect(steps).toHaveLength(1)
-    expect(steps[0]).toMatchObject({ name: 'Make', scanRequired: true })
-    expect(Number(steps[0]!.minutes)).toBe(0)
+    // The normal route: every open department with floor screens, in the factory's order, each scanned, 0 minutes.
+    const departments = await admin<Json>(`SELECT d.id FROM "Department" d WHERE d.status = 'ACTIVE' AND d."floorReady" AND EXISTS (SELECT 1 FROM "Operation" o WHERE o."departmentId" = d.id AND o."departmentDefault" AND o.status = 'ACTIVE') ORDER BY d.seq, d.number`)
+    const inOrder = await admin<Json>('SELECT "departmentId" AS id FROM "RoutingOperation" WHERE "revisionId" = $1 ORDER BY seq', [draft.id])
+    expect(inOrder.map((step) => step.id)).toEqual(departments.map((department) => department.id))
+    expect(departments.length).toBeGreaterThan(1)
+    for (const step of steps) expect([step.scanRequired, Number(step.minutes)]).toEqual([true, 0])
     const audit = await one<{ after: Json }>('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [draft.id, 'product.release.gate'])
     expect(audit.after.overridden.reason).toBe(reason)
     expect([...audit.after.overridden.codes].sort()).toEqual([...codes].sort())

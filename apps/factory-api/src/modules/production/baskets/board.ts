@@ -14,6 +14,7 @@ import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
+import { handsNow } from '../now/hands'
 import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leaderTeam } from './team'
@@ -203,6 +204,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // owr-a-f8s (F8 row 30; S5's rule 1): who set a step by hand — named for the OFFICE reader only. The floor reads no `hand` at all: an
     // office person is "Office" there, never a name (platform/threads/floor/rules floorFaceOf), and P draws "Set by hand" in the office alone.
     const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => [...(fact.hand ? [fact.hand.userId] : []), ...(fact.qualitySkipped?.userId ? [fact.qualitySkipped.userId] : [])])) : new Map<string, string>()
+    const hands = context.audience === 'office' ? await handsNow(db, facts.map((fact) => fact.siteId), facts, now) : null
     const cards = facts.map((fact) => {
       const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
@@ -216,6 +218,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         progress: fact.progress,
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
         lateBy: fact.lateBy,
+        due: fact.promised,
+        nobody: hands !== null && hands.naming.has(fact.siteId) && !fact.ready && !fact.onHold && fact.state === 'WAITING' && !hands.givenOf.has(fact.bundleId),
         // owb-fl-lm11 (look rows 26, 28): what it is made of (the order page's Material); null: it names nothing.
         material: fact.material,
         // owr-ord-fin1: the order line of its cell (the order page's "Progress by line" finds a line's basket and worker by it).

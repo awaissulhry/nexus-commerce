@@ -3,10 +3,10 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { manifest } from './manifest'
 // ---- server A (owb-fl1/fl2) imports ----
-import { basketContract, homeContract, moveContract, photoAnnounceContract, photoCompleteContract, routeContract, routeNormalContract, sessionDepartmentContract, undoMovesContract } from './contract'
+import { basketContract, homeContract, moveContract, photoAnnounceContract, photoCompleteContract, routeContract, routeNormalContract, sessionDepartmentContract, undoMovesContract, undoRouteContract } from './contract'
 import { basketHome } from './home'
 import { moveBaskets, undoMoves } from './moves'
-import { changeRoute, normalRoute } from './route-edits'
+import { changeRoute, normalRoute, undoRoute } from './route-edits'
 import { announcePhoto, completePhoto } from './photo'
 import { readBasket } from './read'
 import { pickDepartment } from './session'
@@ -89,6 +89,12 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   app.post('/production/baskets/route/normal', { schema: routeNormalContract }, async (request) => {
     const { replayed: _replayed, ...answer } = await normalRoute(request, request.body, idempotencyKeyFrom(request))
     return answer
+  })
+
+  // The one Undo of either: the route each basket of the act had before it.
+  app.post('/production/baskets/route/:groupId/undo', { schema: undoRouteContract }, async (request) => {
+    const { replayed: _replayed, ...answer } = await undoRoute(request, request.params.groupId, idempotencyKeyFrom(request))
+    return { ...answer, stayWords: [...answer.stayWords] }
   })
   // ---- end server A ----
 

@@ -220,10 +220,13 @@ export async function printChecksInCommand(
   lines: Awaited<ReturnType<typeof goodsLinesOf>>,
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
+  /** "Make one first" (../one-first): one piece of this size, of the ONE line given, and nothing else. */
+  onePiece?: { readonly size: string },
 ): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
-  const groups = await draftGroupsOf(tx, current, lines)
+  const open = await draftGroupsOf(tx, current, lines)
+  const groups = onePiece ? open.map((group) => ({ ...group, pieces: 1, lines: group.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.size === onePiece.size).map((size) => ({ ...size, quantity: 1 })) })) })) : open
   const refusals: ExtraProblem[] = []
   const refuse = (code: ExtraProblem['code'], words: string, params?: ProblemParams): void => {
     refusals.push({ code, workOrderNumber: null, words, ...(params ? { params } : {}) })
@@ -301,7 +304,7 @@ export async function printChecksInCommand(
  * with codes from the tenant's BUNDLE counter (blocks of ≤ 1000). No production.bundle_created (see the module's head). The answer:
  * the baskets made, in line order.
  */
-async function makeBasketsInCommand(
+export async function makeBasketsInCommand(
   tools: CommandTools,
   context: Parameters<typeof allocateScanIds>[0]['context'],
   workOrders: Awaited<ReturnType<typeof workOrdersOf>>,

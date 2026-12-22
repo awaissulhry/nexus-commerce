@@ -65,7 +65,7 @@
     "stripped": "Mostrata senza dati di posizione; l'apertura è registrata.",
     "held": {
       "reading": "Sto leggendo le foto.",
-      "off": "Il su misura non è avviato per {garment}: nessuna foto si aggiunge finché non parte (Prodotti › Taglie e misure › Schede di misura).",
+      "off": "Il su misura non è avviato per {garment}: nessuna foto si aggiunge finché non parte (Prodotti › Impostazione prodotti › Taglie › Schede di misura).",
       "rightRecord": "I tuoi ruoli non lo permettono: serve il diritto di registrare le misure.",
       "rightFittings": "I tuoi ruoli non lo permettono: serve il diritto di gestire le prove.",
       "rightDate": "I tuoi ruoli non permettono di cambiare la data di cancellazione di questa foto.",

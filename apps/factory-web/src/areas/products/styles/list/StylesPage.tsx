@@ -6,12 +6,14 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
-import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision, updateStyle } from '../api'
+import { archiveStyle, countStyles, listStyles, updateStyle } from '../api'
 import { listTypes } from '../../settings/api'
 import { abilitiesOf, grainsOf, stylesCsv, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, filtersOf, rowsQuery, searchOf, STYLE_BAR, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
+import { CHIP_VIEWS, filtersOf, rowsQuery, searchOf, STYLE_BAR, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
+import { NEW_NS } from '../new/model'
+import { useNewProduct } from '../new/use-new-product'
 // owb-pd4 (step 4.1): the picture column's looks.
 import { useGalleryLooks } from '../gallery/use-gallery-looks'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
@@ -21,30 +23,15 @@ import { NO_GATE, unreadIds, type ListGate, type SeasonResult } from './depth/mo
 // B-TH-251: "Add to project" on the selected styles.
 import { useAddToProject } from '../../projects/add-to/use-add-to-project'
 
-/** owr-s4-f1: a new product starts on the factory's first own product type (none: a jacket, as before). */
-function emptyDraft(companyId: string | null, type: TypeChip | undefined): NewStyleDraft {
-  return {
-    companyId,
-    name: '',
-    productType: type?.productType ?? 'JACKET',
-    productTypeProfileId: type?.id ?? null,
-    season: '',
-    brandPartyId: null,
-    range: { sizeScaleId: '', sizes: [], baseSize: null },
-    ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null },
-    mtmAllowed: false,
-  }
-}
-
 /**
  * `/w/<company>/products/styles` (SCR-040): reads the styles the person may see (product.styles.view over companies;
  * the API filters), the tiles' counts (one count per saved filter, so each number is the list's total under it), and
- * keeps live changes behind "N updates · Show". A new product (`?new=1`, `c`): its name, type and who it is for; "Make the draft" makes
- * the style (its code made from the name) and its first revision (a draft) and opens it.
+ * keeps live changes behind "N updates · Show". A new product (`?new=1`, `c`, or "Fill it…" of a product that came with an order) opens its
+ * window (../new/use-new-product.tsx): like one we make, from a customer's design, or empty.
  */
 export function StylesPage() {
   return (
-    <WithMessages namespaces={['products']}>
+    <WithMessages namespaces={['products', NEW_NS]}>
       <StylesContainer />
     </WithMessages>
   )
@@ -70,7 +57,6 @@ function StylesContainer() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<StylesListViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
-  const [newStyle, setNewStyle] = useState<NewStyleModel | null>(null)
   // owr-s4-f1 (finish row 1): the factory's own product types (ACTIVE), the type chips of the list and of "A new product".
   const [types, setTypes] = useState<readonly TypeChip[] | null>(null)
   useEffect(() => {
@@ -173,13 +159,6 @@ function StylesContainer() {
     loadTiles()
   }, [loadTiles])
 
-  // `?new=1` (Today's New ▾, the `c` key from elsewhere) opens New style once.
-  const askedNew = params?.get('new') === '1'
-  useEffect(() => {
-    if (askedNew && (can.manage || can.draftsEdit)) openNew(true) // owb-pd4: the designer makes a product too
-    // Only when the address asks.
-  }, [askedNew])
-
   useLiveChanges({
     onChange: (change) => {
       if (change.type.startsWith('style.')) setUpdates((count) => count + 1)
@@ -248,66 +227,26 @@ function StylesContainer() {
     }
   }
 
-  function openNew(open: boolean) {
-    if (!open) {
-      setNewStyle(null)
+  const newProduct = useNewProduct({
+    companyId,
+    brands: can.brands,
+    onMade: (styleId) => router.push(`${prefix}/products/styles/${styleId}`),
+    onChanged: () => {
+      void load()
+      loadTiles()
+    },
+    onClosed: () => {
       if (askedNew) router.replace(`${pathname}${searchOf(filters)}`)
-      return
-    }
-    setNewStyle({ draft: emptyDraft(companyId, types?.[0]), scales: null, brands: null, busy: false, problem: null, refused: [] })
-    listScales(api, companyId)
-      .then((scales) =>
-        setNewStyle((current) =>
-          current ? { ...current, scales, draft: current.draft.range.sizeScaleId || scales.length === 0 ? current.draft : { ...current.draft, range: { sizeScaleId: scales[0]!.id, sizes: [], baseSize: null } } } : current,
-        ),
-      )
-      .catch((error: unknown) => setNewStyle((current) => (current ? { ...current, problem: readProblem(error) } : current)))
-    if (can.brands)
-      listBrands(api)
-        .then((brands) => setNewStyle((current) => (current ? { ...current, brands } : current)))
-        .catch(() => undefined)
-  }
+    },
+  })
+  const openNew = (designId?: string) => newProduct.open(designId ? { designId } : {})
+  // `?new=1` (Today's New ▾, the `c` key from elsewhere) opens New style once.
+  const askedNew = params?.get('new') === '1'
+  useEffect(() => {
+    if (askedNew && (can.manage || can.draftsEdit)) openNew() // owb-pd4: the designer makes a product too
+    // Only when the address asks.
+  }, [askedNew])
 
-  const create = async () => {
-    const model = newStyle
-    if (!model) return
-    const draft = model.draft
-    setNewStyle({ ...model, busy: true, problem: null, refused: [] })
-    // owb-pd-wf1 (walk O11): the window has no Code field — the code is made from the name; where another product holds it, the next
-    // try ("-2" … "-9") is made, never a refusal about a code the person cannot see (Product facts › Change gives it another).
-    const make = async (attempt: number): Promise<{ id: string }> => {
-      try {
-        return await createStyle(api, {
-          companyId: draft.companyId,
-          code: codeTry(codeFromName(draft.name), attempt),
-          name: draft.name.trim(),
-          productType: draft.productType,
-          productTypeProfileId: draft.productTypeProfileId,
-          season: draft.season.trim() || null,
-          brandPartyId: draft.brandPartyId,
-          sizeScaleId: draft.range.sizeScaleId,
-          sizes: draft.range.sizes,
-          baseSize: draft.range.baseSize,
-          ppeCategory: draft.ppe.ppeCategory,
-          ppeStandard: draft.ppe.ppeStandard,
-          ppeClass: draft.ppe.ppeClass,
-          mtmAllowed: draft.mtmAllowed,
-        })
-      } catch (error) {
-        if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
-        throw error
-      }
-    }
-    try {
-      const style = await make(1)
-      // Revision 1, the draft its BOM, routing and label go into (design: "Create draft style → revision 1 (draft)").
-      await startRevision(api, style.id).catch(() => undefined)
-      router.push(`${prefix}/products/styles/${style.id}?tab=overview`)
-    } catch (error) {
-      const problem = writeProblem(error)
-      setNewStyle((current) => (current ? { ...current, busy: false, problem: problem.key, refused: problem.paths } : current))
-    }
-  }
 
   const model: StylesListViewModel = {
     prefix,
@@ -319,7 +258,7 @@ function StylesContainer() {
     rows,
     tiles,
     updates,
-    newStyle,
+    newWindow: newProduct.window,
     busy,
     notice,
     // B-W2b-237
@@ -343,9 +282,8 @@ function StylesContainer() {
         onOpen: (id) => router.push(`${prefix}/products/styles/${id}`),
         onExport: exportCsv,
         onArchiveMany: archiveMany,
-        onNewStyle: openNew,
-        onNewDraft: (draft) => setNewStyle((current) => (current ? { ...current, draft, refused: [] } : current)),
-        onCreate: () => void create(),
+        onNewStyle: () => openNew(),
+        onFill: openNew,
         onDismissNotice: () => setNotice(null),
         // B-W2b-237
         onSetSeason: setSeasonMany,

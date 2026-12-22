@@ -337,7 +337,7 @@
     "size": "{cell}: la taglia non è più nel modello",
     "scope": "{cell}: non ancora rilasciata — rilascia di più la revisione (Prodotti › Prodotti › Versioni e modifiche), oppure toglila dall'ordine di lavoro",
     "measures": "{cell}: le misure del pilota attendono il controllo della fabbrica (Vendite › Su misura: le conferma il responsabile di produzione)",
-    "mtm": "{cell}: il su misura è fermo per il suo modello di misure (Prodotti › Taglie e misure › Modelli di misure)",
+    "mtm": "{cell}: il su misura è fermo per il suo modello di misure (Prodotti › Impostazione prodotti › Taglie › Modelli di misure)",
     "material": {
       "short": "{material}: mancano {short} {uom} (servono {needed}, disponibili {available})",
       "held": "In giacenza ma non utilizzabili: {quantity} {uom} — {reason}",
@@ -1477,9 +1477,9 @@
     }
   },
   "late": {
-    "dayOver_one": "{count} giorno oltre",
-    "dayOver_other": "{count} giorni oltre",
-    "floorSays_one": "Il reparto dice {count} giorno",
-    "floorSays_other": "Il reparto dice {count} giorni"
+    "dayOver_one": "{count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "floorSays_one": "sarà in ritardo: {count} giorno",
+    "floorSays_other": "sarà in ritardo: {count} giorni"
   }
 }

@@ -364,6 +364,8 @@ export const moveBody = input({
   bundleIds: z.array(id()).min(1).max(MAX_BASKETS_PER_ACT),
   /** The step it goes to (a step of the baskets' work order); null: Ready to ship. */
   toOperationId: id().nullable(),
+  /** The office: a department in the place of the step (toOperationId null): each basket goes to that department's step on its own route. */
+  toDepartmentId: id().optional(),
   kind: z.enum(MOVE_KINDS),
   /** Required on BACK. */
   reason: z.enum(MOVE_REASONS).optional(),
@@ -415,6 +417,12 @@ export const routeContract = defineContract({
 export const routeNormalContract = defineContract({
   body: input({ ...targets }),
   response: { 200: output({ groupId: id(), changed: z.number().int() }) },
+})
+
+/** The one Undo of a route change (or of "back to normal"): the act's `groupId`. */
+export const undoRouteContract = defineContract({
+  params: input({ groupId: id() }),
+  response: { 200: output({ groupId: id(), undone: z.number().int(), stay: z.number().int(), stayWords: z.array(z.string()) }) },
 })
 
 // ---- owr-s5-20 step 7: the design sheet (look W-82 (3) c; P/ui.js:297 designSheetHTML) ------------------------------------------------

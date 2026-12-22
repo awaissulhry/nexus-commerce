@@ -49,7 +49,8 @@
       "colours": "Colori e grafiche",
       "options": "Opzioni e regole",
       "settingsGroup": "Impostazioni",
-      "settings": "Impostazioni prodotto"
+      "settings": "Impostazioni prodotto",
+      "setUp": "Impostazione prodotti"
     },
     "sales": {
       "area": "Vendite",
@@ -167,6 +168,7 @@
       "calls": "Chiamate di aiuto",
       "labour": "Manodopera e rettifiche",
       "instructions": "Istruzioni di lavoro",
+      "now": "Adesso",
       "baskets": "Tabellone dei cesti",
       "basketsOnBoard_one": "Tabellone dei cesti, {count} cesto",
       "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",

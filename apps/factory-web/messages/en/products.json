@@ -77,15 +77,17 @@
     }
   },
   "tab": {
-    "overview": "Overview & variants",
-    "sizes": "Sizes & measurements",
+    "overview": "Product",
+    "sizes": "Sizes",
     "bom": "Materials",
     "routing": "Route",
     "cost": "Cost",
     "techpack": "Tech pack",
     "compliance": "Compliance",
     "patterns": "Patterns",
-    "versions": "Versions & changes"
+    "versions": "Versions",
+    "made": "How it is made",
+    "papers": "Papers"
   },
   "record": {
     "back": "Products",
@@ -120,14 +122,15 @@
     "lockStart": "Start the next revision to change it."
   },
   "action": {
-    "release": "Release revision {revision}",
-    "startRevision": "Start revision {revision}",
-    "abandon": "Abandon draft revision {revision}…",
+    "release": "Use version {revision}…",
+    "startRevision": "Start version {revision} by hand…",
+    "abandon": "Take out version {revision}…",
     "archive": "Archive product…",
     "reactivate": "Reactivate product",
     "copyCode": "Copy code",
     "duplicate": "Duplicate…",
-    "startProject": "Start a project…"
+    "startProject": "Start a project…",
+    "order": "Order it…"
   },
   "save": {
     "saving": "Saving…",
@@ -625,10 +628,11 @@
     "cardTitle": "Products",
     "cardSub": "A product is a design that can be ordered again.",
     "cardInfo": "Each chip filters the list: the number is how many products it holds. Tick rows to export or archive them.",
-    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from the rough standard of its kind (Products › Settings › Types), else from the middle of the kept costs of its kind.",
+    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from the rough standard of its kind (Products › Product set-up › Types), else from the middle of the kept costs of its kind.",
     "chipsLabel": "Filter the products",
     "chip": {
       "open": "Open",
+      "orders": "New from orders",
       "drafts": "Drafts",
       "waiting": "Ready for release",
       "active": "Active",
@@ -636,7 +640,11 @@
     },
     "sizesBase": "{range}, base {base}",
     "oneSize": "One size",
-    "none": "No product here."
+    "none": "No product here.",
+    "fill": "Fill it…",
+    "fillAria": "Fill {name} from a product like it",
+    "noneOrders": "No product of an order waits.",
+    "noneOrdersLine": "A new product that a customer asks for stands here as soon as its order is confirmed."
   },
   "completeness": {
     "colourways": "Missing: colourways",
@@ -662,23 +670,9 @@
     "class": "Class"
   },
   "newStyle": {
-    "title": "A new product",
-    "intro": "It starts as a draft. The production manager or the owner releases it, or anyone given that right.",
     "everyCompany": "Every company",
-    "create": "Make the draft",
-    "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",
     "refused": "The server refused this value.",
-    "held": {
-      "code": "Give it a name with letters or digits: its code is made from the name.",
-      "name": "Type the name of the product first.",
-      "scale": "Choose a size scale."
-    },
-    "name": "Its name",
-    "namePlaceholder": "For example: Race suit 2027, blue",
-    "whoFor": "Who it is for",
-    "cancel": "Cancel",
-    "type": "Type",
-    "nameAria": "The name of the product"
+    "whoFor": "Who it is for"
   },
   "compliance": {
     "upload": {
@@ -1320,7 +1314,7 @@
       "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
     },
     "reason": {
-      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options & rules).",
+      "OPTIONS": "Product options are not copied: set them on the copy (Products › Product set-up › Choices).",
       "noRight": {
         "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
         "ROUTING": "Copying the routing needs the right to change routings: not in your role.",

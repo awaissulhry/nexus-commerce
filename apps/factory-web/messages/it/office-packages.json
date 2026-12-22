@@ -281,7 +281,7 @@
     "pick": "Scegli il tipo",
     "of": "Il tipo di {name}",
     "none": "Ogni prodotto ha un tipo.",
-    "noKinds": "Non ci sono ancora tipi. Prima creali in Prodotti › Impostazioni.",
+    "noKinds": "Non ci sono ancora tipi. Prima creali in Prodotti › Impostazione prodotti.",
     "open": "Apri i tipi",
     "saved": "{name}: {kind}.",
     "more": "Altri {count} arrivano quando questi sono fatti.",

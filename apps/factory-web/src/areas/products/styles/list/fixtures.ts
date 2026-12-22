@@ -1,6 +1,6 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { BRANDS, CAN, COMPANY_ID, GRAINS, PREFIX, ROWS, SCALES, SIZES } from '../demo/fixtures'
-import type { NewStyleDraft, StylesListViewModel, TypeChip } from './list-model'
+import { CAN, GRAINS, PREFIX, ROWS } from '../demo/fixtures'
+import type { StylesListViewModel, TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
 
 /**
@@ -27,41 +27,11 @@ const base: StylesListViewModel = {
   filters: { view: 'open', q: '', type: '', ppe: '', f: '' },
   types: TYPES,
   rows: { items: open, more: false, count: open.length, problem: null },
-  tiles: { open: 8, drafts: 2, waiting: 2, active: 6, archived: 1 },
+  tiles: { open: 8, orders: 2, drafts: 2, waiting: 2, active: 6, archived: 1 },
   updates: 0,
-  newStyle: null,
   busy: false,
   notice: null,
 }
-
-const draft: NewStyleDraft = {
-  companyId: COMPANY_ID,
-  name: '',
-  productType: 'JACKET',
-  productTypeProfileId: TYPES[1]!.id,
-  season: '',
-  brandPartyId: null,
-  range: { sizeScaleId: SCALES[0]!.id, sizes: [], baseSize: null },
-  ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null },
-  mtmAllowed: false,
-}
-const filled: NewStyleDraft = {
-  ...draft,
-  name: 'Giacca Adventure Demo',
-  season: 'SS28',
-  brandPartyId: BRANDS[0]!.id,
-  range: { sizeScaleId: SCALES[0]!.id, sizes: SIZES.slice(0, 6), baseSize: '52' },
-  ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' },
-}
-const newStyle = (value: NewStyleDraft, extra: Partial<NonNullable<StylesListViewModel['newStyle']>> = {}): StylesListViewModel['newStyle'] => ({
-  draft: value,
-  scales: SCALES,
-  brands: BRANDS,
-  busy: false,
-  problem: null,
-  refused: [],
-  ...extra,
-})
 
 export const designScreen = defineDesignScreen<StylesListViewModel>({
   screen: 'SCR-040',
@@ -84,10 +54,8 @@ export const designScreen = defineDesignScreen<StylesListViewModel>({
     { id: 'many', label: 'More than a page', model: { ...base, rows: { items: open, more: true, count: 134, problem: null } }, note: 'owb-pd-wf1: the head counts 134; Show more under the table (the keys are in the head\'s ⓘ).' },
     { id: 'updates', label: 'Live changes waiting', model: { ...base, updates: 3 }, note: 'Rows never move under the cursor: "3 updates · Show".' },
     { id: 'notice', label: 'After archiving two', model: { ...base, notice: { key: 'notice.archivedMany', tone: 'success', params: { count: 2 } } } },
-    { id: 'new-style', label: 'A new product', model: { ...base, newStyle: newStyle(draft) }, note: 'owb-pd-lm1 + owb-pd-wf1 (prototype productModal): its name, the type and who it is for as chips — nothing else (no Code field, no "start from" foot); "Make the draft" held until a name is typed; ⌘↵ makes it.' },
-    { id: 'new-style-filled', label: 'A new product, filled', model: { ...base, newStyle: newStyle(filled) }, note: 'owb-pd-wf1: the code is made from the name (GIACCA-ADVENTURE-DEMO; taken, the next try -2 … -9); Product facts › Change gives it another.' },
-    { id: 'new-style-gloves', label: 'New style: gloves', model: { ...base, newStyle: newStyle({ ...filled, name: 'Guanto Estivo Demo', productType: 'GLOVES', productTypeProfileId: TYPES[2]!.id, range: { sizeScaleId: SCALES[1]!.id, sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }, ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 13594:2015', ppeClass: '1KP' } }) }, note: 'Gloves are offered EN 13594 only, with its levels.' },
-    { id: 'new-style-refused', label: 'A new product: the name refused', model: { ...base, newStyle: newStyle(filled, { problem: 'problem.write.invalid', refused: ['name'] }) }, note: 'owb-pd-wf1: the window has no Code field, so a refusal it can show is about what it asks (a taken code is tried again by itself).' },
+    { id: 'orders', label: 'Chip: new from orders', model: { ...base, filters: { ...base.filters, view: 'orders' }, rows: { items: ROWS.filter((row) => row.status === 'DRAFT'), more: false, count: 2, problem: null } }, note: 'The empty drafts that an order or the portal made: each row fills itself ("Fill it…") from a product like it.' },
+    { id: 'orders-none', label: 'Chip: new from orders, none', model: { ...base, filters: { ...base.filters, view: 'orders' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: '', type: TYPES[5]!.id, ppe: '', f: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'empty', label: 'No styles yet', model: { ...base, rows: { items: [], more: false, count: 0, problem: null }, tiles: { drafts: 0, waiting: 0, active: 0, archived: 0 } } },
     { id: 'empty-sales', label: 'No styles yet (sales)', model: { ...base, can: CAN.sales, rows: { items: [], more: false, count: 0, problem: null }, tiles: { drafts: 0, waiting: 0, active: 0, archived: 0 } } },

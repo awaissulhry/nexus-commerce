@@ -25,10 +25,9 @@ describe('owr-s4-17 — S4 windows at the design\'s widths', () => {
     for (const width of [520, 860, 980] as const) expect(WINDOW_WIDTHS).toContain(width)
   })
 
-  it('A new product: 520 (prototype prod.js:156 `modal paymodal`), not the DS md 560', () => {
-    const view = read('./list/view/StylesListView.tsx')
-    const frame = frameOf(view.slice(view.indexOf('function NewStyleDialog(')), 'Modal')
-    expect(frame).toContain('width={520}')
+  it('A new product: 980 (the products to be like beside what comes along), no DS size', () => {
+    const frame = frameOf(read('./new/view/NewProductWindow.tsx'), 'WindowShell')
+    expect(frame).toContain('width={980}')
     expect(frame).not.toMatch(/^\s+size=/m)
   })
 

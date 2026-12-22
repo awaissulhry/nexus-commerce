@@ -1,0 +1,53 @@
+import type { Words } from '../../sales/portal-ordering/rules'
+
+/**
+ * "Make one first": of an order that is not started, one piece is made, the customer says yes to it, and one press makes the rest. Pure:
+ * apps/factory-api modules/production/one-first reads the facts and writes, Production › Now shows it.
+ *
+ *   MAKING     the piece is on the floor; made (its basket is ready), it waits for the customer's answer
+ *   SAID_YES   "Make the rest" is one press
+ *   CHANGE     the customer wants something changed: the words say what
+ *   TAKEN_BACK started by mistake, before anybody worked on it: its work order is cancelled
+ *
+ * Making the rest without the yes is a warning a person may pass with a reason (REST_WITHOUT_YES), never a stop.
+ */
+export const FIRST_PIECE_STATES = ['MAKING', 'SAID_YES', 'CHANGE', 'TAKEN_BACK'] as const
+export type FirstPieceState = (typeof FIRST_PIECE_STATES)[number]
+/** What the office writes: the customer's yes, a change they want, or no answer yet (an answer taken back). */
+export const FIRST_ANSWERS = ['SAID_YES', 'CHANGE', 'MAKING'] as const satisfies readonly FirstPieceState[]
+export type FirstAnswer = (typeof FIRST_ANSWERS)[number]
+export const FIRST_NOTE_MAX = 500
+
+/** The kit's code: the rest is made although the customer did not say yes to the first piece. */
+export const REST_WITHOUT_YES = 'REST_WITHOUT_YES'
+export const restWithoutYesWords = (state: FirstPieceState): Words =>
+  state === 'CHANGE'
+    ? { en: 'The customer wants something changed on the first piece: the rest is made as it is.', it: 'Il cliente vuole un cambio sul primo pezzo: il resto si fa com’è.' }
+    : { en: 'The customer did not say yes to the first piece yet.', it: 'Il cliente non ha ancora detto di sì al primo pezzo.' }
+
+/** Where an order's first piece stands, for a list: it is made, it waits for the answer, the answer is there, or everything is started. */
+export type FirstStep = 'MAKING' | 'WAITS' | 'YES' | 'CHANGE'
+export function firstStepOf(piece: { readonly state: FirstPieceState; readonly ready: boolean; readonly restStarted: boolean } | null): FirstStep | null {
+  if (!piece || piece.state === 'TAKEN_BACK' || piece.restStarted) return null
+  if (piece.state === 'SAID_YES') return 'YES'
+  if (piece.state === 'CHANGE') return 'CHANGE'
+  return piece.ready ? 'WAITS' : 'MAKING'
+}
+
+export type FirstRefusal = 'NOT_CONFIRMED' | 'STARTED' | 'ONE_ALREADY' | 'NOTHING_OPEN' | 'ONLY_ONE'
+export const FIRST_REFUSALS: Readonly<Record<FirstRefusal, Words>> = Object.freeze({
+  NOT_CONFIRMED: { en: 'Confirm the order first: then one piece can be made.', it: 'Prima conferma l’ordine: poi si può fare un pezzo.' },
+  STARTED: { en: 'The work of this order is started already: all its pieces are on their way.', it: 'Il lavoro di questo ordine è già iniziato: tutti i pezzi sono in corso.' },
+  ONE_ALREADY: { en: 'One piece of this order is made first already.', it: 'Un pezzo di questo ordine si fa già per primo.' },
+  NOTHING_OPEN: { en: 'No piece of this line and size is still to make.', it: 'Di questa riga e taglia non resta nessun pezzo da fare.' },
+  ONLY_ONE: { en: 'This order is one piece only: print and start it.', it: 'Questo ordine è di un solo pezzo: stampa e inizia.' },
+})
+
+/** Why no piece can be made first, or null. `open`: the pieces of the order still to make; `openHere`: of the line and size asked. */
+export function firstRefusal(facts: { readonly status: string; readonly startable: readonly string[]; readonly printed: boolean; readonly live: boolean; readonly open: number; readonly openHere: number }): FirstRefusal | null {
+  if (facts.live) return 'ONE_ALREADY'
+  if (facts.printed) return 'STARTED'
+  if (!facts.startable.includes(facts.status)) return 'NOT_CONFIRMED'
+  if (facts.openHere < 1) return 'NOTHING_OPEN'
+  return facts.open < 2 ? 'ONLY_ONE' : null
+}

@@ -171,8 +171,9 @@ export type SheetCard = PrintSheetAnswer['cards'][number]
  * The print sheet of a print. Without `printId` (Print again's list of cards): the order's first print, as the server picks it — an
  * ask to the server (the Shape names `printId` only).
  */
-export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal): Promise<PrintSheetAnswer> {
-  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined }, schema: sheetSchema, signal })
+/** `firstPieceId`: the papers of the one piece that is made first (its order is not printed yet). */
+export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal, firstPieceId?: string | null): Promise<PrintSheetAnswer> {
+  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined, firstPieceId: firstPieceId ?? undefined }, schema: sheetSchema, signal })
 }
 
 /** A stored file's bytes (a mockup PDF): the generic files route (files.read), then the store. */

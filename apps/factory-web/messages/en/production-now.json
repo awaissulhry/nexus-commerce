@@ -1,0 +1,368 @@
+{
+  "head": {
+    "title": "Production",
+    "line": "What waits, why, and who has it.",
+    "find": "Find an order or a basket"
+  },
+  "tabs": {
+    "label": "Production pages",
+    "now": "Now",
+    "baskets": "Board",
+    "teams": "Teams",
+    "history": "Who had what"
+  },
+  "read": {
+    "reading": "Reading the orders…",
+    "failed": "The page could not be read now.",
+    "forbidden": "You may not see the production page.",
+    "again": "Try again",
+    "more": "There is more work than one page shows. The oldest is here. Choose a site in the top bar, or search."
+  },
+  "departments": {
+    "label": "Departments",
+    "baskets_one": "basket",
+    "baskets_other": "baskets",
+    "nobody_one": "{count} with nobody",
+    "nobody_other": "{count} with nobody",
+    "canGo_one": "{count} order can go",
+    "canGo_other": "{count} orders can go"
+  },
+  "work": {
+    "HOURS": "some hours of work",
+    "HALF_DAY": "half a day of work",
+    "DAYS_one": "{count} day of work",
+    "DAYS_other": "{count} days of work"
+  },
+  "place": {
+    "ready": "Ready",
+    "unknown": "No department",
+    "notStarted": "not started"
+  },
+  "filter": {
+    "ALL": "All",
+    "LATE": "Late",
+    "ASKS": "The floor asks",
+    "NOBODY": "Nobody has it",
+    "HOLD": "On hold",
+    "START": "To start",
+    "READY": "Ready"
+  },
+  "by": {
+    "label": "Show the list",
+    "ORDER": "By order",
+    "CUSTOMER": "By customer"
+  },
+  "group": {
+    "DO": {
+      "title": "Do these first",
+      "line": "late first, then what has stopped"
+    },
+    "WELL": {
+      "title": "Goes well",
+      "line": "nothing to do here"
+    },
+    "all": "Show all",
+    "less": "Show fewer",
+    "noCustomer": "No customer"
+  },
+  "empty": {
+    "title": "No work in production",
+    "body": "A confirmed order stands here at once.",
+    "filtered": "No order fits",
+    "showAll": "Show all orders"
+  },
+  "row": {
+    "noName": "Work",
+    "noOrder": "no order named"
+  },
+  "someone": "Somebody",
+  "floor": "The floor",
+  "due": {
+    "over_one": "{count} day over",
+    "over_other": "{count} days over",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "days_one": "in {count} day",
+    "days_other": "in {count} days",
+    "weeks_one": "in {count} week",
+    "weeks_other": "in {count} weeks",
+    "none": "no day",
+    "called": "they asked"
+  },
+  "since": {
+    "minutes_one": "since {count} min",
+    "minutes_other": "since {count} min",
+    "time": "since {time}",
+    "yesterday": "since yesterday {time}",
+    "day": "since {day}"
+  },
+  "why": {
+    "label": "Why",
+    "asks": "{name} asks, {since}",
+    "TO_START": "Confirmed, not started",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "READY_one": "{count} basket is ready",
+    "READY_other": "{count} baskets are ready",
+    "checked": "Checked and packed",
+    "HOLD": "On hold",
+    "FLOOR_SAYS_one": "“{count} day late”, says the floor",
+    "FLOOR_SAYS_other": "“{count} days late”, says the floor",
+    "says": "{name}: {why}",
+    "NO_TEAM": "No team yet",
+    "workWaits": "The work waits {since}",
+    "NOBODY_one": "{count} basket: nobody has it",
+    "NOBODY_other": "{count} baskets: nobody has them",
+    "waitAt_one": "It waits at {place}",
+    "waitAt_other": "They wait at {place}",
+    "wait_one": "It waits",
+    "wait_other": "They wait",
+    "DAY_OVER": "Its day is over",
+    "open_one": "{count} basket is not ready",
+    "open_other": "{count} baskets are not ready",
+    "works": "{name} works on it",
+    "WORKING_one": "{count} basket is worked on",
+    "WORKING_other": "{count} baskets are worked on",
+    "has_one": "{name} has {count} basket",
+    "has_other": "{name} has {count} baskets",
+    "GIVEN_one": "{count} basket is given",
+    "GIVEN_other": "{count} baskets are given",
+    "WAITS": "It waits for its turn",
+    "FIRST_YES": "The customer said yes",
+    "FIRST_CHANGE": "The customer wants a change",
+    "FIRST_WAITS": "The first piece is made",
+    "firstYes": "The first piece is good. The rest can be made",
+    "firstAsk": "Does the customer say yes?"
+  },
+  "act": {
+    "ANSWER": "Answer…",
+    "START": "Print and start…",
+    "SHIP": "Ship…",
+    "LET_GO": "Let it go on…",
+    "LATE": "Answer…",
+    "ASK_SALES": "Ask Sales…",
+    "TEAM": "Give to a team…",
+    "GIVE": "Give to…",
+    "LOOK": "Look",
+    "of": "{act} {name}",
+    "warehouse": "The warehouse sends it",
+    "REST": "Make the rest",
+    "FIRST": "Answer…"
+  },
+  "calm": {
+    "title": "Nothing to do now",
+    "well_one": "{count} order goes well.",
+    "well_other": "{count} orders go well.",
+    "next": "The next one is due on {day}."
+  },
+  "panel": {
+    "back": "Back to the list",
+    "openOrder": "Open the order",
+    "openWork": "Open the work order",
+    "baskets": "Baskets",
+    "acts": "For the ticked baskets",
+    "tickFirst": "Tick a basket",
+    "withTicked_one": "With the ticked basket",
+    "withTicked_other": "With the {count} ticked baskets",
+    "tickHint": "Tick one basket or more first."
+  },
+  "pane": {
+    "GIVE": "Give to…",
+    "MOVE": "Move to…",
+    "ROUTE": "Route…",
+    "HOLD": "Hold…",
+    "PRINT": "Print again…",
+    "ASK": "Ask…"
+  },
+  "basket": {
+    "size": "size {size}",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "ready": "ready to ship",
+    "held": "on hold",
+    "nobody": "nobody has it · waits",
+    "works": "{name} · works on it",
+    "paused": "{name} · paused",
+    "given": "{name} has it",
+    "tick": "Tick {code}",
+    "more": "More for {code}",
+    "first": "Do this first",
+    "notFirst": "No longer first",
+    "isFirst": "First",
+    "whoHadIt": "Who had it",
+    "countWrong": "The count is wrong…",
+    "printLabel": "Print the label…",
+    "makeAgain": "Make it again…"
+  },
+  "give": {
+    "to": "Give to {name}",
+    "person": "To a person",
+    "team": "To a team, the whole order",
+    "otherTeam": "To another team, the whole order",
+    "wholeOrder": "for the whole order",
+    "has_one": "{count} basket",
+    "has_other": "{count} baskets",
+    "noNew": "takes no new orders",
+    "share": "Share it between teams…",
+    "free": "free",
+    "noBasket": "has no basket now",
+    "worksOn": "works on {code}",
+    "elsewhere": "works on other work",
+    "waiting_one": "{count} basket waits for them",
+    "waiting_other": "{count} baskets wait for them",
+    "everybody": "Show all {count} people",
+    "nobody": "Nobody of this site may take a basket now.",
+    "noNames": "This factory shows no names of workers here. The team leader gives baskets to people on the phone."
+  },
+  "move": {
+    "to": "Move to {name}",
+    "HERE": "here now",
+    "BACK": "back · asks why",
+    "FORWARD": "on",
+    "why": "Back to {name}: why?",
+    "backAsks": "A move back asks why, with one tap.",
+    "whoBack": "Only the production manager or the team leader moves a basket back."
+  },
+  "route": {
+    "HERE": "here now",
+    "DONE": "done",
+    "LAST": "always",
+    "leaveOut": "leave it out",
+    "putBack": "left out · put it back",
+    "outOfSome": "left out of some · leave it out",
+    "added": "added",
+    "add": "Add a department…",
+    "normal": "The normal route",
+    "save": "Use this route",
+    "hint": "Press a department to leave it out.",
+    "reason": {
+      "NOT_NEEDED": "Not needed",
+      "REDO": "Work again",
+      "CUSTOMER": "Customer asks",
+      "OTHER": "Other"
+    }
+  },
+  "hold": {
+    "these_one": "Only this basket",
+    "these_other": "Only these {count} baskets",
+    "theseLine": "The other baskets go on. Quality lets it go on, with their code.",
+    "whole": "The whole order",
+    "wholeLine": "Nobody can start a basket of it.",
+    "shared": "Nobody can start a basket of it. Another order is made with it, and it stops too.",
+    "onlyWhole": "You can put the whole order on hold. Quality holds one basket alone.",
+    "act": "Hold it",
+    "pickWhy": "Choose why first.",
+    "writeWhy": "This reason needs some words.",
+    "note": "Write why",
+    "noteFree": "Words for the office (you may leave it empty)",
+    "after": "It stands under “On hold” with the button “Let it go on”.",
+    "afterBasket": "Quality lets it go on, with their code.",
+    "letGo": "Let it go on",
+    "goesOn": "The work goes on",
+    "takenBack": "Put on hold by mistake",
+    "qualityLets": "Quality lets it go on, with their code."
+  },
+  "call": {
+    "onMyWay": "I am on my way",
+    "solved": "Solved",
+    "isOnTheWay": "somebody is on the way",
+    "designer": "The designer has it on the Design desk too.",
+    "whoAnswers": "The production manager or the team leader answers it."
+  },
+  "late": {
+    "dayOver_one": "{count} day late",
+    "dayOver_other": "{count} days late",
+    "over_one": "Its day is over: {count} day late",
+    "over_other": "Its day is over: {count} days late",
+    "floorSays_one": "The floor says: about {count} day late",
+    "floorSays_other": "The floor says: about {count} days late",
+    "kept_one": "The floor said {count} day late. The answer: the date holds",
+    "kept_other": "The floor said {count} days late. The answer: the date holds",
+    "changed_one": "The floor said {count} day late. The promise was changed",
+    "changed_other": "The floor said {count} days late. The promise was changed",
+    "notKnown": "the customer does not know yet",
+    "holds": "The date holds",
+    "change": "Change the promise…"
+  },
+  "start": {
+    "line": "The order is confirmed. Print the pages and the baskets’ cards, and the work starts.",
+    "who": "The production manager prints and starts it.",
+    "oneFirst": "Make one first…"
+  },
+  "ready": {
+    "ship": "Every basket is checked and packed."
+  },
+  "team": {
+    "who": "The production manager gives it to a team."
+  },
+  "ask": {
+    "sales": "Ask Sales…",
+    "buy": "Ask to buy…",
+    "chat": "Write in the order’s chat",
+    "words": "What do you ask Sales?",
+    "hint": "It stands on their Today as a card, due today.",
+    "write": "Write what you ask.",
+    "send": "Send to Sales",
+    "floorSays_one": "{order}: the floor says {count} day late. Does the date hold?",
+    "floorSays_other": "{order}: the floor says {count} days late. Does the date hold?",
+    "dayOver_one": "{order} is {count} day late. What do we tell the customer?",
+    "dayOver_other": "{order} is {count} days late. What do we tell the customer?",
+    "about": "{order}: ",
+    "call": "{order}: {words}. Can you answer it?",
+    "first": "{order}: the first piece is made. Does the customer say yes?",
+    "firstChange": "{order}: the customer wants the first piece changed. What do we do?"
+  },
+  "print": {
+    "reading": "Reading what was printed…",
+    "none": "Nothing of these baskets was printed yet. Print and start the order first.",
+    "cards_one": "The basket’s card",
+    "cards_other": "The {count} baskets’ cards",
+    "pages_one": "The design page",
+    "pages_other": "The {count} design pages",
+    "sameCode": "The code stays the same",
+    "act": "Print again"
+  },
+  "said": {
+    "gave": "{baskets}: {name} has them now.",
+    "andMore_one": "{names} and {count} more",
+    "andMore_other": "{names} and {count} more",
+    "undonePart_one": "Taken back. {count} basket changed since: it stays.",
+    "undonePart_other": "Taken back. {count} baskets changed since: they stay.",
+    "team": "{order}: {name} has it now.",
+    "moved_one": "{count} basket moved to {name}.",
+    "moved_other": "{count} baskets moved to {name}.",
+    "routed_one": "{count} basket goes the new way.",
+    "routed_other": "{count} baskets go the new way.",
+    "nothing": "Nothing changed.",
+    "heldOrder": "{order} is on hold.",
+    "heldBaskets": "{baskets}: on hold. Quality lets it go on.",
+    "letGo": "{order} goes on.",
+    "solved": "Solved. The floor sees it at once.",
+    "onMyWay": "The floor sees that you are on your way.",
+    "holds": "The date holds. The floor sees it.",
+    "promise": "The promise is changed. The customer sees the new day.",
+    "asked": "{name} has your question on their Today.",
+    "askedNobody": "The question waits for Sales. Nobody there may answer it yet.",
+    "first": "{baskets}: first. The floor sees it at once.",
+    "notFirst": "{baskets}: no longer first.",
+    "firstYes": "{order}: the customer said yes. The rest can be made.",
+    "firstChange": "{order}: what the customer wants changed is written.",
+    "firstAgain": "{order}: it waits for the customer again."
+  },
+  "first": {
+    "waits": "The first piece is made. What does the customer say?",
+    "yes": "The customer said yes to the first piece",
+    "change": "The customer wants something changed",
+    "says": "The customer says yes",
+    "changes": "They want a change…",
+    "words": "What do they want changed?",
+    "write": "Write what they want changed.",
+    "save": "Save it",
+    "again": "It is changed: ask again",
+    "back": "Take the answer back",
+    "rest": "Make the rest",
+    "who": "Sales writes what the customer says.",
+    "whoRest": "The production manager makes the rest.",
+    "stopped": "The rest was not started"
+  }
+}

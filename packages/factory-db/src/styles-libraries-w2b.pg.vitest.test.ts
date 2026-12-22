@@ -459,6 +459,12 @@ describe('the libraries: product types, GTIN ranges, branding sets, product sett
     await expect(copy({ parentId: company, companyId: A.company })).rejects.toThrow(/is archived: no type refines it any more/)
     // The kind stays while a style or a child is of it.
     await expect(update(office(), 'ProductTypeProfile', s.profileIds.touring, `"productType" = 'VEST'`)).rejects.toThrow(/keeps its kind of garment \(JACKET\)/)
+    // Its usual way: a ready route of its company or of the whole factory (ProductTypeProfile_route_guard).
+    const [companyRoute, factoryRoute] = [randomUUID(), randomUUID()]
+    await force(`INSERT INTO "RouteTemplate" (id, "tenantId", "companyId", name) VALUES ($1, $3, $4, 'Made-up way A'), ($2, $3, NULL, 'Made-up way')`, [companyRoute, factoryRoute, a.tenantId, A.company])
+    expect(await copy({ routeTemplateId: factoryRoute })).toBe(1)
+    expect(await copy({ routeTemplateId: companyRoute, companyId: A.company, parentId: null })).toBe(1)
+    await expect(copy({ routeTemplateId: companyRoute })).rejects.toThrow(/the usual route of product type .* is of its company or of the whole factory/)
     // Defaults: a tenant-wide type's are tenant-wide; the measurement template of its kind.
     const companyScale = randomUUID()
     expect(await copyRow(office(), 'SizeScale', ids.scale, { id: companyScale, code: tag('T-SC'), companyId: A.company })).toBe(1)

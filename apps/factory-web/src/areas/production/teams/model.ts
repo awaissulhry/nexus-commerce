@@ -117,6 +117,8 @@ export interface MemberModel {
   readonly isLead: boolean
   /** Lent to another line today: the chip says "on loan". */
   readonly onLoan: boolean
+  /** Where to, and the last day (absent: an older answer). */
+  readonly loan?: { readonly line: string; readonly until: string } | null
 }
 
 /** What today's teams read adds to a column: its people and its line (a loan needs one). */
@@ -131,7 +133,7 @@ export function peopleByTeamOf(teams: readonly Team[] | null | undefined): Reado
   return new Map(
     teams.map((team) => {
       const members = [...team.members].sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.name.localeCompare(b.name))
-      return [team.id, { members: members.map((member) => ({ employeeId: member.employeeId, name: member.name, isLead: member.isLead, onLoan: member.onLoan !== null })), lineId: team.line?.id ?? null }]
+      return [team.id, { members: members.map((member) => ({ employeeId: member.employeeId, name: member.name, isLead: member.isLead, onLoan: member.onLoan !== null, loan: member.onLoan ? { line: member.onLoan.toLine.name, until: member.onLoan.until } : null })), lineId: team.line?.id ?? null }]
     }),
   )
 }
