@@ -103,8 +103,8 @@ describe('the handover window (F3)', () => {
 })
 
 describe('the Line view tile leaves the phone\'s Me (F7)', () => {
-  it('lineview is not on Me; help and incident stay', () => {
-    expect(meJobsOf(['help', 'incident', 'lineview'])).toEqual(['help', 'incident'])
+  it('lineview is not on Me; help and incident are behind the red Help', () => {
+    expect(meJobsOf(['help', 'incident', 'lineview'])).toEqual([])
   })
 })
 

@@ -64,6 +64,7 @@ export const EMPTY_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: 0, safety: 'NONE', missing: NAMED_CALLS, may: true }] },
+  emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: false, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 0, missing: USUAL_CARTONS.map((carton) => ({ name: carton.name.en, lengthCm: Number(carton.innerLengthCm), widthCm: Number(carton.innerWidthCm), heightCm: Number(carton.innerHeightCm), maxWeightKg: Number(carton.maxWeightKg) })), may: true }] },
   products: { may: true, count: 0 },
@@ -74,7 +75,7 @@ export const EMPTY_SETUP: SetupAnswer = {
   languages: { sites: [{ ...plant, locales: ['it', 'en'], waiting: [{ locale: 'ur', workers: 3, letter: false }], may: true }] },
 }
 /** The parts that are about sites, while there is none. */
-export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, teams: { sites: [] }, floorNames: { sites: [] }, languages: { sites: [] } } satisfies Partial<SetupAnswer>
+export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, emergency: { sites: [] }, teams: { sites: [] }, floorNames: { sites: [] }, languages: { sites: [] } } satisfies Partial<SetupAnswer>
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
   sizes: { may: true, lists: 2, missing: [] },
@@ -83,6 +84,7 @@ export const FULL_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, safety: 'READY', missing: [], may: true }] },
+  emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: true, may: true }] },
   machines: { may: true, types: 8, missing: 0 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 3, missing: [], may: true }] },
   products: { may: true, count: 4 },
@@ -233,7 +235,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },

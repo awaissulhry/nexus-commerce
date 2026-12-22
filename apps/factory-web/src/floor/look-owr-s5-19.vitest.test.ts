@@ -379,7 +379,7 @@ describe('step 11 — after an ask, the short floating line "Asked. You see here
 
   it('the Ask window says it when its ask went (and closes, as before); the locked basket\'s one-tap ask says it too', () => {
     const window = src('./basket/help/HelpWindow.tsx')
-    expect(window).toContain("if (group === 'ASK') setAskedAt(Date.now())")
+    expect(window).toContain("if (group === 'ASK' || (group === 'ALL' && isAskCode(code))) setAskedAt(Date.now())")
     expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")
     const page = src('./basket/page/BasketPage.tsx')
     expect(page).toContain('setAccessAskedAt(Date.now())')

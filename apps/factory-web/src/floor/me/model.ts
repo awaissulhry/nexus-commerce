@@ -57,13 +57,19 @@ export const roleOf = (permissions: readonly string[]): 'LEADER' | 'WORKER' => (
  * owb-fl-lm6 row 14 (lead settle): the phone's own jobs Me shows as tiles. My day is the page's own tiles; Clock in & out is not on the
  * phone's Me (the prototype has none; a tablet keeps it on its Home).
  * owb-fl-safety (walk fix, the Owner's "Put them back now" 2026-11-29; WALK.md 11-29 SAFETY; B-W2b-137 "Report an incident must never
- * fall off", D.Lgs. 81/2008): Report an incident and Call for help stand on the phone's Me — safety beats the exact-replica rule.
+ * fall off", D.Lgs. 81/2008): Report an incident and Call for help stood on the phone's Me; now the red Help of every page holds both.
  * owr-s5-6 (F7; Tilde's Me in the prototype has no Line view): the team leader's Line view tile leaves the phone's Me — its one phone job, the
  * handover note, is the window on the leader's home now (F3); on a phone the Line view itself has no line (a phone sits at no line). The
- * tablet keeps the Line view (its landing). Call for help and Report an incident stay (the safety walk fix #2257).
+ * tablet keeps the Line view (its landing). My work is a station's queue: a phone sits at no station, so it has no such door.
  */
-const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock', 'lineview']
-export const meJobsOf = (keys: readonly TileKey[]): TileKey[] => keys.filter((key) => !NOT_ON_ME.includes(key))
+const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock', 'lineview', 'mywork']
+/**
+ * The doors the red Help took over, on every device: it stands on every page, so Call for help and Report an incident are nearer than a tile
+ * here ("Someone is hurt" is its first row). The machine page stays only as the technician's own list of jobs.
+ */
+const BEHIND_HELP: readonly TileKey[] = ['help', 'incident']
+export const behindHelp = (key: TileKey, permissions: readonly string[]): boolean => BEHIND_HELP.includes(key) || (key === 'machine' && !permissions.includes('plant.jobs.work'))
+export const meJobsOf = (keys: readonly TileKey[], permissions: readonly string[] = []): TileKey[] => keys.filter((key) => !NOT_ON_ME.includes(key) && !behindHelp(key, permissions))
 
 // ---- owb-fl-lm8 (look row 14; P/floor.js floorMe `day`): My day's three tiles ------------------------------------------------------
 

@@ -5,7 +5,7 @@ import type { Authenticator, SessionContext } from '../../../core/context'
 import { assertCsrf, isUnsafeMethod } from '../sessions/cookies'
 import { deviceCookieOf, floorCookieOf, setDeviceCookie } from './cookies'
 import { slideCrew } from './crew-store'
-import { floorGrantsOf, liveDevice, SESSION_SELECT, siteScope, siteTiming, type FloorCore, type FloorDevice } from './store'
+import { deviceTiming, floorGrantsOf, liveDevice, SESSION_SELECT, siteScope, type FloorCore, type FloorDevice } from './store'
 import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
 import { admitted, wasRight } from '../token-gate'
 
@@ -97,7 +97,7 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
       let idleExpiresAt = row.idleExpiresAt
       const sinceMove = now.getTime() - row.lastSeenAt.getTime()
       if (sinceMove >= idleSlideEveryMs(FLOOR_SESSION.minIdleMinutes)) {
-        const timing = await siteTiming(client, device.siteId)
+        const timing = await deviceTiming(client, device)
         const next = idleSlide(row, now, timing.idleMinutes)
         if (next !== null) {
           idleExpiresAt = next

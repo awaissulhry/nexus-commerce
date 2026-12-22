@@ -10,7 +10,7 @@
     "aiders_one": "First aider on site:",
     "aiders_other": "First aiders on site:",
     "aiderShift": "{name} · {shift}",
-    "asOf": "First aiders as read on this tablet at {time}",
+    "asOf": "First aiders as read here at {time}",
     "helpCall": "Call for help: {call}",
     "callName": {
       "SAFETY": "Safety",

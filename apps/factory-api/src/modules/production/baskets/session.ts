@@ -22,7 +22,7 @@ import { departmentLooks } from './store'
  * (none or several on that line, no team, no line) none is taken yet, `choose` lists their names once and the phone sends the pick
  * again with `stationId` — a station picked by hand wins. Never a station of another site or another line: a help call must reach a
  * real station's light. `takenBy` says why the station was taken (HAND · ONLY · TEAM_LINE; null: none). Both end with the session (a
- * new session starts with none).
+ * new session starts with none; on a person's own phone where they stood last: platform/auth/floor/own-phone lastPlaceOf).
  *
  * Scans never read the session's station (settle 2: they keep the device's); help calls read it (server B's calls/store).
  * Floor, production.scan, the device's own session at its own site; the department one of the factory's open departments (of

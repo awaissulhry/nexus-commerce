@@ -87,7 +87,7 @@ export type WorkState = (typeof WORK_STATES)[number]
 /** A help call on the basket (a problem or an ask), as the floor reads it. */
 // owr-s5-15 (W-19 (2)): `to` — who answers an ask: the person the worker picked in the Ask window, else by its code (absent: by the code).
 // owr-s5-f2: + withCustomer (an older answer without it: false).
-const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), heard: heardSchema.nullable().optional() })
+const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), heard: heardSchema.nullable().optional(), mine: z.boolean().optional() })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
 const qualityStepSchema = z.object({
@@ -121,10 +121,16 @@ const OWN_FACT_KINDS = ['TEXT', 'YES_NO', 'CHOICE', 'NUMBER', 'DATE'] as const
 const ownFactSchema = z.object({ columnId: z.string(), name: z.string(), kind: z.enum(OWN_FACT_KINDS), value: z.string() })
 export type BasketOwnFact = z.infer<typeof ownFactSchema>
 
+/** Made to measure for one rider: `paper` = a paper with the measurements was printed (they never reach a floor screen). */
+export const toMeasureSchema = z.object({ paper: z.boolean() })
+export type ToMeasure = z.infer<typeof toMeasureSchema>
+
 const basketSchema = z.object({
   id: z.string(),
   code: z.string(),
   quantity: z.number().int(),
+  /** How many reached the step it is at (absent: an older server; then the card's own number). */
+  atStep: z.number().int().optional(),
   smallParts: z.boolean(),
   workOrderId: z.string(),
   workOrderNumber: z.string(),
@@ -148,6 +154,8 @@ const basketSchema = z.object({
    * state, and the dock P draws with its acts held (model dockOf `onHold`). Optional (no default), as `worker`: absent = not on hold.
    */
   onHold: z.boolean().optional(),
+  /** Made to measure: its size is only the one the pattern starts from. */
+  toMeasure: toMeasureSchema.nullable().optional(),
 })
 
 const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
@@ -227,7 +235,7 @@ export const basketReadSchema = z.object({
   /** Optional (no default): an older server, or a reader who may not read inspections. */
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
-  sentBack: z.object({ note: z.string() }).nullable().optional(),
+  sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
@@ -287,8 +295,10 @@ const rowSchema = z.object({
   givenToYou: z.boolean().optional(),
   /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
   size: z.string().nullable().optional(),
-  /** Made to one person's measures: the card says so, not a size that is only where the pattern starts. */
-  toMeasure: z.boolean().optional(),
+  /** Made to measure: the chip says so in the place of the size. */
+  toMeasure: toMeasureSchema.nullable().optional(),
+  /** Quality sent it back and it is not checked again yet. */
+  sentBack: z.boolean().optional(),
   /**
    * For who checks: TO_CHECK at the quality step, not checked yet; SECOND_PERSON its check is signed and a second person releases it;
    * RELEASE its release waits for something else (a paper). Optional (no default), as `worker`.
@@ -391,7 +401,7 @@ export async function passBasket(api: ApiClient, bundleId: string, body: { reado
  * the report while a required step is open, CHECKLIST_OPEN): online they are sent and answered before the try; not answered (no network)
  * → the report is kept behind them, in order (online-first.ts `after`).
  */
-export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {
+export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number; readonly scrap?: readonly unknown[]; readonly rework?: readonly unknown[] }, note?: SentNote, clientEventId?: string) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',

@@ -50,6 +50,9 @@ export const departmentView = output({
 /** A picture of the product on the design sheet (its front, its back). */
 export const pictureView = output({ fileId: id(), src: z.string(), expiresAt: instant().nullable() })
 
+/** Made to measure: never the measurements themselves (body data), only whether they were printed on a paper. */
+export const toMeasureView = output({ paper: z.boolean() })
+
 const callView = output({
   callId: id(),
   typeCode: z.string(),
@@ -62,6 +65,8 @@ const callView = output({
   to: z.enum(ASK_TO_KINDS).nullable(),
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed the ask to the customer (HelpCall.customerAskedAt); never who did. */
   withCustomer: z.boolean(),
+  /** Sent from the device that reads it: "By mistake" takes it back. */
+  mine: z.boolean().optional(),
   /** On the floor, while nobody comes: who has it on a screen now (../calls/heard.ts); null: not asked, or not known. */
   heard: heardOut.nullable(),
 })
@@ -114,6 +119,8 @@ export const basketView = output({
     id: id(),
     code: z.string(),
     quantity: z.number().int(),
+    /** How many of them reached the step it is at: what a report here may count (never one that was counted bad before). */
+    atStep: z.number().int(),
     /** A small-parts line: one basket holds every piece of the cell. */
     smallParts: z.boolean(),
     workOrderId: id(),
@@ -137,6 +144,8 @@ export const basketView = output({
     worker: basketWorkerView.nullable(),
     /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
     ownColumns: z.array(basketOwnFactView),
+    /** Made to measure for one rider (./to-measure.ts): its size is only the one the pattern starts from; null: a standard size. */
+    toMeasure: toMeasureView.nullable(),
     /** owr-s5-6 (F5; P/floor.js floorBasket head `restrictedW`): its order is restricted on the floor (need to know) — the head's chip. */
     restricted: z.boolean(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
@@ -220,7 +229,7 @@ export const basketView = output({
   /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
   check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
-  sentBack: output({ note: z.string() }).nullable(),
+  sentBack: output({ note: z.string().nullable() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
@@ -266,10 +275,12 @@ export const homeRowView = output({
   onHold: z.boolean(),
   /** S5 N25 (G1): the team leader gave it to this worker today ("Given to you"). */
   givenToYou: z.boolean(),
-  /** The size of its garments. */
+  /** The size of its garments (made to measure: only the size its pattern starts from). */
   size: z.string(),
-  /** Made to one person's measures: its `size` is only the size the pattern starts from. */
-  toMeasure: z.boolean(),
+  /** Made to measure for one rider (./to-measure.ts); `paper`: a paper with the measurements was printed. Null: a standard size. */
+  toMeasure: toMeasureView.nullable(),
+  /** It came back to be worked again (Quality's "Not good", the leader's "Work again") and has not gone on since. */
+  sentBack: z.boolean(),
   /**
    * For who checks (quality.inspections.view): TO_CHECK it stands at the quality step, not checked yet; SECOND_PERSON its check is signed
    * and a second person must release it; RELEASE its check is signed and its release waits for something else (a paper). Null: anything else, and for every other reader.
@@ -449,9 +460,9 @@ export const basketDesignView = output({
   design: basketPictureView.nullable(),
   front: pictureView.nullable(),
   back: pictureView.nullable(),
-  /** Made to one person's measures (null: a size of the range). They are body data and never on a phone: `onPaper` — the order has a measurement page. */
-  toMeasure: output({ onPaper: z.boolean() }).nullable(),
   measurements: z.array(designMeasureView),
+  /** Made to one person's measures (null: a size of the range): body data, never on a phone. Then `measurements` is empty (the size's own table would be the wrong one). */
+  toMeasure: toMeasureView.nullable(),
   /** owr-s5-20 step 16: `pieces` the ORDER LINE's quantity (P `it.qty`), a number only; null: the basket has no order line. */
   details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int().nullable() }),
 })

@@ -572,6 +572,7 @@
     "photosValue_one": "Fino a {count} foto, entro {minutes} minuti dalla segnalazione",
     "photosValue_other": "Fino a {count} foto, entro {minutes} minuti dalla segnalazione",
     "emergency": "Numero di emergenza sul tablet",
+    "emergencyHint": "Il numero che la pagina rossa di tablet e telefoni mostra in grande quando qualcuno si fa molto male. Si cambia nella pagina della sede, in Calendari.",
     "people": "I dati dell’infortunio sono dati protetti: ogni consultazione viene registrata.",
     "peoplePlain": "I dati sulla salute sono una categoria particolare di dati personali: li vede solo chi ne ha bisogno, e ogni consultazione viene registrata."
   },

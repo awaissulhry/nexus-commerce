@@ -228,9 +228,7 @@ describe('step 2b — the basket page (P/floor.js:48 floorBasket): its words, it
     for (const locale of ONE_LINE) expect(chips(locale), locale).not.toContain('fw-fwords')
   })
 
-  it('the four tiles say their word through the two-line words; the Notes tile keeps its one-word name for a screen reader (source)', () => {
-    expect(src('./basket/help/HelpTiles.tsx')).toContain("{fw('tile.problem')}")
-    expect(src('./basket/help/HelpTiles.tsx')).toContain("{fw('tile.ask')}")
+  it('the tiles say their word through the two-line words; the Notes tile keeps its one-word name for a screen reader (source)', () => {
     expect(src('./basket/photo/PhotoTile.tsx')).toContain("{fw('tile.photo')}")
     const notes = src('./basket/notes/NotesTile.tsx')
     expect(notes).toContain("{fw('tile.notes')}")
@@ -371,7 +369,7 @@ describe('step 2e — the bars (P/floor.js:117–122 floorApp): the head\'s Back
     drawIn(
       locale,
       ['floor', 'floor-basket'],
-      createElement(PhoneHead, { nav, department: null, person: 'Omar Example', team: null, locale, locales: ['it', 'en', 'ur'], onBack: () => undefined, onDepartment: () => undefined, onLanguage: () => undefined }),
+      createElement(PhoneHead, { nav, department: null, person: 'Omar Example', team: null, locale, onBack: () => undefined, onDepartment: () => undefined, onHelp: () => undefined }),
     )
   const tabs = (locale: FloorLocale) => drawIn(locale, ['floor', 'floor-basket'], createElement(PhoneTabs, { nav, onPage: () => undefined }))
   const bar = (locale: FloorLocale) => drawIn(locale, ['floor', 'floor-basket'], createElement(PhoneBar, { nav, onPage: () => undefined }))

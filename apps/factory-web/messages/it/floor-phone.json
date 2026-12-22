@@ -1,0 +1,22 @@
+{
+  "pin": {
+    "title": "Sei tu?",
+    "why": "Vai oltre un blocco. Scrivi il tuo PIN, poi è fatto.",
+    "leave": "Non ora",
+    "offline": "Serve la rete. Riprova quando torna."
+  },
+  "stay": {
+    "title": "Resta collegato",
+    "on": "Al massimo fino alle {time}",
+    "off": "Esce dopo {minutes} minuti senza un tocco",
+    "failed": "Non cambiato. Riprova.",
+    "offline": "Serve la rete"
+  },
+  "hello": {
+    "title": "Ciao {name}",
+    "body": "Questo è il tuo telefono. Scrivi il tuo PIN."
+  },
+  "me": {
+    "signOut": "Esci"
+  }
+}

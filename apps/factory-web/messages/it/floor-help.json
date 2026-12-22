@@ -2,13 +2,13 @@
   "hurt": "C’è un ferito: chiama aiuto",
   "title": "Chiama aiuto",
   "loading": "Lettura delle chiamate della postazione…",
-  "asOf": "Da questo tablet, alle {time}: la rete non c'è.",
-  "offline": "Nessuna rete: la chiamata aspetta su questo tablet. Chiama a voce o usa la lampada di linea.",
+  "asOf": "Situazione delle {time}: la rete non c'è.",
+  "offline": "Nessuna rete: la chiamata aspetta qui. Chiama a voce o usa la lampada di linea.",
   "tiles": {
     "title": "Di chi hai bisogno?",
     "none": "Questo stabilimento non ha ancora chiamate di aiuto. Chiama a voce e avvisa l'ufficio.",
     "oneTap": "Un tocco chiama",
-    "waiting": "Salvata su questo tablet",
+    "waiting": "Salvata qui, non ancora partita",
     "placeAfter": "Un tocco chiama subito. Dopo la chiamata ti chiediamo dove sei.",
     "stillOpen": "Chiamate ancora aperte",
     "sentAt": "{type}, inviata {time}"
@@ -52,7 +52,7 @@
     "refused": "L'ufficio ha rifiutato questa chiamata",
     "refusedFix": "Apri In attesa di invio per sapere perché.",
     "recorded": "L'ufficio ha la tua chiamata.",
-    "offline": "La tua chiamata non è ancora partita: nessuna rete. Aspetta su questo tablet e parte quando torna la rete. Chiama subito a voce, o usa la lampada di linea."
+    "offline": "La tua chiamata non è ancora partita: nessuna rete. Aspetta qui e parte quando torna la rete. Chiama subito a voce, o usa la lampada di linea."
   },
   "details": {
     "title": "Aggiungi dettagli (facoltativo)",
@@ -92,15 +92,18 @@
   },
   "action": {
     "back": "Indietro",
-    "tiles": "Di chi hai bisogno?",
+    "tiles": "Che cosa non va?",
     "home": "Home",
     "cancel": "Annulla",
     "solved": "Risolto",
-    "details": "Aggiungi dettagli",
+    "details": "Scrivi di più",
     "addWords": "Scrivi",
     "machine": "Di' che cosa ha la macchina",
     "incident": "Segnala un incidente",
-    "again": "Riprova"
+    "again": "Riprova",
+    "mistake": "Per errore",
+    "photo": "Aggiungi una foto",
+    "voice": "Dillo a voce"
   },
   "held": {
     "photo": "Le foto sulle chiamate non sono ancora pronte: scrivilo a parole.",
@@ -157,5 +160,47 @@
   "noNetwork": {
     "title": "Nessuna rete: ora da qui non si può chiamare nessuno",
     "body": "Chiama a voce o usa la lampada di linea. Poi riprova."
+  },
+  "six": {
+    "title": "Che cosa non va?",
+    "hurt": "Qualcuno si è fatto male",
+    "hurtLine": "Un tocco chiama subito aiuto",
+    "danger": "Segnala un pericolo o un infortunio",
+    "machine": "La macchina è rotta",
+    "material": "Manca il materiale",
+    "piece": "Un pezzo è difettoso",
+    "design": "Il disegno non è chiaro",
+    "leader": "Mi serve il capo squadra",
+    "other": "Altro: dillo a voce",
+    "more": "Altro ancora",
+    "size": "Taglia {size}"
+  },
+  "machines": {
+    "title": "Quale macchina?",
+    "at": "A {station}",
+    "scan": "Scansiona il cartellino",
+    "other": "Non è nell'elenco: chiama aiuto",
+    "state": {
+      "runs": "Funziona",
+      "down": "È ferma",
+      "known": "La manutenzione lo sa"
+    },
+    "told": "{machine} è segnalata",
+    "toldBody": "La manutenzione ha la segnalazione. La macchina risulta ferma.",
+    "savedBody": "Nessuna rete: la segnalazione aspetta qui e parte quando torna la rete.",
+    "sending": "Invio della segnalazione…",
+    "refused": "L'ufficio ha rifiutato la segnalazione",
+    "works": "Funziona di nuovo",
+    "follow": "Aggiungi che cosa ha, o guarda a che punto è",
+    "worksDone": "{machine} funziona di nuovo",
+    "worksFailed": "Non è partito. Riprova."
+  },
+  "media": {
+    "photo": "Una foto per la tua chiamata",
+    "voice": "Di' che cosa non va",
+    "held": "Serve la rete",
+    "done": "È insieme alla tua chiamata.",
+    "failed": "Non è partita. La tua chiamata è partita. Riprova.",
+    "sending": "Invio…"
   }
 }

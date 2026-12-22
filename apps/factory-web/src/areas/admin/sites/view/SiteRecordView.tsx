@@ -9,6 +9,7 @@ import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { WORK_CENTRE_KINDS, type Device, type Printer, type SiteStructure, type WorkCentre, type WorkCentreKind } from '../../shared/api'
+import { EmergencyCard } from '../../shared/emergency/view/EmergencyCard'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { AdminMessages, FrameState, ListKeysHelp, ListState, NoticeBanner, RecordProblem } from '../../shared/view/parts'
 // ---- B-TH-269: the site on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
@@ -44,6 +45,8 @@ export interface SiteRecordActions {
   onMove?: (stationId: string, lineId: string | null) => Promise<boolean>
   onArchive?: (target: 'line' | 'station' | 'centre' | 'site', id: string) => Promise<boolean>
   onSaveFloor?: (draft: FloorDraft) => Promise<boolean>
+  /** The number to call when someone is badly hurt: what went wrong (a key), or null. */
+  onEmergency?: (number: string) => Promise<string | null>
   /** Enter on a tablet's row: open the Device record. */
   onOpen?: (href: string) => void
   onRetry?: () => void
@@ -264,7 +267,9 @@ function CentresTab({ model, structure, manage, open, actions }: { model: SiteRe
 function CalendarsTab({ model, structure, actions }: { model: SiteRecordModel; structure: SiteStructure; actions?: SiteRecordActions }) {
   const t = useT('admin')
   const settings = model.floor.settings
-  const read = useMemo(() => (settings ? floorDraft(settings) : null), [settings])
+  // By what the form holds, not by the answer: saving the emergency number beside it keeps the times somebody is still typing.
+  const held = settings ? JSON.stringify(floorDraft(settings)) : null
+  const read = useMemo(() => (held === null ? null : (JSON.parse(held) as FloorDraft)), [held])
   const [draft, setDraft] = useState<FloorDraft | null>(model.floorDraft ?? read)
   useEffect(() => setDraft(model.floorDraft ?? read), [read, model.floorDraft])
   const editable = model.can.manageDevices && structure.site.status === 'ACTIVE'
@@ -366,6 +371,7 @@ function CalendarsTab({ model, structure, actions }: { model: SiteRecordModel; s
           )}
         </Card>
       )}
+      {model.can.viewDevices && settings?.emergency && <EmergencyCard emergency={settings.emergency} name={structure.site.name} editable={editable} onChange={actions?.onEmergency} />}
       <p className="fw-adm-hint">{t('site.floor.holidaysLater')}</p>
       {editable && dirty && draft && (
         <EditModeBar

@@ -7,7 +7,7 @@ import type { OverrideWarning } from '../../lib/window-shell/override'
 import { badgeChoosesPin, changePin, chooseFirstPin, signIn, type Credentials, type SignInRoute } from '../api'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
-import { isBadgeCode, newPinProblem } from '../model'
+import { isBadgeCode, newPinProblem, ownPersonOf } from '../model'
 import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
@@ -54,12 +54,14 @@ function SignInScreen() {
   const onCrew = adding || Boolean(me && member)
   const { frame, onFrame } = store.frame(switching ? 'signIn.switch.frameTitle' : onCrew ? 'signIn.crew.frameTitle' : 'signIn.title', { showHome: switching || onCrew, crew: !me })
   const changing = Boolean(me?.pinMustChange)
-  const [step, setStep] = useState<SignInStep>(() => (changing ? { kind: 'change', stage: 'current' } : switching ? { kind: 'pin', forName: null } : member ? { kind: 'pin', forName: member.name } : { kind: 'badge' }))
+  // A person's own phone is theirs alone: it greets them and asks only the PIN, no badge and no list of names.
+  const own = !me && !crewStep ? ownPersonOf(device) : null
+  const [step, setStep] = useState<SignInStep>(() => (changing ? { kind: 'change', stage: 'current' } : switching ? { kind: 'pin', forName: null } : member ? { kind: 'pin', forName: member.name } : own ? { kind: 'pin', forName: own.name } : { kind: 'badge' }))
   const [problem, setProblem] = useState<SignInProblem | null>(null)
   const [changeProblem, setChangeProblem] = useState<ChangeProblem>(null)
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
-  const held = useRef<{ badgeCode?: string; workerId?: string; name?: string; pin?: string; newPin?: string }>(member ? { workerId: member.workerId, name: member.name } : {})
+  const held = useRef<{ badgeCode?: string; workerId?: string; name?: string; pin?: string; newPin?: string }>(member ? { workerId: member.workerId, name: member.name } : own ? { workerId: own.id, name: own.name } : {})
   const [clockOpen, setClockOpen] = useState<boolean | null>(null)
   // owr-s5-ov-c3b-web (C23): the join a full crew stopped — its credentials in this ref only; the window's warnings (codes) in state.
   const heldJoin = useRef<Credentials | null>(null)
@@ -336,7 +338,7 @@ function SignInScreen() {
   }
 
   // owr-s5-ov-c3b-web (C23): while the window is open, Esc is its Cancel (the window's own), never Back.
-  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : firstStep ? () => void onAction({ type: 'back' }) : null })
+  useFloorKeys({ escape: !anyway && !own && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : firstStep ? () => void onAction({ type: 'back' }) : null })
 
   return (
     <SignInView
@@ -349,6 +351,7 @@ function SignInScreen() {
         changeProblem,
         busy,
         signedOut: store.signedOut,
+        own: own?.name ?? null,
         switchingFrom: switching ? (me?.worker.displayName ?? null) : null,
         forgotOpen: forgot,
         crewStep: me || member ? (crewStep?.kind ?? null) : null,

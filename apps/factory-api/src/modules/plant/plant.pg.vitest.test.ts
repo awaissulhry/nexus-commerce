@@ -293,6 +293,23 @@ describe('a report from the station (QHS-178)', () => {
     expect((await call('noReport', 'GET', '/plant/floor/machines')).statusCode).toBe(403)
   })
 
+  it('a phone sits at no station: it shows the machines of the one its person picked for today, and none before a pick', async () => {
+    const [phone, session] = [newId(), newId()]
+    SESSIONS.phone = floor(['floor.work', 'plant.report'], phone)
+    await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Operator phone', 'HANDHELD', 'ACTIVE', now())`, [phone, A.tenant, A.companyA, A.siteA1, A.operatorA1])
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`,
+      [session, A.tenant, A.siteA1, phone, A.operatorA1, randomBytes(32).toString('hex')],
+    )
+    await admin('UPDATE "Device" SET "currentSessionId" = $2, "inUseSince" = now() WHERE id = $1', [phone, session])
+    expect(await ok('phone', 'GET', '/plant/floor/machines')).toMatchObject({ station: null, machines: [] })
+    const tablet = await ok('operator', 'GET', '/plant/floor/machines')
+    await admin('UPDATE "FloorSession" SET "stationId" = $2 WHERE id = $1', [session, tablet.station.id])
+    const picked = await ok('phone', 'GET', '/plant/floor/machines')
+    expect(picked.station).toEqual(tablet.station)
+    expect(picked.machines.map((row: Json) => row.assetNumber)).toEqual(tablet.machines.map((row: Json) => row.assetNumber))
+  })
+
   it('reports thread breaks with the machine down: one request (a resend answers once), the machine DOWN, the worker named only inside the record', async () => {
     const key = freshKey()
     const body = { assetNumber: 'seed-sew-l1-01', symptomId: plant.symptomIds['THREAD_BREAKS'], description: 'Breaks every few stitches.', down: true, occurredAt: new Date(Date.now() - 60_000).toISOString() }

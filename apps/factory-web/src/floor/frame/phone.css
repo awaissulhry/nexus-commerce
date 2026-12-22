@@ -54,6 +54,23 @@
   width: 22px;
   height: 22px;
 }
+/* the red Help, the same on every page: a white button with red words, never without its word */
+.fw-fhead .fw-fhead-help.nds-floor-btn {
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 var(--nds-space-14);
+  gap: var(--nds-space-6);
+  border: 2px solid var(--nds-danger-strong);
+  background: var(--nds-surface);
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fhead .fw-fhead-help .nds-floor-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--nds-danger-strong);
+}
 /* the department pill: white number disc · icon · short name · ▾ */
 .fw-fhead .fw-fhead-dept {
   flex: 0 1 auto;
@@ -293,8 +310,12 @@
     bottom: -6px;
   }
 }
-/* a 360 px phone: the department's name stays whole (two lines when it must), the ▾ gives way */
+/* a 360 px phone: the department's name stays whole (two lines when it must), the ▾ gives way; Help keeps its word */
 @container nds-floor-frame (max-width: 379.98px) {
+  .fw-fhead .fw-fhead-help.nds-floor-btn {
+    padding: 0 var(--nds-space-8);
+    font-size: 15px;
+  }
   .fw-fhead .fw-fhead-dept {
     gap: var(--nds-space-6);
     font-size: 15px;

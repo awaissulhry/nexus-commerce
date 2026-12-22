@@ -21,6 +21,7 @@
 .fw-setup-point-name { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .fw-setup-point-name a { color: inherit; text-decoration: none; }
 .fw-setup-point-name a:hover { text-decoration: underline; }
+.fw-setup-answer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-6); }
 .fw-setup-point-detail { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; overflow-wrap: anywhere; }
 
 .fw-setup-depts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }

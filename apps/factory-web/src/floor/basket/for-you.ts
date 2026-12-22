@@ -61,7 +61,8 @@ export function forYouWordsOf<W = string>(item: Pick<ForYouItem, 'kind' | 'words
 
 /** A button on a waiting line: its call step and its word (floor-help2). */
 export interface ForYouAct {
-  readonly step: AnswerStep
+  /** Who hears a call answers it; "By mistake" is only its sender's. */
+  readonly step: Exclude<AnswerStep, 'CANCELLED'>
   readonly word: 'card.onMyWay' | 'card.solved' | 'ask.takeIt' | 'ask.answered'
   readonly tone: 'info' | 'success' | null
 }

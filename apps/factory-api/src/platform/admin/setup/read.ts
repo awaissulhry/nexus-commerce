@@ -42,6 +42,7 @@ import { missingStations } from '../../../modules/production/departments/station
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
 import { cartonsOf } from '../../../modules/shipping/usual-cartons'
 import { noticesOf } from '../org/floor-languages'
+import { emergencyOf } from '../../auth/floor/emergency'
 import type { SetupView } from './contract'
 
 /**
@@ -54,6 +55,7 @@ import type { SetupView } from './contract'
  *   morningRun   the active plants and when the plan runs there every day (planning.view)
  *   helpCalls    the active sites with a floor, their help calls and the usual ones each lacks, SAFETY first (production.calls.view); one
  *                switched off is not missing, but a site whose SAFETY is off or was never there says so
+ *   emergency    the active sites with a floor and the number to call when someone is badly hurt (devices.view)
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
  *   cartons      the active companies, their cartons and boxes in use and the usual ones to make while there is none (shipping.settings.view)
  *   products     the products that are not archived (product.styles.view)
@@ -65,6 +67,9 @@ import type { SetupView } from './contract'
  *   languages    the active sites with a floor, their languages, and those a worker reads that are not on yet (sites.view and workers.view)
  * Lists with something of the factory's own in them are the factory's: nothing is ever proposed for them (the size lists, the machines).
  */
+
+const DEVICES_VIEW: Permission = 'devices.view'
+const DEVICES_MANAGE: Permission = 'devices.manage'
 
 export function officeContextOf(caller: CommandCaller): RequestContext {
   const context = caller.factoryContext
@@ -207,6 +212,18 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
+    let emergency: SetupView['emergency'] = null
+    if (holds(actor, DEVICES_VIEW)) {
+      const sites = await sitesOf(DEVICES_VIEW, ['PLANT', 'WAREHOUSE'])
+      const numbersOf = await emergencyOf(client, sites.map((site) => site.id))
+      emergency = {
+        sites: sites.map((site) => {
+          const own = numbersOf.get(site.id)!
+          return { siteId: site.id, companyId: site.companyId, name: site.name, number: own.number, start: own.start, confirmed: own.confirmed, may: mayAt(DEVICES_MANAGE, site) }
+        }),
+      }
+    }
+
     const machines: SetupView['machines'] = holds(actor, PLANT_VIEW) ? { may: mayManageLists(office), ...(await missingMachines(client)) } : null
 
     let cartons: SetupView['cartons'] = null
@@ -291,6 +308,6 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
-    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, machines, cartons, products, prices, customers, teams, floorNames, languages }
+    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, machines, cartons, products, prices, customers, teams, floorNames, languages }
   })
 }

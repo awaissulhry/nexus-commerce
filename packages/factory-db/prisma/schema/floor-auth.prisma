@@ -58,6 +58,9 @@ model Device {
   mode             DeviceMode   @default(STATION)
   lineId           String?      @db.Uuid
   personalWorkerId String?      @db.Uuid
+  /// Only read on a PHONE: its person stays signed in until the shift ends (12 hours at most), not only for the site's idle minutes.
+  /// They switch it off and on again on the phone themselves. Every other device keeps the site's idle minutes, whatever stands here.
+  staySignedIn     Boolean      @default(true)
   /// The open floor session, if any: the one operator signed in on it.
   currentSessionId String?      @db.Uuid
   revokedAt        DateTime?    @db.Timestamptz(3)
@@ -436,7 +439,8 @@ model FloorSession {
   /// owb-fl0 (order workflow build, schema wave "floor baskets 2"; LF _owb-fl-common.md § 2 settle 2): a phone's "where am
   /// I", the department pick: the department the worker picked, and the station it took — an ACTIVE station of the
   /// session's site whose work centre has the department's kind (one: taken; several: the worker picks one of them; none:
-  /// null). Both null on a tablet and before the pick; a new session starts with none. Help calls read this station
+  /// null). Both null on a tablet and before the pick; a new session
+  /// starts with none, but on a person's own phone where they stood last (while that department is still open). Help calls read this station
   /// (else the device's); scans never read it (they keep the device's station). Set by the floor on its own session.
   departmentId  String?                @db.Uuid
   stationId     String?                @db.Uuid
@@ -492,6 +496,12 @@ model FloorSettings {
   /// owr-s5-ov-c3b (BLOCKS.md C23): workers signed in on one station tablet's crew, 1–12 (the API checks the range; 4 without a
   /// row, PLT-059). A team leader adds one more beyond it with a reason (the override kit, CREW_FULL; the CrewMember guard).
   crewMaxMembers Int @default(4)
+  /// The number the floor says to call when someone is badly hurt, as the office typed it (2 to 20 digits, spaces, + or -). null: the
+  /// start of the site's country (factory-domain safety/incidents/emergency).
+  emergencyNumber String?
+  /// Someone of the office said that the number is right, and who: until then it stays a point of "Get the factory ready".
+  emergencyConfirmedAt   DateTime? @db.Timestamptz(3)
+  emergencyConfirmedById String?   @db.Uuid
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)

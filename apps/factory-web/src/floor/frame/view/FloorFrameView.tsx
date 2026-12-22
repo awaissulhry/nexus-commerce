@@ -39,7 +39,7 @@ import '../../floor.css'
  * frame.help, signin.language); nothing else covers the job.
  *
  * owb-fl-lm1 (look match; P/floor.js floorApp): on a PHONE page of the basket world (`phone`), the head is the prototype's ONE bar in
- * the department's colour (Back · the department pill · the person's letters and team · the language), the PC tab row sits under it
+ * the department's colour (Back · the department pill · Help · the person's letters and team), the PC tab row sits under it
  * and the bottom bar under the screen's own actions (frame/phone-nav.ts says which pages). A tablet keeps the header above.
  */
 
@@ -120,6 +120,8 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** The count of the Done on the bar was wrong. */
+  | { type: 'undo-correct'; scanId: string }
   /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
   | { type: 'undo-anyway'; override: OverrideInput }
   | { type: 'undo-anyway-close' }
@@ -161,7 +163,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
-    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
   const dock = undoBar || actions ? (
     <>
@@ -263,10 +265,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             person={frame.operator!.name}
             team={head.team}
             locale={locale}
-            locales={locales}
             onBack={() => send({ type: 'back' })}
             onDepartment={() => phoneHead.openPick()}
-            onLanguage={(next) => (next ? send({ type: 'locale', locale: next }) : send({ type: 'language', open: true }))}
+            onHelp={() => send({ type: 'help', open: true })}
           />
         ) : (
           <FloorHeader

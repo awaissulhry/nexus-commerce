@@ -23,6 +23,7 @@ import {
   type Printer,
   type SiteStructure,
 } from '../shared/api'
+import { putEmergency } from '../shared/emergency/emergency'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { floorBody, siteTabOf, type FloorDraft, type PartDraft, type SiteDialog } from './model'
 import { SiteRecordView } from './view/SiteRecordView'
@@ -177,6 +178,18 @@ export function SiteRecord({ siteId }: { siteId: string }) {
             return false
           } finally {
             setBusy(false)
+          }
+        },
+        onEmergency: async (number: string) => {
+          setNotice(null)
+          try {
+            const emergency = await putEmergency(api, siteId, number)
+            setFloor((current) => (current.settings ? { ...current, settings: { ...current.settings, emergency } } : current))
+            setNotice({ key: 'site.done.floor', tone: 'success' })
+            return null
+          } catch (error) {
+            setNotice(problemNotice(error))
+            return problemKey(error)
           }
         },
         onRetry: () => {

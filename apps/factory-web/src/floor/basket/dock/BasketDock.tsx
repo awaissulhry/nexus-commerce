@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, RotateCcw, Route, ShieldCheck, Shirt, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -40,7 +40,7 @@ import '../check/check.css'
  * word where the row is narrow.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'nextBasket'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass' | 'release' | 'notGood' | 'notAllGood' | 'nextBasket'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -198,7 +198,9 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       break
     case 'working': {
       const notGood = dock.notGood === true
-      const beside = Number(operation !== null) + Number(dock.pause) + Number(notGood)
+      // A worker's basket: one bad garment is told here, beside Done (Quality has its own Not good, packing counts nothing).
+      const counts = dock.main === 'done' && !notGood
+      const beside = Number(operation !== null) + Number(dock.pause) + Number(notGood) + Number(counts)
       two = beside === 1
       three = beside === 2
       four = beside === 3
@@ -214,6 +216,11 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
           {notGood ? (
             <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-red" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={held} aria-haspopup="dialog" onClick={() => onAction('notGood')}>
               {fw('dock.notGood')}
+            </FloorButton>
+          ) : null}
+          {counts ? (
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-red" icon={<TriangleAlert />} heldReason={held} aria-haspopup="dialog" onClick={() => onAction('notAllGood')}>
+              {fw('dock.notAllGood')}
             </FloorButton>
           ) : null}
           {release ? (

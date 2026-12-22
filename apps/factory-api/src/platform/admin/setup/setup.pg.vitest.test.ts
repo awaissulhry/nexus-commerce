@@ -49,6 +49,7 @@ const SESSIONS: Record<string, SessionContext> = {
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
   reader: office(['workorders.view']),
   storekeeper: office(PLACES),
+  devices: office(['devices.view', 'devices.manage', 'sites.view']),
   // Keeps the places, but not over every customer: the warehouse holds everybody's goods.
   oneCustomer: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: PLACES, companies: 'all', sites: 'all', parties: [newId()] }] },
   stranger: office(['parties.view']),
@@ -125,9 +126,12 @@ describe('GET /admin/setup', () => {
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
     expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
+    // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.
+    expect(all.emergency).toBeNull()
+    expect(await setup('devices')).toMatchObject({ numbers: null, emergency: { sites: [{ siteId: oldSite, name: 'Seed old plant', number: '112', start: '112', confirmed: false, may: true }] } })
     // The lists of the whole factory are filled by a role over every company.
     expect(await setup('oneCompany')).toMatchObject({ sizes: { may: false, missing: [] }, departments: { may: false }, machines: { may: false } })
   })

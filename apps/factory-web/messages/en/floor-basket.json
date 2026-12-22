@@ -21,7 +21,10 @@
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved here. It goes when the network is back."
     },
-    "openBasket": "Open the basket {code}"
+    "openBasket": "Open the basket {code}",
+    "mine": "Your basket",
+    "goOn": "Go on",
+    "nothingElse": "No other basket here now"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -47,7 +50,14 @@
     "restricted": "Restricted",
     "onHold": "On hold",
     "given": "Given",
-    "givenToYou": "Given to you"
+    "givenToYou": "Given to you",
+    "sentBack": "Sent back"
+  },
+  "measure": {
+    "chip": "Made to measure",
+    "paper": "Made to measure: the measurements are on the paper in the basket.",
+    "noPaper": "Made to measure: look for the paper with the measurements. Not there? Ask your team leader.",
+    "base": "The pattern starts from size {size}."
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
@@ -149,7 +159,8 @@
     "runOn": "Run on, first piece pending…",
     "notGood": "Not good",
     "release": "Passed and release",
-    "nextBasket": "Next basket"
+    "nextBasket": "Next basket",
+    "notAllGood": "Not all good"
   },
   "elsewhere": {
     "title": "This basket is in another department.",
@@ -502,6 +513,7 @@
     "showFirst": "Show it first, if you want",
     "photo": "Photo",
     "sentBack": "Quality sent it back",
+    "cameBack": "It came back: work on it again",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",

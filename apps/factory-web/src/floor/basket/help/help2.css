@@ -25,25 +25,6 @@
   overflow-wrap: anywhere;
   font-size: var(--nds-font-size-md);
 }
-/* Problem: outlined red, red words (P `.fbtn2.red`: the red's solid step, `#b91c1c`) */
-.fw-h2-tile[data-tone='danger'].nds-floor-btn {
-  border-color: var(--nds-danger-strong);
-  color: var(--nds-danger-text);
-}
-.fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger-strong);
-}
-/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) — owb-fl-lm12 G1: the tile carries the purple tone class, so its line takes
-   purple's solid step (lib/dept-solid); the words stay its text step */
-.fw-h2-tile[data-tone='ask'].nds-floor-btn {
-  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
-  background: var(--fw-dept-bg);
-  color: var(--fw-dept-fg);
-}
-/* owb-fl-lm12b (P `.fbtn2.tone .ic`): its icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
-.fw-h2-tile[data-tone='ask'] .nds-floor-icon {
-  color: var(--fw-dept-icon, var(--fw-dept-fg));
-}
 .fw-h2-tile-count {
   margin-inline-start: var(--nds-space-4);
   font-variant-numeric: tabular-nums;
@@ -417,10 +398,6 @@
   margin: 0;
 }
 
-/* The tile's icon repeats its meaning in colour (the word says it): a problem red, an ask blue. */
-.fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger-strong);
-}
 
 /* ── owb-fl-lm2b: the Problem and Ask windows (P/floor.js floorModal: `.acts2.c2 .fbtn2`, `.fbtn2.red`) ─────────────────────────── */
 /* owr-s5-25 step 6 (look W-6 (h2), W-19 (h2): 16 / P 18 px; P floor.js:131-137 `.muted` / `.b` at the window's 18 px, base.css:58

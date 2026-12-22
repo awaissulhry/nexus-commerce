@@ -11,6 +11,7 @@ import { AdminMessages } from '../../shared/view/parts'
 import { PageBand } from '../../../people/structure/parts/PageBand'
 import { FindSetting } from '../../settings/view/FindSetting'
 import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
+import type { EmergencySite } from '../../shared/emergency/emergency'
 import { madeCallsWords, type DepartmentTick } from '../fill'
 import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
@@ -23,6 +24,9 @@ export type { OverviewViewModel } from '../model'
 export interface OverviewActions {
   onRetry?: (point: Point) => void
   onFill?: () => void
+  /** "Is this number right?": yes (as it stands), or another one (its window). */
+  onNumberRight?: (site: EmergencySite) => void
+  onNumberChange?: (site: EmergencySite) => void
   onTick?: (tick: DepartmentTick, on: boolean) => void
   /** "What happens here?" of a department, and "Another one…". */
   onSay?: (tick: DepartmentTick) => void
@@ -127,7 +131,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
       )}
       {open && (
         <div className="fw-setup">
-          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} />
+          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>
       )}
@@ -142,6 +146,7 @@ function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: ()
   const tr = useT('products-route')
   const locale = useLocale()
   if (notice.kind === 'problem') return <Banner tone="danger" title={ta(notice.key)} onDismiss={onDismiss} />
+  if (notice.kind === 'emergency') return <Banner tone="success" title={t('emergency.saved', { name: notice.name, number: notice.number })} onDismiss={onDismiss} />
   if (notice.kind === 'said') return <Banner tone={notice.tone} title={tr(notice.key, notice.params)} onDismiss={onDismiss} />
   const { made, helpCalls, left } = notice.answer
   const words = (Object.keys(made) as (keyof typeof made)[]).filter((part) => made[part] > 0).map((part) => t(`made.${part}`, { count: made[part] }))

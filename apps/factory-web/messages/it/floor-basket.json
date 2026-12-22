@@ -21,7 +21,10 @@
       "ready": "{code} è pronto da spedire",
       "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
-    "openBasket": "Apri il cesto {code}"
+    "openBasket": "Apri il cesto {code}",
+    "mine": "Il tuo cesto",
+    "goOn": "Continua",
+    "nothingElse": "Nessun altro cesto qui adesso"
   },
   "item": {
     "CHANGED_DESIGN": "Il disegno è cambiato",
@@ -47,7 +50,14 @@
     "restricted": "Riservato",
     "onHold": "In sospeso",
     "given": "Dato",
-    "givenToYou": "Dato a te"
+    "givenToYou": "Dato a te",
+    "sentBack": "Rimandato"
+  },
+  "measure": {
+    "chip": "Su misura",
+    "paper": "Su misura: le misure sono sul foglio nel cesto.",
+    "noPaper": "Su misura: cerca il foglio con le misure. Non c'è? Chiedi al capo squadra.",
+    "base": "Il modello parte dalla taglia {size}."
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
@@ -149,7 +159,8 @@
     "runOn": "Vai avanti, primo pezzo in attesa…",
     "notGood": "Non va bene",
     "release": "Superato e rilascia",
-    "nextBasket": "Prossimo cesto"
+    "nextBasket": "Prossimo cesto",
+    "notAllGood": "Non tutti buoni"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",
@@ -502,6 +513,7 @@
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
+    "cameBack": "È tornato: lavoralo di nuovo",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",

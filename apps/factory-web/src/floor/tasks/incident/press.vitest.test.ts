@@ -36,7 +36,7 @@ vi.mock('../../FloorApp', async () => {
   const frame = signedInFrame('tile.incident')
   const store = {
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
-    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, permissions: ['floor.work'] },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { emergencyNumber: '112' }, permissions: ['floor.work'] },
     device: null,
     online: true,
     locale: 'en',
@@ -164,6 +164,13 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('The office is there.')
     await press('Call again: everybody hears it')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+  })
+
+  it('pressed by mistake: one press takes the same call back', async () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    await press('By mistake')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' } }])
   })
 
   it('the place is told: it is not asked again', () => {

@@ -49,13 +49,13 @@ describe('the design page of a basket', () => {
   })
 
   it('made to measure: never "size 52" in big letters, no table of a size, and where the measures are', () => {
-    const design = read({ toMeasure: { onPaper: true } })
+    const design = read({ toMeasure: { paper: true } })
     const html = body({ pages: PAGES }, design)
     expect(html).toContain('<strong>Made to measure</strong>')
-    expect(html).toContain('The measures are on the paper page.')
+    expect(html).toContain('the measurements are on the paper in the basket.')
     expect(html).not.toContain('<strong><bdi>52</bdi></strong>')
     expect(html).toContain('Made to measure (the order says 52)')
-    expect(body({ pages: PAGES }, read({ toMeasure: { onPaper: false } }))).toContain('The office has not given the measures yet.')
+    expect(body({ pages: PAGES }, read({ toMeasure: { paper: false } }))).toContain('look for the paper with the measurements.')
     expect(body({ pages: PAGES }, design, 'it')).toContain('Su misura')
   })
 

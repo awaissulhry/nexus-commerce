@@ -8,13 +8,15 @@ import { deviceStatus } from '@nexus/factory-domain/auth/floor/status'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { emergencyText } from '@nexus/factory-domain/safety/incidents/emergency'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { idempotencyKeyFrom, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { closeDeviceBlocks } from '../../numbering/scan-ids'
 import type { OfficeAuth } from '../sessions/office-auth'
-import type { CreateDeviceBody, DeviceView, EditDeviceBody, PutSettingsBody, RevokeDeviceBody } from './contract'
+import type { CreateDeviceBody, DeviceView, EditDeviceBody, PutEmergencyBody, PutSettingsBody, RevokeDeviceBody } from './contract'
 import { KIOSK_CHECKED } from './device'
+import { emergencyOf } from './emergency'
 import { endSessions, isLiveSession } from './store'
 import { floorHash, mintSiteToken, type SiteToken } from './tokens'
 
@@ -302,7 +304,8 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
     const data = {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.stationId !== undefined ? { stationId: body.stationId } : {}),
-      ...(modeChanged ? next : {}),
+      // The switch of an own phone is its person's: another person, or another kind of device, starts from the usual.
+      ...(modeChanged ? { ...next, ...(next.mode !== 'PHONE' || next.personalWorkerId !== before.personalWorkerId ? { staySignedIn: true } : {}) } : {}),
     }
     await tx.device.updateMany({ where: { id: deviceId }, data })
     audit({
@@ -362,6 +365,33 @@ export async function revokeDevice(auth: OfficeAuth, request: FastifyRequest, de
   return result
 }
 
+/** PUT /auth/floor/sites/:siteId/emergency: "this number is right", as it stands or typed anew (null: back to the start of the country). */
+export async function putEmergency(auth: OfficeAuth, request: FastifyRequest, siteId: string, body: PutEmergencyBody) {
+  const context = officeContextOf(request)
+  const number = body.number === null ? null : emergencyText(body.number)
+  if (body.number !== null && number === null) throw new ValidationError('A phone cannot dial this number.', [{ path: 'number', message: 'Digits only, 2 to 20 of them, with spaces if you like.' }])
+  const { site, existing, before } = await request.withClient(async (client) => {
+    const found = await activeSite(client, siteId)
+    return { site: found, existing: await client.floorSettings.findUnique({ where: { id: found.id }, select: { id: true } }), before: (await emergencyOf(client, [found.id])).get(found.id)! }
+  })
+  assertReaches(context, DEVICES_MANAGE, { companyId: site.companyId, siteId: site.id })
+  // The number of the country is kept as "the start" (null), so it follows the site's address.
+  const own = number === before.start ? null : number
+  try {
+    await auth.command(context, { name: 'devices.setEmergencyNumber', input: body }, async ({ tx, now, audit }) => {
+      const data = { emergencyNumber: own, emergencyConfirmedAt: now, emergencyConfirmedById: context.actorId }
+      if (existing) await tx.floorSettings.updateMany({ where: { id: site.id }, data })
+      else await tx.floorSettings.create({ data: { id: site.id, companyId: site.companyId, siteId: site.id, ...data, createdAt: now, createdById: context.actorId }, select: { id: true } })
+      audit({ recordType: 'FloorSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: { emergencyNumber: before.number, confirmed: before.confirmed }, after: { emergencyNumber: own ?? before.start, confirmed: true } })
+      return null
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ConflictError('The floor settings of this site changed meanwhile. Reload them.')
+    throw error
+  }
+  return request.withClient(async (client) => (await emergencyOf(client, [site.id])).get(site.id)!)
+}
+
 const settingsSelect = { idleMinutes: true, shiftEnds: true, badgeOnlySignIn: true, crewMaxMembers: true, version: true } as const
 
 export async function getSettings(request: FastifyRequest, siteId: string) {
@@ -379,6 +409,7 @@ export async function getSettings(request: FastifyRequest, siteId: string) {
       // owr-s5-ov-c3b (BLOCKS.md C23): the crew size on one station tablet.
       crewMaxMembers: row?.crewMaxMembers ?? CREW.maxMembers,
       timeZone: site.timezone,
+      emergency: (await emergencyOf(client, [site.id])).get(site.id)!,
       version: row?.version ?? null,
     }
   })

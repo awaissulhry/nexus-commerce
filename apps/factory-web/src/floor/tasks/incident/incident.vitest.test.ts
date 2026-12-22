@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import { readFileSync } from 'node:fs'
@@ -58,8 +59,8 @@ const draft = (extra: Partial<IncidentDraft> = {}): IncidentDraft => ({ ...EMPTY
 const person = (who: PersonDraft['who'], extra: Partial<PersonDraft> = {}): PersonDraft => ({ id: `p-${who}`, who, name: who === 'OUTSIDE' ? 'Autista Demo' : 'Ada Demo', involvement: 'INJURED', ...extra })
 
 describe('someone hurt first', () => {
-  it('112 is factory-domain’s own (it shows before any read, with no network)', () => {
-    expect(EMERGENCY).toBe('112')
+  it('a number shows before any read: the common one, until the device said the one of its site', () => {
+    expect(EMERGENCY).toBe(COMMON_EMERGENCY_NUMBER)
   })
 
   it('the tiles are Incident (someone hurt) · Near miss · Hazard, in factory-domain’s words in both languages', () => {
@@ -256,7 +257,7 @@ describe('the wiring', () => {
     expect(press).not.toMatch(/router|station/)
     // The place told after it is the call's, never the report's own "somewhere else" (two acts, two names).
     expect(page).toContain("case 'hurtPlace':\n        return void sayPlace(action.departmentId)")
-    const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-incident', 'floor-help', 'floor-calls', 'floor-tasks']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
+    const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-incident', 'floor-help', 'floor-help2', 'floor-calls', 'floor-tasks']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
     expect(html({ kind: 'send', label: 'Safety' })).toMatch(/<button[^>]*danger[^>]*>[\s\S]*Call for help: Safety/)
     expect(html({ kind: 'send', label: 'Safety', failed: true })).toContain('It did not go. Call 112')
     // On a phone the number is one press beside it; a tablet cannot call, so it only shows it.

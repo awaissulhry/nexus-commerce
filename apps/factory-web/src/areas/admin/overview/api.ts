@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import type { ApiClient } from '../../../lib/api/client'
 import { departmentsAnswerSchema } from '../../../lib/department/use-departments'
+import { siteEmergencySchema } from '../shared/emergency/emergency'
 
 /**
  * "Get the factory ready" (apps/factory-api platform/admin/setup): `GET /admin/setup` says what the factory has and lacks of the usual
@@ -41,6 +42,7 @@ const setupSchema = z.object({
   places: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), places: z.number(), missing: z.array(z.object({ kind: z.string(), name: z.string() })), may: z.boolean() })) }).nullable(),
   morningRun: z.object({ usual: z.string(), sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), at: z.string().nullable(), may: z.boolean() })) }).nullable(),
   helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })) }).nullable(),
+  emergency: z.object({ sites: z.array(siteEmergencySchema.extend({ companyId: z.string(), name: z.string(), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
   cartons: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), boxes: z.number(), missing: z.array(z.object({ name: z.string(), lengthCm: z.number(), widthCm: z.number(), heightCm: z.number(), maxWeightKg: z.number() })), may: z.boolean() })) }).nullable(),
   products: z.object({ may: z.boolean(), count: z.number() }).nullable(),

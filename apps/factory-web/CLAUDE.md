@@ -923,6 +923,17 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `new-company`): "New company…" = one window (`NewCompany`; the line "The app makes" from factory-domain `org/start`), then what is still
   missing, each with its button (`startRows`); `BankWindow` for one company's account from anywhere; `PutAway` and `useOpenAgain`;
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
+  A worker's basket: the home's first card is their own (`basket/model.ts` `myNextOf`) with one button; Start there opens the basket's page,
+  which starts it by its own Start (`basket/start-next.ts`: a wish that lives for one step). "Not all good" in the dock and "Correct" (the
+  Undo bar after a Done, "Done today" on the home) are `basket/counts/` (catalogue `floor-counts`): the first sends the one report with its
+  bad and repair garments, the second asks the team leader (`production.scan.ask`). A report counts `basket.atStep`, never the card's number.
+  One door for trouble: the red Help stands in the head of every page (`frame/view/PhoneBars.tsx`, `FloorFrameView.tsx`). `frame/help-door.ts`
+  says who answers it: a basket page opens the window with the basket known (`basket/help` `AskWindow` → `HelpWindow group="ALL"`), any
+  other page `/floor/help`. Both draw `tasks/help/view/SixPictures.tsx` ("Someone is hurt" → `/floor/incident`, then six pictures) from
+  `tasks/help/six.ts`, which maps each picture to one HELP_CALL code; a new code gets a row under "More" by itself. "Machine is broken"
+  offers the station's machines (`GET /plant/floor/machines`: on a phone the station picked for today) and reports one in one press.
+  "By mistake" takes a call back in one press while nobody has seen it. The language is chosen on Me, not in the head. Me has no tile
+  for what stands behind Help (`me/model.ts` `behindHelp`).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
   signed in: one tap queues `andon.call.send` on every device, no department asked before; the call's card asks "Where are you?" after it,
   and `kept.ts` keeps who can be called on the device for a start with no network; the open call with who is coming, `andon.call.answer` closes it) and

@@ -27,11 +27,12 @@ import { HitThumb, HitWords } from './view/parts'
 // owr-s5-17 (S5 lead, for lead 14: two reds on main): the page is drawn for real here, and fl8's ProblemCard and AskCard containers read the
 // floor app (useFloor) — drawn alone, their places stay empty, as basket.vitest does; the real tiles stay (Problem · Ask · Photo · Chat).
 vi.mock('../basket/help', async (importOriginal) => ({ ...(await importOriginal<typeof import('../basket/help')>()), ProblemCard: () => null, AskCard: () => null }))
-// The real tiles mount their own (closed) windows — Problem and Ask (HelpWindow), Photo, Notes — which read the floor app too: a still
+// The real page mounts its own (closed) windows — Help (HelpWindow), Photo, Notes — which read the floor app too: a still
 // store stands in for it (a server render runs no effect: nothing is read or sent, and a closed window draws nothing).
 vi.mock('../FloorApp', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../FloorApp')>()),
   useFloor: () => ({ api: {}, queue: {}, queueSnapshot: { items: [] }, online: true, me: null, locale: 'en', sessionEnded: () => undefined }),
+  useFloorRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }))
 
 /**
@@ -284,7 +285,7 @@ describe('the gate: OFF = no tab and today\'s four basket tiles (Notes); ON = th
   }
   const drawBasket = () => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-help2', 'floor-chat']) }, createElement(BasketPageView, { model: pageModel(), onAction: () => undefined })))
 
-  it('OFF (and not read yet): Problem · Ask · Photo · Notes, no Chat; the tab is gone', () => {
+  it('OFF (and not read yet): Photo · Notes, no Chat; the tab is gone', () => {
     for (const on of [null, false] as const) {
       floorChat.reset({ on })
       const row = drawBasket()
@@ -294,12 +295,12 @@ describe('the gate: OFF = no tab and today\'s four basket tiles (Notes); ON = th
     }
   })
 
-  it('ON: Problem · Ask · Photo · Chat (P/floor.js:70), still four; the tab with the device\'s unread', () => {
+  it('ON: Photo · Chat, two (every trouble goes through the head\'s one Help); the tab with the device\'s unread', () => {
     floorChat.reset({ on: true })
     const row = drawBasket()
     expect(row).toContain('>Chat<')
     expect(row).not.toContain('>Notes<')
-    expect(row.match(/fw-h2-tile/g)?.length).toBe(4)
+    expect(row.match(/fw-h2-tile/g)?.length).toBe(2)
     expect(chatTabOf({ on: true, rows: null, counted: {}, book: EMPTY_BOOK })).toBe(0)
     const seen = { everybody: { at: '2026-11-30T09:00:00.000Z', id: null }, [BASKET_ID]: { at: '2026-11-30T09:00:00.000Z', id: null } }
     expect(chatTabOf({ on: true, rows: ROWS, counted: { everybody: { lastAt: ROWS[1]!.lastAt!, count: 2 } }, book: { ...EMPTY_BOOK, seen } })).toBe(2)

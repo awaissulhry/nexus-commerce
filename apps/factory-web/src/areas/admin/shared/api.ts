@@ -3,6 +3,7 @@ import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { DEVICE_MODES, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { siteEmergencySchema } from './emergency/emergency'
 
 /**
  * The Admin pages' calls (B-W0-27), one place: the tenancy core (`/org/*`, platform/admin/org), the people and roles
@@ -338,7 +339,7 @@ export const revokeDevice = (api: ApiClient, deviceId: string, body: { version?:
  * platform/auth/floor settingsView; `badgeOnlySignIn` (#888, Owner answer F1): a badge alone starts work at the site.
  * owr-s5-ov-c3b-web (BLOCKS C23): `crewMaxMembers` — the people on one station tablet (1–12, 4 by default; owr-s5-ov-c3b's API).
  */
-const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), crewMaxMembers: z.number().int().optional(), timeZone: z.string(), version: z.number().nullable() })
+const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), crewMaxMembers: z.number().int().optional(), timeZone: z.string(), emergency: siteEmergencySchema.optional(), version: z.number().nullable() })
 export type FloorSettings = z.infer<typeof floorSettings>
 export const getFloorSettings = (api: ApiClient, siteId: string) => api.get(`/auth/floor/sites/${encodeURIComponent(siteId)}/settings`, { schema: floorSettings })
 export const putFloorSettings = (api: ApiClient, siteId: string, body: { idleMinutes: number; shiftEnds: string[]; badgeOnlySignIn?: boolean; crewMaxMembers?: number; version?: number }) =>

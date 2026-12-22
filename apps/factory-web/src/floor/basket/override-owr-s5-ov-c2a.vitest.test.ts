@@ -114,7 +114,9 @@ describe('owr-s5-ov-c2a (C35) — which refusal offers the override: the tablet\
   it('the page keeps the refused Done and Start it sent (the same body and id), and a new act forgets it', () => {
     const page = readFileSync(new URL('./page/BasketPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("setHeld(heldActOf('start', { clientScanId, body, note }, sent.answer.problem))")
-    expect(page).toContain("setHeld(heldActOf('report', { clientScanId, body, note }, sent.answer.problem))")
+    expect(page).toContain("const heldAct = heldActOf('report', { clientScanId, body, note }, sent.answer.problem)\n        setHeld(heldAct)")
+    // The window names the good garments that were sent, also when one was counted bad.
+    expect(page).toContain("{ good: typeof held.body.good === 'number' ? held.body.good : garmentsHere(view.basket) }")
     expect(page).toContain('timingOrKeep(api, queue, online, route, body, note, clientScanId)')
     expect(page).toContain('reportDone(api, queue, online, body, note, clientScanId)')
     expect(page).toContain('    setProblem(null)\n    setHeld(null)\n')

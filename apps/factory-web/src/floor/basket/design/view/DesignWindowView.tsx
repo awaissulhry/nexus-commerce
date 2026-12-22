@@ -83,7 +83,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
       {sheet.toMeasure ? (
         <div className="fw-fd-make">
           <strong>{tb('design.toMeasure')}</strong>
-          <span>{tb(sheet.toMeasure.onPaper ? 'design.measuresOnPaper' : 'design.measuresMissing')}</span>
+          <span>{tb(sheet.toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>
         </div>
       ) : sheet.size ? (
         <div className="fw-fd-make">

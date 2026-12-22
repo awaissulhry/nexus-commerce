@@ -24,6 +24,7 @@ import {
   kioskCheckContract,
   listDevicesContract,
   listWorkersContract,
+  putEmergencyContract,
   putSettingsContract,
   renewEnrolmentContract,
   reportDeviceStateContract,
@@ -35,13 +36,15 @@ import {
   signOutContract,
   switchContract,
   workerStatusContract,
+  staySignedInContract,
 } from './contract'
 import { deviceCookieOf } from './cookies'
 import { endCrew, getCrew, joinCrew, leaveCrew, switchCrew } from './crew'
 import { deviceInfo, enrolDevice, reportDeviceState, reportKioskCheck } from './device'
 import { badgeCheck, chooseFirstPin, letChoosePin } from './first-pin'
 import { manifest } from './manifest'
-import { createDevice, editDevice, getSettings, listDevices, putSettings, renewEnrolment, revokeDevice } from './registry'
+import { setStaySignedIn } from './own-phone'
+import { createDevice, editDevice, getSettings, listDevices, putEmergency, putSettings, renewEnrolment, revokeDevice } from './registry'
 import { changePin, floorMe, floorSignIn, floorSignOut, floorStepUp, switchOperator } from './sign-in'
 import { parseSiteToken } from './tokens'
 import { createWorker, editWorker, issueBadge, listWorkers, resetPin, revokeBadge, setWorkerRoles, setWorkerStatus } from './workers'
@@ -63,6 +66,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *   POST /floor/step-up         the operator proves their PIN again: signing acts and My day open for 2 minutes
  *   POST /floor/device/kiosk    B-W2b-52: the kiosk lock guide's honest check, as the tablet reports it (signed in or not)
  *   GET  /floor/crew            B-W2b-52: the crew on this station tablet (null: one operator)
+ *   POST /floor/phone/stay-signed-in  a person's own phone: stay signed in until the shift ends, or as any other device (its person's switch)
  *   POST /floor/crew/join       B-W2b-52: the next person's badge (or name) + PIN: they join the crew and become active
  *   POST /floor/crew/switch     B-W2b-52: a member proves it is them (badge, or PIN): they become the active one
  *   POST /floor/crew/leave      B-W2b-52: the active member signs out of the crew
@@ -74,6 +78,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *   PATCH /auth/floor/devices/:deviceId              rename, move to a station (version)
  *   POST  /auth/floor/devices/:deviceId/revoke       revoke: its sign-ins end at once
  *   GET|PUT /auth/floor/sites/:siteId/settings       a site's idle minutes, shift ends and badge-only sign-in
+ *   PUT   /auth/floor/sites/:siteId/emergency        the number to call when someone is badly hurt: "this one is right", or another one
  *   GET   /auth/floor/workers                        the floor workers (name, language, badge hint, roles, PIN state)
  *   POST  /auth/floor/workers                        add a worker (no PIN until a reset gives one)
  *   PATCH /auth/floor/workers/:workerId              name, language, employee number, office link (version)
@@ -106,6 +111,7 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.get('/floor/me', { schema: floorMeContract }, (request) => floorMe(auth(), request))
   app.post('/floor/pin', { schema: changePinContract, config: perDevice(limits.floorSignIn) }, (request) => changePin(auth(), request, request.body))
   app.post('/floor/step-up', { schema: floorStepUpContract, config: perDevice(limits.floorSignIn) }, (request) => floorStepUp(auth(), request, request.body))
+  app.post('/floor/phone/stay-signed-in', { schema: staySignedInContract }, (request) => setStaySignedIn(auth(), request, request.body.on))
   // B-W2b-52: the kiosk check (PLT-227) and crew mode (PLT-059); the crew's routes take a secret, so the sign-in's limit.
   app.post('/floor/device/kiosk', { schema: kioskCheckContract, config: perDevice(limits.floorSignIn) }, (request) => reportKioskCheck(auth(), request, request.body))
   app.get('/floor/crew', { schema: crewContract }, (request) => getCrew(auth(), request))
@@ -120,6 +126,7 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.patch('/auth/floor/devices/:deviceId', { schema: editDeviceContract }, (request) => editDevice(auth(), request, request.params.deviceId, request.body))
   app.post('/auth/floor/devices/:deviceId/revoke', { schema: revokeDeviceContract }, (request) => revokeDevice(auth(), request, request.params.deviceId, request.body))
   app.get('/auth/floor/sites/:siteId/settings', { schema: getSettingsContract }, (request) => getSettings(request, request.params.siteId))
+  app.put('/auth/floor/sites/:siteId/emergency', { schema: putEmergencyContract }, (request) => putEmergency(auth(), request, request.params.siteId, request.body))
   app.put('/auth/floor/sites/:siteId/settings', { schema: putSettingsContract }, (request) => putSettings(auth(), request, request.params.siteId, request.body))
 
   app.get('/auth/floor/workers', { schema: listWorkersContract }, (request) => listWorkers(auth(), request, request.query))

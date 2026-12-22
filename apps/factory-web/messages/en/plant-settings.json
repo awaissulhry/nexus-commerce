@@ -572,6 +572,7 @@
     "photosValue_one": "Up to {count} photo, within {minutes} minutes of the report",
     "photosValue_other": "Up to {count} photos, within {minutes} minutes of the report",
     "emergency": "Emergency number on the tablet",
+    "emergencyHint": "The number that the red page of the tablets and phones shows big when someone is badly hurt. Change it on the page of the site, under Calendars.",
     "people": "Injury details are protected data: every view of them is recorded.",
     "peoplePlain": "Health data are a special category of personal data: only those who need them see them, and each view is recorded."
   },

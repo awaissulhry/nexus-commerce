@@ -22,7 +22,8 @@ const named = z.object({ id: z.string(), code: z.string(), name: z.string() })
  * still optional, so an answer without them (an older API) parses and offers no Urdu.
  */
 // owr-a-gh7 (glitch hunt A3): + the site's clock (IANA); optional, so an older API's answer parses (the floor then shows Rome time).
-const siteRef = named.extend({ floorLocales: z.array(z.string()).optional(), timeZone: z.string().optional() })
+// + the site's emergency number, so the red page has it before any read and with no network (own-phone and tablet alike).
+const siteRef = named.extend({ floorLocales: z.array(z.string()).optional(), timeZone: z.string().optional(), emergencyNumber: z.string().optional() })
 const station = z.object({ id: z.string(), code: z.string(), name: z.string(), workCentreKind: z.enum(WORK_CENTRE_KINDS) })
 const workerRef = z.object({ id: z.string(), displayName: z.string(), locale: z.string() })
 const session = z.object({
@@ -75,6 +76,8 @@ export const floorMeSchema = z.object({
   scanTag: z.string(),
   session,
   pinMustChange: z.boolean(),
+  /** The person's own phone and its switch (own-phone/); null: a shared device. Optional: an older API's answer parses. */
+  phone: z.object({ staySignedIn: z.boolean() }).nullable().optional(),
   notice: noticeGate,
   permissions: z.array(z.string()),
 })
@@ -216,6 +219,17 @@ export async function pingSession(api: ApiClient, timeoutMs: number): Promise<Se
     return { status: 'live', idleMinutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : null }
   } catch (error) {
     return isApiError(error) && error.kind === 'signed_out' ? { status: 'ended' } : { status: 'unreachable' }
+  }
+}
+
+/** The switch of a person's own phone: stay signed in until the shift ends, or sign out after the site's minutes without a touch. */
+export async function setStaySignedIn(api: ApiClient, on: boolean): Promise<'done' | 'failed' | 'signedOut'> {
+  try {
+    await csrf(api)
+    await api.post('/floor/phone/stay-signed-in', { body: { on } })
+    return 'done'
+  } catch (error) {
+    return isApiError(error) && error.kind === 'signed_out' ? 'signedOut' : 'failed'
   }
 }
 
