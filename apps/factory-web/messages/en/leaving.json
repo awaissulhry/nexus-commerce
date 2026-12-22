@@ -71,7 +71,8 @@
     "fresh_other": "{count} new notes, and they left",
     "keep_one": "It left with the old note",
     "keep_other": "They left with the old notes",
-    "notOpened": "The new notes did not open. Open them on each row before the driver goes."
+    "notOpened": "The new notes did not open. Open them on each row before the driver goes.",
+    "notPrinted": "It left, but a paper did not print. Open it on the shipment and print it before the driver goes."
   },
   "unpaid": {
     "title": "A payment is still open",
@@ -90,7 +91,8 @@
     "later": "The delivery note they signed: add it on the shipment when you have it.",
     "reason": "Handed over to the customer; the signed note comes later",
     "go_one": "They took it",
-    "go_other": "They took all {count}"
+    "go_other": "They took all {count}",
+    "notKept": "The name was not kept, so nothing left. Press again."
   },
   "open": {
     "title": "Something is still open"
@@ -102,7 +104,8 @@
       "box": "A box label must be printed again"
     },
     "labels": {
-      "done": "Every garment has its label now."
+      "done": "Every garment has its label now.",
+      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without."
     },
     "box": {
       "print": "Print it now",
@@ -120,12 +123,18 @@
     "held": {
       "papers": "First the paper of the law.",
       "tick": "Tick each line first.",
-      "why": "Print it, or say why it leaves without."
+      "why": "Print it, or say why it leaves without.",
+      "law": "A paper of the law is missing: tick it, and say why."
     },
     "some_one": "{count} left",
     "some_other": "{count} left",
     "stay_one": "{numbers} stays here: a paper of the law is missing.",
     "stay_other": "{numbers} stay here: a paper of the law is missing.",
-    "papersBehind": "The window behind this one says which, and who makes it."
+    "papersBehind": "The window behind this one says which, and who makes it.",
+    "law": {
+      "name": "Paper of the law",
+      "yes": "I know that this paper is missing. It leaves all the same",
+      "why": "Why does it leave without this paper?"
+    }
   }
 }

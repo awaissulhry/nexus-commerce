@@ -3,7 +3,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Check, DoorOpen, Printer } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
-import { Button, FilterChip, Input } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { Textarea } from '../../../lib/i18n/ds-parts'
@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, mayGo, PAPERS_NOT_ON_FILE, solvedKey, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { asksLaw, asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayGo, nameOf, PAPERS_NOT_ON_FILE, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { OpenPoints } from './view/OpenPoints'
 import '../pack-window/pack-window.css'
@@ -39,10 +39,15 @@ export interface DoorWindowProps {
   readonly busy: boolean
   /** The door's own words for its button; left out: "It left". */
   readonly act?: string | undefined
+  /** What stands in it when it opens; left out: nothing. */
+  readonly start?: DoorDraft | undefined
   readonly onClose: () => void
   /** `going`: those that leave with this press. */
   readonly onGo: (draft: DoorDraft, going: readonly DoorItem[]) => void
 }
+
+/** Where the labels of these goods are read and printed: their shipment, or each order it will be made of. */
+const labelledBy = (item: DoorItem): { readonly shipmentId?: string; readonly orderId?: string }[] => (item.id ? [{ shipmentId: item.id }] : (item.orderIds ?? []).map((orderId) => ({ orderId })))
 
 export const DoorWindow = (props: DoorWindowProps): ReactElement => (
   <WithMessages namespaces={[LEAVING_NS]}>
@@ -52,7 +57,7 @@ export const DoorWindow = (props: DoorWindowProps): ReactElement => (
 
 const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
 
-function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElement {
+function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWindowProps): ReactElement {
   const t = useT(LEAVING_NS)
   const w = useWindowWords()
   const locale = useLocale()
@@ -60,15 +65,16 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
   const session = useOfficeSession()
   const { toast } = useToast()
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
-  const [draft, setDraft] = useState<DoorDraft>(EMPTY_DRAFT)
+  const [draft, setDraft] = useState<DoorDraft>(start)
   const [printing, setPrinting] = useState(false)
   const lines = doorLines(items, draft)
   const going = mayGo(items, draft)
   const held = doorHeld(items, draft)
+  const law = asksLaw(items, draft)
   const open = lines.filter((line) => !line.done)
   const prefix = session.company ? companyPrefix(session.company.code) : ''
-  const solve = (id: string, code: string, solved: boolean) =>
-    setDraft((now) => ({ ...now, solved: solved ? [...new Set([...now.solved, solvedKey(id, code)])] : now.solved.filter((key) => key !== solvedKey(id, code)) }))
+  const solve = (item: DoorItem, code: string, solved: boolean) =>
+    setDraft((now) => ({ ...now, solved: solved ? [...new Set([...now.solved, solvedKey(item, code)])] : now.solved.filter((key) => key !== solvedKey(item, code)) }))
 
   /** The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. */
   const print = async (line: DoorLine, asPdf: boolean) => {
@@ -80,7 +86,7 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
         const due = async () => (await readBoxLabel(api, item.id)).due.map((box) => box.parcelId)
         if (asPdf) await openPdfWhenMade(async () => labelsPdf(api, item.id, await due()), `${item.number}-box-labels.pdf`)
         else await printLabels(api, item.id, await due())
-        solve(item.id, BOX_LABEL_AGAIN, true)
+        solve(item, BOX_LABEL_AGAIN, true)
       }
     } catch {
       toast(t(asPdf ? 'door.box.notOpened' : 'door.box.notPrinted'), 'danger')
@@ -88,7 +94,8 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
       setPrinting(false)
     }
   }
-  const labelsRead = (item: DoorItem) => void readLabelsOwed(api, item.id ? { shipmentId: item.id } : { orderId: item.orderId ?? '' }).then((read) => solve(item.id, GARMENT_LABELS_OWED, read.total === 0), () => undefined)
+  // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
+  const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0)), () => undefined)
 
   const wordsOf = (line: DoorLine): ReactNode => {
     const said = line.of.filter(({ solved }) => !solved || line.done).map(({ item, stop }) => (items.length > 1 ? `${item.number}: ${warningWordsIn(stop, locale)}` : warningWordsIn(stop, locale)))
@@ -102,20 +109,40 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
         <section key={code} className="fw-door-line">
           <strong>{t('door.title.papers')}</strong>
           {line.of.map(({ item }) => (
-            <div key={item.id}>
+            <div key={nameOf(item)}>
               {items.length > 1 ? <span>{item.number}</span> : null}
-              {item.id ? <BorderPapers shipmentId={item.id} prefix={prefix} law onRead={(missing) => solve(item.id, code, missing === 0)} /> : <p>{t('door.papersBehind')}</p>}
+              {item.id ? <BorderPapers shipmentId={item.id} prefix={prefix} law styleIds={item.styleIds} onRead={(missing) => (draft.stuck.includes(solvedKey(item, code)) ? undefined : solve(item, code, missing === 0))} /> : <p>{t('door.papersBehind')}</p>}
             </div>
           ))}
+          {law ? (
+            <>
+              <label className="fw-pww-tick is-warning">
+                <Checkbox checked={draft.law.yes} onChange={(event) => setDraft({ ...draft, law: { ...draft.law, yes: event.target.checked } })} />
+                <span>
+                  <strong>{t('door.law.yes')}</strong>
+                </span>
+              </label>
+              {draft.law.yes ? (
+                <Field label={t('door.law.why')} hint={t('door.whyHint')}>
+                  <Textarea rows={2} maxLength={LAW_MAX} value={draft.law.reason} onChange={(event) => setDraft({ ...draft, law: { ...draft.law, reason: event.target.value } })} />
+                </Field>
+              ) : null}
+            </>
+          ) : null}
         </section>
       )
     if (code === GARMENT_LABELS_OWED)
       return (
         <section key={code} className="fw-door-line">
           <StopAnswer done={line.done} words={line.done ? t('door.labels.done') : wordsOf(line)} />
-          {waiting.map((item) => (
-            <LabelsOwed key={item.id} on={item.id ? { shipmentId: item.id } : { orderId: item.orderId ?? '' }} guard={guard} onChanged={() => labelsRead(item)} />
-          ))}
+          {waiting.map((item) =>
+            item.gone ? (
+              // They left the factory: a label printed there is on none of them.
+              <p key={nameOf(item)}>{t('door.labels.gone')}</p>
+            ) : (
+              labelledBy(item).map((on) => <LabelsOwed key={on.shipmentId ?? on.orderId} on={on} guard={guard} onChanged={() => labelsRead(item)} />)
+            ),
+          )}
         </section>
       )
     if (code === BOX_LABEL_AGAIN)
@@ -176,7 +203,7 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
         tone={lines.some((line) => line.way === 'STOP' && !line.done) ? 'red' : 'orange'}
         title={t(lines.length === 1 ? (TITLES[lines[0]!.code] ?? 'open.title') : 'open.title')}
         subtitle={[...new Set(items.map((item) => item.customer).filter((name): name is string => Boolean(name)))].length === 1 ? `${items[0]!.customer} · ${numbers(items)}` : numbers(items)}
-        act={{ words, onAct: () => (held === null && !printing ? onGo(draft, going) : undefined), held: held === null ? null : t(held), busy, icon: <Check size={14} aria-hidden /> }}
+        act={{ words, onAct: () => (held === null && !printing ? onGo({ ...draft, law: { ...draft.law, name: t('door.law.name') } }, going) : undefined), held: held === null ? null : t(held), busy, icon: <Check size={14} aria-hidden /> }}
       >
         <div className="fw-leaving">
           {lines.map(draw)}
@@ -192,7 +219,7 @@ function Door({ items, busy, act, onClose, onGo }: DoorWindowProps): ReactElemen
                 </span>
               ) : null}
               <Field label={t('door.why')} hint={t('door.whyHint')}>
-                <Textarea rows={2} maxLength={OVERRIDE_REASON.max} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} />
+                <Textarea rows={2} maxLength={law ? WHY_MAX : OVERRIDE_REASON.max} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} />
               </Field>
             </>
           ) : null}

@@ -193,7 +193,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
   `door.ts` + `DoorWindow.tsx` = the ONE window of what is asked before goods leave (papers of the law, labels, who fetched them, a payment, a price; each line with its
-  way to put it right, one reason, one press). A window with a door of its own asks through `useDoor` (`use-door.tsx`): `door.ask(error, item, again, passed)`; never a window of its own.
+  way to put it right, one reason, one press). A paper of the LAW is never passed with that reason: it has a tick and words of its own, and no ready-made ones. A window
+  with a door of its own asks through `useDoor` (`use-door.tsx`): `door.ask(error, item, again, passed)`, of several goods `door.askAll(entries, again)`: each answer goes back
+  only to the goods that asked (`nameOf`), and every refusal is a new window, so no line stays green from the one before; never a window of its own. "Pack…" of several
+  orders: `pack-window/round.ts` tries each order with its own answer; those that ask stand in one window, the others are packed.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another
   page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there; `OrderPackages`: the order's Shipments tab, only its own): the cards that wait for an answer, those to
   pack, their windows and "New package…"; `model.ts` the ways for a missing piece (`Choice`: the first way, those not offered, the office's

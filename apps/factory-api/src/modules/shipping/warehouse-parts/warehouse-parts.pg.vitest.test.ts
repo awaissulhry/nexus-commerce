@@ -310,6 +310,15 @@ describe('a proof that was complete, and one more piece goes', () => {
 
       expect((await post('warehouse', `/shipping/warehouse-parts/${lyon.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
       expect(await evidence()).toMatchObject({ status: 'COMPLETE', completedAt: done.completedAt, toProve: [] })
+      // Two more go, and both come back, the first of them first: nobody is left to prove, so it is complete as before.
+      const back = async (partId: string) => expect((await post('warehouse', `/shipping/warehouse-parts/${partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      const red = ((await read(id)).goods as Json[]).find((row) => row.shipmentLineId !== line)!.shipmentLineId as string
+      const two = [await to('FR', 'Lyon', '69001'), await send(id, [{ shipmentLineId: red, quantity: 1 }], rider('Rider Vienna', { country: 'AT', city: 'Vienna', postalCode: '1010' }))]
+      expect(two.map((sent) => sent.status)).toEqual([201, 201])
+      await back(two[0]!.body.partId)
+      expect(await evidence()).toMatchObject({ status: 'PARTIAL', toProve: [expect.objectContaining({ name: 'Rider Vienna' })] })
+      await back(two[1]!.body.partId)
+      expect(await evidence()).toMatchObject({ status: 'COMPLETE', completedAt: done.completedAt, toProve: [] })
       // It goes once more, and now its papers come.
       expect((await to('FR', 'Lyon', '69001')).status).toBe(201)
       await file('CMR')

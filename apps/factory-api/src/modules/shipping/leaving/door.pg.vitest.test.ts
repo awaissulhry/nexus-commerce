@@ -5,12 +5,16 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { callerFor } from '../../../core/command'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { createMarket } from '../../compliance/markets/markets'
+import { createRequirement } from '../../compliance/requirements/requirements'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 
 /**
@@ -116,7 +120,59 @@ describe('"It left"', () => {
   })
 })
 
+describe('goods the customer fetches, and a floor device', () => {
+  it('"Pack… and it leaves" with goods the customer fetches and garments without a label: all is asked once, and they never leave without the name', async () => {
+    const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+    await without(cellId)
+    const create = { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }], destination: { kind: 'CUSTOMER' } }
+    const body = { create, boxes: [{ grossWeightKg: '3' }], transport: { kind: 'THEY_COLLECT' }, leaves: true, print: false }
+    const asked = await post('/shipping/finish', body)
+    expect(asks(asked)).toEqual(['override/GARMENT_LABELS_OWED', 'override/COLLECTION_INCOMPLETE'])
+    const override = { reason: 'They sew them on; the signed note comes later', codes: ['GARMENT_LABELS_OWED', 'COLLECTION_INCOMPLETE'] }
+    // A name nobody can keep stops it: nothing is packed, nothing leaves.
+    const before = (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Shipment" WHERE "tenantId" = $1`, [w.tenantId]))[0]!.n
+    expect((await post('/shipping/finish', { ...body, override, collectedBy: { name: 'Made-up Driver', plate: '??' } })).status).toBe(400)
+    expect((await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Shipment" WHERE "tenantId" = $1`, [w.tenantId]))[0]!.n).toBe(before)
+    const left = await post('/shipping/finish', { ...body, override, collectedBy: { name: ' Made-up Driver ', plate: 'ab 123 cd' } })
+    expect(left.status, left.text).toBe(201)
+    const [row] = await w.admin<Json>(`SELECT status::text AS status, "collectedByName", "vehiclePlate" FROM "Shipment" WHERE id = $1`, [left.body.shipment.id])
+    expect(row).toEqual({ status: 'SHIPPED', collectedByName: 'Made-up Driver', vehiclePlate: 'AB 123 CD' })
+  })
+
+  it('what a floor device says of a price is no yes: "It left" asks the office', async () => {
+    const cellId = await w.release(w.lines.alpha2.BLK, '50', 1)
+    const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 1 }] })
+    const id = made.body.shipment.id as string
+    const packedThere = await w.floorKeyed('pia', 'POST', `/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '2' }], allIn: true, overrides: ['PRICE_TO_FOLLOW'], print: false }, newId())
+    expect(packedThere.status, packedThere.text).toBe(200)
+    expect(await lastOf(id, 'shipping.finishBox')).not.toHaveProperty('seen')
+  })
+})
+
 describe('out of our own warehouse', () => {
+  it('"Send on" to a country with a rule of its own is refused there, before anything is asked; the way to our warehouse was not', async () => {
+    const office = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: ['compliance.requirements.manage', 'compliance.rules.manage'] as Permission[], companies: 'all', sites: 'all', parties: 'all' }] } as never)
+    const [order] = await w.admin<Json>(`SELECT "shipTo" FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])
+    await createMarket(office, { code: 'FR', name: 'France (made up)', docLanguages: ['fr'] } as never, null)
+    const { requirement } = await createRequirement(office, { code: 'DOC-FR', kind: 'DOC_LANGUAGE', name: 'The declaration is in French for France (made up)', legalReference: 'Made-up rule 1', marketCode: 'FR', blocks: ['SHIPMENT'], overrideRoleKeys: [], overrideMaxDays: 3, seq: 5 } as never, null)
+    const { id, cellId } = await packed({ ourWarehouse: true })
+    try {
+      await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify({ name: 'Seed Shop', line1: 'Seed Way 1', postalCode: '69001', city: 'Lyon', country: 'FR' })])
+      const left = await post(`/shipping/shipments/${id}/ship`)
+      expect(left.status, left.text).toBe(200)
+      expect((await post(`/shipping/shipments/${id}/arrived`)).status).toBe(200)
+      await without(cellId)
+      // One no, and it is the hard one: nobody writes a reason about labels for nothing.
+      const on = await post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })
+      expect([on.status, asks(on)[0], asks(on).filter((path) => !path.startsWith('gate/DOC-FR'))]).toEqual([409, 'gate/DOC-FR', []])
+      await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify(order!.shipTo)])
+      expect(asks(await post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null }))).toEqual(['override/GARMENT_LABELS_OWED'])
+    } finally {
+      await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify(order!.shipTo)])
+      await w.force(`UPDATE "ComplianceRequirement" SET status = 'ARCHIVED' WHERE id = $1`, [(requirement as { id: string }).id])
+    }
+  })
+
   it('"Send on" and "Send pieces" ask for the labels too, the pieces only for their own; the way to our warehouse asks nothing about money', async () => {
     const { id, cellId } = await packed({ ourWarehouse: true })
     const milestone = newId()

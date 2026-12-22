@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
 import { FilterChip } from '@nexus/ui/primitives'
@@ -19,7 +19,7 @@ import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
 import '../pack-window/pack-window.css'
 import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
@@ -82,6 +82,7 @@ interface Before {
   readonly stays: readonly { readonly row: LeavingRow; readonly stopped: Stopped }[]
   readonly waiting: readonly Waiting[]
 }
+const codesOf = (items: readonly Waiting[]): string => items.map(({ row, stops }) => `${row.id}:${stops.map((stop) => stop.code).join()}`).join()
 const NOTHING_YET: Before = { gone: [], stays: [], waiting: [] }
 
 /** Every new note went to a printer, or none was made: there is nothing to open. */
@@ -100,7 +101,9 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
   /** What the door asks now, and what became of the others of the same press. */
-  const [ask, setAsk] = useState<{ readonly fresh: boolean; readonly before: Omit<Before, 'waiting'>; readonly items: readonly Waiting[] } | null>(null)
+  const [ask, setAsk] = useState<{ readonly turn: number; readonly start?: DoorDraft; readonly fresh: boolean; readonly before: Omit<Before, 'waiting'>; readonly items: readonly Waiting[] } | null>(null)
+  /** What was typed in the question before. */
+  const typed = useRef<DoorDraft | null>(null)
   const [old, setOld] = useState<{ readonly rows: readonly LeavingRow[]; readonly prints: boolean } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
   const [why, setWhy] = useState('')
@@ -120,7 +123,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
         try {
           if (fresh && row.noteDay) {
             const made = await finishPack(api, row.id, row.version, { leaves: true, newNote: true, ...passed }, newIdempotencyKey())
-            if (made.left && made.note.id !== null && !made.note.printed) open.push(row.id)
+            // The note or a box label did not come out of a printer: both open as one PDF.
+            if (made.left && ((made.note.id !== null && !made.note.printed) || (made.labels.due && !made.labels.printed))) open.push(row.id)
             if (made.left) gone.push(row)
             else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {
@@ -140,7 +144,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       onDone()
     }
     // Asked once for all that wait; the message comes after the answer.
-    if (waiting.length > 0) setAsk({ items: waiting, fresh, before: { gone, stays } })
+    if (waiting.length > 0) setAsk((now) => ({ turn: (now?.turn ?? 0) + 1, ...(now && typed.current ? { start: nextDraft(typed.current, codesOf(now.items) === codesOf(waiting)) } : {}), items: waiting, fresh, before: { gone, stays } }))
     else end({ gone, stays })
     return open
   }
@@ -152,7 +156,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   }
   /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
   const press = (rows: readonly Going[], before: Before, fresh: boolean) => {
-    if (!fresh || old?.prints) return void run(rows, before, fresh)
+    if (!fresh || old?.prints) return void run(rows, before, fresh).then((ids) => (ids.length > 0 ? toast(t('note.notPrinted'), 'danger') : undefined))
     openPdfWhenMade(async () => {
       const ids = await run(rows, before, fresh)
       if (ids.length === 0) throw new NoPaper()
@@ -165,6 +169,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
    */
   const answered = async (draft: DoorDraft, going: readonly DoorItem[]) => {
     if (!ask) return
+    typed.current = draft
     setBusy(true)
     const items: Going[] = []
     const stays = [...ask.before.stays]
@@ -241,8 +246,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     windows: (
       <>
         {ask ? (
-          // A question of its own starts empty: no answer of the one before stands in it.
-          <DoorWindow key={ask.items.map(({ row, stops }) => `${row.id}.${row.version}.${stops.length}`).join()} items={doorItems(ask.items)} busy={busy} onClose={notNow} onGo={(draft, going) => void answered(draft, going)} />
+          // Every question is a new window: no line of the one before stays green in it.
+          <DoorWindow key={ask.turn} start={ask.start} items={doorItems(ask.items)} busy={busy} onClose={notNow} onGo={(draft, going) => void answered(draft, going)} />
         ) : null}
         {old && ask === null ? (
           <OldNoteWindow

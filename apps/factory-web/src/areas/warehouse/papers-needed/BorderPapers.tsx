@@ -18,6 +18,8 @@ export interface BorderPapersProps {
   readonly shipmentId: string
   readonly prefix: string
   readonly law?: boolean
+  /** `law` of some goods of the shipment only: the papers of these products. */
+  readonly styleIds?: readonly string[] | undefined
   /** How many of the shown papers are missing, after every read: a page that waits for them goes on by itself. */
   readonly onRead?: (missing: number) => void
 }
@@ -30,22 +32,24 @@ export function BorderPapers(props: BorderPapersProps): ReactElement {
   )
 }
 
-function Container({ shipmentId, prefix, law = false, onRead }: BorderPapersProps): ReactElement | null {
+function Container({ shipmentId, prefix, law = false, styleIds, onRead }: BorderPapersProps): ReactElement | null {
   const api = useOfficeApi()
   const t = useT(PAPERS_NS)
   const [papers, setPapers] = useState<Papers | 'failed' | null>(null)
   const tell = useRef(onRead)
   tell.current = onRead
+  const products = styleIds?.join()
+  const shownOf = useCallback((found: Papers) => (law ? lawRows(found).filter((row) => products === undefined || !row.product || products.split(',').includes(row.product.styleId)) : customsRows(found)), [law, products])
   const read = useCallback(
     () =>
       void readPapers(api, shipmentId).then(
         (found) => {
           setPapers(found)
-          tell.current?.((law ? lawRows(found) : customsRows(found)).filter((row) => row.state === 'MISSING').length)
+          tell.current?.(shownOf(found).filter((row) => row.state === 'MISSING').length)
         },
         () => setPapers('failed'),
       ),
-    [api, shipmentId, law],
+    [api, shipmentId, shownOf],
   )
   useEffect(read, [read])
   // A paper made in another tab is here when the person comes back.
@@ -56,5 +60,5 @@ function Container({ shipmentId, prefix, law = false, onRead }: BorderPapersProp
   const asking = useAskForPaper({ shipmentId }, read)
   if (papers === null) return null
   if (papers === 'failed') return <p role="alert">{t('border.unread')}</p>
-  return <PapersList papers={papers} rows={law ? lawRows(papers) : customsRows(papers)} prefix={prefix} shipmentId={shipmentId} busy={asking.busy} onAsk={asking.ask} />
+  return <PapersList papers={papers} rows={shownOf(papers)} prefix={prefix} shipmentId={shipmentId} busy={asking.busy} onAsk={asking.ask} />
 }

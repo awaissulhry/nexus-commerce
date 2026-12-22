@@ -263,6 +263,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
   const ship = async (seenDue: boolean, passed: Passed = {}) => {
     const { override } = passed
+    let sent: readonly OrderWarningKind[] = []
     const ok = await run(async (shipment) => {
       let version = shipment.version
       // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
@@ -272,9 +273,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         version = (await getShipment(api, shipment.id)).version
       }
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
-      const overrides: OrderWarningKind[] = [...new Set([...(seenDue ? leavingAsksOf(shipment) : []), ...(passed.overrides ?? [])])]
+      // Only what the window showed before the FIRST press, and then what the question asked: a price that was refused meanwhile is asked too.
+      sent = passed.overrides || passed.override ? (passed.overrides ?? []) : seenDue ? leavingAsksOf(shipment) : []
+      const overrides: OrderWarningKind[] = [...sent]
       await shipShipment(api, shipment.id, version, { ...(overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
-    }, undefined, undefined, (error) => door.ask(error, { id: shipmentId, number: readsRef.current?.shipment.number ?? '', customer: readsRef.current?.shipment.party.legalName }, (next) => void ship(seenDue, next), passed))
+    }, undefined, undefined, (error) => door.ask(error, { id: shipmentId, number: readsRef.current?.shipment.number ?? '', customer: readsRef.current?.shipment.party.legalName }, (next) => void ship(seenDue, next), { ...passed, ...(sent.length > 0 ? { overrides: sent } : {}) }))
     if (ok) {
       const gone = readsRef.current?.shipment
       if (gone) saidLeft([{ id: gone.id, number: gone.number, version: gone.version }])

@@ -90,7 +90,7 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
     }
     const done = sent as Sent | null
     if (!done) {
-      if (door.ask(failed, { id: shipmentId, number: facts.shipment.number }, (next) => void press(next), passed)) return
+      if (door.ask(failed, { id: shipmentId, number: facts.shipment.number, gone: true, styleIds: facts.goods.filter((row) => (draft.pieces[row.shipmentLineId] ?? 0) > 0).map((row) => row.styleId) }, (next) => void press(next), passed)) return
       door.close()
       const said = piecesProblem(failed)
       setProblem(said)

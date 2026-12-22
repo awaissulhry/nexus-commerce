@@ -14,12 +14,11 @@ import { createShipment } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
 import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
-import type { DoorDraft, Passed } from '../leaving/door'
+import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
-import { recordCollection } from '../shipments/collection/api'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
+import { packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
 /**
@@ -67,8 +66,18 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PackProblem | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const door = useDoor({ busy, act: t('act.both'), who: 'later' })
-  const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  /** What this window made so far, by its goods' name; and the key of each try: the same body sent again is never packed twice. */
+  const finished = useRef(new Map<string, Finished>())
+  const keys = useRef(new Map<string, { readonly body: string; readonly key: string }>())
+  /** Orders that stay because the door asks something nobody answered, and why. */
+  const stays = useRef<unknown>(null)
+  const door = useDoor({
+    busy,
+    act: t('act.both'),
+    who: 'later',
+    // Of several orders some are packed already: closing the question ends the press with those, and says why the others stay.
+    onDismiss: () => (finished.current.size > 0 ? conclude({ failed: stays.current, paperFailed: null, labelFailed: false, all: target.kind === 'orders' ? target.orders.length : 1 }) : undefined),
+  })
   const opened = useRef(false)
   const shipmentId = target.kind === 'shipment' ? target.shipmentId : null
 
@@ -140,30 +149,45 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const held = facts && draft ? packHeld({ target, facts, draft, busy, other: other !== null }) : null
 
   // ── the press ──
-  const press = async (passed: Passed = {}, who: DoorDraft | null = null) => {
+  const press = async (answers: ReadonlyMap<string, Passed> | null = null, who: DoorDraft | null = null) => {
     if (!facts || !draft || held) return
-    const creates = target.kind === 'orders' ? createsOf(target, draft) : []
-    const each = draft.way === 'EACH' && target.kind === 'orders'
-    // What the door asked and the person passed goes with what the window said before the press.
-    const passedIn = (own: readonly OrderWarningKind[] | undefined) => {
-      const overrides = [...new Set([...(own ?? []), ...(passed.overrides ?? [])])]
-      return { ...(overrides.length > 0 ? { overrides } : {}), ...(passed.override ? { override: passed.override } : {}) }
-    }
-    const work = target.kind === 'shipment' ? [{ body: { ...bodyOf(facts, draft), ...passedIn(bodyOf(facts, draft).overrides) }, create: null }] : creates.map((create) => ({ create, body: { ...(each ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft)), ...passedIn(bodyOf(facts, draft).overrides) } }))
-    const text = JSON.stringify(work)
-    if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
-    const base = key.current.key
+    const works: PackWork[] =
+      target.kind === 'shipment'
+        ? [{ create: null, body: bodyOf(facts, draft), item: { id: target.shipmentId, number: facts.shipment?.number ?? '' } }]
+        : createsOf(target, draft).map((create) => ({
+            create,
+            body: draft.way === 'EACH' ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft),
+            item: { id: '', orderIds: create.salesOrderIds ?? [create.salesOrderId], number: target.orders.filter((order) => (create.salesOrderIds ?? [create.salesOrderId]).includes(order.id)).map((order) => order.number).join(', ') },
+          }))
+    // Who fetches the goods goes with the press itself: they never leave without the name.
+    const collectedBy = who?.who.name.trim() ? { name: who.who.name.trim(), ...(plateOf(who.who.plate) ? { plate: plateOf(who.who.plate) } : {}) } : null
     setBusy(true)
     setProblem(null)
-    const done: Finished[] = []
     let labelFailed = false
     let paperFailed: unknown = null
+    let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
-      for (const [index, entry] of work.entries()) {
-        const own = work.length > 1 ? `${base}.${index}` : base
-        done.push(entry.create ? await finishNewPack(api, entry.create, entry.body, own) : await finishPack(api, shipmentId!, facts.shipment!.version, entry.body, own))
-      }
-      if (file && done[0]) await addLabelFile(api, done[0].shipment.id, file).catch(() => void (labelFailed = true))
+      const round = await packRound<Finished>({
+        works,
+        made: finished.current,
+        answers,
+        asks: (error) => doorStopsOf(error) !== null,
+        finish: (work, own) => {
+          const body = collectedBy ? { ...own, collectedBy } : own
+          const text = JSON.stringify([work.create, body])
+          const name = nameOf(work.item)
+          if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })
+          const key = keys.current.get(name)!.key
+          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, facts.shipment!.version, body, key)
+        },
+      })
+      asked = round.asked
+      if (round.failed) throw round.failed
+      // Something is asked: the papers come after the answer, all together.
+      if (asked.length > 0) throw asked[0]!.error
+      const done = [...finished.current.values()]
+      if (done.length === 0) throw stays.current
+      if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch(() => void (labelFailed = true))
       if (printsItself(facts) && !file) return null
       return papersOf(api, done.map((entry) => entry.shipment.id)).catch((error: unknown) => {
         paperFailed = error
@@ -179,21 +203,25 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     } finally {
       setBusy(false)
     }
-    if (done.length === 0) {
-      const order = target.kind === 'orders' ? target.orders[0] : undefined
-      if (door.ask(failed, { id: shipmentId ?? '', orderId: order?.id, number: facts.shipment?.number ?? order?.number ?? '' }, (next, said) => void press(next, said), passed)) return
+    if (asked.length > 0) {
+      stays.current = asked[0]!.error
+      if (door.askAll(asked.map(({ work, error, before }) => ({ error, item: work.item, before })), (next, said) => void press(next, said))) return
+    }
+    if (finished.current.size === 0) {
       door.close()
       const said = packProblem(failed)
       setProblem(said)
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }
-    // It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back.
-    key.current = null
+    conclude({ failed: finished.current.size < works.length ? (stays.current ?? failed) : failed, paperFailed, labelFailed, all: works.length })
+  }
+  /** It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back. */
+  const conclude = ({ failed, paperFailed, labelFailed, all }: { readonly failed: unknown; readonly paperFailed: unknown; readonly labelFailed: boolean; readonly all: number }) => {
+    if (!facts) return
+    const done = [...finished.current.values()]
     opened.current = false
     door.close()
-    // Who fetched the goods is kept once they are packed and gone (before it, there is nothing to write it on).
-    if (who?.who.name.trim() && done.every((entry) => entry.left)) for (const entry of done) void recordCollection(api, entry.shipment.id, { collectedByName: who.who.name.trim(), ...(plateOf(who.who.plate) ? { vehiclePlate: plateOf(who.who.plate) } : {}) }, newIdempotencyKey()).catch(() => undefined)
     onDone?.()
     onClose()
     const made = target.kind === 'orders'
@@ -205,10 +233,12 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const waits = waitsSaid(done)
     // Of several orders one was refused: which stop it was stays said, the rest is made.
     const whyNot = (error: unknown): string => {
+      const asks = doorStopsOf(error)
+      if (asks) return asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ')
       const said = packProblem(error)
       return said.detail ?? t(said.key)
     }
-    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, done.length < work.length ? t('done.some', { done: done.length, all: work.length }) : null, done.length < work.length ? whyNot(failed) : null].filter(Boolean).join(' ')
+    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, done.length < all ? t('done.some', { done: done.length, all }) : null, done.length < all ? whyNot(failed) : null].filter(Boolean).join(' ')
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     doneWithUndo({

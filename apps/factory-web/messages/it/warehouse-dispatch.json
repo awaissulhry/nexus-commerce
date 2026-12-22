@@ -312,7 +312,8 @@
       "held": "È bloccata: sblocca prima il blocco.",
       "notReady": "Non è pronta a partire: controlla DDT ed etichette nella spedizione.",
       "gone": "Non c'è più.",
-      "failed": "Non si è potuta inviare: riprova."
+      "failed": "Non si è potuta inviare: riprova.",
+      "asks": "{what} Apri la spedizione e premi “È partito”: lì te lo chiede."
     },
     "held": {
       "noRight": "Il tuo ruolo non può consegnare spedizioni.",

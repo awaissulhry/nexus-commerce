@@ -136,7 +136,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       onClose()
     } catch (error) {
       const own = legRefusalOf(error)
-      const item = { id: target.shipmentId, number: facts.get(target.shipmentId)?.number ?? '' }
+      const item = { id: target.shipmentId, number: facts.get(target.shipmentId)?.number ?? '', gone: true }
       if (act === 'SEND_ON' && door.ask(error, item, (next) => void run(target, overrides, next), passed)) return
       door.close()
       setAtOnce((value) => (value === 'running' ? 'failed' : value))

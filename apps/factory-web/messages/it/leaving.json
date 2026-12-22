@@ -71,7 +71,8 @@
     "fresh_other": "{count} documenti nuovi, e partono",
     "keep_one": "Partita con il documento vecchio",
     "keep_other": "Partite con i documenti vecchi",
-    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
+    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via.",
+    "notPrinted": "È partito, ma un foglio non si è stampato. Aprilo sulla spedizione e stampalo prima che parta l’autista."
   },
   "unpaid": {
     "title": "Un pagamento è ancora aperto",
@@ -90,7 +91,8 @@
     "later": "Il documento di trasporto firmato: aggiungilo alla spedizione quando ce l’hai.",
     "reason": "Consegnata al cliente; il documento firmato arriva dopo",
     "go_one": "L’hanno ritirata",
-    "go_other": "Le hanno ritirate tutte e {count}"
+    "go_other": "Le hanno ritirate tutte e {count}",
+    "notKept": "Il nome non è stato salvato, quindi non è partito nulla. Premi di nuovo."
   },
   "open": {
     "title": "C’è ancora qualcosa di aperto"
@@ -102,7 +104,8 @@
       "box": "Un’etichetta della scatola va stampata di nuovo"
     },
     "labels": {
-      "done": "Ora ogni capo ha la sua etichetta."
+      "done": "Ora ogni capo ha la sua etichetta.",
+      "gone": "Questi capi sono usciti dalla fabbrica senza etichetta. Qui nessuno può stamparla: mettila in magazzino, o scrivi perché partono senza."
     },
     "box": {
       "print": "Stampala ora",
@@ -120,12 +123,18 @@
     "held": {
       "papers": "Prima il documento di legge.",
       "tick": "Prima spunta ogni riga.",
-      "why": "Stampala, o di’ perché parte senza."
+      "why": "Stampala, o di’ perché parte senza.",
+      "law": "Manca un documento di legge: spunta la riga e scrivi perché."
     },
     "some_one": "{count} è partita",
     "some_other": "{count} sono partite",
     "stay_one": "{numbers} resta qui: manca un documento di legge.",
     "stay_other": "{numbers} restano qui: manca un documento di legge.",
-    "papersBehind": "La finestra dietro a questa dice quale, e chi lo fa."
+    "papersBehind": "La finestra dietro a questa dice quale, e chi lo fa.",
+    "law": {
+      "name": "Documento di legge",
+      "yes": "So che manca questo documento. Parte lo stesso",
+      "why": "Perché parte senza questo documento?"
+    }
   }
 }

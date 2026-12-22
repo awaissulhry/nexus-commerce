@@ -234,8 +234,9 @@ export async function markAwaitedInCommand(tools: CommandTools, shipment: Shipme
 export async function forgetAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader, partId: string): Promise<void> {
   const row = await evidenceRow(tools.tx, shipment.id)
   const again = await askedAgainOf(tools.tx, shipment.id)
-  if (again?.partId === partId && row.transportEvidence !== 'COMPLETE') {
-    // It was asked again only for them, and nothing was filed for them: what was complete is complete again.
+  if (again && again.partId !== null && row.transportEvidence !== 'COMPLETE') {
+    // It was asked again only for pieces that all are here again (whichever of them came back last), and nothing was filed for them: what was
+    // complete is complete again.
     if (again.byId === null || papersThatCount(await papersOf(tools.tx, shipment.id), again).length > 0) return
     for (const piece of await piecesOnTheirWay(tools.tx, shipment.id, partId)) if (piece.sentAt.getTime() > again.since.getTime() && (await needOf(tools.tx, shipment, piece)).needed) return
     await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: 'COMPLETE', transportEvidenceAt: again.since, transportEvidenceById: again.byId }, select: { id: true } })

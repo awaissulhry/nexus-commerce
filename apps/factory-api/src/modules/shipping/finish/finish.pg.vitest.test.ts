@@ -295,7 +295,8 @@ describe('what the Shipping page reads of a packed shipment', () => {
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
     for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
-    expect(String(await post('warehouse', path(one.id, 'papers'), { and: [two.id] }).catch((error: unknown) => error))).toMatch(/PDF|JSON|Unexpected/)
+    const paper = await post('warehouse', path(one.id, 'papers'), { and: [two.id] })
+    expect([paper.status, paper.text.slice(0, 5)]).toEqual([200, '%PDF-'])
     const printed = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[])`, [[one.id, two.id]])
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)

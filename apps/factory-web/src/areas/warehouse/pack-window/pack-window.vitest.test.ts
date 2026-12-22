@@ -6,6 +6,9 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { doorStopsOf } from '../leaving/door'
+import { bodyWith, packRound, type PackWork } from './round'
+import type { FinishInput } from './api'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -169,5 +172,39 @@ describe('what the message says after the press is what became of the papers', (
   it('every sentence is there, in both languages', () => {
     const said = ['done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
+  })
+})
+
+describe('orders packed one by one', () => {
+  const bare = (words: string) => new ApiError('conflict', 409, 'conflict', words, null, [{ path: 'override/GARMENT_LABELS_OWED', message: words }])
+  const work = (orderId: string): PackWork => ({ create: { salesOrderId: orderId } as PackWork['create'], body: { leaves: true, overrides: ['PRICE_TO_FOLLOW'] }, item: { id: '', orderIds: [orderId], number: orderId } })
+  const asks = (error: unknown) => doorStopsOf(error) !== null
+
+  it('each order asks for itself: what was passed for the first never lets the second go', async () => {
+    const works = ['one', 'two', 'three'].map(work)
+    const made = new Map<string, string>()
+    const sent: { readonly order: string; readonly codes: readonly string[]; readonly reason: string | undefined }[] = []
+    const finish = async (each: PackWork, body: FinishInput) => {
+      const order = each.item.orderIds![0]!
+      sent.push({ order, codes: body.override?.codes ?? [], reason: body.override?.reason })
+      if (order !== 'three' && !body.override?.codes.includes('GARMENT_LABELS_OWED')) throw bare(`${order} is bare`)
+      return order
+    }
+    const first = await packRound({ works, made, answers: null, asks, finish })
+    // Two of them ask, each in its own words; the third is packed already.
+    expect([first.asked.map((stop) => [stop.work.item.number, (stop.error as Error).message]), first.failed, [...made.keys()]]).toEqual([[['one', 'one is bare'], ['two', 'two is bare']], null, ['three']])
+    // Only the first is answered: the second stays, and nothing is packed twice.
+    const passed = { override: { reason: 'They sew them on', codes: ['GARMENT_LABELS_OWED'] } }
+    const second = await packRound({ works, made, answers: new Map([['one', passed]]), asks, finish })
+    expect([second.asked, second.failed, [...made.keys()]]).toEqual([[], null, ['three', 'one']])
+    expect(sent.map((entry) => [entry.order, entry.reason])).toEqual([['one', undefined], ['two', undefined], ['three', undefined], ['one', 'They sew them on']])
+    expect(bodyWith(works[0]!.body, { overrides: ['PAYMENT_DUE_AT_SHIP'] }).overrides).toEqual(['PRICE_TO_FOLLOW', 'PAYMENT_DUE_AT_SHIP'])
+  })
+
+  it('another problem ends the round: the ones before it stay packed', async () => {
+    const made = new Map<string, string>()
+    const lost = new Error('no answer')
+    const round = await packRound({ works: ['one', 'two', 'three'].map(work), made, answers: null, asks, finish: async (each) => (each.item.number === 'two' ? Promise.reject(lost) : each.item.number) })
+    expect([round.asked, round.failed, [...made.values()]]).toEqual([[], lost, ['one']])
   })
 })

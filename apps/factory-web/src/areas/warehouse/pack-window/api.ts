@@ -57,6 +57,8 @@ export interface FinishInput {
   readonly serials?: readonly string[]
   readonly transport?: { readonly kind: FinishTransport; readonly courierCode?: string | null; readonly courierName?: string | null; readonly trackingNumber?: string | null }
   readonly leaves?: boolean
+  /** The customer fetches it with this press: who took it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string }
   /** Its note says another day than today: annulled and made again with this press. */
   readonly newNote?: boolean
   readonly takeOver?: boolean

@@ -67,6 +67,8 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   const styleIds = door.pieces
     ? [...new Set((await tx.shipmentLine.findMany({ where: { id: { in: door.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderSize: { select: { workOrder: { select: { styleId: true } } } } } })).map((line) => line.workOrderSize.workOrder.styleId))]
     : undefined
+  // First what nobody passes: a rule of the market the goods go to. Then nobody answers a question for nothing (withGateRecords keeps the refusal).
+  await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   const labels = labelsOwedCheck(await labelsOwedAtDoor(tx, shipment.id, door.pieces))
   const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment)) : null
   const stops = inDoorOrder([
@@ -79,7 +81,5 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   const refusal = doorRefusal({ stops, warnings }, door)
   if (refusal) throw refusal
   const passed = await passChecks(tools, stops, door.override)
-  // The requirements that block a shipment for the market it goes to: a refusal in words; withGateRecords keeps it.
-  await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   return { warnings, passed }
 }
