@@ -406,7 +406,9 @@
         "CANCELLED": "Cancelled"
       }
     },
-    "away": "{quantity} more away"
+    "away": "{quantity} more away",
+    "back": "Back to the list",
+    "buyWhy": "Order {order} needs it and it is missing."
   },
   "pane": {
     "from": "bought from {name}",

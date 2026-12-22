@@ -92,6 +92,9 @@ describe('the thing beside the list', () => {
     expect(text).not.toMatch(NO_KEYS)
     expect(html({}, 'it')).not.toMatch(NO_KEYS)
   })
+  it('never stands in a drawer: a window it opens would lie under it', () => {
+    expect(readFileSync(join(__dirname, 'view/NowView.tsx'), 'utf8')).not.toMatch(/<Drawer|DetailDrawer/)
+  })
   it('shows a button only to who may, and why something is on hold', () => {
     const none = html({ item: stockItem({ may: { give: false, over: false, move: false, count: false } }) })
     for (const words of ['Give to an order…</', 'Move…</', 'Count it…']) expect(none, words).not.toContain(words)

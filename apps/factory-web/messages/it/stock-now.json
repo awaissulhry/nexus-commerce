@@ -406,7 +406,9 @@
         "CANCELLED": "Annullato"
       }
     },
-    "away": "altri {quantity} fuori"
+    "away": "altri {quantity} fuori",
+    "back": "Torna all’elenco",
+    "buyWhy": "Serve all’ordine {order} e manca."
   },
   "pane": {
     "from": "comprato da {name}",

@@ -63,8 +63,8 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
                 <span className="fw-bn-hint">{amount ? t('give.together', { quantity: say.amount(amount, uom), hides: t('hides', { count: draft.hideIds.length }) }) : null}</span>
               </div>
             ) : (
-              <Field label={t('howMany')} hint={uom === 'PCS' ? undefined : t(`uom.${uom}`)}>
-                <Input inputMode="decimal" autoFocus value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
+              <Field label={t('howMany')}>
+                <Input inputMode="decimal" autoFocus suffix={uom === 'PCS' ? undefined : t(`uom.${uom}`)} value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
               </Field>
             )}
             {over && item.may.over ? (

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useNarrow } from '@nexus/ui/components'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
@@ -36,6 +37,7 @@ export function NowPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const say = useSay()
+  const narrow = useNarrow()
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? null
   const rights = useMemo(() => stockRights(session.permissions), [session.permissions])
@@ -105,9 +107,10 @@ export function NowPage() {
   const always = useAlways({ api, onChanged: again })
   const goods = useGoodsCame({ api, companyId, onChanged: again })
 
-  const go = (next: Partial<typeof address>) => router.replace(`${pathname}${nowQueryOf({ ...address, find: q, ...next })}`, { scroll: false })
+  const addressOf = (next: Partial<typeof address>) => `${pathname}${nowQueryOf({ ...address, find: q, ...next })}`
+  const go = (next: Partial<typeof address>) => router.replace(addressOf(next), { scroll: false })
   const buyIt = (ref: ItemRef) => {
-    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: value.numbers.missing, uom: value.item.baseUom })
+    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: value.numbers.missing, uom: value.item.baseUom, needDate: value.short?.day ?? null, reason: value.short ? say.t('now.buyWhy', { order: value.short.orderNumber }) : null })
     if (item && item.item.id === ref.itemId && item.site.id === ref.siteId && (item.colour?.id ?? null) === ref.colourId) return from(item)
     void readItem(api, ref)
       .then(from)
@@ -123,7 +126,8 @@ export function NowPage() {
       case 'show':
         return go({ show: action.show })
       case 'open':
-        return go({ open: action.ref })
+        // On a phone the thing stands in the place of the list: the phone's own Back leads to the list again.
+        return narrow && action.ref && !open ? router.push(addressOf({ open: action.ref }), { scroll: false }) : go({ open: action.ref })
       case 'buy':
         return buyIt(action.ref)
       case 'give':

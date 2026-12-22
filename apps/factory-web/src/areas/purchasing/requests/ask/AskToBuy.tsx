@@ -53,10 +53,10 @@ export function useAskToBuy(input: { api: ApiClient; prefix: string; permissions
   )
 
   const open = useCallback(
-    (shortage: ShortageLine | null = null, start: Partial<Pick<AskDraft, 'siteId' | 'itemId' | 'itemColourId' | 'quantity' | 'uom'>> = {}) => {
+    (shortage: ShortageLine | null = null, start: Partial<Pick<AskDraft, 'siteId' | 'itemId' | 'itemColourId' | 'quantity' | 'uom' | 'needDate' | 'reason'>> = {}) => {
       key.current = newIdempotencyKey()
       const today = todayIn(timeZone)
-      const draft = shortage ? shortageDraft(shortage, today, reasonFor?.(shortage) ?? '', can.draft) : { ...newDraft(today, null), ...start }
+      const draft = shortage ? shortageDraft(shortage, today, reasonFor?.(shortage) ?? '', can.draft) : { ...newDraft(today, null), ...start, ...(start.needDate && start.needDate < today ? { needDate: today } : {}) }
       setState({ draft, shortage, options: { status: 'loading' }, busy: false, problem: null, done: null })
       void loadOptions(draft.siteId)
     },
