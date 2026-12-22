@@ -56,6 +56,15 @@ export function mineOf(call: Pick<CallForMe, 'mine' | 'here'>, sent: SentAnswer 
   return { comes: call.mine || here || step === 'ON_THE_WAY', here }
 }
 
+/** The calls for a person hurt that may stand above a window (`away`: put away by this person), and whether one waits for an answer of theirs. */
+export function hurtAbove(calls: readonly CallForMe[], sent: SentAnswers, cards: Cards, away: ReadonlySet<string>): { readonly list: readonly CallForMe[]; readonly waits: boolean } {
+  const list = shownCalls(calls, sent, cards).filter((call) => call.hurt && !away.has(call.id))
+  return { list, waits: list.some((call) => !call.closed && !mineOf(call, sent[call.id]).comes) }
+}
+
+/** Up when a call waits under a window; once up it stays while there is one, also when the window under it is closed. */
+export const nextUp = (up: boolean, covered: boolean, above: { readonly list: readonly unknown[]; readonly waits: boolean }): boolean => above.list.length > 0 && (up || (covered && above.waits))
+
 /**
  * One press on a card: how the card stands after it, and what goes to the office (null: nothing). Null: no press. One answer of a call at a
  * time; none on buttons that were drawn this moment; and none on a button that stands there no more (the screen draws a little later).

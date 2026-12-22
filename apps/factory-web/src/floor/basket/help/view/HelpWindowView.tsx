@@ -308,6 +308,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const again = step.kind === 'problem' || step.kind === 'already'
   return (
     <Modal
+      help={false}
       open={model.open}
       onClose={() => onAction({ type: 'close' })}
       title={title}

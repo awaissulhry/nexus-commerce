@@ -15,7 +15,7 @@ export const SAME_PLACE = Object.freeze({ bounceMs: 700, holdMs: 3_000, /** Pres
 /** Where acts are done. */
 export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls'
 const ACT = 'button, a[href], [role="button"], [role="switch"]'
-const FREE = 'a[href^="tel:"]'
+const FREE = 'a[href^="tel:"], [data-hurt-button]'
 
 export interface Press {
   /** Where the finger was. */

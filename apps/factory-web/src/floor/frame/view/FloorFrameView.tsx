@@ -376,7 +376,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           </div>
         </div>
       </Modal>
-      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
+      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog" help={false}>
         <div className="fw-floor-dialog-body">
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
           <EmergencyLine />
