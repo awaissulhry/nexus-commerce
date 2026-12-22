@@ -5,7 +5,7 @@ import { carryNote, depositCarryPlan, type CarryAllocation } from '@nexus/factor
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
-import { depositPlacesOf, orderInvoicesOpen } from './deposit-waiting'
+import { depositPlacesOf, goodsInvoicedOf, orderInvoicesOpen } from './deposit-waiting'
 import { lockAll, lockMoney } from './locks'
 import { assertMay, officeContextOf, type Reader } from './store'
 
@@ -45,16 +45,19 @@ export async function liveRequestAllocations(db: Reader, depositRequestId: strin
 
 /**
  * What of a deposit may be placed on an invoice of its goods: all of one that never has an invoice of its own (NONE); of one that has
- * (TD02) only the money no invoice of its own is due for, because the goods left or were invoiced before it.
+ * (TD02) only the money no invoice of its own is due for, because the goods left or were invoiced before it. A request that still asks for
+ * money keeps what it has until all its goods are invoiced.
  */
-async function movable(db: Reader, request: { readonly id: string; readonly fiscalDocument: string }): Promise<CarryAllocation[]> {
+async function movable(db: Reader, request: { readonly id: string; readonly fiscalDocument: string; readonly status: string; readonly orderId: string | null; readonly companyId: string; readonly partyId: string }): Promise<CarryAllocation[]> {
   const live = await liveRequestAllocations(db, request.id)
-  if (request.fiscalDocument === 'NONE') return live
+  if (request.fiscalDocument === 'NONE') return request.status === 'PAID' || (await goodsInvoicedOf(db, request))?.stillToInvoice === 0 ? live : []
   // A person drafts its invoice: theirs goes, or they delete it.
   if (live.length === 0 || (await db.invoice.count({ where: { depositRequestId: request.id, docType: 'TD02', status: 'DRAFT' } })) > 0) return []
   const free = new Set((await depositPlacesOf(db, request.id)).filter((place) => place.whole && place.goes !== 'OWN_INVOICE').map((place) => place.allocationId))
   return live.filter((row) => free.has(row.id))
 }
+
+export { orderInvoicesOpen }
 
 export interface CarryInput {
   readonly invoiceId?: string | undefined
@@ -182,8 +185,8 @@ export async function depositsToCarry(db: Reader, orderIds: readonly string[]): 
   const out = new Map<string, { depositRequestId: string; amount: number; ownInvoice: boolean }[]>()
   if (orderIds.length === 0) return out
   const requests = await db.depositRequest.findMany({
-    where: { orderId: { in: [...new Set(orderIds)] }, OR: [{ fiscalDocument: 'NONE', status: 'PAID' }, { fiscalDocument: 'TD02', status: { in: ['OPEN', 'PAID'] } }] },
-    select: { id: true, orderId: true, fiscalDocument: true },
+    where: { orderId: { in: [...new Set(orderIds)] }, status: { in: ['OPEN', 'PAID'] } },
+    select: { id: true, orderId: true, fiscalDocument: true, status: true, companyId: true, partyId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   if (requests.length === 0) return out
@@ -195,7 +198,7 @@ export async function depositsToCarry(db: Reader, orderIds: readonly string[]): 
     const ownInvoice = request.fiscalDocument === 'TD02'
     // Most deposits have their own invoice for all their money: nothing more is read for them.
     if (held <= invoiced.filter((entry) => entry.depositRequestId === request.id).reduce((sum, entry) => sum + entry.grossTotal - entry.credits.reduce((notes, note) => notes + note.grossTotal, 0), 0)) continue
-    const amount = ownInvoice ? (await movable(db, request)).reduce((sum, row) => sum + row.amount, 0) : held
+    const amount = ownInvoice || request.status === 'OPEN' ? (await movable(db, request)).reduce((sum, row) => sum + row.amount, 0) : held
     if (amount > 0) out.set(request.orderId!, [...(out.get(request.orderId!) ?? []), { depositRequestId: request.id, amount, ownInvoice }])
   }
   return out

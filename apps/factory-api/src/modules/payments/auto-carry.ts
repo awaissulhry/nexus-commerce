@@ -1,10 +1,12 @@
 import { DEPOSIT_INVOICE_WAIT_MINUTES } from '@nexus/factory-domain/invoicing/deposit'
-import { command } from '../../core/command'
+import { command, type CommandCaller } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { ordersOfInvoices } from '../invoicing/from-shipment/settlement'
 import { collectionsOf } from '../receivables/notices/settings'
+import { restOnGoodsInvoiceInCommand } from '../sales/deposits/deposits'
 import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
+import { goodsInvoicedOf, waitingDepositsOf } from './deposit-waiting'
 
 /**
  * B-W2b-GB02 (G088; B-W2b-21's gap "no auto-carry"): the worker's `payments.autoCarry` (background.ts W2B_GB02_HANDLERS).
@@ -14,6 +16,9 @@ import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
  * `carryInCommand`: the money locks, each live allocation reversed and placed on the oldest invoice of the order that takes
  * it whole), ONE system command per deposit. A deposit that cannot be carried (an invoice open for less than it holds) is
  * left to a person, its reason audited on the request; nothing is retried by itself.
+ *
+ * And once all goods of an order are invoiced its advances stop asking for what was not paid: the invoice asks for it (a customer is never asked
+ * twice for the same money).
  *
  * Whatever the switch says: money of a deposit WITH an invoice of its own that came after the goods left is never invoiced again; it goes onto
  * this invoice (the switch is about deposits that never have one).
@@ -45,6 +50,22 @@ export function autoCarryHandler(): EventHandler {
           return { carried: true }
         })
       }
+      await askOnlyOnTheInvoice(caller, await caller.withClient((db) => ordersOfInvoices(db, [invoiceId])), event.eventId)
     },
   })
+}
+
+/** Orders whose goods are all invoiced: their advances stop asking, the invoice asks for the rest (also after money moved onto it later). */
+export async function askOnlyOnTheInvoice(caller: CommandCaller, orderIds: readonly string[], causationId: string): Promise<void> {
+  const done = await caller.withClient(async (db) => {
+    const orders = await db.salesOrder.findMany({ where: { id: { in: [...orderIds] }, OR: [{ depositRequests: { some: { status: 'OPEN' } } }, { milestones: { some: { status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] } } } }] }, select: { id: true, companyId: true, partyId: true } })
+    const ids: string[] = []
+    for (const order of orders) {
+      // Money that may still be taken back, or waits for its own invoice, keeps its request until that is done.
+      const young = await db.paymentAllocation.count({ where: { depositRequest: { orderId: order.id, status: 'OPEN' }, amount: { gt: 0 }, createdAt: { gt: new Date(serverClock.now().getTime() - DEPOSIT_INVOICE_WAIT_MINUTES * 60_000) } } })
+      if (young === 0 && (await waitingDepositsOf(db, [order.id])).length === 0 && (await goodsInvoicedOf(db, { orderId: order.id, companyId: order.companyId, partyId: order.partyId }))?.stillToInvoice === 0) ids.push(order.id)
+    }
+    return ids
+  })
+  for (const orderId of done) await command(caller, { name: 'payments.depositRestOnInvoice', input: { orderId }, causationId }, async (tools) => ({ waived: await restOnGoodsInvoiceInCommand(tools, orderId) }))
 }

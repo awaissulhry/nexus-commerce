@@ -13,7 +13,9 @@ describe('which deposit is carried', () => {
     expect(carryRequestProblem({ ...paidNone, fiscalDocument: 'TD02' })).toBeNull()
     expect(carryRequestProblem({ ...paidNone, fiscalDocument: 'TD02', status: 'OPEN' })).toBeNull()
     expect(depositCarryPlan({ ...paidNone, fiscalDocument: 'TD02' }, [], []).problem).toContain('has its own deposit invoice')
-    expect(carryRequestProblem({ ...paidNone, status: 'OPEN' })).toContain('only a PAID deposit')
+    // Half of it was paid when all its goods are invoiced: that half moves too.
+    expect(carryRequestProblem({ ...paidNone, status: 'OPEN' })).toBeNull()
+    expect(carryRequestProblem({ ...paidNone, status: 'CANCELLED' })).toContain('CANCELLED')
     expect(carryRequestProblem({ ...paidNone, orderId: null })).toContain('names no order yet')
   })
 })

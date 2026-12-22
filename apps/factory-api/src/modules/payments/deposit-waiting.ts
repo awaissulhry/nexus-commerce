@@ -58,7 +58,7 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
   return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
 }
 
-const REQUEST = { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
+const REQUEST = { id: true, status: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
 
 /**
  * What the deposit's own invoices say of the money that is still there: one that was credited BECAUSE its money went back says nothing of the
@@ -90,6 +90,7 @@ export async function depositPlacesOf(db: CommandTx, depositRequestId: string): 
     invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
     goodsLeftAt: await goodsLeftAt(db, request.orderId),
     goods: await goodsInvoicedOf(db, request),
+    asksMore: request.status === 'OPEN',
     noneNow: await noDepositInvoiceNow(db, request.partyId, serverClock.now()),
   })
 }

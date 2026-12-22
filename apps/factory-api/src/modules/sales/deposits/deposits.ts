@@ -8,6 +8,7 @@ import { depositRequestFor, paymentInstructions, type BankDetails, type DepositD
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { lockAll } from '../../payments/locks'
 
 /**
  * Deposit requests (B-W1-24; SAL-195, FIN-066; Q12: an acconto paid by bank transfer): the sales module's commands on
@@ -192,6 +193,30 @@ export async function reopenDepositInCommand(tools: CommandTools, requestId: str
     tools.emit({ type: 'sales_order.schedule_changed', subject: step.orderId, companyId: step.companyId, payload: { orderId: step.orderId, number: step.order.number, change: 'REOPENED', milestoneIds: [step.id], partyId: step.partyId } })
   }
   return true
+}
+
+export const REST_ON_INVOICE = 'The goods are invoiced: their invoice asks for the rest.'
+
+/**
+ * All goods of an order are invoiced: what its advances still ask for is on their invoice, so they stop asking (OPEN → WAIVED, with why); what
+ * was paid on them was taken off or moved there. Inside a command; the requests' money locks first, then the order's row.
+ */
+export async function restOnGoodsInvoiceInCommand(tools: CommandTools, orderId: string): Promise<string[]> {
+  const { tx, now } = tools
+  const open = await tx.depositRequest.findMany({ where: { orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
+  await lockAll(tx, tools.context, 'deposit', open.map((row) => row.id))
+  const order = await tx.salesOrder.update({ where: { id: orderId }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true, number: true, companyId: true, partyId: true } })
+  const requests = await tx.depositRequest.findMany({ where: { orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
+  const steps = await tx.salesOrderMilestone.findMany({ where: { orderId, status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] } }, select: { id: true, kind: true, depositRequestId: true }, orderBy: { id: 'asc' } })
+  for (const step of steps) await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { status: 'WAIVED', statusNote: REST_ON_INVOICE, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+  for (const request of requests) {
+    const milestoneIds = steps.filter((step) => step.depositRequestId === request.id).map((step) => step.id)
+    await tx.depositRequest.update({ where: { id: request.id }, data: { status: 'WAIVED', statusNote: REST_ON_INVOICE, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'orders.waiveDeposit', recordType: 'DepositRequest', recordId: request.id, companyId: order.companyId, before: { status: 'OPEN' }, after: { status: 'WAIVED', orderId, milestoneIds }, reason: REST_ON_INVOICE })
+    tools.emit({ type: 'deposit_request.waived', subject: request.id, companyId: order.companyId, payload: { depositRequestId: request.id, orderId, number: order.number, partyId: order.partyId, milestoneIds } })
+  }
+  if (steps.length > 0) tools.emit({ type: 'sales_order.schedule_changed', subject: orderId, companyId: order.companyId, payload: { orderId, number: order.number, change: 'WAIVED', milestoneIds: steps.map((step) => step.id), partyId: order.partyId } })
+  return requests.map((row) => row.id)
 }
 
 // ---- how to pay it -------------------------------------------------------------------------------------------------

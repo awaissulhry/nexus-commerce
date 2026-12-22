@@ -341,6 +341,38 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     expect(await state(request)).toEqual({ status: 'PAID', held: 20000 })
   })
 
+  it('half a deposit was paid when all goods are invoiced: that half goes onto the invoice, and only the invoice asks for the rest', async () => {
+    const { serialSalesOrderId } = money.shipping.quality
+    const half = async (fiscalDocument: 'TD02' | 'NONE'): Promise<string> => {
+      const id = newId()
+      await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 20111, '2026-12-01', $6::"DepositFiscalDocument", 'MADE_UP')`, [id, A.tenant, A.companyA, A.brand, serialSalesOrderId, fiscalDocument])
+      return id
+    }
+    const [invoice] = await admin(`SELECT i.id FROM "Invoice" i JOIN "InvoiceLine" l ON l."invoiceId" = i.id JOIN "SalesOrderLine" o ON o.id = l."salesOrderLineId" WHERE i."docType" = 'TD01' AND i.status = 'ISSUED' AND o."orderId" = $1 LIMIT 1`, [serialSalesOrderId])
+    const open = (await openItem(invoice!.id)).openAmount
+    const issued = () => autoCarryHandler().handle({ eventId: newId(), type: 'invoice.issued', payload: { invoiceId: invoice!.id } } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
+    // With an invoice of its own: its step, ten minutes later, moves what was paid and the request stops asking.
+    const own = await half('TD02')
+    const paid = await pay(own, 10111, 'TRN-FIRST-0016', YESTERDAY())
+    expect(await state(own)).toEqual({ status: 'OPEN', held: 10111 })
+    await issued()
+    expect(await state(own)).toEqual({ status: 'OPEN', held: 10111 })
+    await later(11, () => worker(paid))
+    expect(await depositInvoices(own)).toEqual([])
+    expect(await state(own)).toEqual({ status: 'WAIVED', held: 0 })
+    expect((await openItem(invoice!.id)).openAmount).toBe(open - 10111)
+    // One that never has an invoice of its own: at the issue of the goods' invoice, while the company's switch is on.
+    const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND "companyId" = $2 RETURNING id`, [A.tenant, A.companyA])
+    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $3, true)`, [newId(), A.tenant, A.companyA])
+    const none = await half('NONE')
+    await pay(none, 5111, 'TRN-FIRST-0017', YESTERDAY())
+    expect((await openItem(invoice!.id)).depositToCarry).toEqual([{ depositRequestId: none, amount: 5111 }])
+    await later(11, issued)
+    expect(await state(none)).toEqual({ status: 'WAIVED', held: 0 })
+    expect((await openItem(invoice!.id)).openAmount).toBe(open - 10111 - 5111)
+    expect(await openItem(none)).toBeUndefined()
+  })
+
   it('all the goods of an order are invoiced: more money than is open gets no invoice of its own and waits for a person', async () => {
     const request = newId()
     await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 80000, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT')`, [request, A.tenant, A.companyA, A.brand, money.shipping.quality.serialSalesOrderId])

@@ -114,8 +114,8 @@ export interface GoodsInvoiced {
  *   BY_HAND              it fits on none of them (more was paid than is open): a person decides
  */
 export type DepositMoneyGoes = 'OWN_INVOICE' | 'GOODS_INVOICE' | 'LATER_GOODS_INVOICE' | 'BY_HAND'
-export function depositMoneyGoes(input: { readonly amount: MinorUnits; /** An invoice of its own is due by the day it was paid. */ readonly due: boolean; /** None of it is invoiced: it can move as a whole. */ readonly whole: boolean; readonly goods: GoodsInvoiced | null }): DepositMoneyGoes {
-  if (input.goods && input.whole && input.goods.open.some((open) => open >= input.amount)) return 'GOODS_INVOICE'
+export function depositMoneyGoes(input: { readonly amount: MinorUnits; /** An invoice of its own is due by the day it was paid. */ readonly due: boolean; /** None of it is invoiced: it can move as a whole. */ readonly whole: boolean; readonly goods: GoodsInvoiced | null; /** The request still asks for money and goods are still to be invoiced: what is paid on it stays there. */ readonly asksMore?: boolean }): DepositMoneyGoes {
+  if (input.goods && input.whole && !input.asksMore && input.goods.open.some((open) => open >= input.amount)) return 'GOODS_INVOICE'
   if (input.goods && input.goods.stillToInvoice < input.amount) return 'BY_HAND'
   return input.due ? 'OWN_INVOICE' : 'LATER_GOODS_INVOICE'
 }
@@ -134,6 +134,8 @@ export interface DepositMoneyFacts {
   readonly goods?: GoodsInvoiced | null
   /** By the customer's tax details of today a deposit has no invoice of its own (a business of the EU whose number is checked). */
   readonly noneNow?: boolean
+  /** The request is not paid in full. */
+  readonly asksMore?: boolean
 }
 
 export interface DepositMoneyPlace extends WaitingDepositMoney {
@@ -149,6 +151,7 @@ export function depositMoneyPlaces(facts: DepositMoneyFacts): DepositMoneyPlace[
   let covered = Math.max(0, facts.invoicedOnce)
   const open = [...(facts.goods?.open ?? [])]
   let still = facts.goods?.stillToInvoice ?? 0
+  const asksMore = facts.asksMore === true && still > 0
   const places: DepositMoneyPlace[] = []
   for (const payment of [...facts.payments].filter((row) => row.amount > 0).sort((a, b) => a.writtenAt.getTime() - b.writtenAt.getTime() || a.paymentId.localeCompare(b.paymentId))) {
     const taken = Math.min(covered, payment.amount)
@@ -164,7 +167,7 @@ export function depositMoneyPlaces(facts: DepositMoneyFacts): DepositMoneyPlace[
       writtenBeforeTheyLeft: facts.goodsLeftAt !== null && facts.goodsLeftAt.at > payment.writtenAt,
     })
     const whole = taken === 0
-    const goes = depositMoneyGoes({ amount, due: decision.required && facts.noneNow !== true, whole, goods: facts.goods ? { open, stillToInvoice: still } : null })
+    const goes = depositMoneyGoes({ amount, due: decision.required && facts.noneNow !== true, whole, goods: facts.goods ? { open, stillToInvoice: still } : null, asksMore })
     if (goes === 'GOODS_INVOICE') open[open.findIndex((left) => left >= amount)]! -= amount
     else if (goes !== 'BY_HAND') still -= amount
     places.push({ paymentId: payment.paymentId, allocationId: payment.allocationId ?? null, paidOn: payment.paidOn, writtenAt: payment.writtenAt, amount, whole, goes })

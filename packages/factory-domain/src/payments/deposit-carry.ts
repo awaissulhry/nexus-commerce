@@ -16,6 +16,9 @@ import { amountText } from '../invoicing/invoices'
  * invoice of that order, the opposite amount, once per reversal; a reversal without its carry fails at commit). The request
  * stays PAID (its allocations add up to 0): the order's settlement counts the money on the invoice instead.
  *
+ * Half of a deposit was paid when all its goods are invoiced: that half moves too, and the invoice asks for the rest (the request stops asking:
+ * payments/auto-carry). While goods are still to be invoiced it stays: the request still asks for what is missing.
+ *
  * An allocation is carried whole onto one invoice (one carry per reversal, of the opposite amount). With an invoice named,
  * every allocation goes onto it; without, each goes onto the order's oldest invoice whose open amount still takes it.
  */
@@ -54,7 +57,7 @@ export interface CarryStep {
 export function carryRequestProblem(request: CarryRequest): string | null {
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'its order'
   if (request.orderId === null) return 'This deposit request names no order yet: its money is carried onto an invoice of the order once the order exists.'
-  if (request.status !== 'PAID' && !(request.fiscalDocument === 'TD02' && request.status === 'OPEN')) return `The deposit of ${order} is ${request.status}: only a PAID deposit is carried onto the order's invoice.`
+  if (request.status !== 'PAID' && request.status !== 'OPEN') return `The deposit of ${order} is ${request.status}: only what is paid on an open or a paid deposit is carried onto the order's invoice.`
   return null
 }
 
