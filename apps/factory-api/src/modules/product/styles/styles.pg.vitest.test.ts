@@ -177,6 +177,8 @@ describe('the size scale library (PRD-047)', () => {
     // A measure with one end only is refused, and the end that is missing is named.
     const half = await refused('maker', 'POST', '/product/size-scales', { code: 'USUAL-3', name: 'Half', sizes: [{ code: '50', bodyMeasures: { chest: { min: '98', max: null, unit: 'cm' } } }] }, 400)
     expect(half.issues.map((issue: { path: string }) => issue.path)).toEqual(['body/sizes/0/bodyMeasures/chest/max'])
+    // Put away: the lists below are the ones of the other tests.
+    for (const id of [made.id, own.id]) await ok('maker', 'POST', `${path(id)}/archive`, { version: (await ok('maker', 'GET', path(id))).scale.version })
   })
 
   it('edits an unused scale freely: code, order, size codes', async () => {
