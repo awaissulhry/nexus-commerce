@@ -20,7 +20,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
-import { giveFirstPrice } from '../sales/order-price/write'
+import { giveLinePrice, priceIsAsked } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
@@ -350,7 +350,8 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
   if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
   // Its first price is no change of the order: it may come after the goods left too, and the customer is asked with the last one (sales/order-price).
-  else if (found.line.priceToFollow) await giveFirstPrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
+  // The same while they still think about it: another price is asked in place of the one before, so they never have two questions about it.
+  else if (found.line.priceToFollow || (await priceIsAsked(caller, found.order.id))) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price, agreed }, body.freeReason, idempotencyKey)
   else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed, freeReason: body.freeReason }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
@@ -371,7 +372,8 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   if (agreed === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
-  } else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
+  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, undefined, idempotencyKey, 'AGREED')
+  else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
