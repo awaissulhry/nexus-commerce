@@ -80,7 +80,7 @@ describe('labels still to print', () => {
   it('a label that came after the check is looked at with one press, and that can be taken back', () => {
     const later = line({ owed: 0, unlabelled: 0, toLook: 2 })
     const html = draw([later])
-    for (const words of ['Labels to look at', '2 garments were checked before their labels were there.', 'The labels are on and good']) expect(html).toContain(words)
+    for (const words of ['Labels to look at', '2 labels came after the check. Put them on the garments, then press:', 'The labels are on and good']) expect(html).toContain(words)
     expect(html).not.toContain('Print the')
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(draw([line({ owed: 0, unlabelled: 0, toLook: 1, may: { print: true, elsewhere: true, look: false } })])).not.toContain('<button')
