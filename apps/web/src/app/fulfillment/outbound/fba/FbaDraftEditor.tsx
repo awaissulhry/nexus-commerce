@@ -25,6 +25,7 @@ import {
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { ADD_SKUS, NOTICES, addedSkus, productChoices, productSearchUrl, writeOutcome, type Notice } from './fbaShipments'
+import { takeNeedNote, type NeedNote } from './send/fromNeed'
 import { SendQuantities } from './send/SendQuantities'
 import { PRICE_COPY } from './send/sendFrameModel'
 import { needLine } from './send/sendQuantitiesModel'
@@ -86,6 +87,8 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   const [pickError, setPickError] = useState<string | null>(null)
   /** "Add SKUs" found nothing to add (a parent whose variations have no free units at From). */
   const [addNote, setAddNote] = useState<string | null>(null)
+  /** What the "Send 36 units" press could not do as its button said (other units, SKUs left out). */
+  const [needNote, setNeedNote] = useState<{ planId: string; note: NeedNote } | null>(null)
 
   /* ── reading the draft (on opening, after From / To, after SKUs were added or removed) ─────────── */
 
@@ -110,6 +113,8 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   useEffect(() => {
     setDraft(null); setForm(null); setSave({ state: 'idle' }); setFailure(null)
     if (planId) void read(false)
+    const note = planId ? takeNeedNote(planId) : null
+    setNeedNote((was) => (note && planId ? { planId, note } : was?.planId === planId ? was : null))
   }, [planId, read])
 
   /* ── saving as the person types ─────────────────────────────────────────────────────────────── */
@@ -317,6 +322,11 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
       )
   ) : (
     <div className={styles.draft}>
+      {needNote && needNote.planId === planId && (
+        <Banner tone="info" title={needNote.note.title} onDismiss={() => setNeedNote(null)}>
+          {needNote.note.lines.map((words) => <div key={words}>{words}</div>)}
+        </Banner>
+      )}
       {addNote && <Banner tone="info" onDismiss={() => setAddNote(null)}>{addNote}</Banner>}
       {save.state === 'error' && (
         <Banner tone="danger" title={save.code === 'DRAFT_EXISTS' ? 'Another draft has this From and To' : 'The draft was not saved'}>{save.message}</Banner>

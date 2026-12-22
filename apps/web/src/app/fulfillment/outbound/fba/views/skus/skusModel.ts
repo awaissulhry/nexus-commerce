@@ -22,6 +22,7 @@ import { whenWords } from '../../../../_lib/whenWords'
 import { needsPermission } from '../../../../_lib/heldWords'
 import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
+import { needPress } from '../../send/fromNeed'
 import { SUPPLY_LEVEL_WORDS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { fbaBandLevel, fbaBandRank, fbaBandTone, fbaBandWords, fbaRunwayZones, fbaSupplyLevel, isFbaBand } from '../fbaBand'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
@@ -539,6 +540,9 @@ export interface SkuRowView {
   /** v3 (F39): the SKU's level at Amazon (the strip, the Supply filter); null with no Amazon sales. */
   supplyLevel: SupplyLevel | null
   sendLine: SendLineView
+  /** Units a send made now takes (the business's own numbers, as the draft uses them), and units in drafts already. */
+  sendNow: number
+  inDrafts: number
   casePack: CasePackView
   /** "12 – 120": the smallest send and the most units a SKU. */
   minMax: string
@@ -623,6 +627,8 @@ export function skuRow(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'setting
     runway: runwaySpec(row, settings, answer.from.code),
     supplyLevel: fbaSupplyLevel(row),
     sendLine: sendLine(row, settings),
+    sendNow: !serverRow.skip && serverRow.ours ? serverRow.ours.units : 0,
+    inDrafts: serverRow.inDrafts,
     casePack: casePack(row, settings),
     minMax: minMaxText(auto?.unitLimits?.min ?? null, rule?.maxUnitsPerSku ?? auto?.unitLimits?.max ?? null),
     advice: advice(row, answer.market),
@@ -666,6 +672,23 @@ export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' 
     && (p.rule ? (p.rule === 'none' ? r.ruleId === null : r.ruleId === p.rule) : (!inRuleOnly || !!p.unread || r.ruleId !== null))
     && (!p.unread || notRead(r))
     && (!p.decision || r.decisionKey === p.decision))
+}
+
+/** The rows' one button: the draft of the SKUs that need units (one send goes to one market), or the open draft they are
+ *  in; null = nothing to send. */
+export function skusPress(
+  rows: readonly Pick<SkuRowView, 'productId' | 'market' | 'sendNow' | 'inDrafts'>[], from: string | null,
+  sends: ReadonlyArray<{ status: string; market: string | null; from: string | null; units: number }>,
+): { label: string; shown: number | null; market: string; productIds: string[]; held: string | null } | null {
+  const need = rows.filter((r) => r.sendNow > 0)
+  const go = need.length ? need : rows.filter((r) => r.inDrafts > 0)
+  if (go.length === 0) return null
+  const market = go[0].market
+  const productIds = go.map((r) => r.productId)
+  if (go.some((r) => r.market !== market)) return { label: 'Send to Amazon', shown: null, market, productIds, held: 'Pick one market first: one send goes to one market.' }
+  const lines = go.filter((r) => r.inDrafts > 0).map((r) => ({ productId: r.productId }))
+  const drafts = sends.filter((x) => x.status === 'DRAFT' && x.market === market && x.from === from).map((x) => ({ units: x.units, lines }))
+  return { ...needPress({ units: go.reduce((n, r) => n + r.sendNow, 0), productIds }, drafts), market, productIds, held: null }
 }
 
 /* ── the strip and the count (v3: the ladder itself is `skusV3.ts`) ───────────────────────────── */

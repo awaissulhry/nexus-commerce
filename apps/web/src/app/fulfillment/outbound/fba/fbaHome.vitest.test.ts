@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fbaLegacyRedirect } from '../_lib/fbaLegacyRedirect'
-import { automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, withHomeParams, fbaSkusHeader, headerAges, pollsFor } from './fbaHome'
+import { automationPill, isOldView, needsViewWritten, parseHomeParams, readAutomationHome, restockAge, withHomeParams, fbaSkusHeader, headerAges, pollsFor } from './fbaHome'
 
 /** The FBA home (visual pass P2 §A1): the address, the old automation addresses, the header's words. */
 
@@ -50,6 +50,12 @@ describe('the address', () => {
     // On load the old address is written as its lane, plan and tab kept.
     expect([isOldView('active'), isOldView('rules'), isOldView('toString'), isOldView(null)]).toEqual([true, false, false, false])
     expect(withHomeParams('view=active&plan=p1&tab=shipments', {})).toBe('?view=shipments&plan=p1&tab=shipments&lane=working')
+  })
+
+  it('a link that names only a SKU (Supply desk, Stock) opens it on SKUs, and closing it stays there', () => {
+    expect(parseHomeParams('sku=GALE-M').view).toBe('skus')
+    expect(withHomeParams('sku=GALE-M', {})).toBe('?view=skus&sku=GALE-M')
+    expect(['sku=GALE-M', 'view=done', 'view=skus&sku=a', 'plan=p1', ''].map(needsViewWritten)).toEqual([true, true, false, false, false])
   })
 
   it('changes: a lane or search keep the rest; another view drops the board\'s state; closing a plan drops its tab and ask', () => {

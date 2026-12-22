@@ -2,7 +2,7 @@ import { FBA_EXCEPTION_CODES } from '@nexus/shared/fba-exceptions'
 import { describe, expect, it } from 'vitest'
 
 import {
-  capacityViews, cardView, coverViews, decideBody, decideOutcome, lastNightView, levelChoices, levelPill, lowLines, needsCount, needsYouWords,
+  capacityViews, cardView, coverViews, decideBody, decideOutcome, lastNightView, levelChoices, levelPill, lowLines, lowPress, needsCount, needsYouWords,
   nextRunItems, nextRunWhen, noRunWords, openFixHref, parseToday, phoneLine, readAgesWords, rulesLevelWords, sendView, todayStates,
   type TodayAnswer, type TodayCard, type TodayLow, type TodaySend,
 } from './todayModel'
@@ -225,16 +225,16 @@ describe('Needs you: the sends that wait for a person (easy send slice 7)', () =
   it('a send names its way, its units and how long it waits, and opens its window', () => {
     expect(sendView(send(), NOW)).toEqual({
       id: 'plan-1', href: '/fulfillment/outbound/fba?view=shipments&plan=plan-1', title: 'IT-MAIN → Amazon IT', sub: '4 SKUs · 36 u · waits 3 h',
-      tone: 'warning', pill: 'Price ready', flag: 'Amazon\'s price is ready. Nothing is booked yet.', action: 'Choose a price',
+      tone: 'warning', pill: 'Price ready', flag: 'Amazon\'s price is ready. Nothing is booked yet.', action: 'See the price',
     })
     expect(sendView(send({ from: null, market: null, since: null, skus: 1 }), NOW)).toMatchObject({ title: 'Own stock → Amazon', sub: '1 SKU · 36 u' })
   })
 
   it('each state says the next act', () => {
     const say = (over: Partial<TodaySend>) => { const v = sendView(send(over), NOW); return [v.pill, v.flag, v.action] }
-    expect(say({ status: 'DRAFT' })).toEqual(['Not sent yet', 'A draft: nothing was sent to Amazon yet.', 'Open the draft'])
+    expect(say({ status: 'DRAFT' })).toEqual(['Not sent yet', 'A draft: nothing was sent to Amazon yet.', 'Continue · 36 units'])
     expect(say({ pricesEnded: true })).toEqual(['Price ended', 'Amazon\'s prices ended. Ask Amazon again.', 'Open the send'])
-    expect(say({ words: 'Nothing was booked: the price moved.' })).toEqual(['Not booked', 'Nothing was booked: the price moved.', 'Choose a price'])
+    expect(say({ words: 'Nothing was booked: the price moved.' })).toEqual(['Not booked', 'Nothing was booked: the price moved.', 'See the price'])
     expect(say({ status: 'READY_TO_SHIP' })).toEqual(['Labels ready', 'Print the labels. Mark the send shipped when the boxes leave.', 'Print labels'])
     expect(say({ status: 'READY_TO_SHIP', amazonShowsShipped: true })).toEqual(['Not marked shipped', 'Amazon shows the boxes on the way. Mark the send shipped, so the units leave your stock.', 'Open the send'])
     expect(say({ status: 'FAILED', words: 'Box weight exceeds the limit.' })).toEqual(['Stopped', 'Box weight exceeds the limit.', 'Open the send'])
@@ -319,6 +319,14 @@ describe('the SKUs low at Amazon, also with automatic sending Off (easy send C1)
     ])
     expect(needsCount(t)).toBe(3)
     expect(todayStates(at({ notRead: 2 }), NOW, TZ).calm).toBeNull()
+  })
+
+  it('the button names what the window opens with: the low units, plus the open Italian draft they join', () => {
+    const low = { ...LOW, ...four }
+    const press = (sends: TodaySend[]) => lowPress(answer({ needsYou: { count: sends.length, cards: [], sends, comingLater: {} }, low }), four)
+    expect(press([])).toEqual({ label: 'Send 36 units', shown: 36, joins: null })
+    expect(press([send({ status: 'READY_TO_SHIP' }), send({ status: 'DRAFT', market: 'DE', units: 5 })])).toEqual({ label: 'Send 36 units', shown: 36, joins: null })
+    expect(press([send({ status: 'DRAFT', units: 11 })])).toEqual({ label: 'Continue · 47 units', shown: 47, joins: 'They join the open draft (11 units).' })
   })
 
   it('nothing low, no cards: nothing needs you, also when Off', () => {

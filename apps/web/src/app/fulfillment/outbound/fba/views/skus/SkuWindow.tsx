@@ -23,7 +23,7 @@ import { ExternalLink } from 'lucide-react'
 import { RunwayChart } from '@/design-system/charts/runway'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { Card, Disclosure, KeyValue, SummaryTable } from '@/design-system/components'
+import { Banner, Card, Disclosure, KeyValue, SummaryTable } from '@/design-system/components'
 import { DetailModal, LiveNote, type DetailModalProps, type DetailNav } from '@/design-system/patterns'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import { SupplyCard, type SupplyLinkComponent } from '@/design-system/viz/supply'
@@ -35,7 +35,7 @@ import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
 import { fbaBandTone, fbaBandWords } from '../fbaBand'
 import { COPY, NEW_RULE_HREF, SUPPLY_TAB, ruleHref, type LastRunRow, type SkuWindowTab, type WindowView } from './skusModel'
-import { windowTabs } from './skusV3'
+import { windowTabs, type SkuWindowAction } from './skusV3'
 import s from './skus.module.css'
 
 export interface SkuWindowProps {
@@ -53,7 +53,11 @@ export interface SkuWindowProps {
   runs: LastRunRow[] | null
   runsError: string | null
   /** The footer's one primary step (an exception, the open proposal, the booked send); null = Close alone. */
-  action: { label: string; href: string } | null
+  action: SkuWindowAction | null
+  /** "Send 25 units" for this SKU (the footer's class); null = nothing to send. */
+  send: ((className: string) => ReactNode) | null
+  /** Why the press opened no send. */
+  sendFailed: string | null
   returnFocusTo?: DetailModalProps['returnFocusTo']
   /** The runway's day 0, and when the numbers were read ("Updated 08:31 · live"). */
   today: Date
@@ -101,7 +105,7 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
   return <section className={s.block} aria-label={named ? 'Supply status' : undefined}>{body}</section>
 }
 
-export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClose, runs, runsError, action, returnFocusTo, today, tab, onTab, storyHref, phone }: SkuWindowProps) {
+export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClose, runs, runsError, action, send, sendFailed, returnFocusTo, today, tab, onTab, storyHref, phone }: SkuWindowProps) {
   const story = tab === SUPPLY_TAB
   const supply = useSupplyStatus(view?.productId ?? null, { enabled: open && !story, stream: 'outbound' })
   return (
@@ -123,10 +127,12 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
           <LiveNote updatedAt={view ? today : null} live />
           <Button className={s.footBtn} onClick={onClose}>{COPY.close}</Button>
           <span className="grow" />
-          {action && <Button className={s.footBtn} variant="primary" asChild><Link href={action.href}>{action.label}</Link></Button>}
+          {action && <Button className={s.footBtn} variant={action.card || !send ? 'primary' : 'secondary'} asChild><Link href={action.href}>{action.label}</Link></Button>}
+          {!action?.card && send?.(s.footBtn)}
         </>
       )}
     >
+      {sendFailed && <Banner tone="warning" title="No send was opened">{sendFailed}</Banner>}
       {view && (story
         ? <SupplyStory productId={view.productId} sku={view.sku} here="outbound" stream="outbound" layout={phone ? 'phone' : 'auto'} />
         : tab === 'forecast' ? <ForecastTab view={view} />

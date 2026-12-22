@@ -42,7 +42,7 @@ import { SendCard } from './today/SendCard'
 import { MONEY_NOTE, voidHeld, voidRowView, type VoidTarget } from './today/stopVoidModel'
 import {
   capacityViews, cardView, coverViews, lastNightView, laterWords, lowLines,
-  needsCount, needsYouWords, nextRunItems, noRunWords, phoneLine, planHref, sendView, todayStates, type TodayAnswer,
+  lowPress, needsCount, needsYouWords, nextRunItems, noRunWords, phoneLine, planHref, sendView, todayStates, type TodayAnswer,
 } from './today/todayModel'
 import s from './today/today.module.css'
 
@@ -184,7 +184,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
               <article key={line.id} className={s.card} data-tone={line.id === 'waits' ? 'neutral' : 'warning'} data-fba-low={line.id}>
                 <p className={s.flag}><AlertTriangle size={15} aria-hidden /> <span>{line.words}</span></p>
                 <div className={s.actions}>
-                  {line.send && <LowStockSend low={line.send} phone={phone} heldReason={heldReason} />}
+                  {line.send && <LowStockSend low={line.send} press={lowPress(today, line.send)} phone={phone} heldReason={heldReason} />}
                   {line.link && <Button size="sm" touch={phone} asChild><Link href={line.link.href}>{line.link.label}</Link></Button>}
                 </div>
               </article>

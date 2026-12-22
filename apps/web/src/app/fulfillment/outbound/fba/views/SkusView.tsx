@@ -32,10 +32,11 @@ import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { useStockSupply } from '../../../_area/supply/useStockSupply'
 import { SKU_COLUMNS, SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
+import { SendNeedButton } from '../send/SendNeedButton'
 import {
   COPY, NOT_READ_TEXT, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, countText, csvName, filterRows,
   SKUS_NONE_UNREAD, SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadCount, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
-  skuRefusalState, skuRows, skusChange, skusCsv, stripRows, unknownSku, windowRow, windowView,
+  skuRefusalState, skuRows, skusChange, skusCsv, skusPress, stripRows, unknownSku, windowRow, windowView,
   type AutoRead, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkuRowView, type SkusParams,
 } from './skus/skusModel'
 import { STRIP_COPY, readProposalRefs, supplyCounts, supplySummary, windowAction, type SkuProposalRef } from './skus/skusV3'
@@ -116,7 +117,9 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   const refusal = current ? read.refusal : null
   const all = useMemo(() => (answers ? skuRows(answers, auto.data) : []), [answers, auto.data])
   // v3 lists the SKUs in a rule once the rules are read (the Rule chip's "No rule" shows the rest).
-  const inRuleOnly = !!auto.data
+  // With no rule at all every FBA SKU is listed: a person can send without one.
+  const noRules = auto.data?.rules.length === 0
+  const inRuleOnly = !!auto.data && !noRules
   const rows = useMemo(() => filterRows(all, state, inRuleOnly), [all, state, inRuleOnly])
 
   // ── The pages (25 a page; a filter starts again at page 1) ──
@@ -194,6 +197,19 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   }, [winProduct, automationTick])
   const winHist = hist && hist.productId === winProduct ? hist : null
   const runs = useMemo(() => (winHist?.lines ? lastRuns(winHist.lines, winHist.pending, winRow?.inDrafts ?? 0) : null), [winHist, winRow?.inDrafts])
+  // "Send 36 units": the SKUs shown that need units, or this SKU. An open card on the SKU is decided first, there.
+  const [sendFailed, setSendFailed] = useState<{ sku: string | null; words: string } | null>(null)
+  useEffect(() => { setSendFailed(null) }, [state.sku, filterKey])
+  const sends = ctx.today?.needsYou.sends ?? []
+  const fromCode = answer?.from.code ?? null
+  const listPress = skusPress(rows, fromCode, sends)
+  const winPress = winRow && win ? skusPress(all.filter((r) => r.productId === winRow.productId && r.market === win.answer.market), fromCode, sends) : null
+  const sendButton = (p: NonNullable<ReturnType<typeof skusPress>>, sku: string | null, extra: { className?: string; block?: boolean; size?: 'md' } = {}) => (
+    <SendNeedButton
+      label={p.label} productIds={p.productIds} market={p.market} shown={p.shown} heldReason={ctx.heldReason ?? p.held} phone={phone}
+      onFailed={(words) => setSendFailed({ sku, words })} {...extra}
+    />
+  )
   const action = winProduct && winHist ? windowAction(winProduct, winHist.refs, query) : null
 
   const open = useCallback((sku: string) => go({ sku }), [go])
@@ -280,6 +296,8 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
     <FilterBar layout="chips" dimensions={dimensions} activeCount={activeFilters} onClear={() => go({ market: null, supply: null, rule: null, decision: null })} />
   )
   const tools = (
+    <>
+    {listPress && sendButton(listPress, null)}
     <AreaToolbarEnd
       views={gridState as never}
       viewsHeldReason={ctx.heldReason}
@@ -292,9 +310,11 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
       onExport={exportCsv}
       exportHeldReason={answer ? (rows.length ? null : 'No rows to export') : 'The FBA numbers are not read yet.'}
     />
+    </>
   )
 
-  const counted = stripRows(all)
+  const counted = noRules ? all : stripRows(all)
+  const stripTitle = noRules ? STRIP_COPY.titleAll : STRIP_COPY.title
   // SKUs, not rows: a SKU is listed once per market.
   const unreadCount = new Set(all.filter(notRead).map((r) => r.productId)).size
   const summary = supplySummary(counted)
@@ -305,8 +325,8 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
     <div className={s.view}>
       <div className={s.strip}>
         <SupplyLadderBar
-          label={STRIP_COPY.title}
-          title={STRIP_COPY.title}
+          label={stripTitle}
+          title={stripTitle}
           counts={supplyCounts(counted)}
           summary={answer ? <><span className={s.stripCount}>{summary.count}</span>{summary.atRisk && <> · <span className={s.stripBelow}>{summary.atRisk}</span></>}</> : undefined}
           noun="SKUs"
@@ -330,6 +350,8 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
           {NOT_READ_TEXT}
         </Banner>
       )}
+      {sendFailed && sendFailed.sku === null && <Banner tone="warning" title="No send was opened" onDismiss={() => setSendFailed(null)}>{sendFailed.words}</Banner>}
+      {phone && listPress && sendButton(listPress, null, { block: true })}
       <SkusGrid
         phone={phone}
         rows={answer ? pageRows : null}
@@ -361,6 +383,8 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         runs={runs}
         runsError={winHist?.error ?? null}
         action={action}
+        send={winPress ? (className) => sendButton(winPress, state.sku, { className, size: 'md' }) : null}
+        sendFailed={sendFailed && sendFailed.sku === state.sku ? sendFailed.words : null}
         today={today}
         tab={state.tab}
         onTab={(tab) => go({ tab })}

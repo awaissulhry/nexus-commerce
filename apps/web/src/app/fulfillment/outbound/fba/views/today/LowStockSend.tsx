@@ -1,24 +1,27 @@
 'use client'
 
-/**
- * The place of the "Send 36 units" button on Today (easy send C1): the SKUs low at Amazon that can be sent now.
- * TO WIRE: a primary `Button` "Send {low.units} units" (held with `heldReason`) that posts `low.productIds` to
- * POST /api/fba/inbound/drafts/from-need and opens the send at `planHref(planId)`. Until then it links to the SKUs
- * screen, which shows the units to send per SKU; it never looks like a send button.
- */
-import { Button } from '@/design-system/primitives'
-import Link from '@/lib/workspaces/Link'
+/** "Send 36 units" on Today (Easy Send): the SKUs low at Amazon that can go now, in one press; a refusal is said here. */
+import { useState } from 'react'
 
-import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
-import type { LowLine } from './todayModel'
+import { SendNeedButton } from '../../send/SendNeedButton'
+import type { LowLine, lowPress } from './todayModel'
+import s from './today.module.css'
 
 export interface LowStockSendProps {
   low: NonNullable<LowLine['send']>
+  press: ReturnType<typeof lowPress>
   phone: boolean
   /** Why this person may change nothing here, else null. */
   heldReason: string | null
 }
 
-export function LowStockSend({ low, phone }: LowStockSendProps) {
-  return <Button size="sm" touch={phone} asChild><Link href={`${FBA_HOME}?view=skus`}>Show the SKUs · {low.units.toLocaleString('en-GB')} u to send</Link></Button>
+export function LowStockSend({ low, press, phone, heldReason }: LowStockSendProps) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const words = failed ?? press.joins
+  return (
+    <>
+      <SendNeedButton productIds={low.productIds} shown={press.shown} label={press.label} heldReason={heldReason} phone={phone} onFailed={setFailed} />
+      {words && <span className={failed ? s.error : s.muted} role={failed ? 'alert' : undefined}>{words}</span>}
+    </>
+  )
 }

@@ -52,7 +52,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewDraftModal } from './NewDraftModal'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -107,8 +107,8 @@ export default function FbaHomeClient() {
   const go = useCallback((change: Partial<FbaHomeParams>) => {
     router.replace(`${FBA_PATH}${withHomeParams(queryRef.current, change)}`, { scroll: false })
   }, [router])
-  // An old saved address (`?view=drafts|active|done`) is written as its lane once, so the address says what is shown.
-  const oldView = isOldView(new URLSearchParams(query).get('view'))
+  // An old saved address (`?view=drafts|active|done`) and a link with only a SKU are written with their view once.
+  const oldView = needsViewWritten(query)
   useEffect(() => { if (oldView) go({}) }, [oldView, go])
 
   // ── the board's read: every plan of the three tabs (newest 100 each) ──

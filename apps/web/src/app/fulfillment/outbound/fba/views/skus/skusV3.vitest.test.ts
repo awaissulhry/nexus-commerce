@@ -157,9 +157,9 @@ describe('the SKU window v3', () => {
       ],
     })
     expect(refs.map((r) => [r.id, r.exception, r.productIds])).toEqual([['x1', true, ['p1']], ['x2', false, ['p2']], ['x3', false, ['p3']], ['x4', false, ['p4']]])
-    expect(windowAction('p1', refs, 'view=skus&sku=A')).toEqual({ label: 'Open the exception', href: '/fulfillment/outbound/fba?view=skus&sku=A&exception=x1' })
-    expect(windowAction('p2', refs, '')).toEqual({ label: 'Open the proposal', href: '/fulfillment/outbound/fba?view=proposals&proposal=x2' })
-    expect(windowAction('p3', refs, '')).toEqual({ label: 'Open the booked send', href: '/fulfillment/outbound/fba?view=shipments&plan=plan-3' })
+    expect(windowAction('p1', refs, 'view=skus&sku=A')).toEqual({ card: true, label: 'Open the exception', href: '/fulfillment/outbound/fba?view=skus&sku=A&exception=x1' })
+    expect(windowAction('p2', refs, '')).toEqual({ card: true, label: 'Open the proposal', href: '/fulfillment/outbound/fba?view=proposals&proposal=x2' })
+    expect(windowAction('p3', refs, '')).toEqual({ card: false, label: 'Open the booked send', href: '/fulfillment/outbound/fba?view=shipments&plan=plan-3' })
     expect(windowAction('p4', refs, '')?.label).toBe('Open the send')
     expect(windowAction('p9', refs, '')).toBeNull()
     expect(readProposalRefs(500, null)).toEqual([])

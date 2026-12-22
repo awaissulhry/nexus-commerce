@@ -17,6 +17,7 @@ import { FBA_EXCEPTION_TITLES } from '@nexus/shared/fba-exceptions'
 import { euros } from '@nexus/shared/fba-limits'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 
+import { needPress } from '../../send/fromNeed'
 import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
@@ -436,15 +437,15 @@ export interface SendView { id: string; href: string; title: string; sub: string
 export function sendView(send: TodaySend, now: number): SendView {
   const since = send.since ? Date.parse(send.since) : NaN
   const say = (pill: string, flag: string, action = 'Open the send') => ({ pill, flag, action })
-  const next = send.status === 'DRAFT' ? say('Not sent yet', 'A draft: nothing was sent to Amazon yet.', 'Open the draft')
+  const next = send.status === 'DRAFT' ? say('Not sent yet', 'A draft: nothing was sent to Amazon yet.', `Continue · ${plural(send.units, 'unit')}`)
     : send.status === 'FAILED' ? say('Stopped', send.words ?? 'Open it to see why it stopped.')
       : send.status === 'READY_TO_SHIP'
         ? send.amazonShowsShipped
           ? say('Not marked shipped', 'Amazon shows the boxes on the way. Mark the send shipped, so the units leave your stock.')
           : say('Labels ready', 'Print the labels. Mark the send shipped when the boxes leave.', 'Print labels')
         : send.pricesEnded ? say('Price ended', 'Amazon\'s prices ended. Ask Amazon again.')
-          : send.words ? say('Not booked', send.words, 'Choose a price')
-            : say('Price ready', 'Amazon\'s price is ready. Nothing is booked yet.', 'Choose a price')
+          : send.words ? say('Not booked', send.words, 'See the price')
+            : say('Price ready', 'Amazon\'s price is ready. Nothing is booked yet.', 'See the price')
   return {
     id: send.planId, href: planHref(send.planId), title: `${send.from ?? 'Own stock'} → Amazon ${send.market ?? ''}`.trim(),
     sub: [plural(send.skus, 'SKU'), `${send.units.toLocaleString('en-GB')} u`, Number.isFinite(since) ? `waits ${ageWords(now - since)}` : null].filter(Boolean).join(' · '),
@@ -696,6 +697,18 @@ export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLin
   if (low.notWorkedOut > 0) lines.push({ id: 'notWorkedOut', words: `${are(low.notWorkedOut)}, but Nexus could not work out how many to send.`, send: null, link: toSkus })
   if (low.notRead > 0) lines.push({ id: 'notRead', words: `Could not check ${plural(low.notRead, 'SKU')}: Amazon gave no stock number for ${low.notRead === 1 ? 'it' : 'them'}.`, send: null, link: toSkus })
   return lines
+}
+
+/** The market the server sends to when the press names none. */
+const LOW_MARKET = 'IT'
+/** The low SKUs' button: they are on no draft, so an open draft of the market the press sends to takes them all in. */
+export function lowPress(t: TodayAnswer, low: NonNullable<LowLine['send']>): { label: string; shown: number | null; joins: string | null } {
+  const drafts = t.needsYou.sends.filter((x) => x.status === 'DRAFT' && x.market === LOW_MARKET)
+  const units = drafts.reduce((n, d) => n + d.units, 0)
+  return {
+    ...needPress(low, drafts.map((d) => ({ units: d.units, lines: [] }))),
+    joins: drafts.length === 0 ? null : `They join the open draft (${plural(units, 'unit')}).`,
+  }
 }
 
 /** How many things need a person: cards, sends and the low lines with an act. null = none, but Today is not calm either
