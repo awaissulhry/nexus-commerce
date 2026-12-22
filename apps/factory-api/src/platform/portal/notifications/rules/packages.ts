@@ -14,7 +14,8 @@ import type { PartnerDraft, PartnerRule } from './types'
  * What the customer is told of its packages, by its own number ("Package 7"), never ours:
  *
  *   package.moved (the factory's act)   the factory said yes · changed it, it needs your yes · changed it (nothing to answer) · said no, why
- *                                       · looks at it again (only when the yes was told)
+ *                                       · looks at it again (only when the yes was told) · its change is gone, it goes as agreed last
+ *                                       · less goes: one of its shipments was cancelled
  *   package.reminded                    a change that waits for two days
  *   shipment.status_changed SHIPPED     it is on its way — INSTEAD of the shipment's own notice (records.ts leaves a package's shipment out)
  *   shipment.status_changed PACKED      it did not leave after all: only when it was told that it left
@@ -42,7 +43,7 @@ async function stands(tx: CommandTx, packageId: string, stepId: string): Promise
   return last?.id === stepId
 }
 
-const YES_KEYS: readonly PartnerMessageKey[] = ['portal.package.yes', 'portal.package.yes_part', 'portal.package.changed', 'portal.package.told']
+const YES_KEYS: readonly PartnerMessageKey[] = ['portal.package.yes', 'portal.package.yes_part', 'portal.package.changed', 'portal.package.told', 'portal.package.as_agreed']
 
 /**
  * Was the customer told of an answer that is gone now? Then it is told that the factory looks again. For an Undo: only what it was told
@@ -51,7 +52,7 @@ const YES_KEYS: readonly PartnerMessageKey[] = ['portal.package.yes', 'portal.pa
 async function toldAnswer(tx: CommandTx, packageId: string, stepId: string): Promise<boolean> {
   const step = await tx.packageStep.findUnique({ where: { id: stepId }, select: { undoesId: true } })
   const undone = step?.undoesId ? await tx.packageStep.findUnique({ where: { id: step.undoesId }, select: { kind: true, at: true } }) : null
-  if (undone && !(DECIDES as readonly string[]).includes(undone.kind)) return false
+  if (undone && undone.kind !== 'LEFT_WITHOUT' && !(DECIDES as readonly string[]).includes(undone.kind)) return false
   const last = await tx.notification.findFirst({
     where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, ...(undone ? { createdAt: { gte: undone.at } } : {}), messageKey: { in: [...YES_KEYS, 'portal.package.no', 'portal.package.looks_again'] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -69,7 +70,16 @@ function answered(pack: PackageRow, wasConfirmed: boolean): PartnerDraft {
   return told(pack, wasConfirmed ? 'portal.package.told' : 'portal.package.yes', params)
 }
 
+/** The office cancelled one of its shipments: what lay on it does not go. Told unless the package was decided anew since. */
+async function lessGoes(tx: CommandTx, event: { readonly packageId: string; readonly stepId: string }): Promise<PartnerDraft | null> {
+  const pack = await readPackage(tx, event.packageId)
+  const step = await tx.packageStep.findUnique({ where: { id: event.stepId }, select: { seq: true } })
+  if (pack?.state !== 'CONFIRMED' || !step || (await tx.packageStep.count({ where: { packageId: pack.id, seq: { gt: step.seq }, kind: { in: [...DECIDES] } } })) > 0) return null
+  return told(pack, 'portal.package.told', { leavesOn: leaves(pack) })
+}
+
 async function movedDraft(tx: CommandTx, payload: { packageId: string; stepId: string; kind: string; side: string; from: string | null }): Promise<PartnerDraft | null> {
+  if (payload.side === 'OFFICE' && payload.kind === 'LEFT_WITHOUT') return lessGoes(tx, payload)
   // What the customer did itself, what the bench proposes and what the app joins by itself is no news.
   if (payload.side !== 'OFFICE' || !(DECIDES as readonly string[]).includes(payload.kind)) return null
   const pack = await readPackage(tx, payload.packageId)
@@ -79,7 +89,8 @@ async function movedDraft(tx: CommandTx, payload: { packageId: string; stepId: s
       return told(pack, 'portal.package.changed')
     case 'CONFIRMED':
       // An answer taken back to the agreement before it: news only when the customer knew the answer.
-      if (payload.kind === 'UNDONE' || payload.kind === 'TAKEN_BACK') return (await toldAnswer(tx, pack.id, payload.stepId)) ? answered(pack, true) : null
+      // A change that waited for its yes is gone: it goes as was agreed, and nobody asks any more.
+      if (payload.kind === 'UNDONE' || payload.kind === 'TAKEN_BACK') return (await toldAnswer(tx, pack.id, payload.stepId)) ? (payload.from === 'CHANGED' ? told(pack, 'portal.package.as_agreed', { leavesOn: leaves(pack) }) : answered(pack, true)) : null
       return answered(pack, payload.from === 'CONFIRMED')
     case 'REFUSED':
       return told(pack, 'portal.package.no', { refusalCode: pack.refusalCode, refusalWords: pack.refusalWords })

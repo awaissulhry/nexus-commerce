@@ -5,6 +5,7 @@ import { businessDate, defineContract, id, input, instant, output, overrideField
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
 // owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
+import { heardOut } from '../calls/heard-contract'
 import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
 // owr-s5-42 (full list row 6): why the department pick took its station (HAND · ONLY · TEAM_LINE).
 import { STATION_TAKEN_BY } from '@nexus/factory-domain/production/baskets/station-pick'
@@ -60,6 +61,8 @@ const callView = output({
   to: z.enum(ASK_TO_KINDS).nullable(),
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed the ask to the customer (HelpCall.customerAskedAt); never who did. */
   withCustomer: z.boolean(),
+  /** On the floor, while nobody comes: who has it on a screen now (../calls/heard.ts); null: not asked, or not known. */
+  heard: heardOut.nullable(),
 })
 
 /**

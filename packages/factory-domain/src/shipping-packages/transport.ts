@@ -1,7 +1,7 @@
 import { CARRIER_NAMES } from '../shipping/labels/labels'
 import { freightByRule, type FreightRuleSettings } from '../shipping/shipments/freight'
 import type { TransportBy } from '../shipping/shipments'
-import { PACKAGE_LIMITS, type PackageCourier, type PackagePayer } from './rules'
+import { PACKAGE_LIMITS, sendsNow, waitsFor, type PackageBox, type PackageCourier, type PackageLineFacts, type PackagePayer, type PackageState } from './rules'
 
 /**
  * The transport of a package: which couriers this customer may ask for, who pays, and the price it is shown before it sends. Set once for
@@ -111,3 +111,25 @@ export const transportByOf = (courier: PackageCourier): TransportBy | null => (c
 
 /** What each of a package's shipments charges: the whole price once, on the first; null: no price was agreed, nothing is charged. */
 export const freightShares = (price: number | null, shipments: number): number[] => Array.from({ length: shipments }, (_, index) => (index === 0 ? (price ?? 0) : 0))
+
+/** One shipment of a package with what it charges for the transport, and its pieces. */
+export interface ChargingBox extends PackageBox {
+  /** Minor units; null: nothing. */
+  readonly freightCharge: number | null
+  readonly lines: readonly { readonly quantity: number }[]
+}
+
+/**
+ * What of the agreed price of the transport is on no shipment, when none is left to take it: every shipment of the package went (and one that
+ * carried it was cancelled), or it holds only goods of our warehouse, whose shipments were billed before. The office bills it by hand.
+ * 0: nothing is lost.
+ */
+export function unbilledOf(pack: { readonly state: PackageState; readonly payer: PackagePayer; readonly transportPrice: number | null }, boxes: readonly ChargingBox[], lines: readonly PackageLineFacts[]): number {
+  if (pack.state !== 'CONFIRMED' || pack.payer !== 'CUSTOMER') return 0
+  const own = boxes.filter((box) => box.place === 'FACTORY' && box.status !== 'CANCELLED')
+  if (own.some((box) => box.status === 'DRAFT' || box.status === 'PACKED')) return 0
+  // Pieces that lie on no shipment yet get one, and it takes the price.
+  const goes = lines.reduce((sum, line) => (line.place === 'FACTORY' ? sum + waitsFor(line) + sendsNow(line).reduce((all, piece) => all + piece.quantity, 0) : sum), 0)
+  if (goes > own.reduce((sum, box) => sum + box.lines.reduce((all, line) => all + line.quantity, 0), 0)) return 0
+  return Math.max(0, (pack.transportPrice ?? 0) - own.reduce((sum, box) => sum + (box.freightCharge ?? 0), 0))
+}

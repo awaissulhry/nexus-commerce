@@ -75,6 +75,7 @@ import type { RecordThreadBase, RecordThreadHost } from './use-record-thread'
 import { useDockTop } from './ThreadPick' // F-OP-202: the dock's pick band, the card's first band
 // B-TH-251 (PROJ.linked-F05): "In project …" on the head of a record a project may link.
 import { useInProject } from '../../products/projects/record/linked/use-in-project'
+import { isDesigner } from '../../../lib/session/designer' // the designer's wall
 // ---- B-TH-280: what only the old record panels drew lives on here (the panels went): the files in depth in the Files view, the
 // record's requests to its partner and its invitations in windows (Withdraw, Change, Revoke), and the record's approval history.
 import { previewLink } from '../../../record-panels/files/api'
@@ -340,7 +341,7 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
 
   // ---- B-TH-251 (PROJ.linked-F05): the projects this record is in that the reader may open (threads.read), read once and again when
   // this record is linked or unlinked; the Head's "In project: …" chip opens the first.
-  const inProject = useInProject(api, key, held.has('threads.read'), base.prefix)
+  const inProject = useInProject(api, key, held.has('threads.read') && !isDesigner(held) /* a designer's order is no project's: nothing to ask */, base.prefix)
   // ---- end B-TH-251
 
   // ── Ask a partner to approve, Share with a partner (the record-panels modules' own containers and dialogs) ────────────

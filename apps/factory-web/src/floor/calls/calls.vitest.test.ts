@@ -1,0 +1,103 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { FloorWordsProvider } from '../../lib/floor-words/provider'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { PhoneBar } from '../frame/view/PhoneBars'
+import { FLOOR_NAMESPACES } from '../tasks/routes'
+import type { CallForMe } from './api'
+import { buttonsOf, minutesSince, placeKey, soundFor, toneOf, waitingOf, type SentAnswers } from './model'
+import { CallsStrip } from './view/CallsStrip'
+
+const NOW = Date.now()
+const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
+  id,
+  status: 'SENT',
+  type: { code: 'TEAM_LEADER', kind: 'SUPERVISOR', labelIt: 'Capo squadra', labelEn: 'Team leader', labelI18n: {} },
+  group: null,
+  hurt: false,
+  place: { told: 'NEAR', name: 'Stitching' },
+  basket: null,
+  note: null,
+  by: 'Seed Caller',
+  sentAt: new Date(NOW - 3 * 60_000).toISOString(),
+  escalated: false,
+  mine: false,
+  ...extra,
+})
+const hurt = (id: string, extra: Partial<CallForMe> = {}) => call(id, { type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, hurt: true, ...extra })
+const ask = (id: string, code: string, extra: Partial<CallForMe> = {}) => call(id, { group: 'ASK', type: { code, kind: 'OTHER', labelIt: code, labelEn: code, labelI18n: {} }, ...extra })
+const answered = (step: 'ON_THE_WAY' | 'SOLVED', ticks: SentAnswers[string]['ticks'] = 'saved'): SentAnswers[string] => ({ step, ticks, clientEventId: 'e' })
+const draw = (calls: readonly CallForMe[], sent: SentAnswers = {}, locale: 'en' | 'it' | 'ur' = 'en') =>
+  renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help']) }, createElement(FloorWordsProvider, { locale, children: createElement(CallsStrip, { calls, sent, onAnswer: () => undefined, onBasket: () => undefined }) }))).replace(/<!-- -->/g, '')
+
+describe('somebody calls me', () => {
+  it('says who, what, where and how long, with one button; pressed: "Solved", and the tab counts it no more', () => {
+    const html = draw([call('a')])
+    for (const words of ['Seed Caller needs you', 'Team leader', 'Near Stitching', '3 min ago', 'I am coming']) expect(html, words).toContain(words)
+    expect(html).not.toContain('Solved')
+    expect(waitingOf([call('a')], {})).toBe(1)
+    const pressed = { a: answered('ON_THE_WAY') }
+    expect(draw([call('a')], pressed)).toContain('Solved')
+    expect(waitingOf([call('a')], pressed)).toBe(0)
+    expect(waitingOf([call('a', { mine: true })], {})).toBe(0)
+  })
+
+  it('a person hurt is red and always on the screen, also the third one; other calls wait behind one press', () => {
+    expect(toneOf(hurt('h'))).toBe('danger')
+    const html = draw([hurt('h1'), hurt('h2', { by: null }), hurt('h3'), call('a'), call('b')])
+    expect(html.match(/data-hurt="true"/g)).toHaveLength(3)
+    expect(html).toContain('A person is hurt: Seed Caller calls')
+    expect(html).toContain('aria-live="assertive"')
+    expect(html).toContain('2 more calls')
+    expect(html).not.toContain('needs you')
+    expect(draw([call('a')])).toContain('aria-live="polite"')
+  })
+
+  it('the words of a call that names nobody, about a basket, with no place said', () => {
+    const html = draw([call('a', { by: null, place: { told: 'BASKET', name: null }, basket: { id: 'b', code: 'WO-1-01', name: 'B-0001J2' } })])
+    expect(html).toContain('Somebody needs you')
+    expect(html).toContain('With basket B-0001J2')
+    expect(placeKey(call('a', { place: { told: 'BASKET', name: null }, basket: null }))).toBe('place.UNKNOWN')
+    expect(draw([call('a', { place: { told: 'UNKNOWN', name: null } })])).toContain('Place not said yet')
+  })
+
+  it('a question of a basket: I take it or Answered; the ask for a locked basket is only answered', () => {
+    expect(buttonsOf(ask('q', 'ASK_OTHER')).map((button) => button.word)).toEqual(['takeIt', 'answered'])
+    expect(buttonsOf(ask('q', 'ASK_OTHER', { mine: true })).map((button) => button.word)).toEqual(['answered'])
+    expect(buttonsOf(ask('q', 'ASK_ACCESS')).map((button) => button.word)).toEqual(['answered'])
+  })
+
+  it('solved here it goes at once; the office did not take it: it is back and says so', () => {
+    expect(draw([call('a')], { a: answered('SOLVED') })).toBe('')
+    const back = draw([call('a')], { a: answered('SOLVED', 'refused') })
+    expect(back).toContain('It did not go. Press again.')
+    expect(back).toContain('I am coming')
+  })
+
+  it('what is new sounds, a person hurt as an alarm, also at the first look; what is known is quiet', () => {
+    expect(soundFor(null, [call('a')])).toBeNull()
+    expect(soundFor(null, [hurt('h')])).toBe('error')
+    expect(soundFor([call('a')], [call('a')])).toBeNull()
+    expect(soundFor([call('a')], [call('a'), call('b')])).toBe('warning')
+    expect(soundFor([call('a')], [hurt('h'), call('a')])).toBe('error')
+    expect(minutesSince(new Date(NOW + 5_000).toISOString(), NOW)).toBe(0)
+  })
+
+  it('the number stands on Baskets in the bar, with its words', () => {
+    const bar = (calls: number) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-calls']) }, createElement(PhoneBar, { nav: { tabs: ['home', 'me'], bar: ['home', 'me'], current: 'me', back: false }, onPage: () => undefined, calls }))).replace(/<!-- -->/g, '')
+    expect(bar(2)).toContain('2 calls for you')
+    expect(bar(2).indexOf('2 calls for you')).toBeLessThan(bar(2).indexOf('Me'))
+    expect(bar(0)).not.toContain('fw-fnb')
+  })
+
+  it('its words are loaded on every floor page, in the three languages', () => {
+    expect(FLOOR_NAMESPACES).toContain('floor-calls')
+    const keysOf = (locale: 'en' | 'it' | 'ur') => Object.keys(messagesFor(locale, ['floor-calls'])['floor-calls'] ?? {}).sort()
+    const keys = keysOf('en')
+    expect(keys.length).toBeGreaterThan(20)
+    for (const locale of ['it', 'ur'] as const) expect(keysOf(locale), locale).toEqual(keys)
+    expect(draw([hurt('h')], {}, 'ur')).toContain('کوئی زخمی ہے')
+  })
+})

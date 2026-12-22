@@ -1,4 +1,5 @@
 {
+  "hurt": "C’è un ferito: chiama aiuto",
   "title": "Chiama aiuto",
   "loading": "Lettura delle chiamate della postazione…",
   "asOf": "Da questo tablet, alle {time}: la rete non c'è.",
@@ -148,7 +149,7 @@
     "title": "Dove sei?",
     "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
     "notSaid": "Non ancora detto",
-    "done": "Sanno dove sei.",
+    "done": "Il tuo posto è sulla chiamata.",
     "offline": "Nessuna rete: dillo quando torna la rete.",
     "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
     "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei."

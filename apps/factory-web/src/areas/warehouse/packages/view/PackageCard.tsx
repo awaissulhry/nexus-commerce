@@ -4,8 +4,9 @@ import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass,
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
-import { kindOf, mainOf, missingLines, packName, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
-import { courierWords, placeShort, transportWords, wayWords, type OfficeWords } from '../words'
+import { StoreImage } from '../../../../lib/store-address/StoreImage'
+import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
+import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
  * One package a customer asked for, as the office reads it: who, what, where to, with whom; what is not ready and what the app would send;
@@ -53,6 +54,8 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
   const kind = kindOf(pack)
   const missing = missingLines(pack)
   const allReady = pack.pieces.ready >= pack.pieces.asked
+  const going = goingOf(pack)
+  const lost = unbilledWords(words, pack)
   const customer = pack.party.name
   const held = busy ? t('held.busy') : null
   const asked = pack.askedBy ? t('card.asked', { name: pack.askedBy.name, at: at(pack.askedAt) }) : t('card.askedNobody', { at: at(pack.askedAt) })
@@ -66,10 +69,10 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
             {customer} · {packName(t, pack)}
           </h3>
           <p>
-            {[`${t('card.pieces', { count: pack.pieces.asked })} ${t('card.orders', { count: pack.orders.length })}`, asked].join(' · ')}
+            {[`${t('card.pieces', { count: going.count })} ${t('card.orders', { count: going.orders.length })}`, asked].join(' · ')}
           </p>
           <p className="fw-opk-orders">
-            {pack.orders.map((order) => (
+            {going.orders.map((order) => (
               <Link key={order.id} href={`${prefix}/sales/orders/${encodeURIComponent(order.id)}?tab=shipments`}>
                 {order.number}
               </Link>
@@ -97,6 +100,13 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
             </Pill>
           </li>
         ))}
+        {lost ? (
+          <li>
+            <Pill tone="danger" icon={<AlertTriangle size={13} aria-hidden />}>
+              {lost}
+            </Pill>
+          </li>
+        ) : null}
       </ul>
       {pack.news ? <News words={words} news={pack.news} /> : null}
       {kind === 'BENCH' && pack.proposal ? <Bench words={words} pack={pack} /> : null}
@@ -123,7 +133,7 @@ export function PiecePicture({ piece, count, ready }: { readonly piece: Pick<Off
   return (
     <span className="fw-opk-pic">
       {/* The words beside it say what the picture shows. */}
-      {piece.picture ? <img src={piece.picture.url} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+      {piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={20} aria-hidden />} /> : <Shirt size={20} aria-hidden />}
       {ready === undefined ? null : <span className={`fw-opk-pic-mark${ready ? ' is-ready' : ''}`}>{ready ? <Check size={11} aria-hidden /> : <Clock size={11} aria-hidden />}</span>}
       {count !== undefined && count > 1 ? <span className="fw-opk-pic-count">×{count}</span> : null}
     </span>

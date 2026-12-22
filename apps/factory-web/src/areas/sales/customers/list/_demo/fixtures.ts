@@ -145,16 +145,17 @@ export function workModel(codes?: readonly string[], over: Partial<CustomersWork
 /** The band the facts make (the server's workBandOf, over these customers: customers per group, that phase's orders). */
 export function bandOf(model: CustomersWorkModel, limited = false): PartyWorkBand {
   const all = [...(model.byParty?.values() ?? [])]
+  const others = (work: CustomerWork) => (work.beforeOrder?.toAnswer ?? 0) + work.waitsForYes + (work.beforeOrder?.priceAsks ?? 0) + (work.onHold ? 1 : 0)
   const count = (phase: OrderPhase) => (work: CustomerWork) => work.phases.find((entry) => entry.phase === phase)?.count ?? 0
   const group = (name: PartyWorkGroup): PartyWorkBand['groups'][number] => {
-    if (name === 'NEEDS_US') return { group: name, customers: all.filter((work) => work.requests.open + (work.replies ?? 0) + work.late > 0).length, orders: null }
+    if (name === 'NEEDS_US') return { group: name, customers: all.filter((work) => work.requests.open + (work.replies ?? 0) + work.late + others(work) > 0).length, orders: null }
     const of = count(name)
     return { group: name, customers: all.filter((work) => of(work) > 0).length, orders: all.reduce((sum, work) => sum + of(work), 0) }
   }
   const groups = (['NEEDS_US', 'NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE'] as const).map(group)
   return {
     groups,
-    needsUs: { requests: all.reduce((sum, work) => sum + work.requests.open, 0), replies: all.reduce((sum, work) => sum + (work.replies ?? 0), 0), late: all.reduce((sum, work) => sum + work.late, 0), repliesComplete: true },
+    needsUs: { requests: all.reduce((sum, work) => sum + work.requests.open, 0), replies: all.reduce((sum, work) => sum + (work.replies ?? 0), 0), late: all.reduce((sum, work) => sum + work.late, 0), others: all.reduce((sum, work) => sum + others(work), 0), repliesComplete: true },
     notSent: { waitsForYes: all.reduce((sum, work) => sum + work.waitsForYes, 0) },
     limited,
   }

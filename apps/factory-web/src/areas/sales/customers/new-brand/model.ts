@@ -105,6 +105,20 @@ export function draftProblems(draft: NewBrandDraft, look: Look | null, ready: Re
   return problems
 }
 
+/**
+ * The first thing the press still needs, in words beside the button (keys of `new-brand`); null: nothing. The code comes last: it is
+ * typed when all the rest is there.
+ */
+export function missingOf(draft: NewBrandDraft, look: Look | null, ready: Ready | null, wantsCode: boolean, code: string): string | null {
+  const problems = draftProblems(draft, look, ready)
+  if (problems.name) return problems.name.key === 'problem.name' ? `missing.name.${draft.type}` : 'missing.look'
+  if (problems['person.name']) return problems['person.name'].key === 'problem.personName' ? 'missing.personName' : 'missing.look'
+  if (problems['person.email']) return problems['person.email'].key === 'problem.taken' ? 'missing.taken' : 'missing.email'
+  if (problems['person.phone']) return 'missing.phone'
+  if (inFold(problems)) return 'missing.fold'
+  return givesLogin(draft, ready) && wantsCode && code.length < 6 ? 'missing.code' : null
+}
+
 /** A problem inside the fold "Tax number, address, payment": it opens by itself. */
 export const inFold = (problems: Problems): boolean => Object.keys(problems).some((field) => field.startsWith('identity.') || field.startsWith('address.') || field === 'paymentTerms')
 

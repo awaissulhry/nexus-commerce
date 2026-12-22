@@ -322,6 +322,8 @@ async function windowedMail(tx: CommandTx, messageId: string): Promise<boolean> 
 async function messageDrafts(context: PartnerRuleContext, event: { readonly threadId: string; readonly messageId: string; readonly batchId?: string }): Promise<readonly PartnerDraft[]> {
   const thread = await context.tx.thread.findUnique({ where: { id: event.threadId }, select: { companyId: true, partyId: true, recordType: true, recordId: true } })
   if (!thread?.partyId) return []
+  // Deleted for everyone before it was told (an Undo, or a delete while the notice waited): there is nothing to tell.
+  if (await context.tx.messageErasure.findFirst({ where: { messageId: event.messageId }, select: { id: true } })) return []
   const partyId = thread.partyId
   // th2-backend step 7: a customer's order, quote or request by its own number; any other record by its label.
   const named = await customerNamed(context.tx, thread.recordType, thread.recordId)

@@ -125,6 +125,8 @@ export const partnerThreadView = output({
   composer: composerView,
   /** B-TH-027: the person's own reading ("New since your last visit"); null: no message yet. Always sent; optional for the web's typed demo data. */
   reading: output({ lastReadMessageId: id().nullable(), newCount: z.number().int(), firstNewMessageId: id().nullable() }).nullable().optional(),
+  /** The designer's wall: who of the factory's designers writes with the customer on this order now (first names); absent: none. */
+  designers: z.array(z.string()).optional(),
 })
 
 // ---- B-TH-027: the person read the conversation up to a message (default the newest shared with them) ---------------------
