@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { clientNetworkOf } from '../../../core/client-address'
 import { ApiError } from '../../../core/errors'
 import { defineRoutes } from '../../../core/manifest'
+import { callerKeyOf } from '../../../core/urgent'
 import { AUTH_RATE_LIMITS, officeAuthOf, SIGN_IN_PEOPLE_OF_A_NETWORK, type AuthRateLimit } from '../sessions/office-auth'
 import { normalizeEmail } from '../users/email'
 import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, startTotpReplace, startTotpSetup } from './account'
@@ -43,6 +44,8 @@ import { proveStepUp } from './step-up-policy'
 export default defineRoutes('auth-office', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   const limit = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs } })
+  // The codes of a signed-in person count for that person's own cookie: a house has many people.
+  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, keyGenerator: callerKeyOf } })
 
   // Two numbers for signing in: the network as a whole (`config`, before the body is read), and one e-mail from that network. The key is
   // an HMAC: no address and no e-mail is ever a key.
@@ -72,21 +75,21 @@ export default defineRoutes('auth-office', manifest, async (app) => {
   )
 
   app.get('/auth/office/me', { schema: meContract }, (request) => me(officeAuthOf(app), request))
-  app.post('/auth/office/step-up', { schema: stepUpContract, config: limit(limits.codes) }, (request) => proveStepUp(officeAuthOf(app), request, request.body.code))
+  app.post('/auth/office/step-up', { schema: stepUpContract, config: own(limits.codes) }, (request) => proveStepUp(officeAuthOf(app), request, request.body.code))
   app.post('/auth/office/totp/setup', { schema: totpSetupContract }, (request) => startTotpSetup(officeAuthOf(app), request))
-  app.post('/auth/office/totp/confirm', { schema: totpConfirmContract, config: limit(limits.codes) }, (request) =>
+  app.post('/auth/office/totp/confirm', { schema: totpConfirmContract, config: own(limits.codes) }, (request) =>
     confirmTotp(officeAuthOf(app), request, request.body.code),
   )
-  app.post('/auth/office/totp/disable', { schema: totpDisableContract, config: limit(limits.codes) }, (request) =>
+  app.post('/auth/office/totp/disable', { schema: totpDisableContract, config: own(limits.codes) }, (request) =>
     disableTotp(officeAuthOf(app), request, request.body.password),
   )
   // gh-b-5: Replace authenticator (a fresh code, then the new app's first code) and New recovery codes (a fresh code).
   app.post('/auth/office/totp/replace', { schema: totpSetupContract }, (request) => startTotpReplace(officeAuthOf(app), request))
-  app.post('/auth/office/totp/replace/confirm', { schema: totpConfirmContract, config: limit(limits.codes) }, (request) =>
+  app.post('/auth/office/totp/replace/confirm', { schema: totpConfirmContract, config: own(limits.codes) }, (request) =>
     confirmTotpReplace(officeAuthOf(app), request, request.body.code),
   )
-  app.post('/auth/office/recovery-codes', { schema: recoveryCodesContract, config: limit(limits.codes) }, (request) => renewRecoveryCodes(officeAuthOf(app), request))
-  app.post('/auth/office/password', { schema: passwordChangeContract, config: limit(limits.codes) }, (request) =>
+  app.post('/auth/office/recovery-codes', { schema: recoveryCodesContract, config: own(limits.codes) }, (request) => renewRecoveryCodes(officeAuthOf(app), request))
+  app.post('/auth/office/password', { schema: passwordChangeContract, config: own(limits.codes) }, (request) =>
     changePassword(officeAuthOf(app), request, request.body),
   )
   app.post('/auth/office/locale', { schema: localeContract }, (request) => setLocale(officeAuthOf(app), request, request.body.locale))

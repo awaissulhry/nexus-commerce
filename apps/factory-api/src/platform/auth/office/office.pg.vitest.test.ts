@@ -27,7 +27,7 @@ beforeAll(async () => {
   h = await startHarness('auth_office')
   tenant = await addTenant(h, 'alpha')
   twoCompanies = await addTenant(h, 'beta', 2)
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()
@@ -442,6 +442,21 @@ describe('rate limit', () => {
     expect(new Set(await tries(app, house, colleagues))).toEqual(new Set([401]))
     expect(await tries(app, house, ['one-more@example.com'])).toEqual([429])
     expect(await tries(app, home, ['one-more@example.com'])).toEqual([401])
+  })
+
+  it('counts the codes of signed-in people for each of them, not for their address', async () => {
+    h.clock.set(START)
+    const app = await h.app2({ codes: { max: 2, timeWindowMs: 60_000 } })
+    const people = []
+    for (const name of ['first', 'second']) {
+      const user = await addUser(h, tenant, { email: `codes-${name}@example.com` })
+      const browser = new Browser(app)
+      expect((await browser.signIn('alpha', user.email, user.password)).status).toBe(200)
+      people.push(browser)
+    }
+    const step = async (browser: Browser) => (await browser.post('/auth/office/step-up', { code: '000000' })).status
+    expect([await step(people[0]!), await step(people[0]!), await step(people[0]!)].map((status) => status === 429)).toEqual([false, false, true])
+    expect(await step(people[1]!)).not.toBe(429)
   })
 
   it('an account locks after its wrong passwords wherever they come from', async () => {

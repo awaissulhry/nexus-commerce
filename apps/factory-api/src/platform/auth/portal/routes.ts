@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { callerKeyOf } from '../../../core/urgent'
 import { AUTH_RATE_LIMITS, type AuthRateLimit } from '../sessions/office-auth'
 import { changeLocale, firstVisit, me, refresh, terms } from './account'
 import { askForLink } from './ask'
@@ -72,6 +73,8 @@ import { acceptWelcome, previewWelcome } from './welcome'
 export default defineRoutes('auth-portal', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   const limit = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs } })
+  // The codes of a signed-in person count for that person's own cookie: a house has many people.
+  const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, keyGenerator: callerKeyOf } })
 
   app.post('/portal/signin/start', { schema: startContract, config: limit(limits.signIn) }, (request, reply) => startSignIn(app, request, reply, request.body))
   app.post('/portal/signin/code', { schema: codeContract, config: limit(limits.signIn) }, (request, reply) => signInWithCode(app, request, reply, request.body))
@@ -90,10 +93,10 @@ export default defineRoutes('auth-portal', manifest, async (app) => {
   app.post('/portal/me/locale', { schema: localeContract }, (request) => changeLocale(app, request, request.body, idempotencyKeyFrom(request)))
   app.get('/portal/terms', { schema: termsContract }, (request) => terms(app, request, request.query))
   app.post('/portal/first-visit', { schema: firstVisitContract }, (request) => firstVisit(app, request, request.body, idempotencyKeyFrom(request)))
-  app.post('/portal/step-up/start', { schema: stepUpStartContract, config: limit(limits.codes) }, (request, reply) => startStepUp(app, request, reply))
-  app.post('/portal/step-up', { schema: stepUpContract, config: limit(limits.codes) }, (request, reply) => stepUp(app, request, reply, request.body))
-  app.post('/portal/step-up/password', { schema: stepUpPasswordContract, config: limit(limits.codes) }, (request, reply) => stepUpByPassword(app, request, reply, request.body))
-  app.post('/portal/me/password', { schema: changePasswordContract, config: limit(limits.codes) }, (request) => changeOwnPassword(app, request, request.body))
+  app.post('/portal/step-up/start', { schema: stepUpStartContract, config: own(limits.codes) }, (request, reply) => startStepUp(app, request, reply))
+  app.post('/portal/step-up', { schema: stepUpContract, config: own(limits.codes) }, (request, reply) => stepUp(app, request, reply, request.body))
+  app.post('/portal/step-up/password', { schema: stepUpPasswordContract, config: own(limits.codes) }, (request, reply) => stepUpByPassword(app, request, reply, request.body))
+  app.post('/portal/me/password', { schema: changePasswordContract, config: own(limits.codes) }, (request) => changeOwnPassword(app, request, request.body))
   // B-W2b-196: the Account page (self.ts).
   app.post('/portal/me/profile', { schema: profileContract }, (request) => changeProfile(app, request, request.body, idempotencyKeyFrom(request)))
   app.get('/portal/sessions', { schema: sessionsContract }, (request) => listSessions(app, request))

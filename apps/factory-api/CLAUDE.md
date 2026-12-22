@@ -176,10 +176,11 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - `security.ts`: strict headers on every answer, CORS only for `FACTORY_WEB_ORIGIN`, writes with another Origin
   refused, the request limits (`rate-limit.ts`; a route's own `config.rateLimit` through @fastify/rate-limit, by client
   address unless it keys by its own), 1 MiB body limit.
-- `rate-limit.ts` (B-W2b-GF6, the Owner on B-W2b-F57): 300 a minute per signed-in PERSON (the session the access check
-  read: office user, floor operator, portal person, link; `person:<audience>:<id>`), the same per client address for a
-  request without a session (`anonymous:<address>`), and a ceiling of 3000 a minute per client ADDRESS over every request
-  (`address:<address>`, counted as the request arrives, before any session is read). `budgetKeyOf` is the one place that
+- `rate-limit.ts` (B-W2b-GF6, the Owner on B-W2b-F57): 600 a minute per signed-in PERSON (the session the access check
+  read: office user, floor operator, portal person, link; `person:<audience>:<id>`), 300 per CALLER for a request without a
+  session (`anonymous:<caller>`), and a ceiling of 3000 a minute per CALLER over every request, counted as the request arrives,
+  before any session is read. The caller (`urgent.ts callerKeyOf`): the request's own cookie when it carries the server's proof
+  (`token:<hash>`), else its network (`address:<network>`). `budgetKeyOf` is the one place that
   decides the key; the budget runs after the access check (`manifest.ts`, also when it refused; its 429 wins); a route with
   its own limit keeps it instead of the budget. Counters: platform/abuse/store.ts (Redis under the rate-limit namespace;
   memory while Redis is down and in tests). A test's `rateLimit: { max }` gets ten budgets as its ceiling unless it sets

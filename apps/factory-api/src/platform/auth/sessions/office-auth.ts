@@ -44,7 +44,7 @@ export interface AuthRateLimits {
   readonly resetRequest: AuthRateLimit
   /** Using a link: accept an invitation, set a new password, preview. */
   readonly tokenUse: AuthRateLimit
-  /** Step-up and two-factor codes of a signed-in session. */
+  /** Step-up and two-factor codes: per signed-in session (its own cookie). */
   readonly codes: AuthRateLimit
   /** Opening and answering a one-off link (platform/links): a token tried from one address. */
   readonly linkUse: AuthRateLimit
@@ -52,8 +52,11 @@ export interface AuthRateLimits {
   readonly floorSignIn: AuthRateLimit
 }
 
-/** How many people sign in from one network in the same minute, each with every try of `signIn`: 6 × 10 = 60. */
-export const SIGN_IN_PEOPLE_OF_A_NETWORK = 6
+/**
+ * How many times `signIn` a network has as a whole: 12 × 10 = 120 a minute. A person with an authenticator asks twice (the password, then
+ * the code), so a house of sixty comes in within one minute.
+ */
+export const SIGN_IN_PEOPLE_OF_A_NETWORK = 12
 
 export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   signIn: { max: 10, timeWindowMs: 60_000 },
