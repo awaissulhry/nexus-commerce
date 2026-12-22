@@ -1,14 +1,9 @@
-import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
-import { requestLocale } from '../../../../lib/i18n/server'
+import { pageTitle } from '../../../../lib/i18n/page-title'
 import { addressFromCookie, PORTAL_ADDRESS_COOKIE } from '../../../../portal/signin/model'
 import { PortalSignIn } from '../../../../portal/signin/PortalSignIn'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const locale = await requestLocale()
-  return { title: createTranslator(locale, messagesFor(locale, ['portal-signin'])['portal-signin'] ?? {})('meta.unsubscribeTitle') }
-}
+export const generateMetadata = pageTitle('portal-signin:meta.unsubscribeTitle')
 
 /**
  * `/p/unsubscribe#token=…` — the link at the foot of every portal notification mail: whose mail it is, one press to stop it, what still

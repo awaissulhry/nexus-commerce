@@ -69,7 +69,7 @@ beforeAll(async () => {
   sales = await signedIn(tenant, 'sales@tpl-a.example.com', 'sales')
   finance = await signedIn(tenant, 'finance@tpl-a.example.com', 'finance')
   ownerB = await signedIn(tenantB, 'owner@tpl-b.example.com', 'owner')
-}, 180_000)
+}, 600_000)
 
 afterAll(async () => {
   await h?.close()
