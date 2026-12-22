@@ -1,4 +1,5 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { paymentNoticeMail, type NoticeHeld } from '@nexus/factory-domain/receivables/notices/notices'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import type { CommandCaller } from '../../../core/command'
@@ -14,7 +15,8 @@ import { collectionsOf } from './settings'
  * the customer's language, from the company's mail account (FAKE locally and in tests), on the customer's thread — ONLY
  * while the company's switch ReceivablesSettings.paymentNoticeToCustomerOn is on (its row, else the tenant's; OFF by
  * default). ONE command per payment (key payment-notice:<payment id>: a repeat sends nothing twice); the outbound row, its
- * audit row and payment.receipt_sent. A card or SEPA payment is told by its provider; a voided payment by nobody. The
+ * audit row and payment.receipt_sent. A card or SEPA payment is told by its provider; a voided payment by nobody: the notice waits
+ * the Undo's seconds (undoNoticeWaitMs) and reads the payment again, so one taken out by then is never told. The
  * wording is a placeholder to confirm with the accountant.
  */
 
@@ -62,6 +64,7 @@ export function paymentNoticeHandler(): EventHandler {
   return defineHandler({
     name: 'receivables.paymentNotice',
     events: ['payment.recorded'],
+    delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
       const paymentId = (event.payload as { paymentId?: unknown }).paymentId
       if (typeof paymentId !== 'string') return

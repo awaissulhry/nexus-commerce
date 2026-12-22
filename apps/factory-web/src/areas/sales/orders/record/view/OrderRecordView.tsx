@@ -6,11 +6,12 @@ import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the ba
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, ToastProvider, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { OwnToasts } from '../../../../../lib/undo/place'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { WithSalesCard, withSalesBandOf } from './WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face (both pages)
 import type { Order } from '../../api'
@@ -146,14 +147,14 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
 export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
-  // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) are its own provider's, over every state of the page,
-  // so what was said stays while the order is read again (the DS fallback logged "no <ToastProvider> above it").
+  // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) stand over every state of the page, so what was said
+  // stays while the order is read again: the shell's one place for them, or its own where a design case draws the page with no shell.
   return (
-    <ToastProvider>
+    <OwnToasts>
       <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
         <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
       </WithMessages>
-    </ToastProvider>
+    </OwnToasts>
   )
 }
 

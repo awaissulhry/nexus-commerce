@@ -94,20 +94,23 @@ describe('FR-12 (R2 #7) — the engine: the toast keeps its Undo while the windo
   const engine = read('./use-hand-acts.tsx')
 
   it('runUndo says "asks" (not "over") when "Do it anyway…" opens, so the toast\'s button stays; only "over" takes it away', () => {
-    expect(engine).toContain("const runUndo = async (steps: HandUndo, words: string, giveWords: string, before = 0): Promise<'over' | 'again' | 'asks'> => {")
+    expect(engine).toContain("const runUndo = async (steps: HandUndo, words: string, giveWords: string, endBar: () => void, before = 0): Promise<'over' | 'again' | 'asks'> => {")
     expect(engine).toMatch(/setHeld\(ask\)\s*\n\s*return 'asks'/)
-    expect(engine).toContain("onUndo={async () => (await runUndo(steps, words, giveWords)) === 'over'}")
-    // a lost answer may be pressed again; the window stands again only then
-    expect(engine).toMatch(/toast\(undoSaid\(sent\.error, t\), 'danger'\)\s*\n\s*return 'again'/)
-    expect(engine).toContain(".then((state) => (state === 'again' ? setHeld(ask) : undefined))")
+    // the one Undo bar of every page (lib/undo): "asks" keeps its button, "again" (a lost answer) keeps the bar, "over" takes it away
+    expect(engine).toContain("const UNDO_END = { over: 'said', again: 'lost', asks: 'kept' } as const")
+    expect(engine).toContain('undo: async () => UNDO_END[await runUndo(steps, words, giveWords, () => bar.end())]')
+    expect(engine).toContain("if (sent.lost) return 'again'")
+    // a lost answer of the window: said, and only then the window stands again; decided: the bar behind it goes
+    expect(engine).toMatch(/if \(state === 'over'\) endBar\(\)\s*\n\s*if \(state !== 'again'\) return/)
+    expect(engine).toMatch(/toast\(t\('undo\.failed'\), 'danger'\)\s*\n\s*setHeld\(ask\)/)
   })
 
   it('Cancel (leave) offers the held gives back again through the ONE toast maker, with the same steps (keyed once, never again)', () => {
-    expect(engine).toContain('const left = undoLeft(sent.held, went)')
+    expect(engine).toMatch(/endBar\(\)\s*\n\s*const left = undoLeft\(sent\.held, went\)/)
     expect(engine).toContain("if (left.again.length > 0) offerUndo(left.partly ? t('undo.partly') : words, left.again, giveWords)")
     expect(engine).toContain("else if (left.partly) toast(t('undo.done'), 'success')")
     // the steps are keyed once, where the act's toast is made; offerUndo never keys them again
     expect(engine).toContain('offerUndo(words, keyed(undo), giveWords)')
-    expect(engine).toMatch(/const offerUndo = \(words: string, steps: HandUndo, giveWords: string\) =>\s*\n\s*toast\(<UndoLine words=\{words\} undo=\{t\('undo\.undo'\)\} onUndo=\{async \(\) => \(await runUndo\(steps, words, giveWords\)\) === 'over'\} \/>, 'success', \{ duration: UNDO_MS \}\)/)
+    expect(engine).toMatch(/const offerUndo = \(words: string, steps: HandUndo, giveWords: string\): void => \{\s*\n\s*const bar: UndoHandle = doneWithUndo\(\{ message: words, undo: /)
   })
 })

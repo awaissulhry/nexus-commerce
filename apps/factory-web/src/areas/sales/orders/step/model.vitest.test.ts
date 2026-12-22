@@ -104,10 +104,10 @@ describe('N16: Move to a step — the window', () => {
     const order = { status: 'READY' as const, progress: { shipped: 0, ordered: 4 }, stepByHand: { step: 'SHIPPED' as const } }
     expect(lifeOfOrder(order).life).toBe('READY_TO_SHIP')
     const view = readFileSync(new URL('../record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
-    // ONE chip in the band: the hand's in the state chip's place; the toasts have their provider over the page
+    // ONE chip in the band: the hand's in the state chip's place; the toasts have their one place over the page (the shell's, or its own)
     expect(view).toContain('status: order.stepByHand ? <StepChip')
     expect(view.match(/<StepChip /g)).toHaveLength(1)
-    expect(view).toContain('<ToastProvider>')
+    expect(view).toContain('<OwnToasts>')
   })
 
   it('no hand step stands: the chip and the Where line draw nothing and ask nothing of the session (the page draws outside the office layout)', () => {

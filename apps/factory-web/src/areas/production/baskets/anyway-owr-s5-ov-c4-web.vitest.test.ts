@@ -126,7 +126,7 @@ describe('owr-s5-ov-c4-web (C42, C45) — the host (pins)', () => {
 
   it('the window closes FIRST, then the same act goes again with the override; Cancel only closes it', () => {
     const send = host.slice(host.indexOf('  const sendAnyway = '), host.indexOf('  const perms = '))
-    expect(send).toContain('    setAnyway(null)\n    void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), t(\'window.moved\'))')
+    expect(send).toContain('    setAnyway(null)\n    void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), moved(held.body))')
     expect(host).toContain('onClose={() => setAnyway(null)}')
   })
 })

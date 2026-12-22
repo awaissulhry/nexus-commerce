@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ToastProvider } from '@nexus/ui/components'
 import { isApiError } from '../../../lib/api/errors'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../lib/session/context'
@@ -26,10 +25,8 @@ import { BoardView } from './view/BoardView'
 export function BasketsBoardPage() {
   return (
     <WithMessages namespaces={BASKETS_NAMESPACES}>
-      {/* S5 N25: the hand acts' toasts and their Undo outlive the basket's window */}
-      <ToastProvider>
-        <Container />
-      </ToastProvider>
+      {/* S5 N25: the hand acts' toasts and their Undo stand in the shell's one place, so they outlive the basket's window */}
+      <Container />
     </WithMessages>
   )
 }
