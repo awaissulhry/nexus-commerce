@@ -643,14 +643,18 @@
   unicode-bidi: isolate;
 }
 /* Mirror ONLY what points the reading way: chevrons and arrows (never digits, ticks or photos). The design system's own floor parts are
-   frozen (packages/ui): the reason grid's pager chevrons and the pads' backspace key are turned here, from outside (named in
-   build/notes/owb-fl7.md for the Owner). */
+   frozen (packages/ui): the reason grid's pager chevrons are turned here, from outside. */
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-left,
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-right,
-[dir='rtl'] :is(.nds-floor-pin, .nds-floor-qty) .lucide-delete,
 [dir='rtl'] .fw-floor-home .lucide-arrow-left,
 [dir='rtl'] .fw-mirror {
   transform: scaleX(-1);
+}
+
+/* Digits are written from the left in Urdu too, and a hand knows its keypad: 1 2 3 stand in that order on every pad (PIN, weight, counts),
+   the dots of a PIN fill from the left, less stands before more, and the backspace points at the digit it takes away. */
+[dir='rtl'] :is(.nds-floor-pin-keys, .nds-floor-pin-dots, .nds-floor-qty-row) {
+  direction: ltr;
 }
 
 /* ── owr-a-gh-floorparts-a (glitch hunt, S2's visual review VS20–VS23; lead 43): the design system's floor parts at phone width

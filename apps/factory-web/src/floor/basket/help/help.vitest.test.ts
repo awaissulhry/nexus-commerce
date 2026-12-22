@@ -56,7 +56,9 @@ describe('owb-fl8 — the red card of a problem (Told → The team leader comes 
 
   it('says each state in words, the escalated one as "It is at the office now"; a lost page says "Told" as every kind (owb-fl-lm6)', () => {
     expect(word(en, cardWordsKey('TOLD'))).toBe('Told')
-    expect(word(en, cardWordsKey('COMES'))).toBe('The team leader comes')
+    // Who comes may be the technician or the inspector: the words name nobody they do not know.
+    expect(word(en, cardWordsKey('COMES'))).toBe('Somebody comes')
+    for (const words of [en, it_]) expect([word(words, 'problem.lead'), word(words, 'window.saved'), word(words, 'card.state.COMES')].join(' ')).not.toMatch(/team leader|capo squadra/i)
     expect(word(en, cardWordsKey('OFFICE'))).toBe('It is at the office now')
     expect(word(en, cardWordsKey('SOLVED'))).toBe('Solved')
     for (const state of ['TOLD', 'SEEN', 'COMES', 'OFFICE', 'SOLVED'] as const) expect(word(it_, cardWordsKey(state))).toBeTruthy()
