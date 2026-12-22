@@ -310,8 +310,9 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
   it('the order page (`chatInBand`, `doorsOnPage`) keeps Chat in its band with the panel; a design page without `chatInBand` has none', () => {
     expect(frame({ ...baseBand, chatInBand: true, doorsOnPage: true }, { props: PANEL, chat: chatPanel() })).toContain('aria-keyshortcuts="Meta+J Control+J"')
     expect(frame(baseBand, { props: PANEL, chat: chatPanel() })).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
+    // Pin moved: the order page has ONE ⋯, in its band; the Draft / Sent page still keeps its doors on the page.
     const order = readFileSync(new URL('../../sales/orders/record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(order).toContain('{ design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ }') // owr-s2-30 / owr-s2-37a: pin moved (B-4, the short name, the ONE rule)
+    expect(order).toContain('{ design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ }') // owr-s2-30 / owr-s2-37a: pin moved (B-4, the short name, the ONE rule)
   })
 })
 
