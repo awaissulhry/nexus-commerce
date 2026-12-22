@@ -115,7 +115,6 @@ const signedIn = async (email: string, role: string): Promise<Person> => {
   if (answer.body.status !== 'signed_in') throw new Error(`sign-in ${email}: ${answer.status} ${JSON.stringify(answer.body)}`)
   return { id: user.id, browser, secret: await enrolTotp(h, browser) }
 }
-const stepped = (person: Person) => stepUp(h, person.browser, person.secret)
 
 let inspector1: Person
 let inspector2: Person
@@ -124,6 +123,11 @@ let supervisor: Person
 /** The tablet with a floor inspector signed in, and the inspector's worker id. */
 let bench: Browser
 let benchWorker: string
+/** A fresh code of an office person. It moves the clock on: the tablet is touched too, so its session never ends for being idle. */
+const stepped = async (person: Person) => {
+  await stepUp(h, person.browser, person.secret)
+  if (benchWorker) await bench.get('/production/baskets/home')
+}
 
 const roleIdOf = async (key: string) => (await admin<{ id: string }>('SELECT id::text FROM "Role" WHERE "tenantId" = $1::uuid AND key = $2', [A.tenant, key]))[0]!.id
 
@@ -322,8 +326,15 @@ beforeAll(async () => {
   await stepped(supervisor)
   const created = await supervisor.browser.post('/auth/floor/workers', { siteId: A.siteA1, displayName: 'Made-up Bench Inspector', locale: 'en', roleIds: [await roleIdOf('floor_inspector')] })
   expect(created.status, JSON.stringify(created.body)).toBe(200)
+  // The site names its workers on the records: the inspector read the notice that says so, as the seeded operator did.
+  await admin(
+    `INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime", "createdById")
+     SELECT $1, "tenantId", "siteId", $2, "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", now(), now(), $2 FROM "WorkerNoticeAck" WHERE "workerId" = $3 LIMIT 1`,
+    [newId(), created.body.id, A.operatorA1],
+  )
+  const signIn = { badgeCode: await credentials(created.body.id, ['floor_inspector']), pin: PIN }
+  expect((await bench.post('/floor/sign-in', signIn)).status).toBe(200)
   benchWorker = created.body.id
-  expect((await bench.post('/floor/sign-in', { badgeCode: await credentials(benchWorker, ['floor_inspector']), pin: PIN })).status).toBe(200)
 }, 900_000)
 
 afterAll(async () => {
@@ -560,7 +571,8 @@ describe('a signed check stands only while its basket is as it was looked at', (
     const back = await leaderMoves('back', basket, 20, 'BACK')
     expect(back).toMatchObject({ moved: 1 })
     expect(await stopsOnItsPage(inspectionId)).toContain('checks/INSPECTION')
-    expect((await basketRead(bench, basket)).check.standing).toBeNull()
+    // At Stitching nothing is said of a check: none stands, and it is not checked there.
+    expect((await basketRead(bench, basket)).check).toBeNull()
     expect(pathsOf((await pressOffice(inspector2, basket, {}, 409)).error)[0]).toBe('refusal/CHECK_NOT_HERE')
     await as(supervisor.browser, 'POST', `/production/baskets/moves/${back.groupId}/undo`, { clientEventId: press() }, 201, freshKey())
     expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true, inspection: { id: inspectionId } })
@@ -802,18 +814,17 @@ describe('who made the garments never checks them; who printed the order may', (
     const refused = await maker.browser.post(passUrl(basket), { clientEventId: press(), points: POINTS })
     expect([refused.status, pathsOf(refused.body.error)]).toEqual([409, ['maker']])
     expect(await inspectionsOf(basket)).toEqual([])
-    const passed = await pressOffice(inspector1, basket)
-    await as(inspector1.browser, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: passed.release.id }, 201)
-    const again = (await pressOffice(inspector1, basket)).inspection.id
-    const [release] = (await releasesOf(basket)).slice(-1)
-    await as(inspector1.browser, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: release!.id }, 201)
+    // Checked over a small fault it waits for its release: the database refuses it from the person who sewed.
+    const signed = await pressOffice(inspector1, basket, { points: POINTS.filter((code) => code !== 'ZIPS'), faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(signed).toMatchObject({ released: false })
     await expect(
       admin(
         `INSERT INTO "QualityRelease" (id, number, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", "bundleId", quantity, "certificateIds", "releasedById", "releasedAt", "signatureSha256")
-         SELECT $1, 'T-REL-1', "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", $2, "bundleId", 1, "certificateIds", $3, now(), 'x' FROM "QualityRelease" WHERE id = $4`,
-        [newId(), again, maker.id, release!.id],
+         SELECT $1, 'T-REL-1', "tenantId", "companyId", "siteId", "workOrderId", $4, id, "bundleId", 1, ARRAY[]::uuid[], $3, now(), 'x' FROM "Inspection" WHERE id = $2`,
+        [newId(), signed.inspection.id, maker.id, cellOf('office')],
       ),
     ).rejects.toThrow(/who made garments of work order/)
+    expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true, resumed: true })
   })
 
   it('the baskets made when the order was printed make their printer no maker; baskets made by hand in the office do', async () => {
