@@ -65,6 +65,9 @@ const customerTold = async (payload: Json) =>
     client.$transaction(async (tx) => (await Promise.all(PARTNER_RULES.filter((rule) => rule.name === 'portalNews.messagePosted').map((rule) => rule.drafts({ tx, tenantId: world.tenantId, now: new Date(), event: {} } as never, payload)))).flat()),
   )
 const customerUnread = async () => ((await ok(buyer.get('/portal/chat/conversations?tab=ALL&limit=50'))).rows as Json[]).find((row) => row.key.recordId === R.order)!.unread as number
+/** A file of an order with its bytes in the store: an ask copies them. */
+const realFile = async (orderId: string, name: string): Promise<string> =>
+  (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: orderId, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', body: Buffer.from(name) })).id
 const customerReads = async () => (await ok(buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`))).messages as Json[]
 
 beforeAll(async () => {
@@ -91,6 +94,8 @@ beforeAll(async () => {
   sales = new Browser(h.app)
   expect((await sales.signIn(NS, seller.email, seller.password)).status).toBe(200)
   await enrolTotp(h, sales)
+  // Both read the app's own lines in English.
+  await planted(h, [{ sql: `UPDATE "User" SET locale = 'en' WHERE id = ANY($1::uuid[])`, values: [[designerId, salesId]] }])
   for (const orderId of [R.order, R.other]) await onOrder(h, world, 'SalesOrder', orderId, designerId)
   await pooled(h, world, world.p1, designerId)
   // Who follows the order is told first; the seed's own people follow it too.
@@ -100,7 +105,7 @@ beforeAll(async () => {
   R.said = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, CUSTOMER_WORDS)
   R.more = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, OTHER_WORDS)
   // A real file of the store: it is shown to the customer, and an ask copies it.
-  R.picture = (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: 'Made-up both logos.jpg', contentType: 'image/jpeg', body: Buffer.from('made-up both logos') })).id
+  R.picture = await realFile(R.order, 'Made-up both logos.jpg')
 }, 900_000)
 
 beforeEach(() => freshGuard(h))
@@ -328,9 +333,10 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 
   it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
     await ok(onThis('NONE'))
-    const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 2`, [R.other])
-    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'PHOTO', name: 'Made-up design.jpg' })], send: false, language: 'en' }, key()), 201)).request.id as string
+    const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'MADE_TO_MEASURE' ORDER BY seq LIMIT 1`, [R.other])
+    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await realFile(R.other, `Made-up design ${++serial}.jpg`)], send: false, language: 'en' }, key()), 201)).request.id as string
     const yes = async (id: string) => {
+      h.clock.set(new Date()) // never older than its question
       const page = await ok(buyer.get(`/portal/approvals/${id}`))
       await ok(buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     }
