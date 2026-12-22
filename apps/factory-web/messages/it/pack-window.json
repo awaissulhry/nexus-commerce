@@ -1,0 +1,138 @@
+{
+  "title": {
+    "shipment": "Prepara {name}",
+    "order": "Spedisci {number}",
+    "orders_one": "Spedisci {count} ordine a {customer}",
+    "orders_other": "Spedisci {count} ordini a {customer}"
+  },
+  "pieces_one": "{count} pezzo",
+  "pieces_other": "{count} pezzi",
+  "readFailed": "Non è stato possibile leggerlo.",
+  "retry": "Riprova",
+  "hold": "Questa spedizione è bloccata. Aprila per vedere perché.",
+  "other": {
+    "named": "Ora la prepara {name}",
+    "somebody": "Ora la prepara qualcun altro",
+    "why": "In due si farebbero due documenti e due etichette.",
+    "take": "Prendila tu"
+  },
+  "where": {
+    "title": "Dove va?",
+    "CUSTOMER": "Al cliente",
+    "TOGETHER": "Insieme, al cliente",
+    "EACH": "Uno per uno, al cliente",
+    "EACH_text_one": "{count} spedizione, {count} documento",
+    "EACH_text_other": "{count} spedizioni, {count} documenti",
+    "WAREHOUSE": "Prima al nostro magazzino",
+    "WAREHOUSE_text": "{name}. Da lì la mandiamo avanti.",
+    "toOurs": "Il nostro magazzino {name}",
+    "none": "L'indirizzo non è completo."
+  },
+  "boxes": {
+    "title": "Scatole",
+    "box": "Scatola {box}",
+    "for": "Scatola per {number}",
+    "all_one": "c'è dentro tutto · {count} pezzo",
+    "all_other": "c'è dentro tutto · {count} pezzi",
+    "rest_one": "quello che resta · {count} pezzo",
+    "rest_other": "quello che resta · {count} pezzi",
+    "weight": "Peso",
+    "weightOf": "Peso della scatola {box} in kg",
+    "another": "Un'altra scatola",
+    "remove": "Togli la scatola {box}",
+    "howMany": "Quanti {piece} ci sono nella scatola {box}",
+    "less": "Uno in meno",
+    "more": "Uno in più"
+  },
+  "numbers": {
+    "title": "Quali partono?",
+    "pick_one": "{piece}: scegli {count} numero",
+    "pick_other": "{piece}: scegli {count} numeri",
+    "short_one": "{piece}: serve {count} numero, e la qualità ne ha rilasciati meno",
+    "short_other": "{piece}: servono {count} numeri, e la qualità ne ha rilasciati meno"
+  },
+  "who": {
+    "title": "Chi la porta?",
+    "COURIER": "Un corriere",
+    "COURIER_text": "scrivi o scansiona il numero, ora o dopo",
+    "OUR_DRIVER": "Il nostro autista",
+    "THEY_COLLECT": "La ritirano loro",
+    "noNumber": "nessun numero"
+  },
+  "courier": {
+    "which": "Quale corriere",
+    "name": "Corriere",
+    "number": "Numero di spedizione",
+    "later": "Puoi aggiungerlo dopo.",
+    "addFile": "Aggiungi l'etichetta del corriere (PDF o foto)…",
+    "file": "Etichetta: {name}",
+    "fileOff": "Toglila",
+    "fileThere": "L'etichetta è qui: {name}"
+  },
+  "leaves": {
+    "title": "Parte adesso",
+    "text": "Poi non c'è altro da premere. Il cliente lo sa dopo 10 secondi."
+  },
+  "unpaid": {
+    "title_one": "L'ordine {orders} non è pagato",
+    "title_other": "Gli ordini {orders} non sono pagati",
+    "text": "Mandala lo stesso. “È partita” non lo chiede più. Chi segue i pagamenti lo vede."
+  },
+  "foot": {
+    "number": "Il documento di trasporto prende il numero successivo. Se lo annulli, il numero resta come “annullato”.",
+    "office": "Il documento di trasporto lo fa il magazzino: è chiesto lì."
+  },
+  "act": {
+    "both": "Fai documento ed etichetta",
+    "leaves": "Fai il documento, e parte",
+    "label": "Imballa e fai l'etichetta",
+    "pack": "È imballata",
+    "draft": "Salva come bozza"
+  },
+  "held": {
+    "busy": "Un momento…",
+    "reading": "Un momento…",
+    "other": "La prepara qualcun altro. Prima prendila tu.",
+    "hold": "È bloccata.",
+    "courier": "Di' quale corriere la porta.",
+    "weight": "Scrivi il peso.",
+    "weightOf": "Scrivi il peso della scatola {box}.",
+    "weightEach": "Scrivi il peso di ogni scatola.",
+    "empty": "La scatola {box} è vuota.",
+    "numbers_one": "Scegli ancora {count} numero.",
+    "numbers_other": "Scegli ancora {count} numeri.",
+    "unpaid": "Spunta che parte senza il pagamento."
+  },
+  "problem": {
+    "lost": "Non è arrivata risposta. Premi di nuovo: nulla si fa due volte.",
+    "moved": "Nel frattempo qualcuno l'ha cambiata. Viene letta di nuovo.",
+    "gone": "Non è più qui.",
+    "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "said": "Non è ancora imballata.",
+    "PACKED_BY_OTHER": "Ora la prepara qualcun altro.",
+    "WEIGHT_NEEDED": "Scrivi il peso di ogni scatola.",
+    "SERIALS_NEEDED": "Di' quali numeri partono.",
+    "NOT_IN_A_BOX": "Alcuni pezzi non sono ancora in una scatola.",
+    "TOO_MANY": "Nelle scatole c'è più di quello che esiste.",
+    "EMPTY_BOX": "Una scatola è vuota.",
+    "NOTHING_TO_DO": "È già imballata e ha il suo documento.",
+    "LEFT": "È già partita.",
+    "NOTE_RIGHT": "Il documento di trasporto è fatto. Lo annulla chi può.",
+    "LABEL_RIGHT": "Il corriere tiene un'etichetta. Resta imballata."
+  },
+  "done": {
+    "printed": "{number}: documento ed etichetta sono stampati.",
+    "opened": "{number} è imballata. Stampa il documento e l'etichetta.",
+    "notOpened": "{number} è imballata. I documenti non si sono aperti: aprili dalla riga.",
+    "packed": "{number} è imballata. Il documento di trasporto lo fa il magazzino.",
+    "left": "{number} è partita. Il cliente lo sa tra 10 secondi.",
+    "labelFile": "L'etichetta del corriere non è arrivata: aggiungila di nuovo.",
+    "some": "Ne sono fatte solo {done} su {all}.",
+    "undone": "{number} è di nuovo aperta. Il suo numero resta come “annullato”.",
+    "draft": "Salvata. Aspetta in Da mandare."
+  },
+  "papers": {
+    "title": "Documenti",
+    "stops": "Manca un documento di legge: puoi imballare ora, parte quando il documento c’è"
+  }
+}

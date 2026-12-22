@@ -4,22 +4,24 @@ import { latestByParcel, trackingMoveOf } from './labels/tracking'
 import { DELIVERY_UNDO, deliveryUndoCheck, deliveryUndoStops, SHIP_UNDO, shipUndoCheck, shipUndoStops, undoLineOf } from './undo'
 
 const day = (value: string) => value as BusinessDate
-const shipped = { number: 'SH-26-0042', status: 'SHIPPED', origin: 'NEXUS', shippedOn: day('2026-12-04'), today: day('2026-12-04'), invoiced: false, scanned: [], handedOver: false }
+const shipped = { number: 'SH-26-0042', status: 'SHIPPED', origin: 'NEXUS', invoiced: false, scanned: [], handedOver: false, arrivedAt: null, exited: false }
 
 describe('owr-ov-dundo (BLOCKS D44): "Undo shipped…"', () => {
-  it('may be done the same day, made in Nexus, with nothing invoiced, scanned or handed over: a warning passed with a reason', () => {
+  it('may be done on any day, made in Nexus, with nothing invoiced, scanned or handed over: a warning passed with a reason, that says an earlier day', () => {
     expect(shipUndoStops(shipped)).toEqual([])
     expect(shipUndoCheck('SH-26-0042')).toEqual({ code: SHIP_UNDO, words: expect.stringMatching(/^Take shipment SH-26-0042 back to packed: .*cost of sales is reversed; the DDT stays live\.$/), overridable: true })
+    expect(shipUndoCheck('SH-26-0042', day('2026-12-02')).words).toMatch(/^Take shipment SH-26-0042 back to packed: it left on 2026-12-02; its garments come back/)
   })
 
-  it('stops in words: not shipped, made elsewhere, another day, an invoice on its DDT, a carrier scan, a signed day sheet', () => {
+  it('stops in words: not shipped, made elsewhere, an invoice on its DDT, a carrier scan, a signed day sheet, arrived at our warehouse, out through customs', () => {
     expect(shipUndoStops({ ...shipped, status: 'DELIVERED' })).toEqual(['Shipment SH-26-0042 is delivered: only a shipment marked shipped is taken back to packed.'])
-    expect(shipUndoStops({ ...shipped, origin: 'ELSEWHERE', shippedOn: day('2026-12-03'), invoiced: true, scanned: [1, 3], handedOver: true })).toEqual([
+    expect(shipUndoStops({ ...shipped, origin: 'ELSEWHERE', invoiced: true, scanned: [1, 3], handedOver: true, arrivedAt: 'Seedport warehouse', exited: true })).toEqual([
       'Shipment SH-26-0042 was made elsewhere: it is recorded as it left, never taken back.',
-      'Shipment SH-26-0042 left on 2026-12-03: it is taken back only on the day it left.',
       'An invoice names the DDT of shipment SH-26-0042: discard the draft (or credit the invoice) first.',
       'The carrier has parcel 1, 3 of shipment SH-26-0042 already: the goods left; ask the carrier to bring them back.',
       "Shipment SH-26-0042 is on a day's sheet the driver signed: the goods left.",
+      'Shipment SH-26-0042 arrived at Seedport warehouse: the goods are there.',
+      'Customs confirmed that shipment SH-26-0042 left the country: the goods left.',
     ])
   })
 })

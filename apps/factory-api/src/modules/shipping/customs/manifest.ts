@@ -18,5 +18,6 @@ export const manifest = defineManifest({
   'DELETE /shipping/shipments/:shipmentId/export/declaration': { audiences: ['office'], permission: 'shipping.customs.manage', scope: 'record' },
   'GET /shipping/companies/:companyId/customs': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },
   'PUT /shipping/companies/:companyId/eori': { audiences: ['office'], permission: 'shipping.settings.manage', scope: 'record' },
+  'PUT /shipping/sites/:siteId/customs-papers-by': { audiences: ['office'], permission: 'shipping.settings.manage', scope: 'record' },
   'PUT /shipping/sites/:siteId/broker-pack': { audiences: ['office'], permission: 'shipping.settings.manage', scope: 'record' },
 })

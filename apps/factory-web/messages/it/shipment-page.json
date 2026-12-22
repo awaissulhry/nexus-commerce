@@ -1,0 +1,56 @@
+{
+  "steps": {
+    "label": "Dove si trova",
+    "made": "Pronta",
+    "packed": "Imballata",
+    "left": "Partita",
+    "arrived": "Arrivata",
+    "now": "è il prossimo passo",
+    "stops_one": "manca {count} documento",
+    "stops_other": "mancano {count} documenti",
+    "expected": "arriva il {day}"
+  },
+  "boxes": {
+    "title": "Cosa c’è nelle scatole",
+    "none": "Ancora vuota.",
+    "box": "Scatola {box}",
+    "loose": "Non ancora in una scatola",
+    "weight": "{kg} kg",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi"
+  },
+  "to": {
+    "title": "Va a",
+    "change": "Cambia…",
+    "noAddress": "Ancora nessun indirizzo",
+    "noCarrier": "Corriere non scelto",
+    "SENDER": "Il nostro autista",
+    "RECIPIENT": "La ritirano loro",
+    "noNumber": "ancora nessun numero",
+    "track": "Segui"
+  },
+  "papers": {
+    "title": "Documenti",
+    "print": "Stampa tutto",
+    "busy": "Un momento…",
+    "all": "Tutti i documenti",
+    "allText": "lista dei colli, link per il cliente"
+  },
+  "events": {
+    "title": "Cosa è successo",
+    "made": "Preparata",
+    "packed": "Imballata",
+    "note": "Documento di trasporto {number}",
+    "left": "È partita",
+    "arrived": "Arrivata",
+    "cancelled": "Annullata"
+  },
+  "parts": {
+    "lines": "Righe e scatole",
+    "documents": "Tutti i documenti",
+    "carrier": "Corriere e tracciamento",
+    "export": "Dogana",
+    "invoice": "Trasporto e fattura",
+    "back": "La spedizione"
+  }
+}

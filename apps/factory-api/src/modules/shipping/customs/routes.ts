@@ -13,6 +13,7 @@ import {
   exportContract,
   nameInvoiceContract,
   openDeclarationContract,
+  papersByContract,
   postalFormContract,
   recordMrnContract,
   removeDeclarationContract,
@@ -22,7 +23,7 @@ import { confirmExit, nameInvoice, openDeclaration, recordMrn, removeDeclaration
 import { getExport } from './export'
 import { manifest } from './manifest'
 import { customsPaperPdf, makeCommercialInvoice, makePostalForm } from './papers'
-import { getCustomsSettings, setEori, switchBrokerPack } from './settings'
+import { getCustomsSettings, setEori, setPapersBy, switchBrokerPack } from './settings'
 
 /**
  * Export and customs (B-W2b-409; LOG-086, LOG-087, LOG-088, LOG-089, LOG-095): the shipment's Export tab (its papers, its
@@ -65,6 +66,8 @@ export default defineRoutes('shipping.customs', manifest, async (app) => {
   app.get('/shipping/companies/:companyId/customs', { schema: customsSettingsContract }, async (request) => getCustomsSettings(request, request.params.companyId))
 
   app.put('/shipping/companies/:companyId/eori', { schema: setEoriContract }, async (request) => setEori(request, request.params.companyId, request.body, idempotencyKeyFrom(request)))
+
+  app.put('/shipping/sites/:siteId/customs-papers-by', { schema: papersByContract }, async (request) => setPapersBy(request, request.params.siteId, request.body, idempotencyKeyFrom(request)))
 
   app.put('/shipping/sites/:siteId/broker-pack', { schema: brokerPackSwitchContract }, async (request) =>
     switchBrokerPack(request, request.params.siteId, request.body, () => requireStepUp(officeAuthOf(app), request), idempotencyKeyFrom(request)),

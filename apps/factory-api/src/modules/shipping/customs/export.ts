@@ -1,6 +1,6 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
+import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, isEuState, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { mayOn } from '../access'
 import { declarationOf, type DeclarationRow } from './declarations'
@@ -71,7 +71,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
     const choice = postalChoiceOf(facts)
     const versions = (kind: 'COMMERCIAL_INVOICE' | 'CN22' | 'CN23') => documents.filter((document) => document.kind === kind)
     const ofKinds = (kinds: readonly ('CN22' | 'CN23')[]) => documents.filter((document) => (kinds as readonly string[]).includes(document.kind)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    const declarationHeld: CustomsRefusal | null = shipment.status === 'CANCELLED' ? 'CANCELLED' : facts.destination === null ? 'NO_DESTINATION' : facts.destination !== 'EXPORT' ? 'NOT_EXPORT' : facts.eori === null ? 'NO_EORI' : row ? 'DECLARED' : null
+    const declarationHeld: CustomsRefusal | null = shipment.status === 'CANCELLED' ? 'CANCELLED' : facts.destination === null ? 'NO_DESTINATION' : facts.destination !== 'EXPORT' ? 'NOT_EXPORT' : !isEuState(facts.from) ? 'OTHER_COUNTRY' : facts.eori === null ? 'NO_EORI' : row ? 'DECLARED' : null
     return {
       shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedAt: iso(shipment.shippedAt), siteId: shipment.siteId, companyId: shipment.companyId },
       // B-W2b-GF2: the special fiscal territory, in words (it, en), with the law.
@@ -79,6 +79,9 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
       /** Only an export (outside the EU) has export papers: "Not needed: delivered in Italy / in the EU" otherwise. */
       needed: facts.destination === 'EXPORT',
       eori: facts.eori,
+      /** The country it leaves from (its site's), and who makes the customs papers there. */
+      from: facts.from,
+      papersBy: facts.by,
       deliveryTerms: facts.deliveryTerms,
       papers: {
         held,

@@ -229,6 +229,21 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     },
   },
   {
+    // It was marked as left and is here still: who was told "shipped" hears it. A leaving undone before it was told says nothing at all.
+    name: 'portalNews.notLeft',
+    events: ['shipment.status_changed'],
+    async drafts(context, raw) {
+      const event = payload<{ shipmentId: string; from: string; to: string }>(shippingEvents, 'shipment.status_changed', raw)
+      if (event.from !== 'SHIPPED' || event.to !== 'PACKED') return []
+      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, status: true, shippedAt: true, packageId: true, salesOrder: { select: { id: true, customerSeq: true } } } })
+      if (!shipment || shipment.packageId || shipment.shippedAt !== null) return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, partyId: { not: null }, messageKey: { in: ['portal.shipment.shipped', 'portal.shipment.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      if (last?.messageKey !== 'portal.shipment.shipped') return []
+      const named = orderNamed(shipment.salesOrder)
+      return [draft({ partyId: shipment.partyId, companyId: shipment.companyId, record: { type: 'Shipment', id: shipment.id, label: named.record.label }, messageKey: 'portal.shipment.not_left', params: named.params, anchor: null })]
+    },
+  },
+  {
     name: 'portalNews.invoiceIssued',
     events: ['invoice.issued'],
     async drafts(context, raw) {

@@ -165,6 +165,19 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   colleagues, the e-mail settings and the sessions are `../../shared/account/` — B-W2b-193's lift), `model.ts` (pure),
   `view/` (its cards, the addresses list, its pop-ups, `AccountCase` for the design review). `RECORD_PAGES.PartyAddress`
   opens `/account?address=<id>#addresses`.
+- Shipping, the ONE page of what goes out: `src/areas/warehouse/ready-to-ship/` (`/warehouse/ready-to-ship?tab=send|way|warehouse|arrived|all&q=&f=`;
+  `/warehouse/our-warehouses` opens it on its tab, an old `?shipments=` too): five tabs and Find, a row says one thing and has ONE next step,
+  the rest behind ⋯. The full list with its filters and its end of day stays `/warehouse/shipments`.
+- `src/areas/warehouse/pack-window/` — "Pack…" (catalogue `pack-window`, CSS `fw-pww-`; `POST /shipping/packing/:id/finish`): ONE window from ready
+  to the paper and the label, mounted by any page as `<PackWindow target={…} />`, a shipment that is there or orders nobody planned. It opens and
+  leaves the box (one packer), prints or opens ONE PDF, and its message has Undo. Never a second way to mark packed, weigh or make the note for
+  who may pack.
+- `src/areas/warehouse/papers-needed/` — the papers of a shipment (catalogue `papers-needed`, CSS `fw-pnd-`): `PapersList`, one line and one act for each (make it, or
+  `useAskForPaper`: "Ask Quality…"), in "Pack…" and on the shipment. `src/areas/warehouse/shipments/page/` — a shipment on ONE page (catalogue `shipment-page`,
+  CSS `fw-spg-`): the bare address `/warehouse/shipments/<id>`; its five parts keep their `?tab=` addresses, behind ⋯. Whether goods cross a customs border
+  is asked with the read's `leavesFrom`, never with Italy.
+- `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
+  `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another
   page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there; `OrderPackages`: the order's Shipments tab, only its own): the cards that wait for an answer, those to
   pack, their windows and "New package…"; `model.ts` the ways for a missing piece (`Choice`: the first way, those not offered, the office's

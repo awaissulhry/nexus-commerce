@@ -1,0 +1,225 @@
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
+import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { finishRefusalPath, takeBackRefusal, TAKEN_BACK_WORDS, type FinishNote } from '@nexus/factory-domain/shipping/finish/rules'
+import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
+import { SHIPPING_LABELS_VOID } from '@nexus/factory-domain/shipping/labels/permissions'
+import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { companyLegalOf } from '../../../platform/documents/documents'
+import type { FilesRuntime } from '../../../platform/files/service'
+import { withGateRecords } from '../../compliance/gates/gate'
+import { withCreditHolds } from '../../sales/credit/check'
+import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
+import { labelsDue, readBench } from '../cartons/store'
+import { printMarks } from '../cartons/marks'
+import { floorUnreleasedReason, type PackCallers } from '../cells'
+import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '../ddt/ddt'
+import { liveDdtOf } from '../ddt/store'
+import type { CarrierRuntime } from '../labels/carrier'
+import { voidAllLabels } from '../labels/labels'
+import { whoPacks } from '../packages/packer'
+import { moveInCommand, printDocuments } from '../packing/packing'
+import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/shipments'
+import { readShipment, type ShipmentHeader } from '../store'
+import { assertWeighed, finishRefused, putInBoxes, sayTransport, takeSerials, weighBoxes } from './boxes'
+import type { FinishBody, FinishNewBody } from './contract'
+import { FINISH_ACTION } from './seen'
+
+/**
+ * The end of the packing in ONE press (rules factory-domain shipping/finish):
+ *
+ *   finishBox    a DRAFT: the pieces into their boxes, the numbers of garments that have one, the weights, who brings it, PACKED, then the
+ *                delivery note with its number — and, with `leaves`, the goods go. A shipment packed before without its paper (the bench ended
+ *                it) takes the paper here. All in one command on the Shipment, or nothing. After the commit the box labels and the note
+ *                print; a printer that is missing or a file store that is down never undoes the packing, the answer says it
+ *   finishNew    the same for goods nobody planned yet: the shipment is made in the same command
+ *   takeBack     the way back until the goods leave: labels of a courier voided (outside any transaction, as ever), then one command: the
+ *                note annulled (its number stays used), the boxes open again, and with `withShipment` the shipment cancelled
+ *
+ * Who may what is asked piece by piece, no right is new: packing shipping.pack (the office and a floor device at its site), the note
+ * shipping.ddt.issue | cancel — a bench ends the packing and its answer says OFFICE: the paper is still to be made —, who brings it and
+ * "it leaves" shipping.manage, a new shipment shipping.plan or manage.
+ *
+ * One packer for one box: whoever has opened it (../packages/packer.ts) ends it; another person takes it over on purpose.
+ */
+
+export interface FinishDeps {
+  readonly files: FilesRuntime
+  readonly onError?: ((error: unknown) => void) | undefined
+}
+
+interface Plan {
+  readonly context: ShippingContext
+  readonly company: Awaited<ReturnType<typeof companyLegalOf>> | null
+  readonly mayPassPapers: boolean
+  readonly floorReason: string | null
+  readonly allIn: boolean
+}
+
+const checkWeights = (boxes: FinishBody['boxes']): void => {
+  const problems = (boxes ?? []).flatMap((box, index) => (box.grossWeightKg === undefined ? [] : parcelMeasureProblems({ grossWeightKg: box.grossWeightKg }, `body/boxes/${index}`)))
+  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+}
+
+const noteOf = async (tx: CommandTx, shipment: ShipmentHeader, mayIssue: boolean): Promise<FinishNote> =>
+  (await liveDdtOf(tx, shipment.id)) ? 'THERE' : !shipment.ddtRequired ? 'NOT_NEEDED' : mayIssue ? 'MADE' : 'OFFICE'
+
+/** Everything the press writes, inside the command that holds the shipment's row. */
+async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
+  const { tx } = tools
+  let shipment = (await readShipment(tx, shipmentId))!
+  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
+  const note = await noteOf(tx, shipment, plan.company !== null)
+  const makesNote = note === 'MADE'
+  if (shipment.status === 'PACKED' && !makesNote && !body.leaves) finishRefused('NOTHING_TO_DO', note === 'OFFICE' ? `Shipment ${shipment.number} is packed already: the office makes its delivery note.` : `Shipment ${shipment.number} is packed and has its paper.`)
+
+  await sayTransport(tools, plan.context, shipment, body.transport)
+  if (body.transport) shipment = (await readShipment(tx, shipmentId))!
+  if (shipment.status === 'DRAFT') {
+    if (plan.allIn) await putInBoxes(tools, shipment, body.boxes, plan.floorReason)
+    else await weighBoxes(tools, shipment, body.boxes)
+    await takeSerials(tools, shipment, body.serials ?? [], plan.allIn)
+    if (makesNote) await assertWeighed(tx, shipment.id)
+    await moveInCommand(tools, shipment, 'DRAFT', 'PACKED', body.override)
+  } else {
+    await weighBoxes(tools, shipment, body.boxes)
+    if (makesNote) await assertWeighed(tx, shipment.id)
+  }
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: body.leaves === true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (body.leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+
+  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: body.leaves === true, ...(body.overrides?.length ? { seen: body.overrides } : {}) } })
+  const after = (await readShipment(tx, shipment.id))!
+  tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
+  return { shipmentId: after.id, note, left: body.leaves === true }
+}
+
+/** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
+function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
+  if ((body.leaves || body.transport) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
+}
+
+const mayIssueOn = (context: ShippingContext, scope: { companyId: string; siteId: string; partyId: string }): boolean => context.audience === 'office' && mayOn(context, SHIPPING_DDT_ISSUE, scope)
+
+/** POST /shipping/packing/:shipmentId/finish (see the file's comment). */
+export async function finishBox(deps: FinishDeps, callers: PackCallers, shipmentId: string, body: FinishBody, idempotencyKey?: string) {
+  const { caller } = callers
+  const context = shippingContextOf(caller)
+  const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
+  assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
+  assertOffice(context, body, shipment!)
+  checkWeights(body.boxes)
+  const { packer } = await whoPacks(caller, shipmentId)
+  if (packer && !packer.mine && !body.takeOver) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
+  const plan: Plan = {
+    context,
+    company: mayIssueOn(context, shipment!) && shipment!.ddtRequired ? await companyLegalOf(caller, shipment!.companyId) : null,
+    mayPassPapers: context.audience === 'office' && mayOn(context, GATES_OVERRIDE, shipment!),
+    floorReason: await floorUnreleasedReason(callers, shipmentId),
+    allIn: body.allIn ?? context.audience === 'office',
+  }
+  const run = () =>
+    command(caller, { name: 'shipping.finishBox', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment!.id, expectedVersion: body.version } }, (tools) => finishInCommand(tools, shipment!.id, body, plan))
+  const { result } = body.leaves ? await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, run)) : await run()
+  return answerOf(deps, callers, result, body, idempotencyKey)
+}
+
+/** POST /shipping/finish: a new shipment, packed in the same command. */
+export async function finishNew(deps: FinishDeps, callers: PackCallers, { create, ...body }: FinishNewBody, idempotencyKey?: string) {
+  const { caller } = callers
+  const context = officeContextOf(caller)
+  checkWeights(body.boxes)
+  const made = await planNewShipment(caller, create)
+  const scope = { companyId: made.draft.order.companyId, siteId: made.draft.siteId, partyId: made.draft.order.partyId }
+  if (!mayOn(context, SHIPPING_PACK, scope)) throw new ForbiddenError()
+  assertOffice(context, body, scope)
+  const plan: Plan = { context, company: mayIssueOn(context, scope) ? await companyLegalOf(caller, scope.companyId) : null, mayPassPapers: mayOn(context, GATES_OVERRIDE, scope), floorReason: null, allIn: true }
+  const run = () =>
+    command(caller, { name: 'shipping.finishNew', idempotencyKey, input: { create, ...body } }, async (tools) => {
+      const { id } = await draftInCommand(tools, made.draft, made.byCell, made.cells, create.override ?? body.override)
+      return finishInCommand(tools, id, body, plan)
+    })
+  const { result } = body.leaves ? await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, run)) : await run()
+  return answerOf(deps, callers, result, body, idempotencyKey)
+}
+
+const printKey = (key: string | undefined, what: string): string | undefined => (key ? `${key}.${what}` : undefined)
+
+/** After the commit: what became of it, and what prints. Nothing here undoes the press: a paper that did not print says why. */
+async function answerOf(deps: FinishDeps, callers: PackCallers, done: { readonly shipmentId: string; readonly note: FinishNote; readonly left: boolean }, body: Pick<FinishBody, 'print' | 'printerId'>, idempotencyKey?: string) {
+  const { caller } = callers
+  const context = shippingContextOf(caller)
+  const attempt = async (print: () => Promise<readonly { readonly jobId: string }[]>): Promise<{ printed: boolean; jobIds: string[]; problem: string | null }> => {
+    try {
+      const jobs = await print()
+      return { printed: jobs.length > 0, jobIds: jobs.map((job) => job.jobId), problem: null }
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      return { printed: false, jobIds: [], problem: error.message }
+    }
+  }
+  const nothing = { printed: false, jobIds: [] as string[], problem: null }
+  const live = await caller.withClient((client) => liveDdtOf(client, done.shipmentId))
+  const file = live && context.audience === 'office' ? await printSafely(deps.files, caller, live.id, deps.onError) : null
+  const before = await caller.withClient((client) => readBench(client, done.shipmentId))
+  const shipment = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
+  const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' })
+  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, body.printerId ? { printerId: body.printerId } : {}, printKey(idempotencyKey, 'labels'))).jobs)
+  const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
+  // The printing moved the version: the answer has the one a next act sends.
+  const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
+  const pieces = (parcelId: string): number => before.lines.filter((line) => line.parcelId === parcelId).reduce((sum, line) => sum + line.quantity, 0)
+  return {
+    shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
+    boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
+    labels,
+    note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
+    left: done.left,
+  }
+}
+
+export interface TakeBackBody {
+  readonly version?: number | undefined
+  readonly reason?: string | undefined
+  readonly withShipment?: boolean | undefined
+}
+
+/** POST /shipping/packing/:shipmentId/take-back (see the file's comment). */
+export async function takeBack(carrier: () => CarrierRuntime, caller: CommandCaller, shipmentId: string, body: TakeBackBody, idempotencyKey?: string) {
+  const context = shippingContextOf(caller)
+  const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
+  assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
+  const office = context.audience === 'office'
+  const cancels = body.withShipment === true && shipment!.packageId === null
+  if (cancels) {
+    if (!office) throw new ForbiddenError()
+    assertMayPlan(context, shipment)
+  }
+  const reason = body.reason?.trim() || TAKEN_BACK_WORDS
+  const factsOf = async (tx: CommandTx) => {
+    const now = (await readShipment(tx, shipment!.id))!
+    const live = await liveDdtOf(tx, now.id)
+    const labelled = await tx.parcel.count({ where: { shipmentId: now.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })
+    const refusal = takeBackRefusal({ number: now.number, status: now.status, liveNote: live?.number ?? null, labelled, mayCancelNote: office && mayOn(context, SHIPPING_DDT_CANCEL, now), mayVoidLabels: office && mayOn(context, SHIPPING_LABELS_VOID, now) })
+    return { now, live, labelled, refusal }
+  }
+  const before = await caller.withClient((client) => factsOf(client))
+  if (before.refusal) finishRefused(before.refusal.code, before.refusal.message)
+  // The courier is told first, outside any transaction; a label it keeps stops here, and nothing of the packing is undone.
+  if (before.labelled > 0) await voidAllLabels(carrier(), caller, shipment!.id, { reason, ...(body.version === undefined ? {} : { version: body.version }) }, printKey(idempotencyKey, 'labels'))
+  const version = before.labelled > 0 ? undefined : body.version
+  const { result } = await command(caller, { name: 'shipping.takeBackPacking', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment!.id, expectedVersion: version } }, async (tools) => {
+    const { now, live, labelled, refusal } = await factsOf(tools.tx)
+    if (refusal) finishRefused(refusal.code, refusal.message)
+    if (labelled > 0) throw new DomainError('conflict', 'The courier keeps a label of this shipment: it stays packed.', [{ path: finishRefusalPath('LABEL_RIGHT'), message: 'The courier keeps a label of this shipment: it stays packed.' }])
+    if (live) await cancelDdtInCommand(tools, { ...live, companyId: now.companyId, siteId: now.siteId, partyId: now.partyId, shipmentId: now.id }, reason)
+    await moveInCommand(tools, now, 'PACKED', 'DRAFT')
+    if (cancels) await cancelInCommand(tools, now.id, reason)
+    tools.audit({ action: 'shipping.takeBackPacking', recordType: 'Shipment', recordId: now.id, companyId: now.companyId, siteId: now.siteId, after: { note: live?.number ?? null, labelsVoided: before.labelled, cancelled: cancels }, reason })
+    tools.emit({ type: 'shipment.packing_changed', subject: now.id, companyId: now.companyId, siteId: now.siteId, payload: { shipmentId: now.id, number: now.number, status: cancels ? 'CANCELLED' : 'DRAFT', change: 'status', partyId: now.partyId } })
+    return { note: live?.number ?? null }
+  })
+  const after = (await caller.withClient((client) => readShipment(client, shipment!.id)))!
+  return { shipment: { id: after.id, number: after.number, status: after.status, version: after.version }, note: result.note, labelsVoided: before.labelled }
+}

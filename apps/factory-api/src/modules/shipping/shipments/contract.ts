@@ -166,6 +166,8 @@ export const listShipmentsContract = defineContract({
           serviceCode: z.string().nullable(),
           /** Where it goes, as sent (the ship-to snapshot): city and country; B-W2b-GF2: and the postal code. */
           shipTo: output({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable() }),
+          /** The country it leaves from (its site's). */
+          leavesFrom: z.string(),
           lines: z.number().int(),
           garments: z.number().int(),
           parcels: z.number().int(),
@@ -178,6 +180,10 @@ export const listShipmentsContract = defineContract({
           typedTrackingNumbers: z.array(z.string()),
           /** The live DDT (none: not issued, or cancelled and not replaced yet). */
           ddt: output({ id: id(), number: z.string() }).nullable(),
+          /** Whether a DDT travels with it (false: an immediate invoice does, or none is needed). */
+          ddtRequired: z.boolean(),
+          /** The package a customer asked for that it carries, by the customer's own number; null: the office planned it. */
+          package: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
           packedAt: instant().nullable(),
           shippedAt: instant().nullable(),
           cancelledAt: instant().nullable(),

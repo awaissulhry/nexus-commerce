@@ -311,7 +311,8 @@ export interface ProformaFacts {
  */
 export interface CustomsFacts {
   /** The exporting company's EORI (Company.eori), printed on every customs paper. */
-  readonly exporterEori: string
+  /** Null: the goods leave from a country that knows no EORI. */
+  readonly exporterEori: string | null
   readonly reason: ExportReason
   /** OTHER: the reason in words. */
   readonly reasonText?: string | null

@@ -180,3 +180,9 @@ export function newPackageOf(place: { readonly companyId: string; readonly party
   })
   return { ...place, lines, boxes: [...draft.boxes], to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
 }
+
+/** The shipment "Pack…" opens: the first one of the package that still lies here open. */
+export const toPackOf = (pack: Pick<OfficePackage, 'shipments'>): OfficePackage['shipments'][number] | null => pack.shipments.find((shipment) => (shipment.status === undefined ? shipment.stage === 'WAITS' || shipment.stage === 'PACKING' : shipment.status === 'DRAFT')) ?? null
+/** Everything of it is packed and waits for the driver: the page shows its shipments as rows, the card is done. */
+export const allPacked = (pack: Pick<OfficePackage, 'state' | 'shipments' | 'stopAskedAt' | 'proposal'>): boolean =>
+  pack.state === 'CONFIRMED' && pack.stopAskedAt === null && pack.proposal === null && pack.shipments.length > 0 && pack.shipments.every((shipment) => shipment.status !== undefined && shipment.status !== 'DRAFT')

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { BROKER_PACK_REFUSALS, PACK_PART_STATES, PACK_PARTS } from '@nexus/factory-domain/shipping/broker-pack/rules'
 import { CN23_BECAUSE, CUSTOMS_REFUSALS, DECLARATION_STATUSES, DESTINATION_CLASSES, POSTAL_FORMS } from '@nexus/factory-domain/shipping/customs/rules'
 import type { ApiClient } from '../../../../lib/api/client'
@@ -59,6 +60,9 @@ export const exportSchema = z.object({
   }),
   needed: z.boolean(),
   eori: z.string().nullable(),
+  /** The country it leaves from (its site's), and who makes the customs papers there; absent in an older answer. */
+  from: z.string().optional(),
+  papersBy: z.enum(CUSTOMS_PAPERS_BY).optional(),
   /** The Incoterm and its place as the order says them (its own words). */
   deliveryTerms: z.string().nullable(),
   papers: z.object({

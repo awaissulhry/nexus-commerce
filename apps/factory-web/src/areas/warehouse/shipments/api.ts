@@ -97,13 +97,20 @@ export const shipmentRowSchema = z.object({
   serviceCode: z.string().nullable(),
   // B-W2b-GF2: the postal code tells a special fiscal territory apart (the Export column).
   shipTo: z.object({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable().optional(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable().optional() }),
+  /** The country it leaves from (its site's); absent in an older answer. */
+  leavesFrom: z.string().optional(),
   lines: z.number(),
   garments: z.number(),
   parcels: z.number(),
   grossWeightKg: z.string().nullable(),
   labelled: z.number(),
   trackingNumbers: z.array(z.string()),
+  /** Typed by hand where no label tracks it. */
+  typedTrackingNumbers: z.array(z.string()).optional(),
   ddt: z.object({ id: z.string(), number: z.string() }).nullable(),
+  /** Whether a delivery note travels with it, and the customer's package it carries; absent from an older server. */
+  ddtRequired: z.boolean().optional(),
+  package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
   cancelledAt: instant.nullable(),
@@ -349,6 +356,11 @@ export const shipmentSchema = z.object({
   lines: z.array(lineSchema),
   parcels: z.array(parcelSchema),
   garments: z.number(),
+  /** Of them, how many quality released; absent in an older answer. */
+  releasedGarments: z.number().optional(),
+  /** The numbers typed by hand to follow it by, and the country it leaves from (its site's). */
+  typedTrackingNumbers: z.array(z.string()).optional(),
+  leavesFrom: z.string().optional(),
   packingProblems: z.array(z.string()),
   /** B-W2a-48 (LOG-105): the freight charged; `charge` and `byRule.charge` ABSENT without money.price. */
   freight: freightSchema,
@@ -617,7 +629,9 @@ export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 
 /** One undo door before the press: offered (the person's right and a status it undoes); held: the act's own first stop in the API's words. */
 const undoDoorSchema = z.object({ offered: z.boolean(), held: z.string().nullable() })
-export const undoReadSchema = z.object({ shipped: undoDoorSchema, delivered: undoDoorSchema })
+/** Of the leaving: the day it left when that is not today, and whether the customer was told that it left. */
+const leftDoorSchema = undoDoorSchema.extend({ leftOn: z.string().nullable().optional(), told: z.boolean().optional() })
+export const undoReadSchema = z.object({ shipped: leftDoorSchema, delivered: undoDoorSchema })
 export type UndoRead = z.infer<typeof undoReadSchema>
 
 /** GET …/undo: the two undo doors of the shipment as they stand now (shipping.view). */
@@ -625,9 +639,9 @@ export function readUndo(api: ApiClient, shipmentId: string, signal?: AbortSigna
   return api.get(`/shipping/shipments/${enc(shipmentId)}/undo`, { schema: undoReadSchema, signal })
 }
 
-/** Undo shipped: back to PACKED (the same day); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
-export function undoShipped(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
-  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+/** Undo shipped: back to PACKED (the same day or later); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
+export function undoShipped(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 /** Undo delivered / returned: back to SHIPPED; `override` — the reason, sent again after "Do it anyway…". A new key for each send. */

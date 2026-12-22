@@ -202,29 +202,34 @@ export async function arrangeTransport(caller: CommandCaller, shipmentId: string
     caller,
     { name: 'shipping.arrangeTransport', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
-      const current = (await readShipment(tools.tx, shipment.id))!
-      const facts = await factsOf(tools.tx, current)
-      refuseIf(arrangeRefusal(facts))
-      const data = arrangementData(body, (code) => carrierNameFor('CARRIER', code))
-      // B-OP-034: a link lives only beside its number — own van, or a carrier with no number typed, drops it; a new number keeps it.
-      const manualTrackingUrl = data.manualTrackingNumber === null ? null : facts.manualTrackingUrl
-      await tools.tx.shipment.update({ where: { id: current.id }, data: { ...data, manualTrackingUrl }, select: { id: true } })
-      tools.audit({
-        action: 'shipping.arrangeTransport',
-        recordType: 'Shipment',
-        recordId: current.id,
-        companyId: current.companyId,
-        siteId: current.siteId,
-        before: { transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, manualTrackingNumber: facts.manualTrackingNumber, /* B-OP-034 */ manualTrackingUrl: facts.manualTrackingUrl },
-        after: { mode: body.mode, transportBy: data.transportBy, carrierCode: data.carrierCode, carrierName: data.carrierName, serviceCode: null, manualTrackingNumber: data.manualTrackingNumber, /* B-OP-034 */ manualTrackingUrl },
-      })
-      changed(tools, current)
-      // B-OP-030: a number typed (or dropped) with the arrangement tells the office too.
-      if (data.manualTrackingNumber !== facts.manualTrackingNumber || manualTrackingUrl !== facts.manualTrackingUrl) await trackingChanged(tools, current, data.manualTrackingNumber !== null, manualTrackingUrl !== null)
-      return { shipmentId: current.id }
+      await arrangeInCommand(tools, shipment.id, body)
+      return { shipmentId: shipment.id }
     },
   )
   return caller.withClient((client) => transportView(client, shipment.id))
+}
+
+/** Inside a command that holds the shipment's row: our own van, or a carrier booked by hand (also ../finish). The caller has checked `body` (arrangementProblems). */
+export async function arrangeInCommand(tools: CommandTools, shipmentId: string, body: ArrangementInput): Promise<void> {
+  const current = (await readShipment(tools.tx, shipmentId))!
+  const facts = await factsOf(tools.tx, current)
+  refuseIf(arrangeRefusal(facts))
+  const data = arrangementData(body, (code) => carrierNameFor('CARRIER', code))
+  // B-OP-034: a link lives only beside its number — own van, or a carrier with no number typed, drops it; a new number keeps it.
+  const manualTrackingUrl = data.manualTrackingNumber === null ? null : facts.manualTrackingUrl
+  await tools.tx.shipment.update({ where: { id: current.id }, data: { ...data, manualTrackingUrl }, select: { id: true } })
+  tools.audit({
+    action: 'shipping.arrangeTransport',
+    recordType: 'Shipment',
+    recordId: current.id,
+    companyId: current.companyId,
+    siteId: current.siteId,
+    before: { transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, manualTrackingNumber: facts.manualTrackingNumber, /* B-OP-034 */ manualTrackingUrl: facts.manualTrackingUrl },
+    after: { mode: body.mode, transportBy: data.transportBy, carrierCode: data.carrierCode, carrierName: data.carrierName, serviceCode: null, manualTrackingNumber: data.manualTrackingNumber, /* B-OP-034 */ manualTrackingUrl },
+  })
+  changed(tools, current)
+  // B-OP-030: a number typed (or dropped) with the arrangement tells the office too.
+  if (data.manualTrackingNumber !== facts.manualTrackingNumber || manualTrackingUrl !== facts.manualTrackingUrl) await trackingChanged(tools, current, data.manualTrackingNumber !== null, manualTrackingUrl !== null)
 }
 
 /**

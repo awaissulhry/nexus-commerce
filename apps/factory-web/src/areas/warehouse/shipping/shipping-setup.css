@@ -128,3 +128,10 @@
   color: var(--nds-text-link);
 }
 
+
+/* Who makes the customs papers: two answers beside each other, one under the other on a phone. */
+.fw-shipset-by {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--nds-space-8);
+}

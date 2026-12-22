@@ -3,33 +3,35 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { designScreen } from './fixtures'
-import type { ShipmentLine } from './model'
+import { mayLeave, type ShipmentLine } from './model'
 import { ReadyToShipView, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
  * owr-s3-fin2 — the finish audit 2026-12-03 (PEOPLE-SHIP-SHELL.md) rows 24 and 25 of lane S3 (prototype ship.js:136-140 shRow, :56
- * destWord, :134 shDates): on Ready to ship › Shipments a row says where it goes, a hold, "sent on", its dates, and has its next step —
- * Ship it (packed), It arrived at the warehouse / Mark delivered (shipped); a held row has none. Made-up data (./fixtures.ts).
+ * destWord, :134 shDates): on Shipping a row says where it goes, a hold, "sent on", its dates, and has ONE next step — Pack… (started),
+ * It left (packed), It arrived at the warehouse / Mark delivered (on its way); a held row has none; the rest stands behind ⋯. Made-up
+ * data (./fixtures.ts).
  */
 
 const base = designScreen.cases[0]!.model
-const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ id: 'sh-9', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, ...over })
+const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ id: 'sh-9', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, pack: null, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 3, ...over })
 const rowOf = (row: ShipmentLine, model: Partial<ReadyToShipViewModel> = {}) => {
-  const html = render(createElement(ReadyToShipView, { model: { ...base, ...model, shipments: { state: 'ready', value: [row] } } }))
-  return html.slice(html.indexOf('class="fw-rts-ship"'))
+  const html = render(createElement(ReadyToShipView, { model: { ...base, tab: row.status === 'DRAFT' || row.status === 'PACKED' ? 'send' : 'way', groups: { state: 'ready', value: [] }, ...model, shipments: { state: 'ready', value: [row] } } }))
+  return html.slice(html.indexOf('class="fw-rts-ship is-'))
 }
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => textOf(m[1]!)).filter(Boolean)
 
 describe('owr-s3-fin2 row 25 (ship.js:136-140): where it goes, the hold, "sent on", the dates', () => {
-  it('straight to the customer: "To Alpha", the carrier, Left · Expected', () => {
+  it('straight to the customer: its name on top, then what is in it, the carrier, Left · Expected', () => {
     const text = textOf(rowOf(line({})))
-    expect(text).toMatch(/To Alpha · GLS · Carries SO-2026-0101 · Left .+ · Expected /)
+    expect(text).toMatch(/^.*Brand Alpha\s*SH-2026-0090 · 4 pieces · 1 box · 4\.2 kg · GLS · Left .+ · Expected /)
+    expect(textOf(rowOf(line({ pack: { id: 'pack-6', seq: 6 } })))).toContain('Brand Alpha · Package 6')
   })
 
   it('directly to the brand\'s customer; our warehouse on its way; arrived there (its chip, its day, no Expected); sent on', () => {
     expect(textOf(rowOf(line({ to: { kind: 'direct', name: 'Rider Shop' } })))).toContain('Directly to Rider Shop')
     expect(textOf(rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'ON_THE_WAY' })))).toContain('To our Milan warehouse')
-    const there = rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE', arrivedAt: '2026-11-27T09:00:00.000Z' }))
+    const there = rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE', arrivedAt: '2026-11-27T09:00:00.000Z' }), { tab: 'all' })
     expect(textOf(there)).toContain('At our warehouse')
     expect(textOf(there)).toMatch(/Arrived /)
     expect(textOf(there)).not.toContain('Expected')
@@ -53,18 +55,36 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     expect(there).not.toContain('Mark delivered')
   })
 
-  it('packed: Ship it; held: no next step at all; a planner without pack and send: none for a shipped row', () => {
-    expect(buttons(rowOf(line({ status: 'PACKED', leftAt: null })))).toContain('Ship it')
-    const held = textOf(rowOf(line({ held: true })))
-    expect(held).not.toContain('Mark delivered')
-    expect(textOf(rowOf(line({ status: 'DRAFT', held: true, leftAt: null })))).not.toContain('Pack it…')
-    expect(buttons(rowOf(line({}), { send: false }))).not.toContain('Mark delivered')
+  it('what lies in our warehouse has its own tab: On the way does not show it', () => {
+    expect(rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE' }))).not.toContain('SH-2026-0090')
   })
 
-  it('the page opens the shipment window at once (Ship it / Mark delivered) and the leg\'s window (It arrived)', () => {
+  it('packed: It left; its paper missing: Make the paper; started: Pack…; held: no next step at all; without the right: none', () => {
+    expect(buttons(rowOf(line({ status: 'PACKED', leftAt: null })))).toContain('It left')
+    const paperless = rowOf(line({ status: 'PACKED', leftAt: null, paper: 'MISSING' }))
+    expect(textOf(paperless)).toContain('paper is missing')
+    expect(buttons(paperless)).toContain('Make the paper…')
+    expect(buttons(paperless)).not.toContain('It left')
+    expect(buttons(rowOf(line({ status: 'DRAFT', leftAt: null })))).toContain('Pack…')
+    expect(textOf(rowOf(line({ held: true })))).not.toContain('Mark delivered')
+    expect(buttons(rowOf(line({ status: 'DRAFT', held: true, leftAt: null })))).not.toContain('Pack…')
+    expect(buttons(rowOf(line({}), { send: false }))).not.toContain('Mark delivered')
+    expect(buttons(rowOf(line({ status: 'PACKED', leftAt: null }), { send: false }))).not.toContain('It left')
+  })
+
+  it('several that wait for the driver leave with one press; a held one and one without its paper are not counted', () => {
+    const packed = (id: string, over: Partial<ShipmentLine> = {}) => line({ id, number: id, status: 'PACKED', leftAt: null, ...over })
+    const rows = [packed('A'), packed('B'), packed('C', { held: true }), packed('D', { paper: 'MISSING' }), packed('E', { paper: 'NONE' })]
+    const html = render(createElement(ReadyToShipView, { model: { ...base, shipments: { state: 'ready', value: rows } } }))
+    expect(buttons(html)).toContain('All 3 left')
+    expect(rows.map(mayLeave)).toEqual([true, true, false, false, true])
+  })
+
+  it('It left is one press with Undo; Mark delivered opens the shipment window at once, It arrived the leg\'s window', () => {
     const page = readFileSync(new URL('./ReadyToShipPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("shipAtOnce={rowAct.act === 'ship'}")
-    expect(page).toContain("deliverAtOnce={rowAct.act === 'delivered'}")
+    expect(page).toContain('onLeft: leaving.left,')
+    expect(page).toContain("{rowAct?.act === 'delivered' ? (")
+    expect(page).toContain('deliverAtOnce')
     expect(page).toContain('<LegActWindow open act="ARRIVED" shipmentId={rowAct.shipmentId}')
   })
 })

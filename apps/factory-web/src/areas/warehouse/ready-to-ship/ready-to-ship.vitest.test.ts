@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, ShipmentRow } from '../shipments/api'
-import { addLinesOf, addressOf, addressText, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer } from './model'
+import { addLinesOf, addressOf, addressText, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, tabOf, toggled, toggledCustomer, foundIn, onTheWayRows, packOrdersOf, toSendRows, type ShipmentLine } from './model'
 import { titleOf } from '../../sales/orders/record/shipments/ways/model'
 // N33
 import { READY_FILTERS, SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
@@ -122,7 +122,10 @@ describe('the shipments part: Open · Shipped · Arrived · All', () => {
 
   it('a row in a few words: the orders it carries (the first alone on an older answer), the day it left else was made', () => {
     const row = { id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', partyName: 'Brand Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-2026-0101', garments: 8, parcels: 2, carrierName: 'GLS', carrierCode: 'gls', shippedAt: '2026-11-25T09:00:00.000Z', createdAt: '2026-11-24T09:00:00.000Z' } as unknown as ShipmentRow
-    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null }])
+    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null, pack: null, paper: 'MISSING', weightKg: null, packedAt: null, version: 1 }])
+    // what the page asks of a packed one: its package, its paper, its weight
+    expect(shipmentLinesOf([{ ...row, package: { id: 'pack-6', seq: 6 }, ddtRequired: true, ddt: { id: 'ddt-1', number: 'DDT-1' }, grossWeightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 7 } as unknown as ShipmentRow])[0]).toMatchObject({ pack: { id: 'pack-6', seq: 6 }, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 7 })
+    expect(shipmentLinesOf([{ ...row, ddtRequired: false } as unknown as ShipmentRow])[0]!.paper).toBe('NONE')
     // owb-ss-lm1a (ship.js shRow): its tracking numbers; owr-s3-fin2 (row 25; ship.js:56 destWord): where it goes — the customer's short
     // name, our warehouse, or straight to the brand's customer
     expect(shipmentLinesOf([{ ...row, shipTo: { city: 'Milan', country: 'IT' }, trackingNumbers: ['1Z999'] } as unknown as ShipmentRow])[0]).toMatchObject({ to: { kind: 'customer', name: 'Brand Alpha' }, tracking: ['1Z999'] })
@@ -138,11 +141,19 @@ describe('N33: one filter bar over the orders and the shipments', () => {
   const A = '11111111-1111-4111-8111-111111111111'
   const term = `customer:${A};carrier:gls,SENDER;shipBy:late`
 
-  it('the bar and the chip are the address, and it reads back as it was written', () => {
-    expect(addressOf(new URLSearchParams(''))).toEqual({ f: '', chip: 'open' })
-    const address = { f: term, chip: 'arrived' as const }
+  it('the bar, the tab and Find are the address, and it reads back as it was written; To send is the bare address', () => {
+    expect(addressOf(new URLSearchParams(''))).toEqual({ f: '', tab: 'send', q: '' })
+    const address = { f: term, tab: 'arrived' as const, q: 'Alpha' }
     expect(addressOf(new URLSearchParams(addressText('/p', address).slice(3)))).toEqual(address)
-    expect(addressText('/p', { f: '', chip: 'open' })).toBe('/p')
+    expect(addressText('/p', { f: '', tab: 'send', q: '' })).toBe('/p')
+  })
+
+  it('an address of before opens its tab; the old warehouse address opens on its own', () => {
+    expect(tabOf(null, 'onTheWay')).toBe('way')
+    expect(tabOf(null, 'open')).toBe('send')
+    expect(tabOf('nonsense', null)).toBe('send')
+    expect(addressOf(new URLSearchParams(''), 'warehouse').tab).toBe('warehouse')
+    expect(addressOf(new URLSearchParams('tab=way'), 'warehouse').tab).toBe('way')
   })
 
   it("one term asks both parts: every field of the page's bar is a field of Shipments", () => {
@@ -157,5 +168,33 @@ describe('N33: one filter bar over the orders and the shipments', () => {
     const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), asked.length === 1 ? { orders: [ORDERS[0]], nextCursor: 'next' } : { orders: [ORDERS[1]], nextCursor: null }) } as unknown as ApiClient
     expect((await readyOrders(api, term)).map((order) => order.number)).toEqual(['SO-2026-0103', 'SO-2026-0102'])
     expect(asked).toEqual([{ f: term, cursor: undefined, limit: 200 }, { f: term, cursor: 'next', limit: 200 }])
+  })
+})
+
+describe('what stands under each tab', () => {
+  const line = (over: Partial<ShipmentLine>) => ({ id: 'x', status: 'DRAFT', pack: null, leg: null, held: false, paper: 'MISSING', ...over }) as ShipmentLine
+
+  it('To send: started ones of ours (a package\'s own card shows its), and every packed one; On the way: not what lies in our warehouse', () => {
+    const rows = [line({ id: 'a' }), line({ id: 'b', pack: { id: 'p', seq: 1 } }), line({ id: 'c', status: 'PACKED', pack: { id: 'p', seq: 1 } })]
+    expect(toSendRows(rows).started.map((row) => row.id)).toEqual(['a'])
+    expect(toSendRows(rows).packed.map((row) => row.id)).toEqual(['c'])
+    expect(onTheWayRows([line({ id: 'd', status: 'SHIPPED', leg: 'AT_OUR_WAREHOUSE' }), line({ id: 'e', status: 'SHIPPED', leg: 'ON_THE_WAY' })]).map((row) => row.id)).toEqual(['e'])
+  })
+
+  it('Find: a customer shows all its orders, a number or a title only its own; the pieces follow', () => {
+    const groups = byCustomer(ORDERS)
+    expect(foundIn(groups, '')).toHaveLength(2)
+    expect(foundIn(groups, 'alpha').map((group) => group.orders.length)).toEqual([2])
+    const one = foundIn(groups, '0102')
+    expect(one).toHaveLength(1)
+    expect(one[0]).toMatchObject({ pieces: 3 })
+    expect(foundIn(groups, 'nobody')).toEqual([])
+  })
+
+  it('the ticked orders for the window Pack…, in the order they were ticked', () => {
+    expect(packOrdersOf(ORDERS, ['so-1', 'so-2'])).toEqual([
+      { id: 'so-1', number: 'SO-2026-0101', lines: [{ workOrderSizeId: 'a1', quantity: 4 }, { workOrderSizeId: 'a1b', quantity: 1 }] },
+      { id: 'so-2', number: 'SO-2026-0102', lines: [{ workOrderSizeId: 'a2', quantity: 3 }] },
+    ])
   })
 })

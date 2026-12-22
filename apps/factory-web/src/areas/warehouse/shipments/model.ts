@@ -440,10 +440,15 @@ export interface ReadyCheck {
 export function readyChecks(facts: RecordFacts & { documents: Documents | null }): ReadyCheck[] {
   const { shipment, documents } = facts
   const garments = shipment.lines.reduce((sum, line) => sum + line.quantity, 0)
+  const released = Math.min(garments, shipment.releasedGarments ?? garments)
   const left = hasLeft(shipment.status)
   const checks: ReadyCheck[] = [
-    // The API plans lines from released garments only (released − reversed − on other shipments): every line was released.
-    { code: 'released', state: garments > 0 ? 'ok' : 'open', words: garments > 0 ? phrase('ready.released.ok', { count: garments }) : phrase('ready.released.none'), tab: 'lines' },
+    // Garments may go on a shipment before their release (with a reason), and a release may be taken back: the count is the server's.
+    garments === 0
+      ? { code: 'released', state: 'open', words: phrase('ready.released.none'), tab: 'lines' }
+      : released < garments
+        ? { code: 'released', state: 'open', words: phrase('ready.released.some', { released, count: garments }), tab: 'lines' }
+        : { code: 'released', state: 'ok', words: phrase('ready.released.ok', { count: garments }), tab: 'lines' },
   ]
   if (documents === null) checks.push({ code: 'documents', state: 'open', words: phrase('ready.documents.unknown'), tab: 'documents' })
   else if (documents.blockers.length > 0) checks.push({ code: 'documents', state: 'open', words: phrase('ready.documents.missing', { count: documents.blockers.length }), tab: 'documents' })

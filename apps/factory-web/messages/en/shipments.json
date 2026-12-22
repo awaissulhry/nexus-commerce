@@ -321,7 +321,10 @@
     "buyLabels_other": "Buy {count} labels",
     "buyLabelsTest_one": "Make {count} test label",
     "buyLabelsTest_other": "Make {count} test labels",
-    "handOver": "Mark handed over"
+    "handOver": "Mark handed over",
+    "packWindow": "Pack…",
+    "paper": "Make the paper…",
+    "left": "It left"
   },
   "action": {
     "delivery": "Change delivery",
@@ -331,9 +334,11 @@
     "openOrder": "Open order {number}",
     "copyNumber": "Copy the number",
     "pack": "Driver's pack (new tab)",
-    "undoShipped": "Undo shipped…",
+    "undoShipped": "Take back…",
     "undoDelivered": "Undo delivered…",
-    "undoReturned": "Undo returned…"
+    "undoReturned": "Undo returned…",
+    "leftAt": "It left at another time…",
+    "takeBackPack": "Take the paper back, open the box"
   },
   "undo": {
     "go": {
@@ -401,6 +406,8 @@
       "name": "Released by quality",
       "ok_one": "{count} garment, every one released at final inspection",
       "ok_other": "{count} garments, every one released at final inspection",
+      "some_one": "{released} of {count} garment released",
+      "some_other": "{released} of {count} garments released",
       "none": "No garments on the shipment yet"
     },
     "documents": {
@@ -850,7 +857,9 @@
     "evidenceNeeded": "The shipment now needs its transport evidence.",
     "evidenceNotNeeded": "The shipment needs no transport evidence.",
     "shipUndone": "{number} is packed again.",
-    "deliveryUndone": "{number} is on its way again."
+    "deliveryUndone": "{number} is on its way again.",
+    "packTakenBack": "The delivery note is annulled and the boxes are open again.",
+    "printFailed": "The papers could not be opened"
   },
   "problem": {
     "read": {
@@ -1214,14 +1223,18 @@
       "eu": "Another EU state ({country})",
       "outside": "Outside the EU ({country})",
       "unknown": "Not known",
-      "special": "{territory} ({country}): a special fiscal territory"
+      "special": "{territory} ({country}): a special fiscal territory",
+      "home": "{country}: the country it leaves from",
+      "border": "{country}: over a customs border"
     },
     "what": {
       "italy": "Not needed: delivered in Italy.",
       "eu": "Inside the EU no customs papers are needed; a zero-rated sale keeps its transport evidence (above).",
       "outside": "Goods leaving the EU need export papers and the proof of exit (art. 8 DPR 633/72).",
       "unknown": "The ship-to has no country.",
-      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit (art. 8 DPR 633/72), even inside the EU's customs territory."
+      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit (art. 8 DPR 633/72), even inside the EU's customs territory.",
+      "home": "It stays in the country: no customs papers.",
+      "border": "It crosses a customs border: it needs customs papers."
     }
   }
 }

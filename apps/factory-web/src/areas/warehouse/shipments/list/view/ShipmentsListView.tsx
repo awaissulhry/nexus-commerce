@@ -238,7 +238,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
     const ExportCell = ({ data }: ICellRendererParams<ShipmentRow>) => {
       if (!data) return null
       // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (Livigno, the Canary Islands: an export).
-      const where = destinationClassOf(data.shipTo.country, undefined, { postalCode: data.shipTo.postalCode, city: data.shipTo.city })
+      const where = destinationClassOf(data.shipTo.country, data.leavesFrom, { postalCode: data.shipTo.postalCode, city: data.shipTo.city })
       if (where === 'EXPORT')
         return (
           <Link className="fw-sh-link" href={`${href(data)}?tab=export`}>

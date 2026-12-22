@@ -5,7 +5,7 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, waysOf, type Choices } from '../model'
+import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
 import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
@@ -43,11 +43,13 @@ export interface CardProps {
   readonly late: boolean
   readonly marked?: boolean
   readonly actions: CardActions
+  /** "Pack…" as a window of the page; without it the button opens the shipment. */
+  readonly onPack?: (shipmentId: string, name: string) => void
 }
 
 const TONE = { STOP: 'is-stop', BENCH: 'is-bench', ASKED: '', WAITS: 'is-waits', PACK: 'is-pack', OVER: '' } as const
 
-export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, mayPack, late, marked, actions }: CardProps) {
+export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, mayPack, late, marked, actions, onPack }: CardProps) {
   const { t, day, at, isToday } = words
   const kind = kindOf(pack)
   const missing = missingLines(pack)
@@ -114,7 +116,7 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
           <Info size={15} aria-hidden />
           <span>{footOf(words, pack, choices, mayAnswer, mayPack)}</span>
         </p>
-        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions })}</div>
+        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions, onPack })}</div>
       </footer>
     </article>
   )
@@ -283,10 +285,11 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
   }
 }
 
-function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null }): ReactNode {
+function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions, onPack }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null; readonly onPack: CardProps['onPack'] }): ReactNode {
   const { t } = words
   const kind = kindOf(pack)
-  const shipment = pack.shipments.find((entry) => entry.stage === 'WAITS' || entry.stage === 'PACKING') ?? pack.shipments[0] ?? null
+  const here = toPackOf(pack)
+  const shipment = here ?? pack.shipments[0] ?? null
   const shipmentHref = shipment ? `${prefix}/warehouse/shipments/${encodeURIComponent(shipment.shipmentId)}` : null
   const change = (
     <Button heldReason={held} onClick={() => actions.onChange(pack)}>
@@ -301,7 +304,11 @@ function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, action
   if (kind === 'PACK')
     return (
       <>
-        {shipmentHref ? (
+        {onPack && mayPack && here ? (
+          <Button variant="primary" onClick={() => onPack(here.shipmentId, `${pack.party.name} · ${packName(t, pack)}`)}>
+            <Package size={14} aria-hidden /> {t('act.pack')}
+          </Button>
+        ) : shipmentHref ? (
           <Button asChild {...(mayPack ? { variant: 'primary' as const } : {})}>
             <Link href={shipmentHref}>
               <Package size={14} aria-hidden /> {t(mayPack ? 'act.pack' : 'act.open')}
@@ -312,6 +319,7 @@ function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, action
           ? more([
               pack.may.change ? { id: 'change', label: t('act.change'), icon: <Pencil size={14} aria-hidden />, onSelect: () => actions.onChange(pack) } : null,
               pack.may.takeBack ? { id: 'back', label: t('act.takeBackYes'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack(pack) } : null,
+              onPack ? open : null,
             ])
           : null}
       </>

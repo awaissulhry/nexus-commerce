@@ -1,0 +1,138 @@
+{
+  "title": {
+    "shipment": "Pack {name}",
+    "order": "Ship {number}",
+    "orders_one": "Ship {count} order to {customer}",
+    "orders_other": "Ship {count} orders to {customer}"
+  },
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
+  "readFailed": "This could not be read.",
+  "retry": "Try again",
+  "hold": "This shipment is on hold. Open it to see why.",
+  "other": {
+    "named": "{name} packs it now",
+    "somebody": "Somebody else packs it now",
+    "why": "Two people would make two papers and two labels.",
+    "take": "Take it over"
+  },
+  "where": {
+    "title": "Where does it go?",
+    "CUSTOMER": "To the customer",
+    "TOGETHER": "Together, to the customer",
+    "EACH": "One by one, to the customer",
+    "EACH_text_one": "{count} shipment, {count} paper",
+    "EACH_text_other": "{count} shipments, {count} papers",
+    "WAREHOUSE": "To our warehouse first",
+    "WAREHOUSE_text": "{name}. We send it on from there.",
+    "toOurs": "Our warehouse {name}",
+    "none": "The address is not complete."
+  },
+  "boxes": {
+    "title": "Boxes",
+    "box": "Box {box}",
+    "for": "Box for {number}",
+    "all_one": "everything is in it · {count} piece",
+    "all_other": "everything is in it · {count} pieces",
+    "rest_one": "what is left · {count} piece",
+    "rest_other": "what is left · {count} pieces",
+    "weight": "Weight",
+    "weightOf": "Weight of box {box} in kg",
+    "another": "Another box",
+    "remove": "Take box {box} away",
+    "howMany": "How many of {piece} are in box {box}",
+    "less": "One less",
+    "more": "One more"
+  },
+  "numbers": {
+    "title": "Which ones go?",
+    "pick_one": "{piece}: pick {count} number",
+    "pick_other": "{piece}: pick {count} numbers",
+    "short_one": "{piece}: {count} number is needed, and quality released fewer",
+    "short_other": "{piece}: {count} numbers are needed, and quality released fewer"
+  },
+  "who": {
+    "title": "Who brings it?",
+    "COURIER": "A courier",
+    "COURIER_text": "type or scan the number, now or later",
+    "OUR_DRIVER": "Our driver",
+    "THEY_COLLECT": "They collect it",
+    "noNumber": "no number"
+  },
+  "courier": {
+    "which": "Which courier",
+    "name": "Courier",
+    "number": "Tracking number",
+    "later": "You can add it later.",
+    "addFile": "Add the courier's label (PDF or picture)…",
+    "file": "Label: {name}",
+    "fileOff": "Take it off",
+    "fileThere": "The label is here: {name}"
+  },
+  "leaves": {
+    "title": "It leaves now",
+    "text": "Then nothing more to press. The customer hears it after 10 seconds."
+  },
+  "unpaid": {
+    "title_one": "Order {orders} is not paid",
+    "title_other": "Orders {orders} are not paid",
+    "text": "Send it anyway. “It left” does not ask again. The money people see it."
+  },
+  "foot": {
+    "number": "The delivery note gets the next number. If you take it back, the number stays as “annulled”.",
+    "office": "The delivery note is made by the warehouse: it is asked there."
+  },
+  "act": {
+    "both": "Make paper and label",
+    "leaves": "Make paper, and it leaves",
+    "label": "Pack and make the label",
+    "pack": "It is packed",
+    "draft": "Save as draft"
+  },
+  "held": {
+    "busy": "One moment…",
+    "reading": "One moment…",
+    "other": "Somebody else packs it. Take it over first.",
+    "hold": "It is on hold.",
+    "courier": "Say which courier brings it.",
+    "weight": "Type the weight.",
+    "weightOf": "Type the weight of box {box}.",
+    "weightEach": "Type the weight of each box.",
+    "empty": "Box {box} is empty.",
+    "numbers_one": "Pick {count} more number.",
+    "numbers_other": "Pick {count} more numbers.",
+    "unpaid": "Tick that it goes without the payment."
+  },
+  "problem": {
+    "lost": "No answer came. Press again: nothing is made twice.",
+    "moved": "Somebody changed it meanwhile. It is read again.",
+    "gone": "It is not here any more.",
+    "forbidden": "Your role does not do this. Ask the warehouse.",
+    "said": "It is not packed yet.",
+    "PACKED_BY_OTHER": "Somebody else packs it now.",
+    "WEIGHT_NEEDED": "Type the weight of every box.",
+    "SERIALS_NEEDED": "Say which numbers go.",
+    "NOT_IN_A_BOX": "Some pieces are in no box yet.",
+    "TOO_MANY": "The boxes hold more than there is.",
+    "EMPTY_BOX": "A box is empty.",
+    "NOTHING_TO_DO": "It is packed already and has its paper.",
+    "LEFT": "It left already.",
+    "NOTE_RIGHT": "Its delivery note is made. Who may annul it takes it back.",
+    "LABEL_RIGHT": "The courier keeps a label of it. It stays packed."
+  },
+  "done": {
+    "printed": "{number}: paper and label are printed.",
+    "opened": "{number} is packed. Print the paper and the label.",
+    "notOpened": "{number} is packed. The papers did not open: open them on the row.",
+    "packed": "{number} is packed. The warehouse makes the delivery note.",
+    "left": "{number} left. The customer hears it in 10 seconds.",
+    "labelFile": "The courier's label did not come: add it again.",
+    "some": "Only {done} of {all} are made.",
+    "undone": "{number} is open again. Its number stays as “annulled”.",
+    "draft": "Saved. It waits under To send."
+  },
+  "papers": {
+    "title": "Papers",
+    "stops": "A paper of the law is missing: pack it now, it leaves once the paper is there"
+  }
+}
