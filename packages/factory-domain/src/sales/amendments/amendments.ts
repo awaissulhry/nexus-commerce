@@ -397,5 +397,12 @@ export const customerAsked = (askCustomer: boolean | null | undefined, money: Ch
  */
 export const stillToAccept = (asked: boolean, customerSaidYes: boolean, feeAmount: MinorUnits | null | undefined): boolean => asked && !(customerSaidYes && (feeAmount ?? 0) <= 0)
 
+/**
+ * The first price of a line that was ordered with its price to follow, typed once every piece left the factory: the customer has the
+ * goods, so there is no changed order to accept again. The price is told with the invoice. A price that WAS given and goes up is asked at
+ * any time: that yes still decides money.
+ */
+export const lateFirstPrice = (order: { readonly status: string }, line: { readonly priceToFollow: boolean }): boolean => line.priceToFollow && (order.status === 'SHIPPED' || order.status === 'DELIVERED')
+
 /** The next amendment's number on an order: one more than the highest so far (1 for the first). */
 export const nextRevision = (revisions: readonly number[]): number => Math.max(0, ...revisions) + 1

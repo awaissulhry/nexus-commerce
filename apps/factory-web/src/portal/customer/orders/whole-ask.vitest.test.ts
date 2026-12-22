@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { AskChoice } from './ask-model'
-import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, ownAddressLines, TYPED_ID, wholeAskOf } from './whole-ask'
+import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
 import { WholeAskBody, type WholeAskModel } from './view/WholeAskWindow'
 
 /** Another day and another address for a whole order: one window, one ask. Made-up orders. */
@@ -34,11 +34,13 @@ describe('another day', () => {
 })
 
 describe('another address for the whole order', () => {
-  it('one of the own addresses is the order’s; a typed one goes to every line that has none of its own, in one ask', () => {
+  it('one of the own addresses is the order’s; a typed one is asked for the order as a whole', () => {
     expect(wholeAskOf('ADDRESS', { ...EMPTY_WHOLE, addressId: 'x1' }, facts)).toEqual({ kind: 'CHANGE', body: { kind: 'CHANGE', shipToAddressId: 'x1' } })
-    expect(wholeAskOf('ADDRESS', { ...EMPTY_WHOLE, addressId: TYPED_ID, typed }, facts)).toEqual({ kind: 'CHANGE', body: { kind: 'CHANGE', lineFields: [{ lineId: 'a', shipTo: typed }] } })
+    expect(wholeAskOf('ADDRESS', { ...EMPTY_WHOLE, addressId: TYPED_ID, typed }, facts)).toEqual({ kind: 'CHANGE', body: { kind: 'CHANGE', shipTo: typed } })
     expect(wholeAskOf('ADDRESS', EMPTY_WHOLE, facts)).toEqual({ missing: 'wholeAsk.missing.address' })
     expect(ownAddressLines(lines).map((line) => line.seq)).toEqual([2])
+    const sizes = (shipped: number) => ({ sizes: [{ size: '50', ordered: 5, shipped, open: 5 - shipped, closedShort: 0 }] }) as never
+    expect([leftAlready([sizes(3), sizes(0)]), leftAlready([sizes(0)])]).toEqual([3, 0])
   })
 })
 
@@ -53,10 +55,10 @@ describe('when the doors are there', () => {
 })
 
 describe('the window', () => {
-  const model: WholeAskModel = { id: 'ADDRESS', number: 'Your order 14', state: 'ready', draft: { ...EMPTY_WHOLE, typed, addressId: TYPED_ID }, step: 'edit', impact: null, busy: false, held: null, problem: null, today: '2026-12-22', promise: '2027-02-10', moved: null, addresses: [{ id: 'x1', label: 'Seed depot' }], ownLines: '2' }
+  const model: WholeAskModel = { id: 'ADDRESS', number: 'Your order 14', state: 'ready', draft: { ...EMPTY_WHOLE, typed, addressId: TYPED_ID }, step: 'edit', impact: null, busy: false, held: null, problem: null, today: '2026-12-22', promise: '2027-02-10', moved: null, addresses: [{ id: 'x1', label: 'Seed depot' }], ownLines: '2', left: 3 }
   const draw = (over: Partial<WholeAskModel>, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'ds-words', 'lines-grid', ORDERS_NS, ORDER_PAGE_NS]) }, createElement(WholeAskBody, { model: { ...model, ...over } })))
   it('names the addresses, the typed one, and the lines that keep their own; no raw key in either language', () => {
-    for (const words of ['Seed depot', 'Seed shop', 'Seed road 9, 00000 Seedville, DE', 'These lines keep their own address: 2.']) expect(draw({}), words).toContain(words)
+    for (const words of ['Seed depot', 'Seed shop', 'Seed road 9, 00000 Seedville, DE', 'These lines keep their own address: 2.', '3 pieces have left already, to the old address.']) expect(draw({}), words).toContain(words)
     for (const locale of ['en', 'it'] as const) for (const id of ['DAY', 'ADDRESS'] as const) expect(draw({ id, moved: 3 }, locale)).not.toMatch(/wholeAsk\.|askFactory\./)
     expect(draw({ id: 'DAY', moved: 3 })).toContain('3 days later than')
   })

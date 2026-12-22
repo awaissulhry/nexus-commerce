@@ -73,6 +73,7 @@ function context(door: AgreedDoor, may: AgreedMay, sheet: AgreedSheet = SEED_SHE
     busy: new Set(),
     onPrice: async () => true,
     onAccept: () => undefined,
+    onAskBack: () => undefined,
     onYes: () => undefined,
     onAskOpen: () => undefined,
     onAskSend: async () => true,

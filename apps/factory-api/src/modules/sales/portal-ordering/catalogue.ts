@@ -28,6 +28,8 @@ import { ownAgreedOf, portalChainOf } from '../../pricing/portal'
  *              price range (`agreed`, ownAgreedOf; agreed prices are per leather, so never a colourway's price); a style the
  *              customer has an agreed price for is offered even without a list entry (mayOffer still holds), its colourways
  *              available without a list price
+ *   no list   a company with no price list in force yet sells what it released all the same: its range and the customer's own label, with
+ *              the price to follow (price null). Once a list is in force, the list says what is sold: a style it leaves out stays out
  *
  * `facts` answers any style and colourway (a draft's line, an old order's line): in the catalogue or not, with its code.
  */
@@ -128,11 +130,17 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const chain = await portalChainOf(db, { companyId: input.companyId, partyId: input.partyId, currency, day: input.day, styleIds: input.styleIds })
   const agreed = await ownAgreedOf(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: input.styleIds })
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
-  const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys()])]
+  const noList = chain.levels.every((level) => level.versionId === null)
+  const released = noList
+    ? await db.style.findMany({ where: { ...(input.styleIds ? { id: { in: [...input.styleIds] } } : {}), status: 'ACTIVE', revisions: { some: { status: 'RELEASED' } }, AND: [{ OR: [{ brandPartyId: null }, { brandPartyId: input.partyId }] }, { OR: [{ companyId: null }, { companyId: input.companyId }] }] }, select: { id: true } })
+    : []
+  const toFollow = new Set(released.map((row) => row.id))
+  const sold = (styleId: string): boolean => priced.has(styleId) || agreed.has(styleId) || toFollow.has(styleId)
+  const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys(), ...toFollow])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
   // s2-lines-tabs (D7, the brand wall): a colour a Confirm added to our range for one customer is in no other customer's catalogue.
   for (const row of rows) row.colourways = row.colourways.filter((colourway) => colourway.brandPartyId === null || colourway.brandPartyId === input.partyId)
-  const offered = rows.filter((row) => (priced.has(row.id) || agreed.has(row.id)) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
+  const offered = rows.filter((row) => sold(row.id) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
   const ids = offered.map((row) => row.id)
   const variants = ids.length === 0 ? [] : await db.variant.findMany({ where: { styleId: { in: ids }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })
   const revisions = ids.length === 0 ? [] : await db.styleRevision.findMany({ where: { styleId: { in: ids }, status: 'RELEASED' }, select: { styleId: true, revision: true }, orderBy: { revision: 'desc' } })
@@ -142,7 +150,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
       const sizes = offeredSizes(row.sizes, variants.filter((variant) => variant.styleId === row.id && variant.colourwayId === colourway.id).map((variant) => variant.size))
       // owr-s4-1: the one price function; a colourway has no leather, so this is the list's price (as before).
       const price = agreedOrListPrice({ partyId: input.partyId, styleId: row.id, colourwayId: colourway.id, materialValueId: null, orderQuantity: 0, day: input.day }, { listChain: chain.levels, agreed: [] })?.unitPrice ?? null
-      return { id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' && (price !== null || agreed.has(row.id)) && sizes.length > 0, offered: sizes, price }
+      return { id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' && (price !== null || agreed.has(row.id) || toFollow.has(row.id)) && sizes.length > 0, offered: sizes, price }
     })
     if (!colourways.some((colourway) => colourway.available)) continue
     styles.set(row.id, {

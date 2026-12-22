@@ -27,7 +27,7 @@ let seq = 0
 const uuid = () => `b2b2b2b2-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
 function approval(kind: ApprovalKind, over: Partial<WaitingApproval> = {}): WaitingApproval {
-  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, files: [], ...over }
+  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, colleagues: [], files: [], ...over }
 }
 
 const task = (approvalId: string, over: Partial<TaskLink> = {}): TaskLink => ({ href: `${PREFIX}/open/ApprovalRequest/${approvalId}`, askedBy: 'Bea Esempio', due: { at: '2026-11-21T16:00:00Z', state: 'soon' }, ...over })
@@ -36,7 +36,7 @@ function payments(): OpenItemsRead {
   return {
     asOf: '2026-11-18T09:00:00Z',
     invoices: [],
-    deposits: [{ depositRequestId: uuid(), orderNumber: BRAND_BETA.customerRef, quoteDocument: null, dueDate: '2026-11-15', daysLate: 3, total: 120000, open: 120000, currency: 'EUR', payment: null, canPay: true }],
+    deposits: [{ depositRequestId: uuid(), orderNumber: BRAND_BETA.customerRef, quoteDocument: null, dueDate: '2026-11-15', daysLate: 3, total: 120000, open: 120000, currency: 'EUR', payment: null, canPay: true, orders: [], bank: null, reference: '', told: null, mayTell: false }],
     byCurrency: [],
     counts: { invoices: 0, overdue: 0, deposits: 1 },
     card: { available: true, methods: ['CARD'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },

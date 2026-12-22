@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { MapPin, Plus } from 'lucide-react'
+import { MapPin, Plus, Truck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, RadioCard, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -38,6 +38,8 @@ export interface WholeAskModel {
   readonly addresses: readonly { readonly id: string; readonly label: string }[]
   /** Lines that keep their own address ("2, 5"); null: none. */
   readonly ownLines: string | null
+  /** The pieces that have left already. */
+  readonly left: number
 }
 export interface WholeAskActions {
   readonly onDraft?: (draft: WholeDraft) => void
@@ -112,6 +114,11 @@ export function WholeAskBody({ model, actions }: { readonly model: WholeAskModel
           {model.ownLines ? (
             <p className="fw-pord-sub">
               <MapPin size={14} aria-hidden /> {t('wholeAsk.ownLines', { lines: model.ownLines })}
+            </p>
+          ) : null}
+          {model.left > 0 ? (
+            <p className="fw-pord-sub">
+              <Truck size={14} aria-hidden /> {t('wholeAsk.left', { count: model.left })}
             </p>
           ) : null}
           {typing ? (

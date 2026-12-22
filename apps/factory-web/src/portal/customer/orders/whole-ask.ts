@@ -34,6 +34,9 @@ export const mayAskAddress = (rules: Pick<ChangeRules, 'frozen'>, choices: reado
 /** The lines that go to an own address: they stay there, and the window names them. */
 export const ownAddressLines = (lines: readonly Pick<OrderLine, 'id' | 'seq' | 'shipTo'>[]): readonly Pick<OrderLine, 'id' | 'seq' | 'shipTo'>[] => lines.filter((line) => line.shipTo !== null && line.shipTo !== undefined)
 
+/** The pieces that have left already: they went to the address of before, and the window says so. */
+export const leftAlready = (lines: readonly Pick<OrderLine, 'sizes'>[]): number => lines.reduce((sum, line) => sum + line.sizes.reduce((of, size) => of + size.shipped, 0), 0)
+
 export type WholeAsk = { readonly kind: 'RUSH' | 'CHANGE'; readonly body: AskBody }
 
 /** What goes to the factory; a key of `portal-order-page` when something is still missing. */
@@ -41,11 +44,7 @@ export function wholeAskOf(id: WholeAskId, draft: WholeDraft, facts: { readonly 
   const note = draft.note.trim()
   const words = note === '' ? {} : { note }
   if (id === 'ADDRESS') {
-    if (draft.typed && draft.addressId === TYPED_ID) {
-      const own = new Set(ownAddressLines(facts.lines).map((line) => line.id))
-      const lineFields = facts.lines.filter((line) => !own.has(line.id)).map((line) => ({ lineId: line.id, shipTo: draft.typed! }))
-      return lineFields.length === 0 ? { missing: 'wholeAsk.missing.allOwn' } : { kind: 'CHANGE', body: { kind: 'CHANGE', lineFields, ...words } }
-    }
+    if (draft.typed && draft.addressId === TYPED_ID) return { kind: 'CHANGE', body: { kind: 'CHANGE', shipTo: draft.typed, ...words } }
     return draft.addressId === '' ? { missing: 'wholeAsk.missing.address' } : { kind: 'CHANGE', body: { kind: 'CHANGE', shipToAddressId: draft.addressId, ...words } }
   }
   if (draft.day === '') return { missing: 'wholeAsk.missing.day' }

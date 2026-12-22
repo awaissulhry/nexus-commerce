@@ -659,9 +659,10 @@
       "past": "Pick a day after today.",
       "same": "That is the day already.",
       "address": "Pick an address.",
-      "allOwn": "Every line has an address of its own. Change it in the lines.",
       "onlySooner": "Now you can only ask for a sooner day.",
       "closed": "The day cannot be changed any more."
-    }
+    },
+    "left_one": "{count} piece has left already, to the old address.",
+    "left_other": "{count} pieces have left already, to the old address."
   }
 }

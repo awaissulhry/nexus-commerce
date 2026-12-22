@@ -195,7 +195,6 @@ const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => 
     sendHeld: null,
     busy: false,
     deleteHeld: null,
-    deleteAsk: false,
     writeHeld: null,
     banner: null,
     sent: null,

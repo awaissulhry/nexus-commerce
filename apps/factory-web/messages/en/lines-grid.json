@@ -44,7 +44,10 @@
     "other": "Other",
     "otherHint": "use your own words",
     "otherWords": "use your own words: “{words}”",
-    "none": "Nothing found: type your own words and choose Other."
+    "none": "Nothing found: type your own words and choose Other.",
+    "ownWords": "Type it in your own words",
+    "takeWords": "Use these words",
+    "backToList": "Back to the list"
   },
   "cell": {
     "choose": "Choose or type…",
@@ -329,5 +332,15 @@
     "foot": "No trip to the Prices page. Saved with “Review and save”. It is agreed once {customer} says yes.",
     "done": "Done",
     "review": "Agreed price {year}"
+  },
+  "quick": {
+    "choose": "Choose a product",
+    "ownSize": "Own size or measures…",
+    "own": "Something else…",
+    "more": "More of this line: note, files, delivery",
+    "less": "Less of this line",
+    "anotherSize": "Another size",
+    "anotherProduct": "Another product",
+    "done": "Done"
   }
 }

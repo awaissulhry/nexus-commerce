@@ -6,6 +6,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
+import { lateFirstPrice } from '@nexus/factory-domain/sales/amendments/amendments'
 import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -306,6 +307,7 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
     {
       // The line's version was checked (`factory.version`); the amendment locks the order and its lines as it is now.
       reason: input.reason,
+      ...(lateFirstPrice(order, line) ? { askCustomer: false } : {}),
       // Every goods line is named (a line left out would be removed); only this one gets a new price.
       lines: goods.map((entry) => (entry.id === line.id ? { id: entry.id, unitPrice: input.price } : { id: entry.id })),
       linePrices: { [line.id]: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice } },

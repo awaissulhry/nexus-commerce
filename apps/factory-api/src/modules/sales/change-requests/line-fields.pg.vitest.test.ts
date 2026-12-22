@@ -31,7 +31,7 @@ let priceHolder: Office
 let buyerA: Portal
 let buyerB: Portal
 let designerA: Portal
-const orders = {} as Record<'fields' | 'added' | 'office' | 'details' | 'status' | 'out', { orderId: string; number: string; lineId: string }>
+const orders = {} as Record<'fields' | 'added' | 'office' | 'details' | 'status' | 'out' | 'whole', { orderId: string; number: string; lineId: string }>
 const RIDER = { name: 'Rider 7', line1: 'Via Inventata 7', postalCode: '20100', city: 'Milano', country: 'IT' }
 
 const admin = <R = Json>(sql: string, values: unknown[] = []) => world.admin<R>(sql, values)
@@ -47,7 +47,7 @@ const versionOf = (orderId: string) => admin<{ version: number }>('SELECT versio
 
 beforeAll(async () => {
   world = await urgencyWorld('s2_line_fields', NS)
-  for (const name of ['fields', 'added', 'office', 'details', 'status', 'out'] as const) orders[name] = await world.addOrder(world.ids.a, `LF-${name.toUpperCase()}`, '2027-03-01')
+  for (const name of ['fields', 'added', 'office', 'details', 'status', 'out', 'whole'] as const) orders[name] = await world.addOrder(world.ids.a, `LF-${name.toUpperCase()}`, '2027-03-01')
   sales = await world.officePerson('sonia.sales@s2-fields-office.example.com', 'sales')
   salesB = await world.officePerson('saul.sales@s2-fields-office.example.com', 'sales', [world.ids.b])
   // Sales sees no prices (roles/templates B-CP-011): a price is typed by a person who holds the price grain.
@@ -88,6 +88,38 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'orders.changeLineShipTo' AND "recordId" = $1`, [orderId]))[0]!.after).toMatchObject({ lineId, shipTo: RIDER, requestId: request.id })
     // The same again asks nothing: refused in words.
     expect((await send(buyerA, 'POST', asks(orders.fields), body)).status).toBe(400)
+  })
+
+  it('an address typed for the WHOLE order: one ask, read by its own brand only; the yes writes it on the order itself, and in no address book', async () => {
+    const order = orders.whole
+    const shipToOf = () => admin<{ shipTo: Json }>('SELECT "shipTo" FROM "SalesOrder" WHERE id = $1', [order.orderId]).then((rows) => rows[0]!.shipTo)
+    const book = () => admin('SELECT id FROM "PartyAddress" WHERE "partyId" = $1', [world.ids.a]).then((rows) => rows.length)
+    const [before, addresses] = [await shipToOf(), await book()]
+    // A picked and a typed one together are refused in words.
+    expect((await send(buyerA, 'POST', asks(order), { kind: 'CHANGE', shipTo: RIDER, shipToAddressId: newId() })).status).toBe(400)
+    const asked = await send(buyerA, 'POST', asks(order), { kind: 'CHANGE', shipTo: RIDER })
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    expect(asked.body.request).toMatchObject({ kind: 'CHANGE', status: 'OPEN', shipTo: { id: null, label: 'Rider 7, Via Inventata 7, 20100 Milano (IT)' }, lineFields: [] })
+    const id = asked.body.request.id as string
+    // Another change added to it keeps the address (one request waits).
+    const more = await send(buyerA, 'POST', asks(order), { kind: 'CHANGE', note: 'Made-up: please ring first.' })
+    if (more.status === 201) expect(more.body.request.shipTo?.label).toContain('Rider 7')
+    const open = (more.status === 201 ? more.body.request.id : id) as string
+    // The brand wall, and the office's own read.
+    const other = await send(buyerB, 'GET', asks(order))
+    expect(other.status).toBe(404)
+    expect(JSON.stringify(other.body)).not.toContain('Inventata')
+    const office = await send(sales, 'GET', `/sales/change-requests/${open}`)
+    expect(office.body.request).toMatchObject({ shipTo: { id: null }, leftAlready: 0 })
+    expect(await shipToOf()).toEqual(before)
+    const accepted = await send(sales, 'POST', `/sales/change-requests/${open}/accept`, { version: office.body.request.version })
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+    expect(await shipToOf()).toEqual(RIDER)
+    expect((await lineOf(order.lineId)).shipTo).toBeNull()
+    expect(await book()).toBe(addresses)
+    expect(await amendments(order.orderId)).toBe(0)
+    // The database: only on a change, never beside a picked address, never changed once written.
+    await expect(admin('UPDATE "OrderChangeRequest" SET "shipToTyped" = NULL WHERE id = $1', [open])).rejects.toThrow()
   })
 
   it('a change asked while one waits is added to it: one waits, it holds both, the older one is withdrawn and names it', async () => {

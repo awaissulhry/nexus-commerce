@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, type ReactElement, type ReactNode } from 'react'
-import { ChevronDown, MoreHorizontal } from 'lucide-react'
-import { Checkbox, Input } from '@nexus/ui/primitives'
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { ChevronDown, MoreHorizontal, Plus } from 'lucide-react'
+import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
@@ -12,6 +12,7 @@ import { ChangeWords, markOf, nothingOf, refusalOf, typedNumberOf, typedText, ty
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { PriceCellEditor } from './PriceCellEditor'
+import { QuickCard } from './QuickCard'
 
 /** The ⋯ of a row, in the grid and on a phone's card: what the host offers on a line (an empty row has none). */
 export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
@@ -51,6 +52,10 @@ export function LineCards<R>(props: {
   readonly toolbarRight?: ReactNode
   readonly foot?: ReactNode
   readonly rowTone?: (line: R) => RowTone | null
+  /** The short way (LinesGridProps.quick): one small form a line, and one empty card. */
+  readonly quick?: readonly string[] | null
+  /** The empty card's list opens now (a new time: again). */
+  readonly opens?: { readonly at: number } | null
 }): ReactElement {
   const t = useT(LINES_GRID_NS)
   const [open, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
@@ -67,12 +72,37 @@ export function LineCards<R>(props: {
   const edit = open?.column.edit
   const typedOf = (row: GridRow<R>) => props.context.unsaved.get(row.key)?.cells
   const keep = open && edit?.kind === 'number' ? (edit.keep?.(open.row.line) ?? null) : null
+  const quick = props.quick ?? null
+  // The short way: the rows with something in them, then one empty card.
+  const isBare = (row: GridRow<R>) => row.line === null && !typedOf(row)
+  const firstBare = props.rows.find(isBare) ?? null
+  const rows = quick ? props.rows.filter((row) => !isBare(row) || row === firstBare) : props.rows
+  const last = quick ? ([...props.rows].reverse().find((row) => row.line !== null) ?? null) : null
+  const opened = useRef<number | null>(null)
+  useEffect(() => {
+    if (!props.opens || opened.current === props.opens.at || !firstBare || !head) return
+    opened.current = props.opens.at
+    setOpen({ row: firstBare, column: head })
+  }, [props.opens, firstBare, head])
   const report = (raw: unknown) => {
     if (!open || !edit) return
     const input = inputOfEdit(raw, edit, edit.kind === 'list' ? choicesOf(edit, open.row.line, typedOf(open.row)) : [])
     if (input.kind === 'new') props.onNew(open.row, open.column, input.typed)
     else props.onInput(open.row, open.column.colId, input)
   }
+  const fieldList = (list: readonly LinesGridColumn<R>[], row: GridRow<R>, value: (column: LinesGridColumn<R>, placeholder: string) => ReactNode) => (
+    <dl className="fw-lg-cardfields">
+      {list.map((column) => (
+        <div key={column.colId} data-col={column.colId} className={`fw-lg-cardfield${column.cardWide ? ' is-wide' : ''}`}>
+          <dt>{[column, ...joined(column)].map(labelOf).join(' · ')}</dt>
+          <dd>
+            {value(column, '—')}
+            {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? other.renderer({ row, column: other }) : other.text(row.line)}</span>) : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
   return (
     <div className="fw-lg-cards">
       <div className="fw-lg-cardsbar">
@@ -83,7 +113,7 @@ export function LineCards<R>(props: {
         {props.barAside}
         <span className="fw-lg-cardsright">{props.toolbarRight}</span>
       </div>
-      {props.rows.map((row, index) => {
+      {rows.map((row, index) => {
         const menu = rowMenuOf(row, props.actions, t)
         const tone = row.line ? (props.rowTone?.(row.line) ?? null) : null
         const value = (column: LinesGridColumn<R>, placeholder: string) => (
@@ -93,32 +123,54 @@ export function LineCards<R>(props: {
           <Card key={row.key} padded className={`fw-lg-card${tone ? ` is-${tone}` : ''}`} data-row={row.key}>
             <div className="fw-lg-cardhead" data-col={head?.colId}>
               {props.ticks && row.line ? <Checkbox className="fw-lg-cardtick" aria-label={t('row.tickN', { n: index + 1 })} checked={props.ticks.ticked.includes(row.key)} onChange={(event) => props.ticks?.onTick(row.key, event.target.checked)} /> : null}
-              {head ? value(head, t('cell.choose')) : null}
+              {head ? value(head, t(quick ? 'quick.choose' : 'cell.choose')) : null}
               {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
               {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
             </div>
             {chip && row.line && chip.hint?.(row.line) ? <p className="fw-lg-cardhint">{chip.hint(row.line)}</p> : null}
-            <dl className="fw-lg-cardfields">
-              {fields.map((column) => (
-                <div key={column.colId} data-col={column.colId} className={`fw-lg-cardfield${column.cardWide ? ' is-wide' : ''}`}>
-                  <dt>{[column, ...joined(column)].map(labelOf).join(' · ')}</dt>
-                  <dd>
-                    {value(column, '—')}
-                    {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? other.renderer({ row, column: other }) : other.text(row.line)}</span>) : null}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {quick && isBare(row) ? null : quick ? (
+              <QuickCard
+                row={row}
+                order={quick.flatMap((colId) => props.columns.filter((column) => column.colId === colId && column !== head))}
+                columns={fields.filter((column) => !quick.includes(column.colId))}
+                labels={labelOf}
+                typed={typedOf(row)}
+                refusal={(colId) => refusalOf(row, colId, props.context) ?? markOf(row, colId, props.context)}
+                may={(column) => may(row, column)}
+                value={(column) => value(column, '—')}
+                onInput={(colId, input) => props.onInput(row, colId, input)}
+                onList={(column) => setOpen({ row, column })}
+                rest={fieldList(fields.filter((column) => !quick.includes(column.colId)), row, value)}
+              />
+            ) : (
+              fieldList(fields, row, value)
+            )}
           </Card>
         )
       })}
-      {props.foot ? <p className="fw-lg-cardsfoot">{props.foot}</p> : null}
+      {quick && last && props.writes ? (
+        <div className="fw-lg-quickadd">
+          {props.actions?.onCopy ? (
+            <Button size="sm" variant="secondary" onClick={() => props.actions?.onCopy?.(last)}>
+              <Plus size={14} aria-hidden />
+              {t('quick.anotherSize')}
+            </Button>
+          ) : null}
+          {firstBare && head ? (
+            <Button size="sm" variant="secondary" onClick={() => setOpen({ row: firstBare, column: head })}>
+              <Plus size={14} aria-hidden />
+              {t('quick.anotherProduct')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {props.foot && !quick ? <p className="fw-lg-cardsfoot">{props.foot}</p> : null}
       {open && (edit?.kind === 'list' || keep) ? (
         <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
           {edit?.kind !== 'list' ? (
             <PriceCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} keep={keep!} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : edit.chips ? (
-            <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+            <ChipsCellEditor done={t('quick.done')} value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : (
             <ListCellEditor options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           )}

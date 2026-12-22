@@ -44,7 +44,10 @@
     "other": "Altro",
     "otherHint": "usa parole tue",
     "otherWords": "usa parole tue: “{words}”",
-    "none": "Nessun risultato: scrivi le tue parole e scegli Altro."
+    "none": "Nessun risultato: scrivi le tue parole e scegli Altro.",
+    "ownWords": "Scrivetelo con parole vostre",
+    "takeWords": "Usa queste parole",
+    "backToList": "Torna alla lista"
   },
   "cell": {
     "choose": "Scegli o scrivi…",
@@ -329,5 +332,15 @@
     "foot": "Senza passare dalla pagina Prezzi. Si salva con “Rivedi e salva”. È concordato quando {customer} dice di sì.",
     "done": "Fatto",
     "review": "Prezzo concordato {year}"
+  },
+  "quick": {
+    "choose": "Scegliete un prodotto",
+    "ownSize": "Taglia o misure proprie…",
+    "own": "Altro…",
+    "more": "Altro su questa riga: nota, file, consegna",
+    "less": "Meno su questa riga",
+    "anotherSize": "Un’altra taglia",
+    "anotherProduct": "Un altro prodotto",
+    "done": "Fatto"
   }
 }

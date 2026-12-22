@@ -6,7 +6,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { askRequest, fetchImpact, type ChangeRequest, type ChangeRules, type OrderLine } from './api'
 import { impactViewOf, nothingToSay, productionAskRefusal, type AskChoice, type ImpactView } from './ask-model'
 import { usePageWords } from './page-words'
-import { daysMoved, EMPTY_WHOLE, ownAddressLines, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
+import { daysMoved, EMPTY_WHOLE, ownAddressLines, leftAlready, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
 import { WholeAskWindow } from './view/WholeAskWindow'
 import { useOrderWords } from './words'
 
@@ -95,6 +95,7 @@ export function useWholeAsk(input: {
           moved: state.id === 'DAY' ? daysMoved(state.draft.day, input.promise) : null,
           addresses: input.rules.read?.addresses ?? [],
           ownLines: own.length > 0 ? own.map((line) => line.seq).join(', ') : null,
+          left: state.id === 'ADDRESS' ? leftAlready(input.lines) : 0,
         }}
         actions={{
           onDraft: (draft) => setState((now) => (now && !now.busy ? { ...now, draft, problem: null } : now)),

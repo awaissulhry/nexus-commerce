@@ -6,11 +6,15 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PPE_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import { PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { appClock } from '../../../platform/portal/tasks/clock'
-import { isDraftKeeper, portalReader } from '../portal-orders/access'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
+import { isDraftKeeper, portalReader, type PortalReader } from '../portal-orders/access'
+import { lastOrdersOf, type LastOrder } from './last-order'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
+import { styleLeatherNamesOf } from './choice-leather'
 import { ownDesignsOf, type OwnDesign } from './own-designs' // owr-s4-f8: the customer's own designs its catalogue does not offer
 // owb-pd-lm18s: the cards' pictures, colours' hex and own orders; the Design sheet's pictures.
-import { cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddresses, type CardExtras } from './catalogue-pictures'
+import { ordersWith, cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddresses, type CardExtras } from './catalogue-pictures'
 import { systemCallerOf } from '../../../platform/files/files'
 // B-W2b-227: a style's names and descriptions per language (StyleText) on the cards and in the search.
 import { catalogueTextsOf, type CatalogueTexts } from '../../product/style-texts/texts'
@@ -40,7 +44,22 @@ const ppeWordsOf = (code: string) => (isPpeCategory(code) ? PPE_WORDS[code] : { 
 
 const ppeOf = (style: CatalogueStyle) => ({ category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) })
 
-function cardOf(style: CatalogueStyle, extras: CardExtras) {
+/** What a card says beside the catalogue's own read: the leathers the product is offered in, and the customer's last order with it. */
+interface CardFacts {
+  readonly leathers: ReadonlyMap<string, readonly string[]>
+  readonly last: ReadonlyMap<string, LastOrder>
+}
+const cardFactsOf = async (reader: PortalReader, styleIds: readonly string[]): Promise<CardFacts> => ({
+  leathers: await reader.inTenant((db) => styleLeatherNamesOf(db, styleIds)),
+  last: await lastOf(reader, styleIds),
+})
+/** The last orders, only for who reads the customer's orders. */
+const lastOf = (reader: PortalReader, styleIds: readonly string[]): Promise<Map<string, LastOrder>> => {
+  const scope = { companyId: reader.session.company.id, partyId: reader.session.partyId }
+  return can(reader.actor, PORTAL_SALES_ORDERS_VIEW, scope) ? reader.inTenant((db) => lastOrdersOf(db, { ...scope, styleIds })) : Promise.resolve(new Map())
+}
+
+function cardOf(style: CatalogueStyle, extras: CardExtras, facts: CardFacts) {
   const available = style.colourways.filter((colourway) => colourway.available)
   const sizes = style.range.filter((size) => available.some((colourway) => colourway.offered.includes(size)))
   // owb-pd-lm18s: the card's picture, its colours' hex and the customer's own orders with it (./catalogue-pictures).
@@ -55,10 +74,12 @@ function cardOf(style: CatalogueStyle, extras: CardExtras) {
     ownLabel: style.ownLabel,
     colours: available.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, hex: added.hexOf(colourway.id) })),
     sizes,
+    leathers: [...(facts.leathers.get(style.id) ?? [])],
     range: rangeLabel(sizes),
     ppe: ppeOf(style),
     agreed: asMoney('price', style.agreed), // owr-s4-1: the customer's own agreed prices (the one price function)
     picture: added.picture,
+    last: facts.last.get(style.id) ?? null,
     orders: added.orders,
   }
 }
@@ -69,7 +90,7 @@ function withTexts<Card extends { nameI18n: CatalogueStyle['nameI18n'] }>(card: 
   return { ...card, nameI18n: { ...(card.nameI18n ?? {}), ...texts.nameI18n } }
 }
 
-function ownDesignCardOf(style: OwnDesign) {
+function ownDesignCardOf(style: OwnDesign, last: LastOrder | null = null, orders = 0) {
   return {
     id: style.id,
     code: style.code,
@@ -80,17 +101,20 @@ function ownDesignCardOf(style: OwnDesign) {
     ownLabel: true,
     colours: [],
     sizes: [],
+    leathers: [],
     range: '',
     ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) },
     agreed: asMoney('price', null),
     picture: null,
-    orders: 0,
+    last,
+    waitsFor: style.status === 'DRAFT' ? ('DESIGN' as const) : ('PRICE' as const),
+    orders,
     worksOnIt: true,
   }
 }
 
 /** Session 2 PR 4: in the list it says its own size range too, so the lines grid offers it ("offered" stays the catalogue's word: no colour, no Order). */
-export const ownDesignInListOf = (style: OwnDesign) => ({ ...ownDesignCardOf(style), sizes: [...style.sizes] })
+export const ownDesignInListOf = (style: OwnDesign, last: LastOrder | null = null, orders = 0) => ({ ...ownDesignCardOf(style, last, orders), sizes: [...style.sizes] })
 
 export interface CatalogueQuery {
   readonly q?: string | undefined
@@ -116,6 +140,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
   const texts = await reader.inTenant((db) => catalogueTextsOf(db, all.map((style) => style.id), reader.session.person.locale))
   // owr-s2-fl3: a draft keeper's counts hold its customer's drafts too (ordersWith; the list's drafts option is the same rule).
   const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: all, drafts: isDraftKeeper(reader) }))
+  const facts = await cardFactsOf(reader, all.map((style) => style.id))
   const q = query.q?.trim().toLowerCase()
   const matches = all.filter((style) => {
     if (q && !`${style.code} ${style.name} ${style.nameI18n?.it ?? ''} ${style.nameI18n?.en ?? ''} ${(texts.get(style.id)?.names ?? []).join(' ')}`.toLowerCase().includes(q)) return false
@@ -132,8 +157,11 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     if (query.category && style.productType !== query.category) return false
     return query.range !== 'OPEN_RANGE'
   })
+  const ownIds = own.map((style) => style.id)
+  const ownLast = await lastOf(reader, ownIds)
+  const ownOrders = await reader.inTenant((db) => ordersWith(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styleIds: ownIds, drafts: isDraftKeeper(reader) }))
   return {
-    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignInListOf)],
+    styles: [...matches.map((style) => withTexts(cardOf(style, extras, facts), texts.get(style.id))), ...own.map((style) => ownDesignInListOf(style, ownLast.get(style.id) ?? null, ownOrders.get(style.id) ?? 0))],
     count: matches.length + own.length,
     total: all.length,
     facets: {
@@ -161,7 +189,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
     const [own] = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: [], styleId }))
     if (!own) throw new NotFoundError('Style not found.')
     return {
-      style: { ...ownDesignCardOf(own), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
+      style: { ...ownDesignCardOf(own, (await lastOf(reader, [styleId])).get(styleId) ?? null), description: own.description, baseSize: own.baseSize, revision: null, colourways: [], pictures: [] },
       currency: catalogue.currency,
       asOf: toUtcIso(now),
       seesPrices: reader.seesPrices,
@@ -175,7 +203,7 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
   const addresses = design.length > 0 ? await pictureAddresses(systemCallerOf(request)(reader.session.tenantId), design) : new Map<string, { url: string; smallUrl: string; expiresAt: string }>()
   return {
     style: {
-      ...withTexts(cardOf(style, extras), text),
+      ...withTexts(cardOf(style, extras, await cardFactsOf(reader, [styleId])), text),
       pictures: design.flatMap((picture) => {
         const address = addresses.get(picture.id)
         return address ? [{ fileId: picture.id, side: picture.side, ...address }] : []

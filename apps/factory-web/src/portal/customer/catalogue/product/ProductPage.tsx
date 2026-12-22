@@ -3,7 +3,7 @@
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { CheckCheck, Plus, Shirt } from 'lucide-react'
+import { CheckCheck, Shirt } from 'lucide-react'
 import { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
 import { useToast } from '@nexus/ui/components'
 import { Pill } from '@nexus/ui/primitives'
@@ -12,25 +12,24 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame } from '../../../shell/frame'
 import { saveBytes, useOffline } from '../../orders/hooks'
-import { newOrderHref } from '../../neworder/model'
 import { NotInAccess } from '../../neworder/view/parts'
 import { useOrderingWords } from '../../neworder/words'
 import { fetchStyle, type StyleDetail } from '../api'
 import { NS, orderHeld } from '../model'
 import { fetchOrdersWith, fetchProductSizes, portalSheetPdf, type PortalOrderRow, type PortalProductSizes } from './api'
-import { agreedPricesHref, bandPictureOf, changeAsksCardOf, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
+import { agreedPricesHref, bandPictureOf, changeAsksCardOf, portalProductOf, productHref, productTabOf, productTabsFor, readStateOf, roundsOf, techPackCardOf, type ProductRound } from './product-model'
+import { fetchSamples } from '../../samples/api'
+import { useOrderAgain } from '../use-order-again'
 import { useChangeAsks } from './use-change-asks'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { useTechPacks } from './use-tech-packs'
 import { PRODUCT_NS, ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
- * `/p/<party>/catalogue/<styleId>?tab=overview|sizes` — owb-pd4 step 4.5 (gap G9): the customer's product page. A customer with the
- * catalogue (portal.catalogue.view) reads its own design or a product of the range priced for it (GET /portal/catalogue/:styleId: the
- * brand wall is the API's — another customer's product answers 404 and the page says "not in your catalogue"); with
- * portal.salesOrders.view also its own orders that name it. The band holds "Order it again…" (portal.orderRequests.manage; held with
- * why); owr-s4-14b (item 10; design prod.js:112 `recTabs` in the page): the two tabs stand on the page under the band, and "Ask for the
- * change" is the Overview's inline field (New order's request with the product and the typed words).
+ * `/p/<party>/catalogue/<styleId>?tab=orders|sizes|papers|samples|change` — the customer's product page. A customer with the catalogue
+ * (portal.catalogue.view) reads its own design or a product of the range priced for it (GET /portal/catalogue/:styleId: the brand wall is
+ * the API's — another customer's product answers 404 and the page says "not in your catalogue"); with portal.salesOrders.view also its own
+ * orders that name it, with portal.samples.view its sample rounds. "Order again" copies its last order with one press (../use-order-again).
  */
 export function CustomerProductPage({ styleId }: { styleId: string }) {
   return (
@@ -48,9 +47,11 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const words = useOrderingWords()
   const tp = useT(PRODUCT_NS)
   const offline = useOffline()
-  const tab = productTabOf(params?.get('tab'))
   const allowed = frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.catalogue.view')
   const readsOrders = frame.me.permissions.includes('portal.salesOrders.view')
+  const readsSamples = frame.me.permissions.includes('portal.samples.view')
+  const tabIds = productTabsFor({ orders: readsOrders, samples: readsSamples })
+  const tab = productTabOf(params?.get('tab'), tabIds)
   const mayOrder = frame.me.permissions.includes('portal.orderRequests.manage')
   const [state, setState] = useState<ProductPageModel['state']>('loading')
   const [detail, setDetail] = useState<StyleDetail | null>(null)
@@ -71,7 +72,6 @@ function ProductContainer({ styleId }: { styleId: string }) {
           fetchProductSizes(api, styleId, signal)
             .then(setSizes)
             .catch(() => setSizes(null))
-          if (next.style.worksOnIt) return
           if (!readsOrders) return
           fetchOrdersWith(api, next.style.code, signal)
             .then((answer) => setOrders(answer.items))
@@ -93,6 +93,18 @@ function ProductContainer({ styleId }: { styleId: string }) {
     return () => control.abort()
   }, [allowed, read, tick])
 
+  // The sample rounds of this product, read with the page: the tab says how many there are.
+  const [rounds, setRounds] = useState<readonly ProductRound[] | null | 'failed'>(null)
+  useEffect(() => {
+    if (!allowed || !readsSamples) return
+    const control = new AbortController()
+    fetchSamples(api, {}, control.signal)
+      .then((answer) => setRounds(roundsOf(answer.rounds, styleId, frame.prefix)))
+      .catch(() => (control.signal.aborted ? undefined : setRounds('failed')))
+    return () => control.abort()
+  }, [api, allowed, readsSamples, styleId, frame.prefix])
+  const { busy, order } = useOrderAgain()
+
   const page = detail ? portalProductOf(detail, readsOrders ? (orders ?? []) : null, frame.prefix, locale, sizes) : null
   // owr-s4-7: the tech packs are read only for the customer's own design (the factory's range: no read, no card); Download asks the
   // right of the brand copies (portal.samples.view, server Q8).
@@ -102,7 +114,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
   // owr-s4-34 (full list row 12): the customer's own change asks, read once the product is; the API says whether this person may ask now.
   const changeAsks = useChangeAsks({ api, styleId, enabled: allowed && state === 'ready' && !works })
   const facts = { mayOrder, preview: frame.me.preview, offline }
-  const orderHeldKey = orderHeld(facts)
+  // A design the factory works on goes on a draft, which who fills drafts may make.
+  const orderHeldKey = orderHeld(works ? { ...facts, mayOrder: frame.me.permissions.includes('portal.orderDrafts.edit') } : facts)
   // owr-s4-18 (A12; design prod.js:86, :180): "Download the sheet" downloads the customer's sheet PDF at once — the office's way (StyleRecord
   // downloadSheet): the API's file, saved as "<Name>-product-sheet.pdf" (the name the API gives it), "Downloaded: <name>"; a failure says
   // "The sheet could not be made." No printable page, no new tab.
@@ -152,9 +165,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
             : null,
           // owr-s4-14b (item 10; design prod.js:112): no tabs in the band — they stand on the page under it (ProductPageView).
           tabs: null,
-          actions: page && !works
-            ? [{ id: 'order', label: tp('band.order'), variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />, heldReason: orderHeldKey ? words.t(orderHeldKey) : null, ...(orderHeldKey ? {} : { href: newOrderHref(frame.prefix, { way: 'pick', styles: [styleId] }) }) }]
-            : [],
+          actions: [],
         }
       : { title: tp('list.title') },
   )
@@ -167,11 +178,14 @@ function ProductContainer({ styleId }: { styleId: string }) {
         tab,
         page,
         asks: changeAsksCardOf(changeAsks.read, changeAsks.sending, changeAsks.failed),
-        tabHrefs: { overview: productHref(frame.prefix, styleId, 'overview'), sizes: productHref(frame.prefix, styleId, 'sizes') },
+        tabs: tabIds.map((id) => ({ id, href: productHref(frame.prefix, styleId, id) })),
+        rounds,
+        order: detail ? { key: detail.style.last && !works ? 'list.orderAgain' : 'list.orderIt', held: orderHeldKey ? words.t(orderHeldKey) : busy ? tp('again.busy') : null } : null,
         agreedHref: agreedPricesHref(frame.prefix, { seesPrices: detail?.seesPrices ?? false, readsOrders }),
         techPacks: techPackCard,
       }}
       onRetry={() => setTick((n) => n + 1)}
+      onOrder={() => detail && order(detail.style)}
       onSheet={downloadSheet}
       onTechPackRetry={techPacks.retry}
       onTechPackDownload={techPacks.download}

@@ -39,7 +39,7 @@ const issue = output({ path: z.string(), message: z.string() })
 const live = output({ events: z.array(z.string()) })
 const version = z.number().int().min(1)
 const verdict = output({ possible: z.boolean(), code: z.enum(VERDICT_CODES), day: day.nullable(), words })
-const address = output({ id: id(), label: z.string() })
+const address = output({ /** null: typed for this order, in no address book. */ id: id().nullable(), label: z.string() })
 
 const cell = output({
   lineId: id(),
@@ -280,6 +280,8 @@ const askBody = input({
   requestedDate: day.nullable().optional(),
   /** A change: one of their delivery addresses. */
   shipToAddressId: id().nullable().optional(),
+  /** A change: an address typed for the whole order (not added to their addresses): the lines without an own address go there. */
+  shipTo: lineShipToInput.nullable().optional(),
   /** A cancel: the lines (none: the whole order). B-SA-046: a design change: the lines it is for (at least one). */
   lineIds: z.array(id()).max(200).optional(),
   /** A cancel: a code of the reasons offered (a pause: one of its list, when one is offered). */
@@ -342,6 +344,8 @@ export const withdrawContract = defineContract({ params: requestParams, body: in
 
 const officeRequest = output({
   ...requestFields,
+  /** Another address for the order: the pieces that have left already, to the old one. */
+  leftAlready: z.number().int().optional(),
   companyId: id(),
   party: output({ id: id(), code: z.string(), name: z.string() }),
   /** The customer's person who asked. */

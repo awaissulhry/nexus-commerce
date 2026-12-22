@@ -5,7 +5,7 @@ import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
 import { rowNameOf, rowTitleOf } from '../orders/sheet/model' // owr-s2-31 (look S2-23b): the Sheet's and the List's ONE name rule
 import { isLook, type Ask } from '../answers/model'
-import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
+import type { ApprovalRead, HomeLine, HomeOrder, HomeOrdersRead } from './api'
 
 // The document pop-up's rules are the documents' own (lifted by B-W2b-195); the Waiting for you page reads them from here.
 export { isPdf, isPicture, neighbourOf } from '../documents/preview/model'
@@ -215,6 +215,15 @@ export type WaitingRow<T extends WaitingTask = WaitingTask> =
 /** The Lines tab of a row's order, where the leather and the sizes are told. */
 const linesOf = (href: string): string => `${href}?tab=lines`
 
+/** The first line of each product: a question about a product is asked once (a line in the customer's own words is its own). */
+function onePerProduct(lines: readonly HomeLine[]): HomeLine[] {
+  const seen = new Set<string>()
+  return lines.filter((line) => {
+    const key = line.product?.code ?? line.id
+    return seen.has(key) ? false : Boolean(seen.add(key))
+  })
+}
+
 /**
  * What the orders still need from the customer, order by order in the read's order: one row for the lines whose leather is not told, else
  * whose sizes are not (a free-text line asks nothing), then "Send the shipping label" when the factory's warehouse waits for it.
@@ -227,8 +236,8 @@ export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale
     const picture = pictureOfRow(row)
     const number = numberOfRow(row, locale)
     const asked = DETAIL_LIVES.includes(life) ? (row.lines ?? []).filter((line) => line.model.kind !== 'TEXT') : []
-    const noLeather = asked.filter((line) => line.material === null)
-    const open = noLeather.length > 0 ? noLeather : asked.filter((line) => line.sizes === null)
+    const noLeather = onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('leather') : line.material === null)))
+    const open = noLeather.length > 0 ? noLeather : onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('sizes') : line.sizes === null)))
     const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? open[0]!.model.words : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
     const label: WaitingRow<never>[] = LABEL_LIVES.includes(life) && waits(row, 'SEND_LABEL') ? [{ kind: 'label', key: `label:${row.id}`, href, picture, number }] : []
     return [...detail, ...label]

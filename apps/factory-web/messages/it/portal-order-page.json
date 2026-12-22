@@ -659,9 +659,10 @@
       "past": "Scegliete un giorno dopo oggi.",
       "same": "È già quel giorno.",
       "address": "Scegliete un indirizzo.",
-      "allOwn": "Ogni riga ha il suo indirizzo. Cambiatelo nelle righe.",
       "onlySooner": "Ora potete chiedere solo un giorno prima.",
       "closed": "Il giorno non si può più cambiare."
-    }
+    },
+    "left_one": "{count} pezzo è già partito, al vecchio indirizzo.",
+    "left_other": "{count} pezzi sono già partiti, al vecchio indirizzo."
   }
 }

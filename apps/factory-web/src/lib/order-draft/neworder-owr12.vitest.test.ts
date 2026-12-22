@@ -100,7 +100,6 @@ describe('P4 — "Remake of order N" in the Subject; no "Add from" row', () => {
       sendHeld: null,
       busy: false,
       deleteHeld: null,
-      deleteAsk: false,
       writeHeld: null,
       banner: null,
       sent: null,

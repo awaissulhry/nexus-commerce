@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, lateFirstPrice, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import { AUTOMATIC_REASONS, isAutomaticReason, reasonOr } from './reasons' // B-OL-004
 import { putBackReasonWords, requestReasonWords, serverReasonOf, SERVER_REASON_CODES } from './reasons' // B-OC-012
 import { PRICE_REASONS, reasonForCustomer, splitReasonWords } from './reasons'
@@ -136,6 +136,12 @@ describe('what an amendment may do (SAL-209)', () => {
     // The preview's flags: the amount moves (every writer) and which way (the price grain only).
     expect([amountMoves(up), amountMoves(down), amountMoves(same), amountMoves({ ...same, feeAmount: 100 })]).toEqual([true, true, false, true])
     expect([totalGoesUp(up), totalGoesUp(down), totalGoesUp(same), totalGoesUp({ ...same, feeAmount: 100 })]).toEqual([true, false, false, true])
+  })
+
+  it('the first price of a line, typed after every piece left, asks for no yes; a price that was given and goes up does', () => {
+    for (const status of ['SHIPPED', 'DELIVERED']) expect(lateFirstPrice({ status }, { priceToFollow: true }), status).toBe(true)
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']) expect(lateFirstPrice({ status }, { priceToFollow: true }), status).toBe(false)
+    expect(lateFirstPrice({ status: 'DELIVERED' }, { priceToFollow: false })).toBe(false)
   })
   // ── end B-OL-005 ──
 

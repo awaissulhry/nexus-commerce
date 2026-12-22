@@ -230,6 +230,21 @@ describe('Waiting for you', () => {
     ])
   })
 
+  it('the server says what may still be asked, and a product is asked once', () => {
+    const suit = { product: { code: 'SEED-SUIT' } }
+    const read = readOf([
+      // One leather only, or already in work: the line has none, and nobody asks.
+      row(21, { lines: [line(1, { material: null, toTell: [] }), line(2, { material: null, toTell: [] })] }),
+      // The same product four times: one product, by its name.
+      row(22, { lines: [1, 2, 3, 4].map((n) => line(n, { ...suit, material: null, toTell: ['leather'] })) }),
+      row(23, { lines: [line(1, { ...suit, sizes: null, toTell: ['sizes'] }), line(2, { sizes: null, toTell: ['sizes'], product: { code: 'SEED-JACKET' } })] }),
+    ])
+    expect(orderWaitsOf(read, PREFIX, 'en').map((entry) => (entry.kind === 'detail' ? [entry.number, entry.open, entry.lines, entry.what] : entry.kind))).toEqual([
+      ['Your order 22', 'leather', 1, 'Race suit'],
+      ['Your order 23', 'sizes', 2, null],
+    ])
+  })
+
   const ask = (n: number, kind: Ask['kind'], orderId: string | null): Ask => ({ id: UUID(600 + n), version: 1, kind, name: null, about: '#14', question: '', files: [], order: orderId ? { kind: 'order', id: orderId } : null, withChanges: false })
 
   it('what needs a yes: the pictures together, a question its own row; its task and its order do not say it again', () => {

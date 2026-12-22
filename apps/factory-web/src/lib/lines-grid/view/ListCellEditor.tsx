@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { Pencil, Plus, Search } from 'lucide-react'
-import { Input } from '@nexus/ui/primitives'
+import { Button, Input } from '@nexus/ui/primitives'
 import { ListboxPanel } from '../../i18n/ds-parts'
 import type { ListboxPanelOption } from '@nexus/ui/components'
 import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
@@ -19,6 +19,10 @@ export interface ListEditorWords {
   /** "use your own words: “suit t”" */
   readonly otherWords: (typed: string) => string
   readonly none: string
+  /** "Other" pressed first: what the field asks for, the button that takes it, and the way back to the list. */
+  readonly ownWords: string
+  readonly takeWords: string
+  readonly backToList: string
 }
 
 export interface ListCellEditorProps {
@@ -55,12 +59,16 @@ const typedStart = (key: string | null | undefined): string => (key && key.lengt
 export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
   const [query, setQuery] = useState(() => typedStart(eventKey))
   const [active, setActive] = useState(0)
+  // "Other" pressed before a word is typed: the same field asks for the words, and a button takes them.
+  const [asks, setAsks] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    input.current?.focus()
-  }, [])
+    // In a phone's sheet the keyboard would cover the choices: it comes when the field is touched.
+    if (!inSheet) input.current?.focus()
+  }, [inSheet])
   const typed = query.trim()
   const panel = useMemo<ListboxPanelOption[]>(() => {
+    if (asks) return []
     const found = filterChoices(query, options).map((option) => ({
       value: option.value,
       label: option.label,
@@ -74,7 +82,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       ...(words ? [{ value: OTHER, label: labels.other, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
     ]
     return [...found, ...more]
-  }, [query, typed, options, offersNew, words, labels])
+  }, [asks, query, typed, options, offersNew, words, labels])
   const current = typeof value === 'string' ? value : ''
 
   /** What a row reports: a pick, New… with the typed words, or the typed words (Other without words reports nothing). */
@@ -86,8 +94,10 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
   const choose = (chosen: string) => {
     const report = reportOf(chosen)
     if (report === null) {
-      if (chosen === OTHER) input.current?.focus()
-      else stopEditing?.(true)
+      if (chosen === OTHER) {
+        setAsks(true)
+        input.current?.focus()
+      } else stopEditing?.(true)
       return
     }
     onValueChange?.(report)
@@ -114,18 +124,28 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       <Input
         ref={input}
         size="sm"
-        leadingIcon={<Search size={14} aria-hidden />}
-        suffix={<span className="fw-lg-quiet">{labels.keysHint}</span>}
+        leadingIcon={asks ? <Pencil size={14} aria-hidden /> : <Search size={14} aria-hidden />}
+        {...(inSheet || asks ? {} : { suffix: <span className="fw-lg-quiet">{labels.keysHint}</span> })}
         value={query}
-        aria-label={labels.search}
-        placeholder={labels.search}
+        aria-label={asks ? labels.ownWords : labels.search}
+        placeholder={asks ? labels.ownWords : labels.search}
         onChange={(event) => {
           setQuery(event.target.value)
           setActive(0)
         }}
         onKeyDownCapture={onKeyDownCapture}
       />
-      <ListboxPanel
+      {asks ? (
+        <span className="fw-lg-listown">
+          <Button size="sm" variant="primary" heldReason={typed ? null : labels.ownWords} onClick={() => choose(OTHER)}>
+            {labels.takeWords}
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => setAsks(false)}>
+            {labels.backToList}
+          </Button>
+        </span>
+      ) : null}
+      {asks ? null : <ListboxPanel
         options={panel}
         value={current}
         query=""
@@ -138,8 +158,8 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         emptyLabel={undefined}
         ariaLabel={label}
         className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
-      />
-      {panel.length === 0 ? <p className="fw-lg-quiet">{labels.none}</p> : null}
+      />}
+      {panel.length === 0 && !asks ? <p className="fw-lg-quiet">{labels.none}</p> : null}
     </div>
   )
 }

@@ -1,12 +1,14 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Plus, Shirt } from 'lucide-react'
+import { useState } from 'react'
+import Link from 'next/link'
+import { Plus, RotateCcw, Search, Shirt } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
-import { Button, Pill } from '@nexus/ui/primitives'
+import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import type { StyleCard } from '../api'
-import { agreedPriceText, cardFaceOf, styleName, typeKey } from '../model'
+import { agreedPriceText, cardFaceOf, kindsOf, productsFound, styleName, typeKey } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 
 /**
@@ -17,10 +19,33 @@ import { useOrderingWords } from '../../neworder/words'
  * owr-s4-14b (item 10, look SP-5 / W67; prototype prod.js:148-149): the name a blue link (base.css:143 `.linkbtn`), "Jacket · sizes 50–54 ·
  * in 2 orders" (this customer's own orders), "Order it again…" at the portal's 44 px (base.css:49 `.d-comfortable --d-control:44px`).
  */
-export function ProductGroups({ styles, pictures, currency, seesPrices, addHeld, onOpen, onAdd }: { styles: readonly StyleCard[]; pictures: Readonly<Record<string, string>>; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
+export interface ProductGroupsProps {
+  readonly styles: readonly StyleCard[]
+  readonly pictures: Readonly<Record<string, string>>
+  readonly currency: string
+  readonly seesPrices: boolean
+  readonly addHeld: string | null
+  /** Why a design the factory works on cannot be ordered by this person (a draft is enough for it), or null. */
+  readonly draftHeld?: string | null
+  /** The product whose order is being made now. */
+  readonly busy?: string | null
+  readonly prefix: string
+  /** The words an address asks for (`?q=`). */
+  readonly startWith?: string
+  readonly onOpen?: (id: string) => void
+  readonly onOrder?: (style: StyleCard) => void
+}
+
+export function ProductGroups({ styles, startWith = '', ...card }: ProductGroupsProps) {
   const t = useT('portal-product')
-  const mine = styles.filter((style) => style.ownLabel)
-  const range = styles.filter((style) => !style.ownLabel)
+  const words = useOrderingWords()
+  const [q, setQ] = useState(startWith)
+  const [kind, setKind] = useState<string | null>(null)
+  const kinds = kindsOf(styles)
+  const found = productsFound(styles, { q, kind }, { locale: words.locale, kindWord: (type) => words.t(typeKey(type)) })
+  const asked = q.trim() !== '' || kind !== null
+  const mine = found.filter((style) => style.ownLabel)
+  const range = found.filter((style) => !style.ownLabel)
   const group = (id: string, title: string, sub: string, list: readonly StyleCard[]) => (
     <Card padded className="fw-pcat-group" aria-labelledby={`fw-pcat-${id}`}>
       <div className="fw-pcat-group-head">
@@ -34,7 +59,7 @@ export function ProductGroups({ styles, pictures, currency, seesPrices, addHeld,
         <ul className="fw-pcat-pgrid">
           {list.map((style) => (
             <li key={style.id}>
-              <ProductCard style={style} pictures={pictures} currency={currency} seesPrices={seesPrices} addHeld={addHeld} onOpen={onOpen} onAdd={onAdd} />
+              <ProductCard style={style} {...card} />
             </li>
           ))}
         </ul>
@@ -47,19 +72,43 @@ export function ProductGroups({ styles, pictures, currency, seesPrices, addHeld,
   )
   return (
     <div className="fw-pcat-groups">
-      {group('yours', t('list.yours'), t('list.yoursSub'), mine)}
-      {group('range', t('list.range'), t('list.rangeSub'), range)}
+      {styles.length > 3 ? (
+        <div className="fw-pcat-find" role="search">
+          <Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t('find.label')} aria-label={t('find.label')} onChange={(event) => setQ(event.target.value)} />
+          {kinds.map((type) => (
+            <Button key={type} size="sm" variant="secondary" aria-pressed={kind === type} className={kind === type ? 'is-on' : undefined} onClick={() => setKind(kind === type ? null : type)}>
+              {words.t(typeKey(type))}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {asked && found.length === 0 ? (
+        <p className="fw-pcat-none" role="status">
+          <Shirt size={16} aria-hidden /> {t('find.none')}
+          <Button size="sm" variant="quiet" onClick={() => (setQ(''), setKind(null))}>
+            {t('find.all')}
+          </Button>
+        </p>
+      ) : (
+        <>
+          {asked && mine.length === 0 ? null : group('yours', t('list.yours'), t('list.yoursSub'), mine)}
+          {asked && range.length === 0 ? null : group('range', t('list.range'), t('list.rangeSub'), range)}
+        </>
+      )}
     </div>
   )
 }
 
-function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, onAdd }: { style: StyleCard; pictures: Readonly<Record<string, string>>; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
+function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld = null, busy = null, prefix, onOpen, onOrder }: Omit<ProductGroupsProps, 'styles' | 'startWith'> & { readonly style: StyleCard }) {
   const t = useT('portal-product')
   const words = useOrderingWords()
   const name = styleName(style, words.locale)
   // owr-s4-33 (plan row 13, 4A; design prod.js:148 `pr ? <span class="flag t-emerald">${priceWord(pr)}</span> : ''`): the agreed price, else none.
   const price = seesPrices ? agreedPriceText(style.agreed, currency, words.price) : null
   const face = cardFaceOf(style, pictures)
+  const last = style.last ?? null
+  // One press copies the last order: only where there is one to copy.
+  const again = last !== null && !style.worksOnIt
   return (
     // The edge is the product's own colour (data from the colour library, a checked six-digit hex), never a design colour.
     <div className="fw-pcat-pcard" style={face.edge ? { ['--fw-pcat-edge' as string]: face.edge } : undefined}>
@@ -72,20 +121,18 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
             {name}
           </button>
           <span className="fw-pcat-pcard-sub">{[words.t(typeKey(style.productType)), style.range ? t('list.sizes', { range: style.range }) : null, style.orders ? t('list.inOrders', { count: style.orders }) : null].filter(Boolean).join(' · ')}</span>
+          {last ? (
+            <Link className="fw-pcat-pcard-last" href={`${prefix}/orders/${encodeURIComponent(last.orderId)}`}>
+              {t('list.last', { order: last.yourNumber?.words[words.locale] ?? t('list.anOrder'), day: words.day(last.day), count: last.pieces })}
+            </Link>
+          ) : null}
         </span>
       </div>
       <div className="fw-pcat-pcard-foot">
-        {/* owr-s4-f8 (PRODUCTS row 3; prototype prod.js:149): a design the factory works on — the yellow flag, no Order button. */}
-        {style.worksOnIt ? (
-          <Pill tone="warning">{t('list.worksOnIt')}</Pill>
-        ) : (
-          <>
-            {price ? <Pill tone="success">{price.text}</Pill> : <span />}
-            <Button className="fw-pcat-order" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
-              <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
-            </Button>
-          </>
-        )}
+        {style.worksOnIt ? <Pill tone="warning">{t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')}</Pill> : price ? <Pill tone="success">{price.text}</Pill> : <span />}
+        <Button className="fw-pcat-order" variant={again ? 'primary' : 'secondary'} heldReason={busy === style.id ? t('again.busy') : style.worksOnIt ? draftHeld : addHeld} onClick={() => onOrder?.(style)}>
+          {again ? <RotateCcw size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(again ? 'list.orderAgain' : 'list.orderIt')}
+        </Button>
       </div>
     </div>
   )

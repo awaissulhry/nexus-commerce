@@ -326,3 +326,30 @@ a.fw-pcat-name:focus-visible {
 .fw-pprod-askwords { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .fw-pprod-askwords > small { display: block; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-pprod-ask-failed { flex-basis: 100%; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+
+/* the search and the kinds above the products */
+.fw-pcat-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-pcat-find > .nds-field-w, .fw-pcat-find > .nds-field { flex: 1 1 260px; max-width: 420px; }
+.fw-pcat-find .nds-btn { min-height: 36px; }
+.fw-pcat-find .nds-btn.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-text-strong); }
+.fw-pcat-pcard-last { font-size: var(--nds-font-size-sm); color: var(--nds-text-link); overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .fw-pcat-find .nds-btn { min-height: 44px; }
+}
+
+/* one product: the picture left, its facts once and the order button right */
+.fw-pprod-head { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--nds-space-20); margin-bottom: var(--nds-space-12); }
+.fw-pprod-pic { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-pprod-pic img { width: 100%; height: 100%; object-fit: contain; }
+.fw-pprod-headtext { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-pprod-last { margin: 0; font-size: var(--nds-font-size-sm); }
+.fw-pprod-link { display: inline-block; margin-inline-start: var(--nds-space-4); color: var(--nds-text-link); }
+.fw-pprod-last .fw-pprod-link { margin: 0; }
+.fw-pprod-order.nds-btn { align-self: flex-start; min-height: 44px; }
+.fw-pprod-empty { margin: 0; padding: var(--nds-space-16); color: var(--nds-text-2); }
+.fw-pprod-paperbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+@media (max-width: 719px) {
+  .fw-pprod-head { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); }
+  .fw-pprod-pic { aspect-ratio: 16 / 10; }
+  .fw-pprod-order.nds-btn { align-self: stretch; }
+}

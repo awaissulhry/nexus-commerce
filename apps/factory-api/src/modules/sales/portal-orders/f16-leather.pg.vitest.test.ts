@@ -256,6 +256,67 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     for (const answer of [orders, drafts]) for (const valueId of [seeded.leather.cow, seeded.leather.kangaroo]) expect(JSON.stringify(answer)).not.toContain(valueId)
   })
 
+  it('what the customer may still be asked: a leather only while there is one to choose, nothing once the factory works on the line', async () => {
+    const asked = async (lineIds: readonly string[] = A.orderLines): Promise<unknown[]> => {
+      const row = ((await portalSheet('PO-F16-ORDER')).items as Json[]).find((entry) => entry.id === A.orderId)!
+      return lineIds.map((lineId) => (row.lines as Json[]).find((line) => line.id === lineId)!.toTell)
+    }
+    // Two leathers to choose from: the line without one is asked, the line with one is not.
+    expect(await asked()).toEqual([[], ['leather']])
+    // One leather left: there is no answer to give, so nothing is asked.
+    await withGuardsOff(() => h.db.admin.query(`UPDATE "OptionValue" SET status = 'ARCHIVED' WHERE id = $1`, [seeded.leather.kangaroo]))
+    try {
+      expect(await asked()).toEqual([[], []])
+    } finally {
+      await withGuardsOff(() => h.db.admin.query(`UPDATE "OptionValue" SET status = 'ACTIVE' WHERE id = $1`, [seeded.leather.kangaroo]))
+    }
+    expect(await asked()).toEqual([[], ['leather']])
+    // On a work order: a draft of one still leaves the choice, a released one does not.
+    const workOrderId = newId()
+    await withGuardsOff(async () => {
+      await h.db.admin.query(`INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $2::text, 'number', 'F16-WO-1', 'batchNumber', 'F16-BATCH-1', 'status', 'DRAFT'))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w.kind <> 'REPAIR' ORDER BY w.id LIMIT 1`, [T, workOrderId])
+      await h.db.admin.query(`INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(l) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'salesOrderLineId', $4::text, 'partyId', $5::text))).* FROM "WorkOrderSize" l WHERE l."tenantId" = $1 ORDER BY l.id LIMIT 1`, [T, newId(), workOrderId, A.orderLines[1], P1])
+    })
+    expect(await asked()).toEqual([[], ['leather']])
+    await withGuardsOff(() => h.db.admin.query(`UPDATE "WorkOrder" SET status = 'RELEASED' WHERE id = $1`, [workOrderId]))
+    expect(await asked()).toEqual([[], []])
+    await withGuardsOff(async () => {
+      await h.db.admin.query('DELETE FROM "WorkOrderSize" WHERE "workOrderId" = $1', [workOrderId])
+      await h.db.admin.query('DELETE FROM "WorkOrder" WHERE id = $1', [workOrderId])
+    })
+  })
+
+  it('a company with no price list in force sells what it released, with the price to follow; a list in force says again what is sold', async () => {
+    const list = async (): Promise<Json[]> => (await ok('buyer', 'GET', '/portal/catalogue')).styles as Json[]
+    const offered = (rows: Json[]) => rows.filter((row) => !row.worksOnIt).map((row) => row.id as string)
+    // The jacket of this world is on sale but was never released: here it is.
+    const revision = (await one<{ id: string; status: string }>(`SELECT id, status::text FROM "StyleRevision" WHERE "styleId" = $1 ORDER BY revision DESC LIMIT 1`, [S.jkt01]))
+    const setRevision = (status: string) => withGuardsOff(() => h.db.admin.query(`UPDATE "StyleRevision" SET status = $2::"StyleRevisionStatus" WHERE id = $1`, [revision.id, status]))
+    await setRevision('RELEASED')
+    const before = offered(await list())
+    const released = (await admin<{ id: string }>(`SELECT s.id FROM "Style" s WHERE s."tenantId" = $1 AND s.status = 'ACTIVE' AND s."brandPartyId" IS NULL AND EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."styleId" = s.id AND r.status = 'RELEASED') AND EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = s.id AND v.status = 'ACTIVE')`, [T])).map((row) => row.id)
+    const versions = (await admin<{ id: string }>(`SELECT id FROM "PriceListVersion" WHERE "tenantId" = $1 AND status = 'ACTIVE'`, [T])).map((row) => row.id)
+    expect(released).toContain(S.jkt01)
+    expect(versions.length, 'the seed has lists in force').toBeGreaterThan(0)
+    await withGuardsOff(() => h.db.admin.query(`UPDATE "PriceListVersion" SET status = 'DRAFT' WHERE id = ANY($1::uuid[])`, [versions]))
+    try {
+      const rows = await list()
+      expect(offered(rows)).toEqual(expect.arrayContaining(released))
+      // The brand wall and the factory's own drafts: never another customer's label, never a product that was not released.
+      const seen = await admin<{ brand: string | null; status: string; released: boolean }>(`SELECT s."brandPartyId" AS brand, s.status::text, EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."styleId" = s.id AND r.status = 'RELEASED') AS released FROM "Style" s WHERE s.id = ANY($1::uuid[])`, [offered(rows)])
+      expect(seen.filter((row) => (row.brand !== null && row.brand !== P1) || row.status !== 'ACTIVE' || !row.released)).toEqual([])
+      expect(JSON.stringify(rows)).not.toContain(brands.styleId)
+      // It is ordered like any other: a colour, a size, no price yet.
+      const draft = await draftWith('Made-up order without prices', 'PO-F16-NOPRICE', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+      const line = ((await ok('buyer', 'GET', base(draft.id))).request.lines as Json[])[0]!
+      expect(line.style.id).toBe(S.jkt01)
+    } finally {
+      await withGuardsOff(() => h.db.admin.query(`UPDATE "PriceListVersion" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [versions]))
+    }
+    expect(offered(await list())).toEqual(before)
+    await setRevision(revision.status)
+  })
+
   it('S6: the portal order page\'s lines carry `material: { name }` or null — the name only, never its id', async () => {
     const record = await ok('buyer', 'GET', `/portal/sales-orders/${A.orderId}`)
     const materials = A.orderLines.map((lineId) => (record.lines as Json[]).find((line) => line.id === lineId)!.material)

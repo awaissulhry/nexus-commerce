@@ -25,6 +25,9 @@ const homeLineSchema = z.object({
   model: z.object({ kind: z.string(), words: z.string().nullable() }),
   material: z.string().nullable(),
   sizes: z.string().nullable(),
+  /** What the customer can still say about it (the server's rule); absent: an older answer. */
+  toTell: z.array(z.enum(['leather', 'sizes'])).optional().catch(undefined),
+  product: z.object({ code: z.string() }).nullable().optional().catch(undefined),
 })
 export type HomeLine = z.infer<typeof homeLineSchema>
 

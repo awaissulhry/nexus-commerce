@@ -19,7 +19,9 @@ import { SENT_TERM } from '../orders/sheet/model' // owr-portal-fa (H1): Orders'
 import {
   addLines,
   createDraft,
-  discardDraft,
+  bringBack,
+  holdDiscards,
+  type BulkAnswer,
   fetchDrafts,
   fetchPastOrder,
   fetchPastOrders,
@@ -97,6 +99,8 @@ import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales
 // ---- owb-po3 (design § 5zi B–E): the New order WINDOW over the orders page — the lines grid, columns of your own, the picture of
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
+import { useToast } from '@nexus/ui/components'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
 import { sendDraftFiles } from '../../../lib/order-draft/send-files'
 import { draftSavedWords, lineHoldsOf, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
@@ -289,7 +293,8 @@ function NewOrderContainer() {
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
   const [picker, setPicker] = useState<PickerState | null>(null)
   const [address, setAddress] = useState<AddressState | null>(null)
-  const [discard, setDiscard] = useState<{ busy: boolean; failed: string | null } | null>(null)
+  const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
   const [offlineSince, setOfflineSince] = useState<string | null>(null)
   // ---- F-CP-150: who changed the draft meanwhile (a 409's re-read, once the API names them), and who may send it.
   const [staleBy, setStaleBy] = useState<SavedBy | null>(null)
@@ -880,17 +885,42 @@ function NewOrderContainer() {
   }
 
   // ── discard, send ───────────────────────────────────────────────────────────────────────────────────────────────────
-  const confirmDiscard = async () => {
+  /** A draft goes at once and comes back with one press for some seconds (the server deletes it when the time is over). */
+  const deleteDraft = async (id: string, version: number): Promise<boolean> => {
+    const said = (answer: BulkAnswer) => answer.results.find((result) => !result.ok)
+    const answer = await holdDiscards(api, [{ id, version }], keyFor('discard', { id, version }))
+    const no = said(answer)
+    if (no) {
+      toast(no.words?.[locale] ?? t('refusal.other'), 'danger')
+      return false
+    }
+    doneWithUndo({
+      message: dw.t('window.deleted'),
+      undone: dw.t('window.broughtBack'),
+      undo: async (key) => {
+        const late = said(await bringBack(api, [id], key))
+        if (!late) return 'undone'
+        toast(late.words?.[locale] ?? t('refusal.other'), 'danger')
+        return 'said'
+      },
+      onAnswer: () => void readDrafts(),
+    })
+    return true
+  }
+  const discarding = useRef(false)
+  const discardThis = async () => {
     const current = recordRef.current
-    if (!current || !discard || discard.busy) return
-    setDiscard({ busy: true, failed: null })
+    if (!current || discarding.current) return
+    discarding.current = true
     try {
-      await enqueue(() => discardDraft(api, current.request.id, recordRef.current!.request.version, keyFor('discard', { id: current.request.id })))
-      setDiscard(null)
+      const gone = await enqueue(() => deleteDraft(current.request.id, recordRef.current!.request.version))
+      if (!gone) return
       setHeader(headerDraftOf(current.request))
       router.push(`${frame.prefix}/orders`) // owb-po3.1: the window closes onto the orders page
     } catch (error) {
-      setDiscard({ busy: false, failed: refusalOf(kindOf(error)) })
+      refused(error)
+    } finally {
+      discarding.current = false
     }
   }
 
@@ -1295,6 +1325,9 @@ function NewOrderContainer() {
     onClose: () => setPersonDialog((now) => (now?.busy ? now : null)),
   }
 
+  // A new order with nothing in it starts with the product list open; one that comes from a product, an order or a sheet has its own start.
+  const startsWithList = !draftId && !arrived && way === null && held === null
+
   const windowModel: DraftWindowModel = {
     open: true,
     phase: windowPhase,
@@ -1311,6 +1344,7 @@ function NewOrderContainer() {
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
     remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: od.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
+    subjectFrom: record && !header.subject.trim() && od.length > 0 ? draftTitleOf({ ...record.request, subject: null }, dw.t, locale, words.day) : null,
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     shipToHidden: record?.addressesHidden === true, // N22 (session 6)
@@ -1342,7 +1376,6 @@ function NewOrderContainer() {
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
-    deleteAsk: discard !== null,
     writeHeld: heldWords,
     banner,
     sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}`, yourNumber: sent.yourNumber /* owr-s2-22 */ } : null,
@@ -1401,13 +1434,11 @@ function NewOrderContainer() {
           onDeleteDraft: (id) => {
             const row = drafts.value.find((entry) => entry.id === id)
             if (!row || writeHeld({ preview, offline, busy: false })) return
-            discardDraft(api, id, row.version, keyFor('discardOther', { id, version: row.version }))
+            deleteDraft(id, row.version)
               .then(() => readDrafts())
               .catch((error: unknown) => refused(error))
           },
-          onAsk: () => setDiscard({ busy: false, failed: null }),
-          onAskCancel: () => setDiscard((now) => (now?.busy ? now : null)),
-          onDelete: () => void confirmDiscard(),
+          onDelete: () => void discardThis(),
           onFiles: (part, list) => void addFiles(part, list, null),
           onRemoveFile: removeFile,
           // owr-s2-11 (walk 108; P/portal.js composeWin): "Use <name> as the picture of the order" — the window's own save, at once.
@@ -1445,6 +1476,8 @@ function NewOrderContainer() {
             addresses: shipToOptions(record?.addresses ?? [], null),
             customer: null,
             onDoor: linesDoor.onDoor,
+            startsOpen: startsWithList,
+            startsWith: !draftId && held === null ? (search?.get('product') ?? null) : null,
             holds: request && holding ? lineHoldsOf(request, kitOf(request)) : [],
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
             files: {

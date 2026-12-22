@@ -1,3 +1,4 @@
+import { TO_TELL } from './to-tell'
 import { z } from 'zod'
 import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
@@ -492,6 +493,8 @@ const sheetLine = output({
   material: z.string().nullable(),
   /** "50 × 2 · 52 × 3"; null: none (a by-person line: its people). */
   sizes: z.string().nullable(),
+  /** What only the customer can still say about it and what still changes something (./to-tell.ts): Home asks these; empty: nothing. */
+  toTell: z.array(z.enum(TO_TELL)),
   pieces: z.number().int(),
   /** columnId → value (the columns ON the row only). */
   ownValues: z.record(z.string(), ownValue),

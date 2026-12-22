@@ -633,6 +633,8 @@ export interface ChangeBody {
   readonly cells?: readonly { lineId: string; size: string; quantity: number }[]
   readonly requestedDate?: string | null
   readonly shipToAddressId?: string | null
+  /** An address typed for the whole order (in no address book). */
+  readonly shipTo?: LineShipTo
   readonly note?: string | null
   /** F-PR-23b (B-PR-27a): a line in another colourway of its style (its sizes as the cells ask, else as they are). */
   readonly colourways?: readonly { lineId: string; /** null: its own colour again, where the change that waits asks another. */ colourwayId: string | null }[]

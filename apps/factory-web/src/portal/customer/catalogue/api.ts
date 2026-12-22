@@ -27,6 +27,8 @@ export const styleCardSchema = z.object({
   productType: z.string(),
   season: z.string().nullable(),
   ownLabel: z.boolean(),
+  /** The leathers it is offered in (absent: an older answer). */
+  leathers: z.array(z.string()).optional().catch(undefined),
   colours: z.array(cardColour),
   sizes: z.array(z.string()),
   range: z.string(),
@@ -42,6 +44,10 @@ export const styleCardSchema = z.object({
   picture: z.object({ fileId: z.string(), small: z.boolean() }).nullable().optional(),
   /** This customer's own orders with the product ("Order it again…" when above 0). */
   orders: z.number().int().nonnegative().optional(),
+  /** The last order with it and that order's lines of it ("Order again"); null: never ordered, or the reader does not read orders. */
+  last: z.object({ orderId: z.string(), lineIds: z.array(z.string()), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable(), day: z.string(), pieces: z.number() }).nullable().optional().catch(undefined),
+  /** What an own design that cannot be bought yet waits for: the factory's work on it, or its price. */
+  waitsFor: z.enum(['DESIGN', 'PRICE']).optional().catch(undefined),
   /** owr-s4-f8 (PRODUCTS row 3; prototype prod.js:149): the customer's own design not orderable yet — "The factory works on it", no Order. */
   worksOnIt: z.boolean().optional(),
 })
