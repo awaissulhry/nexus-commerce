@@ -75,13 +75,11 @@ async function saveFile(url: string, name: string): Promise<boolean> {
 
 const newTab = () => (typeof window === 'undefined' ? null : window.open('', '_blank'))
 
-export function useLabelRun({ planId, name, enabled, onPrinted }: {
+export function useLabelRun({ planId, name, enabled }: {
   planId: string | null
   /** The plan's name, for the saved file. */
   name: string | null
   enabled: boolean
-  /** A run was built: the window stays on Labels until "Next: ship & track". */
-  onPrinted: () => void
 }): LabelRun {
   const read = useGet<FbaLabelsView>(enabled && planId ? labelsUrl(planId) : null, readLabelsView)
   const [built, setBuilt] = useState<{ planId: string; view: FbaLabelsView } | null>(null)
@@ -132,7 +130,6 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
       if (here()) {
         setBuilt({ planId, view: body })
         if (!boxId) setLeft(new Set())
-        onPrinted()
         if (boxId) setNotice({ tone: 'success', text: `${what}: done.` })
       }
       if (run?.url) await show(run.url, win, as)
@@ -144,7 +141,7 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
     } finally {
       if (here()) setBusy(false)
     }
-  }, [planId, busy, view, left, onPrinted, show])
+  }, [planId, busy, view, left, show])
 
   const openLast = useCallback(() => {
     const url = fullRun(view)?.url ?? view?.printed?.url
@@ -271,7 +268,7 @@ function Previews({ view, plan, titles }: { view: FbaLabelsView; plan: FbaPlanVi
 }
 
 const ALL = 'all'
-/** "Reprint one box" / "Reprint…": one dialog. The PDF opens in a new tab, as Print all's does. */
+/** "Reprint one box" / "Reprint…": one dialog. The PDF opens in a new tab, as Print labels does. */
 export function ReprintAsk({ run, plan, boxFirst, heldReason, onClose }: { run: LabelRun; plan: FbaPlanView; boxFirst: boolean; heldReason: string | null; onClose: () => void }) {
   const boxes = useMemo(() => labelBoxes(plan, run.view), [plan, run.view])
   const total = run.view?.totals.labels ?? 0

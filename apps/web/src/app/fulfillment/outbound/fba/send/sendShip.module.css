@@ -1,4 +1,4 @@
-/* Outbound › FBA — the send window's Ship & track step (FW-34, boards F56 + F56 phone). Tokens only. */
+/* Outbound › FBA — the shipments of a send (FW-34, boards F56 + F56 phone). Tokens only. */
 .now { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--nds-space-16); align-items: start; }
 .cards[data-one] { grid-template-columns: minmax(0, 1fr); }
@@ -13,5 +13,4 @@
 .note { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
 .scroll { max-height: 420px; overflow: auto; }
-.actions { display: flex; justify-content: flex-end; }
 @media (max-width: 760px) { .touch { min-height: 44px; } }

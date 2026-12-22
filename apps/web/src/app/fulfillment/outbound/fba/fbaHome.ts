@@ -25,7 +25,7 @@ export { FBA_RUN_AT_DEFAULT }
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
-export const PLAN_ASKS = ['delete', 'ship'] as const
+export const PLAN_ASKS = ['delete'] as const
 export type PlanAsk = (typeof PLAN_ASKS)[number]
 
 export interface FbaHomeParams {

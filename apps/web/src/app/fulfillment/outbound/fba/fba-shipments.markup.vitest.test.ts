@@ -115,7 +115,7 @@ describe('the plan window', () => {
   it('never an e-mail or a user id on screen: "A teammate" in their place', () => {
     const out = [
       html(createElement(PlanOverview, { plan: plan(), error: null, heldReason: null, onRetry: noop, retrying: false, choice: null })),
-      html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null })),
+      html(createElement(PlanShipments, { plan: plan() })),
       html(createElement(PlanTimeline, { plan: plan() })),
     ].join('')
     expect(out).not.toContain(EMAIL)
@@ -134,11 +134,11 @@ describe('the plan window', () => {
   })
 
   it('Shipments: a card per shipment with Amazon\'s status; a draft says it is not sent yet', () => {
-    const out = html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
+    const out = html(createElement(PlanShipments, { plan: plan() }))
     expect(out).toContain('FBA19X7K2M')
     expect(out).toContain('Amazon: working')
     expect(out).toContain('None was typed') // shipped without tracking: an honest past, not "typed later"
-    const draft = html(createElement(PlanShipments, { plan: plan({ status: 'DRAFT', shipments: [] }), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
+    const draft = html(createElement(PlanShipments, { plan: plan({ status: 'DRAFT', shipments: [] }) }))
     expect(draft).toContain('Not sent to Amazon yet')
   })
 

@@ -7,7 +7,7 @@ import { cheapestPicks } from '../fbaPlanNowModel'
 import { sendNowTitle, sendPill, sendStep } from './sendFrameModel'
 import {
   ownerFeeHeld,
-  autoBooking, carrierCards, dayRangeWords, pickedKind, stoppedBooking, transportBooked, transportLine, voidPillWords, voidUsed,
+  autoBooking, carrierCards, dayRangeWords, pickedKind, stoppedBooking, transportBooked, transportLine, voidUsed,
 } from './sendTransportModel'
 
 /** FBA v3 FW-32 — the send window's Transport step, with the numbers of board F54 (IT restock 12-15). */
@@ -172,7 +172,6 @@ describe('booked: the void window (F54 second and third states)', () => {
     const named = { ...bookedPlan(), confirmedAt: '2026-12-14T09:00:00Z', transport: { bookedByName: 'Anna' } } as unknown as FbaPlanView
     expect(transportBooked(named, NOW, { timeZone: TZ })!.items[2]).toEqual({ label: 'Booked by', value: 'Anna · 14 Dec 10:12' })
     expect(b.used).toBeCloseTo(30 / (24 * 60), 3)
-    expect(voidPillWords(voidUntil, NOW)).toBe('Void 23 h 30 m')
   })
 
   it('a pallet: one hour, red under an hour, the pick-up and the quote ids, no shipment rows', () => {
@@ -183,7 +182,6 @@ describe('booked: the void window (F54 second and third states)', () => {
     expect(b).toMatchObject({ mode: 'PALLET', title: 'Pallet booked · €164.00', urgent: true, until: '11:12', meter: 'Void window · pallet (1 h)' })
     expect(b.items.map((i) => i.label)).toEqual(['Pick-up', 'Amazon quote ids'])
     expect(b.text).toBe('A pallet can be voided for only 1 hour. The run never books a pallet by itself.')
-    expect(voidPillWords(until, Date.parse('2026-12-14T09:30:00Z'))).toBe('Void 42 m')
   })
 
   it('a send that FAILED after Amazon booked it still shows the booking: Void now is there', () => {

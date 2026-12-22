@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
+import type { FbaPlanShippedAnswer, FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
 import { areaNavModel } from '../../_area/areaNav'
 import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
-  linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, shipAsk, shipmentCards,
+  linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, shipmentCards,
   statusPill, statusWord,
 } from './fbaShipments'
 
@@ -124,13 +124,12 @@ describe('the plan window', () => {
     expect(draft).toMatchObject({ 'Ready to ship asked for': '—', 'Confirmed with Amazon': '—', Shipment: 'Not sent yet', Boxes: '—' })
   })
 
-  it('Shipments: one card per shipment; tracking typed at Mark shipped', () => {
+  it('Shipments: one card per shipment; tracking typed before Shipped', () => {
     const [card] = shipmentCards(plan(), UTC)
-    expect(card).toMatchObject({ id: 's1', title: 'FBA19X7K2M', amazon: 'Amazon: working', canShip: true, canLabels: true })
+    expect(card).toMatchObject({ id: 's1', title: 'FBA19X7K2M', amazon: 'Amazon: working' })
     expect(Object.fromEntries(card.items.map((i) => [i.label, i.value]))).toMatchObject({ 'Fulfillment center': 'LEJ1', Units: '7', Boxes: '1', Tracking: 'Typed when you mark it shipped', Shipped: '—' })
     const shipped = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: '2026-12-11T09:36:00Z', shippedBy: 'you', tracking: { boxes: [{ boxId: 'b', trackingId: '1Z8E' }], sentAt: null } })] })
     const after = shipmentCards(shipped, UTC)[0]
-    expect(after.canShip).toBe(false)
     expect(after.items.find((i) => i.label === 'Tracking')?.value).toBe('1Z8E')
     // Honest past: shipped without tracking, or cancelled at Amazon — never "Typed when you mark it shipped".
     const old = plan({ status: 'CLOSED', shipments: [shipment({ shippedAt: '2026-11-22T09:00:00Z' }), shipment({ id: 's3', amazonStatus: 'CANCELLED' })] })
@@ -139,15 +138,14 @@ describe('the plan window', () => {
     expect(b).toBe('None: Amazon cancelled this shipment')
   })
 
-  it('what may be pressed: a draft deletes and sends; ready to ship cancels, ships, prints; shipped only prints', () => {
-    expect(planActions(draftPlan())).toMatchObject({ draft: true, cancel: false, ship: null, boxLabels: null, fnsku: false })
+  it('what may be pressed: a draft deletes and sends; ready to ship cancels and prints; shipped only prints', () => {
+    expect(planActions(draftPlan())).toMatchObject({ draft: true, cancel: false, boxLabels: [], fnsku: false })
     const ready = planActions(plan())
     expect(ready).toMatchObject({ draft: false, cancel: true, fnsku: true, retry: false })
-    expect(ready.ship?.id).toBe('s1')
-    expect(ready.boxLabels?.id).toBe('s1')
+    expect(ready.boxLabels.map((x) => x.id)).toEqual(['s1'])
     const shipped = planActions(plan({ status: 'SHIPPED', can: { ...plan().can, cancel: false }, shipments: [shipment({ shippedAt: '2026-12-11T09:36:00Z' })] }))
-    expect(shipped).toMatchObject({ cancel: false, ship: null, fnsku: false })
-    expect(shipped.boxLabels?.id).toBe('s1')
+    expect(shipped).toMatchObject({ cancel: false, fnsku: false })
+    expect(shipped.boxLabels.map((x) => x.id)).toEqual(['s1'])
     expect(planActions(plan({ status: 'FAILED', can: { ...plan().can, retry: true } })).retry).toBe(true)
   })
 })
@@ -190,15 +188,6 @@ describe('a write\'s answer', () => {
 })
 
 describe('the confirms ask once, with the facts', () => {
-  it('Mark shipped: the units leaving, one tracking number per box, the SKUs', () => {
-    expect(shipAsk(plan(), shipment())).toEqual({
-      title: 'Mark FBA19X7K2M shipped?',
-      subtitle: '7 units leave IT-MAIN. Amazon needs one tracking number per box.',
-      lines: ['GALE-JKT-BLK-L · 3 units', 'XAVIA-HLM-WHT-L · 4 units'],
-      aside: 'On hand at IT-MAIN goes down by these units; available does not move (they were held for this plan). The tracking goes to Amazon.',
-    })
-  })
-
   it('Cancel plan: names the shipments; after the confirm Amazon may charge', () => {
     const words = cancelAsk(plan())
     expect(words.title).toBe('Cancel the plan DE restock GALE 12-09?')
@@ -220,8 +209,13 @@ describe('the confirms ask once, with the facts', () => {
     expect(NOTICES.created(2).title).toBe('Draft started with 2 SKUs')
     expect(NOTICES.deleted().title).toBe('Draft deleted')
     expect(NOTICES.cancelled(plan()).description).toBe('DE restock GALE 12-09 moved to Done. Its stock holds were released.')
-    expect(NOTICES.shipped(shipment()).title).toBe('FBA19X7K2M marked shipped')
-    expect(NOTICES.unknown('Mark shipped').title).toBe('Outcome unknown')
+    const answer = { plan: plan(), done: true, message: null, shipments: [{ id: 's1', result: 'SHIPPED' }] } as unknown as FbaPlanShippedAnswer
+    expect(NOTICES.shipped(answer).title).toBe('Shipped · 7 units left IT-MAIN')
+    // One of two failed: the server's sentence names it, and the words say what the next press does.
+    const partly = NOTICES.shippedPartly('1 of 2 shipments are marked shipped. Still open: FBA15 to MXP5 (count the stock)')
+    expect(partly).toMatchObject({ tone: 'warning', title: 'Not everything is marked shipped' })
+    expect(partly.description).toBe('1 of 2 shipments are marked shipped. Still open: FBA15 to MXP5 (count the stock). Press Shipped again: it takes only what is left.')
+    expect(NOTICES.unknown('Shipped').title).toBe('Outcome unknown')
   })
 })
 
@@ -290,30 +284,27 @@ describe('a board card\'s action asked in the window (?do=) — audit V MUST: th
   it('asks ONCE per (plan, action), however often the window renders; again after `do` left the address', () => {
     let taken: string | null = null
     let acts = 0
-    // 50 renders while the address still says do=ship (the router drops it later): one ask.
+    // 50 renders while the address still says do=delete (the router drops it later): one ask.
     for (let i = 0; i < 50; i++) {
-      const once = cardAskOnce(taken, 'pl1', 'ship')
+      const once = cardAskOnce(taken, 'pl1', 'delete')
       taken = once.taken
       if (once.act) acts++
     }
     expect(acts).toBe(1)
     // Not read yet: waits, does not use up the ask.
-    expect(cardAskOnce(null, null, 'ship')).toEqual({ act: false, taken: null })
+    expect(cardAskOnce(null, null, 'delete')).toEqual({ act: false, taken: null })
     // `do` dropped → cleared; the card pressed again asks again.
     taken = cardAskOnce(taken, 'pl1', null).taken
     expect(taken).toBeNull()
-    expect(cardAskOnce(taken, 'pl1', 'ship').act).toBe(true)
+    expect(cardAskOnce(taken, 'pl1', 'delete').act).toBe(true)
     // Another plan with the same action asks too.
-    expect(cardAskOnce('pl1:ship', 'pl2', 'ship').act).toBe(true)
+    expect(cardAskOnce('pl1:delete', 'pl2', 'delete').act).toBe(true)
   })
 
-  it('the step: ship asks for the shipment that can ship; delete asks on a draft; without the permission it says why', () => {
-    expect(cardAskStep('ship', plan(), { heldReason: null })).toEqual({ ask: { kind: 'ship', shipmentId: 's1' }, why: null })
-    expect(cardAskStep('delete', draftPlan(), { heldReason: null }).ask).toEqual({ kind: 'delete' })
-    expect(cardAskStep('ship', plan(), { heldReason: 'Needs Manage FBA inbound' })).toEqual({ ask: null, why: 'Needs Manage FBA inbound' })
-    // Moved on (already shipped): just opens.
-    const shipped = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: '2026-12-11T09:36:00Z' })] })
-    expect(cardAskStep('ship', shipped, { heldReason: null }).ask).toBeNull()
+  it('the step: delete asks on a draft; without the permission it says why; moved on, it just opens', () => {
+    expect(cardAskStep('delete', draftPlan(), { heldReason: null })).toEqual({ ask: { kind: 'delete' }, why: null })
+    expect(cardAskStep('delete', draftPlan(), { heldReason: 'Needs Manage FBA inbound' })).toEqual({ ask: null, why: 'Needs Manage FBA inbound' })
+    expect(cardAskStep('delete', plan(), { heldReason: null })).toEqual({ ask: null, why: null })
   })
 
   it('the window guards the effect with cardAskOnce (the source, as apps/web has no DOM renderer)', () => {

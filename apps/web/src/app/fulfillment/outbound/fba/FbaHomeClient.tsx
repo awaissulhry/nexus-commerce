@@ -302,9 +302,7 @@ export default function FbaHomeClient() {
     switch (action) {
       case 'retry': void retry(card); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
-      case 'confirmShipped': go({ plan: card.id, tab: 'overview', ask: 'ship' }); return
-      // The Now part holds the boxes, the hold and Mark shipped (board F09).
-      case 'pack': go({ plan: card.id, tab: 'overview' }); return
+      // Everything else is pressed in the window: the price, the labels, Shipped.
       default: go({ plan: card.id, tab: 'overview' })
     }
   }, [go, retry])

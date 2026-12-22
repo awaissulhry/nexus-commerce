@@ -7,7 +7,8 @@
  *
  *   SendTransportPick    the carrier cards (partnered parcel · partnered pallet · own carrier), the chosen kind's carriers
  *                        and delivery windows when Amazon offers more than one, the note on what booking spends
- *   SendTransportBooked  the booking: €, the live void countdown, Void now, the void window bar, the shipments
+ *   SendBookedLine       the booking in one line: €, how long Amazon still cancels it for free, Cancel this send
+ *   SendTransportBooked  a send that FAILED after Amazon booked it: €, the countdown, Void now, the shipments
  *   SendTransportAuto    Auto within limits is booking: the void-window rule
  */
 import type { ReactNode } from 'react'
@@ -156,6 +157,20 @@ function KindPicks({ option, kind, picks, onPicks }: { option: FbaPlacementOptio
 }
 
 /* ── booked ───────────────────────────────────────────────────────────────────────────────────── */
+
+/** While the labels are made and printed: what is booked, and until when Amazon gives the money back. Voiding the carrier
+ *  cancels the whole send, so the button says that; the dialog behind it names the € and asks once. */
+export function SendBookedLine({ booked, heldReason, onCancel }: { booked: TransportBooked; heldReason: string | null; onCancel: () => void }) {
+  return (
+    <div className={s.booked} role="group" aria-label="Booked">
+      <p className={booked.urgent ? `${s.bookedWords} ${s.danger}` : s.bookedWords}>
+        <CircleCheck size={14} aria-hidden />
+        <span><b>{booked.title}</b> · free to cancel until {booked.until} (<Countdown to={booked.voidableUntil} label={(left) => `${left} left`} doneLabel="ended" />)</span>
+      </p>
+      <Button size="sm" className={s.touch} heldReason={heldReason} onClick={onCancel}>Cancel this send…</Button>
+    </div>
+  )
+}
 
 export function SendTransportBooked({ booked, voidHeld, onVoid }: {
   booked: TransportBooked

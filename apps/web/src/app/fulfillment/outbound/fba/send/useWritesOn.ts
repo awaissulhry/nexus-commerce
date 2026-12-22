@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 
+import { planVoidRoute } from '../views/today/StopVoidDialogs'
 import { parseBooking } from '../views/today/stopVoidModel'
 
 export function useWritesOn(planId: string | null): boolean | null {
@@ -16,7 +17,7 @@ export function useWritesOn(planId: string | null): boolean | null {
   useEffect(() => {
     if (!planId) return
     const ac = new AbortController()
-    fetch(`${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}/void`, { cache: 'no-store', signal: ac.signal })
+    fetch(`${getBackendUrl()}${planVoidRoute(planId)}`, { cache: 'no-store', signal: ac.signal })
       .then(async (res) => {
         const answer = res.ok ? parseBooking(await res.json().catch(() => null)) : null
         if (answer) setRead({ planId, on: answer.writesOn })

@@ -188,14 +188,14 @@ describe('the cards (board O25)', () => {
     expect(c.actions.map((a) => a.id)).toEqual(['newOptions'])
   })
 
-  it('Confirm shipped: Amazon is ahead, the words say who has not marked it, the hold bar, Open + Confirm shipped', () => {
+  it('Confirm shipped: Amazon is ahead, the words say who has not marked it, the hold bar; Confirm shipped opens the window, where Shipped is', () => {
     const c = boardCard(ahead(), OPTS)
     expect(c.lead).toBe('Confirm shipped')
     expect(c.pill).toEqual({ kind: 'pill', tone: 'danger', words: 'Amazon is ahead' })
     expect(c.flag?.text).toBe('Amazon shows MXP5 in transit since 13 Dec. Nobody marked it shipped here.')
     expect(c.hold).toMatchObject({ used: 33, rest: 12, bold: '12 d', after: ' left (ends 26 Dec)' })
     expect(c.hold?.words).toBe('Hold on 120 units · ')
-    expect(c.actions.map((a) => [a.id, a.primary])).toEqual([['open', false], ['confirmShipped', true]])
+    expect(c.actions.map((a) => [a.id, a.primary])).toEqual([['pack', true]])
   })
 
   it('a draft: the card opens it ("Continue"), or deletes it; the send is pressed in the window', () => {
@@ -214,6 +214,15 @@ describe('the cards (board O25)', () => {
     expect(c.hold).toMatchObject({ tone: 'bad', bold: '4 d', after: ' left on the hold of 168 units (ends 18 Dec)' })
     expect(c.boxes).toEqual({ tracked: 3, total: 7 })
     expect(c.actions.map((a) => a.id)).toEqual(['pack'])
+  })
+
+  it('what is left was cancelled by Amazon: nothing to ship, the card says where the units are', () => {
+    const p = holdEnding()
+    const rest = plan({ ...p, shipments: p.shipments.map((s, i) => ({ ...s, ...(i ? { shippedAt: '2026-12-13T09:00:00Z' } : { amazonStatus: 'CANCELLED', units: 12 }) })) })
+    const c = boardCard(rest, OPTS)
+    expect(c.lead).toBe('Amazon cancelled a shipment')
+    expect(c.lines[0].text).toMatch(/^Amazon cancelled 1 shipment: its 12 units stay in your stock/)
+    expect(c.actions.map((a) => [a.id, a.label])).toEqual([['open', 'Open']])
   })
 
   it('a packing fee: a warning that opens the send, never "Try again"', () => {

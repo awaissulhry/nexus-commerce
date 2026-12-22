@@ -17,6 +17,9 @@
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
 .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .note svg { flex: none; margin-top: 2px; }
+.booked { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); align-items: center; justify-content: space-between; min-width: 0; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); }
+.bookedWords { display: flex; flex: 1 1 260px; gap: 6px; align-items: flex-start; margin: 0; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.bookedWords svg { flex: none; margin-top: 2px; color: var(--nds-success-text); }
 .meter { display: flex; flex-direction: column; gap: 4px; }
 .meterLabel { margin: 0; font-size: var(--nds-font-size-xs-plus); font-weight: 600; color: var(--nds-text); }
 .until { font-weight: 700; color: var(--nds-text); }

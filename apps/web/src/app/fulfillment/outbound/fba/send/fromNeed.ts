@@ -11,7 +11,6 @@ import { dayText } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer
 import { errorSentence } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { writeOutcome } from '../fbaShipments'
 
-export const FROM_NEED_ROUTE = '/api/fba/inbound/drafts/from-need'
 const LEFT_OUT_SHOWN = 5
 const plural = (n: number, one: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : `${one}s`}`
 

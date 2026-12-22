@@ -13,7 +13,7 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import { useRouter } from '@/lib/workspaces/navigation'
 
 import { planHref } from '../views/today/todayModel'
-import { FROM_NEED_ROUTE, readNeedAnswer, rememberNeed } from './fromNeed'
+import { readNeedAnswer, rememberNeed } from './fromNeed'
 
 export interface NeedRequest {
   productIds: readonly string[]
@@ -31,7 +31,7 @@ export function useSendNeed(onFailed: (words: string) => void): { busy: boolean;
     if (busy) return
     setBusy(true)
     try {
-      const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-need:${market ?? ''}:${[...productIds].sort().join(',')}`), `${getBackendUrl()}${FROM_NEED_ROUTE}`, {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-need:${market ?? ''}:${[...productIds].sort().join(',')}`), `${getBackendUrl()}/api/fba/inbound/drafts/from-need`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ productIds, ...(market ? { market } : {}) }),
       })
       const read = conflict ? { ok: false as const, words: commandConflictMessage(conflict, 'request') } : readNeedAnswer(response.status, body)

@@ -56,9 +56,9 @@ export const WAIT_PARTS: Partial<Record<SendStepIndex, ReadonlyArray<{ step: Fba
  * person's turn.
  */
 export function sendStep(
-  plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'> & Partial<Pick<FbaPlanView, 'confirmedBy'>>,
+  plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'> & Partial<Pick<FbaPlanView, 'confirmedBy' | 'shipments'>>,
   packing = false,
-  /** FW-33: a plan ready to ship whose labels are not printed (or the window holds it there): Labels, your turn. */
+  /** FW-33: a plan ready to ship whose labels are not printed yet: Labels, your turn. */
   labels = false,
   /** FW-35: one shipment reached Amazon while another is still in transit (the plan is SHIPPED): Receiving. */
   receiving = false,
@@ -77,7 +77,11 @@ export function sendStep(
     // F54: Auto within limits picked, so Nexus is booking; a person's booking waits on Amazon.
     case 'CONFIRMING': return { index: 2, who: plan.confirmedBy?.startsWith('auto:') ? 'nexus' : 'amazon' }
     case 'LABELS': return { index: 3, who: 'nexus' }
-    case 'READY_TO_SHIP': return { index: 4, who: 'you' }
+    case 'READY_TO_SHIP': {
+      // Everything Amazon still takes has left (it cancelled the rest): nothing for a person to press.
+      const live = (plan.shipments ?? []).filter((s) => !isAmazonCancelled(s))
+      return { index: 4, who: live.length > 0 && live.every((s) => s.shippedAt) ? 'amazon' : 'you' }
+    }
     case 'SHIPPED': return { index: receiving ? 5 : 4, who: 'amazon' }
     case 'AT_AMAZON': return { index: 5, who: 'amazon' }
     case 'CLOSED': return { index: null, who: 'amazon' }
@@ -233,8 +237,8 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   if (plan.amazonAhead) return { words: 'Amazon is ahead', tone: 'warning' }
   // F54: Auto within limits books at CONFIRMING.
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return { words: 'Booking', tone: 'info' }
-  // F55: the label run — to print (amber), printed (blue).
-  if (opts.labels) return { words: 'Labels', tone: opts.labels === 'print' ? 'warning' : 'info' }
+  // F55: the label run is to print (amber); printed, the boxes can go.
+  if (opts.labels) return opts.labels === 'print' ? { words: 'Labels', tone: 'warning' } : { words: 'Ready to ship', tone: 'info' }
   // F57: Receiving, or Received once every unit is counted.
   if (opts.receiving) return { words: opts.receiving, tone: 'info' }
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
@@ -263,7 +267,7 @@ export function sendNowTitle(plan: FbaPlanView, packing: 'pack' | 'review' | nul
   // F52: the station's two states — packing the boxes, then every box closed.
   if (packing) return packing === 'review' ? 'Now · check the differences' : 'Now · pack and weigh'
   // F55: the label run.
-  if (labels) return labels === 'print' ? 'Now · print the labels' : 'Now · printed'
+  if (labels) return labels === 'print' ? 'Now · print the labels' : 'Now · the boxes can go'
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return 'Now · Nexus is booking'
   const { index, who } = sendStep(plan)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
@@ -407,10 +411,10 @@ export const STATE_COPY = {
   readTitle: 'The plan could not be read',
 } as const
 
-/** "The answer never came (10:52). Press again: Amazon sees the same request and cannot book twice." */
+/** "The answer never came (10:52). Press it again: the same request cannot run twice." */
 export function unknownWords(what: string, at: number, opts: { timeZone?: string } = {}): { title: string; text: string } {
   const hhmm = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: opts.timeZone ?? TIME_ZONE }).format(at)
-  return { title: `We do not know yet if ${what}`, text: `The answer never came (${hhmm}). Press again: Amazon sees the same request and cannot do it twice.` }
+  return { title: `We do not know yet if ${what}`, text: `The answer never came (${hhmm}). Press it again: the same request cannot run twice.` }
 }
 
 /** "The numbers below are from 09:12. Buttons still work and check the server first." */

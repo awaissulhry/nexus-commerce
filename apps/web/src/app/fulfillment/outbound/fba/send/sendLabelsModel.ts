@@ -4,8 +4,8 @@
  * The run, its counts and its states are the server's (`@nexus/shared/fba-labels`, FB-16): one merged PDF a plan, in
  * print order. This file only says them as the board draws them.
  *
- *   step     READY_TO_SHIP is two steps in the window: Labels until the run is printed, then Ship & track. The window holds
- *            the plan on Labels after a print until "Next: ship & track"; a plan Amazon or a person already shipped is past it.
+ *   step     a plan ready to ship shows its labels by itself, printed or not, with Shipped beside Print; one Amazon or a
+ *            person already shipped is past them.
  *   rows     FNSKU item labels · Box labels · Box content · Heavy labels · Pallet labels + bill of lading (one row while the
  *            plan has no pallet; two rows on a pallet plan).
  *   printed  the last FULL run the server kept (time, who by display name, labels). A run of some rows or boxes leaves the
@@ -26,8 +26,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 const dayKey = (at: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(at)
 
 export const LABELS_COPY = {
-  next: 'Next: ship & track',
-  back: 'Labels',
   download: 'Download PDF',
   pdf: 'PDF',
   reprintOne: 'Reprint one box',
@@ -47,20 +45,9 @@ export const labelsSlot = (planId: string, boxId: string | null, kinds: readonly
 
 /* ── the step ─────────────────────────────────────────────────────────────────────────────────── */
 
-/**
- * A READY_TO_SHIP plan is on Labels (true) or on Ship & track (false). `held` = what the window holds: 'labels' after a
- * print here or "Labels" pressed on Ship & track, 'ship' after "Next: ship & track", null = the plan as it was opened.
- */
-export function atLabelsStep(
-  plan: Pick<FbaPlanView, 'status' | 'shipments' | 'amazonAhead'>,
-  view: Pick<FbaLabelsView, 'printed' | 'printedFull'> | null,
-  held: 'labels' | 'ship' | null,
-): boolean {
-  if (plan.status !== 'READY_TO_SHIP') return false
-  if (plan.amazonAhead || plan.shipments.some((s) => s.shippedAt)) return false
-  if (held) return held === 'labels'
-  return !fullRun(view)
-}
+/** The window shows the labels: every box is still here, as far as Nexus and Amazon know. */
+export const atLabelsStep = (plan: Pick<FbaPlanView, 'status' | 'shipments' | 'amazonAhead'>): boolean =>
+  plan.status === 'READY_TO_SHIP' && !plan.amazonAhead && !plan.shipments.some((s) => s.shippedAt)
 
 /** The last run that printed everything; a reprint of one box or a print of some rows is not it. */
 export const fullRun = (view: Pick<FbaLabelsView, 'printed' | 'printedFull'> | null): FbaLabelsPrinted | null =>
@@ -172,15 +159,14 @@ export function pickedRun(view: Pick<FbaLabelsView, 'rows' | 'totals'>, left: Re
   return { kinds: picked.map((r) => r.kind), labels: picked.reduce((n, r) => n + r.count, 0) }
 }
 
-/** "Print all · 140 labels" / on a phone "Print all · 140"; some rows only: "Print 15 labels". */
-export function printAllWords(view: Pick<FbaLabelsView, 'rows' | 'totals'>, narrow: boolean, left: ReadonlySet<FbaLabelKind> = NONE_LEFT): string {
+/** "Print labels · 140"; some rows only: "Print 15 labels"; not read yet: "Print labels". */
+export function printWords(view: Pick<FbaLabelsView, 'rows' | 'totals'> | null, left: ReadonlySet<FbaLabelKind> = NONE_LEFT): string {
+  if (!view) return 'Print labels'
   const run = pickedRun(view, left)
-  if (run.kinds) return `Print ${plural(run.labels, 'label')}`
-  const n = view.totals.labels
-  return narrow ? `Print all · ${n.toLocaleString('en-GB')}` : `Print all · ${plural(n, 'label')}`
+  return run.kinds ? `Print ${plural(run.labels, 'label')}` : `Print labels · ${view.totals.labels.toLocaleString('en-GB')}`
 }
 
-/** Why Print all waits, or null. */
+/** Why Print waits, or null. */
 export function printHeld(view: FbaLabelsView | null, left: ReadonlySet<FbaLabelKind> = NONE_LEFT): string | null {
   if (!view) return LABELS_COPY.reading
   if (view.totals.canPrint && pickedRun(view, left).kinds?.length === 0) return LABELS_COPY.pickNone

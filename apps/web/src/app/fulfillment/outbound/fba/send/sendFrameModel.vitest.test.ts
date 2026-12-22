@@ -222,7 +222,7 @@ describe('the state pill and Now (F59)', () => {
   it('outcome unknown and refresh failed words', () => {
     expect(unknownWords('UPS was booked', NOW, OPTS)).toEqual({
       title: 'We do not know yet if UPS was booked',
-      text: 'The answer never came (10:42). Press again: Amazon sees the same request and cannot do it twice.',
+      text: 'The answer never came (10:42). Press it again: the same request cannot run twice.',
     })
     expect(refreshWords(NOW - 90 * 60_000, OPTS)).toBe('The numbers below are from 09:12. Buttons still work and check the server first.')
   })

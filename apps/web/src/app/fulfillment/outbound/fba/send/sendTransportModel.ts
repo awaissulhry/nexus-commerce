@@ -1,18 +1,13 @@
 /**
- * Outbound › FBA — the send window's step 5, Transport (FBA v3 FW-32, board F54FbaSendTransport). Pure and tested.
+ * Outbound › FBA — the carriers of a send and its booking (FBA v3 FW-32, board F54FbaSendTransport). Pure and tested.
  *
- * The server picks the placement and the carriers in ONE write (POST …/plans/:id/choice: Amazon's confirmPlacementOption,
- * confirmDeliveryWindowOptions and confirmTransportationOptions run together at CONFIRMING). So the window holds the two
- * steps apart, as it holds a draft's Cartons and Pack & weigh: "Pick option A" on Placement moves the window to Transport
- * (nothing is sent); Transport's "Book UPS · €231.40" is the one confirm, a DS Modal naming the €, and the only write.
- *
- *   pick     WAITING_FOR_CHOICE, the person on Transport: one card per kind of carrier Amazon quoted for the picked
- *            option — Amazon partnered parcel, Amazon partnered pallet, own carrier (with Amazon's delivery window). A
- *            kind is offered when EVERY shipment of the option has one; its € is Σ Amazon's quotes (never added for an
- *            own carrier; a price the person typed is shown as theirs). The cheapest partnered card says so.
+ *   pick     WAITING_FOR_CHOICE, under "Change": one card per kind of carrier Amazon quoted for the picked option — Amazon
+ *            partnered parcel, Amazon partnered pallet, own carrier (with Amazon's delivery window). A kind is offered when
+ *            EVERY shipment of the option has one; its € is Σ Amazon's quotes (never added for an own carrier; a price the
+ *            person typed is shown as theirs). The cheapest partnered card says so.
  *   booked   Amazon accepted the carriers (confirmTransportationOptions SUCCESS in the step log) for a partnered booking
- *            whose void window is open and no shipment is marked Shipped: the window stays on Transport with the €, the
- *            void deadline (Amazon's voidableUntil, read from the quote, NEVER assumed) and Void now, until "Next: labels".
+ *            whose void window is open and no shipment is marked Shipped: the €, and until when Amazon cancels it for free
+ *            (Amazon's voidableUntil, read from the quote, NEVER assumed).
  *   booking  CONFIRMING after Auto within limits picked (confirmedBy 'auto:…'): Nexus is booking; the void-window rule.
  *
  * Nothing here books, voids or changes an Amazon FBA quantity.
@@ -46,8 +41,6 @@ export function deadlineWords(iso: string, now: number, timeZone = TIME_ZONE): s
 }
 
 export const TRANSPORT_COPY = {
-  next: 'Next: labels',
-  back: 'Back',
   stopRun: 'Stop the run for this plan',
   ownOptional: 'Amazon is not told any of this. Nexus keeps it with the shipment and counts the price in the costs.',
   autoRule: 'The 02:00 run books a partnered parcel by itself only when a working day starts inside its 24 h void window (no Saturday or holiday-eve bookings: those wait for the morning). Pallets always wait for a person until the first live pallet plan.',
@@ -320,13 +313,6 @@ export function voidUsed(bookedAt: string | null, voidableUntil: string, now: nu
   const booked = bookedAt ? Date.parse(bookedAt) : NaN
   const start = Number.isFinite(booked) && booked <= now && booked < end ? booked : end - VOID_HOURS[mode] * 3_600_000
   return Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start)))
-}
-
-/** "Void 23 h 30 m" for the header's second pill (F54). */
-export function voidPillWords(voidableUntil: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((Date.parse(voidableUntil) - now) / 60_000))
-  const h = Math.floor(minutes / 60)
-  return h ? `Void ${h} h ${minutes % 60} m` : `Void ${minutes} m`
 }
 
 /** Auto within limits is booking (F54 fifth state): CONFIRMING with Auto's confirmedBy. */

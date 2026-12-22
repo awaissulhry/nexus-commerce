@@ -317,6 +317,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/pallets/book',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // Easy send — Shipped: one press for every shipment of the send.
+      '/api/fba/inbound/plans/:id/shipped',
       // ISR v2 F (FB-22, FW-32) — "Stop the run for this plan": a person takes one plan back from Auto.
       '/api/fba/inbound/plans/:id/stop-run',
       '/api/fba/inbound/plans/:id/void',

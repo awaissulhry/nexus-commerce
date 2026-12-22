@@ -11,10 +11,10 @@ const q = (s = '') => new URLSearchParams(s)
 describe('the address', () => {
   it('defaults to Today (FBA v3, Owner pick FA 1); reads the lane, search, filters, plan, tab and a card\'s ask', () => {
     expect(parseHomeParams('')).toMatchObject({ view: 'today', lane: null, q: '', market: [], from: [], plan: null, tab: 'overview', ask: null })
-    expect(parseHomeParams('lane=receiving&q=gale&market=de,it&from=IT-MAIN&plan=p1&tab=shipments&do=ship')).toMatchObject({
-      lane: 'receiving', q: 'gale', market: ['DE', 'IT'], from: ['IT-MAIN'], plan: 'p1', tab: 'shipments', ask: 'ship',
+    expect(parseHomeParams('lane=receiving&q=gale&market=de,it&from=IT-MAIN&plan=p1&tab=shipments&do=delete')).toMatchObject({
+      lane: 'receiving', q: 'gale', market: ['DE', 'IT'], from: ['IT-MAIN'], plan: 'p1', tab: 'shipments', ask: 'delete',
     })
-    expect(parseHomeParams('lane=nope&tab=nope&do=nope')).toMatchObject({ lane: null, tab: 'overview', ask: null })
+    expect(parseHomeParams('lane=nope&tab=nope&do=ship')).toMatchObject({ lane: null, tab: 'overview', ask: null })
   })
 
   it('every view is drawn in the home; an unknown one opens Today; board keys without a view open Shipments', () => {
@@ -64,7 +64,7 @@ describe('the address', () => {
     // An older saved Shipments address (board keys, no view) is written with its view.
     expect(withHomeParams('lane=needs&q=a', { lane: null })).toBe('?view=shipments&q=a')
     expect(withHomeParams('lane=needs&q=a&order=o1', { view: 'shipments' })).toBe('?view=shipments&order=o1')
-    expect(withHomeParams('view=shipments&lane=needs', { plan: 'p1', tab: 'shipments', ask: 'ship' })).toBe('?view=shipments&lane=needs&plan=p1&tab=shipments&do=ship')
+    expect(withHomeParams('view=shipments&lane=needs', { plan: 'p1', tab: 'shipments', ask: 'delete' })).toBe('?view=shipments&lane=needs&plan=p1&tab=shipments&do=delete')
     expect(withHomeParams('plan=p1&tab=skus&do=send', { plan: null })).toBe('')
     expect(withHomeParams('view=shipments', { market: ['DE', 'IT'] })).toBe('?view=shipments&market=DE%2CIT')
   })
