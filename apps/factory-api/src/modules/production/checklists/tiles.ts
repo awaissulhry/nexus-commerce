@@ -43,7 +43,7 @@ async function tilesAt(db: Reader, place: BasketStepsPlace): Promise<Pick<Basket
   if (operation && operation.id === passStepOf(place.route)?.id) {
     // A basket of cut parts is no garment yet: its Done stays a Done.
     const part = (await db.bundle.findUnique({ where: { id: place.bundleId }, select: { part: true } }))?.part ?? null
-    const way: CheckWay = part ? { way: 'PAGE', why: 'PART', inspectionId: null } : await checkWayOf(db, place.workOrder)
+    const way: CheckWay = part ? { way: 'PAGE', why: 'PART', inspectionId: null } : await checkWayOf(db, place.workOrder, place.bundleId)
     return { tiles: way.way === 'TILES' ? CHECK_TILES : [], way }
   }
   if (operation?.workCentreKind === 'PACKING') {

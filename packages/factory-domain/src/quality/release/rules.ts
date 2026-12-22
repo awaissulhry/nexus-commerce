@@ -26,8 +26,9 @@ import type { CheckResult } from '../../core/overrides'
  *   the reversal   garments of one release that no shipment holds (packed or gone) are taken back with a reason's kind
  *                  and a note; a serial-tracked release names exactly those serials, which go to MADE (rework) or VOID
  *                  (scrap). Shipped garments cannot be pulled back here: a PPE register entry follows them.
- *   on hold        (Q3 (a), before the Holds page of W2a) the newest decided inspection of a work order FAILED, or its
- *                  released garments were taken back since: its garments are on hold until a new inspection passes.
+ *   on hold        (Q3 (a), before the Holds page of W2a) an inspection FAILED, or garments it released were taken back
+ *                  since: those garments are on hold until an inspection that judges THEM passes (a check of another
+ *                  basket does not: judgedAgain).
  */
 
 export const RELEASE_STATUSES = ['RELEASED', 'IN_PROGRESS', 'COMPLETED'] as const
@@ -414,11 +415,14 @@ export function reversalImpact(facts: ReversalFacts): ReversalImpact {
 }
 
 /** The reversal asked, every problem at once (the serials' own problems come from the API's read). */
-export function reversalProblems(input: { readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
+export function reversalProblems(input: { /** The release is of ONE basket: it is taken back whole (every garment of it no shipment holds), and the whole basket is checked again. */ readonly basket?: boolean; readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
   const problems: Issue[] = []
   if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', message: 'A reversal takes back at least one garment.' })
   else if (input.quantity > input.impact.reversible) {
     problems.push({ path: 'quantity', message: `${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}` })
+  }
+  else if (input.basket === true && input.quantity < input.impact.reversible) {
+    problems.push({ path: 'quantity', message: `A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.` })
   }
   if (input.tracking === 'SERIAL') {
     if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', message: 'Each serial once.' })
@@ -433,16 +437,47 @@ export function reversalProblems(input: { readonly quantity: number; readonly im
 
 // ---- goods on hold (Owner answer Q3 (a)) -------------------------------------------------------------------------------------
 
+/** A decided check, as goods on hold read it: which garments it judged (one basket's, or a lot of the order). */
+export interface DecidedCheck {
+  readonly id: string
+  readonly status: string
+  readonly decidedAt: Date
+  /** The one basket it judged, and that basket's cell; null: a lot. */
+  readonly bundleId: string | null
+  readonly workOrderSizeId?: string | null | undefined
+  readonly lotSize: number
+}
+
+/** Garments that wait: of one basket, or of a lot (then of a cell, when it is known). */
+export interface HeldGarments {
+  readonly since: Date
+  readonly bundleId: string | null
+  readonly workOrderSizeId?: string | null | undefined
+  readonly garments: number
+}
+
 /**
- * Is this inspection's work order on hold through it? Its newest decided inspection FAILED, or garments it released were
- * taken back since (and no inspection passed after): the garments wait for rework and a new inspection.
+ * Were these garments judged again since? A check of the whole order judges everything that waits. A check of ONE basket judges that
+ * basket only: it answers for the basket's own garments, and for garments of a lot (nobody knows their baskets) one for one, within
+ * their cell. `passed`: only a check that passed lifts a hold; else any decision counts (the newer one says how they stand).
  */
-export function inspectionHold(input: { readonly status: string; readonly reversed: number; readonly newestDecided: boolean }): { readonly onHold: boolean; readonly words: string | null } {
-  if (!input.newestDecided) return { onHold: false, words: null }
+export function judgedAgain(held: HeldGarments, checks: readonly DecidedCheck[], passed = true): boolean {
+  const later = checks.filter((check) => check.decidedAt.getTime() > held.since.getTime() && (!passed || check.status === 'PASSED'))
+  if (later.some((check) => check.bundleId === null)) return true
+  if (held.bundleId !== null) return later.some((check) => check.bundleId === held.bundleId)
+  const baskets = later.filter((check) => check.status === 'PASSED' && (!held.workOrderSizeId || !check.workOrderSizeId || check.workOrderSizeId === held.workOrderSizeId))
+  // Each basket once: its newest check.
+  const garments = new Map(baskets.map((check) => [check.bundleId, check.lotSize]))
+  return held.garments > 0 && [...garments.values()].reduce((sum, count) => sum + count, 0) >= held.garments
+}
+
+/**
+ * Are the garments of this inspection on hold? It FAILED, or garments it released were taken back since — and nobody judged them again
+ * (`judgedAgain`): they wait for rework and a new inspection.
+ */
+export function inspectionHold(input: { readonly status: string; readonly reversed: number; readonly judgedAgain: boolean }): { readonly onHold: boolean; readonly words: string | null } {
+  if (input.judgedAgain) return { onHold: false, words: null }
   if (input.status === 'FAILED') return { onHold: true, words: 'FAILED: its garments are on hold until they are reworked and pass a new inspection.' }
   if (input.status === 'PASSED' && input.reversed > 0) return { onHold: true, words: `${input.reversed} released garment(s) were taken back: on hold until a new inspection passes.` }
   return { onHold: false, words: null }
 }
-
-/** A reversal's garments are on hold until an inspection of the work order passes after it. */
-export const reversalHolds = (reversedAt: Date, passedAfter: readonly Date[]): boolean => !passedAfter.some((decidedAt) => decidedAt.getTime() > reversedAt.getTime())

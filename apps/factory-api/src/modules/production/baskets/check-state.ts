@@ -2,7 +2,6 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { isPaperWait, releaseWaits, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
-import { secondPersonText } from '@nexus/factory-domain/quality/release/rules'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -43,10 +42,9 @@ export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, 
 export async function checkStandingOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string }, check: StandingCheck): Promise<CheckStanding> {
   const context = inspectorOf(caller)
   const mine = (worker: string | null, user: string | null) => (context.audience === 'floor' ? worker === context.actorId : user === context.actorId)
-  const base = { inspectionId: check.inspectionId, number: check.number, passedAt: toUtcIso(check.decidedAt), mine: mine(check.inspectorWorkerId, check.inspectorUserId), faults: check.overrideReason }
+  const base = { inspectionId: check.inspectionId, passedAt: toUtcIso(check.decidedAt), mine: mine(check.inspectorWorkerId, check.inspectorUserId), faults: check.overrideReason }
   if (check.release) {
-    const { release } = check
-    return { ...base, release: { id: release.id, number: release.number, releasedAt: toUtcIso(release.releasedAt), mine: mine(release.releasedByWorkerId, release.releasedById) }, waits: [], secondPerson: null, mayRelease: false }
+    return { ...base, release: { id: check.release.id }, waits: [], secondPerson: null, mayRelease: false }
   }
   const now = serverClock.now()
   const inspection = (await caller.withClient((db: Reader) => readInspection(db, check.inspectionId)))!
@@ -72,7 +70,7 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
     ...base,
     release: null,
     waits: waits.map((wait) => ({ ...wait, paper: isPaperWait(wait.code), ...peopleOf(wait.code) })),
-    secondPerson: second ? { words: secondPersonText(gate.reasons), ...peopleOf('SECOND_PERSON') } : null,
+    secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     mayRelease: waits.length === 0 && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
   }
 }

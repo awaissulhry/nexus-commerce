@@ -12,7 +12,6 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 // owr-a-ns5 (no-stops S5): who may sign "No photo possible" on a photo step (checklists/tick.ts's signer).
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
-import { SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -361,7 +360,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
             photo: step.photo === true,
             done: met(step),
             ticked: standing.has(step.code),
-            points: (step.points ?? []).map((code) => ({ code, answer: answered.has(code) ? (answered.get(code) === null ? ('NOT_ON_IT' as const) : ('GOOD' as const)) : null, soft: (SOFT_CHECKLIST_CODES as readonly string[]).includes(code) })),
+            points: (step.points ?? []).map((code) => ({ code, answer: answered.has(code) ? (answered.get(code) === null ? ('NOT_ON_IT' as const) : ('GOOD' as const)) : null })),
           })),
         }
       : null
@@ -372,7 +371,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     hidden || !holds(actor, QUALITY_INSPECTIONS_VIEW) || !facts.finalHeader || (facts.way === null && facts.standingCheck === null)
       ? null
       : {
-          way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null, inspectionId: facts.way.way === 'PAGE' ? facts.way.inspectionId : null } : null,
+          way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null } : null,
           rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, facts.own) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
@@ -411,7 +410,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
   const newestMove = effectiveMoves(facts.moves).at(-1)
-  const sentBack: BasketView['sentBack'] = !hidden && !atQuality && newestMove?.kind === 'BACK' && newestMove.reason === 'REDO' && newestMove.note ? { note: newestMove.note, at: toUtcIso(newestMove.serverTime) } : null
+  const sentBack: BasketView['sentBack'] = !hidden && !atQuality && newestMove?.kind === 'BACK' && newestMove.reason === 'REDO' && newestMove.note ? { note: newestMove.note } : null
 
   return {
     scanned: query.via === 'scan',

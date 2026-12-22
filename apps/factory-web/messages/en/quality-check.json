@@ -162,6 +162,7 @@
     "PLAN": "This piece is checked with a sampling plan, on the check's own page.",
     "OPEN_CHECK": "A check of the whole order is open. Finish it on its page.",
     "PASSED_CHECK": "A check of the whole order passed, and garments of it wait for their release. Release them on its page.",
+    "OLD_RELEASE": "It was released with a check of the whole order before, and came back. Take that release back first, then check it here.",
     "PART": "These are parts, not finished garments. Done on the phone sends them on: nothing is released here.",
     "open": "Open the check",
     "start": "Start the check"

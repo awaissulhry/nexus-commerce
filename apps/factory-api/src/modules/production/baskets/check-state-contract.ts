@@ -19,16 +19,15 @@ export type CheckRights = z.infer<typeof checkRights>
 
 export const checkStanding = output({
   inspectionId: id(),
-  number: z.string().nullable(),
   passedAt: instant(),
   mine: z.boolean(),
   /** What it was passed over, in the inspector's words. */
   faults: z.string().nullable(),
-  release: output({ id: id(), number: z.string().nullable(), releasedAt: instant(), mine: z.boolean() }).nullable(),
+  release: output({ id: id() }).nullable(),
   /** What the release waits for now, for this reader (none: it can be released). */
   waits: z.array(waitOut),
-  /** A second person must release it: why, and who can. */
-  secondPerson: output({ words: z.string(), people: z.array(clearerOut), toldAt: instant().nullable() }).nullable(),
+  /** A second person must release it: who can, and when they were told. */
+  secondPerson: output({ people: z.array(clearerOut), toldAt: instant().nullable() }).nullable(),
   /** This reader may release it now. */
   mayRelease: z.boolean(),
 })

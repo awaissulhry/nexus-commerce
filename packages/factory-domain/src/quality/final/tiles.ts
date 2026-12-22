@@ -187,6 +187,9 @@ export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): 
 /** The check says something about the packaging already (one signed with all twelve answers): packing asks nothing again. */
 export const answersPackaging = (checklist: readonly { readonly code: string }[]): boolean => checklist.some((answer) => PACKING_ITEMS.some((item) => item.code === answer.code))
 
+/** The check looked at the garment and left the packaging to packing (a check without any answer, made before the points were asked, left nothing). */
+export const leavesPackaging = (checklist: readonly { readonly code: string }[]): boolean => !answersPackaging(checklist) && checklist.some((answer) => CHECK_ITEMS.some((item) => item.code === answer.code))
+
 /**
  * The quality step at which a basket is passed AND released in one act, on its OWN route (the work order's steps with the basket's route
  * edits: production/baskets/route): the checked step, when it is an inspection step and the
@@ -219,8 +222,29 @@ export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[
 
 /**
  * Whether a decision on a LOT (a check that names no basket) must answer the packaging too. The three points are left to packing only
- * while the lot's garments are still to be packed; garments packed already are looked at whole, as before.
+ * while EVERY garment that waits is still to be packed; when one of them is packed already, nobody asks it at packing again: the lot is
+ * looked at whole, as before.
  */
-export function lotAsksPackaging(input: { readonly checkedBeforePacking: boolean; readonly packedNotReleased: number; readonly lotSize: number }): boolean {
-  return !input.checkedBeforePacking || input.packedNotReleased >= input.lotSize
+export function lotAsksPackaging(input: { readonly checkedBeforePacking: boolean; readonly packedNotReleased: number }): boolean {
+  return !input.checkedBeforePacking || input.packedNotReleased > 0
 }
+
+/** A cell's garments as the packaging of a shipment is asked (API quality/final/packaging-open). */
+export interface PackagingCell {
+  /** Released less taken back. */
+  readonly netReleased: number
+  /** Of those, released from a check that left the packaging to packing, and nobody answered it there. */
+  readonly open: number
+  /** On shipments that are not cancelled, the one that leaves among them. */
+  readonly onShipments: number
+}
+
+/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first. */
+export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open)))
+
+/** The warning when they leave: passed with a reason, on the record of the shipment. */
+export const packagingLeavesCheck = (cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult => ({
+  code: PACK_POINTS_NOT_TICKED,
+  words: `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')}. Look at them (Packing ticks them on the phone), or say why they leave without.`,
+  overridable: true,
+})

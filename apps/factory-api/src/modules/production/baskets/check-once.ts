@@ -27,7 +27,7 @@ import { serverClock } from '../../../core/time'
 import { finalReleaseGate, labelPrintGate, type LabelGate } from '../../compliance/gates/at-steps'
 import { recordRefusals, type PendingRefusal } from '../../compliance/gates/gate'
 import { inspectorOf, mayOn, signerOf, finalWorkOrder, type FinalHeader, type Inspector } from '../../quality/final/access'
-import { releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
+import { netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
 import { cellGate, documentBlockers, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
 import { decideInCommand, openInCommand } from '../../quality/final/inspections'
 import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../quality/final/releases'
@@ -86,12 +86,12 @@ async function basketNow(db: Reader, header: Pick<FinalHeader, 'id'>, bundle: Bu
   const route = basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? [])
   const place = basketPlace(route, flow.standing, bundle.id, moves)
   const checked = checkedBasketOf(bundle.id, route, moves)
-  return { flow, moves, route, place, passStepId: checked.passStepId, check: (await standingChecksOf(db, [checked])).get(bundle.id) ?? null, released: (await releasedBaskets(db, [bundle.id])).has(bundle.id) }
+  return { flow, moves, route, place, passStepId: checked.passStepId, check: (await standingChecksOf(db, [checked])).get(bundle.id) ?? null, released: (await releasedBaskets(db, [bundle.id])).has(bundle.id), out: await netReleasedOf(db, bundle.id) }
 }
 type BasketNow = Awaited<ReturnType<typeof basketNow>>
 
 /** What must be the same behind the lock as it was in the look. */
-const markOf = (now: BasketNow): string => JSON.stringify([now.place.operationId, now.passStepId, lastMove(now.moves)?.id ?? null, now.flow.quantity, now.check?.inspectionId ?? null, now.check?.release?.id ?? null, now.released])
+const markOf = (now: BasketNow): string => JSON.stringify([now.place.operationId, now.passStepId, lastMove(now.moves)?.id ?? null, now.flow.quantity, now.check?.inspectionId ?? null, now.check?.release?.id ?? null, now.released, now.out])
 
 interface Looked {
   readonly mark: string
@@ -178,6 +178,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     const operation = facts.route.find((step) => step.id === operationId)!
     const cap = capAt(facts.route, operation, { code: bundle.code, quantity: facts.flow.quantity }, facts.flow.standing, bundle.id)
     garments = cap.ok ? Math.min(cap.cap, facts.flow.quantity) : facts.flow.quantity
+    // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
+    if (facts.out > 0) garments = Math.min(garments, facts.flow.quantity - facts.out)
+    if (garments < 1) return refuse(releasedBasketRefusal(bundle.code))
     stage = { kind: 'PASS', operationId, answers, ownSteps }
   }
 

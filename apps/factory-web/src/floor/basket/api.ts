@@ -98,7 +98,7 @@ const qualityStepSchema = z.object({
   /** A tick stands on it, whoever's (the final check counts only the signer's own: `done`). Optional: an older server sends none. */
   ticked: z.boolean().optional(),
   /** The points of the final check its tick answers (none: a plain step). They stand on the screen before the tick, which carries them. */
-  points: z.array(z.object({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable(), soft: z.boolean() })).optional(),
+  points: z.array(z.object({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable() })).optional(),
 })
 export type QualityStep = z.infer<typeof qualityStepSchema>
 
@@ -223,7 +223,7 @@ export const basketReadSchema = z.object({
   /** Optional (no default): an older server, or a reader who may not read inspections. */
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
-  sentBack: z.object({ note: z.string(), at: z.string() }).nullable().optional(),
+  sentBack: z.object({ note: z.string() }).nullable().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
@@ -287,7 +287,7 @@ const rowSchema = z.object({
    * For who checks: TO_CHECK at the quality step, not checked yet; SECOND_PERSON its check is signed and a second person releases it;
    * RELEASE its release waits for something else (a paper). Optional (no default), as `worker`.
    */
-  check: z.object({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']), mine: z.boolean() }).nullable().optional(),
+  check: z.object({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']) }).nullable().optional(),
 })
 export type BasketRow = z.infer<typeof rowSchema>
 

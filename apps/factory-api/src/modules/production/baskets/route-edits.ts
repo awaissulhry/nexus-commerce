@@ -1,16 +1,17 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { MAX_BASKETS_PER_ACT, noQualityLeft, ROUTE_EDIT_WORDS, routeEditDecision, stepOfDepartment, type RouteEditKind, type RouteReason } from '@nexus/factory-domain/production/baskets/moves'
+import { bringsWork, MAX_BASKETS_PER_ACT, noQualityLeft, ROUTE_EDIT_WORDS, routeEditDecision, stepOfDepartment, type RouteEditKind, type RouteReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { basketRoute, ownRoute, type RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
 import type { ExtraReasonCode } from '@nexus/factory-domain/production/extraops/rules'
-import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { standingScans, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { checkStopsParting } from '../../quality/final/basket-check'
 import { lockBundleForScan } from '../bundles/store'
 import { addExtraOperation } from '../extraops/extra'
-import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
+import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
@@ -197,6 +198,12 @@ export async function changeRoute(caller: CommandCaller, input: RouteInput, idem
           stays.push(words(ROUTE_EDIT_WORDS[decision.code], row.code))
           continue
         }
+        // No work on the garment behind its final check: the release is taken back, or the basket sent back, first.
+        const checked = bringsWork(edit.kind, operations.find((step) => step.id === own)) ? await checkStopsParting(tools.tx, { id: row.id, code: row.code, workOrderId: row.workOrderId }) : null
+        if (checked) {
+          stays.push(words(ROUTE_EDIT_WORDS[checked.code === 'CHECK_SIGNED' ? 'CHECKED' : 'RELEASED'], row.code))
+          continue
+        }
         const id = newId()
         await tools.tx.basketRouteEdit.create({ data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, operationId: own, kind: edit.kind, reason: input.reason, note, groupId, ...editor, deviceTime: null, serverTime: tools.now }, select: { id: true } })
         edits.push({ kind: edit.kind, operationId: own })
@@ -224,6 +231,7 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
   const { result, replayed } = await command(caller, { name: 'production.baskets.routeNormal', idempotencyKey: idempotencyKey ?? `${context.audience === 'floor' ? context.deviceId : 'office'}.normal.${newId()}`, input }, async (tools) => {
     const groupId = newId()
     let changed = 0
+    const held: ScanRefusal[] = []
     for (const workOrderId of [...workOrders.keys()].sort()) await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
     for (const row of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       await lockBundleForScan(tools.tx, row.id)
@@ -231,8 +239,18 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
       const edits = (await readEdits(tools.tx, [row.id])).get(row.id) ?? []
       if (!ownRoute(edits)) continue
       const workOrder = workOrders.get(row.workOrderId)!
-      const last = (await readOperations(tools.tx, workOrder.id)).filter((step) => step.scanRequired).sort((a, b) => a.seq - b.seq).at(-1)
+      const operations = await readOperations(tools.tx, workOrder.id)
+      const last = operations.filter((step) => step.scanRequired).sort((a, b) => a.seq - b.seq).at(-1)
       if (!last) continue
+      // The normal route brings a skipped step of making back: not behind a final check that stands.
+      const now = basketRoute(operations, edits)
+      if (operations.some((step) => step.scanRequired && bringsWork('PUT_BACK', step) && now.find((own) => own.id === step.id)?.scanRequired === false)) {
+        const checked = await checkStopsParting(tools.tx, { id: row.id, code: row.code, workOrderId: row.workOrderId })
+        if (checked) {
+          held.push(checked)
+          continue
+        }
+      }
       const editor = await editorOf(tools, context, workOrder.siteId)
       const id = newId()
       // NORMAL names the work order's last step (the edit's step must be one of its own: G5).
@@ -243,6 +261,7 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
       if (salesOrderId) tools.audit({ action: 'production.baskets.routeNormal', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       changed++
     }
+    if (changed === 0 && held.length > 0) refuse(held[0]!)
     if (changed === 0) auditUnchanged(tools, 'production.baskets.routeNormal', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { groupId })
     return { groupId, changed }
   })

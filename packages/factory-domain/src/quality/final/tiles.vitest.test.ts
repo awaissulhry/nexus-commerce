@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, lotAsksPackaging, notOnIt, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, leavesPackaging, leavesUnpacked, lotAsksPackaging, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -113,6 +113,8 @@ describe('what a signed check may say', () => {
     expect(answer).toMatchObject({ ok: true, faults: [] })
     expect(answer.ok && answer.answers.map((row) => row.ok)).toEqual(Array(9).fill(true))
     expect(answer.ok && answersPackaging(answer.answers)).toBe(false)
+    expect(answer.ok && leavesPackaging(answer.answers)).toBe(true)
+    expect([leavesPackaging([]), leavesPackaging([{ code: 'CE_MARK' }, { code: 'PACKAGING' }])]).toEqual([false, false])
     const open = checkAnswers(new Map([...nine].filter(([code]) => code !== 'CE_MARK')), [])
     expect(open).toMatchObject({ ok: false, code: 'POINTS_OPEN', open: ['CE_MARK'] })
   })
@@ -138,9 +140,22 @@ describe('where a basket is passed and released in one press', () => {
   })
 
   it('a check of a whole lot asks the packaging only of garments that are packed already', () => {
-    expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 0, lotSize: 4 })).toBe(false)
-    expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 4, lotSize: 4 })).toBe(true)
-    expect(lotAsksPackaging({ checkedBeforePacking: false, packedNotReleased: 0, lotSize: 4 })).toBe(true)
+    expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 0 })).toBe(false)
+    // One of them is enough: nobody asks a packed garment again.
+    expect(lotAsksPackaging({ checkedBeforePacking: true, packedNotReleased: 1 })).toBe(true)
+    expect(lotAsksPackaging({ checkedBeforePacking: false, packedNotReleased: 0 })).toBe(true)
+  })
+
+  it('garments that leave with nobody having answered their packaging: the answered ones are counted as leaving first', () => {
+    // 5 released, 2 of them open: 3 may leave without a word, a 4th may not.
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 3 })).toBe(0)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 4 })).toBe(1)
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 5 })).toBe(2)
+    // More on the shipment than released: that is another warning's.
+    expect(leavesUnpacked({ netReleased: 5, open: 2, onShipments: 9 })).toBe(2)
+    expect(leavesUnpacked({ netReleased: 5, open: 0, onShipments: 5 })).toBe(0)
+    const check = packagingLeavesCheck([{ label: 'BLK 50', garments: 2 }])
+    expect(check).toMatchObject({ overridable: true, words: expect.stringContaining('2 × BLK 50') })
   })
 })
 

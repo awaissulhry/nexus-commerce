@@ -6,6 +6,7 @@ import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/facto
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -258,8 +259,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const checkOf = (entry: (typeof shown)[number]): Row['check'] => {
     if (!checksReader) return null
     const check = read.checks.get(entry.bundle.id)
-    if (check) return check.release ? null : { state: read.secondPerson.has(entry.bundle.id) ? 'SECOND_PERSON' : 'RELEASE', mine: check.inspectorWorkerId === context.actorId }
-    return entry.passHere ? { state: 'TO_CHECK', mine: false } : null
+    if (check) return check.release ? null : { state: read.secondPerson.has(entry.bundle.id) ? 'SECOND_PERSON' : 'RELEASE' }
+    return entry.passHere ? { state: 'TO_CHECK' } : null
   }
   const row = (entry: (typeof shown)[number]): Row => ({
     bundleId: entry.bundle.id,

@@ -126,6 +126,8 @@ export const releaseOut = output({
   /** The work order's number. */
   number: z.string(),
   workOrderSizeId: id(),
+  /** The one basket it released (it is taken back whole); null: garments of a lot. */
+  bundleId: id().nullable(),
   inspectionId: id(),
   companyId: id(),
   siteId: id(),

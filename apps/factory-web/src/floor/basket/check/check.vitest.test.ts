@@ -30,9 +30,9 @@ const STANDING: StandingCheck = { passedAt: '2026-12-22T09:31:00.000Z', mine: tr
 const plain = (code: string, words: string, done = false): QualityStep => ({ code, words, icon: null, required: true, photo: false, done, ticked: done, points: [] })
 const LABELS: QualityStep = {
   ...plain('LABELS', 'Labels'),
-  points: ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'].map((code) => ({ code, answer: null, soft: code === 'SIZE_LABEL' || code === 'CARE_LABEL' })),
+  points: ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'].map((code) => ({ code, answer: null })),
 }
-const ARMOUR: QualityStep = { ...plain('ARMOUR', 'Armour'), points: [{ code: 'ARMOUR_FITTED', answer: null, soft: false }] }
+const ARMOUR: QualityStep = { ...plain('ARMOUR', 'Armour'), points: [{ code: 'ARMOUR_FITTED', answer: null }] }
 
 const checked = (steps: readonly QualityStep[], check: BasketCheck | null, extra: Partial<BasketRead> = {}): BasketRead =>
   atQuality(0, { quality: { atQuality: true, ticks: { required: steps.length, done: steps.filter((step) => step.done).length }, photos: { required: 0, done: 0 }, steps: [...steps] }, check, ...extra })
@@ -71,7 +71,7 @@ describe('the tiles and their points', () => {
 
 describe('packing', () => {
   it('the point itself stands on its tile: one tap says it is there, one that this garment has none', () => {
-    const user: QualityStep = { ...plain('USER_INFORMATION', 'Paper for the user'), points: [{ code: 'USER_INFORMATION', answer: null, soft: false }] }
+    const user: QualityStep = { ...plain('USER_INFORMATION', 'Paper for the user'), points: [{ code: 'USER_INFORMATION', answer: null }] }
     const card = draw(createElement(QcCard, { model: { steps: [user], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing: true }, onAction: () => undefined }))
     expect(card).toContain('Before it is packed')
     expect(card).toContain('User information in the market&#x27;s languages')
@@ -187,8 +187,8 @@ describe('"Not good" and the home', () => {
 
   it('"To check": the baskets at Quality, then the checked ones that wait, once each; nobody else gets the list', () => {
     const [one, two, three] = basketHome().here
-    const here = [{ ...one!, check: { state: 'TO_CHECK' as const, mine: false } }, two!]
-    const waits = [{ ...three!, check: { state: 'SECOND_PERSON' as const, mine: true } }, here[0]!]
+    const here = [{ ...one!, check: { state: 'TO_CHECK' as const } }, two!]
+    const waits = [{ ...three!, check: { state: 'SECOND_PERSON' as const } }, here[0]!]
     expect(toCheckOf({ checks: { waits, released: [] } }, here)).toMatchObject({ rows: [{ code: one!.code }, { code: three!.code }], rest: [{ code: two!.code }] })
     expect(toCheckOf({ checks: null }, here)).toBeNull()
     const lists = homeOf(basketHome({ here, checks: { waits, released: [] } }), [])

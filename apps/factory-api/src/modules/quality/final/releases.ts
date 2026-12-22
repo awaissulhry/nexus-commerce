@@ -11,10 +11,10 @@ import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } fr
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
+  judgedAgain,
   releasable,
   releaseStops,
   releaseSummary,
-  reversalHolds,
   reversalImpact,
   secondPersonText,
   type SecondPersonReason,
@@ -40,6 +40,7 @@ import { callerIdentity, qualityNumber, signatureOf } from './inspections'
 import { finalReleaseGate } from '../../compliance/gates/at-steps'
 import { recordRefusals } from '../../compliance/gates/gate'
 import {
+  decidedChecksOf,
   labelsOfCell,
   lockRelease,
   lockSerials,
@@ -265,8 +266,9 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
 export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
   const reversals = await readReversals(db, { releaseId: row.id })
   const reversed = reversals.reduce((sum, entry) => sum + entry.quantity, 0)
-  const passedAfter = (await readWorkOrderInspections(db, row.workOrderId)).filter((entry) => entry.status === 'PASSED' && entry.decidedAt).map((entry) => entry.decidedAt!)
-  const held = reversals.filter((entry) => reversalHolds(entry.reversedAt, passedAfter)).reduce((sum, entry) => sum + entry.quantity, 0)
+  const checks = reversals.length === 0 ? [] : await decidedChecksOf(db, await readWorkOrderInspections(db, row.workOrderId))
+  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, garments: entry.quantity }, checks)
+  const held = reversals.filter(holds).reduce((sum, entry) => sum + entry.quantity, 0)
   const certificates = row.certificateIds.length ? await db.certificate.findMany({ where: { id: { in: row.certificateIds } }, select: { id: true, number: true, standard: true, ppeClass: true, status: true, validTo: true } }) : []
   const serials = await db.garmentSerial.findMany({ where: { releaseId: row.id }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
   const reasons = (row.secondPersonReasons ?? []) as SecondPersonReason[]
@@ -277,6 +279,8 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
     workOrderId: row.workOrderId,
     number,
     workOrderSizeId: row.workOrderSizeId,
+    /** The one basket it released (taken back whole); null: garments of a lot. */
+    bundleId: row.bundleId,
     inspectionId: row.inspectionId,
     companyId: row.companyId,
     siteId: row.siteId,
@@ -303,7 +307,7 @@ export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
       reversedById: entry.reversedById,
       reversedByWorkerId: entry.reversedByWorkerId,
       reversedAt: toUtcIso(entry.reversedAt),
-      onHold: reversalHolds(entry.reversedAt, passedAfter),
+      onHold: holds(entry),
     })),
     note: row.note,
   }
@@ -388,7 +392,9 @@ function readOnce<Db extends Reader>(db: Db): Db {
   return new Proxy(db, {
     get(client, model) {
       const delegate = Reflect.get(client, model) as unknown
-      if (typeof model !== 'string' || model.startsWith('$') || !delegate || typeof delegate !== 'object') return delegate
+      // A raw read ($queryRaw: the makers) runs on the client itself.
+      if (typeof model === 'string' && model.startsWith('$') && typeof delegate === 'function') return delegate.bind(client) as unknown
+      if (typeof model !== 'string' || !delegate || typeof delegate !== 'object') return delegate
       return new Proxy(delegate, {
         get(target, method) {
           const read = Reflect.get(target, method) as unknown
