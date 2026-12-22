@@ -5,9 +5,12 @@ import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { useStray } from '../use-stray'
 import '../hurt-screen.css'
 
 export interface HurtScreenModel {
+  /** Which call, and which of its moments: what the hands were doing when it came is no answer to it. */
+  readonly key: string
   /** Where they are; null: nobody knows it yet. */
   readonly place: string | null
   /** Who called, where the site names workers. */
@@ -24,13 +27,19 @@ export interface HurtScreenModel {
   readonly silent: boolean
 }
 
-/** A person is hurt and nobody comes: over the whole page, in the largest words, with one button. */
+/**
+ * A person is hurt and nobody comes: over the whole page, in the largest words, with one button. It opens by itself over what somebody is
+ * doing, so only what they mean for it answers (../stray.ts).
+ */
 export function HurtScreenView({ model, actions }: { model: HurtScreenModel; actions: { readonly onCome: () => void; readonly onOpen: () => void; readonly onClose: () => void } }) {
   const t = useT('office-hurt-alarm')
+  useStray(model.key)
   return (
     <Modal
       open
       size="full"
+      // The page itself takes the cursor: its title is read, and no key stands on an answer.
+      initialFocus="dialog"
       className="fw-hurt-screen"
       title={t('title')}
       onClose={actions.onClose}
@@ -43,7 +52,7 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
             {t('open')}
           </Button>
           {model.mayCome ? (
-            <Button variant="danger" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome} data-autofocus>
+            <Button variant="danger" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome}>
               <Footprints size={18} aria-hidden /> {t('come')}
             </Button>
           ) : null}

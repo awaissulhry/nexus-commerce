@@ -86,7 +86,7 @@ function Watch({ prefix }: { prefix: string }) {
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
       <HurtScreenView
-        model={{ place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
+        model={{ key: alarm.key, place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
         actions={{
           onCome: () => void come(),
           onOpen: () => {

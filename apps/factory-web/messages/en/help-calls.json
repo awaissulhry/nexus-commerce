@@ -159,8 +159,8 @@
   },
   "keys": {
     "title": "Keys",
-    "ack": "Acknowledge the call shown",
-    "done": "Done: solved, with how",
+    "ack": "Acknowledge the call shown (never for a person hurt)",
+    "done": "Done: solved, with how (never for a person hurt)",
     "next": "Next / previous call"
   },
   "person": {
