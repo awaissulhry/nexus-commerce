@@ -36,6 +36,12 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
     expect(source).not.toContain('nds-btn sm ghost')
     for (const locale of LOCALES) for (const key of ['incoming.face.more', 'incoming.face.moreLabel']) expect(CATALOGUE[locale]['orders-sheet']?.[key], `${locale} ${key}`).toBeTruthy()
   })
+  it('an order whose Confirm was taken back stands here with the same door: it opens the Confirm window on its page', () => {
+    const back = (confirm: boolean) => view({ status: 'ready', rows: [readRow({ kind: 'ORDER', id: 'o-back', life: 'SENT', may: { confirm, deleteDraft: false, editLines: null } } as never)] })
+    expect(back(true)).toContain('/w/demo/sales/orders/o-back?confirm=1')
+    expect(back(true)).toContain('Confirm the order…')
+    expect(back(false)).not.toContain('Confirm the order…')
+  })
   it('no door without orders.manage; all details given; empty says it calmly', () => {
     expect(view({ status: 'ready', rows: [SENT_ROW] }, false)).not.toContain('Confirm the order…')
     expect(view({ status: 'ready', rows: [readRow({ kind: 'REQUEST', id: 'r9', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } })] })).toContain('all details given')

@@ -440,6 +440,13 @@ export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | '
 export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
   waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null // next round B1 (Q3 = A): the ONE helper of both doors
 
+/** The shipment that holds the ready pieces and has not left; null: none, or some ready piece stands on no shipment yet (then somebody still chooses how it ships). */
+export function openShipmentOf(order: { readonly progress: { readonly readyNow?: number | null | undefined }; readonly chain: { readonly shipments: readonly { readonly number: string; readonly status: string }[] } }): { readonly number: string; readonly packed: boolean } | null {
+  if ((order.progress.readyNow ?? 0) > 0) return null
+  const open = order.chain.shipments.find((shipment) => shipment.status === 'PACKED') ?? order.chain.shipments.find((shipment) => shipment.status === 'DRAFT') ?? null
+  return open ? { number: open.number, packed: open.status === 'PACKED' } : null
+}
+
 /**
  * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
  * for — each once: the print itself is not counted beside the points that stop it, nor a missing price twice.

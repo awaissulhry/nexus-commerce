@@ -165,7 +165,9 @@ describe('owr-buildc-f6 row 25: "Where it is now" says where each line is (P rec
     for (const life of ['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'] as const) expect(whereNowOf(line(LINE_BLK, 8, 8), baskets, answer(life)), life).toBeNull()
     expect(whereNowOf(line(LINE_BLK, 8, 2), baskets, partly)).toEqual({ kind: 'partlyShipped', shipped: 2, total: 8 })
     expect(whereNowOf(line(LINE_BLK, 8, 0), baskets, partly)).toEqual({ kind: 'dept', dept: SEW })
-    expect(whereNowOf(line(LINE_RED, 6, 0), baskets, answer('READY_TO_SHIP'))).toEqual({ kind: 'ready' })
+    // Past its last department and released: ready to ship; not released yet: it waits for Quality, never "ready".
+    expect(whereNowOf(line(LINE_RED, 6, 0, 6), baskets, answer('READY_TO_SHIP'))).toEqual({ kind: 'ready' })
+    expect(whereNowOf(line(LINE_RED, 6, 0), baskets, answer('IN_PRODUCTION'))).toEqual({ kind: 'release' })
     expect(whereNowOf(line(LINE_RED, 6, 0), null, answer('CONFIRMED'))).toEqual({ kind: 'life' })
     // A partly shipped order is Shipped in the nine words: a line of it with nothing shipped and no basket is never "Shipped".
     expect(whereNowOf(line(LINE_RED, 6, 0, 6), null, partly)).toEqual({ kind: 'ready' })

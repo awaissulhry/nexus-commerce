@@ -380,7 +380,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         restricted: row.floorRestricted,
         customerOnHold,
         pieces: facts.pieces,
-        may: { confirm: false, deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
+        // Its confirm was taken back, and nobody else is asked: every list of orders offers the Confirm, as its own page does.
+        may: { confirm: mayManage && yesIsOurs.has(row.id), deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
         lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
         lastChange: lastChanges.get(row.id) ?? null,

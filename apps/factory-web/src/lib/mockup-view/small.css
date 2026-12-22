@@ -1,17 +1,18 @@
 /* Owner round 2026-12-17 (Session 3, question 1 = A; pictures 01 and 04) — on a PC the order's design page is SMALL beside the steps, its
    "Open big" always in sight, so the customer's message comes into sight at once. Only inside a lead card that asks for it by the class
    `fw-mk-small` (the office's "Where it is now", the portal's "Where your order is"); the face itself (mockup-view.css) stays as it is in
-   every other place. A narrow card (office under 720 px, portal under 900 px) and a phone stay as they were. The page is 300 px wide. With
+   every other place. A narrow card (office under 660 px, portal under 900 px) and a phone stay as they were. The page is 300 px wide, a little
+   less in a card where the steps would lose their room. With
    several lines their small pages stand under it, or beside it on a wide card: four in sight, the next ones by a scroll. */
 
-@container fw-so-ov-card (min-width: 720px) {
+@container fw-so-ov-card (min-width: 660px) {
   .fw-flow-hero.fw-mk-small {
     grid-template-columns: max-content minmax(0, 1fr);
   }
 
   .fw-flow-hero.fw-mk-small > .fw-mkv,
   .fw-flow-hero.fw-mk-small > .fw-flow-mock {
-    width: 300px;
+    width: min(300px, 36cqi);
   }
 
   .fw-flow-hero.fw-mk-small .fw-mk-zoom {

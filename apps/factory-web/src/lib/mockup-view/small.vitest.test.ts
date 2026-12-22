@@ -22,7 +22,7 @@ describe('the small face: only in a lead card that asks for it', () => {
   it('every rule starts at `fw-mk-small`, inside a width rule: a phone, a narrow card and every other place stay as they were', () => {
     const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((match) => match[1]!.trim())
     const rooms = selectors.filter((one) => one.startsWith('@'))
-    expect(rooms).toEqual(['@container fw-so-ov-card (min-width: 720px)', '@container fw-so-ov-card (min-width: 1000px)', '@media (min-width: 900px)', '@media (min-width: 1180px)', '@container fw-dept-strip (min-width: 800px)'])
+    expect(rooms).toEqual(['@container fw-so-ov-card (min-width: 660px)', '@container fw-so-ov-card (min-width: 1000px)', '@media (min-width: 900px)', '@media (min-width: 1180px)', '@container fw-dept-strip (min-width: 800px)'])
     for (const selector of selectors.filter((one) => !one.startsWith('@')).flatMap((one) => one.split(','))) expect(selector.trim()).toMatch(/^(\.fw-flow-hero\.fw-mk-small|\.fw-plk-hero\.fw-mk-small|\.fw-mk-small )/)
     // nothing stands outside the width rules
     let depth = 0

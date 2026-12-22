@@ -62,7 +62,10 @@
     "waitsLabel": "It waits for the customer’s shipping label.",
     "printStops_one": "First: {count} thing stops the print. It stands on top, with who solves it.",
     "printStops_other": "First: {count} things stop the print. They stand on top, with who solves them.",
-    "printReading": "We check what the print still needs…"
+    "printReading": "We check what the print still needs…",
+    "release": "Quality releases it: then it is ready to ship.",
+    "shipmentDraft": "Shipment {number} is made: pack its box.",
+    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left."
   },
   "warehouse": {
     "labelHere": "The label is here. Send it on.",

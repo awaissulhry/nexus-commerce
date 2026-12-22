@@ -100,7 +100,11 @@
 /* owr-s2-where: the picture's frame is the shared stage (lib/mockup-view); the figure only holds it. */
 .fw-flow-mock { display: block; min-width: 0; margin: 0; }
 .fw-flow-mock-img { display: block; width: 100%; height: 100%; padding: 4%; box-sizing: border-box; object-fit: contain; }
-@container fw-so-ov-card (max-width: 719px) { .fw-flow-hero { grid-template-columns: minmax(0, 1fr); } }
+/* Too little room for both: one under the other, the answer before the picture. */
+@container fw-so-ov-card (max-width: 659px) {
+  .fw-flow-hero { grid-template-columns: minmax(0, 1fr); }
+  .fw-flow-hero:not(.has-said) > .fw-flow-hero-side { order: -1; }
+}
 
 /* owr-s2-16 (look round 2 S2-12; prototype v2.css:150-160 .lifeline, q-order.css:35): the five steps — a 34 px round dot each (done green
    with a tick, now filled blue with a soft ring, to come an outlined dot with the step's icon), a 3 px line to the next step (green after
@@ -135,7 +139,7 @@
 .fw-flow-hero.has-said > * { grid-column: 1; grid-row: 1 / span 2; }
 .fw-flow-hero.has-said > .fw-flow-hero-said { grid-column: 2; grid-row: 1; min-width: 0; }
 .fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 2; grid-row: 2; }
-@container fw-so-ov-card (max-width: 719px) {
+@container fw-so-ov-card (max-width: 659px) {
   .fw-flow-hero.has-said { grid-template-rows: none; }
   .fw-flow-hero.has-said > * { grid-row: 3; }
   .fw-flow-hero.has-said > .fw-flow-hero-said, .fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 1; }
@@ -290,7 +294,10 @@ a.fw-flow-link:hover, a.fw-flow-link:focus-visible { border-color: var(--nds-bor
 /* The Overview's two columns: where it is and the message | what waits, dates, facts. One column while the tab is narrow. */
 .fw-flow-two { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--nds-space-16); min-width: 0; }
 .fw-flow-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
-@media (min-width: 1100px) {
+/* A card in a column reads its own width, as every Overview card does: never that of both columns. */
+.fw-flow-col > * { container: fw-so-ov-card / inline-size; }
+/* Two columns by the room the tab has (the chat beside the order takes some of the window's): once the first can hold the picture and the steps. */
+@container fw-so-ov (min-width: 1120px) {
   .fw-flow-two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 /* The lines under "Where it is now" are the same card. */

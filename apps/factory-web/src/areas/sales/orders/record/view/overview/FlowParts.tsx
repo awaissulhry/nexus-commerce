@@ -118,6 +118,10 @@ export interface NextFacts {
   /** What stops the first print (before-print): how many points; and whether they are still read. */
   readonly printStops?: number
   readonly printReading?: boolean
+  /** In production, every basket past its last department: Quality releases it now. */
+  readonly release?: boolean
+  /** The pieces that are ready stand on a shipment that did not leave yet: its number, and whether its box is packed. */
+  readonly shipment?: { readonly number: string; readonly packed: boolean } | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
@@ -127,6 +131,8 @@ export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts =
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
   if (life === 'CONFIRMED' && (next.printStops ?? 0) > 0) return 'next.printStops'
   if (life === 'CONFIRMED' && next.printReading) return 'next.printReading'
+  if (life === 'IN_PRODUCTION' && next.release) return 'next.release'
+  if (life === 'READY_TO_SHIP' && next.shipment) return next.shipment.packed ? 'next.shipmentPacked' : 'next.shipmentDraft'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`
@@ -149,7 +155,7 @@ export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }
         </span>
         <span className="fw-flow-next-said">
           <span className="fw-flow-next-h">{f('next.title')}</span>
-          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next), { count: next?.printStops ?? 0 })}</span>
+          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next), { count: next?.printStops ?? 0, number: next?.shipment?.number ?? '' })}</span>
         </span>
       </span>
       {facts && facts.length > 0 ? (
@@ -374,6 +380,8 @@ export function LineWhereChip({ where, life }: { readonly where: LineWhere; read
       return <DeptChip dept={where.dept} />
     case 'ready':
       return <Tag tone="success">{f('baskets.ready')}</Tag>
+    case 'release':
+      return <StateChip life="IN_PRODUCTION" note={{ kind: 'WAITS_FOR_RELEASE' }} />
     case 'shipped':
       return <StateChip life="SHIPPED" />
     case 'partlyShipped':
