@@ -39,6 +39,10 @@ export interface ChatListProps {
   readonly refresh?: number
   /** Under 400 px: the portal's New group is its icon. */
   readonly narrow?: boolean
+  /** The big view, where the window has room for it. */
+  readonly big?: { readonly on: boolean; readonly set: (on: boolean) => void } | null
+  /** The chat open beside the list (its row's key): the big view. */
+  readonly current?: string | null
 }
 
 /**
@@ -47,7 +51,7 @@ export interface ChatListProps {
  * could not be read." + Try again (alert) · "No chat here." (empty). A new group's form stands in the list's place until it is started or left.
  * The floor door: no New, no filters, no close.
  */
-export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose, refresh = 0, narrow = false }: ChatListProps): ReactElement {
+export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose, refresh = 0, narrow = false, big = null, current = null }: ChatListProps): ReactElement {
   const t = useT(ns)
   const form = formOf(door)
   const nav = useChatNav()
@@ -88,6 +92,7 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
         title={t(making ? 'list.newGroup' : 'list.title')}
         back={making ? { label: t(`${form}.back`), onBack: () => nav!.setNewGroup(false) } : null}
         newGroup={!floor && GROUPS_BUILT && !making ? <NewMenu {...slot} narrow={narrow} /> : null}
+        size={big && !floor ? { big: big.on, label: t(big.on ? 'list.small' : 'list.big'), onSize: () => big.set(!big.on) } : null}
         closeLabel={t(`${form}.close`)}
         onClose={floor ? null : onClose}
       />
@@ -147,6 +152,7 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
                       door={door}
                       noMessage={t('row.noMessage')}
                       newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
+                      current={current !== null && row.key === current}
                       picture={<ChatPicture floor picture={null} door={door} title={row.title} />}
                       onPick={rooms.open}
                     />
@@ -157,6 +163,7 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
                       door={door}
                       noMessage={t('row.noMessage')}
                       newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
+                      current={current !== null && row.key === current}
                       read={read ?? null}
                       badge={SEARCH_BUILT ? <MentionBadge {...slot} chat={row.chat} row={row.row} /> : null}
                       onPick={onPick}

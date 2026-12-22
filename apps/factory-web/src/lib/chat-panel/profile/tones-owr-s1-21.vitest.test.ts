@@ -64,7 +64,11 @@ describe('owr-s1-21 L5 — a face takes the colour the open chat\'s bubbles gave
     expect(partner).toContain('if (sinkTones) sinkTones(faceTonesOf(feed.map((message) => ({ senderKey: message.senderKey, authorFaceKey: message.source.authorFaceKey })), tones))')
     const panel = readFileSync(new URL('../view/ChatPanel.tsx', import.meta.url), 'utf8')
     expect(panel).toContain('const chatTones = listTones && listTones.chat === chatText ? listTones.tones : null')
-    expect(panel).toContain('<ListTonesSinkContext.Provider value={sinkTones}>\n            <ChatTonesContext.Provider value={chatTones}>{body}</ChatTonesContext.Provider>\n          </ListTonesSinkContext.Provider>')
+    // one provider around the list, the chat and its facts: small, they stand one at a time; big, side by side
+    const inside = panel.slice(panel.indexOf('<ListTonesSinkContext.Provider value={sinkTones}>'), panel.indexOf('</ListTonesSinkContext.Provider>'))
+    expect(inside).toContain('<ChatTonesContext.Provider value={chatTones}>')
+    expect(inside).toContain('<div className="fw-cp-col is-talk">{body}</div>')
+    expect(inside).toContain('{facts}')
     // a list that draws again with the same colours changes nothing (no render loop)
     expect(panel).toContain('was && was.chat === chatText && sameTones(was.tones, tones) ? was : { chat: chatText, tones }')
   })

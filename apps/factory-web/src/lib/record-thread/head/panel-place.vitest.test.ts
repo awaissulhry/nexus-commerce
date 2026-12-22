@@ -198,7 +198,7 @@ describe('owr-s1-14 — the office chat searches with the SAME chat search as th
     expect(panel).toContain("finding: view.kind === 'find',")
     expect(panel).not.toContain("door !== 'office' ? nav.openFind")
     expect(readFileSync(new URL('../RecordThread.tsx', import.meta.url), 'utf8')).toContain('const slash = place?.onFind ?? actions.onSlash')
-    expect(readFileSync(new URL('./view/PanelHead.tsx', import.meta.url), 'utf8')).toContain('onClick={place.finding ? place.onBack : place.onFind}')
+    expect(readFileSync(new URL('./view/PanelHead.tsx', import.meta.url), 'utf8')).toContain('onClick={(place.finding ? place.onBack : null) ?? place.onFind}')
     expect(readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')).toContain('{model.search && !panelPlace.onFind && (')
   })
 })

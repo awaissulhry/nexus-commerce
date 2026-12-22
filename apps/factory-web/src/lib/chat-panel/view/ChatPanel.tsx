@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { useLocale, useT } from '../../i18n/provider'
 import { createTranslator, messagesFor } from '../../i18n/messages' // owr-s1-c4b
+import { MessageSquare } from 'lucide-react'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RECORD_PICTURE_NS } from '../../record-picture/view/RecordPicture'
 import { PanelPlaceContext, type PanelPlace } from '../../record-thread/head/panel-place'
@@ -62,6 +63,8 @@ export interface ChatPanelProps {
   readonly onWidth: (width: number, keep: boolean) => void
   /** owr-s1-6: the panel's re-read count (`ChatPanelCore.refreshSeq`): the chat info reads again with the list. */
   readonly refreshSeq?: number
+  /** The big view (the list, the chat and its facts side by side): null where the door or the window has none. */
+  readonly big?: { readonly on: boolean; readonly set: (on: boolean) => void } | null
 }
 
 /**
@@ -80,7 +83,7 @@ export function ChatPanel(props: ChatPanelProps): ReactElement {
   )
 }
 
-function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, tab, unreadMessages, api, read, conversation, narrow, openHrefOf, onNavigate, onPlace, focusSeq = 0, onTab, onPick, onRetry, onMore, onWidth, refreshSeq = 0 }: ChatPanelProps): ReactElement {
+function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, tab, unreadMessages, api, read, conversation, narrow, openHrefOf, onNavigate, onPlace, focusSeq = 0, onTab, onPick, onRetry, onMore, onWidth, refreshSeq = 0, big = null }: ChatPanelProps): ReactElement {
   const t = useT(ns)
   const life = useT('order-life')
   const locale = useLocale()
@@ -102,7 +105,9 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   const bridgeT = useT(CHAT_BRIDGE_NS)
   const bridge = useBridge(floor ? null : target, api, refreshSeq)
   const phone = layout === 'phone'
-  const roomy = !phone && width >= 480 // session 5 N23: room for "Write to the customer and the floor…" in the box
+  // Big: the list and the facts stand beside the chat, so its head needs no way back, no close and no way to the info.
+  const wide = layout === 'big'
+  const roomy = wide || (!phone && width >= 480) // session 5 N23: room for "Write to the customer and the floor…" in the box
   const place = useMemo<PanelPlace | null>(() => {
     if (!target) return null
     const title = raw ? titleOf(raw, door, t) : target.label
@@ -125,9 +130,9 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
             ...(view.kind === 'chat' ? { band: <BridgeBand door={side} phone={phone} chips={insideChips(bridge.people, side, bridge.bridge, bridgeT)} /> } : {}),
           }
         : {}),
-      onBack: nav.back,
-      onClose: floor ? null : nav.close,
-      onInfo: PROFILE_BUILT && chatKeyOf(target) ? nav.openInfo : null,
+      onBack: wide && view.kind !== 'find' ? null : nav.back,
+      onClose: floor || wide ? null : nav.close,
+      onInfo: PROFILE_BUILT && !wide && chatKeyOf(target) ? nav.openInfo : null,
       onPerson: PROFILE_BUILT ? nav.openPerson : null,
       // owr-s1-14 (look r26; prototype chat.js:121 the head's Search, `chatSearchBar` + `chatResults`): the office chat searches with the
       // SAME chat search as the portal (the `find` view) — the office thread's own inline search stays outside the panel only.
@@ -137,14 +142,14 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       ...(onNavigate ? { onNavigate } : {}),
       narrow,
     }
-  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind, bridge, bridgeT, phone, roomy])
+  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind, bridge, bridgeT, phone, roomy, wide])
   useEffect(() => onPlace?.(place), [onPlace, place])
 
   // Over the page and on a phone: from under the top bar (measured as RecordFrame measures its dock) to the bottom edge — owr-s1-10
   // (item 2): on a phone the open chat covers the bottom bar, its composer at the screen's bottom (chat-panel.css).
   useLayoutEffect(() => {
     const element = aside.current
-    if (!element || layout === 'beside') return
+    if (!element || layout === 'beside' || layout === 'big') return
     const measure = () => {
       const bar = document.querySelector<HTMLElement>('header[role="banner"]')
       element.style.setProperty('--fw-cp-top', `${Math.round(bar?.getBoundingClientRect().bottom ?? 0)}px`)
@@ -153,6 +158,40 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [layout])
+
+  // Big: it stands in the page's place. The page keeps its state under it, and nobody tabs or reads into what they do not see.
+  useEffect(() => {
+    if (layout !== 'big') return
+    const page = aside.current?.parentElement?.querySelector<HTMLElement>(':scope > .fw-office-page') ?? null
+    if (!page || page.inert) return
+    page.inert = true
+    return () => {
+      page.inert = false
+    }
+  }, [layout])
+
+  // Big or small was pressed: the list is drawn in another place, so its button there keeps the focus (a chat's box takes it otherwise).
+  const wasWide = useRef(wide)
+  useEffect(() => {
+    if (wasWide.current === wide) return
+    wasWide.current = wide
+    if (document.activeElement === null || document.activeElement === document.body) aside.current?.querySelector<HTMLElement>('.fw-cp-size')?.focus()
+  }, [wide])
+
+  // Back to the list, a person or the info: what was pressed is gone, so the focus goes to the chat just left, or to the way back.
+  const lastView = useRef({ kind: view.kind, chat: target ? keyOf(target) : null })
+  useEffect(() => {
+    const was = lastView.current
+    lastView.current = { kind: view.kind, chat: target ? keyOf(target) : was.chat }
+    if (floor || was.kind === view.kind || (view.kind !== 'list' && view.kind !== 'person' && view.kind !== 'info')) return
+    const frame = requestAnimationFrame(() => {
+      const element = aside.current
+      if (!element || (document.activeElement !== null && document.activeElement !== document.body)) return
+      const row = view.kind === 'list' && was.chat ? element.querySelector<HTMLElement>(`[data-chat="${CSS.escape(was.chat)}"]`) : null
+      ;(row ?? element.querySelector<HTMLElement>(view.kind === 'list' ? '.fw-cp-row' : '.fw-cpp-head button') ?? element).focus({ preventScroll: row === null })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [view.kind, target, floor])
 
   // The focus into the panel once per open: the composer when it opens at a chat (the thread may still be reading), else the first row.
   // owr-s1-17 (look r7; prototype app.js:76 has no phone exception): on a phone too.
@@ -258,21 +297,35 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   )
   const chatTones = listTones && listTones.chat === chatText ? listTones.tones : null
   const form = formOf(door)
-  const body =
-    view.kind === 'person' ? (
-      <PersonProfile {...slot} personKey={view.person} />
-    ) : view.kind === 'info' ? (
-      <ChatInfo {...slot} refresh={refreshSeq} />
-    ) : view.kind === 'find' ? (
+  const listOf = (current: string | null) => (
+    <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} refresh={refreshSeq} narrow={narrow} big={big} current={current} />
+  )
+  /** One chat, or find in it. */
+  const talk = (of: ChatView): ReactNode =>
+    of.kind === 'find' ? (
       <>
         <PanelHead />
         <ChatSearch {...slot} inChat />
       </>
-    ) : view.kind === 'chat' ? (
+    ) : of.kind === 'chat' || (wide && of.kind === 'info') ? (
       <div className="fw-cp-chat">{conversation}</div>
-    ) : (
-      <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} refresh={refreshSeq} narrow={narrow} />
-    )
+    ) : null
+  // Small: one of them at a time. Big: the chat stays where it is, its facts (or a person of it) beside it.
+  const body = wide
+    ? (talk(shown) ?? (
+        <div className="fw-cp-empty is-pick">
+          <MessageSquare aria-hidden />
+          <div>{t('panel.pick')}</div>
+        </div>
+      ))
+    : view.kind === 'person'
+      ? <PersonProfile {...slot} personKey={view.person} />
+      : view.kind === 'info'
+        ? <ChatInfo {...slot} refresh={refreshSeq} />
+        : (talk(view) ?? listOf(null))
+  // × on a person beside the chat goes back to the facts; it never closes the chat.
+  const factsNav = useMemo<ChatNav>(() => ({ ...nav, close: nav.back }), [nav])
+  const facts = wide && PROFILE_BUILT ? (view.kind === 'person' ? <PersonProfile {...slot} personKey={view.person} /> : chat ? <ChatInfo {...slot} refresh={refreshSeq} beside /> : null) : null
   return (
     <ChatNavContext.Provider value={nav}>
       <PanelPlaceContext.Provider value={view.kind === 'list' ? null : place}>
@@ -285,9 +338,18 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
           style={{ ['--fw-cp-w' as string]: layout === 'phone' ? '100%' : `${Math.round(width)}px` }}
           onKeyDown={onKeyDown}
         >
-          {!floor && layout !== 'phone' ? <ResizeEdge width={width} label={t(`${form}.edge`)} hint={t(`${form}.edgeHint`)} onWidth={onWidth} /> : null}
+          {!floor && layout !== 'phone' && !wide ? <ResizeEdge width={width} label={t(`${form}.edge`)} hint={t(`${form}.edgeHint`)} onWidth={onWidth} /> : null}
           <ListTonesSinkContext.Provider value={sinkTones}>
-            <ChatTonesContext.Provider value={chatTones}>{body}</ChatTonesContext.Provider>
+            {/* The same places small and big: the chat is not drawn anew when its size changes. */}
+            <ChatTonesContext.Provider value={chatTones}>
+              {wide ? <div className="fw-cp-col is-list">{listOf(chatText)}</div> : null}
+              <div className="fw-cp-col is-talk">{body}</div>
+              {facts ? (
+                <section className="fw-cp-col is-facts" aria-label={t('panel.facts')}>
+                  <ChatNavContext.Provider value={factsNav}>{facts}</ChatNavContext.Provider>
+                </section>
+              ) : null}
+            </ChatTonesContext.Provider>
           </ListTonesSinkContext.Provider>
         </aside>
       </PanelPlaceContext.Provider>

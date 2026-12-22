@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
 import { ChatPeopleHostProvider, chatPeopleHostOf, NO_PEOPLE_HOST } from '../../../lib/chat-panel/profile'
@@ -77,7 +77,7 @@ function Host({ session, prefix, reads, children }: { readonly session: OfficeSe
   const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client }), [session.permissions, pageCompany, client])
   const enabled = reads // without threads.read: no read, no live, no context (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
+  const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled, offersBig: true })
   const coreRef = useRef(core)
   coreRef.current = core
 
@@ -89,6 +89,15 @@ function Host({ session, prefix, reads, children }: { readonly session: OfficeSe
   const [host, setHost] = useState<HTMLElement | null>(null)
   const [place, setPlace] = useState<PanelPlace | null>(null)
   const showing = core.shown && offered && sameTarget(core.shown, offered) ? offered : null
+
+  // Another page while the chat is big: it stands beside that page (the person sees where they went).
+  const path = usePathname()
+  const lastPath = useRef(path)
+  useEffect(() => {
+    if (lastPath.current === path) return
+    lastPath.current = path
+    coreRef.current.makeRoom()
+  }, [path])
 
   // ── live: the count follows the thread changes (debounced 1 s) and comes back after a reconnect (and on the tab's fallback poll); the
   // list too, only while the panel is open (gh-b-17, chatReadsOf: asked when the read starts; opening the panel reads the list) ──
@@ -219,6 +228,7 @@ function Panel({ state }: { state: OfficeChatState }) {
       onMore={core.readMore}
       onWidth={core.onWidth}
       refreshSeq={core.refreshSeq}
+      big={core.big}
     />
   )
 }

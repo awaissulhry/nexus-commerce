@@ -59,6 +59,57 @@
   padding-block-end: env(safe-area-inset-bottom);
 }
 
+/* ── big: the list, the chat and its facts side by side, in the page's place (beside the rail, which still opens over it) ── */
+.fw-cp-col {
+  display: contents;
+}
+
+.fw-cp.is-big {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 66px 0;
+  inline-size: auto;
+  z-index: calc(var(--nds-z-actionbar) + 1);
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  border-inline-start: 0;
+  box-shadow: none;
+}
+
+.fw-cp.is-big:has(> .is-facts) {
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) minmax(260px, 310px);
+}
+
+.fw-cp.is-big > .fw-cp-col {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.fw-cp.is-big > .fw-cp-col.is-list,
+.fw-cp.is-big > .fw-cp-col.is-talk {
+  border-inline-end: 1px solid var(--nds-border);
+}
+
+.fw-cp.is-big > .fw-cp-col.is-facts {
+  background: var(--nds-surface);
+}
+
+.fw-cp.is-big .fw-cpp.is-beside .fw-cpp-body {
+  background: var(--nds-surface);
+}
+
+/* a chat you read: the lines keep a length the eye follows */
+.fw-cp.is-big .fw-cp-row.is-on {
+  background: var(--nds-primary-soft);
+}
+
+.fw-cp-empty.is-pick {
+  margin: auto;
+}
+
 /* ── the edge: 9 px on the start side, a 3 × 44 grip; primary on hover, focus and while dragging ─────────────────────────────── */
 .fw-cp-edge {
   position: absolute;

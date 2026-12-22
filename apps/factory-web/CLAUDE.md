@@ -877,6 +877,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   its buttons stay in the page for a screen reader and a keyboard. A new act of a message goes into `menu.rows`, never beside the bubble.
   The worker's box (`src/floor/chat/view/{Composer,Answers}.tsx`): camera · words · hand · voice; the hand and "Problem" open the floor's ONE help window
   (`floor/basket/help/HelpWindow`), where a chat calls nobody a paper takes the hand's place.
+  A photo or a voice taken with no network waits on the device (`src/floor/chat/media-kept.ts`, IndexedDB, at most 20) and goes with the next waiting
+  text; a file the device lost says so and is never sent as an empty message.
+  Big (`chat-panel/width.ts` BIG_FROM, `use-chat-panel.ts` `offersBig`; the office only): the list, the chat and its facts side by side in the page's
+  place; the page under it is `inert` and keeps its state; another page puts the chat beside it. A slot in the facts gets `beside`.
 - `src/areas/home/design-desk/` — the designer's day on one page: `work.ts` (pure: to draw, on the way, approved; a tile counts the cards of its part),
   `use-desk-send.ts` (a dropped design stands on the card until Send; Send = the file onto the order + the ONE ask of a design with a word to the office;
   Undo takes it back; a file for the worker = the basket's floor note + the answered ask), `view/{WorkCard,SideCards}.tsx`.
