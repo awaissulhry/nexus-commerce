@@ -189,7 +189,7 @@ describe('"Fill in the usual things"', () => {
 
   it('a person with one right fills their part only', () => {
     const plan = fillPlanOf(
-      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null },
+      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null },
       [1, 2, 3, 4, 5, 6],
     )
     expect(partsOf(plan)).toEqual(['baskets'])

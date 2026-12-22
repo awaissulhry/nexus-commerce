@@ -183,7 +183,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },

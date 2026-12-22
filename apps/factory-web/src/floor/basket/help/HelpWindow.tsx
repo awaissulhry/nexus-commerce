@@ -200,7 +200,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   /** What the recorded note or photo goes with: its code and whether it is a photo (Photo · Voice of the Problem window). */
   const mediaOf = useRef<{ readonly code: string; readonly photo: boolean }>({ code: VOICE_ASK, photo: false })
 
-  const onAction = (action: WindowAction) => {
+  const onAction = (action: WindowAction): void => {
     switch (action.type) {
       case 'department':
         return void pick(action.id)
