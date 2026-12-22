@@ -1,5 +1,6 @@
 'use client'
 
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy } from 'lucide-react'
 import { KIND_RULES, ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
@@ -770,7 +771,7 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
   const counts: HeadModel['counts'] = {}
   if (tasks) counts.tasks = { kind: 'tasks', count: tasks.length, lines: tasks.map((task) => ({ id: task.id, label: task.title, meta: [task.assignee?.name, task.dueDate ? formatDate(task.dueDate, { locale }) : null].filter(Boolean).join(' · ') || null })) }
   const requests = approvals.model?.read.status === 'ready' ? approvals.model.read.requests.filter((request) => request.status === 'OPEN') : null
-  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: request.question || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
+  if (requests) counts.approvals = { kind: 'approvals', count: requests.length, lines: requests.map((request) => ({ id: request.id, label: inLanguage(request.question, locale) || KIND_RULES[request.kind].name[locale === 'en' ? 'en' : 'it'], meta: `${request.party.name} · ${formatDate(request.dueAt, { locale })}` })) }
   const live = shares.model?.read.status === 'ready' ? shares.model.read.data.shares.filter((share) => share.state === 'LIVE') : null
   if (live) counts.partners = { kind: 'partners', count: live.length, lines: live.map((share) => ({ id: share.id, label: share.contact?.name ?? share.email, meta: formatDate(share.expiresAt, { locale }) })) }
   if (followers.data) counts.followers = { kind: 'followers', count: followers.data.count, lines: followers.data.followers.map((entry) => ({ id: entry.userId, label: entry.name, meta: tr(followReasonKey(entry.reason)) })) } satisfies CountPopoverModel

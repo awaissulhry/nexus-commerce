@@ -20,7 +20,7 @@ import { DESK_NS, DesignDeskView, type DesignDeskModel, type DeskSendCard } from
 import { useToast } from '@nexus/ui/components'
 import { askApproval } from '../../../record-panels/approvals/api'
 import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
-import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
+import { designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
 import { romeToday } from '../../sales/orders/model'
 import { useDesignSend } from '../../_shared/design-look/use-design-send' // the look, then the send
 import { designerContactApiOf } from '../../../lib/designer-contact/api'
@@ -80,8 +80,7 @@ function DeskContainer() {
     const record = { type: card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.orderId }
     if (!card.toOffice) return designSend.look({ record, number: card.number, fileId: card.send.pictureFileId, language: card.send.language, customer: card.customer, partyId: null, order: card.number })
     setSending(card.orderId)
-    const say = flowWordsFor(card.send.language, 'outside')
-    askApproval(api, designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }))
+    askApproval(api, designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: designQuestion }))
       .then((answer) => {
         toast(t(answer.request === null ? 'design.withOffice' : 'design.sent'), 'success')
         load()
