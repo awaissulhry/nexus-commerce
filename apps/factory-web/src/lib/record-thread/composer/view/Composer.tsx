@@ -299,6 +299,8 @@ export function Composer(props: ComposerProps) {
           tone: AUDIENCE_TONE[one],
           icon: <Icon size={14} aria-hidden />,
           label: tabWords(one),
+          // Through the office the whole sentence gets shorter: the line over the box says it too.
+          ...(one === 'customer' ? { name: context.passOn ? tabWords(one) : party } : {}),
           pressed: audience === one,
           held,
           ...(one === 'floor' && !room ? { about: context.recordType === 'SalesOrder' ? t('floor.onOrder', { limit: FLOOR_TEXT }) : t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT }) } : {}),
