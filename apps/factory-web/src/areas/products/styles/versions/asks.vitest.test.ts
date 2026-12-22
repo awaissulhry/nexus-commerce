@@ -123,9 +123,9 @@ describe('step 3 — the face on the page', () => {
   it('the owner: the answer line, Revisions with Draft / Released / Replaced, Changes asked (yellow, Open / Done, Mark as done), the field, More closed last', () => {
     const html = renderView(StyleDesign, owner(), 'en')
     const text = textOf(html)
-    expect(text).toContain('Rev 2 released · Rev 3 draft. A released revision is frozen. A change goes into the next revision.')
+    expect(text).toContain('Version 2 released · Version 3 draft. A released version is frozen. A change goes into the next version.')
     const revisions = textOf(part(html, 'pd-vr-revisions', 'pd-vr-asks'))
-    for (const words of ['Revisions', 'Revision 3', 'Revision 2', 'Revision 1', 'Draft', 'Released', 'Replaced', 'Bianca Demo']) expect(revisions).toContain(words)
+    for (const words of ['Versions', 'Version 3', 'Version 2', 'Version 1', 'Draft', 'Released', 'Replaced', 'Bianca Demo']) expect(revisions).toContain(words)
     const asks = part(html, 'pd-vr-asks', 'pd-vr-more')
     expect(asks).toContain('fw-sec-tone-yellow')
     for (const words of ['Changes asked', 'A wider collar', 'Open', 'Done', 'Mark as done', 'What must change?', 'Ask for the change']) expect(textOf(asks)).toContain(words)
@@ -139,7 +139,7 @@ describe('step 3 — the face on the page', () => {
     // Four eyes: one's own ask is held with why; a colleague's is not.
     expect(asks).toContain('You asked for this change: another person marks it as done (four eyes).')
     expect(html.indexOf('id="pd-vr-asks"')).toBeLessThan(html.indexOf('id="pd-vr-more"'))
-    expect(textOf(part(html, 'pd-vr-more'))).toContain('Compare revisions')
+    expect(textOf(part(html, 'pd-vr-more'))).toContain('Compare versions')
   })
   it('none asked: "No change is asked." and the section is not yellow', () => {
     const html = renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks({ part: { status: 'ready', value: { rows: [], complete: true } } }) }), 'en')
@@ -150,7 +150,7 @@ describe('step 3 — the face on the page', () => {
   it('Sales (walk 66): the revisions-only view asks for a change; no "Mark as done", no More (no BOM right), no amount', () => {
     const html = renderView(StyleDesign, sales(), 'en')
     const text = textOf(html)
-    expect(text).toContain('A released revision is frozen. A change goes into the next revision.')
+    expect(text).toContain('A released version is frozen. A change goes into the next version.')
     expect(text).toContain('What must change?')
     expect(text).toContain('Ask for the change')
     expect(text).not.toContain('Mark as done')

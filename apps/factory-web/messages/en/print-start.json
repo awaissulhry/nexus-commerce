@@ -114,7 +114,9 @@
       "NO_CE_CLASS": "It protects people, and its CE class is not set yet.",
       "CHANGE_ORDER_NOT_APPROVED": "A change of it is not approved yet.",
       "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later.",
-      "NO_START_SIZE": "Line {line}: no start size is written. {size} is used."
+      "NO_START_SIZE": "Line {line}: no start size is written. {size} is used.",
+      "FIRST_YES_WAITS_one": "Line {line}: {count} piece waits for the customer’s yes to the first piece.",
+      "FIRST_YES_WAITS_other": "Line {line}: {count} pieces wait for the customer’s yes to the first piece."
     },
     "floor": {
       "none": "The floor sees the picture of the product: this piece has no design.",

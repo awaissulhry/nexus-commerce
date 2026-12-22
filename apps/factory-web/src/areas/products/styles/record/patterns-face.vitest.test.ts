@@ -51,7 +51,7 @@ describe('step 2 — the face on the page', () => {
     expect(html.indexOf('id="pd-pt-pieces"')).toBeLessThan(html.indexOf(`id="${PATTERNS_MORE}"`))
     expect(html.slice(html.indexOf(`id="${PATTERNS_MORE}"`))).toContain('<details')
     expect(text).toContain('Show more')
-    expect(text).not.toContain('Revision 3 is released')
+    expect(text).not.toContain('Version 3 is released')
   })
   it('no Pattern step: "No pattern. …" and no pieces section; More stays', () => {
     const style = { ...demoStyle(), routeSummary: noPattern }
@@ -69,7 +69,7 @@ describe('step 2 — the face on the page', () => {
     const html = renderView(StyleDesign, recordModel('owner', { tab: 'patterns', revisionId: REV.r2, pieces: ready(demoPieces({ revision: REVISIONS[1] })) }), 'en')
     const more = html.indexOf(`id="${PATTERNS_MORE}"`)
     expect(textOf(html.slice(0, more))).not.toContain('is released')
-    expect(textOf(html.slice(more))).toContain('Revision 2 is released: its pattern pieces are frozen.')
+    expect(textOf(html.slice(more))).toContain('Version 2 is released: its pattern pieces are frozen.')
     expect(textOf(html)).not.toContain('is released and frozen: work orders use it exactly as it is')
   })
   it('Materials’ leather grades link opens the closed More (#pd-pt-more)', () => {

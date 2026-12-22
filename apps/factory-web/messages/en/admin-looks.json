@@ -23,7 +23,8 @@
   },
   "card": {
     "picture": "An invoice in the look “{look}”",
-    "all": "Use it on all {count} papers"
+    "all": "Use it on all {count} papers",
+    "named": "{act}: {look}"
   },
   "shown": {
     "madeUp": "Shown with a made-up invoice.",

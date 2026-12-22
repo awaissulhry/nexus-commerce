@@ -73,7 +73,8 @@ describe('the one piece that is made first', () => {
     const change = draw(now([first('CHANGE', 'The logo higher.')]), { rights: sales }, 'it')
     expect(change).toContain('The logo higher.')
     expect(change).toContain('È cambiato: chiedi di nuovo')
-    expect(change).not.toContain('Fai il resto')
+    // Only "without the yes…", in words, never as the row's button.
+    expect(change.replaceAll('Fai il resto senza il sì…', '')).not.toContain('Fai il resto')
   })
 
   it('a yes to another version is no plain yes: which one, and what changed, in the reader’s language', () => {

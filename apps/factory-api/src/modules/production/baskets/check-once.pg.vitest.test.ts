@@ -1694,6 +1694,8 @@ describe('a product that is checked on a sampling plan', () => {
   const cardOf = async (basket: Json) => ((await ok('planner', 'GET', `/production/baskets/board?salesOrderId=${orderId}`)).columns as Json[]).flatMap((column) => column.baskets as Json[]).find((card) => card.bundleId === basket.id)
   const todayRows = async (person: Person) => ((await person.browser.get('/home/today?limit=200', { headers: inCompany })).body.items as Json[]).filter((item) => item.kind === 'FINAL_INSPECTION' && item.record.id === WO.plan.id)
   let orderId = ''
+  let traced = 'BATCH'
+  const tracedAs = (way: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = '${way}' WHERE id = '${A.style}'; COMMIT;`)
 
   beforeAll(async () => {
     const [planId, versionId, author, approver] = [newId(), newId(), inspector2.id, supervisor.id]
@@ -1704,8 +1706,12 @@ describe('a product that is checked on a sampling plan', () => {
     await addLot('PLAN', ['H19'])
     const line = await salesOrderLine(12, 'SO-PLAN')
     orderId = (await admin<{ id: string }>('SELECT "orderId"::text AS id FROM "SalesOrderLine" WHERE id = $1', [line]))[0]!.id
-    await sewnOrder('plan', line, 2, 'H19', { protectors: `T-${run}-PRO` })
+    // Made as batches: no serial number is asked at the sewing.
+    traced = (await admin<{ way: string }>('SELECT "garmentTracking"::text AS way FROM "Style" WHERE id = $1', [A.style]))[0]!.way
+    await tracedAs('BATCH')
+    await sewnOrder('plan', line, 2, 'H19')
   })
+  afterAll(() => tracedAs(traced))
 
   it('waits for its final inspection also when its basket stands past the quality step: in the list, on Today, on the order', async () => {
     const [packed, waiting] = BASKETS.plan as [Json, Json]
@@ -1717,7 +1723,7 @@ describe('a product that is checked on a sampling plan', () => {
     }
     expect(await todayRows(inspector1)).toMatchObject([{ state: 'NOT_STARTED', category: 'ALERT', sentence: expect.stringContaining('2 pieces wait for their final inspection') }])
     // Who may not check is not asked to.
-    expect(await todayRows(maker)).toEqual([])
+    expect(await todayRows(supervisor)).toEqual([])
   })
 
   it('names the check once it is open, and is back to "not started" when that one is cancelled', async () => {

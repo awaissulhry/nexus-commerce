@@ -18,9 +18,28 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/h
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, askedPieces, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, askedPieces, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, readsFor, saidFrom, saidText, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
+
+/** The typed reasons, in this tab only. */
+const KEPT = 'fw-quality-label-said'
+const kept = {
+  read(): string | null {
+    try {
+      return window.sessionStorage.getItem(KEPT)
+    } catch {
+      return null
+    }
+  },
+  write(text: string) {
+    try {
+      window.sessionStorage.setItem(KEPT, text)
+    } catch {
+      // A private window: it lives on the page only.
+    }
+  },
+}
 
 /**
  * The Quality check container (`/w/<company>/quality/check`): reads the three lists, and for the baskets chosen their step's list and this
@@ -61,9 +80,16 @@ function QualityCheckContainer() {
   const [show, setShow] = useState<Show>(SHOW_ALL)
   const [chosen, setChosen] = useState<readonly string[]>(() => (asked ? [asked] : []))
   const [draft, setDraft] = useState<Draft>(NEW_DRAFT)
-  /** Why pieces go without a garment label: said once for an order, shown again for its next pieces (this visit only). */
+  /** Why pieces go without a garment label: said once for an order, shown again for its next pieces, and kept while this tab is open. */
   const [labelReason, setLabelReason] = useState<string | null>(null)
   const labelSaid = useRef(new Map<string, string>())
+  useEffect(() => {
+    labelSaid.current = saidFrom(kept.read())
+  }, [])
+  const keepReason = (orders: readonly string[], reason: string) => {
+    for (const id of orders) labelSaid.current.set(id, reason)
+    kept.write(saidText(labelSaid.current))
+  }
   const [baskets, setBaskets] = useState<Read<readonly CheckBasket[]>>(reading())
   const [notGood, setNotGood] = useState<NotGoodState | null>(null)
   const [back, setBack] = useState<BackState | null>(null)
@@ -169,7 +195,7 @@ function QualityCheckContainer() {
       const basket = baskets.value!.find((one) => (kindOf(row) === 'RELEASE' ? one.basket.id === row.bundleId : one.basket.workOrderId === row.workOrderId))
       const waits = kindOf(row) === 'RELEASE' ? (basket?.check?.standing?.waits ?? []) : (ahead.get(row.bundleId) ?? [])
       const body = passBody(row, basket, draft, id, { reason: labelNow, waits })
-      if (body.override) labelSaid.current.set(row.workOrderId, body.override.reason)
+      if (body.override) keepReason([row.workOrderId], body.override.reason)
       return body
     })
     try {
@@ -259,6 +285,7 @@ function QualityCheckContainer() {
         setNotGood(null)
         return setDraft(action.draft)
       case 'labelReason':
+        keepReason(rows.map((row) => row.workOrderId), action.reason)
         return setLabelReason(action.reason)
       case 'notGood':
         return setNotGood(action.state)

@@ -114,7 +114,9 @@
       "NO_CE_CLASS": "Protegge le persone, e la sua classe CE non è ancora scelta.",
       "CHANGE_ORDER_NOT_APPROVED": "Una sua modifica non è ancora approvata.",
       "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi.",
-      "NO_START_SIZE": "Riga {line}: non è scritta la taglia di partenza. Si usa la {size}."
+      "NO_START_SIZE": "Riga {line}: non è scritta la taglia di partenza. Si usa la {size}.",
+      "FIRST_YES_WAITS_one": "Riga {line}: {count} pezzo aspetta il sì del cliente al primo pezzo.",
+      "FIRST_YES_WAITS_other": "Riga {line}: {count} pezzi aspettano il sì del cliente al primo pezzo."
     },
     "floor": {
       "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",

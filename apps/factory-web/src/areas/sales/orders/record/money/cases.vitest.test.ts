@@ -58,7 +58,7 @@ describe('F-OM T.1: the Money lane\'s gallery cases', () => {
     expect(textOf(draw('om-price-accepted'))).toContain('Accepted by hand')
     expect(textOf(draw('om-price-accepted'))).toContain('Bea Esempio')
     const margin = textOf(draw('om-margin'))
-    for (const words of ['Based on: cost at quote', 'rev 2', 'Commission', 'Target', 'From the shipments']) expect(margin, words).toContain(words)
+    for (const words of ['Based on: cost at quote', 'version 2', 'Commission', 'Target', 'From the shipments']) expect(margin, words).toContain(words)
     const failed = textOf(draw('om-failed'))
     expect(failed).toContain('Part of the money could not be read')
     expect(failed).not.toContain('Nothing to collect')

@@ -515,7 +515,7 @@ describe('owr-s4-14b — Materials as the design', () => {
     expect(tab).not.toContain('const sized = !style.mtmAllowed && bom.sizes.length > 1')
   })
   it('SP-8: the owner\'s lock line "… A cost can change at any time." (en + it); the designer reads the Wait (no material right)', () => {
-    expect(CATALOGUE.en['products-overview']!['mat.lockCost']).toBe('Revision {revision} is released: its material list is frozen. A cost can change at any time.')
+    expect(CATALOGUE.en['products-overview']!['mat.lockCost']).toBe('Version {revision} is released: its material list is frozen. A cost can change at any time.')
     for (const locale of LOCALES) expect(CATALOGUE[locale]['products-overview']!['mat.lockCost'], locale).toBeTruthy()
     const lock = readFileSync(new URL('../record/view/LockLine.tsx', import.meta.url), 'utf8')
     expect(lock).toContain(') : start && !startHeld ? (')
