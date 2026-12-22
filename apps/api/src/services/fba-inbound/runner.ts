@@ -106,8 +106,11 @@ class StillRunning extends Error { constructor(readonly why = 'still running at 
 class CancelRequested extends Error {}
 /** The plan moved under the run (another writer): re-read and go on from its new status. */
 class PlanMoved extends Error {}
-/** Nothing of the booking is at Amazon and it must not go: the plan waits for a person again, with these words. */
-class BackToPerson extends Error {}
+/** Nothing of the booking is at Amazon and it must not go: the plan waits for a person again, with these words. `options` =
+ *  Amazon's price moved: the options with the new one. */
+class BackToPerson extends Error {
+  constructor(message: string, readonly options?: FbaPlanOptions) { super(message) }
+}
 /** Amazon (or the box rule) refused: the plan is FAILED with these problems. `logged` = the step log already has them. */
 class StepFailed extends Error {
   constructor(message: string, readonly problems: FbaAmazonProblem[], readonly call: FbaAmazonOperation | null = null,
@@ -993,7 +996,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
     const boxes = boxesStanding(stepsOf(ctx.row), null, ctx.now())
     if (boxes.state === 'GOING' || boxes.state === 'UNCLEAR') throw new BackToPerson(`Nothing was booked: ${FBA_BOXES_UNCLEAR_WORDS}`)
     const price = agreed ? await priceNow() : null
-    if (price && price.ok === false && !price.placed) throw new BackToPerson(`Nothing was booked: ${price.words}`)
+    if (price && price.ok === false && !price.placed) throw new BackToPerson(`Nothing was booked: ${price.words}`, price.options)
   }, () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId))
 
   // 2. One FBAShipment per Amazon shipment, by its FBA15… id (the status poll reads them).
@@ -1297,7 +1300,7 @@ async function waitPlan(ctx: Ctx, at: Date): Promise<void> {
 async function handleError(ctx: Ctx, error: unknown): Promise<StepResult> {
   if (error instanceof CancelRequested || error instanceof PlanMoved) return 'continue'
   if (error instanceof BackToPerson) {
-    await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: error.message, lastErrorAt: ctx.now() }), ['CONFIRMING'])
+    await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: error.message, lastErrorAt: ctx.now(), ...(error.options ? { options: json(error.options) } : {}) }), ['CONFIRMING'])
     return 'stop'
   }
   if (error instanceof StillRunning) {

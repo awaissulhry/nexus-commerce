@@ -176,7 +176,7 @@ export interface FbaChoicePrice extends FbaAgreedPrice {
  * ended, a fee or a quote without an amount, and two currencies are refused, never read as 0.
  */
 export function fbaChoicePrice(
-  options: FbaPlanOptions | null | undefined, packing: FbaPackingSnapshot | null | undefined, choice: FbaChoiceRequest, now: string,
+  options: FbaPlanOptions | null | undefined, packing: Pick<FbaPackingSnapshot, 'fees'> | null | undefined, choice: FbaChoiceRequest, now: string,
 ): { ok: true; price: FbaChoicePrice } | { ok: false; words: string } {
   const no = (words: string) => ({ ok: false as const, words })
   const ended = (iso: string | null | undefined) => !!iso && !(Date.parse(iso) > Date.parse(now))

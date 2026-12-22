@@ -9,12 +9,13 @@
  *   GET  /fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT   → 200 FbaSendDraft (+ the open draft's lines)
  *   GET  /fba/inbound/send-draft?planId=<draft>                          → 200 FbaSendDraft (the draft's own)
  *   POST /fba/inbound/drafts                    (Idempotency-Key)        → 200 { planId }      "Add to draft"
+ *   POST /fba/inbound/drafts/from-need          (Idempotency-Key)        → 200 FbaDraftFromNeedAnswer   "Send 36 units"
  *   PATCH /fba/inbound/plans/:id                                         → 200 FbaPlanView     edit a DRAFT
  *   DELETE /fba/inbound/plans/:id                                        → 200 { planId, deleted: true }
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → 202 { planId }      "Send to Amazon"
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit=  (or open=1) → 200 FbaPlanListAnswer
  *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404 (+ FB-17c window facts)
- *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView     FbaBookRequest: with the shown price
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → 200 FbaPlanView
  *   GET  /fba/inbound/shipments/:id/labels                               → 200 { downloadUrl }
@@ -25,14 +26,15 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
-  FBA_PLAN_VIEWS,
-  type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
+  FBA_PLAN_VIEWS, FBA_SEND_COPY,
+  type FbaAgreedPrice, type FbaBookRequest, type FbaDraftAddRequest, type FbaDraftFromNeedRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
   type FbaPackingFeeOffer, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
+import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
 
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
 function actorOf(request: FastifyRequest): FbaActor {
@@ -48,6 +50,15 @@ function packingFeeOf(value: unknown): FbaPackingFeeOffer | undefined {
     throw new FbaSendError('REFUSED', 'packingFee names packingOptionId, feeCents and currency. Nothing was accepted.')
   }
   return { packingOptionId, feeCents: feeCents as number, currency }
+}
+
+/** The price the pressed button showed. Missing (an old browser tab) or not a price = refused: nobody books a price not seen. */
+function shownPriceOf(value: unknown): FbaAgreedPrice {
+  const { carrierCents, feeCents, currency } = (value ?? {}) as Record<string, unknown>
+  if (!Number.isInteger(carrierCents) || (carrierCents as number) < 0 || !Number.isInteger(feeCents) || typeof currency !== 'string' || !currency) {
+    throw new FbaSendError('REFUSED', FBA_SEND_COPY.noShownPrice)
+  }
+  return { carrierCents: carrierCents as number, feeCents: feeCents as number, currency }
 }
 
 /** `a,b` or `productIds=a&productIds=b` → ['a', 'b']. */
@@ -94,6 +105,10 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
     return answer(reply, () => addToDraft(body, actorOf(request), 'matrix'))
   })
 
+  app.post('/fba/inbound/drafts/from-need', async (request, reply) => {
+    return answer(reply, () => draftFromNeed((request.body ?? {}) as FbaDraftFromNeedRequest, actorOf(request)))
+  })
+
   app.get('/fba/inbound/plans', async (request, reply) => {
     const q = (request.query ?? {}) as Record<string, unknown>
     const productId = typeof q.productId === 'string' && q.productId.trim() ? q.productId.trim() : null
@@ -136,7 +151,8 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
     const who = actorOf(request)
     return answer(reply, () => {
       if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
-      return confirmChoice(id, (request.body ?? {}) as FbaChoiceRequest, { ...who, userId: who.userId })
+      const body = (request.body ?? {}) as FbaBookRequest
+      return confirmChoice(id, body, { ...who, userId: who.userId }, { agreed: shownPriceOf(body.shownPrice), inWindow: true })
     })
   })
 

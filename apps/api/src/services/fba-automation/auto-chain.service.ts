@@ -353,7 +353,8 @@ export async function bookPlan(planId: string, body: Record<string, unknown>, wh
   }
   await prisma.fbaSendDecision.create({ data })
   try {
-    const view = await confirmChoice(planId, read.pick.choice, { actor: who.actor, userId: who.userId, isOwner: who.isOwner })
+    const view = await confirmChoice(planId, read.pick.choice, { actor: who.actor, userId: who.userId, isOwner: who.isOwner },
+      { agreed: { carrierCents: read.pick.carrierCents ?? 0, feeCents: read.pick.feeCents ?? 0, currency: 'EUR' }, inWindow: true })
     await auditLogService.write({
       userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: planId, action: 'fba_booked_by_person',
       after: { estimateCents: read.estimateCents, carrier: read.pick.carrier, voidableUntil: read.pick.voidableUntil }, metadata: { actor: who.actor, proposalId: card?.id ?? null },

@@ -17,7 +17,9 @@
  * nothing reaches Amazon.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fbaChoicePrice } from '@nexus/shared/fba-booking'
 import { FBA_SEND_COPY, MIXED_BOX_DEFAULT, nextWorkingDay, type FbaPlanOptions } from '@nexus/shared/fba-send'
+import { Prisma } from '@prisma/client'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -300,6 +302,89 @@ describe('confirmChoice — the one door to Amazon\'s final confirms', () => {
     expect(view.confirmedAt).not.toBeNull()
     expect(dispatchFbaPlan).toHaveBeenCalledWith(planId)
     expect(await caught(() => inside(() => send.confirmChoice(planId, CHOICE, person)))).toMatchObject({ code: 'WRONG_STATE' })
+  })
+
+  /* ── the price the person saw (Easy Send) ── */
+
+  const FEE = (amount: number | null) => [{ type: 'FEE', target: 'Placement Services', description: null, value: amount === null ? null : { amount, currency: 'EUR' } }]
+  /** Waits for a choice with these fees; nothing chosen yet. */
+  const priced = async (i: { placementFee?: number | null; packingFee?: number; freight?: boolean; ended?: boolean } = {}) => {
+    const planId = await waiting(i.ended ? new Date(Date.now() - 1_000).toISOString() : undefined)
+    const options = OPTIONS(i.ended ? new Date(Date.now() - 1_000).toISOString() : new Date(Date.now() + 3_600_000).toISOString())
+    if (i.placementFee !== undefined) options.placements[0].fees = FEE(i.placementFee)
+    if (i.freight) for (const s of options.placements[0].shipments) for (const t of s.transport) t.shippingMode = 'FREIGHT_LTL'
+    const packing = { packingOptionId: 'pk-1', fees: i.packingFee ? FEE(i.packingFee) : [], groups: [], sentAt: null }
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { options: options as never, packing: packing as never, choice: Prisma.DbNull, confirmedBy: null, confirmedAt: null } }))
+    vi.mocked(dispatchFbaPlan).mockClear()
+    return planId
+  }
+  const stored = (id: string) => inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { id }, select: { status: true, choice: true, confirmedBy: true } }))
+  const seen = (carrierCents: number, feeCents = 0, currency = 'EUR') => ({ agreed: { carrierCents, feeCents, currency }, inWindow: true })
+  const owner = { ...person, isOwner: true }
+  const press = (id: string, price: ReturnType<typeof seen>, who = person, choice: object = PARTNERED) => caught(() => inside(() => send.confirmChoice(id, choice as never, who, price)))
+
+  it('the price the person saw is not the price any more: nothing is booked, and the words name both; the exact price books once', async () => {
+    const id = await priced()
+    const moved = await press(id, seen(2_340))
+    expect(moved).toMatchObject({ code: 'WRONG_STATE' })
+    expect(moved!.message).toContain('€25.00')
+    expect(moved!.message).toContain('€23.40')
+    expect(moved!.message).toContain('Nothing was booked')
+    // A lower price, a fee that was not shown and another currency are another price too.
+    for (const wrong of [seen(2_600), seen(2_500, 100), seen(2_500, 0, 'GBP')]) expect(await press(id, wrong)).toMatchObject({ code: 'WRONG_STATE' })
+    expect(await stored(id)).toEqual({ status: 'WAITING_FOR_CHOICE', choice: null, confirmedBy: null })
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+    // The job reads Amazon's price once more before it confirms: it needs the price that was seen.
+    expect(await press(id, seen(2_500))).toBeNull()
+    expect(await stored(id)).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-owner', choice: { ...PARTNERED, agreed: { carrierCents: 2_500, feeCents: 0, currency: 'EUR' } } })
+    // The second press of a double press books nothing.
+    expect(await press(id, seen(2_500))).toMatchObject({ code: 'WRONG_STATE' })
+    expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
+  })
+
+  it('an ended option books nothing, at the right price too; a fee without an amount has no price to book', async () => {
+    const ended = await priced({ ended: true })
+    expect(await press(ended, seen(2_500))).toMatchObject({ code: 'OPTIONS_EXPIRED' })
+    const unknown = await priced({ placementFee: null })
+    expect(await press(unknown, seen(2_500), owner)).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('Nothing was booked') })
+    expect(await stored(unknown)).toMatchObject({ status: 'WAITING_FOR_CHOICE', choice: null })
+  })
+
+  it('an Amazon fee above €0: a person who is not the Owner books nothing, at the right price too; the Owner books it', async () => {
+    const id = await priced({ placementFee: 3 })
+    expect(await press(id, seen(2_500, 300))).toMatchObject({ code: 'NEEDS_PERSON', message: expect.stringContaining('only the Owner') })
+    expect(await stored(id)).toMatchObject({ status: 'WAITING_FOR_CHOICE', choice: null, confirmedBy: null })
+    // The Owner who saw no fee does not accept one either.
+    expect(await press(id, seen(2_500, 0), owner)).toMatchObject({ code: 'WRONG_STATE' })
+    expect(await press(id, seen(2_500, 300), owner)).toBeNull()
+    expect(await stored(id)).toMatchObject({ status: 'CONFIRMING', choice: { agreed: { feeCents: 300 } } })
+  })
+
+  it('your own carrier: Amazon has no carrier price, so the price is Amazon\'s fee alone', async () => {
+    const id = await priced()
+    expect(await press(id, seen(1), person, CHOICE)).toMatchObject({ code: 'WRONG_STATE' })
+    expect(await press(id, seen(0), person, CHOICE)).toBeNull()
+  })
+
+  it('a pallet: a person who saw its price in the window books it; an approval from elsewhere never does', async () => {
+    const id = await priced({ freight: true })
+    expect(await caught(() => inside(() => send.confirmChoice(id, PARTNERED, person, { agreed: seen(2_500).agreed })))).toMatchObject({ code: 'NEEDS_PERSON', message: expect.stringContaining('pallet') })
+    expect(await press(id, seen(2_500))).toBeNull()
+  })
+
+  it('a price inside the choice itself is never taken: only the server writes it', async () => {
+    const id = await priced()
+    await inside(() => send.confirmChoice(id, { ...PARTNERED, agreed: { carrierCents: 1, feeCents: 0, currency: 'EUR' } }, person))
+    expect((await stored(id)).choice).toEqual(PARTNERED)
+  })
+
+  it('the window makes the price from the plan it reads (packing fee included), and it is the price the server checks', async () => {
+    const id = await priced({ packingFee: 1.5, placementFee: 3 })
+    const view = (await inside(() => read.readPlan(id)))!
+    const shown = fbaChoicePrice(view.options, view.packing, PARTNERED, new Date().toISOString())
+    expect(shown).toMatchObject({ ok: true, price: { carrierCents: 2_500, feeCents: 450, totalCents: 2_950, currency: 'EUR' } })
+    const { carrierCents, feeCents, currency } = (shown as { price: { carrierCents: number; feeCents: number; currency: string } }).price
+    expect(await press(id, seen(carrierCents, feeCents, currency), owner)).toBeNull()
   })
 })
 

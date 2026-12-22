@@ -18,12 +18,15 @@
  *   GET  /fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT   → readSendDraft        → 200 FbaSendDraft
  *   GET  /fba/inbound/send-draft?planId=<draft>                          → readSendDraft        → 200 FbaSendDraft
  *   POST /fba/inbound/drafts                    (Idempotency-Key)        → addToDraft           → 200 FbaCreateAnswer
+ *   POST /fba/inbound/drafts/from-need          (Idempotency-Key)        → draftFromNeed        → 200 FbaDraftFromNeedAnswer
+ *        (draft-from-need.service.ts, imported there and not re-exported here: it reads the need sum, which reads this folder)
  *   PATCH /fba/inbound/plans/:id                                         → updateDraft          → 200 FbaPlanView
  *   DELETE /fba/inbound/plans/:id                                        → deleteDraft          → 200 { planId, deleted }
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → sendDraft            → 202 FbaCreateAnswer
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit= (or open=1) → readPlanList → 200 FbaPlanListAnswer
  *   GET  /fba/inbound/plans/:id                                          → readPlan             → 200 FbaPlanView | 404
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → confirmChoice        → 200 FbaPlanView
+ *        FbaBookRequest: { shownPrice: { carrierCents, feeCents, currency } } = the price the button showed; none = refused
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → cancelPlan           → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → retryPlan            → 200 FbaPlanView
  *        { packingFee: { packingOptionId, feeCents, currency } } = the Owner accepts exactly this packing fee (nobody else, no other door)
@@ -31,7 +34,8 @@
  *   GET  /fba/inbound/shipments/:id/labels                               → labelsFor            → 200 FbaLabelsAnswer
  *   POST /fba/inbound/shipments/:id/shipped     (Idempotency-Key)        → markShipped          → 200 FbaPlanView
  * A thrown `FbaSendError` answers `httpStatus` with `{ ok: false, code, error: message, problems }`.
- * COMMAND_SCOPES (lib/command-idempotency.ts): '/api/fba/inbound/drafts' 'fba-draft-add', '/api/fba/inbound/plans/:id/send'
+ * COMMAND_SCOPES (lib/command-idempotency.ts): '/api/fba/inbound/drafts' 'fba-draft-add', '/api/fba/inbound/drafts/from-need'
+ * 'fba-draft-from-need', '/api/fba/inbound/plans/:id/send'
  * 'fba-plan-send', '/api/fba/inbound/plans/:id/choice' 'fba-plan-choice', '/api/fba/inbound/plans/:id/cancel' 'fba-plan-cancel', '/api/fba/inbound/plans/:id/retry'
  * 'fba-plan-retry', '/api/fba/inbound/shipments/:id/shipped' 'fba-shipment-shipped'.
  *
