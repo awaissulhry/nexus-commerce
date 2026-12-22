@@ -318,7 +318,7 @@ export function FloorIncident() {
   // ---- the call for help ------------------------------------------------------------------------------------------------------
 
   const helpType = helpCallOf(help)
-  const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items), [queueSnapshot.items])
+  const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items).filter((call) => call.workerId === me?.worker.id) /* a SAFETY call is one for each person */, [queueSnapshot.items, me])
   // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
   const ti = useT('floor-incident')
   const urdu = useFloorLanguage() === 'ur' ? ti : null

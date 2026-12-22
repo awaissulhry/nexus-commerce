@@ -48,7 +48,8 @@
     "sending": "La stiamo inviando. Appena l'ufficio la riceve vedi chi arriva.",
     "refused": "L'ufficio ha rifiutato questa chiamata",
     "refusedFix": "Apri In attesa di invio per sapere perché.",
-    "recorded": "L'ufficio ha la tua chiamata."
+    "recorded": "L'ufficio ha la tua chiamata.",
+    "offline": "La tua chiamata non è ancora partita: nessuna rete. Aspetta su questo tablet e parte quando torna la rete. Chiama subito a voce, o usa la lampada di linea."
   },
   "details": {
     "title": "Aggiungi dettagli (facoltativo)",
@@ -109,8 +110,8 @@
   },
   "refusal": {
     "NO_STATION": {
-      "message": "Questo stabilimento non ha ancora una postazione, quindi la chiamata non può partire.",
-      "fix": "Chiama subito a voce. Poi avvisa l'ufficio."
+      "message": "La tua chiamata non è partita: questo stabilimento non ha ancora una postazione.",
+      "fix": "Chiama subito a voce, o usa la lampada di linea. Poi avvisa l'ufficio."
     },
     "OTHER_STATION": {
       "message": "Solo un capo squadra chiama per un'altra postazione.",
@@ -139,10 +140,6 @@
     "REQUEST_WORDS": {
       "message": "Di' in poche parole che cosa ti serve.",
       "fix": "Aggiungi le parole, poi invia di nuovo."
-    },
-    "ALL_OPEN": {
-      "message": "La tua chiamata non è partita: ci sono troppe chiamate di questo tipo aperte.",
-      "fix": "Chiama subito a voce, o usa la lampada di linea. Poi riprova, o tocca un altro tipo di aiuto."
     }
   },
   "place": {

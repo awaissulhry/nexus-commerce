@@ -210,7 +210,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
           <p className="fw-hp-ticks">
             <Ticks state={step.ticks} />
           </p>
-          <p className="fw-floor-state-text">{step.ticks === 'recorded' ? t('queued.recorded') : online ? t('queued.sending') : t('offline')}</p>
+          <p className="fw-floor-state-text">{step.ticks === 'recorded' ? t('queued.recorded') : online ? t('queued.sending') : t('queued.offline')}</p>
         </FloorState>
       )
       actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, variant: 'secondary', onPress: () => send({ type: 'back' }) }]

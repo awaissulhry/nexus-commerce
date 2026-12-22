@@ -5,7 +5,6 @@ import { ESCALATING_STATUSES, ESCALATION_LOOK_BACK_MINUTES, escalationDue, minut
 import type { CallKind } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is the office's at once; it never waits for the escalation.
 import { TEAM_ASK_CODES } from '@nexus/factory-domain/production/baskets/team-day'
-import { sendersOf } from './store'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -46,7 +45,6 @@ const CANDIDATE = {
   lineId: true,
   workOrderId: true,
   bundleId: true,
-  note: true,
   status: true,
   sentAt: true,
   escalatedAt: true,
@@ -77,15 +75,12 @@ async function escalateOne(caller: CommandCaller, callId: string, settings: Comm
         await tx.helpCall.update({ where: { id: row.id }, data: { escalatedAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
         const scope = { companyId: row.station.companyId, siteId: row.siteId }
         const minutes = minutesOpen(row.sentAt, now)
-        // Where its sender stands; at no station: the line whose team leaders were told (the notice says the place, never this line).
-        const sender = (await sendersOf(tx, [row]))(row)
-        const from = sender.stationId === null ? { stationId: row.stationId, lineId: row.lineId } : { stationId: sender.stationId, lineId: sender.lineId }
         tools.audit({ action: 'production.escalateCall', recordType: 'HelpCall', recordId: row.id, ...scope, before: { escalatedAt: null }, after: { escalatedAt: toUtcIso(now), status: row.status, minutes, escalateAfterMinutes: row.type.escalateAfterMinutes } })
         tools.emit({
           type: 'help_call.escalated',
           subject: row.id,
           ...scope,
-          payload: { callId: row.id, typeId: row.typeId, code: row.type.code, kind: row.type.kind as CallKind, ...from, responderTeamId: row.type.responderTeamId, workOrderId: row.workOrderId, bundleId: row.bundleId, minutes },
+          payload: { callId: row.id, typeId: row.typeId, code: row.type.code, kind: row.type.kind as CallKind, stationId: row.stationId, lineId: row.lineId, responderTeamId: row.type.responderTeamId, workOrderId: row.workOrderId, bundleId: row.bundleId, minutes },
         })
         return { callId: row.id, minutes }
       },

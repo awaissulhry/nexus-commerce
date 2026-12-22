@@ -1,0 +1,57 @@
+import type { Prisma } from '@nexus/factory-db'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { CALL_COLUMNS, openCallOf, type CallRow, type Reader } from './store'
+
+/**
+ * Whose open call a second tap shows. A call for help never waits behind the call of another person:
+ *
+ *   SAFETY                       one call for each person, also at one station (two people hurt are two calls): the open one of the person
+ *                                signed in, whatever device they press; where a call names nobody, the one this device sent for nobody named
+ *   at no station                one call for each device and kind, and for each person named: the open one this device sent for them
+ *   every other kind, at a       one call for each station and kind, whoever presses there: the machine is down once
+ *   station
+ *
+ * The database keeps the same three rules (…_production_help_call_place_guards), so two taps in one moment end as one call.
+ */
+
+export interface Presser {
+  readonly siteId: string
+  readonly type: { readonly id: string; readonly code: string }
+  readonly deviceId: string
+  /** The person a call of theirs would name; null: it names nobody (the site records stations, or they have not read the notice). */
+  readonly workerId: string | null
+  /** The station they stand at (or name); null: at none. */
+  readonly stationId: string | null
+}
+
+const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
+
+/** The person's SAFETY calls, and their other calls from no station (about no basket), as the database's two rules count them. */
+const safetyOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ perPerson: true, workerId: who.workerId, ...(who.workerId === null ? { deviceId: who.deviceId } : {}) })
+const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ standsElsewhere: true, perPerson: false, bundleId: null, deviceId: who.deviceId, workerId: who.workerId })
+
+/** The person's own open call of the kind, or null. */
+export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
+  if (!isPerPersonCode(who.type.code) && who.stationId !== null) return openCallOf(db, who.stationId, who.type.id, null)
+  return db.helpCall.findFirst({
+    where: { siteId: who.siteId, typeId: who.type.id, status: { in: [...OPEN] }, ...(isPerPersonCode(who.type.code) ? safetyOf(who) : awayOf(who)) },
+    orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    select: CALL_COLUMNS,
+  })
+}
+
+/** The open calls a device shows as its own: those of its station (never another person's SAFETY call), and the person's own from elsewhere. */
+export const shownAsOwn = (who: Omit<Presser, 'type'>): Prisma.HelpCallWhereInput => ({
+  siteId: who.siteId,
+  teamId: null,
+  status: { in: [...OPEN] },
+  OR: [...(who.stationId === null ? [] : [{ stationId: who.stationId, standsElsewhere: false, perPerson: false }]), safetyOf(who), awayOf(who)],
+})
+
+/** May who is signed in here close the call or add to it: their own, or (every kind but SAFETY) one of this device or its station. */
+export const isPressersCall = (call: Pick<CallRow, 'deviceId' | 'workerId' | 'stationId' | 'standsElsewhere' | 'perPerson'>, who: { readonly deviceId: string; readonly workerId: string; readonly stationId: string | null }): boolean =>
+  call.perPerson
+    ? call.workerId === null
+      ? call.deviceId === who.deviceId
+      : call.workerId === who.workerId
+    : call.deviceId === who.deviceId || (!call.standsElsewhere && call.stationId === who.stationId)

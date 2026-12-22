@@ -12,7 +12,7 @@ import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
-import { askOf, CALL_ANSWER, CALL_SEND, callWords, closePayload, detailsHeld, detailsOf, newlyOnTheWay, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { askOf, CALL_ANSWER, CALL_SEND, callWords, closePayload, detailsHeld, detailsOf, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { keepHelp, keptHelp } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
@@ -124,7 +124,8 @@ export function FloorHelp() {
   }, [queueSnapshot, read])
 
   const callOf = useCallback((id: string) => station?.value.open.find((call) => call.id === id) ?? null, [station])
-  const queued = useMemo(() => queuedCalls(queueSnapshot.items), [queueSnapshot.items])
+  const workerId = me?.worker.id ?? null
+  const queued = useMemo(() => ownQueued(queuedCalls(queueSnapshot.items), station?.value ?? null, workerId), [queueSnapshot.items, station, workerId])
 
   const press = async (typeId: string) => {
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)

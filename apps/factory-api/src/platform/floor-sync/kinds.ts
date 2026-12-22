@@ -315,7 +315,7 @@ async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string)
   if (event.kind === 'andon.call.send') {
     const body = parsed(sendContract.body, { ...event.payload, clientEventId: event.clientEventId, ...occurredAt })
     if (!body.ok) return refusedBy(body.refusal)
-    const result = await sendCall(caller, body.value, key)
+    const result = await sendCall(caller, body.value, key, event.workerId)
     return { status: result.replayed || result.existing ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
   }
   const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })

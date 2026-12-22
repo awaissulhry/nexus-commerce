@@ -129,8 +129,9 @@ async function one({ caller, system }: SyncCallers, context: FloorContext, facts
   const before = known.get(event.clientEventId)
   if (before) return before.kind === event.kind ? recorded(event, before, 'duplicate') : refusedAnswer(event, await keep(caller, context, facts, event, clientIdReusedRefusal(), null))
   if (!isFloorSyncKind(event.kind)) return refusedAnswer(event, await keep(caller, context, facts, event, unknownKindRefusal(event.kind), null))
-  // Never recorded under another person's name: it waits until they sign in on this tablet.
-  if (facts.subject === 'WORKER' && event.workerId !== undefined && event.workerId !== context.actorId) {
+  // Never recorded under another person's name: it waits until they sign in on this tablet. But a call for help never waits for that: it
+  // goes now, as the call of the person who pressed (modules/production/calls/station.ts sendCall).
+  if (facts.subject === 'WORKER' && event.workerId !== undefined && event.workerId !== context.actorId && event.kind !== 'andon.call.send') {
     const waiting = otherWorkerRefusal()
     return { clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, status: 'waiting', serverTime: null, result: null, refusal: { id: null, ...waiting } }
   }

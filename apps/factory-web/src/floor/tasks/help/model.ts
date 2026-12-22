@@ -1,3 +1,4 @@
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS, MATERIAL_REASON_TILES, MAX_REQUESTED_QUANTITY, type MaterialReason } from '@nexus/factory-domain/production/calls/rules'
 import type { FloorTone } from '@nexus/ui/floor'
 import { reasonWords } from '../../../lib/line-board/model'
@@ -32,11 +33,22 @@ export interface QueuedCall {
   readonly clientEventId: string
   readonly typeId: string
   readonly at: string
+  /** Who pressed (signed in then). */
+  readonly workerId: string
 }
 
 /** The calls saved on this tablet and not yet recorded (a second tap shows it, never a second call: MES-143). */
-export function queuedCalls(items: readonly Pick<QueueItem, 'kind' | 'state' | 'clientEventId' | 'payload' | 'occurredAt'>[]): QueuedCall[] {
-  return items.flatMap((item) => (item.kind === CALL_SEND && item.state === 'waiting' && typeof item.payload.typeId === 'string' ? [{ clientEventId: item.clientEventId, typeId: item.payload.typeId, at: item.occurredAt }] : []))
+export function queuedCalls(items: readonly Pick<QueueItem, 'kind' | 'state' | 'clientEventId' | 'payload' | 'occurredAt' | 'workerId'>[]): QueuedCall[] {
+  return items.flatMap((item) => (item.kind === CALL_SEND && item.state === 'waiting' && typeof item.payload.typeId === 'string' ? [{ clientEventId: item.clientEventId, typeId: item.payload.typeId, at: item.occurredAt, workerId: item.workerId }] : []))
+}
+
+/**
+ * The saved calls this person sees as already sent, as the office decides it (apps/factory-api calls/own.ts): at a station one call for each
+ * kind, whoever pressed; SAFETY, and every call from no station, only their own. Another person's never holds their tile.
+ */
+export function ownQueued(queued: readonly QueuedCall[], station: Pick<HelpStation, 'station' | 'tiles'> | null, workerId: string | null): QueuedCall[] {
+  const shared = (typeId: string) => Boolean(station?.station) && !isPerPersonCode(station!.tiles.find((tile) => tile.type.id === typeId)?.type.code ?? '')
+  return queued.filter((call) => call.workerId === workerId || shared(call.typeId))
 }
 
 export type TilePress = { readonly kind: 'open'; readonly callId: string } | { readonly kind: 'queued'; readonly clientEventId: string } | { readonly kind: 'send'; readonly type: CallType }
@@ -146,5 +158,5 @@ export function detailsHeld(words: string, online: boolean, ask?: AskDraft | nul
 }
 
 /** The refusals this screen has its own words for; any other shows the API's. */
-export const KNOWN_REFUSALS = ['NO_STATION', 'ALL_OPEN', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
+export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)
