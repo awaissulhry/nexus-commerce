@@ -97,6 +97,8 @@ export const PACKAGE_LIMITS = Object.freeze({
   phone: 40,
   courier: 40,
   couriers: 12,
+  /** Other ways offered for one line. */
+  offers: 6,
   /** A day more than this ahead is a typing mistake. */
   daysAhead: 365,
 })
@@ -182,6 +184,12 @@ export function officeMay(stage: PackageStage, packed: boolean): OfficeMay {
   }
 }
 
+// ---- who packs it ----------------------------------------------------------------------------------------------------------------
+
+/** Who opened a box to pack it has it for half a day at most: then somebody forgot it. */
+export const PACKER_HOLDS_MS = 12 * 3_600_000
+export const packerHolds = (since: Date, now: Date): boolean => now.getTime() - since.getTime() < PACKER_HOLDS_MS
+
 // ---- the lines ------------------------------------------------------------------------------------------------------------------
 
 /** A piece as orders know it: a line of one of the customer's orders and a size of it. */
@@ -205,16 +213,41 @@ export interface PackageLineFacts extends PieceRef {
   /** SAME_PIECE and REPLACED: the piece that goes instead of the missing ones. */
   readonly instead: PieceShare | null
   readonly waitUntil: BusinessDate | null
+  /** While the customer is asked: the other ways the factory offers for the missing pieces, beside the one above. */
+  readonly offers: readonly LineOffer[]
 }
+
+/** What may be offered for missing pieces: to wait for them, another piece, or to go without them. */
+export const OFFER_ANSWERS = ['WAIT_UNTIL', 'REPLACED', 'LEFT_OUT'] as const satisfies readonly LineAnswer[]
+export type OfferAnswer = (typeof OFFER_ANSWERS)[number]
+
+export interface LineOffer {
+  readonly id: string
+  readonly answer: OfferAnswer
+  readonly instead: PieceShare | null
+  readonly waitUntil: BusinessDate | null
+}
+
+/** How many of the asked pieces themselves go now. */
+export const keptOf = (line: Pick<PackageLineFacts, 'answer' | 'keeps' | 'quantity'>): number => (line.answer === null || line.answer === 'KEEP' ? line.quantity : (line.keeps ?? 0))
 
 /** The pieces a confirmed line sends now, piece by piece. */
 export function sendsNow(line: PackageLineFacts): PieceShare[] {
-  const keeps = line.answer === null || line.answer === 'KEEP' ? line.quantity : (line.keeps ?? 0)
+  const keeps = keptOf(line)
   return [...(keeps > 0 ? [{ salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: keeps }] : []), ...(line.instead && line.instead.quantity > 0 ? [{ ...line.instead }] : [])]
 }
 
 /** The pieces a line waits for: they join the shipment when they are released. */
 export const waitsFor = (line: PackageLineFacts): number => (line.answer === 'WAIT_UNTIL' ? Math.max(0, line.quantity - (line.keeps ?? 0)) : 0)
+
+/**
+ * How many pieces of a line the packing bench may still say something about: those that wait, else those of the asked ones that lie in no
+ * box yet (`boxed`: how many of each piece do). A line another piece already goes for is the office's to change again.
+ */
+export function benchPieces(line: PackageLineFacts, boxed: ReadonlyMap<string, number>): number {
+  if (line.place !== 'FACTORY' || line.instead !== null) return 0
+  return line.answer === 'WAIT_UNTIL' ? waitsFor(line) : Math.max(0, keptOf(line) - (boxed.get(pieceKey(line)) ?? 0))
+}
 
 /** Every piece an open package holds, on a shipment or not: nobody can pick it for another package. */
 export function heldPieces(state: PackageState, lines: readonly PackageLineFacts[]): Map<string, PieceShare> {
@@ -234,7 +267,8 @@ export function heldPieces(state: PackageState, lines: readonly PackageLineFacts
     }
     // Until a change is agreed the asked pieces stay the customer's ask; what is offered instead is held too.
     add(line, line.quantity)
-    if (state === 'CHANGED' && line.instead) add(line.instead, line.instead.quantity)
+    // Each of the offered pieces is held, so that whatever the customer picks is there: its answer is the last word.
+    if (state === 'CHANGED') for (const piece of [line.instead, ...line.offers.map((offer) => offer.instead)]) if (piece) add(piece, piece.quantity)
   }
   return held
 }

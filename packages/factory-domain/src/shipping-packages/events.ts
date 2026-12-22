@@ -8,6 +8,7 @@ import { PACKAGE_SIDES, PACKAGE_STATES, STEP_KINDS } from './rules'
  *
  *   package.moved        an act on a package (its last step): sent, changed, yes, no, taken back, undone, proposed …
  *   package.reminded     a change the customer did not answer for two days: it is reminded, once
+ *   shipment.packer_changed  somebody opened a box to pack it, took it over or gave it back: the others' screens say who has it
  *   package_rule.saved   couriers, who pays, ask or tell, or the switch that opens packages for customers
  */
 export const events = [
@@ -32,6 +33,13 @@ export const events = [
     description: 'A customer who has not answered a changed package for two days is reminded, once.',
     payload: z.strictObject({ packageId: z.uuid(), partyId: livePartyId() }),
     live: { permission: 'shipping.view', fields: ['packageId'] },
+  }),
+  defineEvent({
+    type: 'shipment.packer_changed',
+    context: 'shipping-packages',
+    description: 'Somebody opened a shipment to pack it, took it over, or gave it back.',
+    payload: z.strictObject({ shipmentId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'shipping.view', floor: 'shipping.pack', fields: ['shipmentId'] },
   }),
   defineEvent({
     type: 'package_rule.saved',

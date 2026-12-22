@@ -1,5 +1,5 @@
 import type { BusinessDate } from '../core/time'
-import { pieceKey, type LineAnswer, type PackageAddressFrom, type PackageCourier, type PackagePayer, type PackagePlace, type PackageSide, type PackageState, type RefusalCode, type WhenNotReady } from './rules'
+import { pieceKey, type LineAnswer, type LineOffer, type PackageAddressFrom, type PackageCourier, type PackagePayer, type PackagePlace, type PackageSide, type PackageState, type RefusalCode, type WhenNotReady } from './rules'
 
 /**
  * The picture of a package after an act: its header and its lines, everything but money (the transport price stands beside it, a price
@@ -35,6 +35,7 @@ export interface PictureLine {
   readonly waitUntil: BusinessDate | null
   readonly readyOn: BusinessDate | null
   readonly answeredBy: PackageSide | null
+  readonly offers: readonly LineOffer[]
 }
 
 export interface PackagePicture {
@@ -50,7 +51,7 @@ export const isPicture = (value: unknown): value is PackagePicture => {
 }
 
 /** The same picture without the factory's answers: how the customer asked it. */
-export const askedLines = (lines: readonly PictureLine[]): PictureLine[] => lines.map((line) => ({ ...line, answer: null, keeps: null, instead: null, waitUntil: null, readyOn: null, answeredBy: null }))
+export const askedLines = (lines: readonly PictureLine[]): PictureLine[] => lines.map((line) => ({ ...line, answer: null, keeps: null, instead: null, waitUntil: null, readyOn: null, answeredBy: null, offers: [] }))
 
 /** What a customer's change of its own package changes, for the office's card ("only what is new"). */
 export interface AskDifference {

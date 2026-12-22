@@ -1,14 +1,16 @@
 import type { Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { needsCustomer } from './proposals'
-import { PACKAGE_LIMITS, type LineAnswer, type PackageCourier, type PackageLineFacts, type PackagePayer, type PieceShare, type WhenNotReady } from './rules'
+import { OFFER_ANSWERS, PACKAGE_LIMITS, pieceKey, sendsNow, waitsFor, type LineAnswer, type LineOffer, type OfferAnswer, type PackageCourier, type PackageLineFacts, type PackagePayer, type PieceShare, type WhenNotReady } from './rules'
 
 /**
- * The factory's answer to a package: what it changes, whether the customer must say yes to it, and the three answers the customer then
- * has. A change never becomes true without that yes, except: the same piece of another order (never asked), and waiting or leaving a
+ * The factory's answer to a package: what it changes, whether the customer must say yes to it, and what the customer then picks. A change never becomes true without that yes, except: the same piece of another order (never asked), and waiting or leaving a
  * piece out for a customer who chose just that or is only told. Another piece, another courier, another address and a transport price
  * the customer has not seen always ask. A price that goes up without the yes is refused for everybody. Pure.
  */
+
+/** Another way offered for the missing pieces, as it is sent. */
+export type OfferInput = Omit<LineOffer, 'id'>
 
 /** The answer to one line, as the office (or the packing bench) sends it. */
 export interface LineAnswerInput {
@@ -17,7 +19,13 @@ export interface LineAnswerInput {
   readonly keeps: number
   readonly instead: PieceShare | null
   readonly waitUntil: BusinessDate | null
+  /** The other ways the customer may pick; left out: all the app proposes, when the customer is asked at all. An empty list: none. */
+  readonly offers?: readonly OfferInput[] | undefined
 }
+
+/** Two ways are the same one when the customer would read the same. */
+export const sameWay = (a: Pick<OfferInput, 'answer' | 'instead'>, b: Pick<OfferInput, 'answer' | 'instead'>): boolean =>
+  a.answer === b.answer && (a.instead ? pieceKey(a.instead) : '') === (b.instead ? pieceKey(b.instead) : '')
 
 /** Whether an answer is well made for its line (empty: it is). Which piece may stand in is the API's to check: only the customer's own. */
 export function lineAnswerProblems(line: Pick<PackageLineFacts, 'quantity' | 'place'>, answer: LineAnswerInput, at: string): Issue[] {
@@ -33,6 +41,16 @@ export function lineAnswerProblems(line: Pick<PackageLineFacts, 'quantity' | 'pl
   if (replaces !== (answer.instead !== null)) push('instead', replaces ? 'Say which piece goes instead.' : 'A piece goes instead only of a missing one.')
   if (answer.instead && (!Number.isSafeInteger(answer.instead.quantity) || answer.instead.quantity < 1 || answer.instead.quantity > line.quantity - answer.keeps)) push('instead/quantity', `From 1 to ${line.quantity - answer.keeps} pieces go instead.`)
   if (answer.waitUntil !== null && answer.answer !== 'WAIT_UNTIL') push('waitUntil', 'A day to wait for goes with waiting only.')
+  const offers = answer.offers ?? []
+  if (offers.length > 0 && !(OFFER_ANSWERS as readonly string[]).includes(answer.answer)) push('offers', 'Nothing is asked here: there is nothing to pick.')
+  if (offers.length > PACKAGE_LIMITS.offers) push('offers', `At most ${PACKAGE_LIMITS.offers} other ways.`)
+  offers.forEach((offer, index) => {
+    const lacking = line.quantity - answer.keeps
+    if ((offer.answer === 'REPLACED') !== (offer.instead !== null)) push(`offers/${index}/instead`, offer.answer === 'REPLACED' ? 'Say which piece goes instead.' : 'A piece goes instead only of a missing one.')
+    if (offer.instead && (!Number.isSafeInteger(offer.instead.quantity) || offer.instead.quantity < 1 || offer.instead.quantity > lacking)) push(`offers/${index}/instead/quantity`, `From 1 to ${lacking} pieces go instead.`)
+    if (offer.waitUntil !== null && offer.answer !== 'WAIT_UNTIL') push(`offers/${index}/waitUntil`, 'A day to wait for goes with waiting only.')
+    if (sameWay(offer, answer as OfferInput) || offers.slice(0, index).some((other) => sameWay(other, offer))) push(`offers/${index}`, 'This way is offered already.')
+  })
   return problems
 }
 
@@ -60,11 +78,11 @@ export type ChangeItem =
 export function changesOf(
   asked: HeaderNow,
   answer: HeaderNow,
-  lines: readonly Pick<PackageLineFacts, 'id' | 'answer'>[],
+  lines: readonly (Pick<PackageLineFacts, 'id' | 'answer'> & { readonly offers: readonly unknown[] })[],
   facts: { readonly whenNotReady: WhenNotReady; readonly justTell: boolean },
 ): ChangeItem[] {
   const out: ChangeItem[] = []
-  for (const line of lines) if (line.answer !== null && line.answer !== 'KEEP') out.push({ kind: 'LINE', lineId: line.id, answer: line.answer, asks: needsCustomer(line.answer, facts) })
+  for (const line of lines) if (line.answer !== null && line.answer !== 'KEEP') out.push({ kind: 'LINE', lineId: line.id, answer: line.answer, asks: line.offers.length > 0 || needsCustomer(line.answer, facts) })
   // "The factory picks" leaves the courier to us: naming one is no change of what was asked.
   if (asked.courier !== answer.courier || (asked.courierName ?? '') !== (answer.courierName ?? '')) out.push({ kind: 'COURIER', asks: asked.courier !== 'FACTORY_PICKS' })
   // Leaving later than wanted is waiting; "as soon as it can" and an earlier day are no change.
@@ -85,38 +103,35 @@ export function priceAsks(asked: Pick<HeaderNow, 'payer' | 'transportPrice'>, an
 
 export const asksCustomer = (changes: readonly ChangeItem[]): boolean => changes.some((change) => change.asks)
 
-// ---- the customer's three answers -------------------------------------------------------------------------------------------------
+// ---- the customer's answer --------------------------------------------------------------------------------------------------------------
 
-export const CUSTOMER_CHOICES = ['YES', 'WAIT', 'WITHOUT'] as const
-/** Yes, send it so · wait for the asked pieces · send the rest without them. Each was offered by the factory, so each is final. */
-export type CustomerChoice = (typeof CUSTOMER_CHOICES)[number]
-
-export interface OfferedLine extends PackageLineFacts {
-  /** The promised day of the pieces that were missing when the factory changed it; null: none was known. */
-  readonly readyOn: BusinessDate | null
+/** What the customer picked for a line: one of the ways it was offered. A line it says nothing of takes the first one. */
+export interface CustomerPick {
+  readonly lineId: string
+  readonly offerId: string
 }
 
-const missingOf = (line: OfferedLine): number => (line.answer === null || line.answer === 'KEEP' ? 0 : line.quantity - (line.keeps ?? 0))
-const isMissing = (line: OfferedLine): boolean => line.place === 'FACTORY' && missingOf(line) > 0 && line.answer !== 'SAME_PIECE'
-
-/** What the customer can answer: waiting only when a day is known for every missing piece, leaving out only when something still goes. */
-export function choicesOf(lines: readonly OfferedLine[]): CustomerChoice[] {
-  const missing = lines.filter(isMissing)
-  if (missing.length === 0) return ['YES']
-  const allWait = missing.every((line) => line.answer === 'WAIT_UNTIL')
-  const allOut = missing.every((line) => line.answer === 'LEFT_OUT')
-  const goes = lines.reduce((sum, line) => sum + (line.quantity - missingOf(line)) + (line.answer === 'SAME_PIECE' ? (line.instead?.quantity ?? 0) : 0), 0)
-  return ['YES', ...(!allWait && missing.every((line) => line.readyOn !== null) ? (['WAIT'] as const) : []), ...(!allOut && goes > 0 ? (['WITHOUT'] as const) : [])]
+/** Every way offered for a line, the first one first; it carries the line's own id. Nothing is offered where nothing is asked. */
+export function waysOf(line: PackageLineFacts): LineOffer[] {
+  if (line.answer === null || !(OFFER_ANSWERS as readonly string[]).includes(line.answer)) return []
+  return [{ id: line.id, answer: line.answer as OfferAnswer, instead: line.instead, waitUntil: line.waitUntil }, ...line.offers]
 }
 
-/** The lines after the customer's answer: YES as the factory offered it; WAIT and WITHOUT change only the missing pieces. */
-export function afterChoice<Line extends OfferedLine>(lines: readonly Line[], choice: CustomerChoice): Line[] {
-  if (choice === 'YES') return [...lines]
+/**
+ * The lines after the customer's picks, or null when a pick was never offered. Each way was offered by the factory, so each is the last
+ * word: nobody is asked again.
+ */
+export function afterPicks<Line extends PackageLineFacts>(lines: readonly Line[], picks: readonly CustomerPick[]): Line[] | null {
+  if (picks.some((pick) => !lines.some((line) => line.id === pick.lineId && waysOf(line).some((way) => way.id === pick.offerId)))) return null
   return lines.map((line) => {
-    if (!isMissing(line)) return line
-    return choice === 'WAIT' ? { ...line, answer: 'WAIT_UNTIL' as const, instead: null, waitUntil: line.readyOn } : { ...line, answer: 'LEFT_OUT' as const, instead: null, waitUntil: null }
+    const pick = picks.find((entry) => entry.lineId === line.id)
+    const way = pick ? waysOf(line).find((entry) => entry.id === pick.offerId)! : null
+    return { ...line, offers: [], ...(way ? { answer: way.answer, instead: way.instead, waitUntil: way.waitUntil } : {}) }
   })
 }
+
+/** Something goes, now or when it is ready: else the package would be empty. */
+export const somethingGoes = (lines: readonly PackageLineFacts[]): boolean => lines.some((line) => sendsNow(line).length > 0 || waitsFor(line) > 0)
 
 // ---- what a customer sends --------------------------------------------------------------------------------------------------------
 
