@@ -2,16 +2,18 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { FolderDown, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, Select } from '@nexus/ui/primitives'
+import { FolderDown, Plus } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { EXPORT_STATUSES, type ExportRow, type ExportStatus } from '../api'
+import type { ExportRow, ExportStatus } from '../api'
 import { cancelHeld, filesHref, monthWords, reExportHeld, rowSelectable, wizardHref } from '../model'
 import type { AccountingActions, AccountingModel } from '../view-model'
 
@@ -21,8 +23,8 @@ const STATUS_TONE: Readonly<Record<ExportStatus, 'neutral' | 'success' | 'warnin
  * Exports (design finance.accounting sec:history): every batch, numbered — its period, what it carried (new, changed and
  * removed documents per package), who made it and when, its files (opened in a new tab to download), and on the
  * period's latest batch the documents changed since (a re-export carries only those: never a duplicate). Rows with files
- * can be chosen: "Files of N batches" opens them together. The list frame: `/` search is not offered (the filters are
- * the status and the year), j/k, x, Enter opens a batch's files. No money here.
+ * can be chosen: "Files of N batches" opens them together. The list frame: `/` search is not offered (the filter bar
+ * has the status, the year, what it carries), j/k, x, Enter opens a batch's files. No money here.
  */
 export function HistoryList({ model, actions }: { model: AccountingModel; actions?: AccountingActions }) {
   const t = useT('finance-accounting')
@@ -109,26 +111,6 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<ExportRow>) => {
-      if (!data) return null
-      const reHeld = reExportHeld(data, model.can)
-      const cancel = cancelHeld(data, model.can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('history.rowMenu', { number: data.number ?? t(`status.${data.status}`), month: monthWords(data.period.month, locale) }) }}
-          items={[
-            data.files.length > 0
-              ? { id: 'files', label: t('history.openFiles'), href: filesHref(model.prefix, [data.id]), target: '_blank' as const }
-              : { id: 'files', label: t('history.openFiles'), disabled: true, description: t(rowSelectable(data)?.key ?? 'history.unselectable.noFiles') },
-            reHeld ? { id: 're', label: t('history.reExport'), disabled: true, description: t(reHeld.key, reHeld.params) } : { id: 're', label: t('history.reExport'), href: wizardHref(model.prefix, data.period.month, 'checks') },
-            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => actions?.onCancelDraft?.(data) },
-            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => actions?.onOpenLock?.(data.period.month) },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'batch', headerName: t('history.col.batch'), minWidth: 150, flex: 0.9, cellRenderer: BatchCell },
       { colId: 'period', headerName: t('history.col.period'), minWidth: 150, flex: 0.9, cellRenderer: PeriodCell },
@@ -136,12 +118,25 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
       { colId: 'made', headerName: t('history.col.made'), minWidth: 160, flex: 1, cellRenderer: MadeCell },
       { colId: 'files', headerName: t('history.col.files'), minWidth: 170, flex: 0.8, cellRenderer: FilesCell },
       { colId: 'changed', headerName: t('history.col.changed'), minWidth: 230, flex: 1.3, cellRenderer: ChangedCell },
-      { colId: 'more', headerName: t('history.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ExportRow>({
+        items: (data) => {
+          const reHeld = reExportHeld(data, model.can)
+          const cancel = cancelHeld(data, model.can)
+          return [
+            data.files.length > 0
+              ? { id: 'files', label: t('history.openFiles'), href: filesHref(model.prefix, [data.id]), target: '_blank' as const }
+              : { id: 'files', label: t('history.openFiles'), disabled: true, description: t(rowSelectable(data)?.key ?? 'history.unselectable.noFiles') },
+            reHeld ? { id: 're', label: t('history.reExport'), disabled: true, description: t(reHeld.key, reHeld.params) } : { id: 're', label: t('history.reExport'), href: wizardHref(model.prefix, data.period.month, 'checks') },
+            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => actions?.onCancelDraft?.(data) },
+            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => actions?.onOpenLock?.(data.period.month) },
+          ]
+        },
+        menuLabel: (data) => t('history.rowMenu', { number: data.number ?? t(`status.${data.status}`), month: monthWords(data.period.month, locale) }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can, actions])
 
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
-  const filtered = model.address.status !== null || model.address.year !== null
   const newButton = (
     <Button size="sm" variant="primary" heldReason={model.can.export ? undefined : t('held.noExport')} asChild={model.can.export}>
       {model.can.export ? (
@@ -157,48 +152,9 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
   )
   const state = model.history.problem ? (
     <EmptyState title={t('history.failed')} description={t(model.history.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
-    filtered ? (
-      <EmptyState
-        title={t('history.noMatch.title')}
-        description={t('history.noMatch.body')}
-        action={
-          <Button
-            size="sm"
-            onClick={() => {
-              actions?.onStatus?.(null)
-              actions?.onYear?.(null)
-            }}
-          >
-            {t('history.clearFilters')}
-          </Button>
-        }
-      />
-    ) : (
-      <EmptyState title={t('history.empty.title')} description={t('history.empty.body')} action={newButton} />
-    )
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
+    <EmptyState title={t('history.empty.title')} description={t('history.empty.body')} action={newButton} />
   ) : undefined
-  const thisYear = Number(model.today.slice(0, 4))
-  const tools = (
-    <span className="fw-fac-inline">
-      <Select size="sm" aria-label={t('history.statusLabel')} value={model.address.status ?? ''} onChange={(event) => actions?.onStatus?.((event.target.value || null) as ExportStatus | null)}>
-        <option value="">{t('history.allStatuses')}</option>
-        {EXPORT_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {t(`status.${status}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('history.yearLabel')} value={model.address.year ? String(model.address.year) : ''} onChange={(event) => actions?.onYear?.(event.target.value ? Number(event.target.value) : null)}>
-        <option value="">{t('history.allYears')}</option>
-        {[thisYear, thisYear - 1, thisYear - 2].map((year) => (
-          <option key={year} value={String(year)}>
-            {String(year)}
-          </option>
-        ))}
-      </Select>
-    </span>
-  )
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
 
   return (
@@ -220,7 +176,7 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t(model.history.more ? 'history.countMore' : 'history.count', { count: rows.length }) : '—'}
-        tools={tools}
+        filter={listFilter(ACCOUNTING_EXPORT_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onFilter?.(f), words: { status: (value) => t(`status.${value}`), package: (value) => t(`package.${value}.title`) } })}
         selection={{
           selected,
           onChange: setSelected,

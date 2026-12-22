@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Hand, Image as ImageIcon } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
@@ -8,6 +8,7 @@ import { basketNameOf, deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
+import { HELP2_NAMESPACE } from '../../help/words'
 import './home.css'
 
 /**
@@ -20,9 +21,11 @@ import './home.css'
  * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
  * owr-s5-17 (look row W-82 (4)): the number is the basket's NAME ("B-0001J1", model basketNameOf), never its card code.
  * owr-s5-40 step 2 (P/floor.js fbRow `FW(…)`): on an Urdu floor every chip's word is the Urdu word above its small English word.
+ * Fix round 21 Dec (FR-5, R3 #12): `savedHere` — this person's own act on the basket still kept on the phone: "Saved here" after the state.
  */
-export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
+export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly savedHere?: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
   const fw = useFloorWords(BASKET_NS)
+  const fwh = useFloorWords(HELP2_NAMESPACE)
   const dept = deptOf(row.step.department, locale)
   const sub = subLineOf({ code: row.customerCode, label: row.label ?? null, pieces: row.pieces ?? null }, usePiecesWord())
   return (
@@ -36,8 +39,20 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
+          {/* S5 N25 (owner round 2026-12-17): given to the reader today (violet, the hand: as the leader's "Given"). */}
+          {row.givenToYou ? (
+            <ToneFlag tone="violet" icon={<Hand />}>
+              {fw('flag.givenToYou')}
+            </ToneFlag>
+          ) : null}
           {/* owr-s5-6 (F5; P/floor.js fState → fHold): an order on hold — ONE chip in the place of the state. */}
           {row.onHold ? <HoldFlag /> : <StateFlag state={row.state} />}
+          {/* Fix round 21 Dec (FR-5, R3 #12): this person's Start, Pause or Done still kept on the phone — My record's one tick and words. */}
+          {savedHere ? (
+            <ToneFlag tone="slate" icon={<Check />}>
+              {fwh('me.rec.onPhone')}
+            </ToneFlag>
+          ) : null}
           {row.flags.problem ? <RowFlags problem /> : null}
           {newDesign || row.flags.newDesign ? (
             <ToneFlag tone="yellow" icon={<ImageIcon />}>

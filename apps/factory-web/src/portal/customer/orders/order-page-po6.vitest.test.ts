@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines'
+import { ADDS_UP_KEYS } from '@nexus/factory-domain/sales/portal-orders/money' // next round A4
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
+import { ReaderProvider } from '../../../lib/i18n/provider'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { quietLineOf } from '../../../lib/record-thread/partner/quiet'
 import { orderTabsOf } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
 import { dueStepOf, minorOf, moneySchema, noticeBodyOf, noticeProblem, stepOpen, toldOn, type PlanStep } from './money'
-import { askNoteOf, askTyped, linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf, undoAsk } from './order-lines'
-import { ORDER_PAGE_NS } from './page-words'
+import { addsUpItems } from './view/MoneyTab' // next round Q1 = A
+import { linesModeOf } from './order-lines'
 import { pictureChoicesOf } from './picture'
 import { designScreen as recordScreen } from './record/fixtures'
 
@@ -21,58 +23,15 @@ import { designScreen as recordScreen } from './record/fixtures'
 const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === id)!.model }), locale)
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
-describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an ask, never a save', () => {
-  const rows = orderLineRowsOf(orderRecord())
-
-  it('the rows never hold a price; the Your price column only for a price holder', () => {
-    expect(JSON.stringify(rows)).not.toMatch(/unitPrice|netAmount|vatAmount/)
-    expect(orderLinePricesOf({ ...orderRecord(), seesPrices: false })).toBeNull()
-    expect(orderLinePricesOf(orderRecord())).toMatchObject({ edit: false, currency: orderRecord().order.currency })
-    // owb-po-lm2b: a price holder reads Factory price + Line total too (never a Designer: no prices at all); the order-page column order;
-    // the line's small picture from the record.
-    expect(orderLinePricesOf(orderRecord())?.factory).toBe(true)
-    const record = orderRecord()
-    const withPicture = { ...record, lines: record.lines.map((line, index) => (index === 0 ? { ...line, picture: { small: { url: 'https://store.example/p1.webp', expiresAt: '2026-11-28T10:01:00Z' } } } : line)) }
-    expect(orderLineRowsOf(withPicture)[0]?.picture).toEqual({ url: 'https://store.example/p1.webp' })
-    expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain("layout: 'record',")
-  })
-
-  it('the table\'s mode: confirmed (asks) until it left the factory; shipped reads', () => {
+describe('the Lines tab by the order\'s state', () => {
+  it('typed lines are asks until it left the factory; then it reads', () => {
     for (const status of ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(linesModeOf(status), status).toBe('confirmed')
     for (const status of ['SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(linesModeOf(status), status).toBe('shipped')
   })
-
-  it('type-then-click on a confirmed line builds an ask (kept by the page), the save bar counts, Undo and Discard take them back', () => {
-    const first = rows[0]!
-    const typed = askTyped(NO_ASKS, rows, first.id, String((first.pieces.count ?? 0) + 2))
-    expect(typed.order).toEqual([first.id])
-    expect(typed.pieces[first.id]).toBe((first.pieces.count ?? 0) + 2)
-    // Its own number again: no ask any more; not a number: nothing changes.
-    expect(askTyped(typed, rows, first.id, String(first.pieces.count ?? 0))).toEqual(NO_ASKS)
-    expect(askTyped(typed, rows, first.id, 'x')).toBe(typed)
-    expect(undoAsk(typed)).toEqual(NO_ASKS)
-    expect(askNoteOf(typed, rows, ({ seq, pieces, now }) => `${seq}:${pieces}:${now}`)).toBe(`${first.seq}:${(first.pieces.count ?? 0) + 2}:${first.pieces.count ?? 0}`)
-    // The page keeps the ask (no save call on typing); owr-s2-12 step 6 (walk 49; moved on purpose — was the Ask window at its change step):
-    // Review opens ONE window "Review and ask the factory"; the ask goes with today's change request.
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text))')
-    // owr-s2-31 (look M-109, moved on purpose): + a size run asked (its cells) and another material (its colourway) in the same window.
-    expect(page).toContain("setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells: { ...cells, ...sized }, ...(Object.keys(colourways).length > 0 ? { colourways } : {}), note, step: 'review', focusLine: first }")
-    const tab = read('./view/LinesTab.tsx')
-    expect(tab).toContain("if (field === 'pieces') {")
-    expect(tab).toContain('actions?.onLineAsk?.(rowId, value)')
-  })
-
-  // owr-s2-12 step 6 (walk 49; moved on purpose — was the DS edit bar "1 change not asked yet · Undo · Save with ⌘S"): the dark bar.
-  it('the dark bar says how many asks wait, with Undo last edit, Discard and "Review and ask…" (en + it)', () => {
-    const en = textOf(draw('po6-lines-asked'))
-    expect(en).toContain('1 change not saved')
-    expect(en).toContain('Undo last edit')
-    expect(en).toContain('Review and ask…')
-    expect(en).not.toContain('Save with')
-    expect(textOf(draw('po6-lines-asked', 'it'))).toContain(CATALOGUE.it[ORDER_PAGE_NS]!['lines.review']!)
-    // Own columns apply at once: PUT /portal/own-values on the ORDER line.
-    expect(read('./OrderPage.tsx')).toContain(".putValue({ line: { kind: 'ORDER_LINE', id: lineId }, columnId, value")
+  it('the bar says how many asks wait, with Undo, Discard and "Review and ask…" (en + it)', () => {
+    for (const words of ['1 change not asked yet', 'Undo', 'Discard', 'Review and ask…']) expect(textOf(draw('po6-lines-asked')), words).toContain(words)
+    const portal = createElement(ReaderProvider, { reader: 'outside' }, createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === 'po6-lines-asked')!.model }))
+    expect(textOf(render(portal, 'it'))).toContain('Controllate e chiedete…')
   })
 })
 
@@ -109,6 +68,53 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     const told = textOf(draw('po6-money-told'))
     expect(told).not.toContain('I paid: tell the factory…')
     expect(told).toContain('You told the factory ·') // owb-po-lm4: the design's flag on the step ("You told the factory · <day>")
+  })
+
+  // Next round 2026-12-18 (A4): "How it adds up" gets the parts of the ONE still-to-pay rule — cancelled pieces (never billed), written off,
+  // paid too much — so it comes to still to pay. The page's list is the server's (factory-domain ADDS_UP_KEYS): a new key is never dropped.
+  it('A4: the money read keeps the cancelled pieces, written off and paid too much rows; each has its words (en + it)', () => {
+    const addsUp = [
+      { key: 'LINES', amount: 170000 },
+      { key: 'CHARGES', amount: 5000 },
+      { key: 'VAT', amount: 37400 + 1100 },
+      { key: 'NEVER_BILLED', amount: -48800 },
+      // Next round (Q1 = A, the words are the number): a credited charge is its own row, never "Cancelled pieces".
+      { key: 'CANCELLED_CHARGES', amount: -6100 },
+      { key: 'CREDIT_NOTES', amount: 0 },
+      { key: 'PAID', amount: -50000 },
+      { key: 'WRITTEN_OFF', amount: 0 },
+      { key: 'PAID_TOO_MUCH', amount: 0 },
+    ]
+    const parsed = moneySchema.parse({ currency: 'EUR', totals: { order: 213500, invoiced: 0, paid: 50000, stillToPay: 108600 }, addsUp, plan: [], invoices: [], notices: [], may: { notify: true } })
+    expect(parsed.addsUp.map((row) => row.key)).toEqual(ADDS_UP_KEYS)
+    expect(parsed.addsUp.reduce((sum, row) => sum + row.amount, 0)).toBe(parsed.totals.stillToPay)
+    for (const locale of ['en', 'it'] as const) for (const key of ADDS_UP_KEYS) expect(CATALOGUE[locale]['portal-order-page']![`money.addsUpKey.${key}`], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['portal-order-page']!['money.addsUpKey.NEVER_BILLED']).toBe('Cancelled pieces')
+    // Look fault row 9 (pin moved): ONE word for the charges on the page — Italian "Costi extra", as its charge lines and Lines › Totals.
+    expect([CATALOGUE.en['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES'], CATALOGUE.it['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES']]).toEqual(['Cancelled charges', 'Costi extra annullati'])
+    // The tab draws them (a zero part left out, paid too much with its plus). Next round Q1 = A (pin moved): + CANCELLED_CHARGES.
+    const tab = read('./view/MoneyTab.tsx')
+    expect(tab).toContain("['NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH']")
+  })
+
+  // Next round 2026-12-18 (Q1 = A, the words are the number): "How it adds up" names the pieces closed short and a credited charge each in its
+  // own row; a part of 0 has no row; the rows still come to still to pay.
+  it('next round Q1 = A: "Cancelled pieces − € 200" and "Cancelled charges − € 61" are two rows; a part of 0: no row', () => {
+    // Made up: 885.25 + 50.00 + VAT 205.75 = 1141.00 − 200.00 − 61.00 = 880.00.
+    const readOf = (pieces: number, charges: number) =>
+      moneySchema.parse({ currency: 'EUR', totals: { order: 114100, invoiced: 0, paid: 0, stillToPay: 114100 - pieces - charges }, addsUp: [{ key: 'LINES', amount: 88525 }, { key: 'CHARGES', amount: 5000 }, { key: 'VAT', amount: 20575 }, { key: 'NEVER_BILLED', amount: -pieces }, { key: 'CANCELLED_CHARGES', amount: -charges }, { key: 'PAID', amount: 0 }], plan: [], invoices: [], notices: [], may: { notify: true } })
+    for (const locale of ['en', 'it'] as const) {
+      const page = createTranslator(locale, CATALOGUE[locale]['portal-order-page']!)
+      const money = (minor: number) => orderWords(locale).money(minor, 'EUR')
+      const rowsOf = (pieces: number, charges: number) => addsUpItems(readOf(pieces, charges), money, page).map((item) => [textOf(render(createElement('span', null, item.label), locale)), textOf(render(createElement('span', null, item.value), locale))])
+      const label = (key: string) => page(`money.addsUpKey.${key}`)
+      const both = rowsOf(20000, 6100)
+      expect(both, locale).toContainEqual([label('NEVER_BILLED'), textOf(`− ${money(20000)}`)])
+      expect(both, locale).toContainEqual([label('CANCELLED_CHARGES'), textOf(`− ${money(6100)}`)])
+      expect(both.findIndex(([words]) => words === label('NEVER_BILLED')), locale).toBe(both.findIndex(([words]) => words === label('CANCELLED_CHARGES')) - 1)
+      expect(rowsOf(20000, 0).map(([words]) => words), locale).not.toContain(label('CANCELLED_CHARGES'))
+      expect(rowsOf(0, 6100).map(([words]) => words), locale).not.toContain(label('NEVER_BILLED'))
+    }
   })
 
   it('the money read parses the Shape (the rest step\'s id is REST) and never a margin or a cost', () => {

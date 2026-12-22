@@ -14,7 +14,13 @@ import { saveBytes } from './hooks'
 import { listBandOf } from './band'
 import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref } from './model'
 // pg-w2 (portal grid plan § 3): the address's group (the Home's doors), the search.
-import { groupOfAddress, groupQuery, sheetChipOf } from './list-view-model'
+import { groupOfAddress, groupQuery, nextOffsetOf, termQuery } from './list-view-model'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar' // N33
+import { listFilter } from '../../../list-frame/filters/model' // N33
+import { PORTAL_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33
+import { CUSTOMER_ORDER_STATUSES, CUSTOMER_STATUS_WORDS, type CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status' // N33
+import { REQUEST_STATE_WORDS, type PortalRequestState } from '@nexus/factory-domain/sales/portal-requests/state' // N33
+import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // N33
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
 import { useOffline } from './hooks'
 // owr-s2-15 (look round 2, C-P2): the List as the design — the Sheet's card and rows, the plain table (no groups band, no own search).
@@ -40,7 +46,8 @@ import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWind
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { bulkDelete, bulkSend, discardDraft, fetchColleagues, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
-import { whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
+import { ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { draftsFull, whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
 import { askRequest, fetchOrder } from './api'
 // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" on the sheet's picture window too — the order's file route (as the
 // order page), a draft's reference (the draft's own upload).
@@ -48,7 +55,7 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { DeleteDraftsWindow } from './sheet/view/DeleteDraftsWindow' // owr-portal-fa (H3)
 import { bookOrdersOf, fetchForOrder, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1; owr-portal-fa (L6): For your customer
@@ -56,10 +63,14 @@ import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
-import { askCellsOf, lastChangeOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
 import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, withdrawnInquiries, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
+import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
+import { withWaitsOpen } from '../../../lib/order-waits/model' // N14
+import { pictureSetSeen, type PictureChange } from '../../../lib/record-picture/changed' // N9
+import { pictureChangeOf } from '../../../lib/order-message/model'
 import { ViewSwitch } from './sheet/view/SheetParts'
 import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft } from '../neworder/api'
 // ---- end owb-po7b
@@ -111,6 +122,8 @@ function ListContainer() {
   const offline = useOffline()
   const group: CustomerGroup | null = groupOfAddress(search?.get('chip'))
   const q = search?.get('q') ?? ''
+  // N33: the filter bar's term (the server keeps the orders, the Sent orders, the drafts and the requests by it).
+  const f = search?.get('f') ?? ''
   // B-TH-223: the requests are read whole (every state) and narrowed here; a reader without the orders' right reads none.
   const seesRequests = frame.me.permissions.includes('portal.salesOrders.view')
   const [requests, setRequests] = useState<{ state: 'loading' | 'error' | 'ready' | 'none'; rows: RequestRow[]; complete: boolean }>({ state: seesRequests ? 'loading' : 'none', rows: [], complete: true })
@@ -146,7 +159,8 @@ function ListContainer() {
       // The sheet's read: the group's rows with their portal columns, and the band's numbers (the server's, before the search). Closed
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
-      const next = await fetchSheet(api, { chip: chipNow, q, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) }, control.signal)
+      // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
+      const next = await fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setRows(ordersNow ? next.items : [])
@@ -155,17 +169,17 @@ function ListContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, q, chipNow, ordersNow])
+  }, [api, q, f, chipNow, ordersNow])
 
   const loadRequests = useCallback(async () => {
     if (!seesRequests) return
     try {
-      const next = await fetchRequests(api, { state: 'ALL', limit: 200 })
+      const next = await fetchRequests(api, { state: 'ALL', limit: 200, f })
       setRequests({ state: 'ready', rows: next.rows, complete: next.complete })
     } catch {
       setRequests((current) => ({ ...current, state: 'error' }))
     }
-  }, [api, seesRequests])
+  }, [api, seesRequests, f])
   useEffect(() => {
     void loadRequests()
   }, [loadRequests])
@@ -185,8 +199,19 @@ function ListContainer() {
     }
   }, [rows])
 
+  // N9 (owner round 2026-12-17, Session 3 PR 2; contract § 9.4): somebody chose another picture of an order — its row's pictures read again in place.
+  const rereadPictures = useCallback(() => {
+    fetchSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
+      .then((next) => {
+        const fresh = new Map(next.items.map((row) => [row.id, row]))
+        setRows((current) => current.map((row) => (fresh.has(row.id) ? { ...row, pictures: fresh.get(row.id)!.pictures } : row)))
+      })
+      .catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, q, f, chipNow])
   usePortalLive({
     onChange: (change) => {
+      if (pictureSetSeen('portal', change)) rereadPictures()
       // B-TH-223: a request of this customer moved (our answer, a quote, its order): its row reads again in place.
       if (change.type.startsWith('inquiry.')) void loadRequests()
     },
@@ -199,7 +224,7 @@ function ListContainer() {
     if (!read || loadingMore || !ordersNow) return
     setLoadingMore(true)
     try {
-      const next = await fetchSheet(api, { chip: chipNow, q, offset: rows.length }) // B-TH-246
+      const next = await fetchSheet(api, { chip: chipNow, q, f, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)
       setRows((current) => [...current, ...next.items.filter((row) => !current.some((old) => old.id === row.id))])
     } catch {
       setState('error')
@@ -208,7 +233,7 @@ function ListContainer() {
     }
   }
 
-  const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ)}`, { scroll: false })
+  const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ, f)}`, { scroll: false })
 
   // B-W2b-194: New order (a person who may order, not in a preview). owr-portal-fa (H2; prototype portal.js:167 portalApp — every portal
   // person has "+ New order" on Orders): and who keeps drafts (the brand's Designer starts one), as Home offers it (CustomerHome `buyer ||
@@ -222,7 +247,7 @@ function ListContainer() {
     setDownloading(true)
     setDownloadFailed(false)
     try {
-      const file = await downloadSheet(api, { chip: sheetChipOf(group), q, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
+      const file = await downloadSheet(api, { chip: fileChipOf(sheetFilter), q, f, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
       saveBytes(file.fileName ?? sheetFileName(t('list.fileName'), 'XLSX'), file.bytes, file.contentType)
     } catch {
       setDownloadFailed(true)
@@ -231,6 +256,22 @@ function ListContainer() {
     }
   }
   // ── end B-TH-246 ──
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar" over every grid): ONE bar over the Sheet and the List, its choices this party's
+  // own; the server keeps the rows by it (the count, the tabs, "Show more", the band and the file stand under it).
+  const said = locale === 'it' ? 'it' : 'en'
+  const bar = listFilter(PORTAL_ORDERS_FILTERS, {
+    drawn: true,
+    term: f,
+    onTerm: (next) => router.replace(`${pathname}${termQuery(search?.toString() ?? '', next)}`, { scroll: false }),
+    words: {
+      kind: (kind) => (kind === 'DRAFT' ? DRAFT_ROW_WORDS[said] : t(kind === 'ORDER' ? 'kind.order' : kind === 'REQUEST' ? 'kind.orderRequest' : 'kind.request')),
+      status: (status) => ((CUSTOMER_ORDER_STATUSES as readonly string[]).includes(status) ? CUSTOMER_STATUS_WORDS[status as CustomerOrderStatus][said] : t('bar.requestState', { state: REQUEST_STATE_WORDS[status as PortalRequestState]?.[said] ?? status })),
+      waits: (side) => t(`bar.waits.${side}`),
+    },
+    labels: { needsYou: t('bar.needsYou') },
+  })
+  // The rows the server answered under the term (the orders and the requests); unknown while either is read.
+  const noRows = useNoRows(bar, read && state !== 'loading' && requests.state !== 'loading' ? rows.length + (requests.state === 'ready' ? requests.rows.length : 0) : undefined)
   // owr-s2-15 (look round 2, S2-3; prototype portalApp: "Orders" + "+ New order", no ⋯): the band holds no "Download (Excel)" — the file
   // is the toolbar's Export (the Sheet) and the bulk band's Export (both views).
   usePortalBand(state === 'forbidden' ? { title: t('list.title') } : listBandOf({ words, asOf: read?.asOf ?? null, newOrder }))
@@ -290,7 +331,7 @@ function ListContainer() {
       .catch(() => setOrderers(whoMayOrder(null, frame.me.user.id, admins)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepsOnly, orderers, api])
-  const [picture, setPicture] = useState<{ page: RowPage; number: string; subject: string | null; version: number; fileId: string | null; choices: PictureChoice[] } | null>(null)
+  const [picture, setPicture] = useState<{ page: RowPage; number: string; subject: string | null; version: number; fileId: string | null; choices: PictureChoice[]; changed: PictureChange | null /* N9 */ } | null>(null)
   const [draftsBusy, setDraftsBusy] = useState(false)
   const drafts = draftsOf(rows)
   const heldOffline = offline ? t('held.offline') : null
@@ -351,24 +392,29 @@ function ListContainer() {
       setReview((now) => (now ? { ...now, busy: false, results: { sent: 0, refused: now.drafts.map((draft) => ({ id: draft.id, title: draft.title, words: refusalWords(error) })) } } : now))
     }
   }
-  /** Take it back: each sent order the factory has not confirmed goes back to a draft (its number kept). */
+  /**
+   * Take it back: each sent order the factory has not confirmed goes back to a draft (its number kept). PR-22 (video helper 12-21): one
+   * answer per order, and NOTHING hidden — the notice says how many are drafts again, the green line keeps naming the ones still sent
+   * with why each was refused (the API's reason in the reader's language; else the page's words).
+   */
   const takeItBack = async (ids: readonly string[]) => {
     setSentState({ busy: true, refused: null })
-    let back = 0
-    let refused: string | null = null
+    const answers: { id: string; refused: string | null }[] = []
     for (const id of ids) {
       try {
         const record = await fetchDraft(api, id)
         await takeBack(api, id, record.request.version, newIdempotencyKey())
-        back += 1
+        answers.push({ id, refused: null })
       } catch (error) {
-        refused = refusalWords(error)
+        answers.push({ id, refused: takeBackRefusalOf(error, locale === 'it' ? 'it' : 'en') ?? refusalWords(error) })
       }
     }
-    setSentState({ busy: false, refused })
-    if (back > 0) {
-      setSentIds([])
-      setNotice(ts('ordersSheet.takenBack', { count: back }))
+    const outcome = takeBackOutcomeOf(answers, rows, locale === 'it' ? 'it' : 'en')
+    setSentState({ busy: false, refused: outcome.why === null ? null : ts('ordersSheet.notTakenBack', { count: outcome.refused, why: outcome.why }) })
+    if (outcome.wentBack.length > 0) {
+      // the line keeps naming every order still with the factory (refused, or one that could not be taken back); none left: it closes
+      setSentIds((now) => now.filter((id) => !outcome.wentBack.includes(id)))
+      setNotice(ts('ordersSheet.takenBack', { count: outcome.wentBack.length }))
     }
     void load()
   }
@@ -405,10 +451,10 @@ function ListContainer() {
         const files = record.request.files ? [...record.request.files.logos, ...record.request.files.references] : []
         const choices = files.filter((file) => file.contentType.startsWith('image/') || file.contentType === 'application/pdf').map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
         // owr-s2-22: a sent order's own number ("Your order 7", the row's); a draft none (D7) — "Your order".
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices, changed: pictureChangeOf(record.request) })
       } else {
         const record = await fetchOrder(api, page.id)
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: null, choices: [] })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: record.picture?.fileId ?? null, choices: [], changed: pictureChangeOf(record) })
       }
     } catch (error) {
       setNotice(refusalWords(error))
@@ -560,16 +606,31 @@ function ListContainer() {
         await addCustomLine(api, made.request.id, { version: made.request.version, line: { kind: 'DESCRIBED', ...(seed.column === 'pieces' && total ? { quantity: total } : { description: value }) } }, newIdempotencyKey())
       }
     } catch (error) {
-      setNotice(refusalWords(error))
+      setNotice(draftsFull(error) ? ts('refusal.draftsFull', { max: ORDERING_LIMITS.drafts }) : refusalWords(error))
     }
     void load()
   }
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): "Mark as not read" / "Mark as read" — the rows follow at once; a refusal puts them back.
+  const mayMark = !frame.me.preview
+  const markRows = (chosen: readonly OrderRow[], unread: boolean) => {
+    const rowsToMark = chosen.filter((row) => row.kind !== 'DRAFT' && pageOf(row) !== null).slice(0, MARK_MANY_MAX)
+    if (!mayMark || rowsToMark.length === 0) return
+    const before = new Map(rowsToMark.map((row) => [row.id, row]))
+    setRows((current) => current.map((row) => (before.has(row.id) ? { ...row, unread, ...(unread || !row.news ? {} : { news: { newOrder: false, newFiles: 0, newMessages: 0 } }) } : row)))
+    const one = rowsToMark[0]!
+    void (rowsToMark.length === 1 ? markOrder(api, 'portal', one.kind === 'ORDER' ? 'ORDER' : 'REQUEST', pageOf(one)!.id, unread) : markOrders(api, 'portal', rowsToMark.map((row) => pageOf(row)!.id), unread)).catch((error: unknown) => {
+      setRows((current) => current.map((row) => (before.has(row.id) ? { ...row, unread: before.get(row.id)!.unread, news: before.get(row.id)!.news } : row)))
+      setNotice(refusalWords(error))
+    })
+    if (chosen.length > MARK_MANY_MAX) setNotice(ts('ordersSheet.markMany', { max: MARK_MANY_MAX }))
+  }
+  // ---- end N15
   /** A door of the sheet (`act:key`): the order's page, its chat, the design, the picture, a line to add, the bin, Send…. */
   const openTarget = (target: string) => {
     const { act, key } = parseTarget(target)
     // owb-po-f4b: every door of a request written like an e-mail (its number, its chip, its picture, Open) opens the request's own page.
     if (isInquiryKey(key)) {
-      router.push(requestHref(frame.prefix, inquiryIdOfKey(key)))
+      router.push(requestHref(frame.prefix, inquiryIdOfKey(key), { email: true })) // FR-10 (R2 #3)
       return
     }
     const row = rows.find((entry) => entry.id === key)
@@ -584,6 +645,10 @@ function ListContainer() {
     else if (act === 'send') void openReview([row.id])
     else if (act === 'addLine' && row.kind === 'DRAFT') router.push(`${frame.prefix}/orders/new?draft=${encodeURIComponent(row.id)}`)
     else if (act === 'chat' && href) router.push(`${href}?thread=open`)
+    // N14, N15 (Session 3 PR 2): "N for you" (the order with its window open) · "1 new file" (its Files) · the mark
+    else if (act === 'waits' && href) router.push(withWaitsOpen(href))
+    else if (act === 'files' && href) router.push(`${href}?tab=files`)
+    else if (act === 'mark') markRows([row], !row.unread)
     else if (href) router.push(href)
   }
   // owr-s2-3 (P12): + New row (a count the part follows) and Customise (the columns picked, this browser only; any failure: every column).
@@ -660,6 +725,7 @@ function ListContainer() {
           model={{
             titles: sentLine.titles,
             takeBack: mayOrder && sentLine.takeBack.length > 0,
+            takeBackCount: sentLine.takeBack.length, // PR-22: "Take back 1 of 2" when not every one can go back
             busy: sentState.busy,
             refused: sentState.refused,
             open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null,
@@ -685,7 +751,8 @@ function ListContainer() {
         />
       ) : null}
       <span className="fw-pos-bar">
-        <WithdrawnChip count={withdrawnCount(rows)} shown={showWithdrawn} onToggle={() => setShowWithdrawn(!showWithdrawn)} />
+        {/* PR-16: the chip counts every row it shows again — the read's withdrawn, refused and cancelled rows and the requests closed (the group's and the search's). */}
+        <WithdrawnChip count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')} shown={showWithdrawn} onToggle={() => setShowWithdrawn(!showWithdrawn)} />
       </span>
     </>
   )
@@ -697,7 +764,7 @@ function ListContainer() {
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
-  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder, keepsDrafts: mayDraft }
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder, keepsDrafts: mayDraft, mayMark }
   // owr-s2-15 (C-P2): the List shows the same rows (and the same tabs) as the Sheet.
   const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
@@ -710,6 +777,19 @@ function ListContainer() {
     // every draft picked; its window then says who sends them (sheet.js:143).
     ...(mayOrder || mayDraft ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => { const draft = draftOf(key); return draft !== undefined && ((draft.may?.send ?? false) || !mayOrder) }).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
     ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
+    // N15 (Session 3 PR 2): the bold ones read · the others not read again (at most 100; none in the office's preview).
+    ...(mayMark
+      ? ([false, true] as const).map((unread) => ({
+          id: unread ? 'markUnread' : 'markRead',
+          words: ts(unread ? 'ordersSheet.markUnread' : 'ordersSheet.markRead'),
+          icon: unread ? 'mail' : 'mail-open',
+          countOf: (keys: readonly string[]) => markPlanOf(sheetOrders, keys, unread).length,
+          run: (keys: readonly string[]) => {
+            const plan = markPlanOf(sheetOrders, keys, unread)
+            markRows(rows.filter((row) => plan.includes(row.id)), unread)
+          },
+        }))
+      : []),
     { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
   ]
   // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
@@ -736,11 +816,13 @@ function ListContainer() {
   const sheet = (
     <div className="fw-pos-top">
       {above}
+      <ListFilterBar filter={bar} />
       <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
         <OrdersSheet
           kind="portal"
           orders={sheetOrders}
           columns={sheetColumns}
+          empty={noRows.instead ?? undefined}
           filters={sheetTabs}
           onCommit={commitSheet}
           onOpen={openTarget}
@@ -803,7 +885,7 @@ function ListContainer() {
           error={state === 'error' ? ts('ordersSheet.failed') : null}
         />
       </SheetPicturesProvider>
-      {read && rows.length < read.count ? (
+      {read && nextOffsetOf(rows) < read.count ? (
         <span className="fw-pos-bar">
           <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>
             {ts('ordersSheet.showMore')}
@@ -817,9 +899,11 @@ function ListContainer() {
   const list = (
     <div className="fw-pos-top">
       {above}
+      <ListFilterBar filter={bar} />
       <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
         <PortalListView
           orders={sheetOrders}
+          empty={noRows.instead ?? undefined}
           factsOf={(key) => {
             const row = rows.find((entry) => entry.id === key)
             return { lastNews: row?.lastNews ?? null, late: row ? waitChipsOf(row.waits).some((chip) => chip.kind === 'LATE') : false }
@@ -834,7 +918,7 @@ function ListContainer() {
         />
       </SheetPicturesProvider>
       {state === 'error' ? <Banner tone="danger" title={ts('ordersSheet.failed')} /> : null}
-      {read && rows.length < read.count ? (
+      {read && nextOffsetOf(rows) < read.count ? (
         <span className="fw-pos-bar">
           <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>
             {ts('ordersSheet.showMore')}
@@ -897,7 +981,7 @@ function ListContainer() {
             pickSheetColumns(pickedOfPreferences(next, PORTAL_SHEET_COLUMNS))
             setCustomising(false)
           }}
-          allColumns={PORTAL_SHEET_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? tsheet('office.customise.act') : tsheet(`part.col.${id}`) }))}
+          allColumns={PORTAL_SHEET_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? tsheet('office.customise.act') : tsheet(`part.col.${id}`), ...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {}) }))}
           defaultVisible={PORTAL_SHEET_COLUMNS}
           pageSizeChoices={[]}
           sortFieldOptions={[]}
@@ -914,6 +998,7 @@ function ListContainer() {
           subject={picture.subject}
           record={{ source: picture.page.kind === 'request' ? 'customerRequest' : 'customerOrder', recordId: picture.page.id }}
           now={{ fileId: picture.fileId, version: picture.version }}
+          changed={picture.changed}
           choices={picture.choices}
           save={orderPictureSaver(api, orderPicturePath('portal', picture.page.kind, picture.page.id))}
           upload={pictureUpload(picture.page)}

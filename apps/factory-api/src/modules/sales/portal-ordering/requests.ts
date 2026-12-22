@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns
+import { startWithLastColumns, startWithLastLayout } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns; s2-grid: and layout
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
@@ -9,7 +9,7 @@ import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): t
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -42,10 +42,12 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
+import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
+import { draftPrivacy } from '../../brand-privacy/portal' // N22
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
-import { requestLinePricesOf } from '../../pricing/portal'
+import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
 // draft's company and customer); the party reads name the writer's party (W1); who saved it (W2); who stamps the price (W4).
 import { portalWriter, type DraftWriter } from './writer'
@@ -53,13 +55,15 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { officeDraftStaleWords, OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import type { SheetOf } from './people'
 // od-s s.4 (order start; addendum R1–R3): Send holds only on an invalid value; Still open; a row's sizing and open choices.
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { choiceProblems, choicesOf, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { draftStillOpen, shipToInUseOf, writeChoices } from './people'
-import { dayText, dayValue, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
+import { dayText, dayValue, DRAFT_FILE_COLUMNS, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, removedDraftFilesWhere, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
 import { catalogueLines, isCatalogueLine, ownWordsOf, type CatalogueLineRow } from './store' // B-CP-005
+import { gridFieldsOf } from './store' // s2-grid
+import { dropEmptyRowsInCommand } from './empty-rows' // s2-grid
+import { layoutView } from './grid-schemas' // s2-grid
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
@@ -75,15 +79,16 @@ import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads
 import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
 import { StaleVersionError } from '../../../core/command'
-import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
+import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION /* s2-sent-lines: + put back, people */ } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -91,6 +96,11 @@ import { nextLineSeq, readAllLines, readRemovedLines } from './store'
 import { choicesData } from './people'
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
+import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // s3-files (N11, N31)
+import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
+import { hiddenFilesOf } from './shown-files' // s2-request-files
+import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -140,7 +150,6 @@ import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
  * the office routes refuse it). The portal says "the factory" for every office save, never a worker's name (W2).
  */
 
-const MAX_DRAFTS = 20
 const LIST_MAX = 200
 /** od-s s.3 (addendum R2): a draft's subject, as a mail's (the database holds 1 to 200 trimmed). */
 export const SUBJECT_MAX = 200
@@ -304,8 +313,10 @@ const sizesOf = (line: LineRow): SizeAsk[] => line.sizes.map((row) => ({ size: r
 /** One line as the customer sees it. */
 // B-CP-005: a catalogue line (its style, colourway, sizes offered and list price); the other kinds are B-CP-075's.
 // owr-s4-1: `price` = the line's price from the one price function (its leather, the pieces of its key over the request).
-function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: string | null) {
-  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price)
+// s2-lines-tabs (PR 4): + where that price comes from (./price-now).
+function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: LinePrice | null) {
+  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price === undefined ? undefined : (price?.unitPrice ?? null))
+  const now = priceNowOf(price, facts?.priceNow ?? null)
   const style = catalogue.styles.get(line.styleId)
   const code = catalogue.codes.get(line.styleId)
   const colourway = catalogue.colourways.get(line.colourwayId)
@@ -315,6 +326,7 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
   const range = style?.range ?? []
   const ordered = [...sizes].sort((a, b) => (range.indexOf(a.size) === -1 ? 999 : range.indexOf(a.size)) - (range.indexOf(b.size) === -1 ? 999 : range.indexOf(b.size)))
   return {
+    ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address
     id: line.id,
     seq: line.seq,
     version: line.version,
@@ -328,7 +340,8 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
     colours: style ? style.colourways.filter((entry) => entry.available).map((entry) => ({ id: entry.id, code: entry.code, name: entry.name })) : [],
     pieces,
     unitPriceShown: asMoney('price', shown === null ? null : priceShown(shown)),
-    priceNow: asMoney('price', facts?.priceNow ? priceShown(facts.priceNow) : null),
+    priceNow: asMoney('price', now.priceNow),
+    priceSource: asMoney('price', now.priceSource), // s2-lines-tabs (PR 4)
     amount: asMoney('price', lineAmount(shown, pieces)),
     note: line.note,
     source: source ? { orderLineId: source.orderLineId, orderId: source.orderId, orderNumber: source.orderNumber, yourNumber: source.yourNumber /* B-TH-304 */, customerRef: source.customerRef, orderDate: source.orderDate } : null,
@@ -352,6 +365,7 @@ const NO_MTM: MadeToMeasure = { open: false, garmentTypes: [] }
  */
 export async function requestView(writer: DraftWriter, row: RequestRow) {
   const day = today(writer.app)
+  const { sees, seesPrices } = await draftPrivacy(writer, { requestId: row.id, salesOrderId: row.salesOrderId }) // N22 (session 6): a designer's view
   const lines = await writer.scoped((client) => readLines(client, [row.id]))
   // B-CP-005: the catalogue lines are read with the catalogue; a described or made-to-measure line is shown by its kind
   // (B-CP-075: `customLines`), not as a style it does not have (it still counts in the header and the totals).
@@ -376,14 +390,15 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
-  const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
+  const linePrices = await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, listed))
   // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (its written leather, else its material choice for its own
   // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
-  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway); a name only, never its id.
+  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway). s2-lines-tabs (PR 4): + its value's id,
+  // which the customer's agreed prices name it by already ("Ask for a price": pricing/portal-agreed.ts `ref`).
   const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
-  const leatherOf = (lineId: string): { name: string } | null => {
+  const leatherOf = (lineId: string): { name: string; valueId: string } | null => {
     const leather = leathers.get(lineId)
-    return leather ? { name: leather.name } : null
+    return leather ? { name: leather.name, valueId: leather.valueId } : null
   }
   const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
@@ -392,28 +407,42 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
-  const files = draftFilesByPart(stored, row.id)
   const closed = uploadsClosed(writer, row)
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
   const sheetLines = sheetLinesOf(stored)
-  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (stored.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(stored)
+  // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
+  const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
+  // s2-request-files: the files this reader is told nothing of (a priced one without the price right; at the portal, another's content).
+  const hidden = await hiddenFilesOf(writer, row.partyId, sheets)
+  const shown = stored.filter((file) => !hidden.has(file.id))
+  const files = draftFilesByPart(shown, row.id)
+  const sheetOf = sheetNamesOf(sheets, hidden, sheetsLocked)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
   // with no product stays without (plan.md: an agreed price is a product + material's).
-  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }] }] : []))
-  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, string | null>()
-  const customPriceNow = (line: (typeof custom)[number]): string | null => {
-    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return null
-    const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
-    return facts?.priceNow ? priceShown(facts.priceNow) : null
+  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }], handUnitPrice: line.handUnitPrice }] : []))
+  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, LinePrice | null>()
+  // s2-lines-tabs (PR 4): our price typed by hand comes first here too (the Prices page, Confirm) — also on a line with no product yet.
+  const customPriceNow = (line: (typeof custom)[number]) => {
+    if (line.handUnitPrice !== null) return priceNowOf({ unitPrice: line.handUnitPrice.toString(), source: 'HAND' }, null)
+    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return priceNowOf(null, null)
+    const price = customPrices.get(line.id) ?? null
+    return priceNowOf(price, factsOfLine(catalogue, line.styleId, line.colourwayId, price?.unitPrice ?? null)?.priceNow ?? null)
   }
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
-  const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
-  // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
-  const removedLines = draft ? await removedLinesOf(writer, row) : []
+  const customViews = custom.map((line) => {
+    const now = customPriceNow(line)
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+  })
+  // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
+  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))
+  const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
+  const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
+  // owb- po1.3: a draft's lines taken out, to put back. s2-sent-lines: and in the office's read of a SENT request those taken out since it
+  // was sent (removedLinesOf); the customer's read of a sent request, and any decided one, lists none.
+  const removedLines = officeAdds ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
   const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
@@ -445,11 +474,17 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
         ...[...views, ...customViews].sort((a, b) => a.seq - b.seq).flatMap((line) => line.problems),
       ]
     : []
-  const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), writer.seesPrices)
+  const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), seesPrices)
   const outcome = await outcomeOf(writer, row)
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
   const designStarted = writer.door === 'portal' ? await designStartedOf(writer, row.id) : false
+  // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9), what the customer wrote (N32), what waits, for whom (N14).
+  const page = await writer.inTenant(async (db) => ({
+    ...(await pictureSetOf(db, writer.door, { type: 'PortalOrderRequest', id: row.id, partyId: row.partyId })),
+    message: await messageOf(db, writer, { requestId: row.id, partyId: row.partyId }),
+    waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
+  }))
   return {
     request: {
       id: row.id,
@@ -461,8 +496,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
       subject: row.subject, // od-s s.3 (addendum R2): the draft's title
+      lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
-      shipToAddressId: row.shipToAddressId,
+      shipToAddressId: sees.address ? row.shipToAddressId : null, // N22
       requestedDate: dayText(row.requestedDate),
       note: row.note,
       currency: row.currency,
@@ -475,7 +511,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
       version: row.version,
-      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
+      lines: views.map((line) => ({ ...lineAddressFor(line, sees) /* N22 */, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
       problems,
       // od-s s.4 (addendum R1): only an invalid value holds the Send; a missing one is information (Still open, the Confirm asks it).
@@ -487,6 +523,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       may: { send: draft && may.order, withdraw: row.status === 'SENT' && may.order, discard: draft && may.discard, takeBack: writer.door === 'portal' && may.order && takeBackProblem({ status: row.status as RequestStatus, designStarted }) === null },
       // B-CP-072: logos, references and measurement sheets (the draft's own and its lines'); uploads open here, or why not.
       files: { logos: files.logos.map(fileView), references: files.references.map(fileView), sheets: files.sheets.map(fileView) },
+      removedFiles, // s3-files (N11)
       uploads: { open: closed === null, words: closed },
       removedLines, // owb- po1.3
       materials, // owr-s2-9
@@ -496,8 +533,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
+      ...page, // s3-page (N9, N32, N14)
       // ---- B-CP-075
-      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
+      customLines: customViews.map((line) => ({ ...lineAddressFor(line, sees) /* N22 */, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
@@ -510,8 +548,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
       ...(writer.door === 'portal' ? { designStarted } : {}),
     },
-    addresses: addresses.map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
-    seesPrices: writer.seesPrices,
+    addresses: (sees.address ? addresses : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
+    ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"
+    seesPrices,
   }
 }
 
@@ -574,6 +613,40 @@ export const draftFileView = (file: DraftFileRow & { readonly lineId: string | n
   createdAt: iso(file.createdAt)!,
   locked,
 })
+
+/**
+ * s3-files (N11; contract § 9): the request's removed files, the last removed first — read in the reader's own scope (the portal: its
+ * party's rows), the content wall on the portal as on the order's own removed files, then who sent and who removed each (file-acts).
+ */
+async function removedFilesOf(writer: DraftWriter, row: RequestRow, lineIds: readonly string[]) {
+  const found = await writer.scoped((client) => client.storedFile.findMany({ where: removedDraftFilesWhere(row.id, lineIds, writer), select: { ...DRAFT_FILE_COLUMNS, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: REMOVED_FILES_MAX }))
+  if (found.length === 0) return []
+  const walled = writer.door === 'portal' ? await writer.inTenant((db) => contentWalledFor(db, row.partyId, found.map((file) => file.id))) : new Set<string>()
+  const shown = found.filter((file) => !walled.has(file.id))
+  const faces = await writer.inTenant((db) => requestRemovedFilesOf(db, writer, row, shown))
+  return shown
+    .flatMap((file) => {
+      const face = faces.get(file.id)
+      return face ? [{ file, face }] : []
+    })
+    .sort((a, b) => b.face.removedAt.getTime() - a.face.removedAt.getTime())
+    .map(({ file, face }) => ({
+      id: file.id,
+      lineId: file.recordType === 'PortalOrderRequestLine' ? file.recordId : null,
+      name: file.originalName,
+      kind: file.kind,
+      category: file.category,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      status: 'REMOVED' as const,
+      removedAt: iso(face.removedAt)!,
+      removedBy: face.removedBy,
+      canPutBack: face.canPutBack,
+      from: face.from,
+    }))
+}
+/** At most this many removed files are listed (the last removed ones). */
+const REMOVED_FILES_MAX = 200
 
 /** The order or quote a request became (partner reads: their number). */
 async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId'>) {
@@ -704,7 +777,10 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
   if (writer.door === 'portal') {
     const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
-    if (drafts >= MAX_DRAFTS) throw new ConflictError(`You keep ${drafts} drafts already: send or discard one first.`)
+    if (drafts >= ORDERING_LIMITS.drafts) {
+      const words = `You keep ${drafts} drafts already: send or discard one first.`
+      throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
+    }
   }
   const currency = await writer.inTenant((db) => companyCurrencyOf(db, writer.companyId))
   const { result: id } = await commandOn(writer.app, writer.request, { name: 'portalOrdering.createDraft', idempotencyKey, input: { ...body } }, (tools) =>
@@ -748,7 +824,8 @@ export async function startDraftInCommand(tools: CommandTools, start: DraftStart
   })
   // owb-po-lms3: it starts with the own columns of the customer's last order or draft (only the columns, never a value).
   const ownColumnIds = await startWithLastColumns(tools.tx, { id, companyId, partyId }, userId, tools.now)
-  tools.audit({ action: 'portalOrdering.createDraft', recordType: 'PortalOrderRequest', recordId: id, companyId, after: { status: 'DRAFT', source, ...headerData(header), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(start.door === 'office' ? { byOffice: true } : {}), ...(start.audited ?? {}) } })
+  const lastLayout = await startWithLastLayout(tools.tx, { id, partyId }) // s2-grid (D4): and with the last lines grid layout
+  tools.audit({ action: 'portalOrdering.createDraft', recordType: 'PortalOrderRequest', recordId: id, companyId, after: { status: 'DRAFT', source, ...headerData(header), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(lastLayout ? { lastLayout: true } : {}), ...(start.door === 'office' ? { byOffice: true } : {}), ...(start.audited ?? {}) } })
   draftChanged(tools, { id, companyId, partyId }) // B-CP-071
   return id
 }
@@ -890,6 +967,8 @@ async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: n
 
 export interface NewLine extends LineInput, OwnPriced /* B-CP-076 */ {
   readonly sourceOrderLineId?: string | null | undefined
+  /** Session 2 PR 2 (N5): a past order's line of the customer's own design that is not offered today (./reorder): written as a described row. */
+  readonly ownDesign?: boolean | undefined
 }
 
 /** The lines asked, checked against the catalogue today: each style sold, the colour available, every size offered. */
@@ -943,7 +1022,14 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
   const kept: { lineId: string; size: string }[] = []
   for (const [index, line] of lines.entries()) {
     const key = `${line.styleId}|${line.colourwayId}`
-    const same = byKey.get(key)
+    // The customer's own design, not offered today: a row of its own (never merged into a catalogue line, never a price). The same past
+    // line copied again is kept as it is, as its sizes would be on a catalogue line.
+    const copied = line.ownDesign && line.sourceOrderLineId ? existing.find((entry) => entry.sourceOrderLineId === line.sourceOrderLineId) : undefined
+    if (copied) {
+      for (const ask of line.sizes) kept.push({ lineId: copied.id, size: ask.size })
+      continue
+    }
+    const same = line.ownDesign ? undefined : byKey.get(key)
     if (same) {
       if (!merge) throw new ValidationError('This style and colour is already on the request: change its sizes there.', [{ path: `body/lines/${index}`, message: `Already on line ${same.seq}: change its sizes there.` }])
       const fresh = line.sizes.filter((ask) => !same.sizes.has(ask.size))
@@ -961,6 +1047,11 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
     if (lineCount >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/lines', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }]) // B-CP-005: every line
     lineCount += 1 // B-CP-005
     seq += 1
+    if (line.ownDesign) {
+      const described = { kind: 'DESCRIBED' as const, styleId: line.styleId, colourwayId: line.colourwayId, quantity: line.sizes.reduce((sum, ask) => sum + ask.quantity, 0), sizes: line.sizes, note: line.note ?? null, sizing: 'STANDARD' as const }
+      added.push(await insertCustomLine(tx, row, described, seq, actorId, now, line.sourceOrderLineId ?? null))
+      continue
+    }
     const id = await insertLine(tx, row, line, seq, prices.get(key) ?? null, actorId, now)
     added.push(id)
     byKey.set(key, { id, seq, sizes: new Set(line.sizes.map((ask) => ask.size)) })
@@ -1126,7 +1217,7 @@ async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line:
  */
 export async function removeLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
   // owb-of-wf5 (prototype rec.js mayOut, oplus.js lineRemove: draft · sent; never the last line): a SENT request for the office too —
-  // never its last live line (409, the design's words); no "Put it back" there (the design has none: the log keeps what it was).
+  // never its last live line (409, the design's words). s2-sent-lines: the office puts it back there too (putBackLine).
   const row = await editableRequest(writer, requestId)
   await onEdit(writer, { draft: 'portalOrdering.removeLine', sent: SENT_LINE_REMOVED_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = await ownLine(tools.tx, row, lineId) // a live line (one already taken out is not found)
@@ -1151,9 +1242,16 @@ export async function pictureOf(scoped: DraftWriter['scoped'], fileId: string | 
 // ---- end owb- po1.5
 
 // ---- owb- po1.3 (order workflow; design § 5zi B "Copy · take away … Put it back") ----------------------------------------------------
-/** A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
+/**
+ * s2-sent-lines: the lines "Put it back" reaches. A draft's: every one taken out. Of a SENT request only those taken out since it was sent:
+ * what the customer took out of its own draft, and the empty rows its Send dropped (empty-rows.ts, at that very time), are no line the
+ * factory puts back.
+ */
+const mayComeBack = (row: RequestRow, line: { readonly removedAt: Date | null }): boolean => line.removedAt !== null && (row.status === 'DRAFT' || (row.sentAt !== null && line.removedAt > row.sentAt))
+
+/** The lines that may come back, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
 async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ id: string; seq: number; words: string; removedAt: string }[]> {
-  const removed = await writer.scoped((client) => readRemovedLines(client, [row.id]))
+  const removed = (await writer.scoped((client) => readRemovedLines(client, [row.id]))).filter((line) => mayComeBack(row, line))
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
@@ -1223,17 +1321,21 @@ export async function copyLine(writer: DraftWriter, requestId: string, lineId: s
 /**
  * POST /portal/order-requests/:id/lines/:lineId/put-back {version} (and the office's twin) — a line taken out comes back in its own
  * place, as it was (sizes, choices, people, files, own values never left). A line that is on the draft: 409 in words; another draft's
- * or customer's: not found.
+ * or customer's, and on a SENT request one that was out before the send (mayComeBack): not found. s2-sent-lines: the office puts a line
+ * back on a SENT request too (the confirmed order's right, as it takes one out there; the database lets nothing else of the line change
+ * with it) — the customer's news, with the line's words (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
  */
 export async function putBackLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
-  await onDraft(writer, 'portalOrdering.putBackLine', row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
+  const row = await editableRequest(writer, requestId)
+  const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
+  await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true } })
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })
     return null
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)
@@ -1356,6 +1458,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
     if (current.status !== 'DRAFT') throw new InvalidStateError('This request was already sent.')
     const day = businessDate(now)
+    await dropEmptyRowsInCommand(tools, current, session.userId) // s2-grid (N3): a row with no value is never sent
     const lines = await readLines(tx, [current.id])
     const people = await readPeople(tx, [current.id]) // B-CP-075
     const problems = (await sendProblems(tx, current, lines, day, reader.seesPrices, people)).filter((entry) => holdsSend(entry.code)) // od-s s.4
@@ -1498,7 +1601,7 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
   if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
-  const issues = checkCustomLine(line, catalogue, mtm)
+  const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.addCustomLine', row, body.version, { requestId, line }, idempotencyKey, async (tools) => {
     const existing = await readLines(tools.tx, [row.id])
@@ -1533,7 +1636,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
   if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
-  const issues = checkCustomLine(line, catalogue, mtm)
+  const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   try {
     await commandOn(writer.app, writer.request, { name: SENT_LINE_ADDED_ACTION, idempotencyKey, input: { requestId: row.id, line }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
@@ -1589,7 +1692,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   // The shape always; against today's catalogue and garment types only what this change asks (a style that stopped being sold, or a
   // garment type no longer offered, stays a problem of the line to fix, never a refusal of an unrelated change).
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
-  const issues = checkCustomLine(next, catalogue, mtm, 'body').filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
+  const issues = checkCustomLine(next, catalogue, mtm, 'body', writer.door).filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   // owr-s1-f4s (F4, owr-b-78 parity; the lead 12-05): a described line given its product (the office's sheet, the Lines tab) keeps its
   // leather — the new style's MATERIAL value of its material choice's name, or none — in the SAME update as the product, through b-78's
@@ -1606,8 +1709,15 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
-    const people = await tx.portalOrderRequestPerson.count({ where: { lineId } })
-    if (current.byPerson && next.byPerson === false && people > 0) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+    if (current.byPerson && next.byPerson === false) {
+      const roster = await tx.portalOrderRequestPerson.findMany({ where: { lineId }, select: PERSON_COLUMNS })
+      if (roster.some((person) => !isBlankPerson(person))) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+      // s2-sent-lines: people counted but never filled in (a number typed on a made-to-measure row) go with it, as in the grid's write (rows.ts).
+      if (roster.length > 0) {
+        await tx.portalOrderRequestPerson.deleteMany({ where: { id: { in: roster.map((person) => person.id) }, lineId } })
+        if (row.status === 'SENT') tools.audit({ action: SENT_PEOPLE_CHANGED_ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: current.seq, people: roster.length }, after: { lineId, seq: current.seq, people: 0, afterSend: true } })
+      }
+    }
     if (body.sizes !== undefined || toMtm) {
       await tx.portalOrderRequestSize.deleteMany({ where: { lineId } })
       const asked = toMtm ? [] : (body.sizes ?? [])

@@ -1,4 +1,6 @@
 import { defineRoutes } from '../../../core/manifest'
+import { orderLineLayoutContract } from '../portal-ordering/contract' // s2-grid (D4)
+import { setPortalOrderLineLayout } from '../orders/line-layout' // s2-grid (D4)
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { listContract, progressContract, recordContract, shipmentsContract } from './contract'
 import { manifest } from './manifest'
@@ -8,6 +10,8 @@ import { orderShipments } from './shipments'
 // B-TH-061: the customer's own sheet and its "Download all".
 import { sheetContract, sheetDownloadContract } from './contract'
 import { orderSheet, orderSheetFile } from './sheet'
+import { markManyContract, markOrderContract, markRequestContract } from '../orders/seen-contract' // N15
+import { portalMark, portalMarkOne } from '../orders/seen' // N15
 import { attachmentDisposition } from '../../../platform/files/rules'
 // B-SA-037: the order's files shared with the customer.
 import { portalOrderFiles, portalOrderFilesContract } from './files'
@@ -55,6 +59,15 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   // owb- po1.1: + the party's Draft and Sent orders (`requestIds`).
   app.post('/portal/sales-orders/pictures', { schema: picturesContract }, async (request) => orderPictures(app, request, request.body, appClock(app).now()))
 
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): not read — the person's own marks, of many rows and of one
+  app.post('/portal/sales-orders/seen-many', { schema: markManyContract }, async (request) => portalMark(app, request, request.body.ids, 'SEEN'))
+  app.post('/portal/sales-orders/unread-many', { schema: markManyContract }, async (request) => portalMark(app, request, request.body.ids, 'UNREAD'))
+  app.post('/portal/sales-orders/:orderId/seen', { schema: markOrderContract }, async (request) => portalMarkOne(app, request, request.params.orderId, 'SEEN', 'Order'))
+  app.post('/portal/sales-orders/:orderId/unread', { schema: markOrderContract }, async (request) => portalMarkOne(app, request, request.params.orderId, 'UNREAD', 'Order'))
+  app.post('/portal/order-requests/:requestId/seen', { schema: markRequestContract }, async (request) => portalMarkOne(app, request, request.params.requestId, 'SEEN', 'Order request'))
+  app.post('/portal/order-requests/:requestId/unread', { schema: markRequestContract }, async (request) => portalMarkOne(app, request, request.params.requestId, 'UNREAD', 'Order request'))
+  // ---- end N15
+
   app.get('/portal/sales-orders/:orderId', { schema: recordContract }, async (request) => orderRecord(app, request, request.params.orderId, appClock(app).now()))
 
   app.get('/portal/sales-orders/:orderId/progress', { schema: progressContract }, async (request) => orderProgressView(app, request, request.params.orderId, appClock(app).now()))
@@ -62,7 +75,7 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   app.get('/portal/sales-orders/:orderId/shipments', { schema: shipmentsContract }, async (request) => orderShipments(app, request, request.params.orderId, appClock(app).now()))
 
   // B-SA-037 (Sales page plan N9, P14): the order's Documents tab, grouped as the office's Files tab.
-  app.get('/portal/sales-orders/:orderId/files', { schema: portalOrderFilesContract }, async (request) => portalOrderFiles(app, request, request.params.orderId, appClock(app).now()))
+  app.get('/portal/sales-orders/:orderId/files', { schema: portalOrderFilesContract }, async (request) => portalOrderFiles(app, request, request.params.orderId, appClock(app).now(), request.query)) // s3-files: + ?removed=true
   // owb-po-lms1: ONE zip of what the Files tab lists; a file added on the order or one of its lines (two steps, as a draft's).
   app.post('/portal/sales-orders/:orderId/files/zip', { schema: portalOrderFilesZipContract }, async (request, reply) => portalOrderFilesZip(app, request, reply, request.params.orderId, appClock(app).now(), idempotencyKeyFrom(request)))
   app.post('/portal/sales-orders/:orderId/files', { schema: announceOrderFileContract }, async (request, reply) => reply.code(201).send(await announceOrderFile(processFiles(), app, request, request.params.orderId, request.body, idempotencyKeyFrom(request))))
@@ -80,6 +93,7 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   app.post('/portal/order-requests/:requestId/files/zip', { schema: portalRequestFilesZipContract }, async (request, reply) => portalRequestFilesZip(app, request, reply, request.params.requestId, idempotencyKeyFrom(request)))
   app.post('/portal/order-requests/:requestId/picture', { schema: requestPictureContract }, async (request) => setRequestPicture(portalWriter(app, request), request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/sales-orders/:orderId/picture', { schema: orderPictureContract }, async (request) => setPortalOrderPicture(app, request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.put('/portal/sales-orders/:orderId/line-layout', { schema: orderLineLayoutContract }, async (request) => setPortalOrderLineLayout(app, request, request.params.orderId, request.body, idempotencyKeyFrom(request))) // s2-grid (D4)
   // ---- end owb-
 
   // ---- owb- po2.2: the Money tab (price grain) and "I paid: tell the factory…" (a notice).

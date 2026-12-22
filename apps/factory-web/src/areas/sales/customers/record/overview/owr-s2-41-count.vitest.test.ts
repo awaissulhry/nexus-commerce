@@ -32,11 +32,12 @@ describe('owr-s2-41 step 6 — never two different numbers for one order\'s wait
     expect(asks).not.toContain('asks.total')
     expect(read('./design.ts')).not.toContain('readonly total: number')
   })
-  it('the order page keeps its number: the Changes badge is the card\'s own rows (changesBadgeOf), unchanged', () => {
+  it('the order page has ONE number: the Changes badge is the waiting rows of the order\'s own read (N14); an older answer: the card\'s own rows (changesBadgeOf)', () => {
     const model = read('../../../orders/record/overview/model.ts')
     // owr-s2-f3 (P rec.js:57): + P's Still to do rows (`todo`) — still the card's own rows, ONE number.
     expect(model).toContain("export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number => card.onUs.length + card.onCustomer.length + (card.todo ?? []).length + card.still.length")
-    expect(read('../../../orders/record/view/OrderRecordView.tsx')).toContain('const changesCount = waitingCard ? changesBadgeOf(waitingCard) : null')
+    expect(read('../../../orders/record/view/OrderRecordView.tsx')).toContain('const changesCount = orderNumberOf(waitRows, waitingCard)') // N14 (owner round 2026-12-17, Session 3; pin moved)
+    expect(model).toContain('waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null') // orderNumberOf: an older read, the card's rows (next round B1: pin moved — oneNumberOf = yours, else the other side)
   })
   it('the words, en and it; the counted words of the card went', () => {
     for (const locale of LOCALES) {

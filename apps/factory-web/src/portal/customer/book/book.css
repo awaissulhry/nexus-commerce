@@ -54,9 +54,16 @@
   font-weight: var(--nds-font-weight-bold);
   color: var(--nds-text);
 }
-.fw-bk-search {
-  width: 230px;
-  max-width: 100%;
+/* L1 (the look of the next round 2026-12-18, row 8): the search is the DS GridSearchSlot (its field fills it). Its slot asks the DS's full
+   340 px whenever the bar has room, never below the DS's 220 px floor — it shared the free room with the bar's spacer and the field was a
+   fixed 230 px, so "Cercate un nome, un telefono, una città…" (about 244 px of words) was cut after "telefono" at 1280 and 1440 (brand
+   and designer). The list frame's rule (list-frame.css gh-b-22): a hint still too long ends in "…"; under 400 px of card the DS gives
+   the search its whole line. */
+.fw-bk-card .nds-grid-search {
+  flex: 0 1 340px;
+}
+.fw-bk-card .nds-grid-search .nds-field > input {
+  text-overflow: ellipsis;
 }
 .fw-bk-chips {
   display: inline-flex;
@@ -712,9 +719,6 @@ a.fw-bk-tk:focus-visible {
   }
   .fw-bk-grid2 {
     grid-template-columns: 1fr;
-  }
-  .fw-bk-search {
-    width: 100%;
   }
 }
 

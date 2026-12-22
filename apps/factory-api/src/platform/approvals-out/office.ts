@@ -33,7 +33,7 @@ import { passChecks } from '../overrides/overrides'
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 // owr-s1-r5-2: an order's design approvals include the artwork asked on the Draft / Sent order it was confirmed from (read through).
 import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/design-records'
-import type { RecordAdapter } from './adapter'
+import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { adapterFor, adapterOf } from './records'
@@ -341,6 +341,104 @@ const fail = (issues: Issue[], what: string): ValidationError => new ValidationE
  */
 export type AskFirst = (tools: CommandTools) => Promise<void>
 
+/** The ask's command and audit action, whoever asks. */
+const ASK_ACTION = 'partners.approvals.ask'
+
+/**
+ * owr-s3-asks: what one ask writes, its ids, token and files made before the command (askApproval; modules/sales/orders/ask-revised.ts:
+ * the accept of a customer's change that still needs the yes of who sees prices).
+ */
+export interface AskToWrite {
+  readonly requestId: string
+  readonly linkId: string
+  readonly tokenHash: string
+  readonly kind: ApprovalKind
+  readonly recordType: string
+  readonly recordId: string
+  readonly record: Pick<ApprovalRecord, 'companyId' | 'siteId' | 'label'>
+  readonly partyId: string
+  readonly contactId: string | null
+  /** The address the link goes to (null: none), and whether the mail is sent. */
+  readonly to: string | null
+  readonly send: boolean
+  readonly question: string
+  readonly dueAt: Date
+  readonly locale: ApprovalLocale
+  readonly actorId: string
+  readonly sender: { readonly userId: string; readonly name: string; readonly email: string } | null
+  readonly mailFacts: Parameters<typeof requestMail>[1]
+  readonly copies: readonly PreparedGeneratedFile[]
+  readonly sentOutside: Awaited<ReturnType<typeof checkRecipientRule>>
+  /**
+   * A quiet ask (factory-domain approvals-out/quiet): the request and its task now, its link, its mail and its notice in ten minutes
+   * (./quiet-mail.ts), only while it still waits. `linkId` and `tokenHash` are not used: the link is made when its mail goes.
+   */
+  readonly quiet?: boolean
+  /** The version of the record this same command put back (its own audit row is not written yet): the ask is not about it any more. */
+  readonly putBack?: number | undefined
+}
+
+/** A request's APPROVAL link and its audit row, inside an open command (the ask's; a quiet ask's when its mail goes: ./quiet-mail.ts). */
+export async function makeLinkInCommand(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, link: { readonly id: string; readonly tokenHash: string; readonly companyId: string; readonly partyId: string; readonly requestId: string; readonly email: string | null; readonly contactId: string | null; readonly createdById: string }): Promise<void> {
+  const { now } = tools
+  // owr-ov-a7 (BLOCKS A50): the link outlives the due day (a late answer is taken); answered or withdrawn, it is revoked.
+  const expiresAt = approvalLinkExpiresAt(now)
+  await tools.tx.oneOffLink.createMany({
+    data: [{ id: link.id, companyId: link.companyId, partyId: link.partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: link.requestId, tokenHash: link.tokenHash, email: link.email, expiresAt, maxUses: 1, contactId: link.contactId, createdAt: now, updatedAt: now, createdById: link.createdById }],
+  })
+  tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: link.requestId, partyId: link.partyId, email: link.email, expiresAt: toUtcIso(expiresAt), maxUses: 1 } })
+}
+
+/** The ask's writes inside an open command, its checks done: the request, its files, its link, its task, its mail queued (its id, or null). */
+export async function writeAskInCommand(tools: CommandTools, ask: AskToWrite): Promise<string | null> {
+  const { tx, now: at } = tools
+  const { requestId, linkId, record, partyId, to, dueAt, locale, sender } = ask
+  await tx.approvalRequest.create({
+    data: { id: requestId, companyId: record.companyId, recordType: ask.recordType, recordId: ask.recordId, partyId, contactId: ask.contactId, kind: ask.kind, question: ask.question, dueAt, createdAt: at, updatedAt: at, createdById: ask.actorId },
+    select: { id: true },
+  })
+  for (const copy of ask.copies) await recordGeneratedFile(tools, copy, { details: { approvalRequestId: requestId } })
+  const ref = { id: requestId, companyId: record.companyId, kind: ask.kind, recordType: ask.recordType, recordId: ask.recordId, partyId, status: 'OPEN', answer: null, typedName: null, answeredAt: null }
+  const adapter = adapterOf(ask.kind, ask.recordType)
+  if (adapter?.onAsked) await adapter.onAsked(tools, ref, ask.putBack)
+  if (!ask.quiet) await makeLinkInCommand(tools, { id: linkId, tokenHash: ask.tokenHash, companyId: record.companyId, partyId, requestId, email: to, contactId: ask.contactId, createdById: ask.actorId })
+  const { task } = await openTaskInCommand(tools, {
+    companyId: record.companyId,
+    partyId,
+    kind: KIND_RULES[ask.kind].task,
+    record: { type: RECORD, id: requestId, label: `${KIND_RULES[ask.kind].name[locale]} · ${record.label[locale]}` },
+    sourceKey: sourceKeyOf(requestId),
+    dueAt,
+    askedBy: sender ? { id: sender.userId, name: sender.name } : null,
+    ...(ask.quiet ? { quiet: true } : {}),
+  })
+  // gh-s1-ask-links (glitch hunt T1): no sending address (mail off) → the ask is made all the same, no mail; the link is answered once.
+  const outboundId = !ask.quiet && ask.send && to && (await mailReadyFor(tools, record.companyId, sender === null)) ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, ask.mailFacts, '').subject, sender }) : null
+  tools.audit({
+    action: ASK_ACTION,
+    recordType: RECORD,
+    recordId: requestId,
+    companyId: record.companyId,
+    siteId: record.siteId,
+    after: {
+      kind: ask.kind,
+      recordType: ask.recordType,
+      recordId: ask.recordId,
+      partyId,
+      dueAt: toUtcIso(dueAt),
+      files: ask.copies.length,
+      linkId: ask.quiet ? null : linkId,
+      taskId: task.id,
+      mailed: outboundId !== null,
+      ...(ask.quiet ? { quiet: true } : {}),
+      // B-TH-004: what "Send outside this customer" let through.
+      ...(ask.sentOutside.length > 0 ? { sentOutside: ask.sentOutside.map((address) => ({ address: address.address, parties: address.parties })) } : {}),
+    },
+  })
+  tools.emit({ type: 'approval_request.asked', subject: requestId, companyId: record.companyId, payload: { requestId, kind: ask.kind, recordType: ask.recordType, recordId: ask.recordId, partyId, dueAt: toUtcIso(dueAt), linkId: ask.quiet ? null : linkId, taskId: task.id, files: ask.copies.length, ...(ask.quiet ? { quiet: true } : {}) } })
+  return outboundId
+}
+
 /** POST /approvals-out. */
 export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string, first?: AskFirst) {
   const { context, actor } = officeOf(request)
@@ -364,7 +462,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   // it from its receipt (oc-fx3) — so the request it made, OPEN now, never warns it here. A repeat = the receipt of this key holds the
   // SAME request hash (core/command.ts requestHash: the command, the caller, the input); the key reused by another person or for
   // another ask still meets the warning (and then the command's own "key reused" refusal).
-  const askSpec: CommandSpec = { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } }
+  const askSpec: CommandSpec = { name: ASK_ACTION, idempotencyKey, input: { ...body } }
   const receipt = idempotencyKey === undefined ? null : await request.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: askSpec.name, key: idempotencyKey }, select: { requestHash: true } }))
   const repeat = receipt !== null && receipt.requestHash === requestHash(askSpec, context)
   // owr-s1-r5-2: an ARTWORK on an order also meets the one still waiting on the Draft / Sent order it came from (ownRequestsWhere).
@@ -444,49 +542,8 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
       if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
-      await tx.approvalRequest.create({
-        data: { id: requestId, companyId: record.companyId, recordType: body.recordType, recordId: body.recordId, partyId, contactId: body.contactId ?? null, kind: body.kind, question: body.question.trim(), dueAt: dueAt!, createdAt: at, updatedAt: at, createdById: context.actorId },
-        select: { id: true },
-      })
-      for (const copy of copies) await recordGeneratedFile(tools, copy, { details: { approvalRequestId: requestId } })
-      const ref = { id: requestId, companyId: record.companyId, kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN', answer: null, typedName: null, answeredAt: null }
-      if (adapter.onAsked) await adapter.onAsked(tools, ref)
-      await tx.oneOffLink.createMany({
-        // owr-ov-a7 (BLOCKS A50): the link outlives the due day (a late answer is taken); answered or withdrawn, it is revoked.
-        data: [{ id: linkId, companyId: record.companyId, partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, tokenHash: linkTokenHash(token.value), email: to, expiresAt: approvalLinkExpiresAt(at), maxUses: 1, contactId: body.contactId ?? null, createdAt: at, updatedAt: at, createdById: context.actorId }],
-      })
-      tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: record.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, partyId, email: to, expiresAt: toUtcIso(approvalLinkExpiresAt(at)), maxUses: 1 } })
-      const { task } = await openTaskInCommand(tools, {
-        companyId: record.companyId,
-        partyId,
-        kind: KIND_RULES[body.kind].task,
-        record: { type: RECORD, id: requestId, label: `${KIND_RULES[body.kind].name[locale]} · ${record.label[locale]}` },
-        sourceKey: sourceKeyOf(requestId),
-        dueAt: dueAt!,
-        askedBy: sender ? { id: sender.userId, name: sender.name } : null,
-      })
-      // gh-s1-ask-links (glitch hunt T1): no sending address (mail off) → the ask is made all the same, no mail; the link is answered once.
-      const outboundId = body.send && to && (await mailReadyFor(tools, record.companyId, sender === null)) ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, mailFacts, '').subject, sender }) : null
-      tools.audit({
-        recordType: RECORD,
-        recordId: requestId,
-        companyId: record.companyId,
-        siteId: record.siteId,
-        after: {
-          kind: body.kind,
-          recordType: body.recordType,
-          recordId: body.recordId,
-          partyId,
-          dueAt: toUtcIso(dueAt!),
-          files: copies.length,
-          linkId,
-          taskId: task.id,
-          mailed: outboundId !== null,
-          // B-TH-004: what "Send outside this customer" let through.
-          ...(sentOutside.length > 0 ? { sentOutside: sentOutside.map((address) => ({ address: address.address, parties: address.parties })) } : {}),
-        },
-      })
-      tools.emit({ type: 'approval_request.asked', subject: requestId, companyId: record.companyId, payload: { requestId, kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, dueAt: toUtcIso(dueAt!), linkId, taskId: task.id, files: copies.length } })
+      // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
+      const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
       return { requestId, outboundId }
     },
   )

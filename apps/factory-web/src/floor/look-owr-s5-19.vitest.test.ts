@@ -69,21 +69,24 @@ describe('step 2 — a floor window names the basket by its NAME, never its card
     expect(help).toContain("t('window.already', { code: basketNameOf(step.basketCode) })")
   })
 
-  it('Give to…: each person\'s held basket by its name ("B-0001J2", not the card code); a free person holds none', () => {
-    // givePeopleOf reads only the team's people.
+  it('Give to…: each person\'s baskets by their names ("B-0001J2", not the card code); a free person holds none', () => {
     const team = {
+      team: null,
+      orders: [],
       people: [
         { key: 'w-1', name: 'Petra Printer', holds: { bundleId: 'bnd-1', code: CODE } },
         { key: 'w-2', name: 'Omar Operator', holds: { bundleId: 'bnd-2', code: 'SEED-BN-0002' } },
         { key: 'w-3', name: 'Stan Stitcher', holds: null },
       ],
     } as unknown as BasketTeam
-    expect(givePeopleOf(team, 'bnd-1', (n) => `Person ${n}`)).toEqual([
-      // owr-s5-f3 (pin moved; look18 N2): + `elsewhere` (works another team's basket, never named)
-      { key: 'w-1', label: 'Petra Printer', holds: 'B-0001J2', current: true, elsewhere: false },
-      { key: 'w-2', label: 'Omar Operator', holds: 'B-0002', current: false, elsewhere: false },
-      { key: 'w-3', label: 'Stan Stitcher', holds: null, current: false, elsewhere: false },
+    // S5 N25 (pin moved): the people as the shared part reads them — the codes worked on and given, the short name; the chips draw the name.
+    expect(givePeopleOf(team, CODE, null).map(({ key, label, current, working, free }) => ({ key, label, current, working: working.map((one) => one.code), free }))).toEqual([
+      { key: 'w-1', label: 'Petra', current: true, working: [CODE], free: false },
+      { key: 'w-2', label: 'Omar', current: false, working: ['SEED-BN-0002'], free: false },
+      { key: 'w-3', label: 'Stan', current: false, working: [], free: true },
     ])
+    expect(src('./leader/view/parts.tsx')).toContain('<bdi>{basketNameOf(one.code)}</bdi>')
+    expect(src('./leader/view/parts.tsx')).toContain('<bdi>{basketNameOf(code)}</bdi>')
     // On the narrowest phones the row keeps the name: a 10 px gap and 16 px words (P q-floor.css:74).
     expect(src('./leader/leader.css')).toContain('@media (max-width: 379px) {\n  .fw-ld-who-row > .nds-floor-btn-label {\n    gap: var(--nds-space-10);\n  }\n  .fw-ld-who-name {\n    font-size: 16px;\n  }\n}')
   })
@@ -197,7 +200,7 @@ describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as 
     expect(line).not.toContain('lucide-history')
     expect(line).toContain('<bdi class="fw-me-logcode">B-0001J2</bdi>')
     expect(line).not.toContain(CODE)
-    const order = ['Paused', 'B-0001J2', 'fw-me-logfrom', 'Working', 'lucide-arrow-right', 'Paused', 'On this phone'].reduce<number[]>((at, word) => [...at, line.indexOf(word, (at[at.length - 1] ?? -1) + 1)], [])
+    const order = ['Paused', 'B-0001J2', 'fw-me-logfrom', 'Working', 'lucide-arrow-right', 'Paused', 'Saved here'].reduce<number[]>((at, word) => [...at, line.indexOf(word, (at[at.length - 1] ?? -1) + 1)], [])
     expect(order.every((at) => at >= 0)).toBe(true)
   })
 
@@ -421,7 +424,8 @@ describe('step 12 — For you: every card of a basket wears its picture (the shi
   })
 
   it('(b) the homes pass this device\'s Got it marks (never sent: tasks/mywork/order-change-seen)', () => {
-    expect(src('./basket/home/BasketHome.tsx')).toContain('homeOf(load.home, seen, gotItHere())')
+    // pin moved (fix round 21 Dec, FR-5 R3 #12): the home draws its lists with this person's own kept acts (kept.ts keptHomeWith).
+    expect(src('./basket/home/BasketHome.tsx')).toContain('homeOf(kept.home, seen, gotItHere())')
     expect(src('./leader/LeaderHome.tsx')).toContain('leaderForYouOf(team, seen, gotItHere())')
   })
 })

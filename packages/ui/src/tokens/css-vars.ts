@@ -417,9 +417,10 @@ export const cssVars: ReadonlyArray<CssVar> = [
   // the control (so a branded subtree keeps its own), at this width.
   { section: 'Selected segment + the empty box (gh-b-20)', name: '--nds-seg-on-bg', value: 'var(--nds-surface)' },
   { name: '--nds-seg-on-ring-width', value: '0px' },
-  // The DS's own native tick boxes and radios, UNCHECKED (VS8): drawn by the DS as an empty box — the browser's dark
-  // control is a filled grey square (#3b3b3b) that reads as ticked or disabled. Checked and indeterminate stay native
-  // (accent-color). The edge clears 3:1 (WCAG 1.4.11) on every ground a box sits on: light 5.22 (sunken) – 5.91 (surface).
+  // The DS's own tick boxes and radios (VS8; every state since ds-controls PR-A, 2026-12-19): drawn by the DS — the
+  // browser's dark control is a filled grey square (#3b3b3b) that reads as ticked or disabled. The empty box is this edge
+  // on this ground; ticked, the accent fill with a `--nds-text-inverse` tick (primitives.css). The edge clears 3:1
+  // (WCAG 1.4.11) on every ground a box sits on: light 5.22 (sunken) – 5.91 (surface).
   { name: '--nds-check-bg', value: 'var(--nds-surface)' },
   { name: '--nds-check-edge', value: 'var(--nds-grey-600)' },
   { section: 'status pills (tone-named: success/warning/neutral/danger)', name: '--nds-pill-success-fg', value: '#094397' }, // R-49 (A-51): 7.28 on #d2e6fc (blue-900 was 6.37); bg kept

@@ -25,8 +25,9 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *   - the production manager (product.styles.manage; reads requests, answers none) makes a DRAFT style for P1's own label from
  *     P1's request: the request's company, its subject as the name, the request open and unchanged, naming the draft;
  *   - W12: the draft's brand is the request's customer, never one the body names (the body has no brand field);
- *   - a request of a customer that is not a brand, a prospect's, a closed one: refused in words; a role that makes no styles: 403;
- *     a taken code: 409; the request names each draft once, in the order made.
+ *   - D1 = A (next round PR-12, C1): a request of a plain customer (no BRAND role: a shop, a club, a person) makes ITS OWN draft too;
+ *   - a prospect's request, a closed one: refused in words; a role that makes no styles: 403; a taken code: 409; the request names
+ *     each draft once, in the order made.
  * Run with `node scripts/factory/run-pg-tests.mjs inquiries/style-draft`.
  */
 
@@ -133,9 +134,18 @@ describe('B-TH-026 Make style draft from a request', () => {
     expect((await admin('SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = $2', [T, code('W12')])).length).toBe(0)
   })
 
-  it('a customer that is not a brand, a prospect, a closed request: refused in words; sales (no product.styles.manage): 403; a taken code: 409', async () => {
+  // D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): every customer may have its own design, a brand or not.
+  it('D1 = A: a plain customer’s request (no BRAND role) makes the customer’s OWN draft — its brand that customer, never another', async () => {
+    expect((await one('SELECT roles::text[] AS roles FROM "Party" WHERE id = $1', [P3])).roles).not.toContain('BRAND')
     const ofCustomer = await request(P3)
-    expect(JSON.stringify((await no('marco', 'POST', `/sales/inquiries/${ofCustomer.id}/style-draft`, draftBody(ofCustomer.version, 'C3'), 400)).issues)).toContain('not a brand')
+    const made = await ok('marco', 'POST', `/sales/inquiries/${ofCustomer.id}/style-draft`, draftBody(ofCustomer.version, 'C3'), 201)
+    expect(made.style).toMatchObject({ code: code('C3'), status: 'DRAFT' })
+    expect(await one('SELECT "brandPartyId", "companyId", status FROM "Style" WHERE id = $1', [made.style.id])).toEqual({ brandPartyId: P3, companyId: companyA, status: 'DRAFT' })
+    expect(made.inquiry.styleDrafts).toEqual([expect.objectContaining({ id: made.style.id, code: code('C3'), status: 'DRAFT' })])
+    expect((await one('SELECT "styleIds" FROM "Inquiry" WHERE id = $1', [ofCustomer.id])).styleIds).toEqual([made.style.id])
+  })
+
+  it('a prospect, a closed request: refused in words; sales (no product.styles.manage): 403; a taken code: 409', async () => {
     const prospect = await request(null)
     const fromProspect = await no('marco', 'POST', `/sales/inquiries/${prospect.id}/style-draft`, draftBody(prospect.version, 'PR'), 409)
     expect(refusal(fromProspect)).toBe('refusal/NEEDS_CUSTOMER')

@@ -37,6 +37,14 @@ export function deferredDdtIds(deferred: Deferred | null): Set<string> {
   return new Set((deferred?.groups ?? []).flatMap((group) => group.ddts.map((ddt) => ddt.ddtId)))
 }
 
+/** N33: the deferred invoices that take one of these DDTs (what the filter bar leaves): their tile counts what its press shows. Null: no filter. */
+export function deferredUnder(deferred: Deferred | null, ddtIds: ReadonlySet<string> | null): Deferred | null {
+  if (!deferred || !ddtIds) return deferred
+  const groups = deferred.groups.filter((group) => group.ddts.some((ddt) => ddtIds.has(ddt.ddtId)))
+  const count = (state: string) => groups.filter((group) => group.deadline?.state === state).length
+  return { ...deferred, groups, counts: { groups: groups.length, open: count('OPEN'), dueSoon: count('DUE_SOON'), late: count('LATE') } }
+}
+
 /** The deferred invoice (customer × company × month) a DDT belongs to, or null. */
 export function groupOf(deferred: Deferred | null, ddtId: string): DeferredGroup | null {
   return deferred?.groups.find((group) => group.ddts.some((ddt) => ddt.ddtId === ddtId)) ?? null

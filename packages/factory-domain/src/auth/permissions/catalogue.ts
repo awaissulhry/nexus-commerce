@@ -447,6 +447,10 @@ import { PORTAL_PAYMENT_NOTICES_DEFINITIONS, PORTAL_PAYMENT_NOTICES_PERMISSIONS 
 import { PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS } from '../../production/baskets/permissions'
 import { PORTAL_CHAT_DEFINITIONS, PORTAL_CHAT_PERMISSIONS, THREADS_CHAT_DEFINITIONS, THREADS_CHAT_PERMISSIONS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_DEFINITIONS, BRAND_BOOK_PERMISSIONS } from '../../brand-book/permissions'
+// N22 (owner round 2026-12-17, session 6): what a brand shares with the designers of its orders (portal).
+import { BRAND_PRIVACY_DEFINITIONS, BRAND_PRIVACY_PERMISSIONS } from '../../brand-privacy/permissions'
+// Box labels with a QR (2026-12-22): the brand's own people receive their boxes.
+import { PORTAL_BOXES_DEFINITIONS, PORTAL_BOXES_PERMISSIONS } from '../../shipping/box-receipt/permissions'
 // owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03, not P): a hold passed for one basket, a first piece run on.
 import { HOLD_PASS_FLOOR_PERMISSIONS, HOLD_PASS_PERMISSIONS, PRODUCTION_HOLDS_PASS_DEFINITIONS, QUALITY_HOLDS_PASS_DEFINITIONS } from '../../production/baskets/pass-permissions'
 // ---- end owr-
@@ -1206,6 +1210,8 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   THREADS_CHAT_DEFINITIONS,
   PORTAL_CHAT_DEFINITIONS,
   BRAND_BOOK_DEFINITIONS,
+  BRAND_PRIVACY_DEFINITIONS, // N22
+  PORTAL_BOXES_DEFINITIONS, // box labels with a QR
   // owr-s5-c15-fold: quality.holds.pass, quality.firstpiece.override, production.holds.pass.
   QUALITY_HOLDS_PASS_DEFINITIONS,
   PRODUCTION_HOLDS_PASS_DEFINITIONS,
@@ -1656,7 +1662,7 @@ for (const name of PORTAL_PAYMENT_NOTICES_PERMISSIONS) if (FACTORY_PERMISSIONS.g
 // ---- end owb-
 // ---- owr- order workflow, the rest; the portal's flagged partner (production.baskets.takeBackOwn is checked with the basket rights above).
 for (const name of THREADS_CHAT_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
-for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
+for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS, ...BRAND_PRIVACY_PERMISSIONS, ...PORTAL_BOXES_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owr-
 for (const name of LINK_SESSION_NAMES) {
   if (FACTORY_PERMISSIONS.get(name)?.link !== true) throw new Error(`${name} is a link-session permission but not declared as one`)

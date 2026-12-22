@@ -14,9 +14,13 @@ import { listOrders, type ListQuery } from './orders'
 import { listOrdersWithRows } from './orders' // pg-s1 S1.2
 import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s2-21: the share level gates the departments
 import { shareLevelOf } from './store' // owr-s2-21
-import { requestStatesOf } from '../portal-requests/views' // pg-s1 S1.2: the party's own requests, by the partner read
+import { inquiryStyleIds, requestStatesOf } from '../portal-requests/views' // pg-s1 S1.2: the party's own requests, by the partner read
+import type { FilterChoice } from '../../../platform/list-filters/source' // N33
+import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
+import { isDraftKeeper } from './access' // N33: the product choices
+import { draftRequests, readLines, readOrders, sentRequests } from './store' // N33
 // owb- po1.1 (order workflow): the order as ONE thing — drafts as rows, each row's page, life, lines, own columns, waits and acts.
-import { draftRows, sheetFacts, type SheetItem } from './sheet-rows'
+import { closedRows, draftRows, sheetFacts, type SheetItem } from './sheet-rows'
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // owr-s2-fl3: KIND_WORDS names a DRAFT row too
 
 /**
@@ -79,13 +83,25 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   // ---- pg-s1 S1.2 (portal grid Z3, H4): the band's numbers, made here over the party's OWN rows — its orders and catalogue
   // requests (the partner read above) and its requests (the partner read of GET /portal/inquiries) — before the search and the
   // chip, so a search never moves them. Never a tenant read "by party", never a count summed in the browser.
-  const states = await requestStatesOf(app, request)
+  const states = await requestStatesOf(app, request, { f: query.f, today: businessDate(now) }) // N33: under the bar's term too
   const band = bandCounts([...everyRow.map((row): BandRow => ({ kind: 'ROW', status: row.status, needsYou: row.needsYou })), ...states.map((state): BandRow => ({ kind: 'INQUIRY', state }))])
   // ---- end pg-s1 S1.2
   // ---- owb- po1.1: the drafts (asked with drafts=true: an older web reads no DRAFT kind), then every row's facts.
   const withDrafts = query.drafts === 'true' && query.offset === 0 && (query.chip === 'OPEN' || query.chip === 'ALL')
   const drafts = withDrafts ? await draftRows(app, request, reader, query.q) : { rows: [], facts: new Map() }
-  const items: SheetItem[] = [...drafts.rows, ...list.items]
+  // N33: the drafts under the bar's term too (their products: the partner's own read of their lines, only when the term asks one).
+  const asks = portalOrdersAsks(reader.actor, query.f)
+  const draftStyles = asks.has('product') && drafts.rows.length > 0 ? new Map((await request.withClient((client) => draftRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }))).map((row) => [row.id, row.styleIds])) : new Map<string, string[]>()
+  const keptDrafts = await keptByBar(reader, asks, businessDate(now), drafts.rows, (row) => sheetBarRow(row, draftStyles.get(row.id) ?? []))
+  // ---- PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): asked with withdrawn=true (the
+  // Orders page: its ‹Withdrawn n› chip shows them), the party's withdrawn and refused requests on the first page of ALL, last — under the
+  // bar's term and the search as every row, never counted in `count`, the chips or the band (as the drafts). Home and the list never ask.
+  const withClosed = query.withdrawn === 'true' && query.offset === 0 && query.chip === 'ALL'
+  const closed = withClosed ? await closedRows(request, reader, query.q) : { rows: [], styles: new Map<string, string[]>() }
+  const keptClosed = await keptByBar(reader, asks, businessDate(now), closed.rows, (row) => sheetBarRow(row, closed.styles.get(row.id) ?? []))
+  const closedIds = new Set(keptClosed.map((row) => row.id))
+  // ---- end PR-16
+  const items: SheetItem[] = [...keptDrafts, ...list.items, ...keptClosed]
   const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, businessDate(now))
   // ---- end owb- po1.1
   // owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer whose share level is "Status" reads no
@@ -96,7 +112,8 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   const departments = seesDepartments ? await orderDepartmentsOf(reader, items.filter((item) => item.kind === 'ORDER').map((item) => item.id), now) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-1 P8: each DRAFT and REQUEST (Sent) row's bar — its lines' products' route, every department TO_COME (a true "not
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
-  const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER').map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
+  // PR-16: a withdrawn or refused request has no route ahead (no bar).
+  const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER' && !closedIds.has(item.id)).map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).
   const news = await lastNewsOf(reader, items)
   return {
@@ -132,10 +149,10 @@ function cellOf(column: PortalColumn, cell: PortalCell | undefined, locale: Expo
 }
 
 /** GET /portal/sales-orders/sheet/download: every row of the chip and search, as a file written here (see the module's head). */
-export async function orderSheetFile(app: FastifyInstance, request: FastifyRequest, query: { readonly chip: OrderChip; readonly q?: string | undefined; readonly format: 'XLSX' | 'CSV'; readonly locale?: ExportLocale | undefined }, now: Date): Promise<{ bytes: Uint8Array; fileName: string; contentType: string }> {
+export async function orderSheetFile(app: FastifyInstance, request: FastifyRequest, query: { readonly chip: OrderChip; readonly q?: string | undefined; readonly f?: string | undefined; readonly format: 'XLSX' | 'CSV'; readonly locale?: ExportLocale | undefined }, now: Date): Promise<{ bytes: Uint8Array; fileName: string; contentType: string }> {
   const reader = portalReader(app, request)
   const locale: ExportLocale = query.locale ?? (reader.session.person.locale === 'it' ? 'it' : 'en')
-  const list = await listOrders(app, request, { chip: query.chip, q: query.q, progress: 'false', limit: DOWNLOAD_MAX_ROWS, offset: 0 }, now)
+  const list = await listOrders(app, request, { chip: query.chip, q: query.q, f: query.f, progress: 'false', limit: DOWNLOAD_MAX_ROWS, offset: 0 }, now)
   const { columns, rows } = await portalRowValues(request, 'ORDER', list.items.filter((item) => item.kind === 'ORDER').map((item) => item.id), reader.session.company.id)
   const prices = reader.seesPrices
   const say = (words: Words) => words[locale]
@@ -180,4 +197,27 @@ export async function orderSheetFile(app: FastifyInstance, request: FastifyReque
     fileName: `${say(TITLE)} ${stamp}.${extension}`,
     contentType: query.format === 'XLSX' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
   }
+}
+
+/**
+ * The product choices: the styles the party's own orders, Sent orders, drafts (a reader who keeps drafts) and requests name — the
+ * partner's own reads — named through the sheet's brand wall (a style of the customer's own label or of our own collection only).
+ */
+export async function orderProducts(app: FastifyInstance, request: FastifyRequest): Promise<FilterChoice[]> {
+  const reader = portalReader(app, request)
+  const companyId = reader.session.company.id
+  const partyId = reader.session.partyId
+  const own = await request.withClient(async (client) => {
+    const orders = await readOrders(client, companyId)
+    const lines = await readLines(client, orders.map((order) => order.id))
+    const sent = await sentRequests(client, companyId)
+    const drafts = isDraftKeeper(reader) ? await draftRequests(client, { companyId, partyId }) : []
+    return [...lines.map((line) => line.styleId), ...sent.flatMap((row) => row.styleIds), ...drafts.flatMap((row) => row.styleIds)]
+  })
+  const ids = [...new Set([...own, ...(await inquiryStyleIds(request, companyId))])]
+  if (ids.length === 0) return []
+  const styles = await reader.inTenant((client) =>
+    client.style.findMany({ where: { id: { in: ids }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] }),
+  )
+  return styles.map((style) => ({ value: style.id, label: `${style.code} · ${style.name}` }))
 }

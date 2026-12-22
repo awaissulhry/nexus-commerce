@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, PackageCheck, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, PackageCheck, Search, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -16,6 +16,9 @@ import { dayAt, money, quantity } from '../../../../_shared/buying/model'
 import type { ExpectedLine, ReceiptRow } from '../../api'
 import { DAILY_VIEWS, RECEIPT_TILES, RECEIPT_TONE, RECEIPT_VIEWS, receiveSelection, type ReceiptsListActions, type ReceiptsListModel, type ReceiptView } from '../../model'
 import { NAMESPACE as DAILY } from '../../daily-model'
+// N33: one filter bar above the list on screen.
+import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
 import '../../../../_shared/buying/buying.css'
 
@@ -130,21 +133,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
     }
     const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—'}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.value ? money(data.value.valueAmount, data.value.currency, locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ReceiptRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('rc.list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'lots', label: t('rc.tab.lots'), href: `${href(data)}?tab=lots` },
-            { id: 'discrepancies', label: td('tab.discrepancies'), href: `${href(data)}?tab=discrepancies` },
-            ...(data.purchaseOrder ? [{ id: 'po', label: t('rc.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('rc.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell },
       { colId: 'status', headerName: t('rc.col.status'), minWidth: 110, flex: 0.7, cellRenderer: StatusCell },
@@ -155,7 +143,16 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       { colId: 'discrepancies', headerName: td('col.discrepancies'), minWidth: 140, flex: 0.8, cellRenderer: DiscrepanciesCell },
       { colId: 'quantity', headerName: t('rc.col.quantity'), minWidth: 150, flex: 1, cellRenderer: QuantityCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('rc.col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ReceiptRow>] : []),
-      { colId: 'more', headerName: t('rc.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ReceiptRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'lots', label: t('rc.tab.lots'), href: `${href(data)}?tab=lots` },
+          { id: 'discrepancies', label: td('tab.discrepancies'), href: `${href(data)}?tab=discrepancies` },
+          ...(data.purchaseOrder ? [{ id: 'po', label: t('rc.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
+        ],
+        menuLabel: (data) => t('rc.list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, td, locale, model.prefix, model.can.cost])
 
@@ -195,12 +192,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ExpectedLine>) => (data ? <Tag tone={data.status === 'CONFIRMED' ? 'success' : data.status === 'PARTLY_RECEIVED' ? 'info' : 'neutral'}>{t(`poStatus.${data.status}`)}</Tag> : null)
-    const ReceiveCell = ({ data }: ICellRendererParams<ExpectedLine>) =>
-      data ? (
-        <Button size="sm" heldReason={model.can.receive ? null : t('held.noReceive')} onClick={() => actions?.onReceive?.(data.purchaseOrderId, [data.purchaseOrderLineId])} aria-label={t('rc.receiveLine', { number: data.number, seq: data.seq })}>
-          <PackageCheck size={13} aria-hidden /> {t('rc.receiveShort')}
-        </Button>
-      ) : null
     return [
       { colId: 'order', headerName: t('rc.col.order'), minWidth: 180, flex: 1.2, cellRenderer: OrderCell },
       { colId: 'material', headerName: t('rc.col.material'), minWidth: 210, flex: 1.6, cellRenderer: MaterialCell },
@@ -208,7 +199,19 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       { colId: 'tolerance', headerName: t('rc.col.tolerance'), minWidth: 130, flex: 0.8, cellRenderer: ToleranceCell },
       { colId: 'due', headerName: t('rc.col.due'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? formatDate(dayAt(params.data.needDate), place) : '') },
       { colId: 'status', headerName: t('rc.col.orderStatus'), minWidth: 130, flex: 0.8, cellRenderer: StatusCell },
-      { colId: 'receive', headerName: t('rc.col.receive'), minWidth: 120, maxWidth: 130, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, cellRenderer: ReceiveCell },
+      actionsColumn<ExpectedLine>({
+        primary: {
+          id: 'receive',
+          label: (
+            <>
+              <PackageCheck size={13} aria-hidden /> {t('rc.receiveShort')}
+            </>
+          ),
+          onClick: (data) => actions?.onReceive?.(data.purchaseOrderId, [data.purchaseOrderLineId]),
+          disabled: () => (model.can.receive ? null : t('held.noReceive')),
+          ariaLabel: (data) => t('rc.receiveLine', { number: data.number, seq: data.seq }),
+        },
+      }),
     ]
   }, [t, locale, model.prefix, model.can.receive])
 
@@ -224,19 +227,21 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
 
   const tiles = RECEIPT_TILES.filter((tile) => !tile.needs || model.can[tile.needs])
   const tileView = tiles.find((tile) => tile.view === model.view)?.view ?? null
-  const expectedCount = model.expected.items ? model.expected.items.length : null
+  const expectedCount = model.expected.items ? (model.expected.more ? `${model.expected.items.length}+` : model.expected.items.length) : null
   const pickedLines = (model.expected.items ?? []).filter((line) => selected.includes(line.purchaseOrderLineId))
   const pickedReceipts = (model.rows.items ?? []).filter((row) => selected.includes(row.id))
   const selection = receiveSelection(pickedLines)
 
-  const filtered = model.q.trim() !== '' || (model.view !== 'all' && model.view !== 'expected')
+  const term = model.term ?? ''
+  const onTerm = (next: string) => actions?.onFilter?.(next)
+  const bar = expectedView ? listFilter(EXPECTED_FILTERS, { term, onTerm, words: { status: (value) => t(`poStatus.${value}`) } }) : listFilter(RECEIPT_FILTERS, { term, onTerm, words: { status: (value) => t(`rcStatus.${value}`) } })
+  const filtered = model.q.trim() !== '' || (model.view !== 'all' && model.view !== 'expected' && !((model.view === 'posted' || model.view === 'reversed') && term))
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('all')
+        actions?.onClear?.()
       }}
     >
       {t('common.clearFilters')}
@@ -244,7 +249,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
   )
   const receiptState = model.rows.problem ? (
     <EmptyState title={t('rc.list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !(term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} />
     ) : (
@@ -263,7 +268,9 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
   ) : undefined
   const expectedState = model.expected.problem ? (
     <EmptyState title={t('rc.expected.failed')} description={t(model.expected.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.expected.items && model.expected.items.length === 0 ? (
+  ) : model.expected.items && model.expected.items.length === 0 && model.q.trim() ? (
+    <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} />
+  ) : model.expected.items && model.expected.items.length === 0 && !term /* N33: the frame says it */ ? (
     <EmptyState title={t('rc.expected.empty.title')} description={t('rc.expected.empty.body')} />
   ) : undefined
 
@@ -290,10 +297,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       ))}
     </Select>
   )
-  const expectedRows = (model.expected.items ?? []).filter((line) => {
-    const needle = model.q.trim().toLowerCase()
-    return !needle || [line.number, line.supplier.name, line.item.code, line.item.name, line.colour?.name].filter(Boolean).some((text) => text!.toLowerCase().includes(needle))
-  })
 
   return (
     <div className="fw-by">
@@ -343,11 +346,12 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         <ListFrame<ExpectedLine>
           key="expected"
           label={t('rc.expected.tableLabel')}
-          rows={expectedState ? [] : model.expected.items === null ? null : expectedRows}
+          rows={expectedState ? [] : model.expected.items}
           rowId={(line) => line.purchaseOrderLineId}
           columns={expectedColumns}
-          count={model.expected.items ? t('rc.expected.count', { count: expectedRows.length }) : '—'}
+          count={model.expected.items ? t(model.expected.more ? 'common.countMore' : 'rc.expected.count', { count: model.expected.items.length }) : '—'}
           search={search}
+          filter={model.can.receive ? bar : null /* N33: no bar over lines this person may not read */}
           tools={tools}
           selection={{
             selected,
@@ -367,7 +371,8 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           keys={ownKeys}
           onHelp={() => setHelp(true)}
           onOpen={(line) => actions?.onReceive?.(line.purchaseOrderId, [line.purchaseOrderLineId])}
-          state={expectedState ?? (expectedRows.length === 0 && model.expected.items ? <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} /> : undefined)}
+          more={model.expected.more && model.expected.items && model.expected.items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
+          state={expectedState}
           focusRow={model.focusRow}
         />
       ) : (
@@ -379,6 +384,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           columns={receiptColumns}
           count={model.rows.items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: model.rows.items.length }) : '—'}
           search={search}
+          filter={bar /* N33 */}
           tools={tools}
           selection={{
             selected,

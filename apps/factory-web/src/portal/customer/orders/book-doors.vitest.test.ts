@@ -150,7 +150,7 @@ describe('owr-s2-7 step 1 — the New order window and the sheet’s bulk band',
 
   it('the window keeps Ship to when the book is off (no right, the preview, a shut book): forCustomer only while the book is ready', () => {
     expect(read('../neworder/NewOrderPage.tsx')).toContain("forCustomer: draftBook.model.state === 'ready' ?")
-    expect(read('../../../lib/order-draft/view/DraftWindow.tsx')).toMatch(/\{model\.forCustomer \? \([\s\S]*?<Field label=\{t\('row\.shipTo'\)\}/)
+    expect(read('../../../lib/order-draft/view/OrderTop.tsx')).toMatch(/\{model\.forCustomer \? \([\s\S]*?<Field label=\{t\('top\.deliver'\)\}/)
   })
 
   it('the bulk band "For your customer…": held with no sent or confirmed order picked; says how many went', () => {
@@ -199,7 +199,6 @@ describe('owr-s2-7 — every word key of the doors in en AND it, no "⋯" (U+22E
     'portal-orders': ['look.facts.forCustomer', 'look.facts.forCustomerAria', 'look.facts.notLinked', 'look.facts.notLinkedPick', 'look.facts.deliverDirectly', 'look.linked.forCustomer', 'look.linked.deliverTo', 'look.linked.agreed', 'look.pay.notEqual', 'look.pay.equal', 'book.linked', 'book.linkFailed', 'priceCheck.openPrices'],
     'portal-ordering': ['ordersSheet.openPrices', 'ordersSheet.sentPrices', 'ordersSheet.sentPricesMany', 'ordersSheet.bulkCustomer', 'ordersSheet.bulkCustomerAria', 'ordersSheet.bulkCustomerNone', 'ordersSheet.bulkLinked_one', 'ordersSheet.bulkLinked_other', 'ordersSheet.bulkNoneLinked'],
     'order-draft': ['window.forCustomer', 'window.forCustomerAria', 'window.forCustomerRead', 'book.linked', 'book.linkFailed'],
-    'order-lines': ['price.agreedTip'],
   }
   const valueOf = (locale: string, ns: string, key: string): unknown =>
     key.split('.').reduce<unknown>((at, part) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined), JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/${ns}.json`, import.meta.url), 'utf8')))
@@ -214,7 +213,6 @@ describe('owr-s2-7 — every word key of the doors in en AND it, no "⋯" (U+22E
       }
     }
     expect(valueOf('en', 'portal-orders', 'look.facts.deliverDirectly')).toBe('The factory delivers directly: {line}')
-    expect(valueOf('en', 'order-lines', 'price.agreedTip')).toBe('The price agreed for {year}. It goes on the prices grid by itself.')
     // the portal speaks "voi" in Italian
     expect(valueOf('it', 'portal-ordering', 'ordersSheet.bulkCustomer')).toBe('Per il vostro cliente…')
   })

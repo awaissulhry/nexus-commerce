@@ -1,9 +1,12 @@
+import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { recordSchema, type DraftRecord } from '../../../../lib/order-draft/schema'
 import type { PortalBand } from '../../../shell/frame'
 import { orderWords, shellOf } from '../design-data'
+import { requestLinesHostOf } from '../lines/design-data'
+import { RequestLines } from '../lines/RequestLines'
 import { ORDER_PAGE_NS } from '../page-words'
 import { requestFrameOf, type RequestTab } from '../request-record'
 import { requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from '../request-look'
@@ -156,7 +159,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
           href: `${PREFIX}/orders/requests/${ID}`,
           prefix: PREFIX,
           notice: input.refused ? { tone: 'warning', text: t('takeBack.started') } : null,
-          draftHref: frame.status === 'DRAFT' ? `${PREFIX}/orders/new?draft=${ID}` : null,
+          lines: createElement(RequestLines, requestLinesHostOf(record)),
           look: lookOf(record, frame, locale, input.asks ? [ASK] : []),
         },
         // owr-portal-fb: the live page's doors (All changes, the picture, Need help with the graphics?, the Files tab's), drawn as there.
@@ -172,7 +175,8 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   view: CustomerCase,
   cases: [
     { id: 'draft', label: 'Draft · Overview: "Your order · <subject>", Review and send…', model: requestCase(), note: 'No number before the factory confirms (settle 3). The picture is a button (camera).' },
-    { id: 'draft-lines', label: 'Draft · Lines (round 1: the order window opens it)', model: requestCase({ tab: 'lines' }) },
+    { id: 'draft-lines', label: 'Draft · Lines: the grid, as in the New order window', model: requestCase({ tab: 'lines' }) },
+    { id: 'sent-lines', label: 'Sent · Lines: the grid, only read', model: requestCase({ status: 'SENT', tab: 'lines' }) },
     { id: 'draft-money', label: 'Draft · Money: the design’s sections before a price', model: requestCase({ tab: 'money' }), note: 'owr-portal-fb L31 (P/rec.js:652): The factory did not set its price yet · Totals · Payments · Invoices · Price check.' },
     { id: 'draft-shipments', label: 'Draft · Shipments: Not shipped yet, Where every garment is', model: requestCase({ tab: 'shipments' }), note: 'owr-portal-fb L31 (P/ship.js:147): every piece Not started; Shipments and Complaints & returns say one line each.' },
     { id: 'draft-files', label: 'Draft · Files: Waiting for files, Your order · Lines & mockups', model: requestCase({ tab: 'files', asks: true }), note: 'owr-portal-fb H8 (P/files.js:23-45): a file opens in the ONE viewer; Ask the factory for a file…, Add a file…' },

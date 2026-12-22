@@ -5,6 +5,13 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 export interface FilterChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'children'> {
   /** engaged — emits `aria-pressed`, which is also what drives the visual */
   pressed?: boolean
+  /**
+   * A TICK drawn as a chip (ds-controls PR-D, 2026-12-19): given, the chip is a checkbox — `role="checkbox"` and
+   * `aria-checked` instead of `aria-pressed` (`pressed` is then ignored) — for a chip that is one of a form's ticks, read
+   * as "checked / not checked" (the Factory portal's "Ask <designer>" chip). Its engaged look is the toggle's own, keyed on
+   * `aria-checked`. It stays a `<button>`: Space (and Enter) press it, and a press is where the caller flips `checked`.
+   */
+  checked?: boolean
   /** trailing count, e.g. how many rows this facet matches */
   count?: ReactNode
   /** small trailing badge for an exceptional state, e.g. "3 failed" */
@@ -37,12 +44,13 @@ export interface FilterChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
  *
  * The failure badge rises too: #a3211a on #fbdedb (5.94:1) → the DS note-error pair at 9.23:1.
  */
-export function FilterChip({ pressed, count, badge, size, compactLabel, children, className, ...rest }: FilterChipProps) {
+export function FilterChip({ pressed, checked, count, badge, size, compactLabel, children, className, ...rest }: FilterChipProps) {
+  const state = checked === undefined ? { 'aria-pressed': pressed } : { role: 'checkbox', 'aria-checked': checked }
   return (
     <button
       type="button"
       className={['nds-fchip', size === 'md' ? 'md' : '', className].filter(Boolean).join(' ')}
-      aria-pressed={pressed}
+      {...state}
       {...rest}
     >
       <span className="t">{compactLabel != null ? <><span className="nds-fchip-full">{children}</span><span className="nds-fchip-compact">{compactLabel}</span></> : children}</span>

@@ -20,6 +20,8 @@ import { basketNameOfCode } from '../../production/baskets/name'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the step shown
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // session 6 (N22): THE rule of a file that shows prices
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -79,10 +81,13 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       take: SEEN_MAX,
     })
     const orderIds = orders.map((order) => order.id)
-    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true, quantity: true /* owr-s1-f12a */ }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true, quantity: true /* owr-s1-f12a */ }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
     // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81 "customer · N pieces · state"): an order's pieces (its lines, the charges not).
     const orderPieces = new Map<string, number>()
     for (const line of lines) orderPieces.set(line.orderId, (orderPieces.get(line.orderId) ?? 0) + line.quantity)
+    // N16 (owner round 2026-12-17): the step set by hand, the card's state while it stands (the office reads every one).
+    const standing = await standingStepsOf(client, orderIds)
+    const lifeOfOrder = (order: { readonly id: string; readonly status: SalesOrderStatus }) => orderLifeOf({ order: { status: order.status, handStep: handStepOf(order.status, standing.get(order.id)) } }).life
 
     // ---- (a) asked ----
     const designersOf = new Map<string, string[]>()
@@ -228,7 +233,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           picture: pictures.get(record.id) ?? null,
           // owr-s1-f12a (P office.js:81): the card's "N pieces · state" — office only (the desk is an office page), no money.
           pieces: record.order ? (orderPieces.get(record.id) ?? 0) : (requestPieces.get(record.id) ?? 0),
-          life: record.order ? orderLifeOf({ order: { status: record.order.status } }).life : orderLifeOf({ request: { status: record.request!.status } }).life,
+          life: record.order ? lifeOfOrder(record.order) /* N16 */ : orderLifeOf({ request: { status: record.request!.status } }).life,
           send: record.order ? sendOf(record.order) : record.request ? requestSendOf(record.request) : null, // owr-s1-f12b; owr-s1-r5-3: + a Draft / Sent order
         }]
       }),
@@ -244,7 +249,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         if (!order) return []
         return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
-          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: orderLifeOf({ order: { status: order.status } }).life, send: sendOf(order) /* owr-s1-f12b */ }]
+          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */ }]
       }),
       codes,
       floor,
@@ -252,18 +257,22 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
   })
 }
 
-/** Each record's picture: its own (a file the reader may open), else its first line's design picture. */
+/**
+ * Each record's picture: its own (a file the reader may open), else its first line's design picture. Session 6 (N22): a file that shows
+ * prices is a picture only for a person who sees prices; for anyone else the next of the two is taken, or none.
+ */
 async function picturesOf(client: Reader, actor: Actor, records: readonly { readonly id: string; readonly pictureFileId: string | null; readonly styleId: string | null }[]): Promise<Map<string, DesignDeskView['asked'][number]['picture']>> {
   const out = new Map<string, DesignDeskView['asked'][number]['picture']>()
   if (records.length === 0) return out
   const chosenIds = unique(records.flatMap((record) => (record.pictureFileId ? [record.pictureFileId] : [])))
   const chosen = chosenIds.length > 0
-    ? await client.storedFile.findMany({ where: { AND: [scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: chosenIds }, status: 'AVAILABLE' }] }, select: { id: true, contentType: true, thumbnailKey: true } })
+    ? await client.storedFile.findMany({ where: { AND: [scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: chosenIds }, status: 'AVAILABLE' }] }, select: { id: true, contentType: true, thumbnailKey: true, priced: true } })
     : []
-  const chosenOf = new Map(chosen.map((file) => [file.id, file]))
+  const sees = seesPrices(actor)
+  const chosenOf = new Map(chosen.filter((file) => mayOpenPriced(file, sees)).map((file) => [file.id, file]))
   const thumbnails = await mainPictureThumbnails(client, actor, unique(records.flatMap((record) => (record.styleId ? [record.styleId] : []))))
   const thumbIds = unique([...thumbnails.values()].map((thumbnail) => thumbnail.fileId))
-  const thumbFiles = new Map(thumbIds.length > 0 ? (await client.storedFile.findMany({ where: { id: { in: thumbIds } }, select: { id: true, contentType: true, thumbnailKey: true } })).map((file) => [file.id, file]) : [])
+  const thumbFiles = new Map(thumbIds.length > 0 ? (await client.storedFile.findMany({ where: { id: { in: thumbIds } }, select: { id: true, contentType: true, thumbnailKey: true, priced: true } })).filter((file) => mayOpenPriced(file, sees)).map((file) => [file.id, file]) : [])
   for (const record of records) {
     const thumbnail = record.styleId ? thumbnails.get(record.styleId) : undefined
     const file = (record.pictureFileId ? chosenOf.get(record.pictureFileId) : undefined) ?? (thumbnail ? thumbFiles.get(thumbnail.fileId) : undefined)

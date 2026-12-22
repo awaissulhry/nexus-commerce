@@ -5,6 +5,7 @@ import { mayOffer, offeredSizes, type LineFacts } from '@nexus/factory-domain/sa
 import type { CatalogueEntry } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ReorderFacts } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import type { CommandTx } from '../../../core/command'
+import { ownDesignsOf } from './own-designs'
 import type { PriceChain } from '../pricelists/store'
 // owr-s4-1 (step 1.3, S2's yes 2026-11-30): the customer's chain and its own agreed prices come from the one price function's module.
 import { ownAgreedOf, portalChainOf } from '../../pricing/portal'
@@ -61,6 +62,17 @@ export interface CatalogueStyle {
   readonly agreed: { readonly low: string; readonly high: string } | null
 }
 
+/** A design of the customer's own that its catalogue does not offer: what a row that names it is checked against. */
+export interface OwnStyle {
+  readonly id: string
+  readonly code: string
+  readonly range: readonly string[]
+  readonly colourways: readonly { readonly id: string; readonly code: string; readonly name: string; readonly available: boolean }[]
+}
+
+/** The style a described or made-to-measure row names: one of the catalogue, else a design of the customer's own (undefined: neither). */
+export const namedStyleOf = (catalogue: Pick<CustomerCatalogue, 'styles' | 'own'>, styleId: string): CatalogueStyle | OwnStyle | undefined => catalogue.styles.get(styleId) ?? catalogue.own.get(styleId)
+
 export interface CustomerCatalogue {
   readonly currency: string
   readonly chain: PriceChain
@@ -68,6 +80,20 @@ export interface CustomerCatalogue {
   readonly styles: ReadonlyMap<string, CatalogueStyle>
   /** Every style asked for, sold or not: id → code (for words about a style no longer sold). */
   readonly codes: ReadonlyMap<string, { readonly code: string; readonly name: string }>
+  /**
+   * Session 2 PR 2 (N5): the customer's OWN designs among the styles asked for that it is not offered (a draft — New… makes one — or not
+   * priced yet; ./own-designs, the portal's "Your designs"). A described or made-to-measure row may name one; it is never sold from here: no
+   * offered size, no price, never a CATALOGUE line. Empty when no styles were asked for.
+   */
+  readonly own: ReadonlyMap<string, OwnStyle>
+  /**
+   * PR-25 (the Owner's R3: a business check is a warning with "Do it anyway", never a stop): the factory's OPEN range among the styles
+   * asked for that the catalogue does not offer (no price for this customer yet, or not ACTIVE) — no brand, not archived, of this
+   * company or every company; their colours as the catalogue's (everyone's, or made for this customer). Only the OFFICE may name one on
+   * a row (./people checkCustomLine, door 'office'): the line keeps STYLE_NOT_SOLD, said as a warning, and the office's Confirm asks to
+   * go on anyway (factory-domain office confirmSendChecks). Never another customer's own design (the brand wall). Absent: none read.
+   */
+  readonly factoryRange?: ReadonlyMap<string, OwnStyle>
   /** Colourways of every style asked for: id → its style, code, name. */
   readonly colourways: ReadonlyMap<string, { readonly styleId: string; readonly code: string; readonly name: string }>
 }
@@ -88,7 +114,7 @@ const STYLE_SELECT = {
   ppeCategory: true,
   ppeStandard: true,
   ppeClass: true,
-  colourways: { select: { id: true, code: true, name: true, status: true }, orderBy: { code: 'asc' } },
+  colourways: { select: { id: true, code: true, name: true, status: true, brandPartyId: true }, orderBy: { code: 'asc' } },
 } as const satisfies Prisma.StyleSelect
 
 /**
@@ -104,6 +130,8 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
   const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys()])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  // s2-lines-tabs (D7, the brand wall): a colour a Confirm added to our range for one customer is in no other customer's catalogue.
+  for (const row of rows) row.colourways = row.colourways.filter((colourway) => colourway.brandPartyId === null || colourway.brandPartyId === input.partyId)
   const offered = rows.filter((row) => (priced.has(row.id) || agreed.has(row.id)) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
   const ids = offered.map((row) => row.id)
   const variants = ids.length === 0 ? [] : await db.variant.findMany({ where: { styleId: { in: ids }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })
@@ -136,10 +164,16 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
       agreed: agreed.get(row.id) ?? null, // owr-s4-1
     })
   }
+  const unsold = [...new Set(input.styleIds ?? [])].filter((id) => !styles.has(id))
+  const own = unsold.length === 0 ? [] : await ownDesignsOf(db, { companyId: input.companyId, partyId: input.partyId, offered: [], styleIds: unsold })
+  // PR-25: the factory's open range asked for and not offered (read above already: no other read; the colours were walled above).
+  const range = rows.filter((row) => unsold.includes(row.id) && row.brandPartyId === null && row.status !== 'ARCHIVED' && (row.companyId === null || row.companyId === input.companyId))
   return {
     currency,
     chain,
     styles,
+    own: new Map(own.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])),
+    factoryRange: new Map(range.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])), // PR-25
     codes: new Map(rows.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }

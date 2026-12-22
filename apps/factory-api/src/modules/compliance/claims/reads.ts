@@ -1,8 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { CLAIMS_APPROVE, CLAIMS_MANAGE, CLAIMS_VIEW } from '@nexus/factory-domain/compliance/claims/permissions'
 import { CLAIM_LIMITS, CLAIMS_LAW, GENERIC_LAW, LABEL_LAW, nextCode, OFFSET_LAW, wordingCheck, type ClaimKind, type ClaimScope, type ClaimState } from '@nexus/factory-domain/compliance/claims/rules'
+import { SUSTAINABILITY_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
@@ -11,7 +13,7 @@ import { peopleNames } from '../../../platform/alerts/store'
 import { styleBrandWhere } from '../../product/styles/store'
 import { optionalStyleWall, styleReached } from '../wall'
 import { CLAIM_CHECK_KEY } from './gate-plug'
-import { CLAIM_SELECT, claimScope, claimViews, holdsHere, mayRead, officeOf, todayOf, useViews, USE_SELECT, type ClaimRow, type ClaimView, type Reader } from './store'
+import { CLAIM_SELECT, claimViews, holdsHere, mayRead, officeOf, todayOf, useViews, USE_SELECT, type ClaimRow, type ClaimView, type Reader } from './store'
 import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 
 /**
@@ -19,7 +21,7 @@ import { fileRecordScope, reachesFileRecord } from '../../../platform/files/reco
  * each claim checked against its company:
  *
  *   GET /compliance/claims             the claims (`state` current | all | DRAFT | APPROVED | BLOCKED | RETIRED, `kind`,
- *                                      `scope`, `q`), with what each reads as today
+ *                                      `scope`, `q`, the filter bar `f`), with what each reads as today
  *   GET /compliance/claims/counts      the tiles: approved and holding, blocked (evidence no longer holds), drafts, retired
  *   GET /compliance/claims/:id         one claim with every use (live and ended), its activity and the wording checker's
  *                                      findings per language
@@ -34,12 +36,32 @@ export const CLAIM_REQUIREMENT_CODE = 'CLAIM-EVIDENCE'
 
 const byCode = (a: ClaimView, b: ClaimView): number => a.code.localeCompare(b.code, 'it', { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id)
 
-/** Every claim of the scope the caller reads (with one more row: whether the list is complete). */
-async function registerOf(db: Reader, context: OfficeContext, where: Prisma.SustainabilityClaimWhereInput, today: BusinessDate) {
-  // fix-pr-8: a claim of a customer's private-label style is that customer's (the brand wall).
-  const rows = (await db.sustainabilityClaim.findMany({ where: { AND: [claimScope(context), optionalStyleWall(actorOf(context), CLAIMS_VIEW), where] }, take: CLAIM_LIMITS.list + 1, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: CLAIM_SELECT })) as ClaimRow[]
-  const complete = rows.length <= CLAIM_LIMITS.list
-  return { views: (await claimViews(db, context, rows.slice(0, CLAIM_LIMITS.list), today)).sort(byCode), complete }
+type Where = Prisma.SustainabilityClaimWhereInput
+
+/** The claims the caller reads, before any filter (fix-pr-8: a claim of a customer's private-label style is that customer's, the brand wall). */
+export const claimWall = (actor: Actor, companyId?: string | null): Where => ({
+  AND: [scopeWhere(actor, CLAIMS_VIEW, { company: 'companyId' }) as Where, companyId ? { companyId } : {}, optionalStyleWall(actor, CLAIMS_VIEW)],
+})
+
+/** What the filter bar asks the database (N33); the state is worked out from the evidence (`registerOf`). */
+const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Where =>
+  filterWhere<typeof SUSTAINABILITY_CLAIM_FILTERS, Where>(SUSTAINABILITY_CLAIM_FILTERS, asks, {
+    kind: (ask) => ({ kind: { in: [...ask.values] as ClaimKind[] } }),
+    scope: (ask) => ({ scope: { in: [...ask.values] as ClaimScope[] } }),
+    product: (ask) => ({ styleId: { in: [...ask.values] } }),
+    material: (ask) => ({ itemId: { in: [...ask.values] } }),
+    // Narrows the read; which of the approved are blocked is decided over the rows read, before any cut.
+    state: (ask) => ({ status: { in: [...(ask.values.includes('DRAFT') ? ['DRAFT' as const] : []), ...(ask.values.includes('RETIRED') ? ['WITHDRAWN' as const] : []), ...(ask.values.includes('APPROVED') || ask.values.includes('BLOCKED') ? ['APPROVED' as const] : [])] } }),
+    validUntil: (ask) => dayWhere<Where>(ask, { today, column: (validUntil) => ({ validUntil: validUntil as never }), open: { status: { not: 'WITHDRAWN' } } }),
+  })
+
+/** The claims under the bar and the words typed, each as it reads today: all of them (N33: what a claim reads as and its words were picked out of the newest 500). */
+async function registerOf(db: Reader, context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, where: Where, today: BusinessDate): Promise<ClaimView[]> {
+  const asks = asksOf(actorOf(context), SUSTAINABILITY_CLAIM_FILTERS, query.f)
+  const rows = (await db.sustainabilityClaim.findMany({ where: { AND: [claimWall(actorOf(context), context.companyId), barWhere(asks, today), where] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: CLAIM_SELECT })) as ClaimRow[]
+  const states = choiceOf(asks, 'state')
+  const needle = (query.q ?? '').trim().toLocaleLowerCase('it')
+  return (await claimViews(db, context, rows, today)).filter((view) => (states ? states.includes(view.state) : true) && (needle === '' || matches(view, needle))).sort(byCode)
 }
 
 export interface ListQuery {
@@ -47,6 +69,7 @@ export interface ListQuery {
   readonly kind?: ClaimKind | undefined
   readonly scope?: ClaimScope | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly limit?: number | undefined
 }
 
@@ -85,15 +108,14 @@ export async function listClaims(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const today = todayOf()
   return caller.withClient(async (client) => {
-    const where: Prisma.SustainabilityClaimWhereInput = { AND: [statusesOf(query.state), query.kind ? { kind: query.kind } : {}, query.scope ? { scope: query.scope } : {}] }
-    const { views, complete } = await registerOf(client, context, where, today)
+    const where: Where = { AND: [statusesOf(query.state), query.kind ? { kind: query.kind } : {}, query.scope ? { scope: query.scope } : {}] }
+    const views = await registerOf(client, context, query, where, today)
     const state = query.state ?? 'current'
-    const needle = (query.q ?? '').trim().toLocaleLowerCase('it')
-    const filtered = views.filter((view) => (state === 'APPROVED' || state === 'BLOCKED' ? view.state === state : true) && (needle === '' || matches(view, needle)))
+    const filtered = views.filter((view) => (state === 'APPROVED' || state === 'BLOCKED' ? view.state === state : true))
     const limit = query.limit ?? CLAIM_LIMITS.list
     return {
       claims: filtered.slice(0, limit),
-      complete: complete && filtered.length <= limit,
+      complete: filtered.length <= limit,
       canManage: holdsHere(context, CLAIMS_MANAGE),
       canApprove: holdsHere(context, CLAIMS_APPROVE),
       today,
@@ -103,12 +125,12 @@ export async function listClaims(caller: CommandCaller, query: ListQuery) {
   })
 }
 
-/** GET /compliance/claims/counts: the tiles count from the same rows. */
-export async function claimCounts(caller: CommandCaller) {
+/** GET /compliance/claims/counts: the tiles count from the same rows, under the bar and the words typed. */
+export async function claimCounts(caller: CommandCaller, query: Pick<ListQuery, 'f' | 'q'> = {}) {
   const context = officeOf(caller)
   const today = todayOf()
   return caller.withClient(async (client) => {
-    const { views } = await registerOf(client, context, {}, today)
+    const views = await registerOf(client, context, query, {}, today)
     return {
       approved: views.filter((view) => view.state === 'APPROVED').length,
       blocked: views.filter((view) => view.state === 'BLOCKED').length,

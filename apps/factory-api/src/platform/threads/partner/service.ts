@@ -48,7 +48,7 @@ import { clearDraftInCommand } from '../draft-keys'
 // ---- B-TH-093: their post makes a conversation marked done open work again (the same bookkeeping as its last activity).
 import { reopenOnSharedMessage } from '../work-state'
 // ---- fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) is never shown, counted or attached.
-import { walledForOutside } from '../../files/content-wall'
+import { plainFloorNames, walledForOutside } from '../../files/content-wall'
 // ---- B-CP-023 (customer page plan, the money wall D6, L1): a priced file on a portal message, for a brand reader without prices.
 import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
 // ---- end B-CP-023
@@ -67,13 +67,20 @@ import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords }
 import type { FaceBook } from '../chat/faces' // owr-s1-c2
 import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
+import { portalReadsThread } from '../records' // session 6 (N22): a quote's or an invoice's conversation with the price right
+import { readableLinesOutside } from '../file-sight' // session 6 (N22)
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
 import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
 import { serverClock } from '../../../core/time'
 import { chatMentionIdsOf, chatMentionProblems, mentionPlanFor, portalMentionFacesOf, writeChatMentions } from '../chat/mentions'
 import { chatReaderOf } from '../chat/chat-reader'
+// Session 5 (Owner round 2026-12-17, N23): in a chat the office opened with the floor, a customer's price words never reach the floor.
+import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
+import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
+import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
+import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 
 /**
  * A record's thread in a portal session (B-W2b-168; COL-059, COL-060; design portal.frame › thread "Ask a question /
@@ -139,14 +146,14 @@ interface OpenRecord {
   readonly scope: ScopedRecord
 }
 
-/** The record if the partner may open it (its view, the person's kinds, threads.read over it), else 404 in words. */
+/** The record if the partner may open it (its view, the person's kinds, threads.read over it; session 6 N22: a quote's or an invoice's conversation with the price right), else 404 in words. */
 async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: RecordRef, /* B-TH-069 */ reader: PartnerReader): Promise<OpenRecord> {
   const view = partnerViewOf(ref.type)
   const kinds = await kindsOfSession(client, caller)
   if (!view || !viewFits(view, kinds)) throw new NotFoundError('Record not found.')
   const [record] = await view.read(client, [ref.id], reader)
   const scope = { companyId: record?.companyId ?? null, partyId: caller.context.partyId }
-  if (!record || !can(caller.actor, THREADS_READ, scope)) throw new NotFoundError('Record not found.')
+  if (!record || !can(caller.actor, THREADS_READ, scope) || !portalReadsThread(caller.actor, ref.type, scope)) throw new NotFoundError('Record not found.')
   return { record, scope }
 }
 
@@ -176,7 +183,8 @@ async function visibleAttachments(client: FactoryClient | CommandTx, caller: Par
   const viewer = { audience: 'partner' as const, partyId: caller.context.partyId }
   const sees = seesPrices(caller.actor) // B-CP-023: the brand's Buyer, Finance, Admin (the partner price grain)
   // owr-s1-25 (the Owner's 2A): + a voice note's kept length, which the partner role reads since 202612012330_files_voice_partner_policies.
-  for (const row of await client.storedFile.findMany({ where: { id: { in: ids } }, select: { ...FILE_PARTNER, durationSeconds: true } })) {
+  // Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand has its plain name here, and everywhere that reads by this.
+  for (const row of await plainFloorNames(client, await client.storedFile.findMany({ where: { id: { in: ids } }, select: { ...FILE_PARTNER, durationSeconds: true } }))) {
     if (row.status !== 'AVAILABLE' || !audienceSees(viewer, { ...row, visibility: row.visibility as FileAudience[] })) continue
     if (!can(caller.actor, FILES_READ, { companyId: row.companyId, partyId: row.partyId })) continue
     // B-CP-023: a priced file the reader may not open (a Designer, a Viewer) is shown locked — counted, never named (opening is 404).
@@ -231,6 +239,9 @@ function namedWhos(book: FaceBook | null, actorIds: readonly string[]): Map<stri
 function namedRoles(book: FaceBook | null, keys: ReadonlyMap<string, string | null>): Map<string, { en: string; it: string }> {
   const out = new Map<string, { en: string; it: string }>()
   for (const [messageId, key] of keys) {
+    // Session 5 N23: a floor person of the customer's chat with the floor reads with their role words ("Factory floor").
+    const floor = key?.startsWith('floor:') ? (book?.floor?.(key) ?? null) : null
+    if (floor?.role) out.set(messageId, { en: floor.role.en, it: floor.role.it })
     if (!key?.startsWith('u:')) continue
     const face = book?.of(key.slice(2))
     if (face && face.side === 'FACTORY' && !face.hidden && face.role) out.set(messageId, { en: face.role.en, it: face.role.it })
@@ -335,8 +346,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     const thread = await threadOf(client, ref)
     const rows = thread
       ? await client.message.findMany({
-          // owr-s1-2 (R18): what the person deleted for themselves is not on their page.
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId)] },
+          // owr-s1-2 (R18): what the person deleted for themselves is not on their page. Session 6 (N22): nor a quiet line about a file they may not open.
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId), await readableLinesOutside(request as CommandCaller, caller.context.tenantId, caller.actor, thread.id)] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: page.limit + 1,
           select: MESSAGE_PARTNER,
@@ -391,11 +402,19 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
   const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
+  // Session 5 N23: a floor paper the office has not let out yet — one neutral word on its message, nothing of the file (a message deleted
+  // for everyone or erased says nothing).
+  const fileWaits =
+    ref.type === 'ChatGroup'
+      ? await messagesWithWaitingPaper((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id)), read.attachments)
+      : new Set<string>()
+  // Session 5 N24 (screens): "Update" · "Question" on a floor person's post (never on a message deleted for everyone or erased).
+  const floorKinds = ref.type === 'ChatGroup' ? await floorKindsOf((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id))) : new Map()
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -434,7 +453,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
       const view = partnerViewOf(type)
       if (!view || !viewFits(view, kinds)) continue
       for (const record of await view.read(client, threads.filter((thread) => thread.recordType === type).map((thread) => thread.recordId), partnerReaderOf(request, caller))) {
-        if (can(caller.actor, THREADS_READ, { companyId: record.companyId, partyId: caller.context.partyId })) records.set(`${type}:${record.id}`, record)
+        const scope = { companyId: record.companyId, partyId: caller.context.partyId }
+        if (can(caller.actor, THREADS_READ, scope) && portalReadsThread(caller.actor, type, scope)) records.set(`${type}:${record.id}`, record) // session 6 (N22)
       }
     }
     // owr-s1-2 (R18, D1 a): the last messages deleted for everyone (blanked in the list).
@@ -596,6 +616,13 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   let thread = opened
   if (!thread) thread = await openThreadFor(request, caller, ref)
   if (thread.status === 'CLOSED') throw closedRefusal(caller)
+  // ---- session 5 N23: floor people read a chat the office opened with the floor — words that look like a price are refused there, in
+  // words (409 refusal/BRIDGE_PRICE: nothing is written, the box keeps the text). Whether it is one: read in the person's tenant scope
+  // after the partner read above (the partner role has no grant on the bridge tables).
+  if (ref.type === 'ChatGroup' && floorPriceRefusal(draft.bodyText) !== null && (await partnerReaderOf(request, caller).inTenant((db) => isFloorBridge(db, ref.id)))) {
+    throw chatRefusal('BRIDGE_PRICE', { door: 'PORTAL', locale: caller.session.person.locale })
+  }
+  // ---- end session 5
   // owr-s1-3 s3.2: who of the named gets the row and the bell, by each office person's own walls (read in the tenant's scope: the partner
   // reads no roles); an order's chat: the order wall decides.
   const plan = await mentionPlanFor(request, ref, mentions, serverClock.now())
@@ -804,7 +831,7 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   const kind = portalFileKindOf(contentType, { voice: true })
   if (kind === 'AUDIO' && !voiceLengthFits(body.durationSeconds)) throw voiceTooLong('portal', caller.session.person.locale)
   // The party's own uploads on the record (made by the system for the portal: no office person made them), voice and the rest apart.
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: { not: 'DELETED' }, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: LIVE_FILE_STATUS /* s3-files: a removed file frees its room (put back never counts again) */, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))
   if (kind === 'AUDIO' && held >= PORTAL_VOICE_PER_RECORD) {
     const words = portalUploadWords('TOO_MANY_VOICE', caller.session.person.locale)
     throw new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_VOICE', message: words }])

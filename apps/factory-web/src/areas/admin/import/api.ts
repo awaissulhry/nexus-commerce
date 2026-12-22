@@ -127,6 +127,10 @@ const oneJob = z.object({ job: importJobSchema })
 export const listImporters = (api: ApiClient) => api.get('/imports/importers', { schema: z.object({ importers: z.array(importerSchema) }) }).then((answer) => answer.importers)
 
 /** The import jobs this person may see, newest first (the All settings checklist reads the opening stock's). */
+/** A page of the imports, newest first (N33: under the filter bar's term); `nextBefore` pages on. */
+export const listImportPage = (api: ApiClient, query: { f?: string; before?: string; limit?: number } = {}) =>
+  api.get('/imports', { query: { f: query.f || undefined, before: query.before, limit: query.limit }, schema: z.object({ jobs: z.array(importJobSchema), nextBefore: z.string().nullable() }) })
+
 export const listImports = (api: ApiClient, query: { importerKey?: string; status?: string; limit?: number } = {}): Promise<ImportJob[]> =>
   api.get('/imports', { query: { importerKey: query.importerKey, status: query.status, limit: query.limit }, schema: z.object({ jobs: z.array(importJobSchema) }) }).then((answer) => answer.jobs)
 

@@ -3,7 +3,7 @@ import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
-import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
+import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts, type Unclear } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
 
 /**
@@ -111,12 +111,15 @@ export function sheetRowsOf(orders: readonly PriceOrder[], shut: ReadonlySet<str
 
 // ---- the columns and the strip --------------------------------------------------------------------------------------------------
 
-export type PriceColumn = 'what' | 'customer' | 'pieces' | 'where' | 'ownPrice' | 'ownTotal' | 'equal' | 'factoryPrice' | 'factoryTotal' | 'act'
-export type PriceGroup = 'order' | 'production' | 'yours' | 'eq' | 'ours' | 'act'
+export type PriceColumn = 'what' | 'customer' | 'pieces' | 'where' | 'ownPrice' | 'ownTotal' | 'equal' | 'factoryPrice' | 'factoryTotal'
+export type PriceGroup = 'order' | 'production' | 'yours' | 'eq' | 'ours'
 
-/** The columns (prototype `sheetCols`, prices): the office adds "Customer" after "Subject · product". */
+/**
+ * The data columns (prototype `sheetCols`, prices): the office adds "Customer" after "Subject · product". N12 (the Owner 2026-12-17): the act
+ * column is no data column — the design system's actionsColumn after the bands, pinned right (view/PriceCells `actColumnOf`).
+ */
 export function columnsOf(door: PricesDoor): PriceColumn[] {
-  return ['what', ...(door === 'office' ? (['customer'] as const) : []), 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal', 'act']
+  return ['what', ...(door === 'office' ? (['customer'] as const) : []), 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal']
 }
 
 export const COLUMN_GROUP: Readonly<Record<PriceColumn, PriceGroup>> = Object.freeze({
@@ -129,17 +132,16 @@ export const COLUMN_GROUP: Readonly<Record<PriceColumn, PriceGroup>> = Object.fr
   equal: 'eq',
   factoryPrice: 'ours',
   factoryTotal: 'ours',
-  act: 'act',
 })
 
 /** The strip's tones (prototype `sheetGroups`): Order slate · Production orange · the customer's prices emerald · "=" slate · the factory's violet. */
-export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ order: 'slate', production: 'orange', yours: 'emerald', eq: 'slate', ours: 'violet', act: 'slate' })
+export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ order: 'slate', production: 'orange', yours: 'emerald', eq: 'slate', ours: 'violet' })
 
 /** The lock in the strip stands over the side this person cannot change: the factory's on the portal, the customer's in the office. */
 export const lockedGroupOf = (door: PricesDoor): PriceGroup => (door === 'portal' ? 'ours' : 'yours')
 
 /** Each column's first width (px, prototype `sheetCols` prices); the identity column is 256. */
-export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104, act: 84 })
+export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104 })
 export const IDENTITY_WIDTH = 256
 export const NUMBER_COLUMNS: ReadonlySet<PriceColumn> = new Set<PriceColumn>(['pieces', 'ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal'])
 /** The columns a person may hide in Customise (the order's subject, the prices and "Equal?" always stay). */
@@ -159,21 +161,20 @@ export function groupsOf(columns: readonly PriceColumn[]): Array<{ readonly grou
 
 // ---- typing a price -----------------------------------------------------------------------------------------------------------
 
-export type PriceTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'negative' } | { readonly kind: 'big' } | { readonly kind: 'value'; readonly value: string }
+export type PriceTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'negative' } | { readonly kind: 'big' } | Unclear | { readonly kind: 'value'; readonly value: string }
 
 /** A price is 0 to 999,999 (design round 36, QA W1-28 / W2-06). */
 export const PRICE_MAX = '999999'
 
 /**
  * A typed price (the customer's own, or the office's on an ORDER line): empty takes it away; a number or a sum like `=480+20` is worked out
- * in Decimal; under 0 → "negative"; more than 999,999 → "big"; anything else → "bad". The typed text stays on a refusal.
+ * in Decimal; under 0 → "negative"; more than 999,999 → "big"; a number that can be read two ways → "unclear"; anything else → "bad". The typed text stays on a refusal.
  */
 export function priceTyped(text: string): PriceTyped {
   const source = text.replace(/−/g, '-')
   if (/^\s*-\s*[\d.,]+\s*$/.test(source)) return { kind: 'negative' }
   const sum = decimalSumOf(source)
-  if (sum.kind === 'empty') return { kind: 'empty' }
-  if (sum.kind === 'bad') return { kind: 'bad' }
+  if (sum.kind !== 'value') return sum
   if (belowZero(sum.value)) return { kind: 'negative' }
   if (decimalOf(sum.value)?.greaterThan(PRICE_MAX)) return { kind: 'big' }
   return { kind: 'value', value: sum.value }

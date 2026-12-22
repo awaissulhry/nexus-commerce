@@ -93,6 +93,63 @@ describe('refusals before the database', () => {
   })
 })
 
+describe('nr-file-acts (A2): an audit row written as a portal person (AuditEntry.as)', () => {
+  const partyId = newId()
+  const personId = newId()
+  const fileId = newId()
+  const as = { audience: 'PARTNER', actorId: personId, partyId } as const
+  /** A system context acting for ONE party (as partnerUploader), or for none. */
+  const system = (parties: readonly string[] | 'all'): RequestContext => ({ audience: 'system', tenantId: newId(), actorId: '00000000-0000-7000-8000-000000000000', grants: [{ permissions: ['files.upload'], companies: 'all', sites: 'all', parties }], requestId: 'req-as' })
+  /** A caller whose transaction keeps the audit rows it is asked to write (no database). */
+  const recording = (context: RequestContext) => {
+    const rows: Record<string, unknown>[] = []
+    const tx = { auditLog: { createMany: async ({ data }: { data: Record<string, unknown>[] }) => void rows.push(...data) } }
+    const caller: CommandCaller = { factoryContext: context, withClient: (work) => work({ $transaction: (inside: (tx: unknown) => Promise<unknown>) => inside(tx) } as never) }
+    return { rows, caller }
+  }
+  const settings = { ...COMMAND_SETTINGS, writeEvents: async () => undefined }
+  const act = (context: RequestContext, entryAs: unknown = as) => {
+    const { rows, caller } = recording(context)
+    const done = runCommand(caller, { name: 'files.removeForCustomer', input: { fileId } }, async ({ audit }) => {
+      audit({ recordType: 'StoredFile', recordId: fileId, after: { status: 'REMOVED' } })
+      audit({ action: 'portal.files.remove', recordType: 'StoredFile', recordId: fileId, as: entryAs as never })
+      return null
+    }, settings)
+    return { rows, done }
+  }
+
+  it('a system command acting for the party writes the row as the person: PARTNER, their id, their party; its other rows stay the system\'s', async () => {
+    const { rows, done } = act(system([partyId]))
+    await expect(done).resolves.toEqual({ result: null, replayed: false })
+    expect(rows.map((row) => [row.action, row.audience, row.actorId, row.partyId, row.requestId])).toEqual([
+      ['files.removeForCustomer', 'SYSTEM', '00000000-0000-7000-8000-000000000000', null, 'req-as'],
+      ['portal.files.remove', 'PARTNER', personId, partyId, 'req-as'],
+    ])
+  })
+
+  it('refused (500) outside the system context: an office or a portal command writes nothing as someone else', async () => {
+    const partner: RequestContext = { audience: 'partner', tenantId: newId(), actorId: newId(), partyId, grants: [], requestId: 'r' }
+    for (const context of [office, partner]) {
+      const { rows, done } = act(context)
+      const refusal = await done.then(() => null, (error: unknown) => error)
+      expect(refusal).toBeInstanceOf(ApiError)
+      expect(String((refusal as Error).message)).toMatch(/Only a system command records an audit row as a person/)
+      expect(rows).toEqual([])
+    }
+  })
+
+  it('refused for a party the system command does not act for (another party, every party, none), and for a malformed person', async () => {
+    for (const context of [system([newId()]), system('all'), { ...system([]), grants: [] }]) {
+      const { rows, done } = act(context)
+      await expect(done).rejects.toThrow(/names a party the command does not act for/)
+      expect(rows).toEqual([])
+    }
+    for (const bad of [{ ...as, audience: 'OFFICE' }, { ...as, actorId: 'not-a-uuid' }, { ...as, actorId: '00000000-0000-7000-8000-000000000000' }, { ...as, partyId: undefined }]) {
+      await expect(act(system([partyId]), bad).done).rejects.toThrow(/needs the audience PARTNER/)
+    }
+  })
+})
+
 describe('types', () => {
   it('guards only models with an id and a version', () => {
     expectTypeOf<'Site'>().toExtend<VersionedModel>()

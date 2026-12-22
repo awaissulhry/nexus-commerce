@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Archive, MoreHorizontal, Play, Plus, ShieldAlert } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Play, Plus, ShieldAlert } from 'lucide-react'
+import { Banner, Card, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -103,28 +103,6 @@ function useColumns(model: RetentionViewModel, actions?: RetentionActions): ColD
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<Rule>) => {
-      if (!data) return null
-      const held = (action: Parameters<typeof ruleHeld>[1]) => ruleHeld(data, action, model.can)
-      const item = (id: string, label: string, heldKey: string | null, onSelect: () => void, tone?: 'danger') => ({ id, label, ...(tone ? { tone } : {}), ...(heldKey ? { disabled: true, title: t(heldKey) } : { onSelect }) })
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('dp.ret.menu', { type: t(typeKey(data.recordType, 'name')) }) }}
-          items={[
-            item('change', t('dp.ret.action.change'), held('change'), () => actions?.onChangeRule?.(data.id)),
-            item('sweep', t(data.applyOn ? 'dp.ret.action.sweepApply' : 'dp.ret.action.sweepNow'), held('sweepNow'), () => actions?.onSweep?.(data.id)),
-            { id: 'sweeps', label: t('dp.ret.action.sweeps'), onSelect: () => actions?.onSweeps?.(data.id) },
-            { id: 'sep', separator: true },
-            data.applyOn
-              ? item('applyOff', t('dp.ret.action.applyOff'), held('applyOff'), () => actions?.onApply?.(data.id, false))
-              : item('applyOn', t('dp.ret.action.applyOn'), held('applyOn'), () => actions?.onApply?.(data.id, true), 'danger'),
-            data.active ? item('off', t('dp.ret.action.switchOff'), held('switchOff'), () => actions?.onSwitch?.(data.id, false)) : item('on', t('dp.ret.action.switchOn'), held('switchOn'), () => actions?.onSwitch?.(data.id, true)),
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'type', headerName: t('dp.ret.col.type'), minWidth: 220, flex: 1.4, cellRenderer: TypeCell },
       { colId: 'company', headerName: t('dp.ret.col.company'), minWidth: 140, flex: 0.8, cellRenderer: CompanyCell },
@@ -133,7 +111,23 @@ function useColumns(model: RetentionViewModel, actions?: RetentionActions): ColD
       { colId: 'reason', headerName: t('dp.ret.col.reason'), minWidth: 200, flex: 1.2, cellRenderer: ReasonCell },
       { colId: 'state', headerName: t('dp.ret.col.state'), minWidth: 120, flex: 0.6, cellRenderer: StateCell },
       { colId: 'last', headerName: t('dp.ret.col.last'), minWidth: 180, flex: 1, cellRenderer: LastCell },
-      { colId: 'more', headerName: t('dp.ret.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Rule>({
+        items: (data) => {
+          const held = (action: Parameters<typeof ruleHeld>[1]) => ruleHeld(data, action, model.can)
+          const item = (id: string, label: string, heldKey: string | null, onSelect: () => void, tone?: 'danger') => ({ id, label, ...(tone ? { tone } : {}), ...(heldKey ? { disabled: true, title: t(heldKey) } : { onSelect }) })
+          return [
+            item('change', t('dp.ret.action.change'), held('change'), () => actions?.onChangeRule?.(data.id)),
+            item('sweep', t(data.applyOn ? 'dp.ret.action.sweepApply' : 'dp.ret.action.sweepNow'), held('sweepNow'), () => actions?.onSweep?.(data.id)),
+            { id: 'sweeps', label: t('dp.ret.action.sweeps'), onSelect: () => actions?.onSweeps?.(data.id) },
+            { id: 'sep', separator: true },
+            data.applyOn
+              ? item('applyOff', t('dp.ret.action.applyOff'), held('applyOff'), () => actions?.onApply?.(data.id, false))
+              : item('applyOn', t('dp.ret.action.applyOn'), held('applyOn'), () => actions?.onApply?.(data.id, true), 'danger'),
+            data.active ? item('off', t('dp.ret.action.switchOff'), held('switchOff'), () => actions?.onSwitch?.(data.id, false)) : item('on', t('dp.ret.action.switchOn'), held('switchOn'), () => actions?.onSwitch?.(data.id, true)),
+          ]
+        },
+        menuLabel: (data) => t('dp.ret.menu', { type: t(typeKey(data.recordType, 'name')) }),
+      }),
     ]
   }, [t, locale, model.timeZone, model.can, actions])
 }

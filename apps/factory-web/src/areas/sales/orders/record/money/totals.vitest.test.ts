@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../../lib/i18n/locales'
-import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { canOf, deposit, order, PAID, SETTLEMENT_OPEN, SETTLEMENT_SHIPPED, TODAY } from '../../_demo/fixtures'
 import type { Order, Settlement } from '../../api'
 import { depositWordsOf, gapDoorOf, stillToPayOf, totalsOf } from './totals'
@@ -108,6 +108,19 @@ describe('F-OM-102: the tiles — the server\'s figures only', () => {
     const adds = totals(value, { settlement: settlement() }).adds!
     expect(adds.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign, row.amount])).toEqual([['total', 'plus', 100000], ['neverBilled', 'minus', 20000], ['paid', 'minus', 100000], ['paidTooMuch', 'plus', 20000], ['still', 'sum', 0]])
     expect(sumOf(adds)).toBe(0)
+  })
+
+  // Next round 2026-12-18 (Q1 = A, the words are the number): never billed holds pieces closed short AND credited charges — each its own row
+  // in its own words ("Closed with fewer pieces", "Charges credited"), together the same figure; a part of 0 has no row.
+  it('next round Q1 = A: pieces closed short and a credited charge are two rows; together the never-billed figure; the sum adds up', () => {
+    const rowsOf = (neverBilled: number, neverBilledFees: number) =>
+      totals(order('SHIPPED', { grossAmount: 100000, money: { stillToPay: 100000 - neverBilled, paid: 0, neverBilled, neverBilledFees, credited: 0, writtenOff: 0, depositsPaid: 0 } }), { settlement: settlement() }).adds!
+    const both = rowsOf(26100, 6100)
+    expect(both.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign, row.amount])).toEqual([['total', 'plus', 100000], ['neverBilled', 'minus', 20000], ['chargesCredited', 'minus', 6100], ['paid', 'minus', 0], ['still', 'sum', 73900]])
+    expect(sumOf(both)).toBe(0)
+    expect(rowsOf(20000, 0).map((row) => row.words.key)).not.toContain('moneyTab.totals.adds.chargesCredited')
+    expect(rowsOf(6100, 6100).map((row) => row.words.key)).not.toContain('moneyTab.totals.adds.neverBilled')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']!['moneyTab.totals.adds.chargesCredited'], locale).toBeTruthy()
   })
 
   it('without the price grain: no tile, no adds, no amount in any word (the head says the money wall once)', () => {

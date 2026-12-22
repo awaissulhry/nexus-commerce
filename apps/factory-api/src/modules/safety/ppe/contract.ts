@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { money } from '@nexus/factory-domain/money/marked'
 import { PPE_CATEGORIES, PPE_ISSUE_REASONS, PPE_ITEM_STATUSES, PPE_LIMITS, PPE_RECEIPT_METHODS, RECEIPT_STATES } from '@nexus/factory-domain/safety/ppe/rules'
 import { leaverOut } from '../../people/leavers/contract'
@@ -25,6 +26,7 @@ const method = z.enum(PPE_RECEIPT_METHODS)
 const receiptState = z.enum(RECEIPT_STATES)
 const person = output({ id: id(), name: z.string(), employeeCode: z.string().nullable() })
 const placeQuery = { companyId: id().optional(), siteId: id().optional() }
+const search = z.string().trim().max(100).optional()
 
 // ---- the catalogue ----------------------------------------------------------------------------------------------------------
 
@@ -53,7 +55,7 @@ export const itemOut = output({
 })
 
 export const listItemsContract = defineContract({
-  querystring: input({ companyId: id().optional(), status: z.enum(['ACTIVE', 'ARCHIVED', 'all']).optional(), q: z.string().trim().max(100).optional() }),
+  querystring: input({ companyId: id().optional(), status: z.enum(['ACTIVE', 'ARCHIVED', 'all']).optional(), f: filterTerm(), q: search }),
   response: { 200: output({ items: z.array(itemOut), complete: z.boolean(), canAdd: z.boolean(), law }) },
 })
 
@@ -137,12 +139,13 @@ export const gapRowOut = output({
 })
 
 export const gapsContract = defineContract({
-  querystring: input({ ...placeQuery, roleSheetId: id().optional(), view: z.enum(['missing', 'all']).optional(), q: z.string().trim().max(100).optional() }),
+  querystring: input({ ...placeQuery, roleSheetId: id().optional(), view: z.enum(['missing', 'replace', 'all']).optional(), f: filterTerm(), q: search }),
   response: { 200: output({ people: z.array(gapRowOut), complete: z.boolean(), withoutRole: z.number().int(), today: z.string(), law }) },
 })
 
 export const countsContract = defineContract({
-  querystring: input(placeQuery),
+  /** N33: `of` = the list on screen, whose bar (`f`), search and one person its own tiles count under; the other list's tile counts whole, as pressing it opens. */
+  querystring: input({ ...placeQuery, of: z.enum(['gaps', 'issues']).optional(), f: filterTerm(), q: search, employeeId: id().optional() }),
   response: {
     200: output({
       /** People missing at least one unit of their role's kit. */
@@ -160,7 +163,7 @@ export const countsContract = defineContract({
 })
 
 export const kitsContract = defineContract({
-  querystring: input(placeQuery),
+  querystring: input({ ...placeQuery, f: filterTerm() }),
   response: {
     200: output({
       roles: z.array(output({ id: id(), code: z.string(), name: z.string(), companyId: id(), siteId: id(), site: codeName, people: z.number().int() })),
@@ -224,6 +227,8 @@ export const listIssuesContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     view: z.enum(['all', 'notSigned', 'voided']).optional(),
+    f: filterTerm(),
+    q: search,
     limit: z.coerce.number().int().min(1).max(L.list).optional(),
   }),
   response: { 200: output({ issues: z.array(issueLineOut), complete: z.boolean(), law }) },

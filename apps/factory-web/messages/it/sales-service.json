@@ -142,8 +142,6 @@
   "chip": {
     "label": "Filtri",
     "view": "Righe: {view}",
-    "kind": "Tipo: {kind}",
-    "cover": "Copertura: {cover}",
     "serial": "Capo: {serial}",
     "q": "Ricerca: {q}",
     "clear": "Togli il filtro {what}",
@@ -176,10 +174,6 @@
     "empty": "Ancora nessun caso di assistenza",
     "emptyBody": "Nessun caso: una telefonata, un'e-mail o una visita su un capo diventa un caso con Nuovo caso.",
     "rows": "Righe",
-    "kindLabel": "Tipo",
-    "allKinds": "Ogni tipo",
-    "coverLabel": "Copertura",
-    "allCovers": "Ogni copertura",
     "tableLabel": "Casi di assistenza",
     "count_one": "{count} caso",
     "count_other": "{count} casi",
@@ -237,7 +231,7 @@
     "rider": "Un motociclista (non nostro cliente)",
     "customersFailed": "Non riesco a leggere i clienti: il caso si può creare per un motociclista.",
     "contact": "Referente",
-    "contactHint": "Chi ha scritto o chiamato: le e-mail di stato vanno a lui.",
+    "contactHint": "Chi ha scritto o chiamato: le e-mail di stato vanno a questa persona.",
     "noContact": "Nessun referente",
     "channel": "Come è arrivato",
     "serial": "Matricola (scansiona o scrivi)",
@@ -292,6 +286,14 @@
     "deliveries": "Consegne",
     "noDeliveries": "Nessuna a questo cliente",
     "notOurs": "{label} non è un nostro capo o lotto.",
+    "hiddenSerial": {
+      "OTHER_CUSTOMER": "La matricola {serial} è nostra, ma i suoi dati non ti vengono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "La matricola {serial} è nostra, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
+    "hiddenBatch": {
+      "OTHER_CUSTOMER": "Questo lotto è nostro, ma i suoi dati non ti vengono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "Questo lotto è nostro, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
     "none": "Nessun capo indicato: scrivi matricola o lotto nel modulo.",
     "photos": "Foto: pubblicale nella conversazione del caso accanto alla pagina."
   },

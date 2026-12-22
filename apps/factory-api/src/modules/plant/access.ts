@@ -1,6 +1,6 @@
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { PLANT_MACHINES_MANAGE } from '@nexus/factory-domain/plant/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { PLANT_MACHINES_MANAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { DepthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
 import type { PlantRefusal } from '@nexus/factory-domain/plant/rules'
 import type { CommandCaller } from '../../core/command'
@@ -52,6 +52,9 @@ export function assertMayWrite(context: PlantContext, permission: Permission, re
 }
 
 const SCOPE = { company: 'companyId', site: 'siteId' } as const
+
+/** N33: the wall of the office's plant lists, as their reads ask it (`scopeOf`): the choices of a filter bar stay behind it. */
+export const plantWall = <Where>(actor: Actor): Where => scopeWhere(actor, PLANT_VIEW, SCOPE) as Where
 
 /** A list's filter: the rows of the companies and sites the permission reaches (a floor device: its own site). */
 export function scopeOf(context: PlantContext, permission: Permission): Record<string, unknown> {

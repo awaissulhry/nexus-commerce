@@ -56,7 +56,6 @@ export function StatusPrint() {
     // queryKey stands for the query (the same words, a new object per address).
   }, [api, can.view, queryKey])
 
-  const brand = address.brandId ? (read.board?.rows.find((row) => row.style.brand?.id === address.brandId)?.style.brand ?? null) : null
   return (
     <StatusPrintView
       model={{
@@ -68,7 +67,6 @@ export function StatusPrint() {
         today: romeDay(new Date(at)),
         back: `${pathname.replace(/\/print\/?$/, '')}${statusAddressText(address)}`,
         ...read,
-        brandName: brand ? `${brand.code} · ${brand.name}` : null,
       }}
     />
   )

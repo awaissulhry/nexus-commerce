@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, output } from '@nexus/factory-
 import { QUALIFICATION_DECISIONS, QUALIFICATION_FINDINGS, QUALIFICATION_MODES, QUALIFICATION_OUTCOMES, TRAINING_NEED_STATES } from '@nexus/factory-domain/people/skills/qualification'
 import { DUE_STATES } from '@nexus/factory-domain/safety/records/rules'
 import { AUTHORISATION_STATES, SKILL_KINDS, SKILL_LEVELS, SKILL_LIMITS, SKILL_STATUSES, TRAINEE_STATES } from '@nexus/factory-domain/people/skills/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { refOut } from '../employees/contract'
 
 /**
@@ -220,6 +221,8 @@ export const matrixContract = defineContract({
     tile: z.enum(['TRAINEES', 'AUTHORISATIONS_ENDING', 'TRAINING_OVERDUE', 'TRAINING_DUE_SOON', 'AUTHORISATIONS_HELD', 'LANGUAGE_NOT_CHECKED']).optional(),
     sort: z.enum(['TEAM', 'NAME']).optional(),
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar (SKILL_MATRIX_FILTERS). */
+    f: filterTerm(),
   }),
   response: {
     200: output({

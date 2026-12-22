@@ -94,6 +94,8 @@ export const portalRequestView = portalRequestRow.extend({
   request: z.string(),
   source: z.string(),
   shipTo: output({ id: id(), name: z.string().nullable(), line1: z.string(), postalCode: z.string(), city: z.string(), country: z.string(), waiting: z.boolean() }).nullable(),
+  /** N22 (session 6): true — it names a delivery address and the reader is a designer who does not see it. */
+  shipToHidden: z.boolean().optional(),
   lines: z.array(lineView),
   made,
   closedAt: instant().nullable(),

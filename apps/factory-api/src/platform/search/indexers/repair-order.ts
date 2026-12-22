@@ -1,4 +1,6 @@
 import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
+import { entryPartyOf, throughPartiesOf } from '../../threads/records' // PR-1d
+import { entryWallOf } from '../../../modules/sales/service/store' // FR-1e
 
 /**
  * Repairs and alterations (modules/sales/repairs; sales.repairs.view; opens in Sales › Returns & repairs): by number, the
@@ -6,6 +8,9 @@ import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
  * list: company, site and customer. Never an amount, never the technician. A customer renamed re-indexes its repairs.
  * B-W2b-383 (XF8:06, B-W2b-342's gap): also by the serial of our garment (`garmentSerial`, the repair history of a garment),
  * set by a request from the portal or a claim link (`repair.created`) or the office's change (`repair.changed`).
+ * PR-1d (the brand wall): a repair of customer C about a garment of brand A's private-label style is found by every-customer readers
+ * only (platform/audit/history-scope.ts READ_WITH_OWN_CUSTOMER, as its page and thread). FR-1e (review S2): the serial of our garment
+ * is a word only when every reader of the entry reaches that garment (modules/sales/service/store.ts entryWallOf).
  */
 export default defineIndexer({
   recordType: 'RepairOrder',
@@ -24,16 +29,23 @@ export default defineIndexer({
       take,
       select: { id: true, companyId: true, siteId: true, partyId: true, number: true, serial: true, garmentSerial: true, inboundDdtNumber: true, stage: true, party: { select: { code: true, legalName: true, tradeName: true } } },
     })
-    return rows.map((row) => ({
-      recordId: row.id,
-      companyId: row.companyId,
-      siteId: row.siteId,
-      partyId: row.partyId,
-      number: row.number,
-      title: partyName(row.party) ?? row.number,
-      subtitle: row.serial ?? row.garmentSerial,
-      status: row.stage,
-      words: [row.party.code, row.party.legalName, row.inboundDdtNumber, row.garmentSerial],
-    }))
+    const through = await throughPartiesOf(tx, rows.map((row) => ({ recordType: 'RepairOrder', recordId: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }))) // PR-1d
+    const wallOf = await entryWallOf(tx, rows.map((row) => ({ garmentSerial: row.garmentSerial }))) // FR-1e
+    return rows.map((row) => {
+      const readers = entryPartyOf(through.get(`RepairOrder:${row.id}`), row.partyId) // PR-1d
+      const hidden = wallOf({ garmentSerial: row.garmentSerial }, { companyId: row.companyId, ...readers })
+      const garmentSerial = row.garmentSerial && hidden.serials.has(row.garmentSerial) ? null : row.garmentSerial // FR-1e
+      return {
+        recordId: row.id,
+        companyId: row.companyId,
+        siteId: row.siteId,
+        ...readers,
+        number: row.number,
+        title: partyName(row.party) ?? row.number,
+        subtitle: row.serial ?? garmentSerial,
+        status: row.stage,
+        words: [row.party.code, row.party.legalName, row.inboundDdtNumber, garmentSerial],
+      }
+    })
   },
 })

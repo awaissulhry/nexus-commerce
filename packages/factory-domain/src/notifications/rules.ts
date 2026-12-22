@@ -214,6 +214,31 @@ export const MESSAGE_TEMPLATES = {
   'notifications.production.customerRefusedTrim': { en: '{customer} refused the trim on {record}: it waits on us', it: '{customer} ha rifiutato l’accessorio su {record}: ora tocca a noi' },
   'notifications.production.customerRefusedNewDate': { en: '{customer} refused the new date of order {record}: the date stands, it waits on us', it: '{customer} ha rifiutato la nuova data dell’ordine {record}: la data resta, ora tocca a noi' },
   // ---- end B-PR-32
+  // ---- owr-s3-asks (N14): a customer's answer, "I paid", a thing we asked by hand done, a file it asks us for — to who may act on the
+  // customer's orders (factory-domain sales/orders/office-notices.ts). {customer}: its name; {record}: the order (or what was asked
+  // about). Never a person of the customer, an amount or a word it typed.
+  'notifications.orders.customerApprovedDesign': { en: '{customer} approved the design of {record}', it: '{customer} ha approvato il design di {record}' },
+  'notifications.orders.customerApprovedDesignChanges': { en: '{customer} approved the design of {record} with changes: read them in its thread', it: '{customer} ha approvato il design di {record} con modifiche: leggile nella sua conversazione' },
+  'notifications.orders.customerRefusedDesign': { en: '{customer} refused the design of {record}: it waits on us', it: '{customer} ha rifiutato il design di {record}: ora tocca a noi' },
+  'notifications.orders.customerAcceptedChange': { en: '{customer} accepted the changed order {record}', it: '{customer} ha accettato l’ordine modificato {record}' },
+  'notifications.orders.customerRefusedChange': { en: '{customer} refused the changed order {record}: it waits on us', it: '{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi' },
+  'notifications.orders.customerApprovedSample': { en: '{customer} approved the sample of {record}', it: '{customer} ha approvato il campione di {record}' },
+  'notifications.orders.customerApprovedSampleChanges': { en: '{customer} approved the sample of {record} with changes: read them in its thread', it: '{customer} ha approvato il campione di {record} con modifiche: leggile nella sua conversazione' },
+  'notifications.orders.customerRefusedSample': { en: '{customer} refused the sample of {record}: it waits on us', it: '{customer} ha rifiutato il campione di {record}: ora tocca a noi' },
+  'notifications.orders.customerApprovedColour': { en: '{customer} approved the colour of {record}', it: '{customer} ha approvato il colore di {record}' },
+  'notifications.orders.customerApprovedColourChanges': { en: '{customer} approved the colour of {record} with changes: read them in its thread', it: '{customer} ha approvato il colore di {record} con modifiche: leggile nella sua conversazione' },
+  'notifications.orders.customerRefusedColour': { en: '{customer} refused the colour of {record}: it waits on us', it: '{customer} ha rifiutato il colore di {record}: ora tocca a noi' },
+  'notifications.orders.customerApprovedLeather': { en: '{customer} approved the leather of {record}', it: '{customer} ha approvato il pellame di {record}' },
+  'notifications.orders.customerApprovedLeatherChanges': { en: '{customer} approved the leather of {record} with changes: read them in its thread', it: '{customer} ha approvato il pellame di {record} con modifiche: leggile nella sua conversazione' },
+  'notifications.orders.customerRefusedLeather': { en: '{customer} refused the leather of {record}: it waits on us', it: '{customer} ha rifiutato il pellame di {record}: ora tocca a noi' },
+  'notifications.orders.customerPaid': { en: '{customer} says it paid for order {record}: record the payment, or say it did not arrive', it: '{customer} dice di aver pagato per l’ordine {record}: registra il pagamento o rispondi che non è arrivato' },
+  'notifications.orders.customerAskedFile': { en: '{customer} asks for a file on {record}: send it from its chat', it: '{customer} chiede un file su {record}: invialo dalla sua conversazione' },
+  'notifications.orders.customerAskedFileAgain': { en: '{customer} asks again for a file on {record}: send another one from its chat', it: '{customer} chiede di nuovo un file su {record}: inviane un altro dalla sua conversazione' },
+  'notifications.orders.customerSentDocument': { en: '{customer} marked the document we asked for on {record} as sent', it: '{customer} ha segnato come inviato il documento richiesto su {record}' },
+  'notifications.orders.customerSentMeasurements': { en: '{customer} marked the measurements we asked for on {record} as sent', it: '{customer} ha segnato come inviate le misure richieste su {record}' },
+  'notifications.orders.customerAnsweredMessage': { en: '{customer} marked our message on {record} as answered', it: '{customer} ha segnato come risposto il nostro messaggio su {record}' },
+  'notifications.orders.customerDidTask': { en: '{customer} marked our request on {record} as done', it: '{customer} ha segnato come fatta la nostra richiesta su {record}' },
+  // ---- end owr-s3-asks
   'notifications.safety.productReport': { en: 'Product-safety report {record} came in: assess it', it: 'È arrivata la segnalazione di sicurezza {record}: valutala' },
   'notifications.safety.productAccident': { en: 'Product-safety report {record} came in with an accident: assess it and see whether the authority must be told', it: 'È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità' },
   // B-W2b-394 (COL-027): a team-inbox mail given to a person ({record}: its subject, {title}: the inbox), and its follow-up that came

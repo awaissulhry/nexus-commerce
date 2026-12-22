@@ -7,6 +7,7 @@ import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-bra
 import { answerOf, byApi, day, dialog, pickDate, press, routerActivity } from './_harness/ui'
 import { chooseFromMenu, pdf } from './_harness/ui' // F-OF T.2: a card's ⋯, the made-up files of step 16
 import { exactly, startsWith, words } from './_harness/words'
+import { changesBar, expectNoMoney, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
 // F-MS-106 (set the stage by hand): the customer's own stage and count words, and the domain's held words (no catalogue key has them).
 import { COUNT_TO_FOLLOW_WORDS } from '@nexus/factory-domain/production-brand/portal-read'
 import { STAGE_SET_REFUSAL_WORDS } from '@nexus/factory-domain/production-brand/stage-set'
@@ -46,7 +47,7 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *   8  two customers: B's portal answers A's orders with the neutral refusal; A's pages hold nothing of B; the page at rest asks little;
  *   9  F-OO-215 (order overview lane): SEED-SO-0002's Overview, sections 1–6 — the Where card's answer (the order's life, L9), the strips and the moves
  *      row, a line's ⋯, the People rows, Next dates (Decide… when a refused date waits; Requested in its small dialog), Requests &
- *      changes whose groups add up to "Changes (N) ›" and the Changes badge, Linked records = the design's rows (owr-buildc-f6: Customer ›,
+ *      changes whose number (N14: what waits) is "Changes (N) ›" and the Changes badge, Linked records = the design's rows (owr-buildc-f6: Customer ›,
  *      the Work orders row while the order has one, no Shipments row);
  *  10  F-OO-215: sections 8 and 7 — a custom value saved beside Order facts sends the order's version (B-OO-014) and the page reads the
  *      order again (the office note saved next goes through at the new version); the sheet's edit at the version read before is stale.
@@ -71,7 +72,7 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      order asked (never an amount); the brand's buyer, who may approve, confirms the new version in its portal with a typed name;
  *      the row is gone and What changed says "Customer said yes" on that revision; the planner decides the work-order change the
  *      save left waiting from Waiting › Still to do (Decide…, the ONE review window); a Read-only person reads the tab with no act.
- *      Step 9 also follows "Changes (N) ›" to the tab: its Waiting groups add up to the same N (ONE list).
+ *      Step 9 also follows "Changes (N) ›" to the tab: its Waiting says the same N (ONE list; N14: N is what waits, not a sum).
  *  14  F-OM (order MONEY tab, T.2; L1, L3, B-OM-016, B-OM-017, B-OM-020): the tab at the end, on two orders of Brand Alpha made by the
  *      API (th9-money-world.ts) — Finance accepts the deposit short (bank charges) from its row's ⋯: it counts as paid and the Lines'
  *      More ▾ offers the planner Make work orders; the balance moved by hand says "Set by hand"; the margin shows the commission set by hand
@@ -126,8 +127,37 @@ const notHere = (description: string) => test.info().annotations.push({ type: 'n
  * table (no line ⋯); its door is the Lines head's "More for the lines" › "Make work orders…" (the same New work order dialog), which the
  * design face keeps for a reader on the read table only (who changes lines has each line's ⋯). The band's ⋯ offers it only in production.
  */
-const linesMore = (page: Page) => page.getByRole('button', { name: OD('lines.head.more'), exact: true }).first()
-const makeWorkOrdersItem = (page: Page) => page.getByRole('menuitem', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
+// Session 2 (N2–N10, #3257 / #3269): the Lines tab is THE lines grid; for who plans the work and changes no line, "Make work orders…" is
+// the grid bar's own button (its one act there; a writer has it in each row's menu) — the "More for the lines" menu is gone with the old table.
+const makeWorkOrdersButton = (page: Page) => linesGrid(page).getByRole('button', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
+
+/**
+ * N14 (#3260, "one number everywhere"): the order's ONE number (the Overview card's chip = the Changes badge) is what waits for this reader —
+ * the "Waiting on us" head's count when above 0, else the "Waiting on <customer>" head's count. "Still to do" and "Also open" are no waits:
+ * each head still says its own count ("Also open" none, alsoOpenUncounted), and neither is in the number. A design-face head is its words
+ * and its count chip ("WAITING ON US" + "1", owr-s2-27 / -42); the older face says "Waiting on us · 1".
+ */
+async function waitsNumberOf(scope: Locator): Promise<{ readonly number: number; readonly heads: readonly string[] }> {
+  const countIn = (head: string) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN)
+  const heads = await scope.locator('.fw-oc-grp-h > h3:not([id$="-also"]), .fw-so-rq-group > h3:not([id$="-also"])').allInnerTexts()
+  expect(heads.every((head) => Number.isInteger(countIn(head))), `each group says its count: ${heads.join(' | ')}`).toBe(true)
+  await alsoOpenUncounted(scope)
+  const countOf = async (group: 'us' | 'customer') => {
+    const head = scope.locator(`h3[id$="-${group}"]`)
+    return (await head.count()) > 0 ? countIn(await head.first().innerText()) : 0
+  }
+  const onUs = await countOf('us')
+  return { number: onUs > 0 ? onUs : await countOf('customer'), heads }
+}
+
+/** N14 (#3260, "one number everywhere"): the "Also open" group, when it is there, says its own words and no number (the count leaves it out). */
+async function alsoOpenUncounted(scope: Locator): Promise<void> {
+  const also = scope.locator('h3[id$="-also"]')
+  if ((await also.count()) === 0) return
+  const said = (await also.first().innerText()).trim()
+  expect(said.toLowerCase(), '"Also open" says its own words').toBe(FLOW('owr.waiting.also').toLowerCase())
+  expect(said, '"Also open" has no number').not.toMatch(/\d/)
+}
 
 /** The made-up words of this stage. */
 // op-fx4: a reference of this stage's own, not Brand Alpha's fixture one: th1a-sheet (later in the run) calls P1 Brand Beta and
@@ -137,7 +167,7 @@ const TRACKING = ['T-TH9-TRK-0001', 'T-TH9-TRK-0002'] as const
 const TRACK_LINK = 'https://track.example.com/T-TH9-TRK-0002'
 const PAPER_DDT = 'T-TH9-77/2026'
 const AMEND_REASON = 'Made-up: Brand Alpha wants two more 50 and one fewer 52.'
-const DSW = words('ds-words') // F-OL-06: the DS bar's own words (its region)
+const LG = words('lines-grid') // session 2 (N2–N10): the lines grid's words (its bar, a typed cell's mark, its columns)
 const REFUSE_WORDS = 'Made-up: asked about an older version of the order; ask it again on this one.'
 const LIFT_REASON = 'Made-up: the lining roll came in (TH9).' // F-PT T.2
 // ---- F-OF T.2 (order FILES tab): step 16's words and files (made up; nobody of the floor named) ----
@@ -346,7 +376,7 @@ async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly s
 
 export default defineStage({
   proves:
-    'the order page at the end: the Files tab at the end (F-OF T.2; owr-s2-13 the design’s windows): Add a file… to a line, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from Versions… in Versions and details…, a wrong file deleted with a reason in Versions and details…, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row and no Shipments row, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the Lines’ More offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
+    'the order page at the end: the Files tab at the end (F-OF T.2; s3-files N11/N31, files like Gmail): two files added at once on the order, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from its Versions…, a wrong file removed, put back from Removed and removed again by its tick box, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row and no Shipments row, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the Lines’ More offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -452,17 +482,18 @@ export default defineStage({
       expect(((after.openApprovals ?? []) as Json[]).filter((row) => row.kind === 'SALES_ORDER_CHANGE'), 'the change’s yes is decided').toEqual([])
     })
 
-    const workOrder = await flow.step('2 · make a work order in place: the planner on Lines (More for the lines › Make work orders…) → New work order → its DRAFT; released by the production lane', async () => {
+    const workOrder = await flow.step('2 · make a work order in place: the planner on Lines (the grid bar’s Make work orders…) → New work order → its DRAFT; released by the production lane', async () => {
       const planner = await flow.desk('planner')
       // owr-b-76 (END RUN 11 preflight): since owr-ord-fin1 (2b71a533b1) the real page (the flow's reads) draws no Make work orders in the
       // Work orders section. owr-buildc-f6 (row 19): Linked records draw no door on the real page either. owr-s4-f7c-more: the door is the
       // Lines tab's "More for the lines" › "Make work orders…" (the planner reads the READ table: no line ⋯), the same New work order dialog.
+      // Session 2 (N2–N10): the lines grid's bar has it as its own button now (makeWorkOrdersButton).
       await planner.go(`/sales/orders/${world.order.id}?tab=lines`)
-      const more = linesMore(planner.page)
-      await seen(more, 60_000)
+      const make = makeWorkOrdersButton(planner.page)
+      await seen(make, 60_000)
       const box = dialog(planner.page)
       const created = await answerOf(planner.page, 'POST', /^\/production\/work-orders$/, async () => {
-        await chooseFromMenu(more, makeWorkOrdersItem(planner.page))
+        await press(make)
         await seen(box.getByText(PROD('new.title')).first())
         await press(box.getByRole('button', { name: PROD('new.create'), exact: true }))
       })
@@ -486,40 +517,45 @@ export default defineStage({
     await flow.step('3 · Lines changed in place (Sales): Review and save as the design (the table, no money); Save changes says the released work order waits and the new pieces follow now; the planner decides the waiting change in place', async () => {
       const { page } = sales
       await sales.go(`/sales/orders/${world.order.id}?tab=lines`)
-      // F-OL-06 (Order LINES lane): no edit mode — the boxes are in the table, each named "{colour}, size {size}". Two more 50 (a new
-      // DRAFT follows now), one fewer 52 (the released work order waits for production): one piece more, so the amount changes.
+      // F-OL-06 (Order LINES lane): no edit mode — the pieces are typed in the table. Two more 50 (a new DRAFT follows now), one fewer 52
+      // (the released work order waits for production): one piece more, so the amount changes. Session 2 (N2–N10, #3257 / #3269): THE
+      // lines grid, ONE row per size (the row `<line>~<size>`); earlier one Sizes run per line opened per-size boxes.
       const table = page.locator('.fw-lt')
-      // owr-s2-4 step 3 → the design face (prototype rec.js linesTable): each line shows ONE Sizes run ("50 4 · 52 4"); its button opens
-      // the card's per-size boxes in place (the same boxes). F1 (S2's local run of th9): it looked for the boxes without the press.
-      await press(table.getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first(), 60_000)
-      const size50 = table.getByRole('textbox', { name: /, size 50$/ }).first()
-      const size52 = table.getByRole('textbox', { name: /, size 52$/ }).first()
-      await seen(size50, 60_000)
-      await expect(size50).toHaveValue('4')
-      await size50.fill('6')
-      await size52.fill('3')
-      // The mark beside each changed cell ("was 4") and the bar: ONE line changed, "1 change not saved".
-      await expect(table.getByText(OD('lines.cell.was', { value: 4 }), { exact: true })).toHaveCount(2)
-      const bar = page.getByRole('region', { name: DSW('editModeBar.region'), exact: true })
-      await seen(bar.getByText(OD('save.count', { count: 1 }), { exact: true }))
-      // Sales sees no money while changing: no price column, no line total, no totals, no currency anywhere on the tab.
-      await expect(table.getByRole('columnheader', { name: OD('lines.col.unitPrice'), exact: true })).toHaveCount(0)
-      await expect(table.getByRole('columnheader', { name: OD('lines.col.lineTotal'), exact: true })).toHaveCount(0)
+      const grid = linesGrid(page)
+      await seen(grid, 60_000)
+      const lineId = (((await flow.read(page, `/sales/orders/${world.order.id}`)).order.lines as Json[])[0]!.id) as string
+      const size50 = gridCell(grid, sizeRowId(lineId, '50'), 'pieces')
+      const size52 = gridCell(grid, sizeRowId(lineId, '52'), 'pieces')
+      await expect(size50).toHaveText('4', { timeout: 60_000 })
+      await typeInCell(grid, sizeRowId(lineId, '50'), 'pieces', '6')
+      await typeInCell(grid, sizeRowId(lineId, '52'), 'pieces', '3')
+      // The mark under each changed cell ("was 4") and the bar at the foot: one change per size typed, "2 changes not saved".
+      await expect(grid.getByText(LG('cell.was', { before: 4 }), { exact: true })).toHaveCount(2)
+      const bar = changesBar(page, 2)
+      await seen(bar)
+      // Sales sees no money while changing: no price column (brand, factory, line total), no amount, no currency — in the grid to its
+      // right edge, and nowhere on the tab.
+      await expectNoMoney(grid, 'Sales changing the lines')
       await expect(table).not.toContainText('€')
-      // owb-of-f3: the Lines tab as the prototype (owb-of-lm4) says it in the Totals card's answer, after the pieces ("9 pieces. You change …").
-      await seen(table.getByText(OD('lines.head.salesHow'), { exact: false }))
+      // The Totals card answers Sales with the pieces as typed ("9 pieces."), and no money figure (the design's card; its "You change
+      // the pieces…" sentence is gone with the old table).
+      await seen(table.getByText(OD('lines.head.pieces', { count: 9 }), { exact: true }).first())
+      await expect(table.getByText(OD('lines.design.total'), { exact: true })).toHaveCount(0)
       await flow.shot(page, 'lines-changing-sales')
-      await press(bar.getByRole('button', { name: OD('save.review'), exact: true }))
+      await press(bar.getByRole('button', { name: LG('changes.reviewSave'), exact: true }))
       const reviewWindow = dialog(page)
       await seen(reviewWindow, 60_000)
-      // owr-s2-42 item 4 (pins moved; prototype rec.js:392-405 leReviewModal): the design's table — ONE row "Sizes", before → after, each
+      // owr-s2-42 item 4 (pins moved; prototype rec.js:392-405 leReviewModal): the design's table — Line · what, before → after, each
       // change "applies now"; Sales reads no money block (no Total before / after) and never an amount. What each work order does is
-      // said once saved (the toast below), as the design's window draws no Production section.
+      // said once saved (the toast below), as the design's window draws no Production section. Session 2 (N2–N10): ONE row per size
+      // changed — "Line 1 · <product> · 50 · Pieces" 4 → 6 and "… · 52 · Pieces" 4 → 3 (was ONE row "Sizes", "50: 4 · 52: 4" → "50: 6 · 52: 3").
       await seen(reviewWindow.getByRole('columnheader', { name: OD('review.colWhat'), exact: true }), 60_000)
-      await seen(reviewWindow.getByText(OD('review.field.sizes'), { exact: false }).first())
-      await seen(reviewWindow.getByText('50: 4 · 52: 4', { exact: true }))
-      await seen(reviewWindow.getByText('50: 6 · 52: 3', { exact: true }))
-      await seen(reviewWindow.getByText(OD('review.appliesNow'), { exact: true }).first())
+      for (const [size, before, after] of [['50', '4', '6'], ['52', '4', '3']] as const) {
+        const row = reviewWindow.getByRole('row').filter({ hasText: new RegExp(`· ${size} · ${escape(LG('col.pieces'))}`) })
+        await expect(row, `the review's row of size ${size}`).toHaveCount(1)
+        await expect(row.getByRole('cell')).toHaveText([new RegExp(`^${escape(lead(OD('review.line')))}`), before, after, OD('review.appliesNow')])
+      }
+      await expect(reviewWindow.getByRole('row')).toHaveCount(3) // the head and the two sizes: nothing else changes
       await expect(reviewWindow.getByText(OD('review.totalBefore'), { exact: true })).toHaveCount(0)
       await expect(reviewWindow).not.toContainText('€')
       // "Why (if you want)": the design's ONE box, focused on open.
@@ -541,8 +577,8 @@ export default defineStage({
       const changed = (applied.workOrders.applied as Json[]).map((entry) => entry.number).filter(Boolean).join(', ')
       await seen(page.getByText(OD('save.done.both', { changed, waits: workOrder.number }), { exact: true }).first(), 60_000)
       await expect(bar).toHaveCount(0)
-      await expect(size50).toHaveValue('6')
-      await expect(size52).toHaveValue('3')
+      await expect(size50).toHaveText('6')
+      await expect(size52).toHaveText('3')
       await flow.settle()
 
       // The planner decides it on the order page (F-OP-116, A14) — F-PT-105 (T.2): in Work orders' ONE strip "Waiting for a
@@ -827,8 +863,8 @@ export default defineStage({
       await seen(facts, 60_000)
       for (const label of [FLOW('lm.draft.wanted'), FLOW('lm.facts.promised')]) await expect(facts.getByText(label, { exact: true }).first()).toBeVisible()
 
-      // 5 · Asks & changes (owb-of-f3: the prototype's card, owb-of-lm2): the head's count chip is the Changes badge, its groups (on us ·
-      // on the customer · still to do) add up to it, and its ONE door "All changes" opens the Changes tab (the old "Changes (N) ›" link).
+      // 5 · Asks & changes (owb-of-f3: the prototype's card, owb-of-lm2): the head's count chip is the Changes badge (N14: what waits, not
+      // the sum of the groups), and its ONE door "All changes" opens the Changes tab (the old "Changes (N) ›" link).
       const requests = page.locator('.fw-so-rq')
       await seen(requests, 60_000)
       const changesLink = requests.getByRole('link', { name: FLOW('lm.asks.all'), exact: true })
@@ -837,10 +873,10 @@ export default defineStage({
       const changes = (await countChip.count()) > 0 ? Number((await countChip.first().innerText()).trim()) : 0
       // owr-s2-waits (#2800; P rec.js:98): on the design face the card draws Changes › Waiting's ONE groups part — a head is its words
       // and its count chip ("WAITING ON US" + "1"), no "·"; the older face keeps "Waiting on us · 1".
-      const heads = await requests.locator('.fw-oc-grp-h > h3, .fw-so-rq-group > h3').allInnerTexts()
-      const groups = heads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
-      expect(groups.every((count) => Number.isInteger(count)), `each group says its count: ${heads.join(' | ')}`).toBe(true)
-      expect(groups.reduce((sum, count) => sum + count, 0), `the groups add up to Changes (${changes})`).toBe(changes)
+      // N14 (#3260, "one number everywhere"): the card's number is what waits (waitsNumberOf) — "Waiting on us" when above 0, else "Waiting
+      // on <customer>"; "Still to do" and "Also open" are no waits and are not in it (the groups no longer add up to it). Card = badge.
+      const { number: waitsNow, heads } = await waitsNumberOf(requests)
+      expect(changes, `the card's number is what waits: ${heads.join(' | ')}`).toBe(waitsNow)
       expect((await badgeOf(page, 'changes')) ?? 0, 'the Changes badge is the card’s number').toBe(changes)
       // The walk's seed says 1 / 1 / 1 and Changes (3) on main; what this world shows is noted (behaviour is asserted above).
       test.info().annotations.push({ type: 'SEED-SO-0002 requests', description: `${heads.join(' · ') || 'none'} · Changes (${changes})` })
@@ -866,17 +902,15 @@ export default defineStage({
       }
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, 'SEED-SO-0002 overview')
       await flow.shot(page, 'overview-so2')
-      // F-OC T.2: "Changes (N) ›" opens the Changes tab, whose Waiting groups (on us · on the customer · still to do) add up to the
-      // same N — the card, the badge and the tab are ONE list.
+      // F-OC T.2: "Changes (N) ›" opens the Changes tab, whose Waiting says the same N (N14: what waits) — the card, the badge and the
+      // tab are ONE list.
       await press(changesLink)
       const waiting = page.locator('#waiting')
       await seen(waiting, 60_000)
       await expect(page).toHaveURL(/[?&]tab=changes/)
-      const tabHeads = await waiting.locator('.fw-oc-grp-h > h3').allInnerTexts()
-      // the design face (owr-s2-27 / -42): a group head draws its count as its own chip ("WAITING ON US" + "1"), no "·" before it
-      const tabGroups = tabHeads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
-      expect(tabGroups.every((count) => Number.isInteger(count)), `each Waiting group says its count: ${tabHeads.join(' | ')}`).toBe(true)
-      expect(tabGroups.reduce((sum, count) => sum + count, 0), `the Changes tab's Waiting adds up to Changes (${changes})`).toBe(changes)
+      // N14: the tab's Waiting says the same number by the same rule (waitsNumberOf); each head its own count, "Also open" none.
+      const tab = await waitsNumberOf(waiting)
+      expect(tab.number, `the Changes tab's Waiting says the card's number: ${tab.heads.join(' | ')}`).toBe(changes)
     })
 
     await flow.step('10 · SEED-SO-0002’s Overview, sections 8 and 7: a custom value saved beside Order facts at the order’s version (the sheet at the old version is stale), then the office note saved at the new one', async () => {
@@ -1251,16 +1285,17 @@ export default defineStage({
 
       // Sales lowers 52 by one on Lines (the released work order waits for production again) and saves with the tick on.
       await sales.go(`/sales/orders/${world.order.id}?tab=lines`)
-      const table = page.locator('.fw-lt')
-      // the design face: the line's Sizes run opens the per-size boxes in place (as step 3)
-      await press(table.getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first(), 60_000)
-      const size52 = table.getByRole('textbox', { name: /, size 52$/ }).first()
-      await seen(size52, 60_000)
-      const before52 = Number(await size52.inputValue())
+      // Session 2 (N2–N10): THE lines grid, ONE row per size (as step 3): the pieces of the 52 typed in its row.
+      const grid = linesGrid(page)
+      await seen(grid, 60_000)
+      const lineId = (((await flow.read(page, `/sales/orders/${world.order.id}`)).order.lines as Json[])[0]!.id) as string
+      const size52 = gridCell(grid, sizeRowId(lineId, '52'), 'pieces')
+      await expect(size52).toHaveText(/^\d+$/, { timeout: 60_000 })
+      const before52 = Number(await size52.innerText())
       expect(before52, 'the 52s step 3 left').toBeGreaterThan(0)
-      await size52.fill(String(before52 - 1))
-      const bar = page.getByRole('region', { name: DSW('editModeBar.region'), exact: true })
-      await press(bar.getByRole('button', { name: OD('save.review'), exact: true }))
+      await typeInCell(grid, sizeRowId(lineId, '52'), 'pieces', String(before52 - 1))
+      const bar = changesBar(page, 1)
+      await press(bar.getByRole('button', { name: LG('changes.reviewSave'), exact: true }))
       const reviewWindow = dialog(page)
       await seen(reviewWindow, 60_000)
       // owr-s2-42 (the S2 lead's review; the design's window, prototype rec.js:392-405): "Why (if you want)" — the ONE box — and the ONE tick.
@@ -1418,16 +1453,12 @@ export default defineStage({
 
       // The planner: Make work orders is offered, not held (the deposit never holds it: owr-s2-f15dep). owb-of-f3: the
       // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship). owr-s4-f7c-more: the door is the Lines tab's
-      // "More for the lines" › "Make work orders…" (step 2's; the planner's read table has no line ⋯), not disabled.
+      // "More for the lines" › "Make work orders…" (step 2's; the planner's read table has no line ⋯), not disabled. Session 2 (N2–N10):
+      // the lines grid's bar has it as its own button now.
       const planner = await flow.desk('planner')
       await planner.go(`/sales/orders/${money.money.id}?tab=lines`)
-      const more = linesMore(planner.page)
-      await seen(more, 60_000)
-      const make = makeWorkOrdersItem(planner.page)
-      await expect(async () => {
-        if (!(await make.isVisible())) await more.click()
-        await expect(make).toBeVisible({ timeout: 3_000 })
-      }).toPass({ timeout: 45_000 })
+      const make = makeWorkOrdersButton(planner.page)
+      await seen(make, 60_000)
       await expect(make).not.toHaveAttribute('aria-disabled', 'true')
       await flow.shot(planner.page, 'money-make-work-orders')
 
@@ -1768,36 +1799,40 @@ export default defineStage({
     // ---- end F-OS T.2
 
     // ---- F-OF T.2 (order FILES tab): the tab at the end, on SEED-SO-0002 ----
-    await flow.step('16 · the Files tab: Add a file… to Line 1 (twice); Ask for a file… of a person → Upload for this ask → Ask again… → uploaded again → Accept… and share (the portal shows it); Rename… → Versions and details… → Versions… → Restore v1; Versions and details… → Delete the file (why); Sales reads the priced ask counted; Read-only finds no act', async () => {
+    await flow.step('16 · the Files tab: Add files (two at once, on the order); Ask for a file… of a person → Upload for this ask → Ask again… → uploaded again → Accept… and share (the portal shows it); Rename… → Versions… → Restore v1; Remove → Removed (1) → Put back → Remove again by its tick box; Sales reads the priced ask counted; Read-only finds no act', async () => {
       const owner = await flow.desk('owner')
       const { page } = owner
       const files = page.locator('#files')
       const asks = page.locator('#asks')
-      const card = (scope: Page, name: string) => scope.locator('.fw-rtv-card').filter({ has: scope.locator('.fw-rtv-card-open', { hasText: name }) })
+      // s3-files (N11, N31, #3251 — files like Gmail): ONE list of tiles — the name, "from <who> · day · size", Download and ⋯.
+      const card = (scope: Page, name: string) => scope.locator('#files li.fw-ft-tile').filter({ has: scope.locator('.fw-ft-name', { hasText: exactly(name) }) })
       const openFiles = async (desk: Desk) => {
         await desk.go(`/sales/orders/${world.so2.id}?tab=files`)
         await seen(desk.page.locator('#files'), 60_000)
       }
       const row = (scope: Page, text: string) => scope.locator('.fw-ask-row').filter({ hasText: text })
 
-      // ── Add a file… to Line 1 (owr-s2-13, M-59 / M-62: the design's "Add a file" — The file, Its name filled from it, Where it belongs:
-      // Lines & mockups = the order's first line), one file, then the other (the design's window holds one file) ──
+      // ── Add files (s3-files, N31; picture 14): the head's "Add files" opens the device's chooser; the two files go at once, on the order
+      // (nothing to fill in: no "where it belongs" any more, so no line is chosen) ──
       await openFiles(owner)
-      for (const one of [FILES.spec, FILES.wrong]) {
-        await press(files.getByRole('button', { name: FV('files.add'), exact: true }))
-        const add = dialog(page)
-        await add.locator('input[type="file"]').setInputFiles(one)
-        await expect(add.getByRole('textbox', { name: FV('add.name'), exact: true })).toHaveValue(one.name, { timeout: 30_000 })
-        await press(add.getByRole('button', { name: FV('add.group.lines'), exact: true }))
-        await answerOf(page, 'POST', /^\/files\/[^/]+\/complete$/, () => press(add.getByRole('button', { name: FV('add.go'), exact: true })))
-        // The window closes once the file is sent.
-        await expect(page.getByRole('dialog').filter({ hasText: FV('add.title') })).toHaveCount(0, { timeout: 120_000 })
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30_000 }), press(files.getByRole('button', { name: FV('tiles.add'), exact: true }), 60_000)])
+      // The two uploads (announce → store → complete) run after the chooser closes: wait for both completes before the page is read
+      // again, or the reload stops them half-way.
+      const completes = (count: number) => {
+        let seenCompletes = 0
+        return page.waitForResponse((entry) => entry.request().method() === 'POST' && /^\/files\/[^/]+\/complete$/.test(new URL(entry.url()).pathname.replace(/^\/api/, '')) && entry.ok() && ++seenCompletes === count, { timeout: 120_000 })
       }
+      const bothDone = completes(2)
+      await chooser.setFiles([FILES.spec, FILES.wrong])
+      await bothDone
       await flow.settle()
       await openFiles(owner)
-      await seen(card(page, FILES.spec.name), 60_000)
+      await seen(card(page, FILES.spec.name), 120_000)
       await seen(card(page, FILES.wrong.name), 60_000)
-      await flow.shot(page, 'files-added-to-line')
+      notHere('Add a file… to Line 1: since s3-files (N31) the Files tab adds files on the order — no groups, nothing to fill in; a line keeps its own files on Lines')
+      const onOrder = ((await flow.read(page, `/files?recordType=SalesOrder&recordId=${world.so2.id}`)).files ?? []) as Json[]
+      for (const one of [FILES.spec, FILES.wrong]) expect(onOrder.find((file) => file.originalName === one.name), `${one.name} is on the order`).toMatchObject({ status: 'AVAILABLE' })
+      await flow.shot(page, 'files-added')
 
       // ── Ask for a file… of a person: the Factory designer when the stack holds the role (S3: tasks.manage), else the Planner ──
       const roles = ((await flow.read(page, '/auth/roles')).roles ?? []) as Json[]
@@ -1855,14 +1890,14 @@ export default defineStage({
       await seen(alpha.page.getByText(FILES.second.name).first(), 60_000)
       await expectNothingOf(alpha.page, BRAND_BETA, world.betaNumbers, 'alpha portal: the accepted file')
 
-      // ── Rename… (a new version with the new name) → Versions and details… → Versions… → Restore v1 (the old name back as the next version) ──
-      const act = async (name: string, item: string) => {
+      // ── Rename… (a new version with the new name) → Versions… → Restore v1 (the old name back as the next version) — the tile's ⋯ ──
+      const menu = async (name: string, item: string) => {
         const target = card(page, name)
         await seen(target, 60_000)
         await chooseFromMenu(target.getByRole('button', { name: FV('acts.menu.label', { name }), exact: true }), page.getByRole('menuitem', { name: startsWith(item) }))
-        return dialog(page)
       }
-      const rename = await act(FILES.spec.name, FV('acts.menu.rename'))
+      await menu(FILES.spec.name, FV('tiles.menu.rename'))
+      const rename = dialog(page)
       await rename.getByRole('textbox', { name: FV('acts.rename.field'), exact: true }).fill(SPEC_RENAMED)
       await answerOf(page, 'POST', /^\/files\/[^/]+\/rename$/, async () => {
         await press(rename.getByRole('button', { name: FV('acts.rename.go'), exact: true }))
@@ -1871,9 +1906,8 @@ export default defineStage({
       await flow.settle()
       await openFiles(owner)
       await seen(card(page, SPEC_RENAMED), 60_000)
-      // owr-s2-13 (M-59): the card's menu opens "Versions and details…"; its "Versions…" opens the page's ONE depth (the window closes).
-      const details = await act(SPEC_RENAMED, FV('acts.menu.details'))
-      await press(details.getByRole('button', { name: FV('acts.menu.versions'), exact: true }), 30_000)
+      // s3-files: "Versions… 2" on the tile's ⋯ (a file with more than one version) opens the page's ONE depth.
+      await menu(SPEC_RENAMED, FV('tiles.menu.versions'))
       const versions = dialog(page)
       await seen(versions.getByText(RF('versions.title', { name: SPEC_RENAMED })).first(), 60_000)
       const firstVersion = versions.getByRole('row').filter({ has: page.getByText(RF('versions.number', { n: 1 }), { exact: true }) })
@@ -1887,16 +1921,39 @@ export default defineStage({
       await seen(card(page, FILES.spec.name), 60_000) // v1's name is in force again (a new version)
       await flow.shot(page, 'files-renamed-restored')
 
-      // ── Versions and details… → Delete this file: why? → Delete the file: the whole document, with a reason (owr-s2-13, M-59) ──
-      const remove = await act(FILES.wrong.name, FV('acts.menu.details'))
-      await remove.getByRole('textbox', { name: FV('details.deleteWhy'), exact: true }).fill(FILES_WORDS.wrong)
-      await answerOf(page, 'POST', /^\/files\/[^/]+\/delete-document$/, async () => {
-        await press(remove.getByRole('button', { name: FV('details.delete'), exact: true }))
-        await flow.stepUp(page, owner.person)
+      // ── Remove (s3-files, N11: it can come back — no "are you sure"): "File removed · Undo"; the tile goes to "Removed (1)" at the end, Put
+      // back brings it back; then removed again by its tick box ("Remove 1"), as a person clears what went to the wrong order ──
+      const removedOf = async () => (((await flow.read(page, `/files?recordType=SalesOrder&recordId=${world.so2.id}`)).files ?? []) as Json[]).find((file) => file.originalName === FILES.wrong.name)
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/remove$/, async () => {
+        await menu(FILES.wrong.name, FV('tiles.menu.remove'))
+        await flow.stepUp(page, owner.person, 3_000)
+      })
+      await seen(page.getByText(FV('tiles.removedToast', { count: 1 })).first(), 30_000)
+      await expect(card(page, FILES.wrong.name)).toHaveCount(0, { timeout: 60_000 })
+      const fold = files.locator('details.fw-ft-removed')
+      await seen(fold, 60_000)
+      await fold.locator('summary').click()
+      const putBack = fold.getByRole('button', { name: FV('tiles.putBackOf', { name: FILES.wrong.name }), exact: true })
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/put-back$/, async () => {
+        await press(putBack, 30_000)
+        await flow.stepUp(page, owner.person, 3_000)
       })
       await flow.settle()
       await openFiles(owner)
+      await seen(card(page, FILES.wrong.name), 60_000)
+      expect((await removedOf())?.status, 'put back').toBe('AVAILABLE')
+      await card(page, FILES.wrong.name).getByRole('checkbox', { name: FV('select.one', { name: FILES.wrong.name }), exact: true }).check()
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/remove$/, async () => {
+        await press(files.getByRole('button', { name: FV('tiles.bulkRemove', { count: 1 }), exact: true }))
+        await flow.stepUp(page, owner.person, 3_000)
+      })
+      await flow.settle()
+      await openFiles(owner)
+      await seen(card(page, FILES.spec.name), 60_000) // the list is drawn (not its loading rows) before "gone" is read
       await expect(card(page, FILES.wrong.name)).toHaveCount(0, { timeout: 60_000 })
+      await seen(files.locator('details.fw-ft-removed'), 30_000)
+      expect((await removedOf())?.status ?? 'REMOVED', 'removed again (the bytes kept: it can come back)').not.toBe('AVAILABLE')
+      await flow.shot(page, 'files-removed')
 
       // ── Sales reads the rows; a priced ask (made by the API, asked of Finance, who sees prices) is counted, never named ──
       byApi('the priced ask of step 16 (asked of Finance, who sees prices): its words never reach Sales')
@@ -1911,10 +1968,11 @@ export default defineStage({
       await expectNothingOf(sales.page, BRAND_BETA, world.betaNumbers, "A's Files tab (sales)")
       await flow.shot(sales.page, 'files-sales')
 
-      // ── Read-only reads: no Add a file…, no Ask for a file…, a card's menu without Rename… (Versions and details… only) ──
+      // ── Read-only reads: no Add files, no drop line, no Ask for a file…, a tile's ⋯ without Rename… (Versions… only) ──
       const reader = await flow.desk('reader')
       await openFiles(reader)
-      await expect(reader.page.getByRole('button', { name: FV('files.add'), exact: true })).toHaveCount(0)
+      await expect(reader.page.getByRole('button', { name: FV('tiles.add'), exact: true })).toHaveCount(0)
+      await expect(reader.page.getByRole('group', { name: FV('tiles.dropLabel'), exact: true })).toHaveCount(0)
       await expect(reader.page.getByRole('button', { name: FA('band.ask'), exact: true })).toHaveCount(0)
       const readCard = card(reader.page, FILES.spec.name)
       await seen(readCard, 60_000)
@@ -1922,8 +1980,9 @@ export default defineStage({
       if ((await more.count()) === 0) notHere('Read-only: the spec card has no ⋯ (nothing it may open from there)')
       else {
         await more.click()
-        await seen(reader.page.getByRole('menuitem', { name: startsWith(FV('acts.menu.details')) }), 30_000)
-        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('acts.menu.rename')) })).toHaveCount(0)
+        await seen(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.versions')) }), 30_000)
+        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.rename')) })).toHaveCount(0)
+        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.remove')) })).toHaveCount(0)
         await reader.page.keyboard.press('Escape')
       }
       await flow.shot(reader.page, 'files-reader')

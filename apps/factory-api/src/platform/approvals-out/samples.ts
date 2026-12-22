@@ -11,7 +11,7 @@ import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { PROJECTS_MANAGE } from '@nexus/factory-domain/projects/permissions'
 import type { CommandTx } from '../../core/command'
 import { orderOwnFileRecords } from '../../modules/sales/orders/picture-set' // owr-s2-fl8
-import { sameWords, words, type ApprovalRecord, type RecordAdapter } from './adapter'
+import { orderEndedWords, sameWords, words, type ApprovalRecord, type RecordAdapter, type RequestRef } from './adapter'
 
 /**
  * Samples, colours, leathers, artworks (B-W2b-184) and, B-PR-29, fabrics and trims (COL-064 "approval requests to partners (samples)"; design
@@ -61,6 +61,8 @@ function sampleAdapter(recordType: string, view: Permission, ask: Permission, ba
       const row = await basics(client, request.recordId)
       return { facts: row ? [{ label: words(locale, labelWords.it, labelWords.en), value: row.label }] : [], revisedOrder: null }
     },
+    // owr-s3-asks (N14 item 6): asked on an order that ended: no answer any more (its ask is withdrawn by sales.asksEndWithOrder).
+    ...(recordType === 'SalesOrder' ? { answerHeld: async (client: Client, request: RequestRef, locale: ApprovalLocale) => orderEndedWords((await client.salesOrder.findUnique({ where: { id: request.recordId }, select: { status: true } }))?.status, locale) } : {}),
   })
 }
 

@@ -2,14 +2,15 @@ import { isApiError } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import { moneyText, pctText } from '../costing/model'
 import { SALES_ORDER_STATUSES, WATERFALL_REASONS, type CostLineKind, type CustomerGroup, type MarginsQuery, type OrderMargin, type OrderMarginRow, type StyleGroup, type WaterfallReason } from './api' // F-OM-306: + CostLineKind
-// B-W2b-416: the address's floor filter (the tile "Orders below the floor").
-import { floorFilterOf, type FloorFilter } from './floor/model'
+import { ORDER_MARGIN_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { olderWindow, termOfAddress, valuesIn, withOlder } from '../../../list-frame/filters/model' // N33
 
 /**
  * Finance › Costing › Margins (SCR-155), the sales order's Margin tab and the orders list's Margin % column: the pure
  * rules — who may see what (the page with costing.view; the value with the price grain, costs with the cost grain,
  * margin % with the margin grain, a margin amount only with margin AND cost: Owner answer S2), the page's address
- * (`?from=&to=&party=&style=&q=&open=`), the tones, the bridge from price to margin, where the margin went (quoted → now)
+ * (`?f=&q=&open=`), the tones, the bridge from price to margin, where the margin went (quoted → now)
  * as steps, the bars by customer and style, the CSV of a view, and the API's errors and live events in this page's words.
  * No fetching, no React: the tests hold them. No person is named.
  */
@@ -44,14 +45,12 @@ export const showsMargin = (can: Pick<MarginsCan, 'view' | 'margin'>): boolean =
 // ---- the address ----------------------------------------------------------------------------------------------------------
 
 export interface MarginsAddress {
-  /** The order date, Europe/Rome days, both included; null: no bound. */
-  readonly from: string | null
-  readonly to: string | null
-  readonly party: string | null
-  readonly style: string | null
+  /**
+   * N33: the filter bar's term (ORDER_MARGIN_FILTERS). The older links — the order dates `from` and `to`, `party`, `style`, `floor=below` —
+   * are fields of it: they are read into it.
+   */
+  readonly f: string
   readonly q: string | null
-  /** B-W2b-416: only the orders below their margin floor. */
-  readonly floor: FloorFilter | null
   /** The order whose profitability is open (pop:order). */
   readonly open: string | null
 }
@@ -69,12 +68,13 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     return value && UUID.test(value) ? value : null
   }
   const q = params?.get('q')?.trim() ?? ''
-  return { from: day('from'), to: day('to'), party: id('party'), style: id('style'), q: q.length > 0 ? q.slice(0, 100) : null, floor: floorFilterOf(params?.get('floor')), open: id('open') }
+  const older = { ordered: olderWindow(day('from'), day('to')), customer: id('party'), product: id('style'), floor: params?.get('floor') === 'below' ? 'yes' : null }
+  return { f: withOlder(ORDER_MARGIN_FILTERS, termOfAddress(params), older), q: q.length > 0 ? q.slice(0, 100) : null, open: id('open') }
 }
 
 function queryString(address: MarginsAddress): string {
   const query = new URLSearchParams()
-  for (const name of ['from', 'to', 'party', 'style', 'q', 'floor', 'open'] as const) if (address[name]) query.set(name, address[name]!)
+  for (const name of ['f', 'q', 'open'] as const) if (address[name]) query.set(name, address[name]!)
   const qs = query.toString()
   return qs ? `?${qs}` : ''
 }
@@ -88,7 +88,17 @@ export const orderProfitabilityHref = (prefix: string, orderId: string): string 
 export const workOrderCostHref = (prefix: string, workOrderId: string | null): string => (workOrderId ? `${prefix}/finance/costing?open=${encodeURIComponent(workOrderId)}` : `${prefix}/finance/costing`)
 
 /** The API's query for the address (every order but CANCELLED, the API's default). */
-export const marginsQueryOf = (address: MarginsAddress, companyId: string | null, cursor: string | null = null): MarginsQuery => ({ companyId, partyId: address.party, styleId: address.style, from: address.from, to: address.to, q: address.q, floor: address.floor, cursor, limit: 50 })
+export const marginsQueryOf = (address: MarginsAddress, companyId: string | null, cursor: string | null = null, limit = 50): MarginsQuery => ({ companyId, f: address.f, q: address.q, cursor, limit })
+
+/** N33: a customer, a style or "Below the floor" picked on the page itself (a bar of the groups, the tile) is the filter bar's own field. */
+export type PickedField = 'customer' | 'product' | 'floor'
+/** The one value a field asks (null: none, or several). */
+export function pickedOf(address: Pick<MarginsAddress, 'f'>, field: PickedField): string | null {
+  const values = valuesIn(ORDER_MARGIN_FILTERS, address.f, field)
+  return values.length === 1 ? values[0]! : null
+}
+/** The term with only that value picked; picked already: the field off. */
+export const withPick = (address: Pick<MarginsAddress, 'f'>, field: PickedField, value: string): string => withAsk(address.f, field, pickedOf(address, field) === value ? null : { kind: 'choice', values: [value] })
 
 // ---- words and tones --------------------------------------------------------------------------------------------------------
 

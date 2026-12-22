@@ -1,3 +1,4 @@
+import { waitCountsField } from '../../../lib/order-waits/schema' // N14 (owner round 2026-12-17, Session 3)
 import { z } from 'zod'
 import { APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
@@ -42,6 +43,8 @@ export const homeOrderSchema = z.object({
   lines: z.array(homeLineSchema).optional().catch(undefined),
   /** "Waits · news": a kind Home does not draw is kept and left alone. */
   waits: z.array(z.object({ kind: z.string(), count: z.number().nullable() })).optional().catch(undefined),
+  /** N14 (owner round 2026-12-17, Session 3; contract § 9.2): what waits for the customer on it, by the ONE server rule; absent: an older answer. */
+  ...waitCountsField,
   /**
    * owb-po-lm1b (the server's owb-po-lms1): an ORDER row's department bar — each department of its route by its NUMBER (the name, tone
    * and icon are the web's: lib/department) and where the work stands there; null or absent: no bar (waiting for our yes, cancelled,
@@ -72,6 +75,14 @@ export const HOME_ORDERS_LIMIT = 200
 /** Every order of the customer (chip ALL), the party's drafts too for who keeps drafts. */
 export const fetchHomeOrders = (api: ApiClient, query: { drafts: boolean }, signal?: AbortSignal): Promise<HomeOrdersRead> =>
   api.get('/portal/sales-orders/sheet', { query: { chip: 'ALL', limit: HOME_ORDERS_LIMIT, offset: 0, drafts: query.drafts ? 'true' : undefined }, schema: homeOrdersSchema, signal })
+
+/**
+ * N14 (contract § 9.5) — `orders.waits_for_you`: the things that wait for the customer on ALL its orders, counted by the server. Home asks
+ * it only when the customer has more orders than one read holds (each row of the read carries its own count otherwise); null: not counted.
+ */
+const homeCountsSchema = z.object({ counts: z.array(z.object({ key: z.string(), value: z.number().nullable() })) })
+export const fetchOrdersWait = async (api: ApiClient, signal?: AbortSignal): Promise<number | null> =>
+  (await api.get('/portal/home', { schema: homeCountsSchema, signal })).counts.find((count) => count.key === 'orders.waits_for_you')?.value ?? null
 
 // ── an approval we ask (B-W2b-184's portal page: the link page's shape without `link`) ─────────────────────────────────
 const fileSchema = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })
@@ -117,7 +128,8 @@ export const approvalSchema = z.object({
     answer: z.object({ at: z.string(), typedName: z.string(), words: z.string().nullable() }).nullable(),
     version: z.number(),
   }),
-  content: z.object({ facts: z.array(z.object({ label: z.string(), value: z.string() })), revisedOrder: revisedOrderSchema.nullable() }),
+  // owr-s3-asks: `priceFacts` = the facts that say an amount; absent without the price right.
+  content: z.object({ facts: z.array(z.object({ label: z.string(), value: z.string() })), priceFacts: z.array(z.object({ label: z.string(), value: z.string() })).optional(), revisedOrder: revisedOrderSchema.nullable() }),
   files: z.array(fileSchema),
   // F-PR-14: why the reader may not answer it, in the API's words ("Waiting for Anna: …", "A price may apply: your buyer answers …").
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable().optional() }),

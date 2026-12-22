@@ -22,6 +22,7 @@ import {
   TEST_KINDS,
   TEST_RESULTS,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { LIST_TILES } from './files'
@@ -63,7 +64,8 @@ const fileSummary = output({
   lastChangeAt: instant(),
   retainUntil: businessDate().nullable(),
   retention: z.enum(RETENTION_STATES),
-  may: output({ manage: z.boolean(), sign: z.boolean(), share: z.boolean() }),
+  /** FR-1o (review of #3382, N-N1): `authorityPack` — the reader may make a pack for an authority here (every customer of the company). */
+  may: output({ manage: z.boolean(), sign: z.boolean(), share: z.boolean(), authorityPack: z.boolean() }),
   version: z.number().int(),
 })
 
@@ -72,7 +74,7 @@ export const listFilesContract = defineContract({
     status: z.enum(TECHNICAL_FILE_STATUSES).optional(),
     q: z.string().trim().min(1).max(100).optional(),
     styleId: id().optional(),
-    tile: z.enum(LIST_TILES).optional(),
+    f: filterTerm(), tile: z.enum(LIST_TILES).optional(),
   }),
   response: {
     200: output({

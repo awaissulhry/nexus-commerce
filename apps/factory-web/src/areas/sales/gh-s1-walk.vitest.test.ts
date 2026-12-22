@@ -40,7 +40,9 @@ describe('E4: the quotes list shows the order once it is made', () => {
     const view = read('./quotes/list/view/QuotesListView.tsx')
     expect(view).toContain('const REDRAW_ON_NEW_ROW = Object.freeze({ equals: (): boolean => false })')
     expect(view.match(/\{ colId: 'status', headerName: t\('list\.col\.where'\), field: 'status', \.\.\.REDRAW_ON_NEW_ROW,/g)).toHaveLength(2)
-    expect(view.match(/\{ colId: 'more', headerName: t\('list\.col\.more'\), \.\.\.REDRAW_ON_NEW_ROW,/g)).toHaveLength(2)
+    // N12: the ⋯ is the design system's actionsColumn, one const for both shapes, and still redraws on every new read.
+    expect(view).toMatch(/const moreColumn: ColDef<QuoteListRow> = \{\n\s+\.\.\.actionsColumn<QuoteListRow>\(\{[\s\S]*?\n\s+\}\),\n\s+\.\.\.REDRAW_ON_NEW_ROW,\n\s+\}/)
+    expect(view.match(/^\s+moreColumn,$/gm)).toHaveLength(2)
   })
 })
 

@@ -67,7 +67,7 @@ export function PriceCheckBody({ model, actions }: { model: PriceCheckDialogMode
   const t = useT('orders')
   if (model.read.status === 'reading')
     return (
-      <div className="fw-pc" role="status" aria-busy="true" aria-label={t('priceCheck.reading')}>
+      <div className="fw-cpw" role="status" aria-busy="true" aria-label={t('priceCheck.reading')}>
         <Skeleton height={32} />
         <Skeleton height={120} />
         <Skeleton height={32} />
@@ -75,7 +75,7 @@ export function PriceCheckBody({ model, actions }: { model: PriceCheckDialogMode
     )
   if (model.read.status === 'failed')
     return (
-      <div className="fw-pc">
+      <div className="fw-cpw">
         <Banner
           tone="danger"
           title={t('priceCheck.readFailed')}
@@ -123,7 +123,7 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
     return {
       id: line.lineId,
       cells: [
-        <span key="line" className="fw-pc-line">
+        <span key="line" className="fw-cpw-line">
           <span>{`${line.seq} · ${line.label}`}</span>
           {line.row && <span className="nds-summary-sub">{t(sourceWords(line.row.source))}</span>}
         </span>,
@@ -135,9 +135,9 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
           t(typed.as === 'unit' ? 'priceCheck.unit' : 'priceCheck.lineTotal')
         ),
         writable ? (
-          <span key="value" className="fw-pc-value">
+          <span key="value" className="fw-cpw-value">
             <Input size="sm" inputMode="decimal" prefix={check.currency} aria-label={t('priceCheck.valueOf', { line: line.label })} aria-invalid={problem ? true : undefined} value={typed.value} onChange={(event) => actions?.onLine?.(line.lineId, { value: event.target.value })} />
-            {problem && <span className="fw-pc-error">{problem}</span>}
+            {problem && <span className="fw-cpw-error">{problem}</span>}
           </span>
         ) : (
           valueText(typed.as, typed.value)
@@ -150,10 +150,10 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
   const fileName = draft.fileId ? ([check.total.row, ...check.lines.map((line) => line.row)].find((row) => row?.sourceFile?.id === draft.fileId)?.sourceFile?.name ?? null) : null
   const totalProblem = say(problems[TOTAL_KEY])
   return (
-    <div className="fw-pc">
+    <div className="fw-cpw">
       {banner}
-      {check.total.priceOtherCurrency > 0 && <p className="fw-pc-hint">{t('priceCheck.otherCurrency', { count: check.total.priceOtherCurrency })}</p>}
-      <div className="fw-pc-row">
+      {check.total.priceOtherCurrency > 0 && <p className="fw-cpw-hint">{t('priceCheck.otherCurrency', { count: check.total.priceOtherCurrency })}</p>}
+      <div className="fw-cpw-row">
         <Field label={t('priceCheck.source')}>
           {writable ? (
             <SegmentedControl
@@ -175,8 +175,8 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
             {!writable ? (
               <span>{fileName ?? t('priceCheck.poFileNone')}</span>
             ) : model.files.status === 'failed' ? (
-              <span className="fw-pc-inline">
-                <span className="fw-pc-hint">{t('priceCheck.filesFailed')}</span>
+              <span className="fw-cpw-inline">
+                <span className="fw-cpw-hint">{t('priceCheck.filesFailed')}</span>
                 <Button size="sm" variant="quiet" onClick={() => actions?.onRetryFiles?.()}>
                   {t('common.retry')}
                 </Button>
@@ -203,7 +203,7 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
         widths={['30%', '10%', '16%', '24%', '20%']}
         rows={rows}
       />
-      <div className="fw-pc-row">
+      <div className="fw-cpw-row">
         <Field label={`${t('priceCheck.orderTotal')} ${t('priceCheck.optional')}`} hint={t('priceCheck.orderTotalHint')} error={totalProblem}>
           {writable ? (
             <Input size="sm" inputMode="decimal" prefix={check.currency} value={draft.total} onChange={(event) => actions?.onTotal?.(event.target.value)} />

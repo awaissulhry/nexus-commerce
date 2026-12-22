@@ -56,6 +56,8 @@ export const requestViewSchema = requestRowSchema.extend({
   request: z.string(),
   source: z.string(),
   shipTo: z.object({ id: z.string(), name: z.string().nullable(), line1: z.string(), postalCode: z.string(), city: z.string(), country: z.string(), waiting: z.boolean() }).nullable(),
+  /** N22 (session 6): the request names an address that is hidden from this reader (`shipTo` null then). */
+  shipToHidden: z.boolean().optional(),
   lines: z.array(lineSchema),
   made: z.object({
     quote: z.object({ id: z.string(), number: z.string(), yourNumber, sent: z.boolean() }).nullable(),
@@ -103,8 +105,9 @@ export interface SendBody {
 export const sendRequest = (api: ApiClient, body: SendBody, idempotencyKey: string = newIdempotencyKey()): Promise<SendAnswer> =>
   api.post('/portal/inquiries', { body, schema: sendAnswerSchema, idempotencyKey })
 
-export const fetchRequests = (api: ApiClient, query: { state?: 'OPEN' | 'CLOSED' | 'ALL'; limit?: number } = {}, signal?: AbortSignal): Promise<RequestList> =>
-  api.get('/portal/inquiries', { query: { state: query.state ?? 'OPEN', limit: query.limit ?? 50 }, schema: requestListSchema, signal })
+/** N33: `f` the Orders page's filter bar term (the requests beside the orders follow it). */
+export const fetchRequests = (api: ApiClient, query: { state?: 'OPEN' | 'CLOSED' | 'ALL'; limit?: number; f?: string } = {}, signal?: AbortSignal): Promise<RequestList> =>
+  api.get('/portal/inquiries', { query: { state: query.state ?? 'OPEN', limit: query.limit ?? 50, f: query.f || undefined }, schema: requestListSchema, signal })
 
 export const fetchRequestsOpen = (api: ApiClient, signal?: AbortSignal): Promise<OpenAnswer> => api.get('/portal/inquiries/open', { schema: openAnswerSchema, signal })
 

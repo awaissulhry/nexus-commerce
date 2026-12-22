@@ -31,6 +31,7 @@ import {
   emptyDraft,
   formProblems,
   HOME_ADDRESS,
+  RIDERS_BAR,
   historyOf, // B-TH-258
   MERGED_TABS, // B-TH-258
   MTM_PERMISSIONS,
@@ -71,7 +72,7 @@ const can = mtmCan(Object.values(MTM_PERMISSIONS))
 describe('the list address, tiles and chips', () => {
   it('reads and writes the address (view, garment type, search, New, link) and ignores what is not one', () => {
     const address = addressOf(new URLSearchParams('view=needMore&garment=JACKET&q=Uno&new=1'))
-    expect(address).toEqual({ view: 'needMore', garment: 'JACKET', q: 'Uno', isNew: true, link: false, customer: null })
+    expect(address).toEqual({ view: 'needMore', garment: 'JACKET', q: 'Uno', isNew: true, link: false, customer: null, f: '' })
     expect(addressText(address)).toBe('?view=needMore&garment=JACKET&q=Uno&new=1')
     expect(addressOf(new URLSearchParams('view=nonsense&garment=jacket wear'))).toEqual(HOME_ADDRESS)
     expect(addressText(HOME_ADDRESS)).toBe('')
@@ -88,7 +89,23 @@ describe('the list address, tiles and chips', () => {
     expect(TILES.map((tile) => tileValue(null, tile))).toEqual([null, null, null, null, null])
     expect(TILE_VIEW.outside).toBe('outside')
     expect(TILE_VIEW.fittings).toBe('fittings')
-    expect(chipsOf({ ...HOME_ADDRESS, view: 'old', garment: 'JACKET', q: 'x' }).map((chip) => chip.id)).toEqual(['view', 'garment', 'q'])
+    // N33: a garment type and a review are in the filter bar, never a chip too.
+    expect(chipsOf({ ...HOME_ADDRESS, view: 'old', garment: 'JACKET', q: 'x' }).map((chip) => chip.id)).toEqual(['view', 'q'])
+    expect(chipsOf({ ...HOME_ADDRESS, view: 'waiting' })).toEqual([])
+  })
+
+  it('N33: an old link shows in the filter bar; several values go into its term; a tile takes the place of the bar’s review', () => {
+    const old = addressOf(new URLSearchParams('view=needMore&garment=JACKET'))
+    expect(RIDERS_BAR.term(old)).toBe('garment:JACKET;review:NEED_MORE')
+    const several = { ...old, ...RIDERS_BAR.change(old, 'garment:JACKET,SUIT;review:NEED_MORE,WAITING;nextFitting:this-week') }
+    expect(several).toEqual({ ...HOME_ADDRESS, f: 'garment:JACKET,SUIT;review:NEED_MORE,WAITING;nextFitting:this-week' })
+    expect(RIDERS_BAR.term(addressOf(new URLSearchParams(addressText(several))))).toBe(several.f)
+    expect(queryOf(several)).toMatchObject({ review: null, garmentType: null, f: several.f })
+    const tile = { ...several, ...RIDERS_BAR.view(several, 'waiting') }
+    expect(queryOf(tile)).toMatchObject({ review: 'WAITING', f: 'garment:JACKET,SUIT;nextFitting:this-week' })
+    // A saved row that is no review (older than 12 months) filters beside the bar.
+    expect({ ...HOME_ADDRESS, view: 'old', ...RIDERS_BAR.change({ ...HOME_ADDRESS, view: 'old' }, 'review:CONFIRMED') }).toEqual({ ...HOME_ADDRESS, view: 'old', f: 'review:CONFIRMED' })
+    expect(ridersAddressText(several)).toContain('&segment=riders')
   })
 
   it('links the record, its dialogs and the worksheet tab', () => {

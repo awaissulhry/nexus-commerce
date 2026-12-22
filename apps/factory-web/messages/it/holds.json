@@ -239,7 +239,6 @@
     "WorkOrder": "Ordine di lavoro"
   },
   "list": {
-    "activeFilters": "Filtri in uso",
     "clear": "Togli i filtri",
     "countAtLeast": "Almeno {count} blocchi (i più recenti)",
     "countReading": "Lettura…",
@@ -259,15 +258,14 @@
     "printTags": "Stampa i cartellini di questa vista",
     "printTagsHint_one": "{count} cartellino su carta, in una nuova scheda",
     "printTagsHint_other": "{count} cartellini su carta, in una nuova scheda",
-    "removeFilter": "Togli il filtro {name}",
     "rows": "Righe: {view}",
     "rowsHeading": "Viste salvate",
-    "scope": "un record",
     "scopeRecord": "I blocchi di un record",
     "showMore": "Mostra altri",
     "table": "Blocchi",
     "search": "Cerca un numero di blocco…",
-    "noNumber": "Nessun numero di blocco in questa vista contiene «{q}»."
+    "noNumber": "Nessun numero di blocco in questa vista contiene «{q}».",
+    "removeScope": "Togli il record singolo"
   },
   "move": {
     "asked": "Chiesto il",

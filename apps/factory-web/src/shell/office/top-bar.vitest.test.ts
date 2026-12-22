@@ -103,6 +103,15 @@ describe('A2 — a plain bell', () => {
   })
 })
 
+describe('N1 (the Owner, 2026-12-17) — the top bar\'s hints never leave the page at the top', () => {
+  it('both office bars (the main bar and a window page\'s) draw their hints through the DS portal mode: measured, below when there is no room above', () => {
+    // The DS inline hint sits 8 px ABOVE its button and never flips: at the top edge it was cut off (the bell, Theme, Close).
+    for (const id of ['bell', 'owner']) expect(topBar(draw(id)), id).not.toContain('role="tooltip"')
+    expect(view.match(/<TooltipPortalProvider>\s*\{\/\* N1[^]*?\*\/\}\s*<header ref=\{topBar\} className="fw-topbar/g)).toHaveLength(2)
+    expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
+  })
+})
+
 describe('A3 — the letters avatar + the name, from ONE initialsOf (both doors)', () => {
   it('the person button: the letters, then the name (no person icon in the trigger)', () => {
     const html = topBar(draw('owner'))
@@ -180,6 +189,35 @@ describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher a
     const one = switcherMenuItems({ ...switcher, sites: switcher.sites.slice(0, 1) }, t, { onFind: () => undefined })
     expect(one.some((line) => line.id === 'heading-sites')).toBe(false)
     expect(readFileSync(new URL('../switcher/view/CompanySwitcherView.tsx', import.meta.url), 'utf8')).toContain('const items = switcherMenuItems(model, t, { onSiteChange, onFind: () => setFinder(true) })')
+  })
+})
+
+describe('N18 (the Owner, 2026-12-17) — the eye that hides every amount: before Chat; a window page\'s beside the theme; the phone keeps it', () => {
+  it('the main bar: the eye, then Chat, then the person (the bell between); one button, its name says what a press does', () => {
+    const bar = topBar(draw('owner', { panel: PANEL }))
+    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn fw-topbar-money">/)
+    expect(bar.match(/fw-topbar-money/g)).toHaveLength(1)
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('fw-topbar-chat'))
+    expect(bar.indexOf('fw-topbar-chat')).toBeLessThan(bar.indexOf('fw-usermenu'))
+    expect(view).toContain('{moneyEye /* N18: before Chat */}')
+    expect(view.indexOf('{moneyEye /* N18: before Chat */}')).toBeLessThan(view.indexOf('<OfficeChatButton />'))
+  })
+
+  it('no money grain: no eye (the live shell sets moneyEye from the session)', () => {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model: { ...model('owner'), moneyEye: false } })))
+    expect(topBar(html)).not.toContain('fw-topbar-money')
+  })
+
+  it('a window page: the eye after the live notice, beside the theme button (it has no person menu)', () => {
+    const bar = topBar(draw('window'))
+    expect(bar).toContain('fw-topbar-money')
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('theme. Switch'))
+    expect(view.indexOf('{moneyEye}')).toBeGreaterThan(view.indexOf('{liveStatus}'))
+  })
+
+  it('the phone keeps it in the bar (F · eye · Chat · bell · letters fits 390); pressed draws as the chips\' pressed state, by tokens', () => {
+    expect(phoneCss).not.toContain('fw-topbar-money')
+    expect(css).toMatch(/\.fw-topbar \.nds-tbtn\[aria-pressed='true'\] \{\s*background: var\(--nds-chrome-chip-active-bg\);\s*color: var\(--nds-chrome-chip-active-fg\);/)
   })
 })
 

@@ -156,6 +156,12 @@ model PortalOrderRequest {
   /// partner role (its customer reads its request and its draft, never the link).
   inquiryId           String?   @db.Uuid
   // ── end owr-s2-ov1c
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan D4): the lines grid's layout as the customer or the office left it —
+  // { "hidden": [key…], "order": [key…], "labels": { key: words } }, a key a built-in column's (status, product, size …) or
+  // "own:<id>" (one of the customer's own columns); null: the grid's own. Copied onto the order at Confirm; the customer's next
+  // draft starts with its last one. Never a price.
+  lineLayout          Json?     @db.JsonB
+  // ── end s2-grid
 
   company    Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   party      Party                    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -174,6 +180,9 @@ model PortalOrderRequest {
   // owr-s2-ov1c: the request it was started from (Restrict, not Prisma's SetNull default: that would also clear tenantId; a request
   // is never deleted).
   inquiry        Inquiry?             @relation("PortalOrderRequestInquiry", fields: [tenantId, inquiryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // N15 sales.prisma (owner round 2026-12-17, Session 3 PR 2): who opened it last, each person their own mark; removed with the
+  // discarded draft.
+  seenMarks      OrderSeen[]          @relation("OrderSeenRequest")
 
   @@unique([tenantId, companyId, number])
   // owr-s2-22: the customer's own number, once per company and customer (as SalesOrder's).
@@ -301,6 +310,16 @@ model PortalOrderRequestLine {
   /// @grain price
   handUnitPrice     Decimal?  @db.Decimal(18, 6)
   // ── end owb-of-wf4
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan items 1 and 5, D8)
+  /// The grid's own key of the row (1 to 64 letters, digits, "-" or "_"), once per request: a row sent twice with its key is
+  /// one line. null: a line written one at a time.
+  clientKey         String?
+  /// Where this line goes when not to the order's address: the plain address (the shape of SalesOrder.shipTo: name, line1,
+  /// line2, postalCode, city, province, country, contactName, phone), and the customer's address it was copied from (null:
+  /// typed for this line only, never added to the address book). Both null: the order's address. Never on a print paper or the floor.
+  shipTo            Json?     @db.JsonB
+  shipToAddressId   String?   @db.Uuid
+  // ── end s2-grid
 
   request         PortalOrderRequest       @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-CP-005: optional (a DESCRIBED or MADE_TO_MEASURE line may name none); Restrict, not Prisma's SetNull default for an
@@ -317,8 +336,13 @@ model PortalOrderRequestLine {
   ownValues       OrderLineOwnValue[]      @relation("OrderLineOwnValueRequestLine")
   // owr-b-1: the leather picked (Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId).
   materialValue   OptionValue?             @relation("PortalOrderRequestLineMaterial", fields: [tenantId, materialValueId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // s2-grid: the customer's address the line's own address was copied from (Restrict, not Prisma's SetNull default for an optional
+  // relation: that would also clear tenantId and partyId).
+  shipToAddress   PartyAddress?            @relation("PortalOrderRequestLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, requestId, seq])
+  // s2-grid: one line per grid row key on a request (null keys are many).
+  @@unique([tenantId, requestId, clientKey])
   // The target of its size rows' reference: a size of the same party.
   @@unique([tenantId, partyId, id])
 }
@@ -363,7 +387,8 @@ enum PortalDraftPart {
 
 /// One person on a by-person line of an order request (a rider, a team member; design 12 §2, part 4): a name, maybe a
 /// number, and one way to be measured — a size, a measurement sheet the customer uploaded, or "sending later". Written by
-/// the customer or the office (OD s.1) while the request is a DRAFT (the …_customer_page_guards trigger), frozen once sent; removed with its line
+/// the customer or the office (OD s.1) while the request is a DRAFT (the …_s2_sent_lines_guards trigger); once sent the office alone adds and
+/// takes away people nobody filled in yet, the others are frozen; removed with its line
 /// or the discarded draft (cascade). Personal data of the person named (GDPR art. 6(1)(b): what the order needs); the
 /// office reads it, the floor never. Its party is its request's (the reference holds it).
 model PortalOrderRequestPerson {
@@ -376,7 +401,8 @@ model PortalOrderRequestPerson {
   lineId            String               @db.Uuid
   /// The person's place on the line: 1, 2, 3 … (rows never jump).
   seq               Int
-  /// The name as the customer wrote it, 1 to 120 trimmed characters.
+  /// The name as the customer wrote it, 1 to 120 trimmed characters. s2-sent-lines: empty while nobody named the person yet (a
+  /// made-to-measure row typed 3), only with no number, note, size or sheet and measured LATER; the screens say its place.
   name              String
   /// Their number (a race or shirt number), up to 10 trimmed characters.
   number            String?
@@ -504,6 +530,10 @@ model OrderChangeRequest {
   /// request still waits (OPEN or COUNTERED); never changed (withdrawing and answering never touch it); one request per
   /// message.
   askMessageId      String?                @db.Uuid
+  // s2-lines-tabs (session 2 PR 3, plan item 8, review 8): a change asked while another waits is ADDED to it.
+  /// CHANGE: the ask that still waited when this one was asked — withdrawn in the same write, everything it asked is in this one too.
+  /// Written with the request, never changed; one request adds to another at most once.
+  addsToId          String?                @db.Uuid
   version         Int                      @default(1)
   createdAt       DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime                 @default(now()) @updatedAt @db.Timestamptz(3)
@@ -526,6 +556,8 @@ model OrderChangeRequest {
   askMessage            Message?          @relation("OrderChangeRequestAskMessage", fields: [tenantId, partyId, askMessageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   productChangeRequests ChangeRequest[]   @relation("ChangeRequestOrderChangeRequest")
   workOrderChanges      WorkOrderChange[] @relation("WorkOrderChangeRequest")
+  addsTo  OrderChangeRequest?  @relation("OrderChangeRequestAddsTo", fields: [tenantId, partyId, addsToId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  addedBy OrderChangeRequest[] @relation("OrderChangeRequestAddsTo")
 
   // The target of its rows' reference: a row of the same party.
   @@unique([tenantId, partyId, id])
@@ -536,6 +568,8 @@ model OrderChangeRequest {
   @@unique([tenantId, sampleRoundId])
   // B-SA-005: a message asks one request.
   @@unique([tenantId, askMessageId])
+  // s2-lines-tabs: a waiting ask is added to once.
+  @@unique([tenantId, addsToId])
   // The order's requests, and the office's Approvals source (what waits).
   @@index([tenantId, orderId, status])
   @@index([tenantId, status])
@@ -608,11 +642,26 @@ model OrderChangeRequestLine {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   /// The partner user who asked.
   createdById    String?  @db.Uuid
+  /// s2-grid (owner round 2026-12-17, session 2 PR 1; plan item 5): the line's own delivery address asked, as on the order line
+  /// (the shape of SalesOrder.shipTo, and the customer's address it was copied from, or null: typed for this line only). Set
+  /// with the row, never changed (the row's guard). Both null: none asked.
+  shipTo          Json?   @db.JsonB
+  shipToAddressId String? @db.Uuid
+  /// s2-lines-tabs (session 2 PR 3; plan item 8): what else a change asks of the line as a whole (a row with no size, its pieces
+  /// unchanged; one such row per line), set with the row, never changed. null: not asked.
+  /// The line goes with the order's address again (its own address taken off); never beside an address asked.
+  shipToAsOrder   Boolean?
+  /// The customer's note as it should read (empty: no note any more).
+  note            String?
+  /// The material by its name or in the customer's words (one of the product's options when its name matches at the accept).
+  materialText    String?
 
   request   OrderChangeRequest @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   orderLine SalesOrderLine     @relation("OrderChangeRequestLineOrderLine", fields: [tenantId, partyId, orderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-PR-23. Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   colourway Colourway?         @relation("OrderChangeRequestLineColourway", fields: [tenantId, styleId, colourwayId], references: [tenantId, styleId, id], onDelete: Restrict, onUpdate: Restrict)
+  // s2-grid. Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  shipToAddress PartyAddress?  @relation("OrderChangeRequestLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, requestId, orderLineId, size])
 }
@@ -759,4 +808,91 @@ enum PaymentNoticeState {
   OPEN
   RECORDED
   DISMISSED
+}
+
+/// s2-lines-tabs (owner round 2026-12-17, session 2 PR 3; plan item 7, O1; the lead's yes 12-17): a NEW LINE the customer asks for
+/// after Confirm, from the Lines tab of its order: one product (of its catalogue, or its own words) in ONE size, its pieces,
+/// material (the row's choices), colour, note, own values and own delivery address. It is no line of the order before the factory
+/// confirms it, and it never holds a price (the price comes in at Confirm, onto the order line). A portal session of the order's
+/// customer inserts it ASKED and changes or withdraws it while it waits; the office confirms it (its order line made in the same
+/// command, its files moved there) or refuses it with a reason the customer reads. ASKED → CONFIRMED | REFUSED | WITHDRAWN only;
+/// an end state never changes again and nothing is deleted (the …_s2_order_line_ask_guards trigger). "Ask again" is a new ask
+/// that names the old one. Its files are StoredFile rows on record type OrderLineAsk, of the order's customer.
+model OrderLineAsk {
+  id               String              @id @db.Uuid
+  tenantId         String              @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order's company and customer (the foreign key; the partner role's policy key).
+  companyId        String              @db.Uuid
+  partyId          String              @db.Uuid
+  orderId          String              @db.Uuid
+  /// The grid's own key of the row (1 to 64 letters, digits, "-" or "_"), once per order: a row sent twice with its key is one
+  /// ask. null: asked again from an earlier ask.
+  clientKey        String?
+  status           OrderLineAskStatus
+  // ── what is asked (a grid row, as PortalOrderRequestLine's; changed by the customer while it waits)
+  kind             PortalDraftLineKind
+  styleId          String?             @db.Uuid
+  colourwayId      String?             @db.Uuid
+  /// The product in the customer's own words (up to 2000), the garment type of a new design, the colours in words (up to 200).
+  description      String?
+  garmentType      String?
+  colourText       String?
+  /// Its ONE size: of the product's scale, or the customer's own words; null: not said yet, or made to measure.
+  size             String?
+  /// Its pieces (1 to 100 000); null: not said yet, or made to measure (one person, one piece).
+  quantity         Int?
+  /// The row's choices (its material): PortalOrderRequestLine.choices' shape; names only, never a price.
+  choices          Json?               @db.JsonB
+  /// The customer's note on the line (up to 1000).
+  note             String?
+  /// The customer's own values: {column id: value}, the columns of its order; written as its order line's own values at Confirm.
+  ownValues        Json?               @db.JsonB
+  /// The line's own delivery address, as on the order line (SalesOrderLine.shipTo, shipToAddressId). Both null: the order's.
+  shipTo           Json?               @db.JsonB
+  shipToAddressId  String?             @db.Uuid
+  /// The ask it repeats ("Ask again" after a refusal or a withdrawal), of the same order; null: asked once.
+  againOfId        String?             @db.Uuid
+  // ── the answer
+  /// REFUSED: why, in the office's words; the customer reads it.
+  refuseReason     String?
+  /// When and by whom the office answered, set exactly with CONFIRMED or REFUSED, once. Who is hidden from the partner role.
+  answeredAt       DateTime?           @db.Timestamptz(3)
+  answeredById     String?             @db.Uuid
+  /// WITHDRAWN: when.
+  withdrawnAt      DateTime?           @db.Timestamptz(3)
+  /// CONFIRMED: the line of the order it became (one ask, one line).
+  salesOrderLineId String?             @db.Uuid
+  version          Int                 @default(1)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The customer's person who asked.
+  createdById      String?             @db.Uuid
+
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId (and partyId).
+  order          SalesOrder      @relation("OrderLineAskOrder", fields: [tenantId, companyId, partyId, orderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  style          Style?          @relation("OrderLineAskStyle", fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  colourway      Colourway?      @relation("OrderLineAskColourway", fields: [tenantId, styleId, colourwayId], references: [tenantId, styleId, id], onDelete: Restrict, onUpdate: Restrict)
+  shipToAddress  PartyAddress?   @relation("OrderLineAskShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  againOf        OrderLineAsk?   @relation("OrderLineAskAgain", fields: [tenantId, partyId, againOfId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  askedAgain     OrderLineAsk[]  @relation("OrderLineAskAgain")
+  salesOrderLine SalesOrderLine? @relation("OrderLineAskLine", fields: [tenantId, partyId, salesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, partyId, id])
+  // The row key, once per order; one ask, one order line; an ask is asked again once (then the new one is).
+  @@unique([tenantId, orderId, clientKey])
+  @@unique([tenantId, salesOrderLineId])
+  @@unique([tenantId, againOfId])
+  // An order's asks (its Lines tab), the waiting ones first.
+  @@index([tenantId, orderId, status])
+  // The office's waiting asks of a customer.
+  @@index([tenantId, partyId, status])
+}
+
+/// Where a new-line ask stands (s2-lines-tabs): ASKED → CONFIRMED (its order line made) | REFUSED (with a reason) | WITHDRAWN (by the
+/// customer). The last three are final.
+enum OrderLineAskStatus {
+  ASKED
+  CONFIRMED
+  REFUSED
+  WITHDRAWN
 }

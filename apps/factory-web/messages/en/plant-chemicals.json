@@ -53,17 +53,12 @@
     "count_one": "1 product",
     "count_other": "{count} products",
     "search": "Search product, supplier, place or H code",
-    "filterUse": "Use",
-    "allUses": "Every use",
     "filterStatus": "In use or archived",
     "status": {
       "ACTIVE": "In use",
       "ARCHIVED": "Archived",
       "all": "In use and archived"
     },
-    "cabinetChip": "Cabinet {cabinet}",
-    "clearCabinet": "Show every cabinet, not only {cabinet}",
-    "clearTile": "Show every product",
     "wasteLater": "Waste registers come later.",
     "noSupplier": "Supplier not named",
     "col": {
@@ -120,6 +115,11 @@
       "MISSING": "No SDS",
       "OTHER_LANGUAGE": "None in {language}",
       "OK": "SDS on file"
+    },
+    "filter": {
+      "MISSING": "None",
+      "OK": "On file",
+      "OTHER_LANGUAGE": "Not in the company's language"
     }
   },
   "ghs": {

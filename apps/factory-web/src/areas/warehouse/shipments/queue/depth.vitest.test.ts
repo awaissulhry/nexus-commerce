@@ -22,7 +22,7 @@ import { openParts, podProblem, recordHeld, resolveHeld } from '../pod/model'
 import { designScreen as searchScreen } from '../search/fixtures'
 import { atRiskSchema, problemsSchema, searchSchema, shipTodaySchema } from './api'
 import { designScreen as queueScreen } from './fixtures'
-import { gridOf, isDepthView, queueCsv, searchStatusOf, todayRows } from './model'
+import { gridOf, isDepthView, queueCsv } from './model'
 import { refusalOf, writeWords } from './shared/depth'
 import { designScreen as splitScreen } from './split/fixtures'
 import { designScreen as moveScreen } from './move/fixtures' // T.1 (F-OS-203): Move / Merge, one window on both pages
@@ -46,8 +46,6 @@ describe('the list: which grid, the search state, the CSV (SCR-590 / SCR-591)', 
     expect(gridOf('open', 'S')).toBeNull()
     expect(gridOf('open', 'SO')).toBe('search')
     expect(isDepthView('open')).toBe(false)
-    expect(searchStatusOf('SHIPPED')).toBe('SHIPPED')
-    expect(searchStatusOf('today')).toBeNull()
   })
 
   it('the fixtures are answers the queue may give', () => {
@@ -58,9 +56,19 @@ describe('the list: which grid, the search state, the CSV (SCR-590 / SCR-591)', 
     expect(() => searchSchema.parse(ready(caseOf(searchScreen, 'serial').list.depth!.search!))).not.toThrow()
   })
 
-  it('a pressed carrier card keeps its rows only; the CSV names each row', () => {
+  it('N33: cards the bar emptied say so, and At risk says when it did not read every open shipment', () => {
+    const html = (list: Parameters<typeof ShipmentsListView>[0]['model']) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', NAMESPACES) }, createElement(queueScreen.view as never, { model: { role: 'warehouse', list } })))
+    const nothing = caseOf(queueScreen, 'nothing').list
+    expect(html(nothing)).toContain('Nothing to ship today')
+    expect(html({ ...nothing, depth: { ...nothing.depth!, cardsFiltered: true } })).toContain('Nothing to ship today with these filters')
+    const risk = caseOf(queueScreen, 'at-risk').list
+    const words = 'Only the first 1,000 open shipments are read here'
+    expect(html(risk)).not.toContain(words)
+    expect(html({ ...risk, depth: { ...risk.depth!, atRisk: { state: 'ready', value: { ...ready(risk.depth!.atRisk), truncated: true } } } })).toContain(words)
+  })
+
+  it('the CSV names each row', () => {
     const today = ready(caseOf(queueScreen, 'today').list.depth!.today)
-    expect(todayRows(today, 'SENDER').map((row) => row.transportBy)).toEqual(['SENDER'])
     const csv = queueCsv(today.shipments.slice(1, 2), { header: (column) => column, status: (status) => status, risk: (risk) => risk, hold: (reason) => reason })
     expect(csv.split('\n')[0]).toBe('number,status,risk,order,customerPo,customer,carrier,shipBy,parcels,garments,holds')
     expect(csv.split('\n')[1]).toContain('HELD')

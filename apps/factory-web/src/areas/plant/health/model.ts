@@ -1,3 +1,6 @@
+import { HEALTH_VISIT_FILTERS, JUDGEMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { parseTerm, sameTerm } from '@nexus/factory-domain/views/filters/term'
+import { addressBar, barAt, termOfAddress, withOlder, type AddressRules } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import {
   clinicalWordsIn,
@@ -79,15 +82,18 @@ export type TileId = (typeof TILES)[number]
 /** The tiles that filter the due list (the unfit ending in 14 days are judgements: their tile says where to look). */
 export const FILTER_TILES = ['overdue', 'dueIn30', 'beforeTask', 'returnVisits'] as const satisfies readonly TileId[]
 export type FilterTile = (typeof FILTER_TILES)[number]
-export const JUDGEMENT_FILTERS = ['current', 'all', ...JUDGEMENT_STATES] as const satisfies readonly JudgementFilter[]
+/** What each tile is in the due list's bar, over the open visits (N33; the API's healthTiles count the same rows). */
+const TILE_ASKS: Readonly<Record<FilterTile, string>> = { overdue: 'due:late', dueIn30: 'due:next-30-days', beforeTask: 'type:PREVENTIVE,CHANGE_OF_TASK', returnVisits: 'type:RETURN_AFTER_ABSENCE' }
+export const JUDGEMENT_ROWS = ['current', 'all', ...JUDGEMENT_STATES] as const satisfies readonly JudgementFilter[]
 
 export interface HealthAddress {
-  readonly tile: FilterTile | null
-  /** The due list's API status (null: open). */
-  readonly status: DueStatus | null
-  readonly type: VisitType | null
-  /** The judgements' state (null: current). */
-  readonly jstate: JudgementFilter | null
+  /** The due list's saved rows. */
+  readonly status: DueStatus
+  /** N33: the due list's filter bar (the older `?tile=` and `?type=` are read into it) and the judgements'. */
+  readonly f: string
+  readonly f2: string
+  /** The judgements' saved rows. */
+  readonly jstate: JudgementFilter
   /** Record a judgement: '1', or the visit it comes from. */
   readonly judge: string | null
   readonly planVisits: boolean
@@ -97,7 +103,7 @@ export interface HealthAddress {
   readonly plan: string | null
 }
 
-export const EMPTY_ADDRESS: HealthAddress = Object.freeze({ tile: null, status: null, type: null, jstate: null, judge: null, planVisits: false, visit: null, judgement: null, plan: null })
+export const EMPTY_ADDRESS: HealthAddress = Object.freeze({ status: 'open', f: '', f2: '', jstate: 'current', judge: null, planVisits: false, visit: null, judgement: null, plan: null })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const idOf = (value: string | null | undefined): string | null => (value && UUID.test(value) ? value : null)
@@ -106,11 +112,15 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null | unde
 export function addressOf(params: Pick<URLSearchParams, 'get'> | null): HealthAddress {
   if (!params) return EMPTY_ADDRESS
   const judge = params.get('judge')
+  const tile = oneOf(FILTER_TILES, params.get('tile'))
+  let f = termOfAddress(params)
+  // An older link of a tile: its field, over the open visits; then an older visit type, unless the tile said one.
+  if (tile && !parseTerm(f).clauses.some((clause) => clause.key === TILE_ASKS[tile].split(':')[0])) f = [f, TILE_ASKS[tile]].filter(Boolean).join(';')
   return {
-    tile: oneOf(FILTER_TILES, params.get('tile')),
-    status: oneOf(DUE_STATUSES, params.get('status')),
-    type: oneOf(VISIT_TYPES, params.get('type')),
-    jstate: oneOf(JUDGEMENT_FILTERS, params.get('jstate')),
+    status: tile ? 'open' : (oneOf(DUE_STATUSES, params.get('status')) ?? 'open'),
+    f: withOlder(HEALTH_VISIT_FILTERS, f, { type: oneOf(VISIT_TYPES, params.get('type')) }),
+    f2: termOfAddress(params, 'f2'),
+    jstate: oneOf(JUDGEMENT_ROWS, params.get('jstate')) ?? 'current',
     judge: judge === '1' ? '1' : idOf(judge),
     planVisits: params.get('planVisits') === '1',
     visit: idOf(params.get('visit')),
@@ -121,10 +131,10 @@ export function addressOf(params: Pick<URLSearchParams, 'get'> | null): HealthAd
 
 export function addressTerms(address: HealthAddress): string {
   const query = new URLSearchParams()
-  if (address.tile) query.set('tile', address.tile)
-  if (address.status && address.status !== 'open') query.set('status', address.status)
-  if (address.type) query.set('type', address.type)
-  if (address.jstate && address.jstate !== 'current') query.set('jstate', address.jstate)
+  if (address.status !== 'open') query.set('status', address.status)
+  if (address.f) query.set('f', address.f)
+  if (address.jstate !== 'current') query.set('jstate', address.jstate)
+  if (address.f2) query.set('f2', address.f2)
   if (address.judge) query.set('judge', address.judge)
   if (address.planVisits) query.set('planVisits', '1')
   if (address.visit) query.set('visit', address.visit)
@@ -136,10 +146,16 @@ export function addressTerms(address: HealthAddress): string {
 
 export const withAddress = (address: HealthAddress, change: Partial<HealthAddress>): HealthAddress => ({ ...address, ...change })
 
-/** The due list's read: the API's own filters (the tiles filter the rows read, so a tile asks nothing more). */
-export const visitQueryOf = (address: HealthAddress, siteId: string | null): VisitQuery => ({ siteId, status: address.status ?? 'open', type: address.type })
-export const judgementFilterOf = (address: HealthAddress): JudgementFilter => address.jstate ?? 'current'
-export const dueFiltered = (address: HealthAddress): boolean => Boolean(address.tile || (address.status && address.status !== 'open') || address.type)
+/** N33 — the bars: Done and Cancelled are the due list's saved rows, each state of a judgement a saved row of theirs. */
+export const DUE_BAR: AddressRules<HealthAddress> = addressBar<typeof HEALTH_VISIT_FILTERS, HealthAddress>(HEALTH_VISIT_FILTERS, {
+  views: { key: 'status', field: 'status', states: { done: 'DONE', cancelled: 'CANCELLED' }, all: 'all', base: 'open' },
+})
+export const JUDGEMENTS_BAR: AddressRules<HealthAddress> = barAt('f2', addressBar<typeof JUDGEMENT_FILTERS, HealthAddress>(JUDGEMENT_FILTERS, {
+  views: { key: 'jstate', field: 'state', states: Object.fromEntries(JUDGEMENT_STATES.map((state) => [state, state])), all: 'all', base: 'current' },
+}))
+
+/** The due list's read: the saved rows and the bar, whole on the API (a tile once filtered only the rows already on screen). */
+export const visitQueryOf = (address: Pick<HealthAddress, 'status' | 'f'>, siteId: string | null): VisitQuery => ({ siteId, status: address.status, f: address.f })
 
 // ---- days ---------------------------------------------------------------------------------------------------------------------
 
@@ -151,31 +167,14 @@ export const todayIn = (timeZone: string, at: Date = new Date()): string => new 
 // ---- the tiles ----------------------------------------------------------------------------------------------------------------
 
 export const isOpen = (row: Pick<VisitRow, 'status'>): boolean => row.status === 'DUE' || row.status === 'BOOKED'
-const beforeTask = (type: VisitType): boolean => type === 'PREVENTIVE' || type === 'CHANGE_OF_TASK'
-
-/** Whether a row of the due list is one a tile counts (the API's healthTiles, row by row). */
-export function inTile(row: VisitRow, tile: FilterTile, today: string): boolean {
-  if (!isOpen(row)) return false
-  switch (tile) {
-    case 'overdue':
-      return row.state === 'OVERDUE'
-    case 'dueIn30':
-      return row.state !== 'OVERDUE' && daysBetween(today, row.booked?.on ?? row.dueOn) <= HEALTH_LIMITS.expiringDays
-    case 'beforeTask':
-      return beforeTask(row.type)
-    case 'returnVisits':
-      return row.type === 'RETURN_AFTER_ABSENCE'
-  }
-}
-
-export const tileRows = (rows: readonly VisitRow[], tile: FilterTile | null, today: string): VisitRow[] => (tile ? rows.filter((row) => inTile(row, tile, today)) : [...rows])
 export const isFilterTile = (tile: TileId): tile is FilterTile => (FILTER_TILES as readonly string[]).includes(tile)
 
-/** Pressing a tile: its filter on (the open visits), or off again. */
-export function tileChange(tile: FilterTile, address: HealthAddress): Partial<HealthAddress> {
-  if (address.tile === tile) return { tile: null }
-  return { tile, status: null, type: null }
-}
+/**
+ * A tile counts every open visit of the site, never those under the bar: its count is NOT a recorded read, and a count cut by type, day and
+ * site could tell one person's visit. So a tile pressed shows exactly what it counted: its own field alone in the bar; pressed again, none.
+ */
+export const tileActive = (tile: FilterTile, address: HealthAddress): boolean => address.status === 'open' && sameTerm(address.f, TILE_ASKS[tile])
+export const tileChange = (tile: FilterTile, address: HealthAddress): Partial<HealthAddress> => ({ status: 'open', f: tileActive(tile, address) ? '' : TILE_ASKS[tile] })
 
 // ---- tones --------------------------------------------------------------------------------------------------------------------
 

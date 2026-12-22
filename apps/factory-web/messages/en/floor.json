@@ -26,7 +26,7 @@
     "languageDialog": {
       "title": "Language",
       "body": "For this screen only. After sign-in the screen speaks your own language.",
-      "signedIn": "Your language on this phone until you sign out."
+      "signedIn": "Your language here until you sign out."
     },
     "idle": {
       "title": "Are you still there?",
@@ -66,9 +66,9 @@
     "scanAgain": "Scan again",
     "checking": "Checking the code…",
     "scan": {
-      "title": "Scan the set-up code",
-      "where": "In the office: Admin › Devices & printers › the device › Set-up code. Hold the tablet over the QR code.",
-      "label": "Set-up code",
+      "title": "Scan the enrolment code",
+      "where": "In the office: Admin › Devices & printers › Enrol a device, or a device › New enrolment code. Hold the tablet over the QR code.",
+      "label": "Enrolment code",
       "hint": "The code works once, for 15 minutes.",
       "read": "Code read",
       "type": "Type the code",
@@ -254,8 +254,12 @@
         "mismatch": "The two PINs were not the same. Start again.",
         "refused": "Choose another PIN: this one is too easy to guess.",
         "wrong": "That is not the PIN the office gave you. Type it again.",
-        "repeat": "Not one digit six times. Choose another.",
-        "run": "Not digits in a row. Choose another."
+        "repeat": "Not the same digits over and over (like 111111 or 121212). Choose another.",
+        "run": "Not digits in a row. Choose another.",
+        "mirror": "Not the same both ways (like 123321). Choose another.",
+        "common": "This PIN is one of the most used. Choose another.",
+        "employee": "Not your employee number. Choose another.",
+        "same": "Not the PIN the office gave you. Choose a new one."
       }
     },
     "clock": {
@@ -759,6 +763,7 @@
       "handover": "Handover note",
       "onBehalf_one": "Entry on behalf: {code} · {count} good",
       "onBehalf_other": "Entry on behalf: {code} · {count} good",
+      "onBehalfStart": "Start for a person: {code}",
       "progress": "A machine report's progress",
       "repair": "Repair scan of {code}",
       "incident": "Incident report",
@@ -893,6 +898,7 @@
     "me": "Me",
     "back": "Back",
     "language": "Language: {name}",
+    "switchTo": "Switch to {name}",
     "problems_one": "{count} open problem",
     "problems_other": "{count} open problems"
   }

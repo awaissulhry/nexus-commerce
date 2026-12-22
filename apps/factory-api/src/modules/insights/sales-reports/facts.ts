@@ -65,7 +65,7 @@ const INTAKE_SELECT = {
   currency: true,
   party: { select: { id: true, code: true, legalName: true, tradeName: true } },
   season: { select: { id: true, code: true, name: true } },
-  lines: { select: { kind: true, styleId: true, quantity: true, netAmount: true }, orderBy: [{ seq: 'asc' }] },
+  lines: { where: { takenOut: false }, select: { kind: true, styleId: true, quantity: true, netAmount: true }, orderBy: [{ seq: 'asc' }] },
 } as const satisfies Prisma.SalesOrderSelect
 
 /** The orders split off another since `start` (B-W2b-303's `orders.splitOff` audit row names the order it came from). */
@@ -249,7 +249,8 @@ const ORDER_LINE_FACTS = { styleId: true, colourwayId: true, style: { select: { 
 export async function returnsOf(db: Reader, place: Place): Promise<{ rows: ReturnRow[]; words: Map<string, { it: string; en: string }>; complete: boolean }> {
   if (!place.sight.returns) return { rows: [], words: new Map(), complete: true }
   const read = await db.returnLine.findMany({
-    where: { rma: { AND: [place.returns, { status: { in: [...RETURN_STATUSES] }, requestedAt: { gte: place.span.start, lt: place.span.end } }] } },
+    // s4 (N28): a taken-out row is not returned (it counts nothing).
+    where: { removedAt: null, rma: { AND: [place.returns, { status: { in: [...RETURN_STATUSES] }, requestedAt: { gte: place.span.start, lt: place.span.end } }] } },
     select: {
       id: true,
       seq: true,

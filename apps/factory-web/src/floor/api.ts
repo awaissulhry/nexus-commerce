@@ -6,6 +6,7 @@ import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
+import type { SessionPing } from './session-heartbeat'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
 /**
@@ -56,8 +57,14 @@ export const deviceInfoSchema = z.object({
 })
 export type DeviceInfo = z.infer<typeof deviceInfoSchema>
 
+/**
+ * Fix round 21 Dec (FR-5, R3 #13): GET /floor/me names the signed-in worker's own employee number, so the new-PIN pad says "not your
+ * employee number" at the first typing (the API refuses it too). Optional: an older API's answer parses (the API still checks it).
+ */
+const meWorker = workerRef.extend({ employeeCode: z.string().nullable().optional() })
+
 export const floorMeSchema = z.object({
-  worker: workerRef,
+  worker: meWorker,
   device: z.object({ id: z.string(), name: z.string(), station: station.nullable(), mode: z.enum(DEVICE_MODES).optional() }),
   // B-W2b-67: what the mode means, the line, the crew strip (null: one operator) and the person's voice language.
   rules: modeRules.optional(),
@@ -78,7 +85,34 @@ const signedIn = z.object({ status: z.literal('signed_in'), worker: workerRef, s
 const SIGN_IN_ROUTES = { 'sign-in': '/floor/sign-in', switch: '/floor/switch', 'crew-join': '/floor/crew/join', 'crew-switch': '/floor/crew/switch' } as const
 export type SignInRoute = keyof typeof SIGN_IN_ROUTES
 
-const csrf = (api: ApiClient) => api.get('/auth/csrf')
+const csrf = (api: ApiClient, signal?: AbortSignal) => (signal ? api.get('/auth/csrf', { signal }) : api.get('/auth/csrf'))
+
+/**
+ * FR-24 (review B2 of FR-8b): how long a sign-out waits for the API. A lapsed screen stops every tap until its sign-out returns
+ * (session-heartbeat.ts `listenForTouches`), so an API that hangs must not leave it dead: given up, the screen signs out all the
+ * same, and the server ends the session by itself at its own idle end.
+ */
+export const SIGN_OUT_GIVE_UP_MS = 5_000
+
+/**
+ * FR-24: runs a sign-out's calls with one signal that aborts after `SIGN_OUT_GIVE_UP_MS`, and gives up then even if a call does not
+ * hear the signal (it rejects with the abort's reason, as an aborted fetch does).
+ */
+async function withinGiveUp<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      stop.abort()
+      reject(stop.signal.reason)
+    }, SIGN_OUT_GIVE_UP_MS)
+  })
+  try {
+    return await Promise.race([run(stop.signal), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** A refusal in the screen's words. */
 export type FloorProblem =
@@ -170,6 +204,22 @@ export async function fetchMe(api: ApiClient): Promise<Outcome<FloorMe | null>> 
 }
 
 /**
+ * Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat's ask (floor/session-heartbeat.ts) — GET /floor/me, which moves the server's
+ * idle end. `live`: the session goes on, with the site's idle minutes now (the office may have changed them); `ended`: a 401
+ * (the session ended: the app says why, FloorApp `sessionEnded`); `unreachable`: anything else (no network, an outage, no answer
+ * within `timeoutMs`): nothing happens — no offline line, nothing queued, the screen's own timer goes on. Never throws.
+ */
+export async function pingSession(api: ApiClient, timeoutMs: number): Promise<SessionPing> {
+  try {
+    const answer = await api.get<unknown>('/floor/me', { signal: AbortSignal.timeout(timeoutMs) })
+    const minutes = (answer as { session?: { idleMinutes?: unknown } } | null)?.session?.idleMinutes
+    return { status: 'live', idleMinutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : null }
+  } catch (error) {
+    return isApiError(error) && error.kind === 'signed_out' ? { status: 'ended' } : { status: 'unreachable' }
+  }
+}
+
+/**
  * B-W2b-F56: what the app knows at its start: the device, then its operator ONLY when the device says someone is signed in
  * on it (`operatorSignedIn`): before a sign-in nothing answers 401 for the browser to log.
  */
@@ -211,13 +261,20 @@ export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRou
 
 // ---- the crew on a station tablet (B-W2b-52's routes; design floor.signin "Crew on this station", PLT-059) ----
 
-/** The active member signs out of the crew: who stays signed in, for the sign-in screen's strip. */
+/**
+ * The active member signs out of the crew: who stays signed in, for the sign-in screen's strip. FR-24: given up after
+ * `SIGN_OUT_GIVE_UP_MS` (`unavailable`: the screen signs out all the same, with no strip).
+ */
 export function leaveCrew(api: ApiClient): Promise<Outcome<CrewView | null>> {
-  return attempt(async () => {
-    await csrf(api)
-    const answer = await api.post('/floor/crew/leave', { body: {}, schema: z.object({ status: z.literal('left'), crew: crewView.nullable() }) })
-    return answer.crew
-  }, { conflict: 'unavailable' })
+  return attempt(
+    () =>
+      withinGiveUp(async (signal) => {
+        await csrf(api, signal)
+        const answer = await api.post('/floor/crew/leave', { body: {}, schema: z.object({ status: z.literal('left'), crew: crewView.nullable() }), signal })
+        return answer.crew
+      }),
+    { conflict: 'unavailable' },
+  )
 }
 
 /** Everyone on the crew signs out. */
@@ -241,12 +298,15 @@ export function reportKioskCheck(api: ApiClient, report: KioskReport): Promise<O
   }, { signedOut: 'notEnrolled', conflict: 'unavailable' })
 }
 
+/** FR-24: given up after `SIGN_OUT_GIVE_UP_MS` (the CSRF read and the POST together); never throws. */
 export async function signOut(api: ApiClient): Promise<void> {
   try {
-    await csrf(api)
-    await api.post('/floor/sign-out')
+    await withinGiveUp(async (signal) => {
+      await csrf(api, signal)
+      await api.post('/floor/sign-out', { signal })
+    })
   } catch {
-    // Signed out anyway: the session ends at its idle end; the screen goes back to sign-in.
+    // Signed out anyway (refused, or no answer in time): the session ends at its idle end; the screen goes back to sign-in.
   }
 }
 

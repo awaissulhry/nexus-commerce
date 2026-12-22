@@ -235,6 +235,11 @@ describe('a report the office types from a mail: the SAFETY case, the injury apa
     const read = await ok(browsers.reader, `/sales/safety-reports/${mailed.id}`)
     expect(read.report).toMatchObject({ reporter: null, reporterHidden: true, injury: { recorded: true, mayOpen: false } })
     expect((await ok(browsers.quality, '/sales/safety-reports/counts')).tiles).toMatchObject({ notSeen: 2, assessing: 1 })
+    // N33: a tile opens as many rows as it says, alone and under the bar.
+    expect((await ok(browsers.reader, '/sales/safety-reports?view=notSeen')).reports).toHaveLength(2)
+    const bar = encodeURIComponent('source:MAIL;received:today')
+    const under = (await ok(browsers.reader, `/sales/safety-reports/counts?f=${bar}`)).tiles
+    expect((await ok(browsers.reader, `/sales/safety-reports?view=notSeen&f=${bar}`)).reports).toHaveLength(under.notSeen)
   })
 
   it('opens the injury for the product-safety role only, each opening recorded before the words are read', async () => {
@@ -260,6 +265,15 @@ describe('quality follows it up: seen, assessed, filed in the register, the auth
     expect(mailed.status).toBe('ASSESSING')
   })
 
+  it('FR-25: a change of the version alone writes nothing: 200 with the report as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const audits = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [mailed.id])).n
+    const [auditsBefore, eventsBefore] = [await audits(), (await events('safety_report.changed')).length]
+    const same = await done(await patch(browsers.desk, `/sales/safety-reports/${mailed.id}`, { version: mailed.version }))
+    expect(same).toMatchObject({ report: { id: mailed.id, version: mailed.version, status: 'ASSESSING' }, warnings: [] })
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('safety_report.changed')).toHaveLength(eventsBefore)
+  })
+
   it('files it in the PPE register: a COMPLAINT entry opened for it, its source the report, never the reporter’s words', async () => {
     const filed = await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/register-entry`, { version: mailed.version }))
     mailed = filed.report
@@ -280,6 +294,10 @@ describe('quality follows it up: seen, assessed, filed in the register, the auth
     expect(graded.entry).toMatchObject({ revision: 2, outcome: 'SERIOUS_HARM', place: 'Made-up: a track day, turn 4', authority: null })
     expect(graded.report.accidentLog.state).toMatchObject({ told: false, mustTell: true })
     expect((await ok(browsers.quality, '/sales/safety-reports/counts')).tiles.accidentsToTell).toBe(1)
+    // N33: the bar asks the newest revision of an accident, never one it corrected.
+    const inLog = async (f: string) => ((await ok(browsers.reader, `/sales/safety-reports/accident-log?f=${encodeURIComponent(f)}`)).entries as Json[]).map((entry) => entry.reportId)
+    expect(await inLog('outcome:SERIOUS_HARM;told:no')).toContain(mailed.id)
+    expect(await inLog('outcome:NOT_KNOWN')).not.toContain(mailed.id)
     // The office's commands run on the server's clock (the harness clock moved ahead with the portal sign-ins): told a while ago.
     const toldAt = new Date(Date.now() - 10 * 60_000).toISOString()
     const told = await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/accident-log`, { version: graded.report.version, authorityToldAt: toldAt, authorityReference: 'MADE-UP-SBG-0001', note: 'Made-up: told through the Safety Business Gateway.' }), 201)
@@ -384,3 +402,17 @@ describe('the doors from outside: OFF until the privacy notice is published (GAT
     expect(JSON.stringify(read)).not.toContain('pocket')
   })
 })
+
+// ── PR-1d (next round 2026-12-18, cross-brand records): written for the end check, not run in the PR ──────────────────────────
+describe("PR-1d: a report for another customer about a garment of P1's private-label style", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('is found by every-customer readers only (its search entry), and its thread is every customer’s', async () => {
+    const P4 = seedUuid(NS, 'party:P4')
+    const sent = await done(await post(browsers.desk, '/sales/safety-reports', { companyId: companyA, source: 'MAIL', partyId: P4, serial: 'SEED-SN-0002', whatHappened: 'MADE-UP-PR1D: the zip opened on a ride.', wornAsIntended: true, accident: false, injured: false, reporter: { name: 'Made-up Rider', email: 'rider.pr1d@example.com', phone: '+39 000 000 0001' } }), 201)
+    const report = await one<{ id: string; partyId: string; styleId: string }>('SELECT id, "partyId"::text AS "partyId", "styleId"::text AS "styleId" FROM "ProductSafetyReport" WHERE id = $1', [sent.report.id])
+    expect(report.partyId).toBe(P4)
+    expect((await one<{ brand: string }>('SELECT "brandPartyId"::text AS brand FROM "Style" WHERE id = $1', [report.styleId])).brand).toBe(P1)
+    const read = await callerFor(h.database, systemContext(T, newId())).withClient((client) => indexer.read(client as never, { ids: [report.id] } as never, 5))
+    expect(read[0]).toMatchObject({ recordId: report.id, partyId: null, everyParty: true })
+  })
+})
+// ── end PR-1d ──

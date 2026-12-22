@@ -70,7 +70,7 @@
     },
     "empty": {
       "title": "Nessuna serie di numerazione",
-      "body": "Le serie nascono con la società. Se ne manca una, aggiungila con Nuova serie."
+      "body": "Una nuova società non ne ha: aggiungi una serie per ogni tipo di documento che numera, con Nuova serie."
     },
     "table": {
       "label": "Serie di numerazione"
@@ -308,6 +308,10 @@
       "partial_other": "{count} serie su {total} chiuse. Non chiuse:",
       "failed_one": "La serie non è stata chiusa:",
       "failed_other": "Nessuna delle {count} serie è stata chiusa:"
+    },
+    "filter": {
+      "year": "Anno",
+      "noYear": "Nessun anno: non ricomincia mai"
     }
   }
 }

@@ -165,7 +165,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
                 maxLength={24}
                 placeholder="0"
                 aria-label={t('win.amountLabel')}
-                className="fw-bk-amt-in"
+                className="fw-bk-amt-in fw-money-input"
                 fieldClassName="fw-bk-amt"
               />
             </span>

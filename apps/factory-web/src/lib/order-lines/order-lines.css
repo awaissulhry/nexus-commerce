@@ -1,78 +1,9 @@
-/* owb-po3.2 — THE ONE LINES TABLE: layout only, semantic DS tokens. A grid of rows on a wide room (it scrolls inside its box, never
-   the page), one card per line in a narrow room (a phone, a docked panel). Own columns: chips. */
-.fw-ol { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
-/* owr-s2-27b (prototype rec.js linesTab: one card per kind + material): the grouped face — the host's cards, the page's card gap */
-.fw-ol.is-grouped { gap: var(--nds-space-14); }
-.fw-ol-mode, .fw-ol-quiet { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
-.fw-ol-scroll { overflow-x: auto; max-width: 100%; }
-.fw-ol-grid {
-  /* owb-po-lm2d: the columns come from the table (`gridStyleOf`: each column's least width, the Material select whole); this is the fallback. */
-  --fw-ol-template: 2.75rem minmax(11rem, 2fr) repeat(3, minmax(7.5rem, 1fr)) 5rem;
-  display: flex; flex-direction: column; min-width: var(--fw-ol-least, calc(7.75rem + 11rem + 3 * 7.5rem));
-}
-.fw-ol-row { display: grid; grid-template-columns: var(--fw-ol-template); gap: var(--nds-space-8); align-items: center; padding: var(--nds-space-6) 0; border-bottom: 1px solid var(--nds-border-subtle); }
-.fw-ol-head { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
-.fw-ol-row.is-saving { opacity: 0.7; }
-.fw-ol-n { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); text-align: center; }
-.fw-ol-num { text-align: right; }
-.fw-ol-cell { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
-.fw-ol-cell.fw-ol-num { align-items: flex-end; }
-.fw-ol-acts { display: flex; gap: var(--nds-space-2); justify-content: flex-end; }
-.fw-ol-strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
-/* owb-po-lm2f (prototype `rec.js linesTab`): the line's name at body size (never the host's larger type), a small grey line under it. */
-.fw-ol-name { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
-.fw-ol-name > .fw-ol-strong { font-size: var(--nds-font-size-base); line-height: 1.3; }
-.fw-ol-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
-.fw-ol-cellbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--nds-space-4); min-height: 2rem; border-radius: var(--nds-radius-sm); overflow-wrap: anywhere; }
-.fw-ol-cellbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
-.fw-ol-open { color: var(--nds-text-muted); }
-.fw-ol-numin { text-align: right; max-width: 7rem; }
-.fw-ol-price { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--nds-space-2); }
-.fw-ol-hint { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
-.fw-ol-hint.is-ok { color: var(--nds-text-strong); }
-/* owr-s2-12 (walks 106 + 112): under Your price — a green pill "✓ agreed € 520", a dashed pill "choose the material" / "no agreed price
-   yet"; the currency's mark before the box */
-.fw-ol-hint.is-pill { display: inline-flex; align-items: center; gap: var(--nds-space-2); padding: 0 var(--nds-space-8); border-radius: var(--nds-radius-full); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); line-height: 1.6; white-space: nowrap; }
-.fw-ol-hint.is-pill.is-ok { background: var(--nds-success-soft); color: var(--nds-success-text); }
-.fw-ol-hint.is-pill.is-ask { border: 1px dashed var(--nds-warning-text); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
-.fw-ol-pricein { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
-.fw-ol-cur { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
-.fw-ol-refused { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
-.fw-ol-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* "Columns of your own": the window (OwnColumnsWindow) and the chips (OwnChips). Layout only, semantic DS tokens. */
+.fw-ol-quiet { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-ol-grow { flex: 1 1 auto; }
-.fw-ol-total { font-size: var(--nds-font-size-sm); }
-.fw-ol-removed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
-.fw-ol-removed li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
-/* a narrow room: one card per line, a label over each field, the row's buttons in the card's head */
-.fw-ol-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
-.fw-ol-card { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8); padding: var(--nds-space-8); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
-.fw-ol-card.is-saving { opacity: 0.7; }
-.fw-ol-card .fw-ol-cardhead { grid-column: 1 / 2; align-self: center; }
-.fw-ol-card .fw-ol-acts { grid-column: 2 / 3; grid-row: 1; }
-.fw-ol-card .fw-ol-cell:first-of-type { grid-column: 1 / -1; }
-.fw-ol-card .fw-ol-cell.fw-ol-num { align-items: flex-start; }
-/* owr-s2-12 (walk 112; prototype composeWin phone card): the picture, the model and the buttons on ONE row; the fields two by two under
-   them (left: the picture's track + the first half; right: the second half + the buttons' track); the Model's own label goes. */
-.fw-ol-card { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) auto; align-items: start; gap: var(--nds-space-10) var(--nds-space-12); padding: var(--nds-space-12); }
-.fw-ol-card .fw-ol-cardhead { grid-column: 1; grid-row: 1; align-self: center; }
-.fw-ol-card .fw-ol-cell:first-of-type { grid-column: 2 / 4; grid-row: 1; align-self: center; }
-.fw-ol-card .fw-ol-cell:first-of-type > .fw-ol-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.fw-ol-card .fw-ol-acts { grid-column: 4; grid-row: 1; align-self: center; }
-.fw-ol-card .fw-ol-cell:nth-child(even of .fw-ol-cell) { grid-column: 1 / 3; }
-.fw-ol-card .fw-ol-cell:nth-child(odd of .fw-ol-cell):not(:first-of-type) { grid-column: 3 / 5; }
-.fw-ol-card .fw-ol-cell > .fw-ol-label { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
-.fw-ol-card .fw-ol-price { align-items: flex-start; }
-/* owr-s2-36 (look round 6 M-109; P/v2.css:580 `.ptag`): the design face's "€ 560 agreed" — the price and a small grey chip on ONE line. */
-.fw-ol-price.is-inline { flex-direction: row; align-items: center; gap: var(--nds-space-6); }
-.fw-ol-ptag { display: inline-flex; flex: none; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-sm); background: var(--nds-pill-neutral-bg); color: var(--nds-pill-neutral-fg); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 17px; }
-/* owr-s2-36 (look round 6 M-109; P/rec.js:373 `td.num.b`): the design face's Line total in bold. */
-.fw-ol-linetotal { font-weight: var(--nds-font-weight-bold); }
-.fw-ol-card .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2.25rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-ol-label { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
-/* own columns as chips (OwnChips): two, then "+ n" */
 .fw-ol-chips { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-4); min-width: 0; }
 .fw-ol-chip { display: inline-flex; align-items: center; gap: var(--nds-space-2); max-width: 12rem; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-full); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the window "Columns of your own" */
 .fw-ol-ownlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-ol-ownrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 /* owr-s2-12 (walk 107; prototype lcolModal): each own column a bordered row; switches, the often used ones and the kinds are round chips
@@ -86,34 +17,3 @@
 .fw-ol-kinds { display: flex; flex-wrap: wrap; gap: var(--nds-space-4); }
 .fw-ol-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-ol-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.fw-ol-pic { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
-.fw-ol-pic img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--nds-radius-sm); }
-/* owb-po-lm2e (prototype `composeWin`: a field in every row): in a draft the Sizes door looks like a field; pieces counted from the sizes
-   or the people sit in a read-only field (the DS field's border and radius). */
-.fw-ol-cell.is-field > .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.fw-ol-cell.is-field > .fw-ol-cellbtn:hover { border-color: var(--nds-border-strong); }
-/* owr-s2-30 (opt-in `countedOpensSizes`; prototype rec.js linesTab `input.cin.le.num`): counted Pieces as the design's field, the number at
-   its right edge, as wide as the read-only box it replaces. */
-.fw-ol-cell.fw-ol-num.is-field > .fw-ol-cellbtn { justify-content: flex-end; max-width: 7rem; margin-inline-start: auto; }
-.fw-ol-fieldbox { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; max-width: 7rem; min-height: 2rem; padding: 0 var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-strong); }
-
-/* owr-s2-12 step 6 (walk 49; prototype rec.js): a confirmed order's Pieces typed and not asked yet — the cell in orange */
-.fw-ol-cell.is-asked input { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
-/* owr-s2-31 (look M-109; prototype rec.js linesTab `.cin.le.on`): with `confirmedFields` an asked Material keeps its select in orange too;
-   made to measure (no run to type over) reads in a field's box, its words from the left. Only the opt-in host draws these. */
-.fw-ol-cell.is-asked select { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
-.fw-ol-fieldbox.is-text { justify-content: flex-start; max-width: none; color: var(--nds-text); }
-/* owr-s2-17 (P/portal.js composeWin `.s2e.cmp-none`): the empty table's line with its info mark before the words. */
-.fw-ol-none { display: flex; align-items: flex-start; gap: var(--nds-space-6); }
-.fw-ol-none > svg { flex: none; margin-top: 2px; }
-/* owr-s2-19 step 2 (prototype rec.js:370 `btnpic` "Open the mockup of line N"): a line whose design file opens big — its picture is a
-   button (zoom-in), its rule primary on hover, the focus ring as every control. */
-.fw-ol-pic.is-big { box-sizing: border-box; padding: 0; font: inherit; cursor: zoom-in; }
-.fw-ol-pic.is-big:hover { border-color: var(--nds-primary); }
-.fw-ol-pic.is-big:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
-/* owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote` + v2.css:903 `.lnotes`): a line's notes under it, across its cells (the picture's track
-   left free); in a card across the whole card. The head small and semibold with its eye icon, the note itself in body text. */
-.fw-ol-notes { grid-column: 2 / -1; display: grid; gap: var(--nds-space-3); min-width: 0; padding: var(--nds-space-2) 0 var(--nds-space-8); }
-.fw-ol-card .fw-ol-notes { grid-column: 1 / -1; padding: 0; }
-.fw-ol-notes-h { display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
-.fw-ol-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text); }

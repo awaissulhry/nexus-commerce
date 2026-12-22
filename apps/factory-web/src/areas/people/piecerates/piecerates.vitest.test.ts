@@ -1,3 +1,4 @@
+import { inRateTile } from '@nexus/factory-domain/people/piecerates/rates'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement, type ComponentType } from 'react'
@@ -42,7 +43,6 @@ import {
   problemWords,
   rateText,
   refusalCode,
-  rowsOfTile,
   runTarget,
   SCHEME_FIELDS_HELD,
   schemeHeld,
@@ -245,9 +245,8 @@ describe('piece rates: figures', () => {
 describe('piece rates: the rate table', () => {
   const rows = RATES.rows
   it('a tile is a filter: trials ending in 14 days or ended, versions not read by all', () => {
-    expect(rowsOfTile(rows, 'TRIAL', '2026-11-02').map((row) => row.version.state)).toEqual(['PROVISIONAL', 'PROVISIONAL'])
-    expect(rowsOfTile(rows, 'UNREAD', '2026-11-02').every((row) => row.version.readBy.of > row.version.readBy.read)).toBe(true)
-    expect(rowsOfTile(rows, null, '2026-11-02')).toHaveLength(rows.length)
+    expect(rows.filter((row) => inRateTile('TRIAL', row.version, '2026-11-02')).map((row) => row.version.state)).toEqual(['PROVISIONAL', 'PROVISIONAL'])
+    expect(rows.filter((row) => inRateTile('UNREAD', row.version, '2026-11-02')).every((row) => row.version.readBy.of > row.version.readBy.read)).toBe(true)
   })
   it('groups by style: the style is said on its first row only', () => {
     const grouped = byStyle(rows)

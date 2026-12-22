@@ -23,6 +23,13 @@ describe('owr-s4-3 — decimalSumOf', () => {
     expect(decimalSumOf('.5')).toEqual({ kind: 'value', value: '0.50' })
   })
 
+  it('reads a number as the lines grid does: one that can be read two ways is never guessed (s4)', () => {
+    const value = (text: string) => decimalSumOf(text)
+    for (const text of ['1.200', '1,200', '=1.200+50', '50+1,200']) expect(value(text), text).toEqual({ kind: 'unclear', whole: '1200', decimal: '1.200' })
+    for (const [text, reads] of [['1.234,50', '1234.50'], ['1,234.50', '1234.50'], ['1.234.567', '1234567.00'], ['=1.234,50+50', '1284.50'], ['480.00', '480.00'], ['480,5', '480.50'], ['0.125', '0.13'], [',5', '0.50']] as const) expect(value(text), text).toEqual({ kind: 'value', value: reads })
+    for (const text of ['1.2,3.4', '1,2.3,4', '5.', '1.20.3']) expect(value(text), text).toEqual({ kind: 'bad' })
+  })
+
   it('a minus stays (the caller refuses it with its own words)', () => {
     expect(decimalSumOf('-5')).toEqual({ kind: 'value', value: '-5.00' })
     expect(decimalSumOf('=480-500')).toEqual({ kind: 'value', value: '-20.00' })

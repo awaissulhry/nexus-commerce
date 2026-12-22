@@ -8,6 +8,7 @@ import { ActionList, type ActionGroup } from '@nexus/ui/patterns/ActionList/inde
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33
 import type { RoundRead, StyleRead, WaitingRead } from '../api'
 import { decisionWhat, dueStateOf, roundTone, techPackTone, trackingText } from '../model'
 // B-TH-253: the Projects block and "Discuss" on a style and a round (B-TH-073).
@@ -27,7 +28,8 @@ import '../../projects/projects.css' // B-TH-253: the Projects block's rows
  * Sample rounds (every round with its status and shipment, tracking in a new tab; a row opens its decision when it waits,
  * else the round's page with its messages; select waiting rounds to decide them one after the other). No money on any
  * section. No connection or an office preview: what sends is held with the reason. Fills the main area (no page
- * max-width). Draws one view model and fetches nothing.
+ * max-width). Draws one view model and fetches nothing. N33: a filter bar over each grid (the styles', the rounds'); with a filter
+ * on and no row, the frame says so with Clear. A style row opened still shows that style's rounds only (`?style=`, the page's own).
  */
 
 type Held = { key: string; params?: Readonly<Record<string, string | number>> } | null
@@ -46,6 +48,9 @@ export interface SamplesViewModel {
   rounds: readonly RoundRead[]
   roundsTotal: number
   styleFilter: { id: string; code: string } | null
+  /** N33: the bars over the two grids (drawn under the portal's filter host); absent: no bar (the design cases). */
+  stylesFilter?: ListFilter | null
+  roundsFilter?: ListFilter | null
   selectedStyles: readonly string[]
   selectedRounds: readonly string[]
   /** Why a tech pack may not be opened now (an office preview, no connection). */
@@ -276,7 +281,7 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
       <Download size={13} aria-hidden /> <SelectionLabel>{t('styles.bulk', { count: withPack.length })}</SelectionLabel>
     </Button>
   )
-  const state: ReactNode = model.state === 'error' ? <EmptyState title={t('styles.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} /> : model.state === 'ready' && model.styles.length === 0 ? <EmptyState icon={<Shirt size={24} aria-hidden />} title={t('styles.empty')} description={t('styles.emptyBody')} /> : undefined
+  const state: ReactNode = model.state === 'error' ? <EmptyState title={t('styles.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} /> : model.state === 'ready' && model.styles.length === 0 && !model.stylesFilter?.term ? <EmptyState icon={<Shirt size={24} aria-hidden />} title={t('styles.empty')} description={t('styles.emptyBody')} /> : undefined
   return (
     <section className="fw-psmp-section" aria-labelledby="fw-psmp-styles">
       <SectionHead id="fw-psmp-styles" title={t('styles.title')} hint={t('styles.hint')} icon={<Shirt size={18} />} />
@@ -288,11 +293,13 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
         rowId={(row) => row.id}
         columns={columns}
         count={model.state === 'ready' ? t('styles.count', { count: model.styles.length }) : ''}
+        filter={model.stylesFilter ?? null}
         selection={{ selected: [...selected], onChange: (ids) => actions?.onSelectStyles?.(ids), actions: bulk }}
         isRowSelectable={(row) => (row.techPack ? null : t('styles.noPackToSelect'))}
         keys={[{ keys: ['↵'], does: t('keys.styleRounds') }]}
         onHelp={actions?.onHelp}
         onOpen={(row) => actions?.onStyle?.(row)}
+        onRowClick={(row) => actions?.onStyle?.(row) /* PR-6 C4: a click on the row does what Enter does (its buttons keep their own) */}
         state={state}
         cards={{}}
         keysOpen={model.keysOpen === 'styles'}
@@ -307,6 +314,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   const discussOn = model.discuss ?? false // B-TH-073
+  const openRound = (row: RoundRead): void => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))
 
   const columns = useMemo((): ColDef<RoundRead>[] => {
     const RoundCell = ({ data }: ICellRendererParams<RoundRead>) =>
@@ -378,7 +386,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('rounds.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : model.state === 'ready' && model.rounds.length === 0 ? (
+    ) : model.state === 'ready' && model.rounds.length === 0 && !model.roundsFilter?.term /* N33: the frame says "No rows with these filters" */ ? (
       filtered ? (
         <EmptyState title={t('rounds.noneOf', { code: filtered.code })} action={<Button size="sm" onClick={() => actions?.onAllRounds?.()}>{t('rounds.showAll')}</Button>} />
       ) : (
@@ -406,10 +414,12 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
             </span>
           ) : undefined
         }
+        filter={model.roundsFilter ?? null}
         selection={{ selected: [...selected], onChange: (ids) => actions?.onSelectRounds?.(ids), actions: bulk }}
         keys={[{ keys: ['↵'], does: t('keys.openRound') }]}
         onHelp={actions?.onHelp}
-        onOpen={(row) => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))}
+        onOpen={openRound}
+        onRowClick={openRound /* PR-6 C4: a click on the row does what Enter does */}
         state={state}
         cards={{}}
         keysOpen={model.keysOpen === 'rounds'}

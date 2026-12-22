@@ -7,7 +7,7 @@ import { EndState } from '@nexus/ui/components/EndState/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
-import { FileRow } from '../../../lib/i18n/ds-parts'
+import { FileRow, PasswordInput } from '../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -249,8 +249,7 @@ function PasswordCard({ page, model, actions }: { page: FilePage; model: FileLin
       {problem?.kind === 'failed' && <Banner tone="danger" title={t('password.failed')} />}
       <form className="fw-fl-password" onSubmit={submit} noValidate>
         <Field label={t('password.label')} hint={problem?.kind === 'wrong' && problem.triesLeft === 1 ? t('password.lastTry') : t('password.hint')} error={error}>
-          <Input
-            type={model.password.shown ? 'text' : 'password'}
+          <PasswordInput
             value={model.password.value}
             onChange={(event) => actions?.onPassword?.(event.target.value)}
             autoComplete="off"
@@ -262,9 +261,6 @@ function PasswordCard({ page, model, actions }: { page: FilePage; model: FileLin
         <div className="fw-fl-actions">
           <Button type="submit" variant="primary" heldReason={held ? t(held.key, { ...held.params, time }) : null}>
             {model.password.busy && <Spinner size={14} />} {t('password.open')}
-          </Button>
-          <Button type="button" variant="quiet" aria-pressed={model.password.shown} onClick={() => actions?.onShowPassword?.()}>
-            {model.password.shown ? t('password.hide') : t('password.show')}
           </Button>
         </div>
       </form>

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Search } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Search } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { LONG_OUT_DAYS } from '@nexus/factory-domain/purchasing/subcontract-depth/ageing'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -13,32 +13,42 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/buying/model'
 import type { OpenBalance } from '../../depth/api'
-import { balanceRowsOf, DEPTH, openText } from '../../depth/model'
-import { ORDER_VIEWS, STATUS_TONE, type OrderView } from '../../model'
+import { DEPTH, openText } from '../../depth/model'
+import { ROW_VIEWS, STATUS_TONE, type OrderView } from '../../model'
 import type { SubcontractingActions, SubcontractingModel } from '../list-model'
+// N33: the filter bar above the open balances.
+import { OPEN_BALANCE_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 /**
  * The saved view of the "Balance open" tile (B-W2b-344; design purchasing.subcontracting sec:tiles "Balance open (W2b)",
  * SCM-144): the jobs whose pieces are all back while kit material we sent is still out — GET …/balances?open=true, the
  * API's own filter, never this list filtered here. In the shared list frame: the order (a link to its Material balance),
  * its state, the workshop, the work order, what is still open per unit, the lines open of the lines sent, since when and
- * how many days (long out past the long-out days); select-all, shift range, x, Export N (CSV) while rows are selected; a
- * search over what was read; Rows ▾ the other saved views. No money.
+ * how many days (long out past the long-out days); select-all, shift range, x, Export N (CSV) while rows are selected; the
+ * page's search and its own filter bar, both asked of the API (N33); Rows ▾ the other saved views. No money.
  */
 export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model: SubcontractingModel; actions?: SubcontractingActions; ownKeys: ListKey[]; onHelp: () => void }) {
   const t = useT('subcontracting')
   const depth = useT(DEPTH)
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(model.q)
+  useEffect(() => setQuery(model.q), [model.q])
+  const typed = useRef(false)
   const items = model.balanceRows.items
-  const rows = useMemo(() => (items ? balanceRowsOf(items, query) : null), [items, query])
+  const rows = items
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const rowsKey = rows?.map((row) => row.order.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   const latest = useRef(actions)
   latest.current = actions
+  useEffect(() => {
+    if (!typed.current) return
+    const timer = setTimeout(() => latest.current?.onSearch?.(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
   const columns = useMemo<ColDef<OpenBalance>[]>(() => {
     const href = (row: OpenBalance) => `${model.prefix}/purchasing/subcontracting/${row.order.id}`
@@ -87,19 +97,6 @@ export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model:
           </span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<OpenBalance>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.order.number }) }}
-          items={[
-            { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: `${href(data)}?tab=balance`, target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 1, valueGetter: (params) => params.data?.order.number ?? '', cellRenderer: NumberCell },
       { colId: 'workshop', headerName: t('col.workshop'), minWidth: 170, flex: 1.4, valueGetter: (params) => params.data?.order.workshop.name ?? '', cellRenderer: WorkshopCell },
@@ -107,17 +104,39 @@ export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model:
       { colId: 'open', headerName: depth('balanceView.col.open'), minWidth: 150, flex: 1.2, cellRenderer: OpenCell },
       { colId: 'lines', headerName: depth('balanceView.col.lines'), minWidth: 120, flex: 0.8, cellRenderer: LinesCell },
       { colId: 'out', headerName: depth('balanceView.col.daysOut'), minWidth: 150, flex: 1, valueGetter: (params) => params.data?.daysOut ?? -1, cellRenderer: OutCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OpenBalance>({
+        items: (data) => [
+          { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: `${href(data)}?tab=balance`, target: '_blank' },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.order.number }),
+      }),
     ]
   }, [t, depth, locale, model.prefix, model.can.workOrders, model.timeZone])
 
+  const bar = listFilter(OPEN_BALANCE_FILTERS, { term: model.balanceFilter ?? '', onTerm: (term) => actions?.onFilter?.('f3', term), words: {} })
   const picked = (rows ?? []).filter((row) => selected.includes(row.order.id))
   const state = model.balanceRows.problem ? (
     <EmptyState title={depth('balanceView.failed')} description={depth(model.balanceRows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && model.q.trim() !== '' ? (
+    <EmptyState
+      title={t('list.noMatch.title')}
+      description={t('list.noMatch.body')}
+      action={
+        <Button
+          size="sm"
+          onClick={() => {
+            setQuery('')
+            actions?.onClear?.()
+          }}
+        >
+          {t('common.clearFilters')}
+        </Button>
+      }
+    />
+  ) : items && items.length === 0 && !bar.term ? (
     <EmptyState title={depth('balanceView.empty.title')} description={depth('balanceView.empty.body')} />
-  ) : rows && rows.length === 0 ? (
-    <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => setQuery('')}>{t('common.clearFilters')}</Button>} />
   ) : undefined
 
   return (
@@ -137,18 +156,22 @@ export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model:
             aria-label={depth('balanceView.search')}
             placeholder={depth('balanceView.search')}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              typed.current = true
+              setQuery(event.target.value)
+            }}
           />
         }
         tools={
           <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => latest.current?.onView?.(event.target.value as OrderView)}>
-            {ORDER_VIEWS.map((view) => (
+            {ROW_VIEWS.map((view) => (
               <option key={view} value={view}>
                 {t(`view.${view}`)}
               </option>
             ))}
           </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

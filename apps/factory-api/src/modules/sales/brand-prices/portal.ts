@@ -9,6 +9,7 @@ import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requ
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
+import { NothingChanged as NothingToSave } from '../../../core/nothing-changed'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import type { Reader } from '../orders/store'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
@@ -100,7 +101,7 @@ async function pricedPortalOrder(request: FastifyRequest, reader: PortalReader, 
 /** The customer's price check of one order (every key money-marked in ./contract portalPriceCheckView). */
 async function portalCheckView(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow) {
   const { lines, rows } = await request.withClient(async (client) => ({
-    lines: await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
+    lines: await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
     rows: await rowsOf(client, order.id),
   }))
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))
@@ -162,9 +163,6 @@ export interface PortalBrandPricesBody {
   readonly rows?: readonly { readonly lineId?: string | undefined; readonly unitPrice?: string | null | undefined; readonly netAmount?: number | null | undefined; readonly note?: string | null | undefined; readonly version?: number | undefined }[] | undefined
   readonly remove?: readonly { readonly id?: string | undefined; readonly version?: number | undefined }[] | undefined
 }
-
-/** Nothing to write (every row sent is as stored): no command, the check as it is. */
-class NothingToSave extends Error {}
 
 /** The body's own problems by place (before the command). */
 function bodyProblems(order: PortalOrderRow, body: PortalBrandPricesBody): Issue[] {

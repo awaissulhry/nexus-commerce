@@ -59,7 +59,7 @@ describe('the options as paper prints them (B-W2b-374; XF3:03)', () => {
 
   it("a confirmation's fingerprint stays as it was for an order without options", () => {
     const order: CustomerOrder = {
-      number: 'DEMO-SO-1',
+      customerSeq: 1,
       version: 1,
       date: '2026-11-13',
       language: 'it',
@@ -67,7 +67,7 @@ describe('the options as paper prints them (B-W2b-374; XF3:03)', () => {
       priceBasis: 'NET',
       orderDate: '2026-11-13',
       customerRef: null,
-      quoteNumber: null,
+      quote: null,
       promiseDate: null,
       paymentTerms: null,
       deliveryTerms: null,

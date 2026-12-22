@@ -30,6 +30,8 @@ export interface MaterialQuery {
   /** B-W2b-238: named by a draft or released BOM (false: the "Not used in any BOM" tile). */
   used?: boolean
   supplierId?: string
+  /** N33: the filter bar's term. */
+  f?: string | undefined
   limit?: number
   cursor?: string | null
 }
@@ -48,6 +50,7 @@ export function listMaterials(api: ApiClient, query: MaterialQuery): Promise<Mat
       missingCost: query.missingCost === undefined ? undefined : String(query.missingCost),
       used: query.used === undefined ? undefined : String(query.used),
       supplierId: query.supplierId,
+      f: query.f,
       limit: query.limit ?? 50,
       cursor: query.cursor ?? undefined,
     },

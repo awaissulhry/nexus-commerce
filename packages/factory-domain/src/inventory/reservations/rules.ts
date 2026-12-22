@@ -292,6 +292,43 @@ export function reserveRefusals(
   return refusals
 }
 
+// ---- FR-1f (review R1; the brand wall): stock held for other work, in words that name none of it ------------------------
+
+/** What a refusal over stock held for other work names of the person's own request: a hide, a lot, or a material; an issued hide. */
+export type OtherWorkStock = 'HIDE' | 'LOT' | 'STOCK' | 'ISSUED'
+
+/**
+ * FR-1f (review R1; Owner rule 2026-11-16: "One brand must not be able to see anything related to any other brand"): the words of
+ * a refusal over stock that other work holds, said to a person who does not reach every customer at the site — a pick list or a
+ * reception-report reserve for their own customer's work, an issue to its work order, the scrap of its stock, a return to a
+ * supplier. The refusal's code stays (its path); the words name no other work order, order, number or customer, and no figure
+ * the other demands make up (on hand, held, reserved, free: every customer's reservations are in them). They name only what the
+ * person asked for (`{stock}`: their hide, lot or material) and what to do. A person who reaches every customer there reads the
+ * refusal as before (it names the holder).
+ */
+export const OTHER_WORK_WORDS: Readonly<Record<'en' | 'it', Readonly<Record<OtherWorkStock, string>>>> = Object.freeze({
+  en: Object.freeze({
+    HIDE: 'Hide {stock} is held for other work: take another hide, or ask the warehouse to release it.',
+    LOT: 'Lot {stock}: not enough of it is free now, the rest is held for other work: take another lot or less, or ask the warehouse.',
+    STOCK: '{stock}: not enough is free at this site now, the rest is held for other work: take less, or ask the warehouse.',
+    ISSUED: 'Hide {stock} is already issued to other work.',
+  }),
+  it: Object.freeze({
+    HIDE: "La pelle {stock} è impegnata per altro lavoro: prendi un'altra pelle, o chiedi al magazzino di liberarla.",
+    LOT: 'Lotto {stock}: ora non ne è libero abbastanza, il resto è impegnato per altro lavoro: prendi un altro lotto o di meno, o chiedi al magazzino.',
+    STOCK: '{stock}: ora non è libero abbastanza in questo stabilimento, il resto è impegnato per altro lavoro: prendine di meno, o chiedi al magazzino.',
+    ISSUED: 'La pelle {stock} è già prelevata per altro lavoro.',
+  }),
+})
+
+/** The words above in the person's language (Italian, the factory's, unless it is English), naming their own stock. */
+export const otherWorkWords = (locale: string | null | undefined, stock: OtherWorkStock, named: string | null): string =>
+  OTHER_WORK_WORDS[locale?.toLowerCase().startsWith('en') ? 'en' : 'it'][stock].replace('{stock}', () => named ?? '—')
+
+/** The words a reserve refusal takes for such a person: those that name a holder or the site's figures; null: said as it is. */
+export const otherWorkOf = (code: ReserveRefusal['code']): Exclude<OtherWorkStock, 'ISSUED'> | null =>
+  code === 'HIDE_RESERVED' ? 'HIDE' : code === 'LOT_NOT_AVAILABLE' ? 'LOT' : code === 'NOT_AVAILABLE' ? 'STOCK' : null
+
 /**
  * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F31; the override kit): a lot that is not released is earmarked anyway with a
  * reason, under the act's own right (inventory.reserve) — the warning: it is issued once it is released; a reservation moves nothing.

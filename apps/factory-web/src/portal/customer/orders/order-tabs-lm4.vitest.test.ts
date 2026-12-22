@@ -63,7 +63,7 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
   it('the tab in the design\'s order: answer · Totals (four tiles, How it adds up) · Payments (I paid on the due step) · Invoices', () => {
     const en = draw('po6-money')
     expect(en).toMatch(/Deposit .*324.* open, due now · the rest .*756.* due on the invoice\./)
-    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'ONE plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid: tell the factory…', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
+    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'One plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid: tell the factory…', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
     expect(en.indexOf('Totals')).toBeLessThan(en.indexOf('Payments'))
     expect(en.indexOf('Payments')).toBeLessThan(en.indexOf('Invoices & credit notes'))
     expect(en).not.toMatch(NO_RAW_KEY)
@@ -150,10 +150,12 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     expect(renamed.groups.map((group) => group.words.en)).toEqual(['own ORDER', 'd'])
   })
 
-  it('the tab in the design\'s order with its doors; the customer\'s own group words', () => {
+  it('the tab in the design\'s order with its doors; one list (no group words, s3-files)', () => {
     const en = draw('files')
     expect(en).toContain('1 late · 3 files. 2 files still wait.')
-    for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups']) expect(en, words).toContain(words)
+    for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order']) expect(en, words).toContain(words)
+    // s3-files (owner round 12-17, N31; pin moved on purpose): ONE list of tiles — no group heads ("Lines & mockups") any more.
+    expect(en).not.toContain('Lines & mockups')
     // owr-s2-12 P10 (moved on purpose — was "not built on the server: not drawn"): the door waits for the read's `may.ask` (this case
     // has none); owr-s2-12's own test draws it with `may.ask` (neworder-owr12.vitest).
     expect(en).not.toContain('Ask the factory for a file')

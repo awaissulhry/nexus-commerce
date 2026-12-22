@@ -240,6 +240,18 @@ a.fw-q-link:focus-visible {
   gap: var(--nds-space-8);
 }
 
+/* A check's sentence, then how to fix it in words under it, in the line's wide column (PR-26: never at the line's end). */
+.fw-q-checktext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-q-checkfix {
+  color: var(--nds-text);
+}
+
 /* ---- dialogs ---- */
 .fw-q-form {
   display: flex;

@@ -1,15 +1,17 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, MailQuestion, MoreHorizontal, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, MailQuestion, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, RadioCard, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { DateTimeField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
+import { TEAM_INBOX_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { isListKey, type ListKey } from '../../../../../list-frame/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
@@ -17,13 +19,14 @@ import { snoozeOptions } from '../../../today/snooze'
 import { SnoozeDialog } from '../../../today/view/SnoozeDialog'
 import { incomingHref, inquiryHeld, inquiryHref } from '../../create-inquiry/model'
 import type { WorkChange } from '../api'
-import { bulkReach, moveTargets, QUEUE_VIEWS, stateWords, untilHeld, verbHeld, viewCount, type QueueMail, type QueueView, type RowVerb, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from '../model'
+import { bulkReach, moveTargets, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, type QueueMail, type QueueView, type RowVerb, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from '../model'
 import '../team-inbox.css'
 
 /** What the queue asks of its container (use-team-inbox.ts). Absent in the design index: the view still draws. */
 export interface TeamInboxActions {
   onInbox?: (inboxId: string | null) => void
-  onView?: (view: QueueView) => void
+  /** N33: a view or the filter bar changed the address. */
+  onAddress?: (next: { readonly view?: QueueView; readonly f?: string }) => void
   onMore?: () => void
   onShowUpdates?: () => void
   onSelect?: (ids: string[]) => void
@@ -54,6 +57,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
   const mayManage = model.inboxes.status === 'ready' && model.inboxes.data.mayManage
   const inbox = inboxList.find((entry) => entry.id === queue.inboxId)
   const rows = useMemo(() => queue.rows ?? [], [queue.rows])
+  const address = { view: queue.view, f: queue.f ?? '' } // N33
   // Without a container (the design index) the view keeps its own selection and dialog.
   const [ownSelected, setOwnSelected] = useState<readonly string[]>(queue.selected)
   const [ownDialog, setOwnDialog] = useState<TeamInboxDialog | null>(model.dialog)
@@ -142,8 +146,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<QueueMail>) => {
-      if (!data) return null
+    const menuOf = (data: QueueMail): MenuItemDef[] => {
       const { openDialog: open } = act.current
       const items: MenuItemDef[] = [
         { id: 'open', label: t('verb.open'), onSelect: () => act.current.actions?.onOpenMail?.(data.id) },
@@ -162,7 +165,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         items.push(held ? { id: 'inquiry', label: t('verb.createInquiry'), disabled: true, description: t(held) } : { id: 'inquiry', label: t('verb.createInquiry'), href: inquiryHref(model.prefix, data.id) })
       }
       if (data.thread) items.push({ id: 'record', label: t('verb.openRecord'), href: `${model.prefix}${recordAddress({ type: data.thread.recordType, id: data.thread.recordId }, OFFICE_PAGES)}` })
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('verb.menu', { subject: data.subject ?? t('inbox.noSubject') }) }} items={items} />
+      return items
     }
     const person = (mail: QueueMail | undefined) => (mail ? (mail.assignee ? (mail.mine ? t('inbox.assignee.you') : mail.assignee.name) : t('inbox.assignee.nobody')) : '')
     return [
@@ -172,7 +175,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
       { colId: 'record', headerName: t('col.record'), flex: 0.9, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.inquiry?.number ?? (params.data.thread ? typeWord(params.data.thread.recordType) : t('inbox.noRecord'))) : ''), cellRenderer: RecordCell },
       { colId: 'state', headerName: t('col.state'), flex: 0.9, minWidth: 160, valueGetter: (params) => (params.data ? t(stateWords(params.data).key) : ''), cellRenderer: StateCell },
       { colId: 'assignee', headerName: t('col.assignee'), flex: 0.8, minWidth: 140, valueGetter: (params) => person(params.data) },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<QueueMail>({ items: menuOf, menuLabel: (data) => t('verb.menu', { subject: data.subject ?? t('inbox.noSubject') }) }),
     ]
     // The cells read the words, the language and the hold through the closure: a change rebuilds them.
   }, [t, ts, locale, model.prefix, model.me, model.busy, model.canInquiry, inboxList, mayManage])
@@ -204,7 +207,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
 
   const state: ReactNode = queue.problem ? (
     <EmptyState title={t('inbox.error.title')} description={t(queue.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('inbox.retry')}</Button>} />
-  ) : queue.rows && queue.rows.length === 0 ? (
+  ) : queue.rows && queue.rows.length === 0 && !queue.f /* N33: the frame says it */ ? (
     <EmptyState icon={<MailQuestion size={24} aria-hidden />} title={t(`inbox.empty.${queue.view}.title`)} description={t(`inbox.empty.${queue.view}.body`)} />
   ) : undefined
 
@@ -225,9 +228,9 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
           size="sm"
           wrap
           value={queue.view}
-          onChange={(value) => actions?.onView?.(value as QueueView)}
+          onChange={(value) => actions?.onAddress?.(TEAM_INBOX_BAR.view(address, value as QueueView))}
           options={QUEUE_VIEWS.map((view) => {
-            const count = viewCount(inbox, view)
+            const count = queue.f ? (queue.counts?.[view] ?? null) : viewCount(inbox, view)
             return { value: view, label: count === null ? t(`inbox.view.${view}`) : `${t(`inbox.view.${view}`)} · ${count}` }
           })}
         />
@@ -254,6 +257,13 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         rowId={(row) => row.id}
         columns={columns}
         count={queue.rows ? t(queue.more ? 'inbox.countMore' : 'inbox.count', { count: queue.rows.length }) : '—'}
+        filter={listFilter(TEAM_INBOX_FILTERS, {
+          term: TEAM_INBOX_BAR.term(address),
+          onTerm: (next) => actions?.onAddress?.(TEAM_INBOX_BAR.change(address, next)),
+          words: { state: (value) => t(`inbox.state.${value}`) },
+          labels: { assignee: t('col.assignee'), followUp: t('inbox.view.FOLLOW_UP') },
+          own: { assignee: inbox ? [{ value: 'NONE', label: t('inbox.assignee.nobody') }, ...inbox.members.map((member) => ({ value: member.id, label: member.id === model.me ? t('inbox.assignee.you') : member.name }))] : null },
+        })}
         selection={{
           selected,
           onChange: setSelected,

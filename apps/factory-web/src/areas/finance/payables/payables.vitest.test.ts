@@ -41,6 +41,8 @@ import {
   MERGED_TABS,
   RECORD_TABS,
   tilesOf,
+  withBar,
+  withTile,
   unmappedLines,
   writeProblem,
 } from './model'
@@ -99,10 +101,25 @@ describe('who may do what', () => {
 
 describe('the address and the tiles', () => {
   it('reads the tile, the search and the Add dialog; ignores what is not one', () => {
-    expect(addressOf(new URLSearchParams('tile=DIFFERENCES&q=0412&new=1'))).toEqual({ tile: 'DIFFERENCES', q: '0412', adding: true })
-    expect(addressOf(new URLSearchParams('tile=SOMETHING'))).toEqual({ tile: null, q: null, adding: false })
-    expect(payablesHref('/w/DEMO', { tile: 'TO_APPROVE', q: null, adding: false })).toBe('/w/DEMO/finance/payables?tile=TO_APPROVE')
-    expect(queryOf({ tile: 'DUE_THIS_WEEK', q: 'conc', adding: false }, 'c1', 'cur')).toEqual({ companyId: 'c1', tile: 'DUE_THIS_WEEK', q: 'conc', cursor: 'cur', limit: 50 })
+    expect(addressOf(new URLSearchParams('tile=DIFFERENCES&q=0412&new=1'))).toEqual({ f: '', tile: 'DIFFERENCES', q: '0412', adding: true })
+    expect(addressOf(new URLSearchParams('tile=SOMETHING'))).toEqual({ f: '', tile: null, q: null, adding: false })
+    expect(payablesHref('/w/DEMO', { f: '', tile: 'TO_APPROVE', q: null, adding: false })).toBe('/w/DEMO/finance/payables?tile=TO_APPROVE')
+    expect(queryOf({ f: 'kind:INVOICE', tile: 'DUE_THIS_WEEK', q: 'conc', adding: false }, 'c1', 'cur')).toEqual({ companyId: 'c1', f: 'kind:INVOICE', tile: 'DUE_THIS_WEEK', q: 'conc', cursor: 'cur', limit: 50 })
+  })
+
+  it('N33: the bar and a tile stand together; a pick that leaves the tile no row puts the tile out, and a tile takes such a pick out', () => {
+    const at = (query: string) => addressOf(new URLSearchParams(query))
+    expect(withBar(at('tile=TO_APPROVE'), 'kind:INVOICE;match:NO_PO')).toEqual({ f: 'kind:INVOICE;match:NO_PO', tile: 'TO_APPROVE' })
+    expect(withBar(at('tile=TO_APPROVE'), 'status:PAID')).toEqual({ f: 'status:PAID', tile: null })
+    expect(withBar(at('tile=DUE_THIS_WEEK'), 'status:APPROVED,PAID')).toEqual({ f: 'status:APPROVED,PAID', tile: 'DUE_THIS_WEEK' })
+    expect(withTile(at('f=status:PAID;kind:INVOICE'), 'DIFFERENCES')).toEqual({ f: 'kind:INVOICE', tile: 'DIFFERENCES' })
+    expect(withTile(at('f=source:EMAIL'), 'NEW_FROM_SDI')).toEqual({ f: '', tile: 'NEW_FROM_SDI' })
+    expect(withTile(at('f=source:EMAIL&tile=DIFFERENCES'), null)).toEqual({ tile: null })
+  })
+
+  it('N33: a change of the invoices keeps the terms of the inbox and of the self-invoices', () => {
+    const now = new URLSearchParams('f=kind:INVOICE&sdi=all&f2=reason:OTHER&self=all&f3=kind:TD17')
+    expect(payablesHref('/w/DEMO', { ...addressOf(now), f: '' }, now)).toBe('/w/DEMO/finance/payables?sdi=all&f2=reason%3AOTHER&self=all&f3=kind%3ATD17')
   })
 
   it('tiles in the design’s order; unknown counts are null (drawn —), never 0', () => {

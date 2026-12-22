@@ -2,17 +2,16 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { CASE_KINDS, CASE_VIEWS, COVER_STATES, type CaseKind, type CaseView, type CoverState } from '@nexus/factory-domain/sales/service/rules'
+import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listCases, type ListQuery } from '../../../modules/sales/service/list'
-import { defineExportSource } from '../source'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Sales › After-sales › Warranty & service (`/sales/service`, the service.grid; B-W2b-345): the export of the list as the screen
  * shows it. The address is the list's own: `?view=` a tile or saved row (open | new | waitingCustomer | waitingPart | waiting
- * | mine | closed | all; nothing: open), `?q=`, `?kind=`, `?cover=`, `?owner=me`, `?serial=`, a link's `?partyId=`. Read through
+ * | mine | closed | all; nothing: open), `?q=`, `?kind=`, `?cover=`, `?owner=me`, `?serial=`, a link's `?partyId=`, the filter bar's `?f=`. Read through
  * the module's listCases (sales.service.view, its companies and customers), page by page with its cursor. No amount (a case
  * holds none); never the customer's words but the list's short first line. The owner is named as the screen names them.
- * NOT registered in sources/index.ts yet: the registry test asks for the real Office page at /sales/service, which B-W2b-353
- * builds (it adds the line with the page, as B-W2b-108's CAPA source waited for B-W2b-119).
  */
 
 type Page = Awaited<ReturnType<typeof listCases>>
@@ -37,6 +36,7 @@ export const serviceCases = defineExportSource<Query, Row>({
       ...(kind ? { kind } : {}),
       ...(cover ? { cover } : {}),
       ...(address.get('owner') === 'me' ? { owner: 'me' } : {}),
+      f: barTerm(address, SERVICE_FILTERS), // N33: the filter bar
       ...(idOf(address.get('partyId')) ? { partyId: idOf(address.get('partyId')) } : {}),
     }
   },

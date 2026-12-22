@@ -16,6 +16,10 @@ import { officeContextOf, quantityText, seesCost, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import { askedRaws, buildRequests, latestRuns, planRaws, planWhy, reorderRaws, type Built } from './build'
 import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-1
+// N33: the filter bar above the queue.
+import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf } from '../../../platform/list-filters/where'
 
 /**
  * The buyer's queue (B-W2a-10; SCM-034; design purchasing.requests "To handle" tiles, "Requests", the Request detail):
@@ -165,6 +169,45 @@ async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: Busin
   return built.filter((entry) => reaches(actor, entry)).sort((a, b) => compareRequests({ ...a, orderBy: a.orderBy.date, code: a.item.code }, { ...b, orderBy: b.orderBy.date, code: b.item.code }))
 }
 
+// ---- N33: the filter bar ----
+/** The queue is built whole in memory, so the bar and the search test its rows before any page is cut. The list and its tiles ask through here. */
+function barTest(actor: Actor, query: { readonly q?: string | undefined; readonly f?: string | undefined }, today: BusinessDate): (entry: Built) => boolean {
+  const inBar = rowTest<typeof REQUEST_FILTERS, Built>(
+    REQUEST_FILTERS,
+    asksOf(actor, REQUEST_FILTERS, query.f),
+    {
+      supplier: (entry) => entry.supplier?.id,
+      source: (entry) => entry.kind,
+      materialKind: (entry) => entry.item.kind,
+      status: (entry) => entry.status,
+      material: (entry) => entry.item.id,
+      neededBy: (entry) => ({ day: entry.needDate, open: entry.status === 'OPEN' || entry.status === 'WAITING_APPROVAL' }),
+      site: (entry) => entry.siteId,
+      askedBy: (entry) => entry.asked?.requestedBy.id,
+    },
+    today,
+  )
+  const q = query.q?.toLowerCase()
+  return (entry) =>
+    inBar(entry) &&
+    (!q ||
+      contains(entry.item.code, q) ||
+      contains(entry.item.name, q) ||
+      contains(entry.supplier?.tradeName ?? entry.supplier?.legalName, q) ||
+      (entry.plan ? entry.plan.orders.some((order) => contains(order.number, q)) || entry.plan.workOrders.some((number) => contains(number, q)) : false) ||
+      (entry.asked ? contains(entry.asked.request.workOrder?.number, q) || contains(entry.asked.requestedBy.name, q) || contains(entry.asked.request.reason, q) : false))
+}
+
+/** Every request this person reaches, in any state: the choices of the bar are what these rows say. */
+export const everyRequest = (db: Reader, actor: Actor): Promise<Built[]> =>
+  queueOf(db, actor, { plan: {}, withReorder: true, asked: { status: { in: requestStatusesOf('ALL') } } }, businessDate(serverClock.now()))
+
+export const supplierNameOf = (supplier: NonNullable<Built['supplier']>): string => supplier.tradeName ?? supplier.legalName
+/** A row's group: its supplier's id ('' for none) or its need week; the groups stand by the supplier's name (none last) or by the week. */
+const groupOf = (entry: Built, group: 'supplier' | 'week'): { key: string; name: string } =>
+  group === 'week' ? { key: needWeekOf(entry.needDate), name: needWeekOf(entry.needDate) } : { key: entry.supplier?.id ?? '', name: entry.supplier ? supplierNameOf(entry.supplier) : '\uffff' }
+// ---- end N33
+
 export interface ListRequestsQuery {
   readonly siteId?: string | undefined
   readonly kind?: RequestKind | undefined
@@ -174,6 +217,10 @@ export interface ListRequestsQuery {
   readonly needBy?: string | undefined
   readonly held?: boolean | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term; put in an order today; the rows of one supplier or one need week together. */
+  readonly f?: string | undefined
+  readonly convertedToday?: true | undefined
+  readonly group?: 'supplier' | 'week' | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -192,20 +239,23 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
       query.status === 'WAITING_APPROVAL' ? null : { ...(query.status === 'ALL' ? {} : { decision: DECISION_OF[query.status] }), ...(query.itemId ? { itemId: query.itemId } : {}) }
     const asked: Prisma.PurchaseRequestWhereInput = { status: { in: requestStatusesOf(query.status) }, ...(query.itemId ? { itemId: query.itemId } : {}) }
     const built = await queueOf(client, actor, { siteId: query.siteId, kind: query.kind, plan, withReorder: query.status === 'OPEN' || query.status === 'ALL', asked }, today)
-    const q = query.q?.toLowerCase()
+    const inBar = barTest(actor, query, today)
     const matching = built.filter(
       (entry) =>
         (!query.itemId || entry.item.id === query.itemId) &&
         (!query.supplierId || entry.supplier?.id === query.supplierId) &&
         (!query.needBy || entry.needDate <= query.needBy) &&
         (query.held === undefined || (entry.hold !== null) === query.held) &&
-        (!q ||
-          contains(entry.item.code, q) ||
-          contains(entry.item.name, q) ||
-          contains(entry.supplier?.tradeName ?? entry.supplier?.legalName, q) ||
-          (entry.plan ? entry.plan.orders.some((order) => contains(order.number, q)) || entry.plan.workOrders.some((number) => contains(number, q)) : false) ||
-          (entry.asked ? contains(entry.asked.request.workOrder?.number, q) || contains(entry.asked.requestedBy.name, q) || contains(entry.asked.request.reason, q) : false)),
+        (!query.convertedToday || entry.convertedOn === today) &&
+        inBar(entry),
     )
+    // N33: the groups are made over the whole queue, so a page never shows a part of one as if it were all of it (a stable sort: the queue's order inside a group).
+    const { group } = query
+    const groups: Record<string, number> = {}
+    if (group) {
+      matching.sort((a, b) => groupOf(a, group).name.localeCompare(groupOf(b, group).name) || groupOf(a, group).key.localeCompare(groupOf(b, group).key))
+      for (const entry of matching) groups[groupOf(entry, group).key] = (groups[groupOf(entry, group).key] ?? 0) + 1
+    }
     const start = query.cursor ? matching.findIndex((entry) => entry.id === query.cursor) + 1 : 0
     const page = matching.slice(start, start + query.limit)
     const withCost = seesCost(context)
@@ -213,13 +263,14 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
       asOf: toUtcIso(now),
       requests: page.map((entry) => requestView(entry, withCost)),
       matching: matching.length,
+      ...(group ? { groups } : {}),
       nextCursor: start + query.limit < matching.length ? page[page.length - 1]!.id : null,
     }
   })
 }
 
-/** purchasing.view: the "To handle" tiles over the same queue. */
-export async function requestCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly kind?: RequestKind | undefined }) {
+/** purchasing.view: the "To handle" tiles over the same queue. N33: under the search and the filter bar, as the rows. */
+export async function requestCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly kind?: RequestKind | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
   const today = businessDate(now)
@@ -228,7 +279,7 @@ export async function requestCounts(caller: CommandCaller, query: { readonly sit
     const plan: Prisma.MaterialRequirementWhereInput = { OR: [{ decision: 'OPEN' }, { decision: 'ORDERED', decidedAt: todayRange }] }
     const asked: Prisma.PurchaseRequestWhereInput = { OR: [{ status: { in: ['OPEN', 'PENDING_APPROVAL'] } }, { status: 'CONVERTED', convertedAt: todayRange }] }
     const built = await queueOf(client, actorOf(context), { siteId: query.siteId, kind: query.kind, plan, withReorder: true, asked }, today)
-    return { asOf: toUtcIso(now), ...requestTiles(built, today) }
+    return { asOf: toUtcIso(now), ...requestTiles(built.filter(barTest(actorOf(context), query, today)), today) }
   })
 }
 

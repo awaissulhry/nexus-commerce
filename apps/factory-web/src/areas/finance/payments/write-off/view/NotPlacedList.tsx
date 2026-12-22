@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -14,6 +14,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, money } from '../../../_shared/model'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES } from '../../riba/depth'
 import type { UnappliedPayment } from '../api'
+// N33: the filter bar.
+import { NOT_PLACED_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 export interface NotPlacedListModel {
   prefix: string
@@ -21,11 +24,14 @@ export interface NotPlacedListModel {
   items: UnappliedPayment[] | null
   more: boolean
   problem: string | null
+  /** N33: the filter bar's term. */
+  filter?: string
   /** Design cases: the starting selection. */
   selected?: string[]
 }
 
 export interface NotPlacedListActions {
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onMore?: () => void
   onExport?: (ids: string[]) => void
@@ -81,18 +87,6 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
       ) : null
     const WriteOffCell = ({ data }: ICellRendererParams<UnappliedPayment>) => (data ? data.writeOffWithinTolerance ? <Pill tone="info">{p('notPlaced.withinTolerance')}</Pill> : <span>—</span> : null)
     const BankCell = ({ data }: ICellRendererParams<UnappliedPayment>) => (data ? <span>{data.bankLine ? p('notPlaced.bankLine', { date: day(data.bankLine.bookedOn) }) : p('notPlaced.byHand')}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<UnappliedPayment>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': p('notPlaced.rowMenu', { reference: data.externalRef }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'date', headerName: t('col.receivedOn'), minWidth: 140, flex: 0.9, cellRenderer: DateCell },
       { colId: 'customer', headerName: t('col.customer'), minWidth: 160, flex: 1.3, cellRenderer: CustomerCell },
@@ -105,7 +99,13 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
       { colId: 'waiting', headerName: p('notPlaced.col.waiting'), minWidth: 150, flex: 1, cellRenderer: WaitCell },
       { colId: 'writeOff', headerName: p('notPlaced.col.writeOff'), minWidth: 150, flex: 0.9, cellRenderer: WriteOffCell },
       { colId: 'bank', headerName: p('notPlaced.col.bank'), minWidth: 150, flex: 0.9, cellRenderer: BankCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<UnappliedPayment>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+        ],
+        menuLabel: (data) => p('notPlaced.rowMenu', { reference: data.externalRef }),
+      }),
     ]
   }, [p, t, locale, model.price])
 
@@ -113,7 +113,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.problem ? (
     <EmptyState title={p('notPlaced.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={p('notPlaced.empty.title')} description={p('notPlaced.empty.body')} />
   ) : undefined
   return (
@@ -124,6 +124,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
       columns={columns}
       count={items ? p(model.more ? 'notPlaced.countMore' : 'notPlaced.count', { count: items.length }) : '—'}
       tools={tools}
+      filter={listFilter(NOT_PLACED_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: {} })}
       listKey="finance.payments.not-placed"
       selection={{
         selected,

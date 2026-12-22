@@ -37,6 +37,10 @@ import { listPriceText, priceFrom, type ChainLevel, type ListPrice } from '../pr
 export const UNIT_PRICE_SOURCES = ['AGREED', 'OFFER', 'LIST'] as const
 export type UnitPriceSource = (typeof UNIT_PRICE_SOURCES)[number]
 
+/** Where the price of a Draft / Sent line comes from (s2-lines-tabs): our price typed by hand on the line (HAND) first, else the above. */
+export const REQUEST_PRICE_SOURCES = ['HAND', ...UNIT_PRICE_SOURCES] as const
+export type RequestPriceSource = (typeof REQUEST_PRICE_SOURCES)[number]
+
 /** What is priced. */
 export interface AgreedOrListPriceAsk {
   /** The customer (the order's party). */

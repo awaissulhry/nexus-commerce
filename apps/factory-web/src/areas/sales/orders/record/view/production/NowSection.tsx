@@ -132,7 +132,7 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
   let body
   if (!state || state.status === 'loading') body = <PartReading rows={3} height={28} />
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.now.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
-  else if (model.flow) body = <FlowNow order={order} model={model} />
+  else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} /> // FR-10 (R2 #10): + actions (the baskets' Try again)
   else {
     body = (
       <div className="fw-pt-now">

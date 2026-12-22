@@ -93,6 +93,7 @@
     "dateHint": "Il giorno in cui vorreste la merce. Nella risposta diciamo cosa possiamo fare.",
     "shipTo": "Consegna a",
     "shipToHint": "Uno dei vostri indirizzi di consegna.",
+    "shipToHidden": "Nascosto dal vostro Admin",
     "shipToWaiting": "Un indirizzo nuovo: lo verifichiamo prima della prima consegna. Potete comunque inviare.",
     "shipToUsual": "Non scelto",
     "shipToChoiceWaiting": "{place} (in attesa della nostra verifica)",

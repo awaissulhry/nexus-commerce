@@ -50,6 +50,8 @@ export interface LimitsQuery {
   readonly companyId: string | null
   readonly view: LimitView
   readonly q: string | null
+  /** N33: the filter bar's term (the views' counts are under it). */
+  readonly f?: string
   readonly cursor?: number | null
   /** F-CM-301 (customer MONEY tab; the API's S2): one customer's row (it has one only with a limit); absent: the request of today. */
   readonly partyId?: string | null
@@ -62,6 +64,7 @@ export async function getCreditLimits(api: ApiClient, query: LimitsQuery): Promi
       ...(query.companyId ? { companyId: query.companyId } : {}),
       view: query.view,
       ...(query.q ? { q: query.q } : {}),
+      ...(query.f ? { f: query.f } : {}), // N33
       ...(query.cursor ? { cursor: String(query.cursor) } : {}),
       ...(query.partyId ? { partyId: query.partyId } : {}), // F-CM-301
       limit: '100',

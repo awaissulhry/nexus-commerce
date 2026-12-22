@@ -58,8 +58,11 @@ export interface ToolbarButtonProps
    * icon button, which is why three pages each invented one.
    */
   variant?: 'bare' | 'boxed'
-  /** `sm` is 24x24 rather than 28x28, for a dense action column. */
-  size?: 'md' | 'sm'
+  /**
+   * `sm` is 24x24 rather than 28x28, for a dense action column. `lg` (ds-controls PR-D, 2026-12-19) is 36x36 with the 8 px
+   * corner, for a top bar whose buttons are 36 px tall (the Factory portal's bar, its design's `.ptop .tbtn`).
+   */
+  size?: 'md' | 'sm' | 'lg'
   /**
    * `danger` turns the HOVER red. For a button whose only cue that it destroys something is that
    * colour — `.del`, `.mbrm`, `.strm`. Their wash measured 5.94:1; the DS note-error pair is
@@ -131,7 +134,7 @@ export function ToolbarButton({
       disabled={disabled}
       aria-label={label}
       {...(active !== undefined && !isDisclosure ? { 'aria-pressed': active } : {})}
-      className={cx('nds-tbtn', variant === 'boxed' && 'boxed', size === 'sm' && 'sm', tone === 'danger' && 'danger', revealOnRowHover && 'reveal', className)}
+      className={cx('nds-tbtn', variant === 'boxed' && 'boxed', size === 'sm' && 'sm', size === 'lg' && 'lg', tone === 'danger' && 'danger', revealOnRowHover && 'reveal', className)}
       {...rest}
     >
       {icon}

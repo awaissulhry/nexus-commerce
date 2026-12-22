@@ -6,7 +6,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { liveMatches, useLive } from '../../quality/_shared/hooks'
-import { findCustomers, listProfiles, listTemplates, PAGE_SIZE, type PartyOption, type ProfileRow, type TemplateOption, type Tiles } from './api'
+import { listProfiles, listTemplates, PAGE_SIZE, type ProfileRow, type TemplateOption, type Tiles } from './api'
 import { addressOf, addressText, HOME_ADDRESS, mtmCan, queryOf, quoteHref, readProblem, recordHref, type ListAddress, type Notice } from './model'
 import { MtmMessages } from './parts'
 // ---- F-SA-222 (sales page plan N7, pick P12; 12-lists-board §4.4, §4.7): Orders | Riders ----
@@ -106,8 +106,6 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
-  // B-W2b-371 (XF2:03): the customers for "By customer" (read once, with parties.view).
-  const [customers, setCustomers] = useState<readonly PartyOption[] | null>(null)
   const offset = useRef(0)
   const readId = useRef(0)
   const queryKey = JSON.stringify(queryOf(address))
@@ -139,13 +137,6 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   }, [load])
 
   useEffect(() => {
-    if (!can.parties) return
-    findCustomers(api, '', companyId)
-      .then(setCustomers)
-      .catch(() => setCustomers(null))
-  }, [api, can.parties, companyId])
-
-  useEffect(() => {
     if (!can.styles) return
     listTemplates(api, { status: 'ALL' })
       .then((answer) => setTemplates(answer.templates))
@@ -153,14 +144,17 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   }, [api, can.styles])
 
   const more = useCallback(async () => {
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listProfiles(api, queryOf(address, offset.current))
+      if (id !== readId.current) return
       offset.current += page.rows.length
       setRows((now) => {
         const items = [...(now.items ?? []), ...page.rows.filter((row) => !now.items?.some((seen) => seen.id === row.id))]
         return { items, more: page.matching > items.length && page.rows.length === PAGE_SIZE, problem: null, matching: page.matching }
       })
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }, [api, address])
@@ -219,7 +213,6 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
     measurements: measurements.model,
     link: link.model,
     quote: quote.model,
-    customers,
     segments: segmentsOf(prefix, 'riders', segmented), // F-SA-222
   }
 

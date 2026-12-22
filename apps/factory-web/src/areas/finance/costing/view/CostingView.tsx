@@ -4,36 +4,38 @@ import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Search, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric, type MetricLinkComponent } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import { COST_LEDGER_FILTERS, STANDARD_COST_FILTERS, WORK_ORDER_COST_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { COST_ENTRY_KINDS, type CostEntryKind, type CostTiles, type LedgerEntry, type MethodView, type StandardCost, type WorkOrderCostRow } from '../api'
+import type { CostTiles, LedgerEntry, MethodView, StandardCost, WorkOrderCostRow } from '../api'
 import {
   basisPhrase,
   COSTING_NAMESPACE,
   decimalText,
   methodPhrase,
   moneyText,
+  overOnly,
   pctText,
   printHref,
   quantityText,
   reverseHeld,
-  ROW_VIEWS,
   signedMoney,
   stylesHref,
   unitCostText,
   varianceTone,
+  withOver,
   workOrderHref,
   type CostingAddress,
   type CostingCan,
   type CsvWords,
   type Phrase,
-  type RowView,
 } from '../model'
 import { ReverseDialog, WorkOrderCostDialog, type DetailState, type ReverseState } from './CostDialogs'
 // B-W2b-424: the Status with the close (open · final · closed W2b).
@@ -71,7 +73,6 @@ export interface CostingModel {
   readonly workOrders: ListPart<WorkOrderCostRow> & { readonly tiles: CostTiles | null }
   readonly standards: ListPart<StandardCost>
   readonly ledger: ListPart<LedgerEntry>
-  readonly ledgerKind: CostEntryKind | null
   /** When the shown answer was read (ms; "Read at 09:40": the DS AsOf speaks English only). */
   readonly readAt: number | null
   readonly live: LiveState
@@ -91,7 +92,8 @@ export type CostingPart = 'workOrders' | 'standards' | 'ledger' | 'detail'
 
 export interface CostingActions {
   onSite?: (siteId: string | null) => void
-  onRows?: (rows: RowView) => void
+  /** N33: a filter bar (or the tile that is one of its fields) changed: the address keys it changes. */
+  onBar?: (next: Partial<Pick<CostingAddress, 'f' | 'f2' | 'f3'>>) => void
   onMonth?: (month: string | null) => void
   onSearch?: (text: string) => void
   onRetry?: (part: CostingPart) => void
@@ -99,11 +101,12 @@ export interface CostingActions {
   onShowUpdates?: () => void
   /** Open (an id) or close (null) a work order's cost. */
   onOpen?: (workOrderId: string | null) => void
-  onLedgerKind?: (kind: CostEntryKind | null) => void
   /** Open (an entry) or close (null) Reverse entry. */
   onReverse?: (entry: LedgerEntry | null) => void
   onReverseSubmit?: (reason: string) => void
-  /** The CSV of these rows (the view, or the rows chosen), with the words of its headings and cells and its file name. */
+  /** N33: the CSV of every row of this view, the pages not read yet too. */
+  onExportAll?: (words: CsvWords, fileName: string) => void
+  /** The CSV of the rows chosen, with the words of its headings and cells and its file name. */
   onExport?: (rows: readonly WorkOrderCostRow[], words: CsvWords, fileName: string) => void
   onDismissNotice?: () => void
 }
@@ -126,7 +129,7 @@ const LinkTile: MetricLinkComponent = ({ href, className, children }) => (
  */
 export function CostingView({ model, actions, ppv = null, mass = null, variances = null }: { model: CostingModel; actions?: CostingActions; ppv?: ReactNode; /** B-W2b-430: the band's Mass cost update (its button and pop-up). */ mass?: ReactNode; /** B-W2b-GB02 (G053): Variances by work order (after the purchase price variance). */ variances?: ReactNode }) {
   return (
-    <WithMessages namespaces={[COSTING_NAMESPACE, 'lists', /* B-W2b-424 */ CLOSE_NS]}>
+    <WithMessages namespaces={[COSTING_NAMESPACE, 'lists', /* B-W2b-424 */ CLOSE_NS, /* N33: the bar's status words */ 'production-work-orders']}>
       <Costing model={model} actions={actions} ppv={ppv} mass={mass} variances={variances} />
     </WithMessages>
   )
@@ -135,6 +138,7 @@ export function CostingView({ model, actions, ppv = null, mass = null, variances
 function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel; actions?: CostingActions; ppv: ReactNode; mass: ReactNode; variances: ReactNode }) {
   const t = useT(COSTING_NAMESPACE)
   const stateWords = useCostStateWords()
+  const orderWords = useT('production-work-orders')
   const lists = useT('lists')
   const locale = useLocale()
   const [selectedOwn, setSelected] = useState<string[]>([])
@@ -298,15 +302,6 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
         )
       return <span className="fw-fco-muted">—</span>
     }
-    const ActionCell = ({ data }: ICellRendererParams<LedgerEntry>) => {
-      if (!data) return null
-      const held = reverseHeld(data, can)
-      return (
-        <Button size="sm" variant="quiet" heldReason={held ? t(held.key, held.params) : null} onClick={() => actions?.onReverse?.(data)} aria-label={t('ledger.reverseLabel', { number: data.workOrder.number, event: t(`event.${data.event}`) })}>
-          <Undo2 size={13} aria-hidden /> {t('ledger.reverse')}
-        </Button>
-      )
-    }
     return [
       { colId: 'date', headerName: t('ledger.col.date'), minWidth: 110, flex: 0.6, cellRenderer: DateCell },
       { colId: 'workOrder', headerName: t('ledger.col.workOrder'), minWidth: 120, flex: 0.7, cellRenderer: WorkOrderCell },
@@ -315,7 +310,22 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
       { colId: 'quantity', headerName: t('ledger.col.quantity'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
       ...(can.cost ? [{ colId: 'value', headerName: t('ledger.col.value'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<LedgerEntry>] : []),
       { colId: 'reversal', headerName: t('ledger.col.reversal'), minWidth: 150, flex: 1, cellRenderer: ReversalCell },
-      { colId: 'action', headerName: t('ledger.col.action'), minWidth: 120, flex: 0.6, cellRenderer: ActionCell, sortable: false },
+      actionsColumn<LedgerEntry>({
+        primary: {
+          id: 'reverse',
+          label: (
+            <>
+              <Undo2 size={13} aria-hidden /> {t('ledger.reverse')}
+            </>
+          ),
+          onClick: (data: LedgerEntry) => actions?.onReverse?.(data),
+          disabled: (data: LedgerEntry) => {
+            const held = reverseHeld(data, can)
+            return held ? t(held.key, held.params) : null
+          },
+          ariaLabel: (data: LedgerEntry) => t('ledger.reverseLabel', { number: data.workOrder.number, event: t(`event.${data.event}`) }),
+        },
+      }),
     ]
   }, [t, locale, model.prefix, can, actions])
 
@@ -329,7 +339,7 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
 
   const tiles = model.workOrders.tiles
   const picked = (rows ?? []).filter((row) => selected.includes(row.workOrder.id))
-  const filtered = model.address.site !== null || model.address.q !== null || model.address.rows !== 'all'
+  const filtered = model.address.site !== null || model.address.q !== null
   const method = model.method ? methodPhrase(model.method) : null
   const methodName = model.method && model.method.method !== 'UNDECIDED' ? t(`method.name.${model.method.method}`) : ''
   const csvWords: CsvWords = {
@@ -346,8 +356,8 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
       label: t('tiles.over'),
       value: tiles ? (tiles.overStandard === null ? '—' : String(tiles.overStandard)) : '—',
       hint: t('tiles.overHint'),
-      onClick: () => actions?.onRows?.(model.address.rows === 'over' ? 'all' : 'over'),
-      active: model.address.rows === 'over',
+      onClick: () => actions?.onBar?.({ f: withOver(model.address, !overOnly(model.address)) }),
+      active: overOnly(model.address),
     },
     ...(can.cost
       ? ([
@@ -372,22 +382,12 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
       }}
     />
   )
-  const rowsTool = (
-    <Select size="sm" aria-label={t('rows.label')} value={model.address.rows} onChange={(event) => actions?.onRows?.(event.target.value as RowView)}>
-      {ROW_VIEWS.map((view) => (
-        <option key={view} value={view}>
-          {t(`rows.${view}`, { month: monthText(model.period.month) })}
-        </option>
-      ))}
-    </Select>
-  )
   const clear = (
     <Button
       size="sm"
       onClick={() => {
         setTyped(null)
         actions?.onSite?.(null)
-        actions?.onRows?.('all')
         actions?.onSearch?.('')
       }}
     >
@@ -396,13 +396,13 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
   )
   const woState = model.workOrders.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.workOrders.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.('workOrders')}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
     filtered ? <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} /> : <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
   ) : undefined
 
   const standardsState = model.standards.problem ? (
     <EmptyState title={t('standards.failed')} description={t(model.standards.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.('standards')}>{t('common.retry')}</Button>} />
-  ) : model.standards.rows && model.standards.rows.length === 0 ? (
+  ) : model.standards.rows && model.standards.rows.length === 0 && !model.address.f2 ? (
     <EmptyState
       title={t('standards.empty.title')}
       description={t('standards.empty.body', { day: dayText(model.period.to) })}
@@ -418,7 +418,7 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
 
   const ledgerState = model.ledger.problem ? (
     <EmptyState title={t('ledger.failed')} description={t(model.ledger.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.('ledger')}>{t('common.retry')}</Button>} />
-  ) : model.ledger.rows && model.ledger.rows.length === 0 ? (
+  ) : model.ledger.rows && model.ledger.rows.length === 0 && !model.address.f3 ? (
     <EmptyState title={t('ledger.empty.title')} description={t('ledger.empty.body', { month: monthText(model.period.month) })} />
   ) : undefined
 
@@ -461,7 +461,7 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
             align="right"
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
-              { id: 'export', label: t('band.export'), onSelect: () => rows && actions?.onExport?.(rows, csvWords, fileName), ...(rows && rows.length > 0 ? {} : { disabled: true, description: t('band.exportHeld') }) },
+              { id: 'export', label: t('band.export'), onSelect: () => actions?.onExportAll?.(csvWords, fileName), ...(rows && rows.length > 0 ? {} : { disabled: true, description: t('band.exportHeld') }) },
               { id: 'ledger', label: t('band.ledger'), href: '#fw-fco-ledger' },
               { id: 'print', label: t('band.print'), href: printHref(model.prefix, model.address), target: '_blank' },
             ]}
@@ -517,7 +517,12 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
           columns={woColumns}
           count={rows ? t('list.count', { count: rows.length }) : '—'}
           search={search}
-          tools={rowsTool}
+          filter={listFilter(WORK_ORDER_COST_FILTERS, {
+            term: model.address.f,
+            onTerm: (f) => actions?.onBar?.({ f }),
+            words: { status: (value) => orderWords(`status.${value}`), reason: (value) => t(`reason.${value}`) },
+            labels: { over: t('row.over') },
+          })}
           selection={{
             selected,
             onChange: setSelected,
@@ -565,6 +570,12 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
           rowId={(row) => row.id}
           columns={standardColumns}
           count={model.standards.rows ? t('standards.count', { count: model.standards.rows.length }) : '—'}
+          filter={listFilter(STANDARD_COST_FILTERS, {
+            term: model.address.f2,
+            onTerm: (f2) => actions?.onBar?.({ f2 }),
+            words: { kind: (value) => t(`itemKind.${value}`), source: (value) => t(`source.${value}`) },
+            labels: { source: t('standards.source') },
+          })}
           more={model.standards.more ? { label: t('list.more'), onMore: () => actions?.onMore?.('standards') } : null}
           onHelp={() => setHelp(true)}
           state={standardsState}
@@ -591,16 +602,7 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
           rowId={(row) => row.id}
           columns={ledgerColumns}
           count={model.ledger.rows ? t('ledger.count', { count: model.ledger.rows.length }) : '—'}
-          tools={
-            <Select size="sm" aria-label={t('ledger.kindLabel')} value={model.ledgerKind ?? ''} onChange={(event) => actions?.onLedgerKind?.((event.target.value || null) as CostEntryKind | null)}>
-              <option value="">{t('ledger.allKinds')}</option>
-              {COST_ENTRY_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-          }
+          filter={listFilter(COST_LEDGER_FILTERS, { term: model.address.f3, onTerm: (f3) => actions?.onBar?.({ f3 }), words: { kind: (value) => t(`kind.${value}`) } })}
           more={model.ledger.more ? { label: t('list.more'), onMore: () => actions?.onMore?.('ledger') } : null}
           onHelp={() => setHelp(true)}
           state={ledgerState}

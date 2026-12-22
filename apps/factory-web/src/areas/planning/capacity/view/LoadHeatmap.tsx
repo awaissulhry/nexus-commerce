@@ -44,17 +44,17 @@ export function LoadHeatmap({ model, actions, words, capacityWords }: { model: C
     cells.current.get(`${next.row}:${next.col}`)?.focus()
   }
   return (
-    <section className="fw-pch" aria-labelledby="fw-pch-title">
-      <div className="fw-pch-head">
-        <h2 className="fw-pch-title" id="fw-pch-title">
+    <section className="fw-ldm" aria-labelledby="fw-ldm-title">
+      <div className="fw-ldm-head">
+        <h2 className="fw-ldm-title" id="fw-ldm-title">
           {t('cp.heat.title')}
         </h2>
         <span className="fw-pc-hint">{data ? t('cp.heat.hint', { count: data.weeks.length, weeks: String(data.weeks.length), from: dayWords(data.from, locale), to: dayWords(data.to, locale) }) : t('cp.heat.hintPlain')}</span>
       </div>
-      <ul className="fw-pch-legend" aria-label={t('cp.heat.legend')}>
+      <ul className="fw-ldm-legend" aria-label={t('cp.heat.legend')}>
         {legendOf(words).map((entry) => (
           <li key={entry.band}>
-            <span className={`fw-pch-swatch ${BAND_CLASS[entry.band]}`} aria-hidden="true">
+            <span className={`fw-ldm-swatch ${BAND_CLASS[entry.band]}`} aria-hidden="true">
               {entry.band === 'UNKNOWN' ? '—' : ''}
             </span>
             {entry.label}
@@ -62,8 +62,8 @@ export function LoadHeatmap({ model, actions, words, capacityWords }: { model: C
         ))}
       </ul>
       {heat.status === 'loading' ? (
-        <div className="fw-pch-frame" aria-busy="true" aria-label={t('cp.heat.reading')}>
-          <div className="fw-pch-axes">
+        <div className="fw-ldm-frame" aria-busy="true" aria-label={t('cp.heat.reading')}>
+          <div className="fw-ldm-axes">
             <span className="fw-pc-hint">{t('cp.heat.axisLanes')}</span>
             <span className="fw-pc-hint">{t('cp.heat.axisWeeks')}</span>
           </div>
@@ -85,15 +85,15 @@ export function LoadHeatmap({ model, actions, words, capacityWords }: { model: C
       ) : data && data.lanes.length === 0 ? (
         <EmptyState icon={<Grid3x3 size={24} aria-hidden />} title={t('cp.heat.emptyTitle')} description={t('cp.heat.emptyBody')} />
       ) : data ? (
-        <div className="fw-pch-scroll">
-          <table className="fw-pch-table" aria-label={t('cp.heat.label', { site: data.site.name })}>
+        <div className="fw-ldm-scroll">
+          <table className="fw-ldm-table" aria-label={t('cp.heat.label', { site: data.site.name })}>
             <thead>
               <tr>
-                <th scope="col" className="fw-pch-lanehead">
+                <th scope="col" className="fw-ldm-lanehead">
                   {t('cp.heat.axisLanes')}
                 </th>
                 {data.weeks.map((week) => (
-                  <th key={week.key} scope="col" className="fw-pch-weekhead">
+                  <th key={week.key} scope="col" className="fw-ldm-weekhead">
                     {heatWeekLabel(week, capacityWords)}
                   </th>
                 ))}
@@ -104,7 +104,7 @@ export function LoadHeatmap({ model, actions, words, capacityWords }: { model: C
                 const named = heatLaneWords(lane, words)
                 return (
                   <tr key={heatLaneKey(lane)}>
-                    <th scope="row" className="fw-pch-lane">
+                    <th scope="row" className="fw-ldm-lane">
                       <span className="fw-pc-ellipsis">{named.name}</span>
                       <span className="fw-pc-cell-sub fw-pc-ellipsis">{named.sub}</span>
                     </th>
@@ -113,14 +113,14 @@ export function LoadHeatmap({ model, actions, words, capacityWords }: { model: C
                       const label = heatCellWords(lane, cell, words)
                       const tabbable = focus.row === row && focus.col === col
                       return (
-                        <td key={cell.key} className="fw-pch-td">
+                        <td key={cell.key} className="fw-ldm-td">
                           <button
                             type="button"
                             ref={(element) => {
                               if (element) cells.current.set(`${row}:${col}`, element)
                               else cells.current.delete(`${row}:${col}`)
                             }}
-                            className={`fw-pch-cell ${BAND_CLASS[cell.band]}`}
+                            className={`fw-ldm-cell ${BAND_CLASS[cell.band]}`}
                             aria-label={label}
                             title={label}
                             tabIndex={tabbable ? 0 : -1}
@@ -271,8 +271,8 @@ export function WorkshopCellDetail({ model, actions, lines, words, capacityWords
       {at ? (
         <div className="fw-pc-detail">
           <LoadBar size="md" label={title} labelVisible={false} booked={Number(at.cell.booked)} available={at.cell.available === null ? undefined : Number(at.cell.available)} words={at.line.unit === 'PIECES' ? pieceWords : kit.load} locale={INTL_LOCALE[locale]} />
-          <section aria-labelledby="fw-pch-how">
-            <h3 id="fw-pch-how" className="fw-pc-text">
+          <section aria-labelledby="fw-ldm-how">
+            <h3 id="fw-ldm-how" className="fw-pc-text">
               <b>{t('cp.how.titleShort')}</b>
             </h3>
             <ul className="fw-pc-list">

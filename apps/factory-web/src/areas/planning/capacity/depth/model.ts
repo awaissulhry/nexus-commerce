@@ -1,4 +1,7 @@
 import { HEAT_BANDS, type HeatBand } from '@nexus/factory-domain/planning/heatmap/bands'
+import { CAPACITY_FILTERS, CAPACITY_VALUES, laneFacts, type CapacityFacts } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { rowChoices } from '../../../../list-frame/filters/model'
 import { formatNumber } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -54,10 +57,10 @@ export const kindOfTag = (tag: string): string | null => (tag === 'all' || tag =
 export const todayWorkshopCell = (line: WorkshopLine, today: string): WorkshopCell | null => line.cells.find((cell) => cell.from <= today && today <= cell.to) ?? null
 
 /** The workshop lines a tile shows: every line (no tile), the lines over this week ('subs'); our lanes' tiles show none. */
-export function workshopLinesOf(subs: Subcontractors | null, tile: CapacityTile | null): WorkshopLine[] {
+export function workshopLinesOf(subs: Pick<Subcontractors, 'lanes'> | null, tile: CapacityTile | null): WorkshopLine[] {
   if (!subs) return []
   if (tile === null) return [...subs.lanes]
-  if (tile === 'subs') return subs.lanes.filter((line) => todayWorkshopCell(line, subs.today)?.over ?? false)
+  if (tile === 'subs') return subs.lanes.filter((line) => line.overThisWeek)
   return []
 }
 
@@ -66,8 +69,22 @@ export type CapacityRow = { kind: 'lane'; key: string; lane: CapacityLane } | { 
 
 export const laneRowKey = (lane: Pick<CapacityLane, 'kind' | 'id'>): string => `${lane.kind}:${lane.id}`
 
+/** N33: the lanes and the workshop lines under the filter bar. Both answers are the whole site: the tiles count these, the table shows these. */
+export function underBar(capacity: Pick<Capacity, 'lanes'>, subs: Pick<Subcontractors, 'lanes'> | null, f: string): { own: { lanes: CapacityLane[] }; workshops: { lanes: WorkshopLine[] } | null } {
+  const passes = rowTest<typeof CAPACITY_FILTERS, CapacityFacts>(CAPACITY_FILTERS, readTerm(CAPACITY_FILTERS, f, () => true).asks, CAPACITY_VALUES, '')
+  return {
+    own: { lanes: capacity.lanes.filter((lane) => passes(laneFacts(lane))) },
+    workshops: subs && { lanes: subs.lanes.filter((line) => passes({ id: line.id, over: line.known ? line.overall.over : null })) },
+  }
+}
+
+/** N33: the choices of the bar: every line, work centre and workshop of the site, each once. Null: not read yet. */
+export const laneChoices = (capacity: Pick<Capacity, 'lanes'> | null, subs: Pick<Subcontractors, 'lanes'> | null) => ({
+  lane: rowChoices(capacity && [...capacity.lanes, ...(subs?.lanes ?? [])], (row) => ({ value: row.id, label: `${row.code} · ${row.name}` })),
+})
+
 /** The table's rows for a tile: our lanes as B-W2a-70 filters them, then the workshop lines. */
-export function rowsOf(capacity: Capacity, subs: Subcontractors | null, tile: CapacityTile | null): CapacityRow[] {
+export function rowsOf(capacity: Pick<Capacity, 'lanes'>, subs: Pick<Subcontractors, 'lanes'> | null, tile: CapacityTile | null): CapacityRow[] {
   const lanes = tile === 'subs' ? [] : lanesOf(capacity, tile)
   return [...lanes.map((lane): CapacityRow => ({ kind: 'lane', key: laneRowKey(lane), lane })), ...workshopLinesOf(subs, tile).map((line): CapacityRow => ({ kind: 'workshop', key: workshopRowKey(line), line }))]
 }

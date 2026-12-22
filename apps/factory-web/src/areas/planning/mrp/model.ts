@@ -4,6 +4,10 @@ import type { LiveState } from '../../_shared/buying/hooks'
 import type { Drafted, Explain, OpenDraft, Plan, PlanLine, PlanRun, SendCard, SendOutcome, SetAsideReason, Shortage, Shortages, StockLine } from './api'
 // B-W2b-335: the W2b parts (To make, action messages, the run log, the projected stock of a material).
 import type { DepthActions, DepthModel } from './depth/model'
+// N33: the filter bars of the plan's lines and of Short on open work orders.
+import { MRP_FILTERS, MRP_MESSAGE_FILTERS, MRP_SHORT_FILTERS, MRP_SHORT_VALUES, MRP_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * What to buy & make (SCR-055) — the screen's rules, pure: the saved views (the tiles are some of them), which lines a
@@ -13,6 +17,9 @@ import type { DepthActions, DepthModel } from './depth/model'
  */
 
 export const PLAN_VIEWS = ['open', 'toBuy', 'late', 'make', 'held', 'inDraft', 'ordered', 'setAside', 'leather', 'all', 'shortWo', 'toMake'] as const
+
+/** N33: the Rows menu. A decision (in a draft PO, ordered, set aside) is the filter bar's, and its tile's. */
+export const ROW_VIEWS: readonly PlanView[] = PLAN_VIEWS.filter((view) => !['inDraft', 'ordered', 'setAside'].includes(view))
 
 /** The MRP every day words (B-W2a-70: Short on open work orders, the pegging tree, Send n): `messages/<locale>/planning-mrp.json`. */
 export const MRP_NAMESPACE = 'planning-mrp'
@@ -57,14 +64,107 @@ export function inView(line: PlanLine, view: PlanView): boolean {
   }
 }
 
-/** The tiles: saved views whose counts come from the run (never from the filtered lines). */
-export const TILES: readonly { id: string; view: PlanView; count: (summary: Plan['summary']) => number }[] = Object.freeze([
-  { id: 'toBuy', view: 'toBuy', count: (summary) => summary.toBuy },
-  { id: 'late', view: 'late', count: (summary) => summary.orderByPassed },
-  { id: 'make', view: 'make', count: (summary) => summary.toMake },
-  { id: 'inDraft', view: 'inDraft', count: (summary) => summary.inDraftPurchaseOrder },
-  { id: 'setAside', view: 'setAside', count: (summary) => summary.setAside },
+/** The tiles: saved views. N33: each counts the lines it opens, under the filter bar and the search (`tileCount`). */
+export const TILES: readonly { id: string; view: PlanView }[] = Object.freeze([
+  { id: 'toBuy', view: 'toBuy' },
+  { id: 'late', view: 'late' },
+  { id: 'make', view: 'make' },
+  { id: 'inDraft', view: 'inDraft' },
+  { id: 'setAside', view: 'setAside' },
 ])
+
+// ── N33: the filter bars ──
+/** The page's address as its bars read it: the lines' term (`?f=`) and the short list's own (`?f2=`). */
+export interface PlanAddress {
+  view: PlanView
+  q: string
+  f: string
+  f2: string
+}
+const CLOSED = ['DRAFT', 'ORDERED', 'IGNORED'] as const
+/** A decision is a view of its own (its tile is pressed); To buy, To make and the order-by day are also fields of the bar: one picked there takes the view's place. */
+export const PLAN_BAR = addressBar<typeof MRP_FILTERS, PlanAddress>(MRP_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'decision',
+    states: { inDraft: 'DRAFT', ordered: 'ORDERED', setAside: 'IGNORED' },
+    all: 'all',
+    base: 'open',
+    excludes: { toBuy: CLOSED, late: CLOSED, make: CLOSED },
+    about: { toBuy: 'action', make: 'action', late: 'orderBy' },
+  },
+})
+/** The page's whole address: with the two lists of To make (`?f3=` and its search `?mq=`; `?f4=` and its switch `?messages=all`), the site and what is open. */
+export interface PlanPlace extends PlanAddress {
+  f3: string
+  mq: string
+  f4: string
+  messages: 'open' | 'all'
+  site: string | null
+  line: string | null
+  profile: string | null
+}
+/** The action messages' bar: a decision picked there (done, ignored) turns their switch to All; the switch takes the decision out of the bar. */
+export const MESSAGE_BAR = barAt<PlanPlace>('f4', addressBar<typeof MRP_MESSAGE_FILTERS, PlanPlace>(MRP_MESSAGE_FILTERS, { views: { key: 'messages', field: 'status', states: {}, all: 'all', base: 'open' } }))
+
+export function placeOf(params: { get(name: string): string | null } | null | undefined): PlanPlace {
+  const text = (key: string): string => params?.get(key) ?? ''
+  const f4 = termOfAddress(params, 'f4')
+  return {
+    view: viewOf(text('view')),
+    q: text('q'),
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
+    mq: text('mq').trim().slice(0, 100),
+    f4,
+    // A link that asks for decided messages and not for All would show no row: it means All.
+    messages: text('messages') === 'all' || valuesIn(MRP_MESSAGE_FILTERS, f4, 'status').length > 0 ? 'all' : 'open',
+    site: text('site') || null,
+    line: text('line') || null,
+    profile: text('profile') || null,
+  }
+}
+
+/** The address of a place ("?site=…"; nothing for the page as it opens): every term of it, so a change of one never drops another. */
+export function placeQuery(place: PlanPlace): string {
+  const query = new URLSearchParams()
+  const set = (key: string, value: string | null) => value && query.set(key, value)
+  set('site', place.site)
+  set('view', place.view === 'open' ? '' : place.view)
+  set('q', place.q.trim())
+  set('f', place.f)
+  set('f2', place.f2)
+  set('f3', place.f3)
+  set('mq', place.mq.trim())
+  set('f4', place.f4)
+  set('messages', place.messages === 'all' ? 'all' : '')
+  set('line', place.line)
+  set('profile', place.profile)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+const every = () => true
+/** Whether a line is inside the bar's term. */
+export const lineFilter = (term: string | undefined, today: string): ((line: PlanLine) => boolean) => rowTest<typeof MRP_FILTERS, PlanLine>(MRP_FILTERS, readTerm(MRP_FILTERS, term, every).asks, MRP_VALUES, today)
+export const shortFilter = (term: string | undefined, today: string): ((row: Shortage) => boolean) => rowTest<typeof MRP_SHORT_FILTERS, Shortage>(MRP_SHORT_FILTERS, readTerm(MRP_SHORT_FILTERS, term, every).asks, MRP_SHORT_VALUES, today)
+
+/** The number on a tile: the lines of the plan it opens, under the search and the bar (without what the tile itself picks). */
+export function tileCount(lines: readonly PlanLine[], address: PlanAddress, view: PlanView, today: string): number {
+  const inside = lineFilter(PLAN_BAR.counts(address, view), today)
+  return lines.filter((line) => inView(line, view) && matches(line, address.q) && inside(line)).length
+}
+
+/** The search of the short list: the work order, its style, the material, the purchase order it waits for. */
+export function shortMatches(row: Shortage, q: string): boolean {
+  const needle = q.trim().toLowerCase()
+  return !needle || [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name, row.material.label, row.expected?.purchaseOrderNumber].some((text) => !!text && text.toLowerCase().includes(needle))
+}
+export const visibleShortages = (rows: readonly Shortage[], q: string, term: string, today: string): Shortage[] => {
+  const inside = shortFilter(term, today)
+  return rows.filter((row) => shortMatches(row, q) && inside(row))
+}
+// ── end N33 ──
 
 /** A search over the material, its colour, the supplier and the orders behind a line. */
 export function matches(line: PlanLine, q: string): boolean {
@@ -88,8 +188,8 @@ export function sortLines(lines: readonly PlanLine[]): PlanLine[] {
   })
 }
 
-export function visibleLines(lines: readonly PlanLine[], view: PlanView, q: string): PlanLine[] {
-  return sortLines(lines.filter((line) => inView(line, view) && matches(line, q)))
+export function visibleLines(lines: readonly PlanLine[], view: PlanView, q: string, inside: (line: PlanLine) => boolean = () => true): PlanLine[] {
+  return sortLines(lines.filter((line) => inView(line, view) && matches(line, q) && inside(line)))
 }
 
 /** A line's decision in words: open, in a draft PO, ordered (with the order's state), set aside with its reason. */
@@ -272,6 +372,9 @@ export interface PlanModel {
   plan: Loaded<Plan>
   view: PlanView
   q: string
+  /** N33: the terms of the two filter bars (`?f=`, `?f2=`). */
+  f?: string
+  f2?: string
   /** The not-counted stock behind "short although stock exists" (read when the run counts such lines). */
   held: StockLine[] | null
   live: LiveState
@@ -305,6 +408,10 @@ export interface PlanActions {
   onSite?: (siteId: string) => void
   onView?: (view: PlanView) => void
   onSearch?: (q: string) => void
+  /** N33: the bar of the lines, the bar of the short list, and "Clear filters" of an empty list (search, bar and view at once). */
+  onFilter?: (term: string) => void
+  onShortFilter?: (term: string) => void
+  onClear?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onRun?: () => void

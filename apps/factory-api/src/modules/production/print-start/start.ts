@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
@@ -8,7 +8,21 @@ import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
 import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
-import { MATERIAL_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
+import {
+  makingSiteInactiveWords, // FR-2 (R2 #16)
+  makingSiteWords,
+  MATERIAL_REASON_WORDS,
+  PRINT_REFUSED_WORDS,
+  printProblems,
+  revisionObsoleteWords, // FR-2 (R2 #16)
+  sameSizeTwice,
+  sameSizeTwiceWords,
+  WORK_ORDER_SERIES_WORDS,
+  workOrderRefusedWords,
+  type ExtraProblem,
+  type ProblemParams,
+  type WorkOrderChecks,
+} from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -18,7 +32,7 @@ import { withCreditHolds } from '../../sales/credit/check'
 import { stampOrderPictureForFloor } from '../../sales/orders/floor-picture'
 import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
-import { readWorkOrder } from '../work-orders/store'
+import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
 import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
@@ -33,7 +47,10 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
  *   2. the OrderPrint FIRST row, FIRST (its pages: each goods line's design page; its cards stay empty — the baskets come after it
  *      in this command, and the FIRST print prints every one of them: print numbers are 1 + the AGAIN rows naming a page or card)
  *   3. the missing DRAFTs, as "Make work orders…" makes them (one per style × site × revision × customer), for the person who prints
- *      (createWorkOrderInCommand, right 'PRINT'); lines with no site where the company has several plants: refused in words
+ *      (createWorkOrderInCommand, right 'PRINT'); a work order it cannot make is refused in step 4, each cause in its own words
+ *      (vid PR-17: MAKING_SITE, WORK_ORDER_SERIES, SAME_SIZE_TWICE; FR-2: MAKING_SITE_INACTIVE, REVISION_OBSOLETE; else WORK_ORDERS with
+ *      the create's own words); a size out of the
+ *      style's range is made all the same: its release warns SIZE_RANGE (the override kit's B14)
  *   4. today's release checks of every DRAFT, listed at once: law, money, structure, hold refuse (409, each problem an issue
  *      `problem/<CODE>`); a material shortage goes on only with `materialReason` (today's materialOverride.reason); owr-print-override
  *      and owr-ov-b1 (the Owner, 2026-12-04: "everything should be able to be overridden"): a release stop this person may pass
@@ -101,10 +118,10 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 
         // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
         // preview reads too (owr-s3-27: printChecksInCommand).
-        const { drafts, checks } = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
+        const { drafts, checks, refusals } = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
-        // print's audit (`warnings`).
-        const answer = printProblems(checks, await sizesToFollowProblems(tx, lines), releaseRightsOf(context, current.companyId))
+        // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
+        const answer = printProblems(checks, [...refusals, ...(await sizesToFollowProblems(tx, lines))], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
         if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
@@ -184,8 +201,17 @@ export interface PrintDraft {
 /**
  * Steps 3 and 4 of the print, in ONE place (owr-s3-27: the command runs them, and the preview runs them in a transaction it rolls back,
  * so it names every problem the press will answer — a work order still to make included): the missing DRAFTs, as "Make work orders…"
- * makes them (createWorkOrderInCommand, right 'PRINT'; lines with no site where the company has several plants: refused in words), then
- * today's release checks of every DRAFT of the order (no override), by work order.
+ * makes them (createWorkOrderInCommand, right 'PRINT'), then today's release checks of every DRAFT of the order (no override), by work
+ * order.
+ *
+ * vid PR-17 (found while scripting OFF-10, 2026-12-20: "Size 52 is not in the style's size range." came out as "a making site or a number
+ * series is missing"): a work order it cannot make is one of `refusals`, each cause its own code and words, every one at once —
+ * MAKING_SITE (lines with no site where the company has several plants), WORK_ORDER_SERIES (no active series: said once), SAME_SIZE_TWICE
+ * (two lines of one colour and size, by size), FR-2: MAKING_SITE_INACTIVE (the lines' site is not an active plant) and REVISION_OBSOLETE
+ * (the lines are ordered to an obsolete revision), by the create's issue path, else WORK_ORDERS: the create's own words (its problems',
+ * when it lists them). A size out
+ * of the style's range is no refusal: the cell is made (the create's `anySize` for the print) and its release check warns SIZE_RANGE,
+ * with the line, the size and the range (`params`). The press refuses while there is a refusal (and the whole command rolls back).
  */
 export async function printChecksInCommand(
   tools: CommandTools,
@@ -194,12 +220,18 @@ export async function printChecksInCommand(
   lines: Awaited<ReturnType<typeof goodsLinesOf>>,
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
-): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[] }> {
+): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
   const groups = await draftGroupsOf(tx, current, lines)
-  const unsited = groups.find((group) => group.siteId === null)
-  if (unsited) refusedPrint('SITE', `Choose the site in Make work orders… first: the lines of ${unsited.styleCode} name no site and the company has several plants.`)
+  const refusals: ExtraProblem[] = []
+  const refuse = (code: ExtraProblem['code'], words: string, params?: ProblemParams): void => {
+    refusals.push({ code, workOrderNumber: null, words, ...(params ? { params } : {}) })
+  }
+  // vid PR-17: no number series — no work order the print makes can be numbered (said once, not once per work order).
+  const noSeries = groups.length > 0 && !(await hasSeries(tx, current.companyId, 'WORK_ORDER'))
+  if (noSeries) refuse('WORK_ORDER_SERIES', WORK_ORDER_SERIES_WORDS)
+  const lineOf = new Map(lines.map((line) => [line.id, line]))
   // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no measurement profile is made all the same with a reason (MEASUREMENTS: its
   // measures in the order's files); the cell guard reads the code, so the press passes it before the draft is written. The preview's
   // dry run (rolled back) sets it too, so its release checks list the warning the press then asks a reason for.
@@ -210,13 +242,43 @@ export async function printChecksInCommand(
     else await passChecks(tools, [{ code: 'MEASUREMENTS', words, overridable: true }], override)
   }
   for (const group of groups) {
-    await createWorkOrderInCommand(
-      tools,
-      context,
-      { siteId: group.siteId!, ...(group.styleRevisionId ? { styleRevisionId: group.styleRevisionId } : {}), lines: group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, sizes: [...line.sizes] })) },
-      NO_CHANGE,
-      'PRINT',
-    )
+    // vid PR-17: each cause its own words; the work orders that can be made are made (and checked) all the same, so every one is said.
+    if (!group.siteId) {
+      refuse('MAKING_SITE', makingSiteWords(group.styleCode), { style: group.styleCode })
+      continue
+    }
+    const twice = sameSizeTwice(group.lines.flatMap((entry) => {
+      const line = lineOf.get(entry.salesOrderLineId)
+      return line ? [{ seq: line.seq, colourwayId: line.colourwayId, sizes: entry.sizes }] : []
+    }))
+    for (const clash of twice) refuse('SAME_SIZE_TWICE', sameSizeTwiceWords(group.styleCode, clash.lines, clash.size), { style: group.styleCode, lines: clash.lines.join(', '), size: clash.size })
+    if (twice.length > 0 || noSeries) continue
+    try {
+      await createWorkOrderInCommand(
+        tools,
+        context,
+        { siteId: group.siteId, ...(group.styleRevisionId ? { styleRevisionId: group.styleRevisionId } : {}), lines: group.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, sizes: [...line.sizes] })) },
+        NO_CHANGE,
+        'PRINT',
+      )
+    } catch (error) {
+      // A refusal in words (thrown before the create writes: the transaction goes on); a right or a line out of reach stays the error it is.
+      if (!(error instanceof DomainError) || error instanceof ForbiddenError || error instanceof NotFoundError) throw error
+      // FR-2 (R2 #16): the two rare causes by the refusal's path (never its English): the lines' making site is not an active plant;
+      // the lines are ordered to a revision that is OBSOLETE now (read again: the path alone also holds "not a revision of the style").
+      const path = error.issues?.[0]?.path
+      if (path === 'body/siteId') {
+        refuse('MAKING_SITE_INACTIVE', makingSiteInactiveWords(group.styleCode), { style: group.styleCode })
+        continue
+      }
+      const obsolete = path === 'body/styleRevisionId' && group.styleRevisionId ? await tx.styleRevision.findUnique({ where: { id: group.styleRevisionId }, select: { revision: true, status: true } }) : null
+      if (obsolete?.status === 'OBSOLETE') {
+        refuse('REVISION_OBSOLETE', revisionObsoleteWords(group.styleCode, obsolete.revision), { style: group.styleCode, revision: obsolete.revision })
+        continue
+      }
+      const cause = error.issues && error.issues.length > 0 ? [...new Set(error.issues.map((issue) => issue.message))].join(' ') : error.message
+      refuse('WORK_ORDERS', workOrderRefusedWords(group.styleCode, cause), { style: group.styleCode, cause })
+    }
   }
   const drafts: PrintDraft[] = []
   const checks: WorkOrderChecks[] = []
@@ -224,10 +286,14 @@ export async function printChecksInCommand(
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
-    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
+    // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
+    const range = facts.style.sizes.join(', ')
+    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
+    const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
+    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), ...(outside.length > 0 ? { params } : {}) })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
-  return { drafts, checks }
+  return { drafts, checks, refusals }
 }
 
 /**

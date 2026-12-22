@@ -785,7 +785,68 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_inspection_plans_w2b_guards`), each its newest body with the marked lines),
    `…_serial_blocks_random_guards` (the brand wall, guard only: a GARMENT_SERIAL block starts at a random free place and overlaps no
    block of its kind, the other kinds still start above the highest; it redefines numbering's `factory_number_block_guard` from
-   `…_leather_stock_w2b_guards`):
+   `…_leather_stock_w2b_guards`), `…_files_removed_guards` (Session 3 PR 1, N11 "files like Gmail"; after the generated schema
+   folder — FileStatus REMOVED: REDEFINES `factory_stored_file_guard` (from `…_customer_page_guards`: AVAILABLE ↔ REMOVED, REMOVED →
+   DELETED for the system purges, a removed file keeps its availableAt and is never shared more widely) and the six link functions an
+   order file reaches, REMOVED beside DELETED: `factory_order_brand_price_guard` (`…_customer_page_guards`), `factory_file_ask_guard`
+   (`…_order_files_guards`), `factory_order_picture_check` and `factory_shipment_warehouse_leg_guard` (`…_order_workflow_guards`),
+   `factory_scan_code_placement_guard` (`…_order_structures_guards`), `factory_measurement_page_placement_guard`
+   (`…_owr_s3_measurement_placement_guards`)),
+   `…_sales_order_step_set_guards` (N16 "step by hand", owner round 2026-12-17: SalesOrderStepSet
+   append-only but for its end set once, at most one standing row per order (the partial unique `SalesOrderStepSet_one_standing`),
+   never on a Closed / Cancelled order or one waiting for a yes, never the facts' own step; and the NEW trigger
+   `SalesOrder_step_set_ends` (AFTER UPDATE OF "status"): the facts moved, so the standing hand step ends (FACTS); no earlier function
+   redefined),
+   `…_sales_order_seen_guards` (N15 "not read", owner round 2026-12-17: OrderSeen names exactly one record — the CHECK
+   `OrderSeen_one_record` — with its company and customer; its person is an office user, or a portal user of that customer (`portal`),
+   never the floor; record, person and door never change, no time in the future; the NEW trigger `ErasureRecord_order_seen` removes an
+   erased person's marks; and ONE fill: `SalesSettings.ordersUnreadSince` = the moment it runs, so no old order turns bold; no
+   earlier function redefined),
+   `…_returns_grid_guards` (session 4 of the Owner round 2026-12-17, schema wave 'returns grid 1/1', N28–N30; between the generated
+   `…_returns_grid_schema` and its policy folder: it redefines `factory_return_line_guard` from `…_service_safety_w2b_guards`, that
+   newest body word for word but the lines marked `-- s4:` (a line is never deleted: taken out with when, by whom and why and put
+   back before the goods arrive, out of every sum while out, nothing received, decided or priced while out; a FREE row names
+   nothing sold, is credited only once linked FREE → SOLD (once, before it is decided, also after the goods arrived: exactly the
+   link's columns), never SOLD → FREE; a split keeps its parent's kind); NEW `factory_return_sold_currency` and the NEW
+   `ReturnPriceProposal`'s `factory_return_price_proposal_guard` (in force at birth, withdrawn once with when, by whom and why,
+   never deleted or truncated; its RMA and line read FOR SHARE; the row's currency; an accept names the other side's row in force
+   with the same amount) and the partial unique `ReturnPriceProposal_one_in_force`),
+   `…_files_photo_order` (session 4, N30: a GENERATED folder — `StoredFile.seq` — with one hand line appended, the CHECK
+   `StoredFile_seq_placed` (null or 0 and more); when it is regenerated, append that line again),
+   `…_s2_order_grid_guards` (session 2 of the Owner round 2026-12-17, the order lines grid's server, D4 and D8; between the generated
+   `…_s2_order_grid_schema` and its policy folder: it redefines `factory_portal_order_request_guard` from `…_owr_s2_ov1_guards` (the
+   layout changes on a draft and on a SENT request) and `factory_portal_order_request_line_guard` from
+   `…_owr_b78_request_line_leather_guards` (the office changes a SENT line's own address), each newest body word for word but the lines
+   marked `s2-grid`; NEW `factory_line_layout_ok` and `factory_line_ship_to_ok` with their checks, and
+   `factory_portal_request_line_key_check` (a grid row key is set once, never changed)),
+   `…_baskets_track_guards` (S5 N26, owner round 2026-12-17, the lead's conditions: `BasketTrack`
+   append-only — UPDATE, DELETE and TRUNCATE refused for every login by `factory_refuse_production_ledger_change` — and NEW
+   `factory_basket_track_check` (AFTER INSERT: a team act names its order and team and no basket or person, any other act its
+   work order; an employee only beside their worker; done by one; an end only on an ending act; a known source; words of 1 to
+   500; the work order's company and customer and its steps; a team act's order's customer); no earlier function redefined),
+   `…_s2_order_line_ask_guards` (session 2 PR 3 of the same round, plan item 7, after its generated `…_s2_order_line_ask_schema`: NEW
+   `factory_order_line_ask_guard` (`OrderLineAsk`: changed and withdrawn by the customer while ASKED, confirmed or refused once by the
+   office, end states frozen, never deleted or truncated), the checks `SalesOrderLine_customer_words` and
+   `OrderChangeRequestLine_asked_words`, and `factory_colourway_brand_check` (the customer a colour is made for is named at its making)),
+   `…_s2_change_ask_guards` (the same PR, plan item 8, no schema folder of its own: it redefines `factory_order_change_request_line_guard`
+   from `…_order_apply_guards`, its newest body word for word but the lines marked `s2-lines-tabs` (a CHANGE may ask a line's note,
+   material or address in one row with no size); NEW `factory_order_change_request_adds_to` (a change that takes a waiting one in)),
+   `…_s2_order_line_taken_out` (the same PR: its column `SalesOrderLine.takenOut` and, in the same folder, `factory_sales_order_line_guard`
+   redefined from `…_owr_s4_ov4c_price_to_follow`, its newest body: a line an order change takes out is closed whole, net and VAT 0; its put back gets
+   its money back, also on a PARTLY_SHIPPED order),
+   `…_s2_files_move_guards` (the same PR, no schema folder: NEW `factory_stored_file_moves`, true only for the office's move of a file from
+   an order request, its line or a new-line ask to the order or line of the same customer made from it; the `StoredFile_guard` trigger is
+   split in two, `StoredFile_guard` (insert, delete) and `StoredFile_guard_change` (update, all but that move): the function
+   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before),
+   `…_brand_privacy_guards` (session 6 of the Owner round 2026-12-17, N22; between the generated `…_brand_privacy_schema` and its policy
+   folder: NEW `factory_designer_share_guard` (`DesignerShare`: born open at version 1 by a portal person of the brand, on an order or an
+   order request of its own or on every order; only ended, once, then frozen; never deleted or truncated) and the partial uniques
+   `DesignerShare_one_open_always` / `DesignerShare_one_open_record`; it uses three functions of `…_owr_book_prices_guards` as they are;
+   no earlier function redefined),
+   `…_packing_box_labels_guards` (box labels, 2026-12-22: a mark template's rows a list of at most 36, a right logo only beside a
+   left one, its NEW `factory_shipping_mark_logo_guard` (a logo is an available PNG or JPEG of the template's company or of its own
+   customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
+   `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

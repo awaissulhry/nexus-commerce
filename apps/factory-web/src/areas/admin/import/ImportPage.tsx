@@ -11,9 +11,10 @@ import { StoreError } from '../../../record-panels/store'
 import { listUsers } from '../shared/api'
 import { failed, loaded, loading, problemKey, type Loaded } from '../shared/model'
 import { runBulk } from '../shared/bulk'
+import { useBarTerm } from '../kit/use-bar-term' // N33
 import { bulkNotice, type BulkNotice } from '../kit/bulk-model'
-import { applyImport, cancelImport, getImport, listImporters, listImportRows, listImports, uploadSheet, type ImportJob, type Importer, type ImportRow, type NumberFormat } from './api'
-import { anywayWarnings, applicable, blankDraft, emptyWizard, isMoving, phaseOf, POLL_MS, RECENT_LIMIT, warnedCount, type ImportRights, type UploadDraft, type WizardModel } from './model'
+import { applyImport, cancelImport, getImport, listImporters, listImportPage, listImportRows, uploadSheet, type ImportJob, type Importer, type ImportRow, type NumberFormat } from './api'
+import { anywayWarnings, applicable, blankDraft, emptyWizard, importQuery, isMoving, phaseOf, POLL_MS, RECENT_LIMIT, warnedCount, type ImportRights, type ListedImports, type UploadDraft, type WizardModel } from './model'
 import { ImportView } from './view/ImportView'
 import { markFirstLoadDone, readFirstLoad, type FirstLoad } from './guided/api'
 import { firstLoadLoading, reasonProblem, stepNumber, type FirstLoadModel } from './guided/model'
@@ -76,6 +77,10 @@ export function ImportPage() {
   const companies = useMemo(() => session.companies.map((company) => ({ id: company.id, name: company.name })), [session.companies])
   const [importers, setImporters] = useState<Loaded<Importer>>(loading())
   const [jobs, setJobs] = useState<Loaded<ImportJob>>(loading())
+  // N33: Recent imports under the bar; `jobs` stays the newest ones, for the cards' "last import".
+  const { f, onBar } = useBarTerm()
+  const [listed, setListed] = useState<ListedImports>({ ...loading<ImportJob>(), more: null })
+  const reading = useRef(0)
   const [people, setPeople] = useState<Record<string, string>>({})
   const [asOf, setAsOf] = useState<string | null>(null)
   const [wizard, setWizard] = useState<WizardModel | null>(null)
@@ -113,28 +118,51 @@ export function ImportPage() {
   )
 
   const loadJobs = useCallback(async () => {
+    const mine = ++reading.current
     try {
-      setJobs(loaded(await listImports(api, { limit: RECENT_LIMIT })))
+      const [shown, newest] = await Promise.all([listImportPage(api, { f, limit: RECENT_LIMIT }), f ? listImportPage(api, { limit: RECENT_LIMIT }) : null])
+      if (mine !== reading.current) return
+      setListed({ ...loaded(shown.jobs), more: shown.nextBefore })
+      setJobs(loaded((newest ?? shown).jobs))
       setAsOf(new Date().toISOString())
     } catch (error) {
+      if (mine !== reading.current) return
+      setListed({ ...failed<ImportJob>(problemKey(error)), more: null })
       setJobs(failed(problemKey(error)))
     }
-  }, [api])
+  }, [api, f])
+  const moreJobs = async () => {
+    if (!listed.more || listed.loadingMore) return
+    const mine = reading.current
+    setListed((current) => ({ ...current, loadingMore: true }))
+    try {
+      const page = await listImportPage(api, { f, before: listed.more, limit: RECENT_LIMIT })
+      if (mine === reading.current) setListed((current) => ({ items: [...(current.items ?? []), ...page.jobs], problem: null, more: page.nextBefore }))
+    } catch (error) {
+      if (mine !== reading.current) return
+      setListed((current) => ({ ...current, loadingMore: false }))
+      setNotice({ key: problemKey(error), tone: 'warning' })
+    }
+  }
 
-  const load = useCallback(async () => {
+  const loadBase = useCallback(async () => {
     if (!can.view) return
     await Promise.all([
       listImporters(api).then(
         (items) => setImporters(loaded(items)),
         (error: unknown) => setImporters(failed(problemKey(error))),
       ),
-      loadJobs(),
       can.people ? listUsers(api).then((users) => setPeople(Object.fromEntries(users.map((user) => [user.id, user.displayName]))), () => setPeople({})) : Promise.resolve(),
     ])
-  }, [api, can.people, can.view, loadJobs])
+  }, [api, can.people, can.view])
   useEffect(() => {
-    void load()
-  }, [load])
+    void loadBase()
+  }, [loadBase])
+  useEffect(() => {
+    if (!can.view) return
+    setListed({ ...loading<ImportJob>(), more: null })
+    void loadJobs()
+  }, [can.view, loadJobs])
 
   /** Shows a job in the wizard and reads the rows its step shows. */
   const showJob = useCallback(
@@ -156,7 +184,7 @@ export function ImportPage() {
         (job) => void showJob(job),
         (error: unknown) => {
           setNotice({ key: problemKey(error), tone: 'warning' })
-          router.replace(pathname ?? '')
+          router.replace(`${pathname ?? ''}${importQuery(f)}`)
         },
       )
     } else if (asked.importer !== null || asked.fresh) {
@@ -187,11 +215,11 @@ export function ImportPage() {
     return () => window.clearInterval(timer)
   }, [api, moving, showJob, loadJobs])
 
-  const open = (query: string) => router.push(`${pathname ?? ''}${query}`)
+  const open = (terms: Readonly<Record<string, string>>) => router.push(`${pathname ?? ''}${importQuery(f, terms)}`)
   const close = () => {
     setWizard(null)
     file.current = null
-    router.replace(pathname ?? '')
+    router.replace(`${pathname ?? ''}${importQuery(f)}`)
     void loadJobs()
     void loadFirst()
   }
@@ -200,7 +228,7 @@ export function ImportPage() {
   return (
     <ImportView
       slots={{ duplicates: can.view ? <PossibleDuplicates /> : null, wizardDuplicates: wizard?.job ? <ImportDuplicates job={wizard.job} /> : null }}
-      model={{ prefix, can, importers, jobs, companies, people, asOf, wizard, selected, cancelMany, bulkBusy, notice, firstLoad: can.view ? firstLoad : null, templatesOpen }}
+      model={{ prefix, can, importers, jobs, listed, f, companies, people, asOf, wizard, selected, cancelMany, bulkBusy, notice, firstLoad: can.view ? firstLoad : null, templatesOpen }}
       actions={{
         onTemplates: setTemplatesOpen,
         firstLoad: {
@@ -232,14 +260,18 @@ export function ImportPage() {
               })
           },
         },
-        onNew: (key) => open(key ? `?importer=${encodeURIComponent(key)}` : '?new=1'),
+        onNew: (key) => open(key ? { importer: key } : { new: '1' }),
+        onBar, // N33
+        onMore: () => void moreJobs(),
         onRetry: () => {
           setImporters(loading())
           setJobs(loading())
-          void load()
+          setListed({ ...loading<ImportJob>(), more: null })
+          void loadBase()
+          void loadJobs()
         },
-        onApplyAgain: (job) => open(`?job=${encodeURIComponent(job.id)}`),
-        onOpenJob: (job) => open(`?job=${encodeURIComponent(job.id)}`),
+        onApplyAgain: (job) => open({ job: job.id }),
+        onOpenJob: (job) => open({ job: job.id }),
         onSelect: setSelected,
         onCancelMany: setCancelMany,
         onCancelManyGo: async (chosen) => {
@@ -269,7 +301,7 @@ export function ImportPage() {
             .then((job) => {
               file.current = null
               setWizard({ ...emptyWizard(draft, job) })
-              router.replace(`${pathname ?? ''}?job=${encodeURIComponent(job.id)}`)
+              router.replace(`${pathname ?? ''}${importQuery(f, { job: job.id })}`)
               void loadJobs()
             })
             .catch((error: unknown) => patch({ busy: false, problem: startProblem(error) }))

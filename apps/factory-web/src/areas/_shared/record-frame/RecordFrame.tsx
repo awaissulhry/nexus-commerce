@@ -35,6 +35,7 @@ import { useChatPanel, type ChatPanelRecord } from '../../../lib/record-frame/ch
 import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
 import { BandPeopleFaces } from './BandPeopleFaces'
 // ---- end owr-b-3
+import { keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in a string title never breaks at its hyphens
 import './record-frame.css'
 // pp-k1 k1.2: the one notice's rules moved with RecordNotices to the lib; loaded right after the frame's, where they stood in
 // record-frame.css (the same cascade on every office record page; RecordNotices loads them itself where no office frame is).
@@ -83,6 +84,8 @@ export interface RecordBand {
   // Chat (· n new), People, the ONE main button LAST. No "+N", no Live, no Print in it (owr-b-21: no Print anywhere); the page's `?` key
   // opens the Keyboard window (`useRecordFrame().openKeys`); the shell's "updates paused" notice stays on `useBandSlot()`. Absent: today's.
   readonly design?: boolean
+  /** N14 (owner round 2026-12-17, Session 3): what the design band draws FIRST among its acts — "N things wait for you". Absent: none. */
+  readonly lead?: ReactNode
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
@@ -743,7 +746,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
         {back}
       </span>
       {slots.includes('picture') ? <span className="fw-rcf-pic">{band.picture}</span> : null}
-      <h1 className="fw-rcf-dtitle">{band.title}</h1>
+      <h1 className="fw-rcf-dtitle">{typeof band.title === 'string' ? keepCodes(band.title) : band.title}</h1>
       {band.ref ? <span className="fw-rcf-dref">{band.ref}</span> : null}
       {band.status || band.meta || band.save ? (
         <span className="fw-rcf-dchips">
@@ -755,6 +758,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       {/* W12: no Live word or dot — only the shell's "updates paused" notice, while updates are lost (not where the page places it). */}
       {!band.doorsOnPage && slot.status ? <span className="fw-rcf-dstatus">{slot.status}</span> : null}
       <div className="fw-rcf-dacts">
+        {band.lead ? <span className="fw-rcf-lead">{band.lead}</span> : null /* N14 (Session 3) */}
         {designChat}
         {peoplePart}
         {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}
@@ -769,7 +773,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       backAsChild
       backLabel={back}
       badge={slots.includes('picture') ? <span className="fw-rcf-pic">{band.picture}</span> : undefined /* owb-b5 (w5.2): the picture before the title */}
-      title={band.title}
+      title={typeof band.title === 'string' ? keepCodes(band.title, { hover: true }) : band.title}
       meta={
         band.status || band.meta || band.save /* F-OP-302 follow-up */ ? (
           <span className="fw-rcf-meta">

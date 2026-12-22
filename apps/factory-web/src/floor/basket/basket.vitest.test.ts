@@ -477,6 +477,19 @@ describe('the basket home at 390 px', () => {
     expect(html).toContain('fw-bkc-go')
   })
 
+  it('S5 N25: the baskets given to this person today stand first, once each, with the chip "Given to you"; none given: no such part', () => {
+    const home = basketHome()
+    const given = { ...home.here[0]!, givenToYou: true }
+    const lists = homeOf({ ...home, given: [given] }, [])
+    expect(lists.given.map((row) => row.code)).toEqual([given.code])
+    expect(lists.here.map((row) => row.code)).not.toContain(given.code)
+    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists }), onAction: () => undefined }), 'en')
+    expect(html.indexOf('id="fw-bk-given"')).toBeGreaterThan(0)
+    expect(html.indexOf('id="fw-bk-given"')).toBeLessThan(html.indexOf('In this department'))
+    expect(html.split('Given to you').length - 1).toBeGreaterThanOrEqual(2)
+    expect(draw(createElement(BasketHomeView, { model: homeModel(), onAction: () => undefined }), 'en')).not.toContain('fw-bk-given')
+  })
+
   it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {
     const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', step: null, stepsDone: 1, steps: 6 } }), onAction: () => undefined }), 'en')
     expect(html).toContain('1/6')
@@ -487,7 +500,7 @@ describe('the basket home at 390 px', () => {
     const pick = { ...homeModel().pick, open: true }
     // The DS window draws into <body> in a browser only: its body is drawn here; its note is the catalogue's.
     const html = draw(createElement(DepartmentTiles, { model: pick, onAction: () => undefined }), 'en')
-    expect(CATALOGUE.en['floor-basket']!['dept.note']).toBe('This phone stands in one department. Tap to change it.')
+    expect(CATALOGUE.en['floor-basket']!['dept.note']).toBe('This device stands in one department. Tap to change it.') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     expect(CATALOGUE.en['floor-basket']!['dept.close']).toBeUndefined()
     expect(html).toContain('fw-dpick')
     expect(html.match(/fw-dpick-tile/g)?.length).toBe(3)
@@ -496,9 +509,9 @@ describe('the basket home at 390 px', () => {
   })
 
   it('an empty department says what it is and the next step; no department says to pick one', () => {
-    const empty = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], here: [], next: [] } }), onAction: () => undefined }), 'en')
+    const empty = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], given: [], here: [], next: [] } }), onAction: () => undefined }), 'en')
     expect(empty).toContain('No basket here now')
-    const none = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], here: [], next: [] }, pick: { ...homeModel().pick, current: null } }), onAction: () => undefined }), 'en')
+    const none = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], given: [], here: [], next: [] }, pick: { ...homeModel().pick, current: null } }), onAction: () => undefined }), 'en')
     expect(none).toContain('Pick your department first')
   })
 })

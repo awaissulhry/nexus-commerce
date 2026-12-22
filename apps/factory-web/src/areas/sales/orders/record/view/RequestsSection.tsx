@@ -1,5 +1,6 @@
 'use client'
 
+import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton' // N14
 import { createContext, useContext } from 'react' // owr-s2-f3: the page's windows a waiting row opens
 import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
@@ -344,6 +345,9 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
       ) : null
     case 'none':
       return null
+    // N14: the header's window's own door for it.
+    case 'wait':
+      return model.page ? <WaitDoorButton wait={door.wait} side="office" doors={model.page.waits.doors} /> : null
   }
 }
 // ---- end F-OP-103

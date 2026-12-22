@@ -1,4 +1,8 @@
 {
-  "line": "No network. Your work is saved on this phone.",
+  "line": {
+    "phone": "No network. Your work is saved on this phone.",
+    "tablet": "No network. Your work is saved on this tablet.",
+    "device": "No network. Your work is saved on this device."
+  },
   "wait": "wait"
 }

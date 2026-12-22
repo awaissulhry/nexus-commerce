@@ -372,5 +372,10 @@
       "notReady": "Questo documento non si può aprire ora: riprovate più tardi.",
       "unavailable": "Il servizio non risponde: riprovate tra un momento."
     }
+  },
+  "bar": {
+    "new": "Nuovi",
+    "expires": "Valido fino al",
+    "otherInvoice": "Altra fattura"
   }
 }

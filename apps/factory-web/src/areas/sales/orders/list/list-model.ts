@@ -8,7 +8,6 @@ import type { UrgencyAct } from '../../../_shared/customer-urgency/model' // F-C
 import type { SheetUrgencyActions, SheetUrgencyModel } from './sheet/urgency' // F-CW-302
 import type { PriceMatch } from '../api' // F-CP-140
 import type { OrderPhase } from '../api' // F-CW-101
-import type { OrderCustomer } from '../api' // F-SA-224: the switcher's customers carry Orders' counts
 import type { LiveState } from '../hooks'
 import type { Lane, Layout, OrderAbilities, Phrase, RowView } from '../model'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -16,10 +15,10 @@ import type { ListDepthActions, ListDepthModel } from '../list-depth/use-list-de
 import type { OrdersImportModel } from '../import/view/OrdersImportView'
 import type { OrdersImportActions } from '../import/use-orders-import' // B-TH-293
 import type { WeekModel } from '../week/use-promise-week'
-// ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet and the Customer switcher) ----
+// ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet) ----
+import type { OrderCustomer } from '../api'
 import type { ReadPictures } from '../../../../lib/record-picture/cache' // F-SA-212: the one picture part's batch read
 import type { ReadStyles } from '../../../../lib/record-picture/styles' // F-CP-110: the viewer's styles strip
-import type { SwitcherState } from '../../_shared/customer-switcher/model' // F-SA-224: the one customer filter
 // ---- B-TH-244 (TH-4: the overall view) ----
 import type { OrderSummary } from '../api'
 import type { ExtraTerms } from '../model'
@@ -103,7 +102,7 @@ export interface OrdersListModel {
    * up; null when the person may not open that customer: the chip names no one); null/absent: every customer.
    */
   customer?: { id: string; name: string | null | undefined } | null
-  // ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet and the Customer switcher) ----
+  // ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet) ----
   /** The label on the garment the address narrows the sheet to (`?brand=<party>|own`), and its name once known. */
   brand?: { value: string; name: string | null } | null
   /** The company the address narrows the sheet to (`?company=`): its id and name. */
@@ -115,8 +114,8 @@ export interface OrdersListModel {
   cf?: string | null
   /** The companies the reader sees: the Company column and its funnel only from two on. */
   companies?: ReadonlyArray<{ id: string; name: string }>
-  /** The Customer switcher: the reader's customers, their counts, a limited reader (null: not drawn). */
-  switcher?: (SwitcherState<OrderCustomer> & { query: string; searching: boolean }) | null
+  /** N33: the filter bar: what it shows, its own term of the address (`?f=`), and the states that one picks (several; one state is the rows view). */
+  bar?: { readonly term: string; readonly own: string; readonly states: readonly string[] } | null
   /** Design cases: each row's picture as an address (the page reads the small previews through `actions.readPictures`). */
   demoPictures?: Readonly<Record<string, string>>
   /**
@@ -139,9 +138,8 @@ export interface OrdersListModel {
    * `v` does nothing there and leaves its keys list. Absent: the switch is drawn (the sheet's own band, or the host's).
    */
   layoutSwitch?: boolean
-  /** Design cases: the viewer open on a row, the switcher open, the widths that show the wide columns. */
+  /** Design cases: the viewer open on a row, the widths that show the wide columns. */
   viewerOpen?: string | null
-  switcherOpen?: boolean
   wide?: boolean
   /** Design cases: the starting selection, the focused row, the keys panel. */
   selected?: string[]
@@ -185,8 +183,13 @@ export interface OrdersListModel {
   listKey?: string
   /** No own band and no tiles: the host draws them (OrdersLayoutSwitch, OrdersTiles). */
   embedded?: boolean
-  /** The terms the host holds (in every read and in the address): no switcher or chip ✕ for them, Clear all keeps them. */
+  /** The terms the host holds (in every read and in the address): no filter or chip ✕ for them, Clear all keeps them. */
   locked?: { readonly party: boolean; readonly kind: boolean }
+  /**
+   * Video fix PR-1 (O2): the host's own page (`/w/<company>` + its basePath) — where a grouped view's doors open, since this sheet reads
+   * their terms (`late`, `invoiced`, `kind`, …); Sales › Orders is the office's Orders sheet now and reads none of them.
+   */
+  doorPath?: string
   // ---- F-SA-275 (the production columns): the host's ----
   /** What the host knows of each order beside its row (the customer page: its requests and replies that wait on us), by order id. */
   marks?: WaitingMarks | null
@@ -306,13 +309,12 @@ export interface OrdersListActions {
   onRows?: (rows: RowView) => void
   onLayout?: (layout: Layout) => void
   onSearch?: (q: string) => void
-  /** B-TH-201: the customer chip's ✕ (every customer again). B-TH-226: the switcher's pick (null: every customer). */
-  onClearCustomer?: () => void
+  /** N33: the filter bar changed: its whole term. */
+  onBar?: (term: string) => void
+  /** B-TH-201: one customer's orders (null: every customer again). */
   onCustomer?: (party: string | null) => void
   /** B-TH-225: Clear all / Clear filters — the search, the view, the customer, the label and the company at once. */
   onClearAll?: () => void
-  onCustomerSearch?: (query: string) => void
-  onCustomerRetry?: () => void
   /** B-TH-225: the funnels (Brand, Status, Company) and their chips' ✕; null clears. */
   onBrand?: (brand: string | null) => void
   onCompany?: (company: string | null) => void
@@ -321,6 +323,8 @@ export interface OrdersListActions {
   onClearCf?: () => void
   /** F-SA-212: the pictures of the rows the sheet, the phone cards and the board draw (ONE batch read per page: lib/record-picture). */
   readPictures?: ReadPictures
+  /** N33: the open and late orders of a row's customer, for the card of its name (null: not counted). */
+  readCustomer?: (row: Pick<OrderRow, 'partyId' | 'partyName'>) => Promise<OrderCustomer | null>
   /** F-CP-110: an order's lines for the picture viewer's styles strip (the order read, once per viewer); absent: the lines door only. */
   readStyles?: ReadStyles
   /** B-TH-225: the rest of a row opens the order (⌘ / Ctrl: a new tab). */
@@ -424,6 +428,8 @@ export interface OrdersListActions {
   // ---- end F-CP-108
   // ---- F-CP-109: the bar's Mark N ready… · Close N… · Confirm N… on the ticked orders (≤ 50), and the bulk window's own actions.
   onCommandMany?: (ids: readonly string[], command: ManyCommand) => void
+  /** N16 (owner round 2026-12-17, Session 3): Move to a step… on these orders (the list's own window opens; no host door needed). */
+  onStep?: (ids: readonly string[]) => void
   commandMany?: OrderCommandManyActions
   // ---- end F-CP-109
   // ---- F-SA-279: the keys moved the focus to a row (the page's dock follows after its rest); a phone card's conversation door ----

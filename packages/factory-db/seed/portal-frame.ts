@@ -12,10 +12,11 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
  * as a portal session of the buyer. The CLI runs the seed files in name order and this one sorts before threads.ts, so it
  * runs the files, portal-auth and threads seeds first (each idempotent). Every name is made up; the file is a row only.
  *
- *   tasks          P1 (customer): accept the quote SEED-QT-0001 (OPEN, the threads seed's made-up quote), approve the
- *                  links-depth seed's fit sample (OPEN, reminded once), answer our message on the quote (DONE by the
- *                  buyer in the portal, with the post below); P2 (supplier): confirm SEED-PO-0001 (OPEN, asked by the
- *                  system), upload a certificate (CANCELLED: the office no longer needs it).
+ *   tasks          P1 (customer): accept the quote SEED-Q-0004 (OPEN; the sales-pricing seed's SENT quote, so the portal
+ *                  names it by P1's own number), approve the links-depth seed's fit sample (OPEN, reminded once), answer
+ *                  our message on the threads seed's made-up quote SEED-QT-0001 (DONE by the buyer in the portal, with the
+ *                  post below); P2 (supplier): confirm SEED-PO-0001 (OPEN, asked by the system), upload a certificate
+ *                  (CANCELLED: the office no longer needs it).
  *   portal post    the buyer answers in the quote's thread from the portal (INBOUND, PARTNER, PORTAL, PARTY), attaching a
  *                  file of the quote shared with P1 (its sketch); the thread's last activity moves to it (office scope).
  *   notifications  the buyer's: the sample to approve (unread, e-mailed as it happened) and SEED-SO-0001 shipped (read,
@@ -73,6 +74,10 @@ export async function seed(context: SeedContext): Promise<PortalFrameSeed> {
   const quote = { type: 'Quote', id: id('quote:Q1'), label: 'SEED-QT-0001' }
   const quoteThread = id('threads:quote:Q1')
   const quoteOut = id('threads:message:quote-out')
+  // Next round PR-6 (D5): the request to accept a quote names a REAL quote of P1 — the sales-pricing seed's SEED-Q-0004, SENT and
+  // waiting for the customer's yes (seed/sales-pricing.ts q4; that seed runs later, this row only names it) — so the portal reads it
+  // by P1's own number ("Accept quote #N"), never "—" for the made-up quote above, which has no Quote row.
+  const sentQuote = { type: 'Quote', id: id('sales-pricing:Q4'), label: 'SEED-Q-0004' }
   // The links-depth seed's fit sample asked of P1, the supply seed's SEED-PO-0001 for P2, the sales seed's SEED-SO-0001.
   const sampleRequest = `00000000${id('links-depth:approval:sample').slice(8)}`
   const purchaseOrder = id('link:P2:record')
@@ -106,7 +111,7 @@ export async function seed(context: SeedContext): Promise<PortalFrameSeed> {
 
   const askedByOwner = { askedById: ownerId, askedByName: 'Seed Owner' }
   const taskRows: Prisma.PartnerTaskCreateManyInput[] = [
-    { id: tasks.acceptQuote, companyId: companyA, partyId: partyP1, kind: 'ACCEPT_QUOTE', recordType: quote.type, recordId: quote.id, recordLabel: quote.label, sourceKey: `Quote:${quote.id}:v1`, dueAt: DUE_QUOTE, ...askedByOwner, createdAt: AT, updatedAt: AT },
+    { id: tasks.acceptQuote, companyId: companyA, partyId: partyP1, kind: 'ACCEPT_QUOTE', recordType: sentQuote.type, recordId: sentQuote.id, recordLabel: sentQuote.label, sourceKey: `Quote:${sentQuote.id}:v1`, dueAt: DUE_QUOTE, ...askedByOwner, createdAt: AT, updatedAt: AT },
     { id: tasks.approveSample, companyId: companyA, partyId: partyP1, kind: 'APPROVE', recordType: 'ApprovalRequest', recordId: sampleRequest, recordLabel: 'Fit sample JKT-01, size 50', sourceKey: `ApprovalRequest:${sampleRequest}`, dueAt: DUE_SAMPLE, ...askedByOwner, createdAt: AT, updatedAt: AT },
     { id: tasks.answerMessage, companyId: companyA, partyId: partyP1, kind: 'ANSWER_MESSAGE', recordType: quote.type, recordId: quote.id, recordLabel: quote.label, sourceKey: `Message:${quoteOut}`, ...askedByOwner, createdAt: AT, updatedAt: AT },
     { id: tasks.confirmPo, companyId: companyA, partyId: partyP2, kind: 'CONFIRM_PO', recordType: 'PurchaseOrder', recordId: purchaseOrder, recordLabel: 'SEED-PO-0001', sourceKey: `PurchaseOrder:${purchaseOrder}:r1`, dueAt: DUE_PO, createdAt: AT, updatedAt: AT },

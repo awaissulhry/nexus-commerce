@@ -100,7 +100,8 @@ describe('PW-O02 part 2 — the requests, the rules and the impact read: no offi
     expect(base.lines.length).toBeGreaterThan(0)
     const read = rulesSchema.parse({ ...base, order: { ...base.order, ...LEAK }, lines: base.lines.map((line) => ({ ...line, ...LEAK, ...FLOOR_NOTE })) })
     expect(officeKeysIn(read)).toEqual([])
-    expect(keysIn(read.lines)).not.toContain('note')
+    // Session 2 PR 4: a rule line's `note` is the verdict "may its note be asked to change", never the floor's words.
+    expect(JSON.stringify(read)).not.toContain(FLOOR_NOTE.note)
     expect(JSON.stringify(read)).not.toContain(LEAK.number)
   })
 

@@ -98,6 +98,8 @@ export type LineHead =
   | { readonly kind: 'CHANGED'; readonly by: string | null }
   /** A work-order change applied or left as is by production (a step of an earlier change). */
   | { readonly kind: 'WORK_ORDER'; readonly by: string | null }
+  /** s3-files (N11): the customer replaced, removed or put back one of its files on the order after its first print. */
+  | { readonly kind: 'CUSTOMER_FILE'; readonly customer: string }
 
 /** What the customer asked (a request's line), in the request's own terms. */
 export type AskWhat =
@@ -105,6 +107,8 @@ export type AskWhat =
   | { readonly kind: 'DATE'; readonly date: string }
   | { readonly kind: 'ADDRESS' }
   | { readonly kind: 'COLOURWAY'; readonly seqs: readonly number[] }
+  /** s2-lines-tabs: the note, the material or the own address of these lines (never their words: an address stays on the order). */
+  | { readonly kind: 'LINE_DETAILS'; readonly seqs: readonly number[] }
   | { readonly kind: 'CANCEL'; readonly seqs: readonly number[] | null }
   | { readonly kind: 'DESIGN'; readonly seqs: readonly number[] }
   | { readonly kind: 'RUSH' | 'HOLD' | 'RESUME' | 'SPLIT_SHIPMENT' | 'SAMPLE_ROUND' }
@@ -131,6 +135,13 @@ export type DoneItem =
   | { readonly kind: 'PAUSED'; readonly workOrders: readonly WorkOrderLabel[] }
   | { readonly kind: 'RESUMED'; readonly workOrders: readonly WorkOrderLabel[] }
   | { readonly kind: 'RELEASED'; readonly changeOrder: string; readonly workOrders: readonly WorkOrderLabel[] }
+  // s3-files (N11): a file of the customer's replaced, removed or put back after the print; `seqs` its line ([]: the order's own file).
+  // Never the file's name (it may carry a brand or a price).
+  | { readonly kind: 'CUSTOMER_FILE'; readonly act: CustomerFileAct; readonly seqs: readonly number[] }
+
+/** s3-files (N11): what the customer did to one of its files after the print (a rename gives a quiet chat line only). */
+export const CUSTOMER_FILE_ACTS = ['REPLACED', 'REMOVED', 'PUT_BACK'] as const
+export type CustomerFileAct = (typeof CUSTOMER_FILE_ACTS)[number]
 
 // ---- B-SA-053b: the extra pieces a lowered work order keeps (cut beyond the order's new figure) and what happens to them, as the
 // accepter named it (null: an office close or cancel that named none).
@@ -191,6 +202,8 @@ const LINE = {
   // B-SA-052: the office's own change and production's step (words of the line's "Done", "Ordine modificato").
   changed: (name: string, time: string): Words => ({ en: `Order changed · ${name} · ${time}`, it: `Ordine modificato · ${name} · ${time}` }),
   workOrder: (name: string, time: string): Words => ({ en: `Work order changed · ${name} · ${time}`, it: `Ordine di lavoro cambiato · ${name} · ${time}` }),
+  // s3-files (N11): the customer changed a file after the print (the notice: "Check the papers").
+  customerFile: (customer: string, time: string): Words => ({ en: `File changed after the print · ${customer} · ${time}`, it: `File cambiato dopo la stampa · ${customer} · ${time}` }),
   asked: (customer: string, time: string, what: string): Words => ({ en: `${customer} asked (portal, ${time}): ${what}.`, it: `${customer} ha chiesto (portale, ${time}): ${what}.` }),
   done: (list: string): Words => ({ en: `Done: ${list}.`, it: `Fatto: ${list}.` }),
   next: (list: string): Words => ({ en: `Next: ${list}.`, it: `Prossimi: ${list}.` }),
@@ -223,6 +236,8 @@ function askText(what: AskWhat, locale: NoteLocale): string {
       return locale === 'it' ? 'indirizzo di consegna' : 'delivery address'
     case 'COLOURWAY':
       return locale === 'it' ? `colore di ${SEQ(what.seqs, locale)}` : `colourway of ${SEQ(what.seqs, locale)}`
+    case 'LINE_DETAILS':
+      return locale === 'it' ? `${SEQ(what.seqs, locale)} · nota, materiale o indirizzo` : `${SEQ(what.seqs, locale)} · note, material or address`
     case 'CANCEL':
       return what.seqs === null ? (locale === 'it' ? "annullare l'ordine" : 'cancel the order') : locale === 'it' ? `annullare ${SEQ(what.seqs, locale)}` : `cancel ${SEQ(what.seqs, locale)}`
     case 'DESIGN':
@@ -263,6 +278,12 @@ function doneText(item: DoneItem, locale: NoteLocale): string {
       return it ? `tolta la pausa di ${workOrderList(item.workOrders, locale)}` : `the pause of ${workOrderList(item.workOrders, locale)} is lifted`
     case 'RELEASED':
       return it ? `${item.changeOrder} rilasciata${item.workOrders.length > 0 ? ` per ${workOrderList(item.workOrders, locale)}` : ''}` : `${item.changeOrder} released${item.workOrders.length > 0 ? ` for ${workOrderList(item.workOrders, locale)}` : ''}`
+    case 'CUSTOMER_FILE': {
+      // s3-files (N11): never the file's name; its line when it is a line's file. "Check the papers" before the next print.
+      const where = item.seqs.length > 0 ? ` (${SEQ(item.seqs, locale)})` : ''
+      const act = { REPLACED: { it: 'sostituito', en: 'replaced' }, REMOVED: { it: 'tolto', en: 'removed' }, PUT_BACK: { it: 'rimesso', en: 'put back' } }[item.act][locale]
+      return it ? `un file del cliente ${act}${where}: controlla le carte` : `a customer file ${act}${where}: check the papers`
+    }
   }
 }
 
@@ -291,6 +312,8 @@ const headOf = (head: LineHead, time: string, locale: NoteLocale): string => {
       return LINE.changed(name(head.by), time)[locale]
     case 'WORK_ORDER':
       return LINE.workOrder(name(head.by), time)[locale]
+    case 'CUSTOMER_FILE':
+      return LINE.customerFile(head.customer, time)[locale]
   }
 }
 
@@ -315,7 +338,8 @@ export const closingLineOf = (at: Date, locale: NoteLocale, timeZone: string): s
 // ---- the floor note (B-SA-053) -----------------------------------------------------------------------------------------------
 
 /** The kinds of what changes for a work order (production.floor_note_posted `changes`). */
-export const FLOOR_CHANGE_KINDS = ['SIZES', 'LINES_CLOSED', 'APPLIED', 'LEFT_AS_IS', 'PAUSED', 'RESUMED', 'RUSH', 'DESIGN'] as const
+// s3-files (N11): + FILE — a customer file of the order changed after the print.
+export const FLOOR_CHANGE_KINDS = ['SIZES', 'LINES_CLOSED', 'APPLIED', 'LEFT_AS_IS', 'PAUSED', 'RESUMED', 'RUSH', 'DESIGN', 'FILE'] as const
 export type FloorChangeKind = (typeof FLOOR_CHANGE_KINDS)[number]
 /** B-SA-054: the floor-note changes a workshop is told of (its job's quantities may change). */
 export const WORKSHOP_CHANGES: readonly FloorChangeKind[] = Object.freeze(['SIZES', 'LINES_CLOSED', 'APPLIED'])
@@ -335,6 +359,11 @@ export type FloorChange =
   | { readonly kind: 'RUSH' }
   /** A design change is coming (an accepted DESIGN request: its product change request, the revision the work order makes). */
   | { readonly kind: 'DESIGN'; readonly changeRequest: string | null; readonly revision: number | null }
+  /**
+   * s3-files (N11; review 13): a customer file of the order changed after the print — "Line n: the design changed. Check before you
+   * cut." Never the file's name, never the customer's name. `seqs` [] : the order's own file ("The design changed …").
+   */
+  | { readonly kind: 'FILE'; readonly seqs: readonly number[] }
 
 export interface FloorNote {
   /** The work order's own number (the floor reads its own work orders by number). */
@@ -354,14 +383,19 @@ const FLOOR = {
   // B-SA-053: lines closed or cancelled (new words; the STOP words' "Ask your team leader").
   closed: (wo: string, code: string | null, seqs: readonly number[]): Words => ({
     en: `Order change on ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `line ${seqs[0]} is` : `lines ${seqs.join(', ')} are`} closed. Do not start new bundles of ${seqs.length === 1 ? 'it' : 'them'}. Ask your team leader.`,
-    it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `la riga ${seqs[0]} è chiusa` : `le righe ${seqs.join(', ')} sono chiuse`}. Non iniziare nuovi fasci. Chiedi al tuo capoturno.`,
+    it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `la riga ${seqs[0]} è chiusa` : `le righe ${seqs.join(', ')} sono chiuse`}. Non iniziare nuovi fasci. Chiedi al tuo capo squadra.`,
   }),
   applied: (wo: string, list: string): Words => ({ en: `${wo} changed: cut ${list}.`, it: `${wo} cambiato: taglia ${list}.` }),
   // B-SA-053: production left it as it was (new words: the floor was told to wait at Accept).
   leftAsIs: (wo: string): Words => ({ en: `${wo}: no change after all, cut as planned.`, it: `${wo}: nessuna modifica, taglia come previsto.` }),
-  paused: { en: 'Paused by the office. Do not start new bundles. Ask your team leader.', it: "Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capoturno." } as Words,
+  paused: { en: 'Paused by the office. Do not start new bundles. Ask your team leader.', it: "Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capo squadra." } as Words,
   resumed: { en: 'Work goes on: the pause is lifted.', it: 'Si riprende: la pausa è tolta.' } as Words,
   rush: (wo: string): Words => ({ en: `Rush: ${wo} goes first.`, it: `Urgente: ${wo} va per primo.` }),
+  // s3-files (N11): a customer file changed after the print (no file name, no customer name).
+  file: (seqs: readonly number[]): Words => ({
+    en: `${seqs.length === 0 ? '' : seqs.length === 1 ? `Line ${seqs[0]}: ` : `Lines ${seqs.join(', ')}: `}the design changed. Check before you cut.`.replace(/^t/, (first) => (seqs.length === 0 ? 'T' : first)),
+    it: `${seqs.length === 0 ? '' : seqs.length === 1 ? `Riga ${seqs[0]}: ` : `Righe ${seqs.join(', ')}: `}il design è cambiato. Controlla prima di tagliare.`.replace(/^i/, (first) => (seqs.length === 0 ? 'I' : first)),
+  }),
   design: (cr: string | null, revision: number | null): Words => ({
     en: `Design change coming${cr ? ` (${cr})` : ''}: keep to ${revision !== null ? `revision ${revision}` : 'the revision you have'} until the office decides.`,
     it: `In arrivo una modifica del design${cr ? ` (${cr})` : ''}: segui ${revision !== null ? `la revisione ${revision}` : 'la revisione che hai'} finché l'ufficio non decide.`,
@@ -388,6 +422,8 @@ function floorChangeText(note: FloorNote, change: FloorChange, locale: NoteLocal
       return FLOOR.rush(note.workOrder)[locale]
     case 'DESIGN':
       return FLOOR.design(change.changeRequest, change.revision)[locale]
+    case 'FILE':
+      return FLOOR.file(change.seqs)[locale]
   }
 }
 

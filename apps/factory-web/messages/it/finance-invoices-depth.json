@@ -384,8 +384,6 @@
     "rowsLabel": "Quali autofatture",
     "rows": {
       "open": "Da fare",
-      "issued": "Emesse",
-      "cancelled": "Annullate",
       "all": "Tutte"
     },
     "col": {
@@ -443,9 +441,6 @@
       "title": "Nessun acquisto dall’estero richiede un’autofattura",
       "body": "Una fattura di un fornitore estero compare qui appena è registrata tra le fatture fornitori."
     },
-    "emptyRows": {
-      "title": "Nessuna qui"
-    },
     "noRight": {
       "title": "Le autofatture richiedono il permesso di vedere le fatture",
       "body": "Chiedilo a un amministratore; le fatture fornitori qui sopra restano come sono."
@@ -493,7 +488,8 @@
     "cancelProblem": {
       "short": "Scrivi il perché, in poche parole.",
       "long": "Al massimo 500 caratteri."
-    }
+    },
+    "cut": "Si leggono solo le prime {count} autofatture, dalla scadenza più vicina. Filtra per vedere le altre."
   },
   "tax": {
     "title": "Impostazione fiscale",

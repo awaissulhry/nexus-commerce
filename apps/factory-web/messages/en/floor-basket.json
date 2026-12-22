@@ -15,7 +15,7 @@
       "done": "{code} → {dept}",
       "moved": "{code}: moved on to {dept}",
       "ready": "{code} is ready to ship",
-      "saved": "{code}: saved on this phone. It goes when the network is back."
+      "saved": "{code}: saved here. It goes when the network is back."
     },
     "openBasket": "Open the basket {code}"
   },
@@ -41,13 +41,16 @@
     "rush": "Rush",
     "mine": "Mine",
     "restricted": "Restricted",
-    "onHold": "On hold"
+    "onHold": "On hold",
+    "given": "Given",
+    "givenToYou": "Given to you"
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
     "none": "Pick a department",
+    "all": "All departments",
     "title": "Department",
-    "note": "This phone stands in one department. Tap to change it.",
+    "note": "This device stands in one department. Tap to change it.",
     "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
@@ -229,11 +232,20 @@
     "baskets_other": "{count} baskets",
     "moved": "Somebody moved this basket after you. Your step stays as it is.",
     "failed": "Undo did not go through.",
-    "kept": "Undo saved on this phone. It goes when the network is back.",
-    "waiting": "This move still waits on this phone. Undo works once it has gone.",
-    "late": "Too late to undo. Give the basket to the right person.",
-    "notYours": "Only the phone that gave the basket can undo it.",
-    "doneLate": "Too late to undo. Ask your team leader."
+    "kept": "Undo saved here. It goes when the network is back.",
+    "waiting": "This move is still saved here. Undo works once it has gone.",
+    "doneLate": "Too late to undo. Ask your team leader.",
+    "lateFor": "Too late to undo. Change the step of the basket instead.",
+    "way": {
+      "takenBack": "Taken back",
+      "startedFor": "Started for",
+      "doneFor": "Done for"
+    },
+    "float": {
+      "takenBack": "{code}: taken back from {name}",
+      "startedFor": "{code}: started for {name}",
+      "doneFor": "{code}: done for {name}"
+    }
   },
   "give": {
     "whom": "Give it to whom?",
@@ -244,7 +256,10 @@
     "person": "Person {n}",
     "title": "Give to… · {code}",
     "titlePerson": "Give a basket · {name}",
-    "noNames": "This site does not name workers: a basket is not given to a person here."
+    "noNames": "This site does not name workers: a basket is not given to a person here.",
+    "whomOrder": "Give the order to whom?",
+    "leftOut_one": "Given. {count} basket was left out: it is done at its step already.",
+    "leftOut_other": "Given. {count} baskets were left out: they are done at their step already."
   },
   "late": {
     "title": "Will be late · {code}",
@@ -275,12 +290,14 @@
     "today": "My team today",
     "number": {
       "working": "Working: {count}",
+      "given": "Given: {count}",
       "waiting": "Waiting: {count}",
       "late": "Late: {count}",
       "problem": "Problem: {count}"
     },
     "filter": {
       "working": "Working",
+      "given": "Given",
       "waiting": "Waiting",
       "late": "Late",
       "problem": "Problem"
@@ -290,13 +307,26 @@
     "noTeam": "You lead no team yet. The office sets the teams.",
     "orderBaskets_one": "{count} basket",
     "orderBaskets_other": "{count} baskets",
-    "changeAll": "Change all",
+    "changeAll": "Change all {count}",
     "firstOf": "Do this first: {code}",
     "missing": "People missing: {count}",
     "doneToday": "Done today: {count}",
     "whoHas": "Who has what",
     "handover": "Handover note",
-    "seen": "Seen"
+    "seen": "Seen",
+    "giveOrder": "Give the order…",
+    "more": "The team has more than 600 baskets: this list shows the first 600.",
+    "tapPerson": "Tap a person: give, take back, start or finish their work. Names only, never a count of one person.",
+    "you": "You",
+    "away": "Not signed in today",
+    "hasWorking": "Working: {codes}",
+    "hasPaused": "Paused: {codes}",
+    "hasGiven": "Given: {codes}",
+    "teamOrders_one": "{count} order",
+    "teamOrders_other": "{count} orders",
+    "teamPeople_one": "{count} person",
+    "teamPeople_other": "{count} people",
+    "keptRead": "No network: your team as read at {time}. Start for and Done for still work."
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",
@@ -351,7 +381,26 @@
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
     "CUSTOMER_PAUSE": "The customer paused this order. Ask your team leader.",
-    "OTHER_KIND": "This step is other work than this station does. Take the basket to a station of that work."
+    "OTHER_KIND": "This step is other work than this station does. Take the basket to a station of that work.",
+    "RESTRICTED_OTHER_TEAM": "This basket is restricted to its own team. Ask its team leader or the office.",
+    "NOT_GIVEN": "This basket is not given to this person today. There is nothing to take back.",
+    "WHOLE_STEP_ROW": "This person was given the whole step. Take it back as a whole.",
+    "WHOLE_STEP_SHARED": "This person was given a whole step that also holds another order. Take that one back by itself.",
+    "NO_TEAM": "You lead no team here. Ask the office to set it.",
+    "NOTHING_TO_GIVE": "No basket of this order is left to give: each is ready to ship, or this person has it already.",
+    "NOTHING_TO_TAKE_BACK": "This person has no basket of this order today.",
+    "GROUP_UNKNOWN": "There is nothing left to undo here.",
+    "PAUSE_FOR_NOTICE": "The person working on it has not read the worker notice yet, so their work cannot be paused for them. They read it on a tablet first.",
+    "BEHALF_STATION_UNKNOWN": "Pick your department and station first.",
+    "BEHALF_PERSON_NEEDED": "Pick the person who does the work.",
+    "BEHALF_PERSON_UNKNOWN": "This person is not an active worker of this site.",
+    "BEHALF_SELF": "Your own work is your own Start and Done, not an entry for someone.",
+    "BEHALF_NAMES_NOBODY": "This site records the station, not the person.",
+    "BEHALF_NO_NOTICE": "This person has not read the worker notice yet. They read it on a tablet first.",
+    "BEHALF_NOTE_MISSING": "Say why in a few words.",
+    "CHECKLIST_OPEN": "A quality point is not ticked yet. Tick every point and take every photo, then tap again.",
+    "CHECKLIST_REPORTED": "This step is done already: its quality points are closed. If something is wrong, ask your team leader.",
+    "CHECKLIST_STEP_UNKNOWN": "This point is no longer part of this step. Open the basket again."
   },
   "anyway": {
     "QUALITY_HOLD": "This basket is on quality hold.",
@@ -362,6 +411,8 @@
     "OTHER_RUNNING": "You are working on another basket: it is paused first.",
     "NOT_QUALIFIED": "This person is not set up for this step yet.",
     "OTHER_KIND": "This step is other work than this station does: it is done here, with a reason.",
+    "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
+    "PERSON_OTHER_TEAM": "This person is in another team today.",
     "NO_PHOTO": "{step}: this step is proved by a photo. No photo possible? Pick why; your PIN signs it.",
     "act": {
       "pass": "Work on it anyway",
@@ -370,6 +421,7 @@
       "takeOverRunning": "Pause for them and take over",
       "readyToShip": "Ready to ship anyway",
       "give": "Give it to {name}",
+      "giveRunning": "Pause for them and give it to {name}",
       "noPhoto": "Sign: no photo"
     }
   },

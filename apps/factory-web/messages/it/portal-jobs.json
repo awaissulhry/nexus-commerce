@@ -204,7 +204,7 @@
     "finished": "Pezzi finiti",
     "scrapped": "Pezzi scartati",
     "scrapReason": "Perché scartati",
-    "pickReason": "Scegli un motivo",
+    "pickReason": "Scegliete un motivo",
     "material": "Materiale non usato di ritorno",
     "materialHint": "Solo quello che rientra con questo reso.",
     "materialOf": "{item} (abbiamo mandato {sent})",
@@ -322,7 +322,7 @@
     "count_other": "{count} lavorazioni",
     "search": "Cerca nelle lavorazioni",
     "searchHint": "N. lavorazione, ordine di lavoro o modello",
-    "capped": "Sono mostrate solo le ultime 500 lavorazioni: cercate per trovarne una più vecchia.",
+    "capped": "Qui si vedono solo le {count} lavorazioni più recenti. Usate i filtri per trovarne una più vecchia.",
     "fileName": "lavorazioni"
   },
   "keys": {

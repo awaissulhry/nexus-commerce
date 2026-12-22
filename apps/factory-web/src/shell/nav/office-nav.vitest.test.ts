@@ -17,17 +17,18 @@ const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
 
 describe('the Office navigation (PLT-160: one declaration per area)', () => {
-  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (the design\'s Design, then Home — "Today" —, Admin last)', () => {
+  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (Home — "Today" — first, Design under Production, Admin last)', () => {
     // owr-b-2 (the Owner's pick E): the 13 areas kept; the order workflow design's seven first, in its order — Today · Sales ·
     // Products · Production · Finance · People · Warehouse (the design's Shipping, a heading in it) — then the other areas.
-    // owr-b-9 (O13, O14): + the design's Design area on top (order 0: the Design desk, for the designer and the Owner) and its Shipping
+    // owr-b-9 (O13, O14): + the design's Design area (the Design desk, for the designer and the Owner) and its Shipping
     // area 7th (Ready to ship, Our warehouses); Warehouse keeps the stock pages, 8th.
+    // N21 (the Owner, 2026-12-17): Design right under Production (order 4; it was 0, on top).
     expect(officeAreaDeclarations().map((d) => [d.order, d.area.id])).toEqual([
-      [0, 'design'],
-      [1, 'home'],
-      [2, 'sales'],
-      [3, 'products'],
-      [4, 'production'],
+      [0, 'home'],
+      [1, 'sales'],
+      [2, 'products'],
+      [3, 'production'],
+      [4, 'design'],
       [5, 'finance'],
       // B-W2b-55: People (its rows show once their pages are built).
       [6, 'people'],
@@ -158,7 +159,7 @@ describe('labels, crumbs, palette pages and the phone bar come from the same man
     expect(nav.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Purchasing', 'Admin'])
     expect(nav.areas[3]?.sections?.map((s) => s.label)).toEqual(['Main', 'Organisation', 'Access', 'Platform', 'Data'])
     const it = translateNav(OFFICE_NAV, createScopedTranslator('it', messagesFor('it', ['shell']), 'shell'))
-    expect(it.areas.map((area) => area.label)).toEqual([/* owr-b-9 */ 'Design', 'Oggi', 'Vendite', 'Prodotti', 'Produzione', 'Amministrazione', 'Persone', /* owr-b-9 */ 'Spedizioni', 'Magazzino', 'Pianificazione', 'Acquisti', 'Qualità', 'Conformità', 'Stabilimento', 'Sistema'])
+    expect(it.areas.map((area) => area.label)).toEqual(['Oggi', 'Vendite', 'Prodotti', 'Produzione', /* owr-b-9, N21 */ 'Design', 'Amministrazione', 'Persone', /* owr-b-9 */ 'Spedizioni', 'Magazzino', 'Pianificazione', 'Acquisti', 'Qualità', 'Conformità', 'Stabilimento', 'Sistema'])
     expect(JSON.stringify(nav)).not.toContain('shell:')
   })
 
@@ -294,14 +295,15 @@ describe('owb-of-lm15 → owr-b-9: the designer\'s rail is the design\'s — Des
     for (const role of ['owner', 'sales', 'read_only'] as const) expect(officePlacesFor(permissionCheck([...templateOf(role)!.permissions])), role).toBeNull()
   })
 
-  it('every other person keeps their areas: the owner and sales keep Today and Sales › Orders; the owner\'s rail opens with Design, yet starts on Today', () => {
+  it('every other person keeps their areas: the owner and sales keep Today and Sales › Orders; the owner\'s rail has Design under Production and starts on Today', () => {
     for (const role of ['owner', 'sales'] as const) {
       const permissions = templateOf(role)!.permissions
       expect(isOfficeDesigner(permissionCheck([...permissions])), role).toBe(false)
       expect(rowsOf(permissions), role).toEqual(expect.arrayContaining(['home-today', 'sales-orders']))
     }
     const owner = officeNavFor(permissionCheck([...templateOf('owner')!.permissions]))
-    expect(owner.areas.slice(0, 2).map((area) => area.id)).toEqual(['design', 'home'])
+    // N21 (the Owner, 2026-12-17): Design right under Production; the rail opens with Today.
+    expect(owner.areas.slice(0, 5).map((area) => area.id)).toEqual(['home', 'sales', 'products', 'production', 'design'])
     expect(firstOfficePage(owner)).toBe('/home/today')
     // Sales holds no orders.view.own: no Design area (the desk's existing right decides).
     expect(areasOf(templateOf('sales')!.permissions)).not.toContain('design')
@@ -393,30 +395,32 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
 
 // ── owr-b-2 step 2.3 (the Owner's pick E; plan.md § 1 group 2 "Office menu", § 2 "13 menu areas (E)"; PL-review § 2) ──
 // owr-b-9 (O13, O14; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV): pins moved — + the design's Design area
-// on top and its Shipping area 7th; Warehouse keeps the stock pages, further down (owr-b-2's Shipping heading is gone).
-describe('owr-: the office menu as the design — Design, Today · Sales · Products · Production · Finance · People · Shipping, then the rest', () => {
+// and its Shipping area 7th; Warehouse keeps the stock pages, further down (owr-b-2's Shipping heading is gone).
+// N21 (the Owner, 2026-12-17): Design moved from the top to right under Production.
+describe('owr-: the office menu as the design — Today · Sales · Products · Production · Design · Finance · People · Shipping, then the rest', () => {
   const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
   const owner = translateNav(officeNavFor(permissionCheck(templateOf('owner')!.permissions)), en)
 
-  it('the rail: Design · Today · Sales · Products · Production · Finance · People · Shipping, then Warehouse … Admin; nothing lost (15 areas)', () => {
-    expect(owner.areas.map((area) => area.label)).toEqual(['Design', 'Today', 'Sales', 'Products', 'Production', 'Finance', 'People', 'Shipping', 'Warehouse', 'Planning', 'Purchasing', 'Quality', 'Compliance', 'Plant', 'Admin'])
+  it('the rail: Today · Sales · Products · Production · Design · Finance · People · Shipping, then Warehouse … Admin; nothing lost (15 areas)', () => {
+    expect(owner.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Products', 'Production', 'Design', 'Finance', 'People', 'Shipping', 'Warehouse', 'Planning', 'Purchasing', 'Quality', 'Compliance', 'Plant', 'Admin'])
     expect(OFFICE_NAV.areas).toHaveLength(15)
     // "Today" is the Home area's word; its address stays. Design's own address is its one page, the Design desk.
-    expect(OFFICE_NAV.areas[1]).toMatchObject({ id: 'home', href: '/home' })
-    expect(OFFICE_NAV.areas[0]).toMatchObject({ id: 'design', href: '/home/design-desk' })
+    expect(OFFICE_NAV.areas[0]).toMatchObject({ id: 'home', href: '/home' })
+    expect(OFFICE_NAV.areas[4]).toMatchObject({ id: 'design', href: '/home/design-desk' })
     // Without the desk's right (every role but the Owner, Read-only and the designer) Shipping is the 7th area, as the design draws it.
     const sales = officeNavFor(permissionCheck(templateOf('sales')!.permissions))
     expect(sales.areas.slice(0, 7).map((area) => area.id)).toEqual(['home', 'sales', 'products', 'production', 'finance', 'people', 'shipping'])
     expect(sales.areas.map((area) => area.id).indexOf('warehouse')).toBeGreaterThan(sales.areas.map((area) => area.id).indexOf('shipping'))
   })
 
-  it('Shipping holds Ready to ship and Our warehouses (their addresses kept); Warehouse keeps the stock pages, with no Shipping heading', () => {
+  it('Shipping holds Ready to ship and Our warehouses (their addresses kept) and Box labels; Warehouse keeps the stock pages, with no Shipping heading', () => {
     const shipping = owner.areas.find((area) => area.id === 'shipping')!
     expect(shipping).toMatchObject({ label: 'Shipping', href: '/warehouse/ready-to-ship' })
     expect(shipping.sections!.map((section) => [section.id, !!section.hideLabel])).toEqual([['shipping-main', true]])
     expect(shipping.sections![0]!.items.map((item) => [item.label, item.href])).toEqual([
       ['Ready to ship', '/warehouse/ready-to-ship'],
       ['Our warehouses', '/warehouse/our-warehouses'],
+      ['Box labels', '/warehouse/box-labels'],
     ])
     const warehouse = owner.areas.find((area) => area.id === 'warehouse')!
     expect(warehouse.sections!.map((section) => [section.id, section.label, !!section.hideLabel])).toEqual([

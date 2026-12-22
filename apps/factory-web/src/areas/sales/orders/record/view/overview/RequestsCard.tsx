@@ -12,7 +12,7 @@ import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartState } from '../OrderRecordView'
 // F-OP-103: the ONE waiting list — each row with its one door. F-OO-204: the rows, their age and the ONE Still to do door.
 import { RowAge, StillDoorView, WaitingRowItem } from '../RequestsSection'
-import { changesBadgeOf, readOf, type WaitingState } from '../../overview/model' // F-OP-301 (walk #1–#3): the ONE call of the waiting list (made by OverviewTab)
+import { orderNumberOf, readOf, type WaitingState } from '../../overview/model' // F-OP-301 (walk #1–#3): the ONE call of the waiting list (made by OverviewTab)
 import type { StillRowOf } from '../../changes/model'
 import { stillWordsOf } from '../../changes/waiting' // fx6 (walk 7)
 import { said } from '../../../../../home/approvals/requests/model'
@@ -22,6 +22,7 @@ import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
 import { WaitingGroupsPart } from '../../changes/view/WaitingSection' // owr-s2-waits (look L-4): the real page's card draws Changes' own rows
+import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-CO-K2: the groups and their rows are the kit's parts (their look comes with them: the card has no stylesheet of its own) ----
 import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'
@@ -59,6 +60,9 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
   // F-SA-244 (P8, R2): how many office people were told about this order's changes (each once) — never who read anything.
   const told = model.told?.value && model.told.value.changes.length > 0 ? model.told.value.people : null
   const still = card.todo.length + card.still.length // owr-s2-f3: P's Still to do rows + the accepted-change steps
+  const waits = model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null // N14: the header's own number, in its words
+  const mine = waits ? waits.forYou : changesMineOf(card)
+  const number = orderNumberOf(waits, card) ?? 0 // N14: the Changes badge's own number (Still to do and Also open are no waits)
   const rowOf = (row: (typeof card.onUs)[number]) => <WaitingRowItem key={row.key} row={row} order={order} model={model} actions={actions} readOnly={readOnly} mine={mineRowOf(row)} />
   return (
     <OverviewCard
@@ -69,9 +73,9 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
             // owb-of-lm2 (LOOK MATCH; prototype rec.js "Asks & changes"): the tile (yellow: your turn · blue: something waits), the count,
             // the answer ("1 thing is your turn." · "Nothing waits.") and ONE door, All changes.
             icon: <ArrowLeftRight aria-hidden />,
-            tone: changesMineOf(card) > 0 ? ('yellow' as const) : changesBadgeOf(card) > 0 ? ('blue' as const) : ('slate' as const),
-            count: changesBadgeOf(card),
-            answer: changesMineOf(card) > 0 ? <b>{f('lm.asks.yours', { count: changesMineOf(card) })}</b> : changesBadgeOf(card) > 0 ? null : f('lm.asks.nothing'),
+            tone: mine > 0 ? ('yellow' as const) : number > 0 ? ('blue' as const) : ('slate' as const),
+            count: number,
+            answer: mine > 0 ? <b>{f(waits ? 'lm.asks.waitYou' : 'lm.asks.yours', { count: mine })}</b> : number > 0 ? null : f('lm.asks.nothing'),
           }
         : {})}
       aside={
@@ -86,7 +90,7 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
           </>
         ) : (
           <TabLink className="fw-so-link fw-so-hint" href={changes}>
-            {t('requests.changesCount', { count: changesBadgeOf(card) })}
+            {t('requests.changesCount', { count: number })}
           </TabLink>
         )
       }
@@ -116,6 +120,7 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
               ))}
             </Group>
           )}
+          {card.also.length > 0 && <Group title={f('owr.waiting.also')}>{card.also.map((row) => <WaitingRowItem key={row.key} row={row} order={order} model={model} actions={actions} readOnly={readOnly} />)}</Group>}
         </Groups>
       )}
       {told !== null && <p className="fw-so-hint fw-so-rq-foot">{t('told.aboutChanges', { count: told })}</p>}

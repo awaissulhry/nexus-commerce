@@ -324,6 +324,27 @@ describe('GET /search (the reader side)', () => {
     expect(other).toMatchObject({ results: [], total: 0, asOf: null })
   })
 
+  it('N33: the bar takes several types, a status and a company, beside the wall; the counts of the chips keep every type; its choices are the reader’s own', async () => {
+    const all = await search('owner', 'q=seed&limit=100')
+    const two = await search('owner', `q=seed&limit=100&f=${encodeURIComponent('type:SalesOrder,Quote')}`)
+    expect(two.results.length).toBeGreaterThan(0)
+    expect(two.results.every((row: Json) => ['SalesOrder', 'Quote'].includes(row.recordType))).toBe(true)
+    expect(two.total).toBe(all.counts.filter((row: Json) => ['SalesOrder', 'Quote'].includes(row.recordType)).reduce((sum: number, row: Json) => sum + row.count, 0))
+    expect(two.counts).toEqual(all.counts)
+    const status = all.results.find((row: Json) => row.status !== null && row.companyId !== null)
+    const narrow = await search('owner', `q=seed&limit=100&f=${encodeURIComponent(`status:${status.status};company:${status.companyId}`)}`)
+    expect(narrow.results.map((row: Json) => row.recordId)).toContain(status.recordId)
+    expect(narrow.results.every((row: Json) => row.status === status.status && row.companyId === status.companyId)).toBe(true)
+    expect(narrow.counts.reduce((sum: number, row: Json) => sum + row.count, 0)).toBe(narrow.total)
+    expect((await search('salesB', `q=seed&limit=100&f=${encodeURIComponent(`company:${companyA}`)}`)).results).toEqual([])
+    expect((await call('owner', 'GET', '/search?q=seed&f=nope:X')).statusCode).toBe(400)
+    // The type choices are the types of the entries the reader may open. The seed's orders, quotes and requests are all company A's,
+    // so B (company B only) reaches customers alone; the owner reaches the rest.
+    const typesOf = async (session: string) => (await call(session, 'GET', '/list-filters/search.results/type')).json().choices.map((choice: Json) => choice.value)
+    expect(await typesOf('salesB')).toEqual(['Party'])
+    expect(await typesOf('owner')).toEqual(expect.arrayContaining(['SalesOrder', 'Quote', 'Lot']))
+  })
+
   it('a query under two characters finds nothing; a query that matches nothing is empty', async () => {
     expect(await search('owner', 'q=s')).toMatchObject({ tooShort: true, results: [], total: 0 })
     expect(await search('owner', 'q=zzzzqqqq')).toMatchObject({ tooShort: false, results: [], total: 0, nextOffset: null })

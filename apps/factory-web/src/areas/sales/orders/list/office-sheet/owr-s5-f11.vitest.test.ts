@@ -12,7 +12,9 @@ import { ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/vi
 import { todayTilesOf } from '../../../../home/today/orders-now/model'
 import { NO_NEWS, TILES as TILE_COUNTS, readLine, readRow } from './fixtures'
 import { sheetLineSchema } from './api'
-import { TILES, boardHrefOf, newsChipsOf, sheetOrderOf, tilesOf } from './map'
+import { LATE_ASK, TILES, boardHrefOf, newsChipsOf, sheetOrderOf, tilePressed, tileTermOf, tilesOf } from './map'
+import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // video fix PR-1 (O1)
+import { dayPasses, readTerm, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1)
 
 /**
  * owr-s5-f1011 PR W2 (plan-S2 F11 rows 40, 43, 44; plan-S5-s2f10f11.md; prototype sheet.js:15, :18, :105, office.js:24, :47) — the office
@@ -108,11 +110,51 @@ describe('row 44 — the "Problems" tile opens the Baskets board for a reader of
       ['waitingForPrint', '/w/demo/sales/orders?life=confirmed'],
       ['inProduction', '/w/demo/sales/orders?life=production'],
       ['problems', '/w/demo/production/baskets'],
-      ['late', '/w/demo/sales/orders?life=production'],
+      ['late', '/w/demo/sales/orders?f=promised%3Alate'], // video fix PR-1 (O1)
       ['readyToShip', '/w/demo/sales/orders?life=ready'],
     ])
     expect(todayTilesOf(TILE_COUNTS, PREFIX).find((tile) => tile.id === 'problems')!.href).toBe('/w/demo/sales/orders?life=production')
     expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view')")
+  })
+})
+
+// Video fix PR-1 (O1; the Owner's yes 2026-12-20): "Late" = every open order past its promise — All + the filter bar's promised:late.
+describe('O1 — the "Late" tile opens the late orders (the sheet and Today), no longer "In production"', () => {
+  it('Late is All with its own field of the bar; no other tile carries one', () => {
+    expect(TILES.find((tile) => tile.id === 'late')).toEqual({ id: 'late', tone: 'danger', filter: 'all', bar: LATE_ASK })
+    expect(TILES.filter((tile) => tile.bar).map((tile) => tile.id)).toEqual(['late'])
+    expect(tileTermOf('', LATE_ASK)).toBe('promised:late')
+  })
+
+  it('the term is the sheet list’s own Promised · Late: an open order whose promise is before today (the tile’s count, orders.ts lateWhere)', () => {
+    const parsed = readTerm(ORDER_SHEET_FILTERS, tileTermOf('', LATE_ASK), () => true)
+    expect([parsed.problems, parsed.refused, [...parsed.asks.entries()]]).toEqual([[], [], [['promised', { kind: 'day', words: ['late'], from: null, to: null }]]])
+    // The one rule (views/filters/spec dayPasses, the API's dayWhere): before today, still open — not today itself, not a closed order.
+    const ask = parsed.asks.get('promised') as DayAsk
+    expect([dayPasses(ask, '2026-12-19', '2026-12-20'), dayPasses(ask, '2026-12-20', '2026-12-20'), dayPasses(ask, '2026-12-19', '2026-12-20', false)]).toEqual([true, false, false])
+  })
+
+  it('a press hands over the tab and the field; the sheet puts it beside the other fields of the bar', () => {
+    const picked: Array<[string, unknown]> = []
+    tilesOf(TILE_COUNTS, t, (filter, bar) => picked.push([filter, bar ?? null])).forEach((tile) => tile.onPick())
+    expect(picked).toEqual([['incoming', null], ['confirmed', null], ['production', null], ['production', null], ['all', LATE_ASK], ['ready', null]])
+    const hook = read('./use-office-sheet.ts')
+    expect(hook).toContain('onFilter(filter: SheetFilter, bar?: TileAsk): void')
+    expect(hook).toContain('go(bar ? { ...picked, f: tileTermOf(picked.f ?? address.f, bar) } : picked)')
+  })
+
+  it('Late is pressed while All shows with promised:late in the bar; the four tab tiles by their tab; Problems never', () => {
+    const late = TILES.find((tile) => tile.id === 'late')!
+    expect(tilePressed(late, 'all', 'promised:late')).toBe(true)
+    expect(tilePressed(late, 'all', 'customer:0190f0e2-6666-7000-8000-000000000001;promised:late')).toBe(true)
+    expect([tilePressed(late, 'all', ''), tilePressed(late, 'production', 'promised:late'), tilePressed(late, 'all', 'promised:late,today')]).toEqual([false, false, false])
+    expect(TILES.map((tile) => tilePressed(tile, tile.filter, ''))).toEqual([true, true, true, false, false, true])
+    expect(read('./OfficeSheetPage.tsx')).toContain('pressed: own ? tilePressed(own, model.filter, model.bar) : false')
+  })
+
+  it('Today’s Late tile opens the same address the sheet writes (`f`, URL-encoded as URLSearchParams writes it)', () => {
+    expect(todayTilesOf(TILE_COUNTS, PREFIX).find((tile) => tile.id === 'late')).toMatchObject({ filter: 'all', href: '/w/demo/sales/orders?f=promised%3Alate' })
+    expect(new URL('/w/demo/sales/orders?f=promised%3Alate', 'http://x').searchParams.get('f')).toBe('promised:late')
   })
 })
 

@@ -50,6 +50,8 @@ export const reportSchema = z.object({
       lots: z.array(z.object({ id: z.string().nullable(), code: z.string().nullable(), qualityStatus: z.string().nullable(), free: z.string(), held: z.boolean() })),
       serves: z.array(serve),
       left: z.string(),
+      /** FR-1f: a person limited to some customers — pegged to other customers' work, held for it (one neutral quantity). */
+      heldForOtherWork: z.string().nullable().optional(),
     }),
   ),
   proposals: z.number(),

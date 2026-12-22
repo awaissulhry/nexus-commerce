@@ -1,9 +1,9 @@
 {
-  "leaderOnly": "Il Tabellone è del caposquadra. I tuoi cesti sono nella Home.",
+  "leaderOnly": "Il Tabellone è del capo squadra. I tuoi cesti sono nella Home.",
   "loading": "Apertura…",
   "failed": "Non si può leggere ora.",
   "retry": "Riprova",
-  "offline": "Nessuna rete: questo è ciò che il telefono ha letto l'ultima volta.",
+  "offline": "Nessuna rete: questo è ciò che è stato letto qui l'ultima volta.",
   "empty": "Nessun cesto qui ora.",
   "scope": {
     "label": "Di chi sono i cesti",
@@ -28,7 +28,7 @@
     "leatherNone": "Pelle non decisa"
   },
   "chain": {
-    "noLine": "Questo dispositivo non appartiene a nessuna catena. Chiedi al tuo caposquadra.",
+    "noLine": "Questo dispositivo non appartiene a nessuna catena. Chiedi al tuo capo squadra.",
     "noSteps": "Questa catena non ha ancora passi.",
     "steps": "Passi della catena",
     "mine": "Il mio",
@@ -56,6 +56,7 @@
   "leader": {
     "baskets": "Cesti",
     "empty": "Nessun cesto qui ora",
+    "emptyDept": "Nessun cesto della tua squadra in {dept} ora.",
     "noTeam": "Non guidi ancora una squadra.",
     "noTeamNext": "Le squadre le crea l’ufficio: chiedi al responsabile di produzione.",
     "nobodyNext": "L'ufficio mette le persone nella tua squadra.",
@@ -63,7 +64,6 @@
     "doneToday": "Fatti oggi",
     "asks": "Richieste",
     "chains": "Catene",
-    "load": "{orders} ordini · {baskets} cesti",
     "oneLess": "Uno in meno",
     "oneMore": "Uno in più",
     "noneMissing": "Non manca nessuno.",

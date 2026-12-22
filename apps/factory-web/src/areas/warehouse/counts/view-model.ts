@@ -77,6 +77,8 @@ export interface CountsListModel {
   can: CountsCan
   view: ListView
   q: string
+  /** N33: what the filter bar shows. */
+  filter?: string
   sites: SiteChoice[]
   siteId: string | null
   rows: { items: CountRow[] | null; more: boolean; problem: string | null }
@@ -98,7 +100,10 @@ export interface CountsListModel {
 export interface CountsListActions extends NewCountActions {
   onView?: (view: ListView) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
+  /** Search, rows and filters off, in one step. */
+  onClear?: () => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

@@ -5,8 +5,9 @@ import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { personChipsOf } from '../../overview/people'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
-import { cardChangedOf, sizesLineOf } from '../../lines-table'
-import { EMPTY_DRAFT } from '../../lines-draft'
+import { piecesToMake } from '../../lines/office-model' // next round B11
+import { order } from '../../../_demo/fixtures' // next round B11
+import type { Order } from '../../../api' // next round B11
 import { mockPagesOf, pageSizeWordsOf } from '../../overview/mockup'
 import { basketsAnswerOf, nowSentenceOf, onItOf, readyOfBaskets } from '../../production/flow-now'
 import { NOT_ON_ORDER_ISSUE, withSalesOf } from '../../with-sales'
@@ -75,8 +76,14 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(deliveryWayOf({ chain: { shipments: [{}] } }, undefined)).toBe('ALONE')
     expect(deliveryWayOf({ chain: { shipments: [] } }, null)).toBeNull()
   })
-  it('the pieces are the lines\' pieces; a charge line is not a piece', () => {
-    expect(orderPiecesOf({ lines: [{ quantity: 8 }, { quantity: 4 }, { quantity: 1, feeKind: 'DEVELOPMENT' }] })).toBe(12)
+  it('the pieces are the lines\' pieces; a charge line is not a piece; next round B11: less what was closed short (17 − 4 → 13)', () => {
+    const base = order('CONFIRMED').lines[0]!
+    const line = (seq: number, over: Partial<Order['lines'][number]>): Order['lines'][number] => ({ ...base, id: `0190f0e2-1910-7000-8000-00000000030${seq}`, seq, closedShort: null, takenOut: false, ...over })
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 8 }), line(2, { quantity: 4 }), line(3, { quantity: 1, kind: 'FEE', feeKind: 'DEVELOPMENT' })] })).toBe(12)
+    // A customer's cancel of 4 of 17 pieces closes the line short (its quantity stays 17): the order has 13 pieces, as the Lines tab says.
+    const closed = { quantity: 4, at: null, byId: null, reason: 'Made up', reasonCode: null }
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(13)
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(piecesToMake({ lines: [line(1, { quantity: 17, closedShort: closed })] }))
   })
   it('the card: Order · Customer · Pieces · Material · Delivery · On the floor (the design\'s two columns), then ONE More facts fold with today\'s rows', () => {
     const card = read('./FactsCard.tsx')
@@ -92,29 +99,6 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(today).toContain("label={q('terms.incoterm')}")
     expect(today).toContain("label={t('facts.payment')}")
     for (const key of ['owr.facts.order', 'owr.facts.customer', 'owr.facts.material', 'owr.facts.delivery', 'owr.facts.more', 'owr.facts.way.WAREHOUSE', 'owr.facts.way.TOGETHER', 'owr.facts.way.ALONE', 'owr.facts.way.NONE']) has(key)
-  })
-})
-
-describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js linesTable "Sizes")', () => {
-  const line = { kind: 'line' as const, key: 'l1', removed: false, typeable: true, line: { id: 'l1', kind: 'SIZE_GRID', baseSize: null, quantity: 6, sizes: [{ size: 'S', quantity: 2 }, { size: 'M', quantity: 3 }, { size: 'L', quantity: 1 }, { size: 'XL', quantity: 0 }] } } as never
-  it('reads "S 2 · M 3 · L 1": each size with pieces, in the card\'s order; a size with none is left out', () => {
-    expect(sizesLineOf(line, ['S', 'M', 'L', 'XL'], EMPTY_DRAFT)).toBe('S 2 · M 3 · L 1')
-  })
-  it('a typed size shows as typed; a line with no piece says nothing (the cell draws "–")', () => {
-    const typed = { ...EMPTY_DRAFT, lines: { l1: { sizes: { M: 5 } } } } as never
-    expect(sizesLineOf(line, ['S', 'M', 'L'], typed)).toBe('S 2 · M 5 · L 1')
-    expect(cardChangedOf({ rows: [line], sizes: ['S', 'M', 'L'] }, typed)).toBe(true)
-    expect(cardChangedOf({ rows: [line], sizes: ['S', 'M', 'L'] }, EMPTY_DRAFT)).toBe(false)
-  })
-  it('the table: one Sizes column on the real page, the per-size editor after a press (its first box focused) or with a change', () => {
-    const table = read('../lines/StyleTable.tsx')
-    expect(table).toContain('const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)')
-    // owr-s2-16b (pin moved): + the design's Material column on the real page (prototype rec.js:378).
-    // owr-s2-30 (pin moved): + the design face's Notes column (the msg icon at the row's end).
-    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */, !!model.flow /* owr-s2-30: the notes icon at the row\'s end */, ctx.own?.columns ?? [] /* owr-s2-f2a */)')
-    expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
-    expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
-    for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)
   })
 })
 
@@ -193,7 +177,8 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
   })
   it('the tab: Production now draws FlowNow on the real page, Ask for an update is a plain head button; Baskets is the design\'s title', () => {
     const now = read('../production/NowSection.tsx')
-    expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} />')
+    // FR-10 (pin moved, R2 #10): FlowNow also gets the actions — the baskets' own Try again when their first read failed.
+    expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} actions={actions} />')
     // owr-a-f8a (pin moved; row 27, prototype rec.js:423 prodAsk): the head's Ask asks in ONE press; an open ask is its flag instead.
     expect(now).toContain("const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
     const flowNow = read('../production/FlowNow.tsx')
@@ -351,7 +336,9 @@ describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (protot
   it('the tabs are the order page\'s, by the ONE rule: seven for sales and the owner; the designer has no Money and no Shipments', () => {
     expect(recordTabs(abilitiesOf(['orders.view', 'orders.manage']))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
     expect(recordTabs(abilitiesOf(['orders.view.own']))).not.toContain('money')
-    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: recordTabs(abilitiesOf(session.permissions))')
+    // N14 (owner round 2026-12-17, Session 3; pin moved): the same list tells which doors a waiting row has.
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])')
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: tabsOfReader,')
   })
   it('each later tab says the design\'s words for an order before the yes', () => {
     expect(html('production')).toContain('Not followed yet: production starts when the order is confirmed.')

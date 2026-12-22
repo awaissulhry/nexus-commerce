@@ -2,6 +2,7 @@ import { ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-d
 import { PEOPLE_PAYROLL_MANAGE, PEOPLE_PAYROLL_VIEW } from '@nexus/factory-domain/people/payroll/permissions'
 import { CONSULTANT_PROBLEM_WORDS, consultantProblemOf, payrollCodeOf, payrollCodeProblems, PRINTER_PROBLEM_WORDS, printerProblemOf, type PayrollSettingsRefusal } from '@nexus/factory-domain/people/payroll/settings'
 import { command, type CommandCaller } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import type { Client } from '../attendance/store'
 import { companyFor, reachesCompany } from '../close/store'
 import { officeOf, refuse } from '../employees/access'
@@ -119,7 +120,8 @@ export async function savePayrollSettings(caller: CommandCaller, body: SaveBody,
       ...(before.payrollCode !== payrollCode ? (['PAYROLL_CODE'] as const) : []),
       ...(before.statementPrinterId !== body.statementPrinterId ? (['STATEMENT_PRINTER'] as const) : []),
     ]
-    if (changed.length === 0) return settingsView(tx, body.companyId, true)
+    // FR-25: nothing to change: nothing written, the settings answered as they are (read here: nothing moved them).
+    if (changed.length === 0) throw new NothingChanged(await settingsView(tx, body.companyId, true))
     if (changed.includes('CONSULTANT') && body.consultantPartyId) {
       const party = (await tx.party.findUnique({ where: { id: body.consultantPartyId }, select: PARTY })) as PartyRow | null
       const problem = consultantProblemOf(party, body.companyId)
@@ -140,6 +142,6 @@ export async function savePayrollSettings(caller: CommandCaller, body: SaveBody,
     tools.audit({ recordType: 'PeopleSettings', recordId: body.companyId, companyId: body.companyId, before: { payroll: before }, after: { payroll: { consultantPartyId: body.consultantPartyId, payrollCode, statementPrinterId: body.statementPrinterId }, changed } })
     tools.emit({ type: 'people_settings.payroll_changed', subject: body.companyId, companyId: body.companyId, payload: { companyId: body.companyId, version: newVersion, changed: [...changed] } })
     return settingsView(tx, body.companyId, true)
-  })
+  }).catch(ifNothingChanged((answer: Awaited<ReturnType<typeof settingsView>>) => ({ result: answer, replayed: false })))
   return result
 }

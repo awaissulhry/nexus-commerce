@@ -189,6 +189,10 @@ describe('bundles behind the wall (PW-06 bundles)', { timeout: 60_000 }, () => {
     expect(await tiles('office.p2')).toMatchObject({ active: 0, stuck: 0, ticketsReplacedToday: 0, onHold: 0, atSubcontractor: 0 })
     expect((await tiles('office.p1')).active).toBe((await tiles('office.all', `?partyId=${ids.a}`)).active)
     expect(idsOf((await ok('office.p2', 'GET', '/production/bundles/stuck')).bundles)).toEqual([])
+    // N33: the stuck list's filter bar stands beside the wall: it finds nothing of A for B's person, and only rows the list had.
+    const stuckOf = async (session: string, f = '') => idsOf((await ok(session, 'GET', `/production/bundles/stuck${f ? `?f=${encodeURIComponent(f)}` : ''}`)).bundles)
+    expect(await stuckOf('office.p2', 'place:LINE')).toEqual([])
+    expect(await stuckOf('office.all')).toEqual(expect.arrayContaining(await stuckOf('office.all', 'place:LINE')))
     // The floor's "cut, not in bundles" list (office too): A's work order by its number for the production unit only.
     const waiting = async (session: string) => idsOf((await ok(session, 'GET', `/production/bundles/work-orders?number=SEED-WO-0001`)).workOrders)
     expect(await waiting('office.all')).toEqual([seeded.workOrderId])

@@ -119,16 +119,23 @@ import { SECOND_BRAND_TABLES, seedSecondBrand, type SecondBrand } from './testin
 import { seedHeldMail } from './testing/held-mail' // B-TH-038
 import { seedCustomerPage } from './testing/customer-page' // B-CP-005
 import { seedOrderMoney } from './testing/order-money' // B-OM-019
+import { seedReturnsGrid } from './testing/returns-grid' // s4 returns grid
+import { seedLineAsks } from './testing/line-asks' // s2-lines-tabs
 import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedHoldPass } from './testing/hold-pass' // owr-s5-c15 (#2671)
+import { seedSalesOrderStepSet } from './testing/sales-order-step-set' // N16 (s3-steps)
+import { seedSalesOrderSeen } from './testing/sales-order-seen' // N15 (s3-page)
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
+import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
+import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
+import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -274,6 +281,29 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     expect(open, 'another open order of the customer with no accepted difference in force (testing/order-money.ts)').toBeDefined()
     return { ...copy, salesOrderId: open!.id, withdrawnAt: null, withdrawnById: null, withdrawReason: null }
   }
+  // ---- s4 (session 4, schema wave "returns grid 1/1", …_returns_grid_guards): a return row holds ONE amount in force per side (the
+  // partial unique index), and a new amount is on a live, undecided row of an open RMA in the row's currency (the guard). The copy
+  // of the first row (P1's BRAND amount in force on SEED-RMA-0001's line) goes to another such row of the same company and
+  // customer with no amount of that side in force (testing/returns-grid.ts leaves SEED-RMA-0091's row 20 free), in that row's
+  // currency, accepting nothing.
+  if (model === 'ReturnPriceProposal') {
+    const [free] = await admin(
+      `SELECT l.id::text AS line, l."returnId"::text AS rma,
+              CASE WHEN l.kind::text = 'SOLD' THEN "factory_return_sold_currency"(l."tenantId", l."invoiceLineId", l."salesOrderLineId")
+                   ELSE coalesce((SELECT min("factory_return_sold_currency"(s."tenantId", s."invoiceLineId", s."salesOrderLineId")) FROM "ReturnLine" s
+                                   WHERE s."tenantId" = l."tenantId" AND s."returnId" = l."returnId" AND s.kind::text = 'SOLD' AND s."removedAt" IS NULL),
+                                 (SELECT p.currency FROM "Party" p WHERE p."tenantId" = l."tenantId" AND p.id = l."partyId")) END AS currency
+         FROM "ReturnLine" l JOIN "ReturnAuthorisation" r ON r."tenantId" = l."tenantId" AND r.id = l."returnId"
+        WHERE l."tenantId" = $1::uuid AND r."companyId" = $2::uuid AND l."partyId" = $3::uuid AND r.status::text NOT IN ('CLOSED', 'REJECTED', 'CANCELLED')
+          AND l."removedAt" IS NULL AND l.disposition IS NULL
+          AND NOT EXISTS (SELECT 1 FROM "ReturnPriceProposal" p WHERE p."tenantId" = l."tenantId" AND p."returnLineId" = l.id AND p.side::text = $4 AND p."withdrawnAt" IS NULL)
+        ORDER BY l.id LIMIT 1`,
+      [copy.tenantId, copy.companyId, copy.partyId, copy.side],
+    )
+    expect(free, 'another undecided row of an open RMA of the customer with no amount of that side in force (testing/returns-grid.ts)').toBeDefined()
+    return { ...copy, returnId: free!.rma, returnLineId: free!.line, currency: free!.currency, acceptsId: null, withdrawnAt: null, withdrawnById: null, withdrawReason: null }
+  }
+  // ---- end s4
   // ---- owb-b1 (order workflow build, …_order_workflow_guards): what a partial unique or a guard keeps once moves in the copy.
   // A customer's open column names are its own once (PartyLineColumn_open_name): the copy takes another name.
   if (model === 'PartyLineColumn') return { ...copy, name: `Copy ${randomUUID().slice(0, 8)}` }
@@ -496,6 +526,84 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, siteId: site!.id }
   }
   // ---- end owr-b-1 DB-A
+  // ---- N16 (s3-steps, …_sales_order_step_set_guards): a hand step starts standing and keeps its order's real step of the moment: the
+  // copy of the first row (an ended one) loses its end and takes the order's status now (no row stands on it: testing/sales-order-step-set.ts).
+  if (model === 'SalesOrderStepSet') {
+    const [order] = await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE "tenantId" = $1::uuid AND id = $2::uuid`, [copy.tenantId, copy.orderId])
+    expect(order, "the hand step's order (testing/sales-order-step-set.ts)").toBeDefined()
+    return { ...copy, factStatusAtSet: order!.status, endedAt: null, endedHow: null, endedById: null }
+  }
+  // ---- end N16
+  // ---- N15 (s3-page, …_sales_order_seen_guards): one mark per person and record: the copy goes to another request of the same customer
+  // and company that the same person has not opened yet (seed/portal-sales.ts writes four).
+  if (model === 'OrderSeen') {
+    const [free] = await admin(
+      `SELECT r.id::text AS id FROM "PortalOrderRequest" r
+        WHERE r."tenantId" = $1::uuid AND r."companyId" = $2::uuid AND r."partyId" = $3::uuid
+          AND NOT EXISTS (SELECT 1 FROM "OrderSeen" s WHERE s."tenantId" = r."tenantId" AND s."personId" = $4::uuid AND s."requestId" = r.id)
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.companyId, copy.partyId, copy.personId],
+    )
+    expect(free, 'a request of the customer the person has not opened (seed/portal-sales.ts)').toBeDefined()
+    return { ...copy, salesOrderId: null, requestId: free!.id }
+  }
+  // ---- end N15
+  // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_guards; testing/chat-floor-bridge.ts): what a unique key or a
+  // partial unique keeps once moves in the copy.
+  // One bridge per group (its unique key): the copy goes to another group of the same customer, not deleted, not a bridge yet, of the
+  // copy's company or of none (seed/owr-chat-rest.ts's "Logos 2027", made by the owner).
+  if (model === 'ChatFloorBridge') {
+    const [group] = await admin(
+      `SELECT g.id::text AS id FROM "ChatGroup" g
+        WHERE g."tenantId" = $1::uuid AND g."partyId" = $2::uuid AND g."deletedAt" IS NULL AND (g."companyId" IS NULL OR g."companyId" = $3::uuid)
+          AND NOT EXISTS (SELECT 1 FROM "ChatFloorBridge" b WHERE b."tenantId" = g."tenantId" AND b."groupId" = g.id)
+        ORDER BY g.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.companyId],
+    )
+    expect(group, 'another group of the customer that is not a bridge (seed/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, groupId: group!.id }
+  }
+  // One open row per bridge and worker (ChatFloorMember_one_open): the copy names another active worker of the row's site who is not
+  // in the bridge (seed/floor-auth.ts: A1's operator).
+  if (model === 'ChatFloorMember') {
+    const [worker] = await admin(
+      `SELECT w.id::text AS id FROM "Worker" w
+        WHERE w."tenantId" = $1::uuid AND w."siteId" = $2::uuid AND w.status::text = 'ACTIVE'
+          AND NOT EXISTS (SELECT 1 FROM "ChatFloorMember" m WHERE m."tenantId" = w."tenantId" AND m."groupId" = $3::uuid AND m."workerId" = w.id AND m."endedAt" IS NULL)
+        ORDER BY w.id LIMIT 1`,
+      [copy.tenantId, copy.siteId, copy.groupId],
+    )
+    expect(worker, 'another active worker of the site not in the bridge (seed/floor-auth.ts)').toBeDefined()
+    return { ...copy, workerId: worker!.id }
+  }
+  // One room per team (its unique key): the copy goes to a team of the same site with no room (testing/chat-floor-bridge.ts's
+  // room-free team).
+  if (model === 'TeamRoom') {
+    const [team] = await admin(
+      `SELECT t.id::text AS id FROM "Team" t
+        WHERE t."tenantId" = $1::uuid AND t."siteId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "TeamRoom" r WHERE r."tenantId" = t."tenantId" AND r."teamId" = t.id)
+        ORDER BY t.id LIMIT 1`,
+      [copy.tenantId, copy.siteId],
+    )
+    expect(team, 'a team of the site with no room (testing/chat-floor-bridge.ts)').toBeDefined()
+    return { ...copy, teamId: team!.id }
+  }
+  // ---- end session 5
+  // ---- N22 (session 6, …_brand_privacy_guards; testing/designer-share.ts): one open share per brand, thing and record (its partial
+  // uniques): the copy (open, as the first row) shares a thing the brand has no open share of on the same record (or always).
+  if (model === 'DesignerShare') {
+    const [free] = await admin(
+      `SELECT w::text AS what FROM unnest(enum_range(NULL::"DesignerShareWhat")) w
+        WHERE NOT EXISTS (SELECT 1 FROM "DesignerShare" d WHERE d."tenantId" = $1::uuid AND d."partyId" = $2::uuid AND d.what = w AND d."endedAt" IS NULL
+          AND d."recordType" IS NOT DISTINCT FROM $3::text AND d."recordId" IS NOT DISTINCT FROM $4::uuid)
+        ORDER BY w LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.recordType ?? null, copy.recordId ?? null],
+    )
+    expect(free, 'a thing the brand does not share yet (testing/designer-share.ts)').toBeDefined()
+    return { ...copy, what: free!.what }
+  }
+  // ---- end N22
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -903,6 +1011,17 @@ beforeAll(async () => {
   await seedOrderMoney({ db: factory, namespace: 'iso-a' })
   await seedOrderMoney({ db: factory, namespace: 'iso-b' })
   // ---- end B-OM-019
+  // ---- s4 (session 4, schema wave "returns grid 1/1"; no CLI seed change): P1's amount in force on SEED-RMA-0001's line (BRAND:
+  // the first row a copy may repeat), P1's portal request SEED-RMA-0091 of two FREE rows (a wish REPAIR, a NOTICE_ONLY) and the
+  // factory's amount on its row 10 with P1's accept, in each tenant (testing/returns-grid.ts).
+  await seedReturnsGrid({ db: factory, namespace: 'iso-a' })
+  await seedReturnsGrid({ db: factory, namespace: 'iso-b' })
+  // ---- end s4
+  // ---- s2-lines-tabs (session 2 PR 3, schema wave "order line ask"; no CLI seed change): one new line P1 asks for after Confirm, in each
+  // tenant (testing/line-asks.ts).
+  await seedLineAsks({ db: factory, namespace: 'iso-a' })
+  await seedLineAsks({ db: factory, namespace: 'iso-b' })
+  // ---- end s2-lines-tabs
   // ---- B-OF-030 (order files tab, schema wave "order files 1/1"; no CLI seed change): an OPEN ask on SEED-SO-0002 to the seed's
   // office member (the first row a copy may repeat) and an OPEN floor ask to A1's team L1-A for photos of a step of SEED-WO-0001,
   // in each tenant (testing/order-files.ts).
@@ -931,6 +1050,16 @@ beforeAll(async () => {
   await seedHoldPass({ db: factory, namespace: 'iso-a' })
   await seedHoldPass({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s5-c15
+  // ---- N16 (s3-steps, …_sales_order_step_set_guards): two ended hand steps of SEED-SO-0001, one shown to P1 and one not, in each
+  // tenant (testing/sales-order-step-set.ts).
+  await seedSalesOrderStepSet({ db: factory, namespace: 'iso-a' })
+  await seedSalesOrderStepSet({ db: factory, namespace: 'iso-b' })
+  // ---- end N16
+  // ---- N15 (s3-page, …_sales_order_seen_guards): the office member's and P1's buyer's marks on SEED-SO-0001, and the buyer's on a
+  // request, in each tenant (testing/sales-order-seen.ts).
+  await seedSalesOrderSeen({ db: factory, namespace: 'iso-a' })
+  await seedSalesOrderSeen({ db: factory, namespace: 'iso-b' })
+  // ---- end N15
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -970,6 +1099,21 @@ beforeAll(async () => {
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-a' })
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s3-fin3
+  // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_*; no CLI seed change): P1's floor chat of company A with
+  // A1's team lead in it, L1-A's room and a second A1 team with no room, in each tenant (testing/chat-floor-bridge.ts; the first rows
+  // the plain ones a copy may repeat).
+  await seedChatFloorBridge({ db: factory, namespace: 'iso-a' })
+  await seedChatFloorBridge({ db: factory, namespace: 'iso-b' })
+  // N26 (…_baskets_track_*; no CLI seed change): A1's team lead gives SEED-WO-0001's bundle 1 to A1's operator on the cutting tablet,
+  // in each tenant (testing/basket-track.ts; the first row the plain one a copy may repeat).
+  await seedBasketTrack({ db: factory, namespace: 'iso-a' })
+  await seedBasketTrack({ db: factory, namespace: 'iso-b' })
+  // ---- end session 5
+  // ---- N22 (session 6, …_brand_privacy_*; no CLI seed change): P1 shares its prices with the designers, always, by its portal buyer,
+  // in each tenant (testing/designer-share.ts; the first row the plain one a copy may repeat).
+  await seedDesignerShare({ db: factory, namespace: 'iso-a' })
+  await seedDesignerShare({ db: factory, namespace: 'iso-b' })
+  // ---- end N22
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1020,6 +1164,7 @@ it('covers every classified table and every runtime role', () => {
     'BasketFlag', // owb-fl0
     'BasketMove', // owb-b1
     'BasketRouteEdit', // owb-b1
+    'BasketTrack', // session 5 N26
     'BomLine',
     'BomLineAlternate',
     'BomLineColour',
@@ -1052,6 +1197,8 @@ it('covers every classified table and every runtime role', () => {
     'ChangeOrder',
     'ChangeOrderItem',
     'ChangeRequest',
+    'ChatFloorBridge', // session 5 N23
+    'ChatFloorMember', // session 5 N23
     'ChatGroup', // owr-b-1
     'ChatGroupMember', // owr-b-1
     'ChatMention', // owr-b-1
@@ -1107,6 +1254,7 @@ it('covers every classified table and every runtime role', () => {
     'Department', // owb-b1
     'DepositCancellationRule',
     'DepositRequest',
+    'DesignerShare', // session 6 N22
     'Device',
     'DeviceEnrolment',
     'DigestSetting',
@@ -1303,12 +1451,14 @@ it('covers every classified table and every runtime role', () => {
     'OrderDeliverTo', // owr-b-1
     'OrderFreezeRule',
     'OrderGate',
+    'OrderLineAsk', // s2-lines-tabs
     'OrderLineColumnUse', // owb-b1
     'OrderLineOwnValue', // owb-b1
     'OrderLineStructureKept', // owb-ssw
     'OrderPortalPerson', // owr-b-1
     'OrderPriceAcceptance', // B-OM-019
     'OrderPrint', // owb-b1
+    'OrderSeen', // N15 (s3-page)
     'OrderStructure', // owb-ssw
     'OrderStructureOverride', // owb-ssw
     'OrderStructureRule', // owb-ssw
@@ -1473,6 +1623,7 @@ it('covers every classified table and every runtime role', () => {
     'ReturnLabel',
     'ReturnLine',
     'ReturnPolicy',
+    'ReturnPriceProposal', // s4
     'ReturnReceipt',
     'ReworkOrder',
     'RibaBatch',
@@ -1504,6 +1655,7 @@ it('covers every classified table and every runtime role', () => {
     'SalesOrderLineRoute', // owb-pd2w
     'SalesOrderLineSize',
     'SalesOrderMilestone',
+    'SalesOrderStepSet', // N16 (s3-steps)
     'SalesSettings',
     'SampleComment',
     'SampleMeasurement',
@@ -1610,6 +1762,7 @@ it('covers every classified table and every runtime role', () => {
     'TeamDayMissing', // owb-fl-lm4
     'TeamInbox',
     'TeamMember',
+    'TeamRoom', // session 5 N24
     'TechnicalFile',
     'TechnicalFileItem',
     'Tenant',
@@ -1854,7 +2007,8 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
           expect(await touch(away[pk])).toBe(0)
           // A value filter's column is text or an enum (db-kit compares it as text).
           const type = model.fields.find((field) => field.column === entry.column)?.type
-          const cast = type === 'String' ? 'text' : `text::${q(type ?? 'text')}`
+          // N15 (s3-page): or a yes / no (OrderSeen.portal).
+          const cast = type === 'String' ? 'text' : type === 'Boolean' ? 'text::boolean' : `text::${q(type ?? 'text')}`
           await expect(execute(role, `UPDATE ${table} SET ${q(entry.column)} = $1::${cast} WHERE ${q(pk)} = $2::uuid`, String(away[entry.column]), own[pk])).rejects.toThrow(RLS)
         }
       })

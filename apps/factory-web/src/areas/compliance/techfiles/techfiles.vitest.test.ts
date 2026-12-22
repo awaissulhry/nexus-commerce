@@ -63,6 +63,7 @@ import {
   packsInOrder,
   problemOf,
   productionTone,
+  purposeHeld,
   recordProblems,
   recordTypeKey,
   refusalDetail,
@@ -100,9 +101,9 @@ describe('technical files: the list (SCR-120)', () => {
   it('reads and writes its address; a tile is a saved filter of the API', () => {
     const params = new URLSearchParams('status=OPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
     const address = listAddressOf(params)
-    expect(address).toEqual({ status: 'OPEN', q: 'JKT', tile: 'ITEMS_MISSING', add: true, pack: 'abc' })
-    expect(listSearch(address)).toBe('?status=OPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
-    expect(listAddressOf(new URLSearchParams('status=LOST&tile=NOPE'))).toMatchObject({ status: null, tile: null, add: false })
+    expect(address).toEqual({ f: 'status:OPEN', q: 'JKT', tile: 'ITEMS_MISSING', add: true, pack: 'abc' })
+    expect(listSearch(address)).toBe('?f=status%3AOPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
+    expect(listAddressOf(new URLSearchParams('status=LOST&tile=NOPE'))).toMatchObject({ f: '', tile: 'ALL', add: false })
     expect(tileOfAddress(address)).toBe('itemsMissing')
     expect(LIST_TILES).toEqual(['COMPLETE', 'ITEMS_MISSING', 'BATCHES_WITHOUT_EVIDENCE', 'RETENTION_ENDING', 'AUTHORITY_PACKS'])
   })
@@ -244,6 +245,14 @@ describe('technical files: evidence packs', () => {
     expect(packProblems({ ...draft, recipient: 'A', scope: 'SHIPMENT' })).toEqual(['problem.shipment'])
     expect(batchList('LOT-1, LOT-2\nLOT-1;;')).toEqual(['LOT-1', 'LOT-2'])
     expect(packBody({ ...draft, recipient: ' Authority ', batchNumbers: 'B1\nB2', include: ['CR6', 'DOC'] })).toEqual({ purpose: 'AUTHORITY', language: 'de', recipient: 'Authority', recipientPartyId: null, scope: { kind: 'BATCHES', batchNumbers: ['B1', 'B2'] }, include: ['DOC', 'CR6'], note: null })
+  })
+
+  it('FR-1o (review of #3382, N-N1): a reader who cannot make an authority pack starts on the first purpose it can make; the authority is held, with why', () => {
+    expect(emptyPack('de', 'LOT-1').purpose).toBe('AUTHORITY')
+    expect(emptyPack('de', 'LOT-1', true).purpose).toBe('AUTHORITY')
+    expect(emptyPack('de', 'LOT-1', false)).toMatchObject({ purpose: 'CUSTOMER', scope: 'BATCHES', batchNumbers: 'LOT-1', include: [...PACK_CONTENTS] })
+    expect(PACK_PURPOSES.map((purpose) => purposeHeld(purpose, false))).toEqual(PACK_PURPOSES.map((purpose) => (purpose === 'AUTHORITY' ? 'held.authorityPack' : null)))
+    expect(PACK_PURPOSES.map((purpose) => purposeHeld(purpose, true))).toEqual(PACK_PURPOSES.map(() => null))
   })
 
   it('sending by link: a party, a password of 8, an end within 365 days, an e-mail when mailed; who may', () => {

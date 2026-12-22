@@ -108,6 +108,15 @@ async function send(quote: Json, body: Json = {}, idempotencyKey = key('send')):
 
 const tokens: string[] = []
 const eventsOf = async (subject: string) => admin<{ type: string; payload: Json }>('SELECT type, payload FROM "OutboxEvent" WHERE subject = $1 ORDER BY "occurredAt", id', [subject])
+/**
+ * Q2 = A (next round PR-12, D6): the quote as its customer's papers name it, "#<its own number>" (Quote.customerSeq, given by the
+ * database) — the PDF, its file name, the mails and the link page; the bank's reference alone keeps the office number.
+ */
+const ownOf = async (quoteId: string): Promise<string> => {
+  const { customerSeq } = await one<{ customerSeq: number | null }>('SELECT "customerSeq" FROM "Quote" WHERE id = $1', [quoteId])
+  expect(customerSeq).toEqual(expect.any(Number))
+  return `#${customerSeq}`
+}
 const versionsOf = async (quoteId: string) => admin('SELECT id, revision, status, "sentAt", "closedAt", "documentSha256", "termsVersion", "billTo", "shipTo", "sentById" FROM "QuoteVersion" WHERE "quoteId" = $1 ORDER BY revision', [quoteId])
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
@@ -178,7 +187,10 @@ describe('send: the version frozen, its PDF, the accept link, the mail (SAL-157,
     expect(check.checks.map((entry: Json) => [entry.code, entry.severity])).toContainEqual(['NO_LINES', 'BLOCKS'])
     first = await newQuote()
     const ready = await as(sales, 'GET', `${quoteUrl(first.id)}/send-check`)
-    expect(ready).toMatchObject({ ready: true, checks: [], documentNumber: `${first.number} v1`, subject: `Offerta ${first.number} v1` })
+    // Q2 = A: the paper's number and the mail's subject are the customer's own ("#3 v1"), never the office's QT-….
+    const own = await ownOf(first.id)
+    expect(ready).toMatchObject({ ready: true, checks: [], documentNumber: `${own} v1`, subject: `Offerta ${own} v1` })
+    expect(`${ready.subject} ${ready.message}`).not.toContain(first.number)
     expect(ready.message).not.toContain('token')
   })
 
@@ -202,18 +214,22 @@ describe('send: the version frozen, its PDF, the accept link, the mail (SAL-157,
     expect(version.sentById).not.toBeNull()
     expect(version.billTo).toMatchObject({ legalName: expect.any(String), taxMode: 'IT_B2B', vatNumber: 'IT00000001016', sdiRecipientCode: 'SEEDC01', address: { country: 'IT' } })
     expect(version.shipTo).toMatchObject({ line1: expect.any(String), country: 'IT' })
+    const own = await ownOf(first.id)
     const file = await one('SELECT kind, "partyId", visibility::text[] AS visibility, sha256, "contentType", "originalName" FROM "StoredFile" WHERE id = $1', [answer.sent.documentFileId])
-    expect(file).toMatchObject({ kind: 'FISCAL_ARCHIVE', partyId: P1, visibility: ['OFFICE', 'PARTNER', 'LINK'], sha256: version.documentSha256, contentType: 'application/pdf', originalName: `Offerta ${first.number} v1.pdf` })
+    // Q2 = A: the PDF the customer gets is named by its own number, never the office's QT-….
+    expect(file).toMatchObject({ kind: 'FISCAL_ARCHIVE', partyId: P1, visibility: ['OFFICE', 'PARTNER', 'LINK'], sha256: version.documentSha256, contentType: 'application/pdf', originalName: `Offerta ${own} v1.pdf` })
     const row = await one('SELECT purpose, "recordType", "recordId", email, "maxUses", uses, "revokedAt", "tokenHash" FROM "OneOffLink" WHERE id = $1', [answer.sent.link.id])
     expect(row).toMatchObject({ purpose: 'QUOTE_ACCEPT', recordType: 'Quote', recordId: first.id, email: BUYER, maxUses: 1, uses: 0, revokedAt: null })
     // The mail: the thread keeps it without the link; it left (in this process) with the link and the PDF.
     const mail = await one('SELECT o.status, o.to, o.subject, m."bodyText", m."attachmentFileIds" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1', [answer.sent.emailId])
-    expect(mail).toMatchObject({ status: 'SENT', to: [BUYER], subject: `Offerta ${first.number} v1`, attachmentFileIds: [answer.sent.documentFileId] })
+    expect(mail).toMatchObject({ status: 'SENT', to: [BUYER], subject: `Offerta ${own} v1`, attachmentFileIds: [answer.sent.documentFileId] })
+    expect(`${mail.subject} ${mail.bodyText}`).not.toContain(first.number)
     expect(mail.bodyText).toContain("usate il link personale contenuto nell'e-mail inviata")
     expect(mail.bodyText).not.toContain('#token=')
     const sent = h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!
     expect(textOf(sent.raw)).toContain(`Gentile cliente, ecco la nostra offerta come concordato.`)
-    expect(sent.raw).toContain(`filename="Offerta ${first.number} v1.pdf"`)
+    expect(sent.raw).toContain(`filename="Offerta ${own} v1.pdf"`)
+    expect(textOf(sent.raw)).not.toContain(first.number)
     expect((await eventsOf(first.id)).map((event) => event.type)).toContain('quote.sent')
     expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'email.queued' AND payload->>'outboundId' = $1`, [answer.sent.emailId]))[0]!.n).toBe(0)
   })
@@ -238,7 +254,8 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
       expect((await link(firstToken, 'POST', '/link/open', {})).status).toBe(200)
       const view = await link(firstToken, 'GET', '/link/quote')
       expect(view.status).toBe(200)
-      expect(view.body).toMatchObject({ state: 'OPEN', quote: { number: `${first.number} v1`, versionId: first.current.id, priceBasis: 'NET', totals: { net: 624000, gross: 761280 }, deposit: { pct: '30', kind: 'ACCONTO', amount: 228384 } } })
+      // Q2 = A: the link page names the customer's own number ("#3 v1"; its title "#3"), never the office's QT-….
+      expect(view.body).toMatchObject({ state: 'OPEN', quote: { number: `${await ownOf(first.id)} v1`, quoteNumber: await ownOf(first.id), versionId: first.current.id, priceBasis: 'NET', totals: { net: 624000, gross: 761280 }, deposit: { pct: '30', kind: 'ACCONTO', amount: 228384 } } })
       expect(view.body.answers).toEqual([
         { action: 'accept', typedName: 'required', email: true, noWithdrawal: false },
         { action: 'decline', typedName: 'optional', email: false, noWithdrawal: false },
@@ -314,7 +331,11 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
     expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'deposit_request.created' AND payload->>'versionId' = $1`, [first.current.id]))[0]!.n).toBe(1)
     // The confirmation: a record mail (no link) the worker sends, with the PDF and the deposit's instructions.
     const confirmation = await one(`SELECT o.status, o.subject, m."bodyText", m."attachmentFileIds" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [first.id])
-    expect(confirmation).toMatchObject({ status: 'QUEUED', subject: `Conferma di accettazione dell'offerta ${first.number} v1`, attachmentFileIds: [firstSent.sent.documentFileId] })
+    // Q2 = A: the acceptance mail names the customer's own number; the bank's reference in it KEEPS the office number (unique).
+    const own = await ownOf(first.id)
+    expect(confirmation).toMatchObject({ status: 'QUEUED', subject: `Conferma di accettazione dell'offerta ${own} v1`, attachmentFileIds: [firstSent.sent.documentFileId] })
+    expect(confirmation.bodyText).toContain(`dell'offerta ${own} v1`)
+    expect(confirmation.bodyText).toContain(`causale «Acconto offerta ${first.number} v1»`)
     expect(confirmation.bodyText).toContain(`IBAN ${EXAMPLE_IBAN_IT}`)
   })
 
@@ -472,7 +493,7 @@ describe('the office withdraws, sends a new link; the customer declines, asks fo
     const mail = h.ses.mails.slice(before).find((entry) => entry.outboundId === renewed.link.emailId)!
     const token = decodeURIComponent(/#token=(\S+)/.exec(textOf(mail.raw))![1]!)
     tokens.push(token)
-    expect(mail.raw).toContain(`filename="Offerta ${quote.number} v1.pdf"`)
+    expect(mail.raw).toContain(`filename="Offerta ${await ownOf(quote.id)} v1.pdf"`) // Q2 = A: the frozen PDF of this version
     expect((await link(sent.token, 'GET', '/link/quote')).status).toBe(404)
     expect((await link(token, 'GET', '/link/quote')).body.state).toBe('OPEN')
     // The customer declines it, with a reason: the version and the quote DECLINED.

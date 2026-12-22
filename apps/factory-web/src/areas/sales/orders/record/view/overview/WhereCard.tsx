@@ -1,5 +1,7 @@
 'use client'
 
+import { StepChip } from '../../../step/StepChip' // N16: the step set by hand's Where line
+import { lifeHandOf } from '../../../step/model' // N16: its place in the strip
 import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
 import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
@@ -40,6 +42,7 @@ import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overvi
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
 import { confirmedPlaceKeysOf } from './FlowParts' // gh-s1-walk2-order (E19)
 import { printedOnceOf } from '../../print/model' // gh-s1-walk2-order (E19): the ONE first-print fact
+import { linesLeftOut } from '../../../../../../lib/mockup-view/where-lines'
 import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
 import { noMockupOf, waitingLinesOf } from '../../overview/waits' // owr-buildc-f5f6s (row 21): the line that waits for its mockup (S2's ONE rule)
@@ -57,7 +60,8 @@ import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
-import { changesBadgeOf } from '../../overview/model'
+import { orderNumberOf } from '../../overview/model'
+import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { useFlowWords } from '../../flow-words'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 import { whereNowOf } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
@@ -203,6 +207,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const { loading, state, words, strip, hand, handDoor, stepPicks, onPick } = x
   if (!model.flow) return null
   const life = lifeOfOrder(order, model.flow.legs)
+  const handShown = lifeHandOf(order.stepByHand, (key, params) => t(key, params)) // N16: the step set by hand while it stands
   const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
   const printed = printedOnceOf(order.chain) // gh-s1-walk2-order (E19)
@@ -215,7 +220,8 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const departments = model.flow.departments?.map((tile) => ({ ...tile, pictures: basketPicturesOf(model.flow?.baskets ?? null, tile.dept.no) })) ?? null
   const production = recordTabs(model.can).includes('production')
   const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
-  const open = waiting.status === 'ready' ? changesBadgeOf(waiting.card) : null
+  // N14: "Open" is the order page's ONE number — the Changes badge's and the Asks & changes card's (orderNumberOf).
+  const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null
   const facts = [
     { label: f('lm.facts.pieces'), value: String(order.progress.ordered) },
     { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
@@ -224,7 +230,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere; the lead's row-4 rule): each line its own place (lines-progress whereNowOf) — an
   // order that left keeps the life chip on every line.
   const baskets = model.flow.baskets
-  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
+  const lines = order.lines.filter((line) => !line.feeKind && !line.takenOut /* s2-lines-tabs (R6) */).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
   const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
@@ -242,10 +248,13 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       tone={tone}
       title={t('overview.where')}
       answer={
-        <>
-          <b>{place}.</b>
-          {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
-        </>
+        // N16 (Session 3; picture 01): a step set by hand says it in the hero, over the steps — no second line here.
+        handShown ? undefined : (
+          <>
+            <b>{place}.</b>
+            {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
+          </>
+        )
       }
       aside={
         // owb-of-lm20: the shell's Live state (it left the band) beside Open production.
@@ -266,6 +275,10 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         number={order.number}
         read={model.flow.picture.read}
         mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} attach={attach} />}
+        // N16 (owner round 2026-12-17, Session 3): the step set by hand — "Shipped · set by hand. The facts say: Ready to ship.", who, when,
+        // why, Undo over the steps, and the hand step in the strip; the next step, the departments and each line go on saying the facts.
+        said={handShown ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} line /> : null}
+        hand={handShown}
         life={life.life}
         departments={departments}
         stage={lead?.shortName ?? null}
@@ -281,7 +294,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
             onAll={
               <Button size="sm" variant="secondary" asChild>
                 <TabLink href={tabOf('lines')}>
-                  <List size={14} aria-hidden /> {f('lm.where.allLines')}
+                  <List size={14} aria-hidden /> {linesLeftOut(lines.length) ? f('lm.where.allLinesCount', { count: lines.length }) : f('lm.where.allLines')}
                 </TabLink>
               </Button>
             }

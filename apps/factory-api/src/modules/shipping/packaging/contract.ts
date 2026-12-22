@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { currency, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
-import { MARK_LANGUAGE, PACKAGING_KINDS, PALLET_KINDS, SHIPPING_MARK_FIELDS } from '@nexus/factory-domain/shipping/packaging/rules'
+import { MARK_LANGUAGE, MARK_LOGOS_MAX, MARK_ROWS_MAX, PACKAGING_KINDS, PALLET_KINDS, SHIPPING_MARK_FIELDS } from '@nexus/factory-domain/shipping/packaging/rules'
 
 /**
  * Packaging and carton marks (B-W2b-384; LOG-008, LOG-013; design warehouse.shipping "Packaging"). Sizes are centimetres
@@ -111,13 +111,26 @@ export const changeDefaultContract = defineContract({
   response: { 200: output({ default: defaultSchema }) },
 })
 
+/** Box labels: a row as answered: a mark field, or a row of the Owner's own (a fixed text, or a value typed on each shipment). */
+const rowSchema = z.discriminatedUnion('kind', [
+  output({ id: z.string(), kind: z.literal('FIELD'), field: z.enum(SHIPPING_MARK_FIELDS), on: z.boolean(), name: z.string().nullable(), big: z.boolean() }),
+  output({ id: z.string(), kind: z.literal('OWN'), on: z.boolean(), name: z.string(), text: z.string().nullable(), perShipment: z.boolean(), big: z.boolean() }),
+])
+
 const templateSchema = output({
   id: id(),
   companyId: id(),
   /** The customer or brand; null: the company's default. */
   partyId: id().nullable(),
   party: output({ code: z.string(), legalName: z.string() }).nullable(),
+  /** The fields that print, in order: those of its rows that are on. */
   fields: z.array(z.enum(SHIPPING_MARK_FIELDS)),
+  /** The label's rows, in order (a template kept before the rows existed: its fields, all on). */
+  rows: z.array(rowSchema),
+  /** 0 to 2, the left one first. */
+  logos: z.array(output({ fileId: id(), name: z.string() })),
+  /** The QR code and the box code at the foot. */
+  showCode: z.boolean(),
   language: z.string(),
   active: z.boolean(),
   version: z.number().int(),
@@ -125,6 +138,20 @@ const templateSchema = output({
 })
 
 const fields = z.array(z.enum(SHIPPING_MARK_FIELDS)).min(1).max(SHIPPING_MARK_FIELDS.length)
+/** The lengths and the row rules are said in words by factory-domain shipping/packaging/rules markTemplateProblems. */
+const words = z.string().max(400)
+const rows = z
+  .array(
+    z.discriminatedUnion('kind', [
+      // A row without an id gets one (a field's: its name).
+      input({ id: z.string().max(64).optional(), kind: z.literal('FIELD'), field: z.enum(SHIPPING_MARK_FIELDS), on: z.boolean(), name: words.nullable(), big: z.boolean() }),
+      input({ id: z.string().max(64).optional(), kind: z.literal('OWN'), on: z.boolean(), name: words, text: words.nullable(), perShipment: z.boolean(), big: z.boolean() }),
+    ]),
+  )
+  .max(MARK_ROWS_MAX)
+const logos = z.array(input({ fileId: id() })).max(MARK_LOGOS_MAX)
+/** The label's own parts; `fields` alone (as before the rows) stands for those rows, all on; never both. */
+const label = { fields: fields.optional(), rows: rows.optional(), logos: logos.optional(), showCode: z.boolean().optional() }
 const language = z.string().regex(MARK_LANGUAGE, 'Expected a language of two lower-case letters (ISO 639-1).')
 
 export const listTemplatesContract = defineContract({
@@ -133,12 +160,18 @@ export const listTemplatesContract = defineContract({
 })
 
 export const createTemplateContract = defineContract({
-  body: input({ companyId: id(), partyId: id().nullable().optional(), fields, language }),
+  body: input({ companyId: id(), partyId: id().nullable().optional(), ...label, language }),
   response: { 201: output({ template: templateSchema }) },
+})
+
+/** Box labels: a template as the screen holds it (saved or not) → its label as a PDF, with invented facts. */
+export const testLabelContract = defineContract({
+  body: input({ companyId: id(), partyId: id().nullable().optional(), ...label, language }),
+  response: {},
 })
 
 export const changeTemplateContract = defineContract({
   params: input({ templateId: id() }),
-  body: input({ version, fields: fields.optional(), language: language.optional(), active }),
+  body: input({ version, ...label, language: language.optional(), active }),
   response: { 200: output({ template: templateSchema }) },
 })

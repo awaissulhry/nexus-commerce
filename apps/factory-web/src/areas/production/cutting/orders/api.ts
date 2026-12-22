@@ -15,7 +15,8 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
  * No money, no person.
  */
 
-export const CUT_ORDER_VIEWS = ['open', 'planned', 'released', 'cutting', 'cut', 'cancelled', 'all'] as const
+/** N33: `waiting`: planned or released. */
+export const CUT_ORDER_VIEWS = ['open', 'waiting', 'planned', 'released', 'cutting', 'cut', 'cancelled', 'all'] as const
 export type CutOrderView = (typeof CUT_ORDER_VIEWS)[number]
 export type CutOrderKind = (typeof CUT_ORDER_KINDS)[number]
 export type CutOrderStatus = (typeof CUT_ORDER_STATUSES)[number]
@@ -171,10 +172,10 @@ const listSchema = z.object({ rows: z.array(cutOrderSummarySchema), nextCursor: 
 export type CutOrderPage = z.infer<typeof listSchema>
 
 /** production.cutting.view: the cut orders of the caller's scope, newest first, with the counts per status. */
-export function listCutOrders(api: ApiClient, query: { view: CutOrderView; q?: string; limit: number; kind?: CutOrderKind; partyId?: string | undefined; workOrderId?: string | undefined }, signal?: AbortSignal): Promise<CutOrderPage> {
+export function listCutOrders(api: ApiClient, query: { view: CutOrderView; q?: string; limit: number; kind?: CutOrderKind; partyId?: string | undefined; workOrderId?: string | undefined; /* N33: the filter bar's term */ f?: string | undefined }, signal?: AbortSignal): Promise<CutOrderPage> {
   // F-PR-02: partyId = the customer filter (`?party=`): the cut orders with a cell of that customer.
   // owr-s5-gh-office-p2 (S5-27): workOrderId = one work order's cut orders (its Cutting & bundles tab).
-  return api.get('/production/cut-orders', { query: { view: query.view, q: query.q?.trim() || undefined, limit: query.limit, kind: query.kind, partyId: query.partyId, workOrderId: query.workOrderId }, schema: listSchema, signal })
+  return api.get('/production/cut-orders', { query: { view: query.view, q: query.q?.trim() || undefined, limit: query.limit, kind: query.kind, partyId: query.partyId, workOrderId: query.workOrderId, f: query.f }, schema: listSchema, signal })
 }
 
 // ---- New cut order ----------------------------------------------------------------------------------------------------------

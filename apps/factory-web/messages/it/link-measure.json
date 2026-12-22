@@ -29,7 +29,7 @@
     "photosBusy": "Una foto è ancora in invio",
     "photosBusyBody": "Aspettate che risulti inviata, poi inviate il modulo.",
     "unusual": "Alcune misure sembrano insolite",
-    "unusualBody": "Controllale: una misura può essere scritta male. Se sono giuste, salvale comunque: {sender} controlla ogni misura prima di fare il capo."
+    "unusualBody": "Controllatele: una misura può essere scritta male. Se sono giuste, salvatele comunque: {sender} controlla ogni misura prima di fare il capo."
   },
   "draft": {
     "restored": "Abbiamo conservato le vostre risposte del {day}, {time}",

@@ -10,7 +10,11 @@ import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { listAddress, recordAddress } from '../../../lib/records/record-links'
+import { listAddress, orderSheetTermsOf, recordAddress } from '../../../lib/records/record-links'
+import { LENS_RULES } from '@nexus/factory-domain/insights/flow' // video fix PR-1 (O2)
+import { NUMBER_RULES } from '@nexus/factory-domain/insights/reports/numbers' // video fix PR-1 (O2)
+import { SHEET_FILTERS } from '../../sales/orders/list/office-sheet/api' // video fix PR-1 (O2)
+import { LATE_ASK, tileTermOf } from '../../sales/orders/list/office-sheet/map' // video fix PR-1 (O2)
 import { OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { approveQuote, decisionProblem, fetchFlow, fetchPanel, fetchQuoteReview, fetchToday, readProblem, rejectQuote } from './api'
 import { designScreen } from './fixtures'
@@ -212,6 +216,57 @@ describe('the rules of the screen', () => {
   })
 })
 
+// Video fix PR-1 (O2): Sales › Orders is the Orders sheet — it reads `life q view withdrawn party new f` only (use-office-sheet.ts). Every door
+// made from GET /sales/orders opens it with ITS term for those orders, or no door at all.
+describe('O2 — the doors into the Orders sheet carry its own terms (record-links orderSheetTermsOf)', () => {
+  it('late → the bar’s Promised · Late; one state → its tab; a filter the sheet has none for → no page', () => {
+    expect(orderSheetTermsOf({})).toEqual({})
+    expect(orderSheetTermsOf({ late: 'true' })).toEqual({ f: 'promised:late' })
+    expect(orderSheetTermsOf({ late: 'true' })?.f).toBe(tileTermOf('', LATE_ASK)) // the Late tile's own term
+    expect([orderSheetTermsOf({ status: 'CONFIRMED' }), orderSheetTermsOf({ status: 'IN_PRODUCTION' }), orderSheetTermsOf({ status: 'READY' })]).toEqual([{ life: 'confirmed' }, { life: 'production' }, { life: 'ready' }])
+    // FR-11 (R2 #4): the deposit and the shipped stages have the sheet's door terms now (lib/records/fr21-order-sheet-terms.vitest.test.ts).
+    expect([orderSheetTermsOf({ deposit: 'OPEN' }), orderSheetTermsOf({ status: 'PARTLY_SHIPPED' }), orderSheetTermsOf({ status: 'SHIPPED' }), orderSheetTermsOf({ status: 'CONFIRMED', deposit: 'OPEN' })]).toEqual([
+      { f: 'deposit:open' },
+      { f: 'stage:partly' },
+      { f: 'stage:shipped' },
+      { f: 'stage:deposit' },
+    ])
+    const none: ReadonlyArray<Readonly<Record<string, string>>> = [{ late: 'false' }, { partyId: 'p1' }, { status: 'IN_PRODUCTION', deposit: 'OPEN' }]
+    for (const query of none) expect(orderSheetTermsOf(query), JSON.stringify(query)).toBeNull()
+    // Each tab named is one the sheet has, each term one its bar reads.
+    for (const tab of ['confirmed', 'production', 'ready']) expect(SHEET_FILTERS).toContain(tab)
+  })
+
+  it('Today’s "See all": late orders open the late orders; FR-11: the deposits panel opens the orders with an open deposit', () => {
+    const seeAll = (id: string) => {
+      const panel = PANELS.find((entry) => entry.id === id)!
+      return listAddress(panel.path, panel.query, OFFICE_PAGES)
+    }
+    expect([seeAll('lateOrders'), seeAll('ordersWaitingDeposit')]).toEqual(['/sales/orders?f=promised%3Alate', '/sales/orders?f=deposit%3Aopen'])
+    // Their rows still come from the API's own list (its filters unchanged).
+    expect(PANELS.filter((panel) => panel.path === '/sales/orders').map((panel) => [panel.id, panel.query])).toEqual([['lateOrders', { late: 'true' }], ['ordersWaitingDeposit', { deposit: 'OPEN' }]])
+  })
+
+  it('the flow strip’s order stages and the Late orders number open what they count, or no door', () => {
+    const stages = LENS_RULES.ORDERS.stages.map((stage) => [stage.key, listAddress(LENS_RULES.ORDERS.list, stage.filter, OFFICE_PAGES)])
+    expect(stages).toEqual([
+      ['WAITING_FOR_DEPOSIT', '/sales/orders?f=stage%3Adeposit'], // FR-11 (R2 #4)
+      ['PLANNED', '/sales/orders?life=confirmed'],
+      ['IN_PRODUCTION', '/sales/orders?life=production'],
+      ['READY', '/sales/orders?life=ready'],
+      ['PARTLY_SHIPPED', '/sales/orders?f=stage%3Apartly'], // FR-11
+      ['SHIPPED', '/sales/orders?f=stage%3Ashipped'], // FR-11
+    ])
+    const late = NUMBER_RULES.find((rule) => rule.key === 'orders.late')!
+    expect(late.list && listAddress(late.list.api, late.list.query, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate')
+  })
+
+  it('every other list keeps the API’s own terms', () => {
+    expect(listAddress('/purchasing/orders', { status: 'SENT' }, OFFICE_PAGES)).toBe('/purchasing/orders?status=SENT')
+    expect(listAddress('/production/work-orders', null, OFFICE_PAGES)).toBe('/production/work-orders')
+  })
+})
+
 describe('where a row opens (one detail rule; lib/records/record-links.ts)', () => {
   it('its own page when built, else its panels with what they show; real addresses for ⌘-click', () => {
     expect(recordAddress({ type: 'SalesOrder', id: 'o1', label: 'SO-1', companyId: 'c1' }, OFFICE_PAGES)).toBe('/sales/orders/o1')
@@ -221,7 +276,7 @@ describe('where a row opens (one detail rule; lib/records/record-links.ts)', () 
     expect(recordAddress({ type: 'InboundEmail', id: 'm1' }, new Set())).toBe('/records/InboundEmail/m1')
     expect(OFFICE_PAGES.has('/records/[type]/[id]')).toBe(true)
     expect(listAddress('/email/inbound', {}, OFFICE_PAGES)).toBe('/home/mail-to-sort')
-    expect(listAddress('/sales/orders', { late: 'true' }, OFFICE_PAGES)).toBe('/sales/orders?late=true')
+    expect(listAddress('/sales/orders', { late: 'true' }, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate') // video fix PR-1 (O2): the sheet's own term
     expect(listAddress('/purchasing/orders', { status: 'SENT' }, OFFICE_PAGES)).toBe('/purchasing/orders?status=SENT')
     expect(listAddress(null, null, OFFICE_PAGES)).toBeNull()
     expect(recordAddress({ type: 'Quote', id: 'q1', label: 'Q-1', companyId: 'c1' }, OFFICE_PAGES)).toBe('/sales/quotes/q1')

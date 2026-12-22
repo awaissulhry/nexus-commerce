@@ -174,6 +174,8 @@ export interface CompanyRow {
   value: string
   /** A key: a sub-line under the value. */
   hint?: string
+  /** N22 (session 6): a key that stands in the place of the value (with the lock): the value is hidden from this reader. */
+  hidden?: string
 }
 
 /** What we hold for invoicing, row by row (values as the API keeps them; a missing one says so). */
@@ -187,7 +189,8 @@ export function companyRows(company: CompanyData, locale: Locale): CompanyRow[] 
   const code = tax?.sdiRecipientCode && tax.sdiRecipientCode !== '0000000' ? tax.sdiRecipientCode : null
   rows.push(code ? { label: 'company.sdiCode', value: code } : tax?.pec ? { label: 'company.pec', value: tax.pec } : { label: 'company.sdiCode', value: '—' })
   if (code && tax?.pec) rows.push({ label: 'company.pec', value: tax.pec })
-  rows.push({ label: 'company.invoiceAddress', value: company.invoiceAddress ? [company.invoiceAddress.name, addressLine(company.invoiceAddress)].filter(Boolean).join(' — ') : '—' })
+  if (company.addressesHidden) rows.push({ label: 'company.invoiceAddress', value: '', hidden: 'company.hiddenByAdmin' })
+  else rows.push({ label: 'company.invoiceAddress', value: company.invoiceAddress ? [company.invoiceAddress.name, addressLine(company.invoiceAddress)].filter(Boolean).join(' — ') : '—' })
   if (company.registeredOffice) rows.push({ label: 'company.registeredOffice', value: addressLine(company.registeredOffice) })
   rows.push({ label: 'company.paymentTerms', value: company.paymentTerms ? company.paymentTerms[locale] : '—' })
   rows.push({ label: 'company.currency', value: company.currency })

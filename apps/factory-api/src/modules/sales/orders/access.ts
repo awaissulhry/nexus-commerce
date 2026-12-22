@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
-import { anyOf, can, holds, NO_ROWS, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, holds, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -98,8 +98,10 @@ export function ordersReader<T extends CommandCaller>(caller: T): T {
  * A list's scope: the orders orders.view reaches, OR — when `own` is given (on-the-order.ts `ownOrdersOf`: the caller holds a grant
  * with orders.view.own and without orders.view) — the orders it is on that orders.view.own reaches. Ids IN SQL, before paging.
  */
-export function seenOrdersWhere(context: OfficeContext, own: { readonly salesOrderIds: readonly string[] } | null): Prisma.SalesOrderWhereInput {
-  const actor = actorOf(context)
+export const seenOrdersWhere = (context: OfficeContext, own: { readonly salesOrderIds: readonly string[] } | null): Prisma.SalesOrderWhereInput => seenOrdersOf(actorOf(context), own)
+
+/** N33: the same scope, for who has the person without the request (the choices of the list's filter bar). */
+export function seenOrdersOf(actor: Actor, own: { readonly salesOrderIds: readonly string[] } | null): Prisma.SalesOrderWhereInput {
   const columns = { company: 'companyId', party: 'partyId' } as const
   const viewed = scopeWhere(actor, ORDERS_VIEW, columns)
   if (!own) return viewed as Prisma.SalesOrderWhereInput
@@ -109,8 +111,10 @@ export function seenOrdersWhere(context: OfficeContext, own: { readonly salesOrd
 }
 
 /** owb-of1: the same scope for the Draft and Sent orders (PortalOrderRequest): orders.view's, OR the requests it is on (ids in SQL). */
-export function seenRequestsWhere(context: OfficeContext, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput {
-  const actor = actorOf(context)
+export const seenRequestsWhere = (context: OfficeContext, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput => seenRequestsOf(actorOf(context), own)
+
+/** N33: the same scope, for who has the person without the request (the choices of the sheet's filter bar). */
+export function seenRequestsOf(actor: Actor, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput {
   const columns = { company: 'companyId', party: 'partyId' } as const
   const viewed = scopeWhere(actor, ORDERS_VIEW, columns)
   if (!own) return viewed as Prisma.PortalOrderRequestWhereInput

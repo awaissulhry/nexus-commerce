@@ -1,0 +1,57 @@
+{
+  "cell": {
+    "add": "Aggiungi",
+    "count_one": "{count} file",
+    "count_other": "{count} file",
+    "none": "nessun file",
+    "open": "{label}: {words}. Apri i file"
+  },
+  "window": {
+    "title": "File della riga {n}",
+    "rules_one": "Immagini fino a 15 MB; PDF, Word ed Excel, CSV, testo e grafica fino a 25 MB · {count} file per ordine",
+    "rules_other": "Immagini fino a 15 MB; PDF, Word ed Excel, CSV, testo e grafica fino a 25 MB · {count} file per ordine",
+    "paste": "Trascina qui i file, incollali (⌘V) o sceglili.",
+    "refused": "Non aggiunti",
+    "going": "In caricamento",
+    "none": "Ancora nessun file su questa riga.",
+    "list_one": "{count} file",
+    "list_other": "{count} file",
+    "removed_one": "Tolti ({count})",
+    "removed_other": "Tolti ({count})",
+    "removedHint": "Restano nello storico; rimettine uno per usarlo di nuovo.",
+    "downloadAll_one": "Scarica tutti ({count})",
+    "downloadAll_other": "Scarica tutti ({count})",
+    "done": "Fatto",
+    "sheets": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure."
+  },
+  "file": {
+    "view": "Vedi",
+    "download": "Scarica",
+    "rename": "Rinomina",
+    "replace": "Sostituisci",
+    "remove": "Togli",
+    "putBack": "Rimetti",
+    "viewNamed": "Vedi {name}",
+    "downloadNamed": "Scarica {name}",
+    "renameNamed": "Rinomina {name}",
+    "replaceNamed": "Sostituisci {name}",
+    "removeNamed": "Togli {name}",
+    "putBackNamed": "Rimetti {name}",
+    "renameField": "Nuovo nome per {name}",
+    "renameSave": "Salva il nome",
+    "renameSame": "Scrivi prima un nome nuovo.",
+    "cancel": "Annulla",
+    "scanning": "Controllo antivirus in corso…",
+    "uploading": "In caricamento…",
+    "failed": "Non caricato: riprova.",
+    "openFailed": "Non si può aprire “{name}”. Riprova."
+  },
+  "refused": {
+    "full_one": "Non aggiunto: un ordine contiene al massimo {count} file.",
+    "full_other": "Non aggiunto: un ordine contiene al massimo {count} file.",
+    "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvalo come .xlsx o .docx, o come PDF.",
+    "kind": "Non aggiunto: questo tipo di file non è accettato. Sono accettati immagini, PDF, Word, Excel, CSV, testo, grafica (AI, EPS, PSD) e ZIP.",
+    "bigPicture": "Non aggiunto: un’immagine può essere al massimo di 15 MB.",
+    "bigFile": "Non aggiunto: un file può essere al massimo di 25 MB."
+  }
+}

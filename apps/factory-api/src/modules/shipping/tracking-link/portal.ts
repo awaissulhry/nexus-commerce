@@ -1,12 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
+import { PRIVACY_WORDS } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules' // N22
 import { makeHeld, MAKE_HELD_WORDS } from '@nexus/factory-domain/shipping/tracking-link/rules'
 import type { CommandCaller } from '../../../core/command'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { processEmail } from '../../../platform/email-out/service'
 import { systemCallerOf } from '../../../platform/files/files'
+import { orderPrivacy } from '../../brand-privacy/portal' // N22
 import { partnerOrder, portalReader } from '../../sales/portal-orders/access'
 import { readShipment } from '../store'
 import { makeTrackingLinks } from './make'
@@ -34,6 +37,9 @@ export async function copyFromPortal(app: FastifyInstance, request: FastifyReque
   const { session } = reader
   if (session.preview) throw new ForbiddenError('A preview of the portal changes nothing.')
   const order = await partnerOrder(request, reader, orderId)
+  // N22 (session 6): the link's page names the place and its papers the address: a designer who does not see them passes no link on.
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id })
+  if (!sees.address) throw new ForbiddenError(PRIVACY_WORDS.addressHidden[partnerLocaleOf(session.person.locale)])
   const shipment = await reader.inTenant((client) => readShipment(client, shipmentId))
   // B-OP-042 (order page N6): a shipment is on the order when it carries its garments (or was made for it); the customer's own.
   // R-18 (lead decision): the link's page still names the shipment's first order, plus "and N pieces of other orders".

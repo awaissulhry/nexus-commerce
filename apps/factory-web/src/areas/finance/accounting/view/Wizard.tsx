@@ -8,7 +8,7 @@ import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, CheckboxCard, Pill, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { FileRow, JobProgress, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { formatDate, formatLegalMoney } from '../../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatLegalMoney } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
@@ -357,7 +357,7 @@ function sumsText(sums: readonly PackageSum[], t: Translate, locale: ReturnType<
 /** owr-b-10: the accounting package's sums are legal amounts — they keep their cents (formatLegalMoney). */
 function moneyOf(minor: number, currency: string | null, locale: string): string {
   if (currency) return formatLegalMoney(minor / 100, currency, locale === 'it' ? 'it' : 'en')
-  return new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)
+  return formatBareMoney(minor / 100, locale === 'it' ? 'it' : 'en') // N18: noted, so the eye hides it
 }
 
 function StepContents({ model, wizard, answer, actions }: { model: AccountingModel; wizard: WizardModel; answer: PeriodAnswer; actions?: AccountingActions }) {

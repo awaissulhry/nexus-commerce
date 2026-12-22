@@ -15,7 +15,7 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * in the approved tree's order (01-navigation-tree: Main › Styles, Materials & trims; Libraries › Operations, Sizes).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 3,
+  order: 2,
   area: {
     id: 'products',
     label: 'shell:nav.products.area',

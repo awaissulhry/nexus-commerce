@@ -6,12 +6,15 @@ import { CheckCheck, Search } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Tag } from '@nexus/ui/primitives'
+import { LABOUR_QUEUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { FILTER_LIMITS } from '@nexus/factory-domain/views/filters/term'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import type { InboxItem } from '../api'
-import { agePhrase, codeWords, dayTargets, itemKey, normalTargets, rowApproveHeld, rowHeld, rowRejectHeld } from '../model'
+import { agePhrase, codeWords, dayTargets, itemKey, lineHidden, normalTargets, QUEUE_BAR, rowApproveHeld, rowHeld, rowRejectHeld } from '../model'
 import type { LabourActions, LabourModel } from './LabourView'
 import { AgeCell, ChangeList, dayText, KindPill, say, useLabourT, useValueWords } from './parts'
 
@@ -142,10 +145,16 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
 
   const normal = normalTargets((filtered ?? []).filter((item) => selected.includes(itemKey(item))))
   const days = dayTargets((filtered ?? []).filter((item) => selected.includes(itemKey(item))))
-  const narrowed = model.address.q.trim() !== '' || model.address.kind !== null
+  const bar = listFilter(LABOUR_QUEUE_FILTERS, {
+    term: QUEUE_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.({ ...QUEUE_BAR.change(model.address, term), open: null }),
+    words: { kind: (value) => t(`kind.${value}`) },
+    hide: lineHidden(model),
+  })
+  const narrowed = model.address.q.trim() !== ''
   const state = model.rows.problem ? (
     <EmptyState title={t('queue.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : filtered && filtered.length === 0 ? (
+  ) : filtered && filtered.length === 0 && !(bar.term && !narrowed) /* N33: the frame says it */ ? (
     narrowed ? (
       <EmptyState
         title={t('queue.noMatch.title')}
@@ -155,7 +164,7 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onAddress?.({ q: '', kind: null })
+              actions?.onAddress?.({ q: '', kind: null, f: '' })
             }}
           >
             {t('common.clearFilters')}
@@ -182,6 +191,7 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
       rowId={itemKey}
       columns={columns}
       count={filtered ? t('queue.count', { count: filtered.length }) : '—'}
+      filter={bar /* N33 */}
       search={
         <Input
           size="sm"
@@ -189,6 +199,7 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
           leadingIcon={<Search size={13} aria-hidden />}
           aria-label={t('queue.search')}
           placeholder={t('queue.search')}
+          maxLength={FILTER_LIMITS.search}
           value={query}
           onChange={(event) => {
             typed.current = true

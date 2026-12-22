@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type KeyboardEvent } from 'react'
 import { Image as ImageIcon, Lock, Mic } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
@@ -117,7 +118,7 @@ export function MediaTabs({ model, actions = {} }: { readonly model: MediaTabsMo
                   onClick={() => actions.onOpen?.(item.messageId)}
                   aria-label={t('info.photoOf', { name: who(item), time: when(item.at) })}
                 >
-                  {url ? <img src={url} alt="" loading="lazy" /> : file.locked ? <Lock size={18} aria-hidden /> : <ImageIcon size={18} aria-hidden />}
+                  {url ? <StoreImage src={url} alt="" loading="lazy" /> : file.locked ? <Lock size={18} aria-hidden /> : <ImageIcon size={18} aria-hidden />}
                 </button>
               )
             })}

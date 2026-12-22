@@ -1,4 +1,4 @@
-import type { CustomLineFields, CustomLineKind, DraftChoice, DraftFile, DraftFileAnnounce, DraftRecord, HeaderBody, PersonFields, SizeAsk, Sizing } from './schema'
+import type { CustomLineFields, CustomLineKind, DraftChoice, DraftFile, DraftFileAnnounce, DraftRecord, HeaderBody, PersonFields, RowsAnswer, RowsBody, SizeAsk, Sizing } from './schema'
 
 /**
  * The ONE draft order's commands (THE SIMPLE ORDER START, od-w1.1): each host gives them through this port — the portal on
@@ -32,6 +32,8 @@ export interface OrderDraftPort {
   removeLine(id: string, lineId: string, version: number, idempotencyKey: string): Promise<DraftRecord>
   addCustomLine(id: string, body: { version: number; line: { kind: CustomLineKind } & CustomLineFields }, idempotencyKey: string): Promise<DraftRecord>
   changeCustomLine(id: string, lineId: string, body: { version: number } & CustomLineFields, idempotencyKey: string): Promise<DraftRecord>
+  /** Session 2 PR 2: the lines grid's batch write — every typed cell and every paste (at most 200 rows), an answer per row. */
+  saveRows(id: string, body: RowsBody, idempotencyKey: string): Promise<RowsAnswer>
   addPeople(id: string, lineId: string, body: { version: number; people: PersonFields[] }, idempotencyKey: string): Promise<DraftRecord>
   changePerson(id: string, lineId: string, personId: string, body: { version: number } & Partial<PersonFields>, idempotencyKey: string): Promise<DraftRecord>
   removePerson(id: string, lineId: string, personId: string, version: number, idempotencyKey: string): Promise<DraftRecord>
@@ -42,7 +44,7 @@ export interface OrderDraftPort {
   /** od-w2.4: a file of the draft marked a logo or a reference (the DRAFT's version; a measurement sheet stays one: 409). */
   markFile(id: string, fileId: string, body: { version: number; part: MarkablePart }, idempotencyKey: string): Promise<DraftRecord>
   // ---- owb-po3 (owb-po-server § Shape "COMMANDS", the server's owb-po1): optional, so a door that has not wired them yet (the office
-  // twin) still compiles; the ONE lines table hides Copy / Put it back where the host gives no command.
+  // twin) still compiles; the lines grid hides Copy / Put it back where the host gives no command.
   /** Copy a line (its model, material, sizes, options and own values): the new line comes right after it. */
   copyLine?(id: string, lineId: string, version: number, idempotencyKey: string): Promise<DraftRecord>
   /** A line taken out comes back as it was (its options, people and files stayed). */

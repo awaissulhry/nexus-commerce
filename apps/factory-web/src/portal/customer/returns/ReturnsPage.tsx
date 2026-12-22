@@ -1,45 +1,44 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { COMPLAINT_CASE_STATES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { WithMessages } from '../../../record-panels/i18n'
-import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
-import { fetchCases, fetchComplaints, fetchReturnable, isCaseChip, reportComplaint, requestReturn, type CaseChip, type CaseItem, type CasesRead, type ReturnableRead } from './api'
-import { listBandOf } from './band'
-import { saveText, useOffline } from './hooks'
-import { caseHref, casesCsv, complaintBodyOf, EMPTY_START, listQuery, nextStep, NS, refusalKey, returnBodyOf, sendHeld, startDirty, startHeld, type StartDraft } from './model'
-import { fetchRepairs, requestRepair } from './repair/api'
-import { NS as REPAIR_NS, repairBodyOf, repairHref, repairRefusalKey } from './repair/model'
-import type { RepairsSectionModel } from './repair/RepairsSection'
-import { NotInAccess } from './view/parts'
-import { ReturnsListView, type ReturnsListViewModel } from './view/ReturnsListView'
-import type { StartDialogModel } from './view/StartDialog'
-import { useReturnWords } from './words'
-// B-W2b-346 (SAL-298, RX2:02): the remake's body and route.
-import { requestRemake } from './remake/api'
-import { remakeBodyOf } from './remake/model'
-// B-W2b-357 (SAL-414, GP2:02): Report a safety incident (the band's ⋯ and the start's card).
-import { usePortalSafety } from './safety/use-safety'
-// ---- B-TH-275 (P-CUS-RET-LIST.list): the New messages column — ONE read of the cases shown (the portal's own client: its party's
-// shared messages only, B-TH-230's read).
+import { useT } from '../../../lib/i18n/provider'
 import { readUnreadWith } from '../../../lib/last-message-cell/api'
 import { useUnread } from '../../../lib/last-message-cell/use-unread'
-import { threadTypeOf } from './model'
-// ---- end B-TH-275
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../list-frame/filters/model'
+import { touchesReturns, useNewReturnWindow, useReturnsGrid, type SheetCase, type Tab } from '../../../lib/returns-grid'
+import { caseNameOf } from '../../../lib/returns-grid/view/ReturnsGridCells'
+import { useReturnsWords } from '../../../lib/returns-grid/words'
+import { WithMessages } from '../../../record-panels/i18n'
+import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
+import { fetchComplaints } from './api'
+import { listBandOf } from './band'
+import { isPageKey, saveText, useHiddenColumns, useOffline } from './hooks'
+import { caseHref, caseTypeOf, listQuery, NS, sheetCsv, sheetTabOf, startHeld, startOf, threadTypeOf } from './model'
+import { fetchRepairs } from './repair/api'
+import { NS as REPAIR_NS, repairHref } from './repair/model'
+import type { RepairsSectionModel } from './repair/RepairsSection'
+import { useRepairAsk } from './repair/use-repair-ask'
+import { usePortalSafety } from './safety/use-safety' // B-W2b-357 (SAL-414, GP2:02)
+import { caseItemsOf, caseMarkOf } from './view/CaseParts'
+import { NotInAccess } from './view/parts'
+import { ReturnsListView, type ReturnsListViewModel } from './view/ReturnsListView'
+import { useReturnWords } from './words'
 
 /**
- * `/p/<party>/returns` for a customer (B-W2b-197; design portal.customer.returns, SCR-187): reads the cases (GET
- * /portal/returns with the address's chip and search) and — for the Quality role — the complaints (GET /portal/complaints),
- * fills the band (Updated, Start a return or claim), keeps the selection (Export N), tells of changes on the live channel
- * without moving the rows ("N updates · Show"), keeps what was loaded when the connection is gone, and runs "Start a
- * return or claim" (GET …/returnable, then POST /portal/returns or /portal/complaints with one Idempotency-Key per body).
- * `?start=RETURN|COMPLAINT&order=<sales order id>` opens the start (an order's line can link here).
+ * `/p/<party>/returns` for a customer (B-W2b-197; design portal.customer.returns, SCR-187; s4 N28): the customer's returns and claims
+ * as ONE sheet (lib/returns-grid reads and writes it; its tab and search live in the address, an old `?chip=` opens its tab), whose rows
+ * change in place and flash on the live channel; under it the repairs and — for the Quality role — the complaints. The band holds Updated,
+ * "New return or claim" (`c`) and, behind its ⋯, "Ask for a repair or alteration" and "Report a safety incident".
+ * `?start=RETURN|COMPLAINT|REPAIR&order=<sales order id>` opens the window once (an order's line can link here).
  */
 export function CustomerReturnsPage() {
   return (
-    <WithMessages namespaces={[NS, REPAIR_NS, 'ds-words', 'lists', 'returns-remake', /* B-W2b-357 */ 'safety-reports']}>
+    <WithMessages namespaces={[NS, REPAIR_NS, 'ds-words', 'lists', /* B-W2b-357 */ 'safety-reports']}>
       <Suspense fallback={null}>
         <ReturnsRoute />
       </Suspense>
@@ -63,63 +62,77 @@ export function Closed({ title }: { title: string }) {
   return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
 }
 
-type StartState = { draft: StartDraft; read: { state: 'loading' | 'error' | 'ready'; read: ReturnableRead | null }; problems: Record<string, string>; busy: boolean; problem: string | null; discard: boolean; order: string | null; sent: StartDialogModel['sent'] }
+const SEARCH_ADDRESS_MS = 400
+const LIVE_MS = 400
+const NO_CASES: readonly SheetCase[] = []
+
+/** The sheet's tab and search, kept in the address: a link, Back and a reload keep them; the search goes there once typing stops. */
+function useSheetAddress(seesPrices: boolean | null) {
+  const router = useRouter()
+  const pathname = usePathname() ?? ''
+  const search = useSearchParams()
+  const asked = sheetTabOf(search?.get('tab'), search?.get('chip'))
+  // "Amounts differ" is refused without the price right: the default tab instead of a page that cannot be read.
+  const tab: Tab = asked === 'NOT_EQUAL' && seesPrices === false ? 'OPEN' : asked
+  const address = search?.get('q') ?? ''
+  // N33: the filter bar's term (the server filters by it: GET /portal/returns/grid?f=).
+  const f = search?.get('f') ?? ''
+  const [q, setQ] = useState(address)
+  /** The searches this page wrote that the address may still show, oldest first: one of them never changes what is being typed. */
+  const written = useRef<readonly string[]>([address])
+  const go = useCallback(
+    (nextTab: Tab, nextQ: string, nextF: string) => {
+      written.current = [...written.current, nextQ.trim()]
+      setQ(nextQ)
+      router.replace(`${pathname}${listQuery(nextTab, nextQ, nextF)}`, { scroll: false })
+    },
+    [router, pathname],
+  )
+  useEffect(() => {
+    const own = written.current.lastIndexOf(address)
+    written.current = own >= 0 ? written.current.slice(own) : [address]
+    if (own < 0) setQ(address)
+  }, [address])
+  useEffect(() => {
+    if (q.trim() === written.current.at(-1)?.trim()) return
+    const timer = setTimeout(() => go(tab, q, f), SEARCH_ADDRESS_MS)
+    return () => clearTimeout(timer)
+  }, [q, tab, f, go])
+  return { tab, q, f, setQ, go, start: startOf(search?.get('start')), order: search?.get('order') ?? null }
+}
 
 function ListContainer() {
   const frame = usePortalFrame()
   const api = usePortalApi()
   const router = useRouter()
-  const pathname = usePathname() ?? ''
-  const search = useSearchParams()
   const words = useReturnWords()
   const { t, locale, at } = words
+  const r = useT(REPAIR_NS)
+  const sheetWords = useReturnsWords()
   const offline = useOffline()
-  const chipParam = search?.get('chip') ?? null
-  const chip: CaseChip | null = isCaseChip(chipParam) ? chipParam : null
-  const q = search?.get('q') ?? ''
+  const { prefix } = frame
+  const { preview } = frame.me
   const can = (permission: string) => frame.me.permissions.includes(permission)
+  const who = { preview, mayRequest: can('portal.returns.request'), offline }
+
+  // ── the sheet ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  const { tab, q, f, setQ, go, start, order } = useSheetAddress(frame.access?.role?.seesPrices ?? null)
+  const sheet = useReturnsGrid({ door: 'portal', api, prefix, preview, f }, tab, q)
+  const { read } = sheet
+  const [hidden, hideColumn] = useHiddenColumns(frame.me.user.id)
+  // Nothing at all: read without a search, this visit never searched (a search that finds nothing is the sheet's own words).
+  const searched = useRef(false)
+  if (q.trim() !== '') searched.current = true
+  // N33: the same for the filter bar. A visit that filtered keeps the sheet ("No rows with these filters" and Clear), also in
+  // the moment after Clear, when the read in hand still counts only what the filter kept.
+  const filtered = useRef(false)
+  if (f !== '') filtered.current = true
+  const none = read !== null && sheet.state !== 'failed' && !searched.current && !filtered.current && read.tabs.find((entry) => entry.id === 'ALL')?.count === 0
+
+  // ── under it: the complaints (the Quality role) and the repairs (B-W2b-342) ────────────────────────────────────────
   const readsComplaints = can('portal.complaints.view')
-  const who = { preview: frame.me.preview, mayRequest: can('portal.returns.request'), offline }
-  const whoNow = useRef(who)
-  whoNow.current = who
-
-  const [read, setRead] = useState<CasesRead | null>(null)
-  const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
-  const [selected, setSelected] = useState<string[]>([])
-  const [updates, setUpdates] = useState(0)
   const [complaints, setComplaints] = useState<ReturnsListViewModel['complaints']>({ state: readsComplaints ? 'loading' : 'hidden', read: null })
-  const [start, setStart] = useState<StartState | null>(null)
-  // B-W2b-342: the customer's repairs (their own section, read beside the cases).
   const [repairs, setRepairs] = useState<RepairsSectionModel>({ state: 'loading', read: null })
-  const [loadedAt, setLoadedAt] = useState<string | null>(null)
-  // B-W2b-357: the safety report's door, openers and dialog.
-  const safety = usePortalSafety({ api, offline, preview: frame.me.preview, keeper: null })
-  const reading = useRef<AbortController | null>(null)
-  const writeKey = useRef<{ body: string; key: string } | null>(null)
-  const keyFor = (body: unknown) => {
-    const text = JSON.stringify(body)
-    if (writeKey.current?.body !== text) writeKey.current = { body: text, key: newIdempotencyKey() }
-    return writeKey.current.key
-  }
-
-  const load = useCallback(async () => {
-    reading.current?.abort()
-    const control = new AbortController()
-    reading.current = control
-    try {
-      const next = await fetchCases(api, { chip, q }, control.signal)
-      if (control.signal.aborted) return
-      setRead(next)
-      setLoadedAt(next.asOf)
-      setState('ready')
-      setUpdates(0)
-      setSelected((current) => current.filter((key) => next.items.some((row) => `${row.type}:${row.id}` === key)))
-    } catch (error) {
-      if (control.signal.aborted) return
-      setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
-    }
-  }, [api, chip, q])
-
   const loadComplaints = useCallback(async () => {
     if (!readsComplaints) return
     try {
@@ -128,15 +141,6 @@ function ListContainer() {
       setComplaints((current) => (isApiError(error) && error.kind === 'forbidden' ? { state: 'hidden', read: null } : { state: 'error', read: current.read }))
     }
   }, [api, readsComplaints])
-
-  useEffect(() => {
-    setState((current) => (current === 'ready' ? current : 'loading'))
-    void load()
-    return () => reading.current?.abort()
-  }, [load])
-  useEffect(() => {
-    void loadComplaints()
-  }, [loadComplaints])
   const loadRepairs = useCallback(async () => {
     try {
       setRepairs({ state: 'ready', read: await fetchRepairs(api) })
@@ -144,212 +148,162 @@ function ListContainer() {
       setRepairs((current) => ({ state: 'error', read: current.read }))
     }
   }, [api])
-  useEffect(() => {
-    void loadRepairs()
-  }, [loadRepairs])
+  useEffect(() => void loadComplaints(), [loadComplaints])
+  useEffect(() => void loadRepairs(), [loadRepairs])
 
-  // A hint on the live channel (the bell's news of a decision, a parcel received, an answer; a question from us): the rows
-  // never move under the pointer — "N updates · Show".
+  // The live channel: the sheet's rows change in place; a burst reads the two sections under it once.
+  const sectionsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const readSections = () => {
+    if (sectionsTimer.current) clearTimeout(sectionsTimer.current)
+    sectionsTimer.current = setTimeout(() => {
+      void loadComplaints()
+      void loadRepairs()
+    }, LIVE_MS)
+  }
+  useEffect(() => () => void (sectionsTimer.current && clearTimeout(sectionsTimer.current)), [])
   usePortalLive({
     onChange: (change) => {
-      if (change.type === 'partner_notification.created' || change.type.startsWith('partner_task.')) setUpdates((count) => count + 1)
+      sheet.onLive(change)
+      if (touchesReturns('portal', change)) readSections()
     },
-    onReconnect: () => setUpdates((count) => count + 1),
+    onReconnect: () => {
+      sheet.onReconnect()
+      readSections()
+    },
   })
 
   // ---- B-TH-275: the person's own new messages on the cases shown (threads.read; ONE POST /threads/unread of ≤ 200), again live.
-  const readsThreads = frame.me.permissions.includes('threads.read')
+  const readsThreads = can('threads.read')
   const [unreadTick, setUnreadTick] = useState(0)
   usePortalLive({ onChange: (change) => (change.type.startsWith('thread.') || change.type === 'partner_notification.created' ? setUnreadTick((tick) => tick + 1) : undefined), onReconnect: () => setUnreadTick((tick) => tick + 1) }, readsThreads)
-  const unreadRows = useMemo(() => (read?.items ?? []).map((item) => ({ recordType: threadTypeOf(item.type), id: item.id })), [read])
+  const cases = read?.cases ?? NO_CASES
+  const unreadRows = useMemo(() => cases.map((item) => ({ recordType: threadTypeOf(caseTypeOf(item)), id: item.id })), [cases])
   const unread = useUnread(readsThreads ? readUnreadWith(api) : null, unreadRows, unreadTick)
   // ---- end B-TH-275
+  const caseMark = useCallback((item: SheetCase) => caseMarkOf(item, prefix, unread), [prefix, unread])
 
-  // ── Start a return or claim ────────────────────────────────────────────────────────────────────────────────────────
-  const loadReturnable = useCallback(
-    async (order: string | null) => {
-      setStart((current) => (current ? { ...current, read: { state: 'loading', read: current.read.read } } : current))
-      try {
-        const next = await fetchReturnable(api, order)
-        setStart((current) => (current ? { ...current, read: { state: 'ready', read: next } } : current))
-      } catch {
-        setStart((current) => (current ? { ...current, read: { state: 'error', read: current.read.read } } : current))
-      }
+  // ── New return or claim; a repair; a safety report ─────────────────────────────────────────────────────────────────
+  const ask = useNewReturnWindow({ door: 'portal', api, person: frame.me.user.id, seesPrices: read?.seesPrices ?? false, offline }, (sent) => {
+    // A tab, a search or a filter that does not hold a case just asked gives way to the open cases.
+    if ((tab !== 'OPEN' && tab !== 'ALL') || q.trim() !== '' || f !== '') go('OPEN', '', '')
+    sheet.loadNew(sent.id)
+    frame.refreshTasks()
+  })
+  const repairAsk = useRepairAsk({
+    api,
+    prefix,
+    who,
+    onSent: () => {
+      void loadRepairs()
+      frame.refreshTasks()
     },
-    [api],
-  )
+  })
+  const safety = usePortalSafety({ api, offline, preview, keeper: null }) // B-W2b-357
+  const held = startHeld(who)
+  const openNew = (orderId: string | null = null) => (held === null ? ask.open({ orderId }) : undefined)
 
-  const openStart = useCallback(
-    (type: 'RETURN' | 'COMPLAINT' | 'REPAIR' | null = null, order: string | null = null) => {
-      if (startHeld(whoNow.current)) return
-      writeKey.current = null
-      setStart({ draft: { ...EMPTY_START, type, step: type ? 'details' : 'type' }, read: { state: 'loading', read: null }, problems: {}, busy: false, problem: null, discard: false, order, sent: null })
-      void loadReturnable(order)
-    },
-    [loadReturnable],
-  )
-
-  // `?start=RETURN|COMPLAINT&order=<id>`: open once, then leave the address clean.
-  const startParam = search?.get('start') ?? null
-  const orderParam = search?.get('order') ?? null
+  const openers = useRef({ openNew, openRepair: repairAsk.open, isOpen: ask.isOpen })
+  openers.current = { openNew, openRepair: repairAsk.open, isOpen: ask.isOpen }
   useEffect(() => {
-    if (!startParam) return
-    openStart(startParam === 'RETURN' || startParam === 'COMPLAINT' || startParam === 'REPAIR' ? startParam : null, orderParam)
-    router.replace(`${pathname}${listQuery(chip, q)}`, { scroll: false })
-  }, [startParam, orderParam, openStart, router, pathname, chip, q])
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'c' || openers.current.isOpen || !isPageKey(event)) return
+      event.preventDefault()
+      openers.current.openNew()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  // `?start=…&order=…`: open once, then leave the address clean.
+  const cleaned = useRef({ go, tab, q, f })
+  cleaned.current = { go, tab, q, f }
+  useEffect(() => {
+    if (start === null) return
+    if (start === 'repair') openers.current.openRepair(order)
+    else openers.current.openNew(order)
+    const now = cleaned.current
+    now.go(now.tab, now.q, now.f)
+  }, [start, order])
 
-  const dirty = start !== null && !start.sent && startDirty(start.draft)
-  usePortalUnsaved('returns-start', { dirty, what: t('unsaved.start') })
+  usePortalUnsaved('returns-repair', { dirty: repairAsk.dirty, what: r('portal.start.unsaved') })
   usePortalUnsaved('returns-safety', { dirty: safety.dirty, what: safety.label })
+  usePortalBand(
+    listBandOf({
+      words,
+      asOf: read?.asOf ?? null,
+      startHeld: held ? t(held) : null,
+      onStart: openNew,
+      repair: { label: repairAsk.label, held: repairAsk.heldText, onOpen: repairAsk.open },
+      safety: { label: safety.label, held: safety.heldText, onOpen: safety.open },
+    }),
+  )
 
-  const patchDraft = (patch: Partial<StartDraft>) => setStart((current) => (current ? { ...current, problem: null, discard: false, draft: { ...current.draft, ...patch } } : current))
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar" over every grid): the bar over the one sheet, its choices this party's own.
+  const bar = listFilter(PORTAL_RETURNS_FILTERS, {
+    drawn: true,
+    term: f,
+    onTerm: (next) => go(tab, q, next),
+    words: {
+      status: (state) => ((COMPLAINT_CASE_STATES as readonly string[]).includes(state) ? t('bar.claimState', { state: t(`state.COMPLAINT.${state}`) }) : t(`state.RETURN.${state}`)),
+      kind: (kind) => t(`bar.kind.${kind}`),
+      wish: (wish) => sheetWords.t(wish === 'NONE' ? 'wish.none' : `wish.${wish}`),
+    },
+    labels: { kind: t('bar.kindLabel'), wish: sheetWords.t('col.wish.portal') },
+  })
+  const noRows = useNoRows(bar, read?.cases.length)
 
-  const send = () => {
-    if (!start || start.busy || !start.read.read) return
-    const held = sendHeld(start.draft, start.read.read, { ...who, busy: start.busy })
-    if (held) return
-    const draft = start.draft
-    const returnable = start.read.read
-    setStart({ ...start, busy: true, problem: null })
-    const call: Promise<{ id: string; sent: { number: string; answerBy: string | null } }> =
-      draft.type === 'REPAIR'
-        ? (() => {
-            const body = repairBodyOf(draft, returnable)
-            return requestRepair(api, body, keyFor(body))
-          })()
-        : // B-W2b-346 (SAL-298, RX2:02): a remake goes to its own route.
-          draft.type === 'REMAKE'
-          ? (() => {
-              const body = remakeBodyOf(draft, returnable)
-              return requestRemake(api, body, keyFor(body))
-            })()
-          : draft.type === 'RETURN'
-            ? (() => {
-                const body = returnBodyOf(draft, returnable)
-                return requestReturn(api, body, keyFor(body))
-              })()
-            : (() => {
-                const body = complaintBodyOf(draft, returnable)
-                return reportComplaint(api, body, keyFor(body))
-              })()
-    call
-      .then((answer) => {
-        writeKey.current = null
-        const href = draft.type === 'REPAIR' ? repairHref(frame.prefix, answer.id, 'request') : caseHref(frame.prefix, draft.type === 'COMPLAINT' ? 'COMPLAINT' : 'RETURN', answer.id, 'request')
-        setStart((current) => (current ? { ...current, busy: false, sent: { type: draft.type ?? 'RETURN', number: answer.sent.number, answerBy: answer.sent.answerBy, href } } : current))
-        void load()
-        void loadComplaints()
-        void loadRepairs()
-        frame.refreshTasks()
-      })
-      .catch((error: unknown) => {
-        const key = draft.type === 'REPAIR' ? `${REPAIR_NS}:${repairRefusalKey(error)}` : refusalKey(error)
-        setStart((current) => (current ? { ...current, busy: false, problem: key } : current))
-        if (key === 'start.problem.tooManyNow') void loadReturnable(start.order)
-      })
-  }
-
-  const exportRows = (keys: readonly string[]) => {
-    const rows = (read?.items ?? []).filter((row) => keys.includes(`${row.type}:${row.id}`))
-    saveText(`${t('list.fileName')}.csv`, casesCsv(rows, t, locale, at))
-  }
-
-  const go = (nextChip: CaseChip | null, nextQ: string) => router.replace(`${pathname}${listQuery(nextChip, nextQ)}`, { scroll: false })
-  const startHeldKey = startHeld(who)
-  usePortalBand(state === 'forbidden' ? { title: t('list.title') } : listBandOf({ words, asOf: read?.asOf ?? null, startHeld: startHeldKey ? t(startHeldKey) : null, onStart: () => openStart(), safety: { label: safety.label, held: safety.heldText, onOpen: safety.open } }))
-
-  if (state === 'forbidden') return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
-
-  const startModel: StartDialogModel | null = start
-    ? {
-        state: start.read.state,
-        read: start.read.read,
-        draft: start.draft,
-        problems: start.draft.tried ? start.problems : {},
-        held: sendHeld(start.draft, start.read.read, { ...who, busy: start.busy }),
-        busy: start.busy,
-        problem: start.problem,
-        discard: start.discard,
-        sent: start.sent,
-        safety: { held: safety.heldText },
-      }
-    : null
+  const onExport = (picked: readonly SheetCase[]) =>
+    saveText(`${t('list.fileName')}.csv`, sheetCsv(picked, { seesPrices: read?.seesPrices ?? false, locale, t, sheet: sheetWords.t, nameOf: (item) => caseNameOf(item, sheetWords.t), at }))
 
   return (
     <>
-    <ReturnsListView
-      model={{
-        state: state === 'loading' && !read ? 'loading' : state === 'error' ? 'error' : 'ready',
-        read,
-        chip,
-        q,
-        prefix: frame.prefix,
-        selected,
-        updates,
-        offlineSince: offline ? loadedAt : null,
-        complaints,
-        repairs,
-        startHeld: startHeldKey ? t(startHeldKey) : null,
-        start: startModel,
-        unread: readsThreads ? unread : null, // B-TH-275
-      }}
-      actions={{
-        onChip: (next) => go(next, q),
-        onSearch: (next) => go(chip, next),
-        onClear: () => go(null, ''),
-        onSelect: setSelected,
-        onOpen: (row: CaseItem) => router.push(caseHref(frame.prefix, row.type, row.id)),
-        onOpenComplaint: (id) => router.push(caseHref(frame.prefix, 'COMPLAINT', id)),
-        onOpenRepair: (id) => router.push(repairHref(frame.prefix, id)),
-        onRetryRepairs: () => {
-          setRepairs({ state: 'loading', read: null })
-          void loadRepairs()
-        },
-        onRetry: () => {
-          setState('loading')
-          void load()
-        },
-        onRetryComplaints: () => {
-          setComplaints({ state: 'loading', read: null })
-          void loadComplaints()
-        },
-        onShowUpdates: () => {
-          void load()
-          void loadComplaints()
-          void loadRepairs()
-        },
-        onExport: exportRows,
-        onStart: () => openStart(),
-        start: {
-          onType: (type) => patchDraft({ type }),
-          onLine: (key, patch) =>
-            setStart((current) => {
-              if (!current) return current
-              const line = current.draft.lines[key] ?? { picked: false, quantity: '1', reasonCode: '', reasonNote: '', serial: '' }
-              return { ...current, problem: null, draft: { ...current.draft, lines: { ...current.draft.lines, [key]: { ...line, ...patch } } } }
-            }),
-          onDraft: patchDraft,
-          onNext: () =>
-            setStart((current) => {
-              if (!current || current.busy) return current
-              const next = nextStep(current.draft, current.read.read)
-              if ('step' in next) return { ...current, problems: {}, draft: { ...current.draft, step: next.step, tried: false } }
-              return { ...current, problems: next.problems, draft: { ...current.draft, tried: true } }
-            }),
-          onBack: () => setStart((current) => (current && !current.busy ? { ...current, problem: null, draft: { ...current.draft, step: current.draft.step === 'review' ? 'details' : 'type' } } : current)),
-          onSend: send,
-          onClose: () => setStart((current) => (!current || current.busy ? current : !current.sent && startDirty(current.draft) ? { ...current, discard: true } : null)),
-          onDiscard: () => setStart(null),
-          onStay: () => setStart((current) => (current ? { ...current, discard: false } : current)),
-          onRetry: () => void loadReturnable(start?.order ?? null),
-          onSafety: () => {
-            setStart(null)
-            safety.open()
+      <ReturnsListView
+        model={{
+          sheet: {
+            read,
+            loading: sheet.state === 'loading',
+            reloading: sheet.reloading,
+            error: sheet.state === 'failed' ? t('list.failed') : null,
+            onRetry: sheet.retry,
+            tab,
+            onTab: (next) => go(next, q, f),
+            q,
+            onQ: setQ,
+            acts: sheet.acts,
+            flashKeys: sheet.flashKeys,
+            onNew: () => openNew(),
+            onExport,
+            caseItems: (item) => caseItemsOf(item, prefix, t),
+            ...(readsThreads ? { caseMark } : {}),
+            hidden,
+            onCustomise: hideColumn,
+            onPictureFailed: sheet.renewPictures,
+            offline,
+            filterSlot: <ListFilterBar filter={bar} />,
+            noRows: noRows.instead,
           },
-        },
-      }}
-    />
-    {safety.dialog}
+          none,
+          startHeld: held ? t(held) : null,
+          offlineSince: offline ? (read?.asOf ?? null) : null,
+          complaints,
+          repairs,
+        }}
+        actions={{
+          onStart: openNew,
+          onOpenComplaint: (id) => router.push(caseHref(prefix, 'COMPLAINT', id)),
+          onRetryComplaints: () => {
+            setComplaints({ state: 'loading', read: null })
+            void loadComplaints()
+          },
+          onOpenRepair: (id) => router.push(repairHref(prefix, id)),
+          onRetryRepairs: () => {
+            setRepairs({ state: 'loading', read: null })
+            void loadRepairs()
+          },
+        }}
+      />
+      {ask.element}
+      {repairAsk.dialog}
+      {safety.dialog}
     </>
   )
 }

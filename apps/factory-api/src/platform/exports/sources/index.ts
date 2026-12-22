@@ -2,6 +2,7 @@ import type { AnyExportSource } from '../source'
 import { purchaseOrders } from './purchase-orders'
 import { salesOrders } from './sales-orders'
 import { workOrders } from './work-orders'
+import { cutOrders } from './cut-orders' // N33: Production › Cutting, the cut orders and the cuts of one list
 // B-W2b-11: every W1 and W2a list (one file per list; a page's second frame is `<key>.2`).
 import { materials } from './materials'
 import { operations } from './operations'
@@ -58,6 +59,7 @@ import { productChanges } from './product-changes'
 // B-W2b-240: Products › Libraries › Sizes & measurements › Points of measure and Grade rules (B-W2b-224's reads).
 import { pointsOfMeasure } from './points-of-measure'
 import { gradeRules } from './grade-rules'
+import { measurementTemplates } from './measurement-templates' // N33: the page's Measurement templates
 // B-W2b-347: Purchasing › Sourcing & claims › RFQs & sourcing (the sample and development orders).
 import { sampleOrders } from './sample-orders'
 // B-W2b-325: Sales › Pricing › Price lists.
@@ -82,6 +84,8 @@ import { auditSearchExport } from '../../audit/search/export-source'
 import { securityEventsExport } from '../../audit/security-events/export-source'
 // B-TH-070: Products › Development › Projects.
 import { projectsExport } from '../../../modules/product/projects/export-source'
+// S5 N26: Production › Who had what (the page's own read and walls: modules/production/history).
+import { historyExport } from '../../../modules/production/history/export-source'
 
 /**
  * Every list with an export (B-W2a-23; PLT-179), one file per list beside this one. A step that gives its list an export
@@ -92,6 +96,7 @@ export const EXPORT_SOURCES: readonly AnyExportSource[] = Object.freeze([
   salesOrders,
   purchaseOrders,
   workOrders,
+  cutOrders, // N33
   // B-W2b-11: products and parties.
   materials,
   operations,
@@ -152,6 +157,7 @@ export const EXPORT_SOURCES: readonly AnyExportSource[] = Object.freeze([
   // B-W2b-240: Products › Libraries › Sizes & measurements › Points of measure and Grade rules.
   pointsOfMeasure,
   gradeRules,
+  measurementTemplates, // N33
   // B-W2b-347: Purchasing › Sourcing & claims › RFQs & sourcing.
   sampleOrders,
   // B-W2b-325: Sales › Pricing › Price lists (a version's prices go out as its file, in the price import's columns).
@@ -176,4 +182,6 @@ export const EXPORT_SOURCES: readonly AnyExportSource[] = Object.freeze([
   securityEventsExport,
   // B-TH-070: Products › Development › Projects.
   projectsExport,
+  // S5 N26: Production › Who had what.
+  historyExport,
 ])

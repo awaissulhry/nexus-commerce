@@ -129,12 +129,12 @@
     }
   },
   "link": {
-    "title": "Il tuo reso {number}",
-    "loading": "Apertura del tuo reso…",
-    "offline": "Nessuna connessione: riprova quando torna la rete.",
+    "title": "Il vostro reso {number}",
+    "loading": "Apertura del vostro reso…",
+    "offline": "Nessuna connessione: riprovate quando torna la rete.",
     "what": "Cosa rispedire",
     "return": "Reso",
-    "yourRef": "Il tuo riferimento",
+    "yourRef": "Il vostro riferimento",
     "dueBy": "Da spedire entro",
     "until": "Questa pagina resta aperta fino al",
     "lines": "Cosa rispedire",
@@ -143,7 +143,7 @@
       "size": "Taglia",
       "pieces": "Capi"
     },
-    "way": "Il tuo pacco",
+    "way": "Il vostro pacco",
     "from": "Da",
     "to": "A",
     "carrier": "Vettore",
@@ -155,33 +155,33 @@
       "CANCELLED": "Ritirata"
     },
     "reference": "Riferimento del vettore",
-    "bookHint": "Quando la merce è imballata, prenota il vettore: nulla è prenotato prima che tu prema.",
-    "printHint": "Scarica l’etichetta, stampala e applicala sul pacco.",
-    "usedHint": "Il tuo pacco ci è arrivato.",
+    "bookHint": "Quando la merce è imballata, prenotate il vettore: nulla è prenotato prima che premiate.",
+    "printHint": "Scaricate l’etichetta, stampatela e applicatela sul pacco.",
+    "usedHint": "Il vostro pacco ci è arrivato.",
     "book": "Prenota il vettore",
     "download": "Scarica l’etichetta",
     "used": {
-      "title": "Il tuo reso ci è arrivato",
-      "body": "L’abbiamo ricevuto il {at}. Ti diremo cosa succede ora."
+      "title": "Il vostro reso ci è arrivato",
+      "body": "L’abbiamo ricevuto il {at}. Vi diremo cosa succede ora."
     },
     "held": {
-      "RETURN_CLOSED": "Questo reso non accetta più merce: scrivici.",
-      "NO_SHIPMENT": "Da qui non possiamo prenotare il vettore per questo reso: scrivici.",
-      "TEST_MODE": "Da qui al momento non possiamo prenotare il vettore: scrivici.",
-      "NO_CARRIER_ACCOUNT": "Da qui al momento non possiamo prenotare il vettore: scrivici.",
-      "NO_ADDRESS": "Da qui al momento non possiamo prenotare il vettore: scrivici.",
-      "NO_SERVICE": "Da qui al momento non possiamo prenotare il vettore: scrivici.",
-      "NO_RECIPIENT": "Da qui al momento non possiamo prenotare il vettore: scrivici.",
+      "RETURN_CLOSED": "Questo reso non accetta più merce: scriveteci.",
+      "NO_SHIPMENT": "Da qui non possiamo prenotare il vettore per questo reso: scriveteci.",
+      "TEST_MODE": "Da qui al momento non possiamo prenotare il vettore: scriveteci.",
+      "NO_CARRIER_ACCOUNT": "Da qui al momento non possiamo prenotare il vettore: scriveteci.",
+      "NO_ADDRESS": "Da qui al momento non possiamo prenotare il vettore: scriveteci.",
+      "NO_SERVICE": "Da qui al momento non possiamo prenotare il vettore: scriveteci.",
+      "NO_RECIPIENT": "Da qui al momento non possiamo prenotare il vettore: scriveteci.",
       "FINAL": "Questa etichetta è usata o ritirata.",
-      "NOT_OFFERED": "Questa etichetta è già prenotata: scaricala qui sotto.",
-      "CARRIER": "Il vettore non ha prenotato l’etichetta: riprova tra poco.",
+      "NOT_OFFERED": "Questa etichetta è già prenotata: scaricatela qui sotto.",
+      "CARRIER": "Il vettore non ha prenotato l’etichetta: riprovate tra poco.",
       "busy": "Un momento: l’ultima richiesta è ancora in corso.",
-      "notBooked": "Prenota prima il vettore: l’etichetta esiste una volta prenotata.",
-      "offline": "Nessuna connessione: riprova quando torna la rete."
+      "notBooked": "Prenotate prima il vettore: l’etichetta esiste una volta prenotata.",
+      "offline": "Nessuna connessione: riprovate quando torna la rete."
     },
     "problem": {
-      "read": "Impossibile aprire il tuo reso.",
-      "failed": "Qualcosa è andato storto: riprova.",
+      "read": "Impossibile aprire il vostro reso.",
+      "failed": "Qualcosa è andato storto: riprovate.",
       "gone": "Questo link non si apre più."
     }
   }

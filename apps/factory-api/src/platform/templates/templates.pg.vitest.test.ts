@@ -379,4 +379,16 @@ describe("the partner contact's language (PLT-131)", () => {
     expect(next.body).toMatchObject({ contacts: [{ name: 'Greta Beispiel', language: 'en', notOffered: 'de', party: { code: 'CLI-T1' } }], nextCursor: null })
     expect((await ownerB.get('/templates/languages/contacts')).body.contacts).toEqual([])
   })
+
+  it('N33: the bar asks the language they read, what goes out and where it comes from, as the list says them', async () => {
+    const ask = async (f: string) => (await sales.get(`/templates/languages/contacts?limit=50&f=${encodeURIComponent(f)}`)).body.contacts as Json[]
+    const all = await ask('')
+    const names = (rows: Json[]) => rows.map((row) => row.name)
+    for (const out of ['it', 'en']) expect(names(await ask(`out:${out}`)), out).toEqual(names(all.filter((row) => row.language === out)))
+    for (const from of ['CONTACT', 'PARTY']) expect(names(await ask(`from:${from}`)), from).toEqual(names(all.filter((row) => row.source === from)))
+    expect(names(await ask('reads:de'))).toEqual(['Greta Beispiel'])
+    expect(names(await ask(`organisation:${party};email:no`))).toEqual(names(all.filter((row) => row.party.id === party && row.email === null)))
+    const choices = (await sales.get('/list-filters/admin.languages.partners/reads')).body.choices.map((choice: Json) => choice.value)
+    expect(choices).toEqual(expect.arrayContaining(['de', 'en', 'it']))
+  })
 })

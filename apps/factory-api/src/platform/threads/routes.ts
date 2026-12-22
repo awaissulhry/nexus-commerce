@@ -49,6 +49,17 @@ import { searchChats } from './chat/search'
 import { chatThumbnails } from './chat/thumbnails'
 import { announceVoice } from './chat/voice'
 // ---- end owr-s1-3
+// ---- session 5 (Owner round 2026-12-17, N23): a chat the office opens with a brand and its team leaders.
+import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, hideBridgeFileContract, openBridgeContract, readBridgeContract, setBridgeStatusContract, showBridgeFileContract } from './chat/bridge-contract'
+import { hideBridgeFile, showBridgeFile } from './chat/bridge-files'
+import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge, setBridgeStatus } from './chat/bridges'
+// ---- end session 5
+// ---- session 5 (Owner round 2026-12-17, N24): the office opens the rooms the floor reads; the floor's questions that wait.
+import { floorRoomsContract, openFloorRoomContract } from './chat/floor-rooms-contract'
+import { listFloorRooms, openFloorRoom } from './chat/floor-rooms'
+import { floorQuestionsContract } from './contract'
+import { listFloorQuestions } from './waiting-list'
+// ---- end session 5 N24
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -65,6 +76,8 @@ export default defineRoutes('threads', manifest, async (app) => {
   // ---- B-TH-047
   app.get('/threads/waiting', { schema: waitingContract }, async (request) => listWaiting(request, request.query))
   // ---- end B-TH-047
+  // ---- session 5 N24: the floor's questions no office person answered yet.
+  app.get('/threads/floor-questions', { schema: floorQuestionsContract }, async (request) => listFloorQuestions(request, request.query))
 
   // ---- B-TH-076
   app.get('/records/:recordType/:recordId/summary', { schema: recordSummaryContract }, async (request) => readRecordSummary(request, { type: request.params.recordType, id: request.params.recordId }))
@@ -169,6 +182,23 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.post('/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deleteOfficeMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   app.post('/portal/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deletePortalMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   // ---- end owr-s1-2
+  // ---- session 5 (N23): a chat with the floor (chat/bridges.ts).
+  app.get('/chat/floor-pick-list', { schema: floorPickListContract }, async (request) => floorPickList(request, request.query.partyId))
+  app.post('/chat/bridges', { schema: openBridgeContract }, async (request, reply) => reply.code(201).send(await openBridge(request, request.body, idempotencyKeyFrom(request))))
+  app.get('/chat/bridges/:groupId', { schema: readBridgeContract }, async (request) => readBridge(request, request.params.groupId))
+  app.put('/chat/bridges/:groupId/status', { schema: setBridgeStatusContract }, async (request) => ({ thread: await setBridgeStatus(request, request.params.groupId, request.body, idempotencyKeyFrom(request)) }))
+  app.post('/chat/bridges/:groupId/floor-people', { schema: addFloorPeopleContract }, async (request) => addFloorPeople(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.delete('/chat/bridges/:groupId/floor-people/:memberId', { schema: endFloorPersonContract }, async (request) => endFloorPerson(request, request.params.groupId, request.params.memberId, idempotencyKeyFrom(request)))
+  app.post('/chat/bridges/:groupId/files/:fileId/show', { schema: showBridgeFileContract }, async (request) => ({ file: await showBridgeFile(request, request.params.groupId, request.params.fileId, request.body, idempotencyKeyFrom(request)) }))
+  app.post('/chat/bridges/:groupId/files/:fileId/hide', { schema: hideBridgeFileContract }, async (request) => ({ file: await hideBridgeFile(request, request.params.groupId, request.params.fileId, request.body, idempotencyKeyFrom(request)) })) // next round PR-11
+  // ---- end session 5
+  // ---- session 5 N24: "Floor · everybody" and the team rooms in the office's chat panel (chat/floor-rooms.ts).
+  app.get('/chat/floor-rooms', { schema: floorRoomsContract }, async (request) => listFloorRooms(request, request.query))
+  app.post('/chat/floor-rooms', { schema: openFloorRoomContract }, async (request, reply) => {
+    const answer = await openFloorRoom(request, request.body, idempotencyKeyFrom(request))
+    return reply.code(answer.created ? 201 : 200).send(answer)
+  })
+  // ---- end session 5 N24
   // ---- owr-s1-3 (S1-contract § 4): search across chats, the office's voice messages, small previews, profiles, "For the floor".
   app.get('/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))
   app.get('/portal/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))

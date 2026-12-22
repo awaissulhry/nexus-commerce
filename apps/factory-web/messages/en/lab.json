@@ -39,7 +39,8 @@
     "empty": {
       "title": "No lot yet",
       "body": "Receipts of leather and PPE components put their lots here. A lot that needs chromium VI evidence waits in quarantine until its result is recorded."
-    }
+    },
+    "moreFailed": "More lots could not be read. Try again."
   },
   "noAccess": {
     "title": "Tests & substances is not open to your role",
@@ -63,8 +64,7 @@
     "failed": "Failed Cr VI",
     "failedHint": "At or above the limit, not rejected yet",
     "released": "Released",
-    "releasedHint": "Usable stock (the newest {max} read)",
-    "atLeast": "{count}+",
+    "releasedHint": "Usable stock",
     "unknown": "Could not be counted"
   },
   "status": {
@@ -171,8 +171,7 @@
     "rejectState": "Only a lot in quarantine or blocked is rejected.",
     "blockState": "Only a released lot is blocked.",
     "noHold": "There is no hold of the receiver to clear.",
-    "holdOwn": "You placed this hold when receiving: another quality person clears it.",
-    "listMax": "At most {max} lots are read at a time: search by code or choose a view."
+    "holdOwn": "You placed this hold when receiving: another quality person clears it."
   },
   "record": {
     "back": "Tests & substances",
@@ -444,7 +443,9 @@
     "registerOpened": "PPE register entry {reference} opened for the garments made from it",
     "registerNone": "No PPE register entry was opened:",
     "blocked_one": "Blocked. It had gone to {count} work order:",
-    "blocked_other": "Blocked. It had gone to {count} work orders:"
+    "blocked_other": "Blocked. It had gone to {count} work orders:",
+    "blockedOthers": "Blocked. It had gone to work orders of other customers: not shown.",
+    "otherCustomers": "It also went to work orders of other customers: not shown."
   },
   "done": {
     "resultPass": "Result saved: lot {code} passes its chromium VI test.",

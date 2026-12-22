@@ -1,4 +1,4 @@
-import type { FactoryClient, Prisma, StockMoveReason } from '@nexus/factory-db'
+import type { FactoryClient, ItemKind, Prisma, StockMoveReason } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -21,8 +21,12 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
-import { officeContextOf, seesCost, siteFor, assertWholeWarehouse } from '../ledger/access'
+import { officeContextOf, seesCost, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList } from '../ledger/access'
 import { demandOpen, heldOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
+// N33: the filter bar.
+import { STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
+import { PARTY_SELECT, partyName } from './read-kit'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
 import { heldByQualityHolds, heldForTotals, NOTHING_HELD } from '../../quality/holds/stock'
 
@@ -65,7 +69,25 @@ export interface OverviewQuery {
   readonly reserved?: boolean | undefined
   /** The stock as it was at this instant (SCM-197): moves that happened up to it (`occurredAt`, the device's time for a floor scan). */
   readonly asOf?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
+
+/**
+ * N33: the parts of a stock key the bar asks, as a where of its moves: every row of a material stays together, so what is reserved is
+ * the same with and without a filter. The place, the quality, the supplier and reserved are told on the rows (stockLineTest).
+ */
+const keyWhere = (asks: ReturnType<typeof asksOf>): Prisma.StockMoveWhereInput =>
+  filterWhere<typeof STOCK_FILTERS, Prisma.StockMoveWhereInput>(STOCK_FILTERS, asks, {
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+    materialKind: ({ values }) => ({ item: { kind: { in: [...values] as ItemKind[] } } }),
+    colour: ({ values }) => ({ itemColour: { code: { in: [...values] } } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+    supplier: null,
+    place: null,
+    quality: null,
+    reserved: null,
+  })
 
 const keyOfSite = (row: { siteId: string; itemId: string; itemColourId: string | null }) => `${row.siteId}|${row.itemId}|${row.itemColourId ?? '-'}`
 
@@ -83,9 +105,9 @@ const keyOfSite = (row: { siteId: string; itemId: string; itemColourId: string |
  * values are the lot's cost from the valuations of the moves up to that instant (else the item's standard cost today:
  * there is no standard cost history until the money schema's StandardCost, wave 7).
  */
-export async function stockOverview(caller: CommandCaller, query: OverviewQuery) {
+export async function stockOverview(caller: CommandCaller, query: OverviewQuery, rowLimit: number = ROW_LIMIT /* N33: a file reads more than a screen */) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const asOf = query.asOf ? parseInstant(query.asOf) : null
   const where: Prisma.StockMoveWhereInput = {
     AND: [
@@ -97,6 +119,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
       query.hideId ? { hideId: query.hideId } : {},
       query.locationId ? { OR: [{ toLocationId: query.locationId }, { fromLocationId: query.locationId }] } : {},
       asOf ? { occurredAt: { lte: asOf } } : {},
+      keyWhere(asksOf(actorOf(context), STOCK_FILTERS, query.f)), // N33
     ],
   }
   const withCost = seesCost(context)
@@ -107,10 +130,10 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
     const [items, colours, lots, hides, locations, sites, valuations] = await Promise.all([
       client.item.findMany({
         where: { id: { in: [...new Set(balances.map((balance) => balance.itemId))] } },
-        select: { id: true, code: true, name: true, baseUom: true, tracking: true, currency: true, ...(withCost ? { standardCost: true } : {}) },
+        select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true, currency: true, ...(withCost ? { standardCost: true } : {}) },
       }),
       client.itemColour.findMany({ where: { id: { in: [...new Set(balances.flatMap((balance) => (balance.itemColourId ? [balance.itemColourId] : [])))] } }, select: { id: true, code: true, name: true } }),
-      client.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true, qualityStatus: true } }),
+      client.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true, qualityStatus: true, crViStatus: true, supplier: { select: PARTY_SELECT } } }),
       client.hide.findMany({ where: { id: { in: [...new Set(balances.flatMap((balance) => (balance.hideId ? [balance.hideId] : [])))] } }, select: { id: true, code: true } }),
       client.location.findMany({ where: { id: { in: [...new Set(balances.map((balance) => balance.locationId))] } }, select: { id: true, code: true, name: true } }),
       client.site.findMany({ where: { id: { in: [...new Set(balances.map((balance) => balance.siteId))] } }, select: { id: true, code: true } }),
@@ -152,7 +175,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
       return unitCost ? { unitCost: unitCost.toFixed(6), value: stockValue(balance.onHand, unitCost, item.currency) } : null
     }
 
-    const rows = shown.slice(0, ROW_LIMIT).map((balance) => {
+    const rows = shown.slice(0, rowLimit).map((balance) => {
       const item = itemOf.get(balance.itemId)!
       const lot = balance.lotId ? lotOf.get(balance.lotId) : undefined
       const figures = figuresOf(balance.onHand, quality.holds(balance) ? 'BLOCKED' : (lot?.qualityStatus as LotQualityStatus | undefined))
@@ -167,6 +190,10 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
         colour: balance.itemColourId ? (colourOf.get(balance.itemColourId) ?? null) : null,
         lot: lot ? { id: lot.id, code: lot.code, qualityStatus: lot.qualityStatus } : null,
         hide: balance.hideId ? (hideOf.get(balance.hideId) ?? null) : null,
+        // N33
+        materialKind: item.kind,
+        supplier: partyName(lot?.supplier),
+        waitsCrVi: lot?.crViStatus === 'PENDING',
         onHand: quantityText(figures.onHand),
         held: asOf ? null : quantityText(figures.held),
         reserved: reserved ? quantityText(reserved) : null,
@@ -211,7 +238,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
         ...(withCost ? { value: asMoney('cost', value), currency: item.currency } : {}),
       }
     })
-    return { asOf: asOf ? toUtcIso(asOf) : null, rows, items: perItem, reservations: reservedNow?.list ?? [], truncated: shown.length > ROW_LIMIT }
+    return { asOf: asOf ? toUtcIso(asOf) : null, rows, items: perItem, reservations: reservedNow?.list ?? [], truncated: shown.length > rowLimit }
   })
 }
 
@@ -267,8 +294,10 @@ export interface CardQuery {
 export async function stockCardOf(caller: CommandCaller, query: CardQuery) {
   // fix-pr-7 (B-PR-10): a figure's explanation is the warehouse's — its moves name every customer's work orders (the move's
   // reference, the move itself): every customer only, as the ledger, the overview and the reconciliation.
-  assertWholeWarehouse(officeContextOf(caller))
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW)
   const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f (review S1): at the site
   const where: Prisma.StockMoveWhereInput = {
     siteId: site.id,
     itemId: query.itemId,
@@ -373,7 +402,7 @@ export interface Check {
  */
 export async function reconcile(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   if (query.siteId) await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput
   return caller.withClient(async (client) => {

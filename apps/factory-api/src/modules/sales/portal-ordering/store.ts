@@ -1,8 +1,10 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
 
 /**
  * The rows of portal order requests (B-W2b-190; factory-db portal-sales.prisma, B-W2b-157), as the partner role reads
@@ -45,6 +47,8 @@ export const REQUEST_COLUMNS = {
   // owr-s2-22: the customer's own number ("Your order 7"), given by the database at the first Send (partner-readable; null on a draft
   // never sent). The portal shows it only once sent (./your-number.ts `requestYourNumber`, D7).
   customerSeq: true,
+  // s2-grid (session 2 PR 1): the lines grid's layout — hidden columns, their order, labels of built-in and own columns (partner-readable).
+  lineLayout: true,
 } as const satisfies Prisma.PortalOrderRequestSelect
 
 export const LINE_COLUMNS = {
@@ -77,9 +81,23 @@ export const LINE_COLUMNS = {
   // owb-of-wf4: OUR price typed by hand by the office (the price grain; null: the line follows the one price function). The ONE
   // price of the line (A/modules/pricing requestLinePricesOf) takes it first; the accept carries it onto the order line.
   handUnitPrice: true,
+  // s2-grid (session 2 PR 1): the grid's own row key (the batch write's idempotency per row) and the line's own delivery address (a
+  // copy, the order's shipTo shape; its address-book entry when picked from there).
+  clientKey: true,
+  shipTo: true,
+  shipToAddressId: true,
 } as const satisfies Prisma.PortalOrderRequestLineSelect
 
 export type RequestRow = Prisma.PortalOrderRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>
+
+/**
+ * s2-grid (session 2 PR 1): a line's grid fields as read — its row key, its own delivery address (the order's shipTo shape) and its
+ * address-book entry. Session 6 adds its designer mask at the line views that spread these (requests.ts lineView, people.ts
+ * customLineView); nothing is hidden here.
+ */
+export function gridFieldsOf(line: Pick<Prisma.PortalOrderRequestLineGetPayload<{ select: typeof LINE_COLUMNS }>, 'clientKey' | 'shipTo' | 'shipToAddressId'>) {
+  return { key: line.clientKey, shipTo: (line.shipTo ?? null) as LineShipTo | null, shipToAddressId: line.shipToAddressId }
+}
 export type LineRow = Prisma.PortalOrderRequestLineGetPayload<{ select: typeof LINE_COLUMNS }>
 export type Reader = FactoryClient | CommandTx
 
@@ -156,13 +174,40 @@ export async function lockRequest(tx: CommandTx, requestId: string, expected: nu
 // ---- B-CP-072 (customer page plan C5): a draft's files — on the draft or one of its lines, not deleted ---------------------------
 
 /** What a draft's file shows (partner-readable columns: never who uploaded it, never a hold or a scan finding). */
-export const DRAFT_FILE_COLUMNS = { id: true, recordType: true, recordId: true, category: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true } as const satisfies Prisma.StoredFileSelect
+// s3-files (N11): + seriesId, sha256 (who sent it, what the reader may change: file-acts requestFileActsOf).
+// s2-request-files: + priced, visibility (who is told of it: shown-files.ts), versionNo (its small picture).
+export const DRAFT_FILE_COLUMNS = { id: true, recordType: true, recordId: true, category: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true, seriesId: true, sha256: true, priced: true, visibility: true, versionNo: true } as const satisfies Prisma.StoredFileSelect
 export type DraftFileRow = Prisma.StoredFileGetPayload<{ select: typeof DRAFT_FILE_COLUMNS }>
 
-/** The where of the files of these drafts and of their lines (read in the caller's scope: a portal session sees its party's only). */
+/**
+ * The where of the files of these drafts and of their lines (read in the caller's scope: a portal session sees its party's only).
+ * s3-files (N11): each document ONCE, by the version in force — a renamed or replaced file's earlier version is superseded, and its new
+ * version counts only when it is there (until then, or while its virus scan holds it, the one before it is still in force).
+ */
 export const draftFilesWhere = (requestIds: readonly string[], lineIds: readonly string[]): Prisma.StoredFileWhereInput => ({
-  status: { not: 'DELETED' },
+  ...everyDraftFileWhere(requestIds, lineIds),
+  supersededAt: null,
+  NOT: { versionNo: { gt: 1 }, status: { not: 'AVAILABLE' } },
+})
+
+/** Every version of them, the replaced ones too (a discarded draft takes them all with it: draft-files.ts filesToDrop). */
+export const everyDraftFileWhere = (requestIds: readonly string[], lineIds: readonly string[]): Prisma.StoredFileWhereInput => ({
+  status: LIVE_FILE_STATUS, // s3-files (N11): a removed file is out of the draft's files (its ?removed read shows it)
   OR: [{ recordType: 'PortalOrderRequest', recordId: { in: [...requestIds] } }, ...(lineIds.length > 0 ? [{ recordType: 'PortalOrderRequestLine', recordId: { in: [...lineIds] } }] : [])],
+})
+
+/**
+ * s3-files (N11): the request's REMOVED files (its own and its live lines'), each document once — the read's `removedFiles`. Never a
+ * measurement sheet (it goes with its people: file-acts/rules.ts), only what is shared with the customer on the portal, and a priced
+ * one only for a reader who sees prices.
+ */
+export const removedDraftFilesWhere = (requestId: string, lineIds: readonly string[], reader: { readonly door: 'portal' | 'office'; readonly seesPrices: boolean }): Prisma.StoredFileWhereInput => ({
+  ...everyDraftFileWhere([requestId], lineIds),
+  status: 'REMOVED',
+  supersededAt: null,
+  ...(reader.door === 'portal' ? { visibility: { has: 'PARTNER' as const } } : {}),
+  ...(reader.seesPrices ? {} : { priced: false }),
+  AND: [{ OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }],
 })
 
 export async function readDraftFiles(db: Reader, requestIds: readonly string[], lineIds: readonly string[]): Promise<DraftFileRow[]> {

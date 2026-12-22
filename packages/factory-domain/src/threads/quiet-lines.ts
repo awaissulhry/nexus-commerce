@@ -1,3 +1,5 @@
+import { isUuid } from '../core/ids'
+
 /**
  * Quiet lines (owb- order workflow, S1 po2.3; design order-workflow § 5zi F, R61 a): ONE rule — a small line in the middle of an
  * order's chat, with the time and no bubble, only for the few changes the other side must know: the picture, a line added, changed
@@ -22,7 +24,10 @@
 // YYYY-MM-DD: "changed the promised date: 12 Dec → 19 Dec"), quiet.fileShared { fileName }, quiet.ownColumnAdded { columnName }; a line
 // written before has none and reads as before. + quiet.fileAskedAgain { by, actorId, what, why }: "asked again for the file “X”: why",
 // only for an ask between the customer and the factory; `what` and `why` cut to 100 characters by the writer (quietArgsFit).
-export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut', 'quiet.fileAskedAgain'] as const
+// s3-files (owner round 2026-12-17, Session 3 PR 1, N11/N31): + a file both sides open renamed { by, actorId, from?, to? }, replaced by a
+// new version { by, actorId, fileName? }, removed { by, actorId, fileName? } or put back { by, actorId, fileName? } — written only when
+// the file's visibility includes PARTNER; a priced file carries no name (the web says "a file").
+export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut', 'quiet.fileAskedAgain', 'quiet.fileRenamed', 'quiet.fileReplaced', 'quiet.fileRemoved', 'quiet.filePutBack'] as const
 export type QuietLineKey = (typeof QUIET_LINE_KEYS)[number]
 
 export const QUIET_SIDES = ['CUSTOMER', 'FACTORY'] as const
@@ -32,6 +37,16 @@ export const QUIET_GROUP_MINUTES = 10
 
 /** owb-po-f1b: the argument that keeps the person who caused the line (the office reads their name; never answered as an argument). */
 export const QUIET_ACTOR_ARG = 'actorId'
+
+/**
+ * Session 6 (Owner round 2026-12-17, N22): the quiet lines about ONE file: each keeps the file's id (`fileId`), and most its name. A reader
+ * reads such a line only when they may open that file (the API's platform/threads/file-sight). `quiet.fileAskedAgain` is about an ask, not
+ * a file: its words are the ask's.
+ */
+export const QUIET_FILE_KEYS = ['quiet.pictureSet', 'quiet.fileShared', 'quiet.fileRenamed', 'quiet.fileReplaced', 'quiet.fileRemoved', 'quiet.filePutBack'] as const satisfies readonly QuietLineKey[]
+
+/** Session 6 (N22): the file id a quiet line keeps. */
+export const QUIET_FILE_ARG = 'fileId'
 
 /** A quiet line's arguments: ids and short values only (≤ 10 keys, a string ≤ 100 characters). */
 export type QuietArgs = Readonly<Record<string, string | number>>
@@ -68,6 +83,10 @@ export const QUIET_LINE_BODY: Readonly<Record<QuietLineKey, string>> = Object.fr
   'quiet.personAdded': 'A person was added to the chat.',
   'quiet.personTakenOut': 'A person was taken out of the chat.',
   'quiet.fileAskedAgain': 'A file was asked for again.',
+  'quiet.fileRenamed': 'A file was renamed.',
+  'quiet.fileReplaced': 'A file was replaced by a new version.',
+  'quiet.fileRemoved': 'A file was removed.',
+  'quiet.filePutBack': 'A file was put back.',
 })
 
 /** owr-s1-2: the argument that names the person a quiet line is about (added, taken out): a face in every feed, never an argument on the portal. */
@@ -78,6 +97,17 @@ export function quietWhomOf(row: Pick<FeedRow, 'eventKey' | 'eventArgs'>): strin
   if (!isQuietLineKey(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object') return null
   const whom = (row.eventArgs as Record<string, unknown>)[QUIET_WHOM_ARG]
   return typeof whom === 'string' && whom !== '' ? whom : null
+}
+
+/**
+ * Session 6 (N22): the file a quiet line is about. null: the line is about no file (another key, an ordinary message, or a picture taken
+ * off: an empty id). `fileId` null: the line is about a file but keeps no id to check it by.
+ */
+export function quietFileOf(row: Pick<FeedRow, 'eventKey' | 'eventArgs'>): { readonly fileId: string | null } | null {
+  if (row.eventKey === null || !(QUIET_FILE_KEYS as readonly string[]).includes(row.eventKey)) return null
+  const value = row.eventArgs !== null && typeof row.eventArgs === 'object' ? (row.eventArgs as Record<string, unknown>)[QUIET_FILE_ARG] : undefined
+  if (row.eventKey === 'quiet.pictureSet' && value === '') return null
+  return { fileId: typeof value === 'string' && isUuid(value) ? value : null }
 }
 
 /** owr-s1-2: a quiet line's arguments as the PORTAL reads them — without `whom` (a person's id never reaches the portal). */

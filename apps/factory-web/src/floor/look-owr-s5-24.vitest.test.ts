@@ -74,7 +74,7 @@ describe('steps 10 + 10b — the pressed @ in the floor chat: the prototype\'s l
   const css = src('./chat/chat.css')
 
   it('P v2.css:802-803 `.rbtn[aria-pressed="true"]`: the primary\'s soft ground, the primary\'s line and colour, a 3 px soft ring', () => {
-    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
+    expect(css).toContain(/* session 5 N24: the @ stands beside Message · Update · Question */ ".fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
   })
 
   it('the floor chat\'s sheet never names the DS chip\'s pressed variables (only the portal and the office kit re-point them)', () => {
@@ -290,7 +290,9 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
       // owr-a-gh-floor-words-2 (pin moved, the Urdu walk W6): the basket page keeps HOW to say its refusal and says it when drawn.
       ['./basket/page/BasketPage.tsx', "say: (t) => refusalWordsOf(refusal.code, t)"],
       ['./basket/steps/StepsWindow.tsx', 'const said$ = (found: TaskProblem): string => problemWordsOf(found, tb)'],
-      ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(answer.problem, tb))'],
+      ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(failed, tb))'],
+      // S5 N25: the person window (give, take back, Start for, Done for)
+      ['./leader/person/PersonWindow.tsx', 'setSaid(problemWordsOf(problem, tb))'],
       ['./basket/leader/LeaderRow.tsx', 'const failed = (problem: TaskProblem) => problemWordsOf(problem, tb)'],
       ['./leader/LeaderHome.tsx', 'const wordsOf = (problem: TaskProblem): string => problemWordsOf(problem, tb)'],
       ['./basket/help/view/HelpWindowView.tsx', "problem.code === 'NO_STATION' ? t('window.noStation') : problemWordsOf(problem, tb)"],

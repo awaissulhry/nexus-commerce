@@ -2,7 +2,7 @@ import { rolePermissions } from '../../../../shell/design-data'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { COLOURS, MATERIALS, SITE, uid } from '../../../_shared/buying/fixtures'
 import type { ActionMessage, ActionMessages, BulkAnswer, ConvertAnswer, Delays, ItemProfile, PlannedList, PlannedOrder, RunLog } from './api'
-import { depthCan, type DepthModel } from './model'
+import { depthCan, ordersOf, type DepthModel } from './model'
 
 /**
  * B-W2b-335 — made-up data for the W2b cases of SCR-055 (never a real customer, supplier, person or number): four planned
@@ -102,7 +102,12 @@ export const PLANNED: PlannedOrder[] = [
   planned(4, { style: WAISTCOAT, colourway: { id: uid('7676', 3), code: 'GRY' }, plannedRevision: null, held: true, demand: [{ orderId: ORDER(44).id, orderNumber: ORDER(44).number, orderLineId: uid('5252', 5), lineSeq: 20, size: '50', pieces: 8 }] }),
 ]
 
-export const PLANNED_LIST: PlannedList = { siteId: SITE.id, run: { id: RUN, startedAt: '2026-10-29T06:02:00.000Z', finishedAt: '2026-10-29T06:02:04.000Z' }, counts: { make: 3, subcontract: 1, firm: 1 }, plannedOrders: PLANNED }
+export const PLANNED_LIST: PlannedList = { siteId: SITE.id, run: { id: RUN, startedAt: '2026-10-29T06:02:00.000Z', finishedAt: '2026-10-29T06:02:04.000Z' }, counts: { make: 3, subcontract: 1, firm: 1 }, plannedOrders: PLANNED, choices: {
+  customer: [{ value: uid('4141', 1), label: 'Moto Cliente Demo' }],
+  order: ordersOf({ demand: PLANNED.flatMap((row) => row.demand) }).map((order) => ({ value: order.id, label: order.number })),
+  product: [...new Map(PLANNED.map((row) => [row.style.id, `${row.style.code} · ${row.style.name}`]))].map(([value, label]) => ({ value, label })),
+  lane: [...new Map(PLANNED.flatMap((row) => { const lane = row.workshop ?? row.line; return lane ? [[lane.id, `${lane.code} · ${lane.name}`] as const] : [] }))].map(([value, label]) => ({ value, label })),
+} }
 
 const material = (code: 'leather' | 'lining') => ({ item: { id: MATERIALS[code].id, code: MATERIALS[code].code, name: MATERIALS[code].name, kind: MATERIALS[code].kind, baseUom: MATERIALS[code].baseUom }, colour: COLOURS.black })
 
@@ -154,7 +159,7 @@ export const MESSAGES: ActionMessage[] = [
 ]
 const DECIDED = message(5, { action: 'DEFER', fromDate: '2026-11-05', toDate: '2026-11-19', facts: { purchaseOrderNumber: 'PO-2026-0006', lineSeq: 20, material: 'DEMO-FOD-02 GRY' }, status: 'IGNORED', decidedAt: '2026-10-29T08:15:00.000Z', decisionNote: 'Il fornitore consegna comunque il 5.', may: { decide: false } })
 
-export const MESSAGE_LIST: ActionMessages = { siteId: SITE.id, run: PLANNED_LIST.run, counts: { open: 4, done: 0, ignored: 1 }, byAction: [{ action: 'EXPEDITE', open: 1 }, { action: 'CANCEL', open: 1 }, { action: 'INCREASE', open: 1 }, { action: 'DECREASE', open: 1 }], messages: MESSAGES }
+export const MESSAGE_LIST: ActionMessages = { siteId: SITE.id, run: PLANNED_LIST.run, counts: { open: 4, done: 0, ignored: 1 }, byAction: [{ action: 'EXPEDITE', open: 1 }, { action: 'CANCEL', open: 1 }, { action: 'INCREASE', open: 1 }, { action: 'DECREASE', open: 1 }], messages: MESSAGES, openInRun: 4, truncated: false, materials: [...new Set([...MESSAGES, DECIDED].flatMap((message) => (typeof message.facts.material === 'string' ? [message.facts.material] : [])))] }
 export const MESSAGE_LIST_ALL: ActionMessages = { ...MESSAGE_LIST, messages: [...MESSAGES, DECIDED] }
 
 export const CONVERT_PREVIEW: ConvertAnswer = {
@@ -254,6 +259,8 @@ export function depthOf(role: keyof typeof TEMPLATE, over: Partial<DepthModel> =
     messages: { status: 'ready', value: MESSAGE_LIST },
     allMessages: false,
     delays: DELAYS,
+    choices: PLANNED_LIST.choices,
+    materials: MESSAGE_LIST.materials,
     dialog: null,
     notice: null,
     busy: [],

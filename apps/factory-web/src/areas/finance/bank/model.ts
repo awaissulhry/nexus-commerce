@@ -1,4 +1,6 @@
+import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
 import { IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
 import type { FiguresAnswer } from '@nexus/factory-domain/receivables-figures/contracts'
 
@@ -59,6 +61,8 @@ export function bankCanOf(permissions: readonly string[]): BankCan {
 // ---- the page's address ----------------------------------------------------------------------------------------------------------
 
 export interface BankAddress {
+  /** N33: the filter bar of the lines (and of an open statement's lines). */
+  readonly f: string
   /** The lines shown (a tile or Lines ▾); TO_MATCH by default. */
   readonly view: LineView
   /** One statement's lines in place of a view (from a payment's Bank line card: "Open the statement"). */
@@ -73,7 +77,17 @@ export interface BankAddress {
   readonly correct: boolean
 }
 
-export const EMPTY_ADDRESS: BankAddress = { view: 'TO_MATCH', statement: null, line: null, importing: false, figures: null, correct: false }
+export const EMPTY_ADDRESS: BankAddress = { f: '', view: 'TO_MATCH', statement: null, line: null, importing: false, figures: null, correct: false }
+
+/**
+ * N33: the bar beside the rows of the menu (Lines ▾) and the tiles. "Matched" is a state of the bar now (its old link too); a state picked
+ * looks in every line, and "Sure" and "Unmatched over 7 days" never hold a matched line.
+ */
+export const BANK_BAR = addressBar<typeof BANK_LINE_FILTERS, BankAddress>(BANK_LINE_FILTERS, {
+  views: { key: 'view', field: 'state', states: { MATCHED: 'MATCHED' }, all: 'ALL', base: 'TO_MATCH', excludes: { SURE: ['MATCHED'], OLD: ['MATCHED'] } },
+})
+/** The rows of the menu: the bar says the state. */
+export const MENU_VIEWS = ['TO_MATCH', 'SURE', 'OLD', 'ALL'] as const satisfies readonly LineView[]
 
 export function addressOf(params: { get(name: string): string | null } | null): BankAddress {
   if (!params) return EMPTY_ADDRESS
@@ -84,6 +98,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
   }
   const figures = params.get('figures')
   return {
+    f: termOfAddress(params),
     view: (LINE_VIEWS as readonly string[]).includes(view ?? '') ? (view as LineView) : 'TO_MATCH',
     statement: id('statement'),
     line: id('line'),
@@ -95,8 +110,10 @@ export function addressOf(params: { get(name: string): string | null } | null): 
 
 export function bankHref(prefix: string, address: BankAddress): string {
   const query = new URLSearchParams()
+  if (address.f) query.set('f', address.f)
   if (address.statement) query.set('statement', address.statement)
-  else if (address.view !== 'TO_MATCH') query.set('view', address.view)
+  // N33: beside a statement only "Matched" says something: it is the bar's state.
+  if (address.view !== 'TO_MATCH' && (!address.statement || address.view === 'MATCHED')) query.set('view', address.view)
   if (address.line) query.set('line', address.line)
   if (address.importing) query.set('import', '1')
   if (address.figures) query.set('figures', address.figures)

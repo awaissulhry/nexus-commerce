@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DUE_STATES, DUE_VIEWS, RECORD_LIMITS, RECORD_RESULTS, SESSION_STATUSES, SIGN_METHODS, VALIDITY_STATES } from '@nexus/factory-domain/safety/records/rules'
 import { COURSE_STATUSES, COURSE_TYPES, HOURS } from '@nexus/factory-domain/safety/training/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The training records (B-W2b-139; QHS-243, QHS-244, QHS-246, QHS-247, QHS-248; design people.skills "Record training",
@@ -347,6 +348,8 @@ export const listInstructionContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar (INSTRUCTION_FILTERS). */
+    f: filterTerm(),
   }),
   response: { 200: output({ entries: z.array(instructionOut), complete: z.boolean(), canAdd: z.boolean(), statement: statements, law: output({ instruction: z.string(), language: z.string() }), today: day() }) },
 })

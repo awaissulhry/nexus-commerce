@@ -1,0 +1,29 @@
+{
+  "title": "Etichetta dei colli",
+  "empty": "Vuoto · non compare sull’etichetta",
+  "hint": "Vuoto = la riga non compare sull’etichetta.",
+  "due": {
+    "before_one": "Il collo {boxes} è stato stampato prima di questa modifica: ristampa la sua etichetta.",
+    "before_other": "I colli {boxes} sono stati stampati prima di questa modifica: ristampa le loro etichette.",
+    "other_one": "L’etichetta del collo {boxes} non è ancora stampata o non è aggiornata.",
+    "other_other": "Le etichette dei colli {boxes} non sono ancora stampate o non sono aggiornate."
+  },
+  "print": "Stampa le etichette",
+  "printAgain": "Ristampa",
+  "save": "Salva",
+  "saved": "Salvato.",
+  "sent_one": "{count} etichetta inviata alla stampante.",
+  "sent_other": "{count} etichette inviate alla stampante.",
+  "noPrinter": "Per questa sede non è impostata una stampante di etichette.",
+  "pdf": "Apri come PDF",
+  "held": {
+    "left": "La merce è partita: le etichette non si possono più cambiare.",
+    "busy": "Attendi: l’ultima operazione è ancora in corso.",
+    "nothing": "Niente da salvare.",
+    "noPack": "Per stampare le etichette serve il diritto di imballare.",
+    "noPrint": "Per stampare le etichette serve il diritto di usare la stampante di etichette.",
+    "saveFirst": "Salva prima: le etichette stampano ciò che è salvato."
+  },
+  "unread": "Non è stato possibile leggere i testi dell’etichetta scritti per questa spedizione.",
+  "again": "Riprova"
+}

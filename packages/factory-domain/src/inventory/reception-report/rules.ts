@@ -137,6 +137,12 @@ export interface NoteLine {
   readonly uom: Uom
   readonly serves: readonly NoteServe[]
   readonly left: string
+  /**
+   * FR-1f (the brand wall): it also serves work orders or orders of customers the note may not name (the note lies on the
+   * purchase order's thread, which people limited to some customers may read): one neutral phrase — no number, no count, no
+   * quantity — and no figure "to stock" (it would tell, by difference, what those customers took).
+   */
+  readonly others?: boolean | undefined
 }
 
 const isEnglish = (locale: string | null | undefined): boolean => (locale ?? '').toLowerCase().startsWith('en')
@@ -161,8 +167,10 @@ export function receptionNoteText(locale: string | null | undefined, facts: { re
       const reserved = d(serve.reservedNow).gt(0) ? (en ? ` (reserved now ${amount(serve.reservedNow, line.uom)})` : ` (riservati ora ${amount(serve.reservedNow, line.uom)})`) : ''
       return en ? `${serve.label} needs ${amount(serve.open, line.uom)}${reserved}` : `${serve.label} chiede ${amount(serve.open, line.uom)}${reserved}`
     })
-    const served = serves.length > 0 ? serves.join('; ') : en ? 'no work order or order waits for it' : 'nessun ordine di lavoro o ordine lo aspetta'
-    const left = d(line.left).gt(0) ? (en ? `; ${amount(line.left, line.uom)} to stock` : `; ${amount(line.left, line.uom)} a magazzino`) : ''
+    // FR-1f (review N2): neutral words — the demands not named may be of no customer, and the words never say other customers exist.
+    const others = line.others ? [en ? 'other work orders or orders (not named here: see the reception report)' : 'altri ordini di lavoro o ordini (non nominati qui: vedi il rapporto di ricevimento)'] : []
+    const served = serves.length + others.length > 0 ? [...serves, ...others].join('; ') : en ? 'no work order or order waits for it' : 'nessun ordine di lavoro o ordine lo aspetta'
+    const left = !line.others && d(line.left).gt(0) ? (en ? `; ${amount(line.left, line.uom)} to stock` : `; ${amount(line.left, line.uom)} a magazzino`) : ''
     return `- ${line.label}, ${en ? 'received' : 'ricevuti'} ${amount(line.received, line.uom)}: ${served}${left}.`
   })
   const note = (facts.note ?? '').trim()

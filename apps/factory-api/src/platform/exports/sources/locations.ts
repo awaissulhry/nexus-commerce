@@ -3,18 +3,23 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_LOCATIONS_VIEW, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { decimalText, type ExportLocale } from '@nexus/factory-domain/views/exports'
+import { decimalText, EXPORT_LIMITS, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { listLocations } from '../../../modules/inventory/locations/locations'
 import { stockOverview } from '../../../modules/inventory/stock/stock'
-import { defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+// N33: the filter bar.
+import { LOCATION_FILTERS, placeStatusWord, placeTest } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf } from '../../list-filters/where'
 
 /**
  * Warehouse › Locations (`/warehouse/locations`): the export of the list as the screen shows it — ONE site's tree, in
  * the tree's order (depth first, children by code). The address is the list's own (apps/factory-web areas/warehouse/
  * locations model.ts listAddressOf / chosenSite / searchRows): `?site=` (nothing: the first site of the screen's company
- * by code), `?archived=1` (archived places too), `?q=` (the code, the name or a code above it). Read through the
+ * by code), `?archived=1` (archived places too), `?q=` (the code, the name or a code above it), the filter bar's `?f=` (N33; the same
+ * test as the screen's, over the whole tree; a status Archived in it reads the archived places too). Read through the
  * module's listLocations (inventory.locations.view) and, for a person who sees stock (inventory.stock.view), what lies
  * in each place from the stock overview (on hand per unit, never added across units). No money.
  *
@@ -39,11 +44,12 @@ interface Query {
   readonly siteId: string | null
   readonly archived: boolean
   readonly q: string
+  readonly f: string | undefined
 }
 
-/** What lies in each place of a site: its stock lines and its on hand per unit. */
-async function stockByPlace(caller: CommandCaller, siteId: string): Promise<Map<string, { lines: number; sums: Map<string, Decimal> }>> {
-  const overview = await stockOverview(caller, { siteId })
+/** What lies in each place of a site: its stock lines and its on hand per unit; `cut`: the site holds more lines than one answer carries. */
+async function stockByPlace(caller: CommandCaller, siteId: string): Promise<{ places: Map<string, { lines: number; sums: Map<string, Decimal> }>; cut: boolean }> {
+  const overview = await stockOverview(caller, { siteId }, EXPORT_LIMITS.maxRows)
   const result = new Map<string, { lines: number; sums: Map<string, Decimal> }>()
   for (const row of overview.rows) {
     if (row.siteId !== siteId) continue
@@ -52,7 +58,7 @@ async function stockByPlace(caller: CommandCaller, siteId: string): Promise<Map<
     entry.sums.set(row.item.baseUom, (entry.sums.get(row.item.baseUom) ?? new Dec(0)).plus(row.onHand))
     result.set(row.location.id, entry)
   }
-  return result
+  return { places: result, cut: overview.truncated }
 }
 
 export const locations = defineExportSource<Query, Row>({
@@ -63,12 +69,13 @@ export const locations = defineExportSource<Query, Row>({
   query(address) {
     const siteId = address.get('site') || null
     if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
-    return { siteId, archived: address.get('archived') === '1', q: (address.get('q') ?? '').trim().slice(0, 80) }
+    return { siteId, archived: address.get('archived') === '1', q: (address.get('q') ?? '').trim().slice(0, 80), f: barTerm(address, LOCATION_FILTERS) }
   },
   async read(caller, query, _cursor, _limit, options) {
     const context = caller.factoryContext
     const companyId = context?.audience === 'office' ? context.companyId : undefined
-    const answer = await listLocations(caller, { includeArchived: query.archived })
+    const asks: ReadonlyMap<string, Ask> = context ? asksOf(actorOf(context), LOCATION_FILTERS, query.f) : new Map() // N33
+    const answer = await listLocations(caller, { includeArchived: query.archived || !!choiceOf(asks, 'status')?.includes('ARCHIVED') })
     const sites = answer.sites.filter((site) => !companyId || site.companyId === companyId)
     const site = sites.find((entry) => entry.id === query.siteId) ?? [...sites].sort((a, b) => a.code.localeCompare(b.code))[0]
     if (!site) return { rows: [], next: null }
@@ -77,12 +84,14 @@ export const locations = defineExportSource<Query, Row>({
     const byId = new Map(site.locations.map((location) => [location.id, location]))
     const locale: ExportLocale = options?.locale ?? 'it'
     const needle = query.q.toLowerCase()
+    const inBar = placeTest<Location>(asks, (location) => location, (location) => (!stock ? null : (stock.places.get(location.id)?.lines ?? 0) > 0 ? true : stock.cut ? null : false))
     const rows: Row[] = []
     for (const location of site.locations) {
       const above: string[] = []
       for (let parent = location.parentId ? byId.get(location.parentId) : undefined; parent; parent = parent.parentId ? byId.get(parent.parentId) : undefined) above.unshift(parent.code)
       if (needle && ![location.code, location.name, ...above].some((text) => text.toLowerCase().includes(needle))) continue
-      const here = stock?.get(location.id)
+      if (!inBar(location)) continue
+      const here = stock?.places.get(location.id)
       rows.push({
         site: { code: site.code },
         location,
@@ -97,7 +106,7 @@ export const locations = defineExportSource<Query, Row>({
     place: { value: (row) => row.location.name },
     code: { value: (row) => row.location.code },
     kind: { value: (row, words) => words(`locationKind.${row.location.kind}`) },
-    status: { value: (row, words) => words(`locationStatus.${row.location.status}`) },
+    status: { value: (row, words) => words(`locationStatus.${placeStatusWord(row.location)}`) }, // N33: Blocked too, as the screen says
     stock: {
       value: (row, words) => {
         if (!row.stock) return null
@@ -122,7 +131,12 @@ export const locations = defineExportSource<Query, Row>({
       'locationKind.SHIPPING': 'Spedizioni',
       'locationKind.SUBCONTRACTOR': 'Terzista',
       'locationKind.FINISHED_GOODS': 'Prodotti finiti',
+      'locationKind.CUSTOMER': 'Presso cliente',
+      'locationKind.TRANSIT': 'In transito',
+      'locationKind.PICK_FACE': 'Fronte di prelievo',
+      'locationKind.BULK': 'Magazzino di riserva',
       'locationStatus.ACTIVE': 'Attiva',
+      'locationStatus.BLOCKED': 'Bloccata',
       'locationStatus.ARCHIVED': 'Archiviata',
       empty: 'Vuota',
       'uom.PCS': 'pz',
@@ -153,7 +167,12 @@ export const locations = defineExportSource<Query, Row>({
       'locationKind.SHIPPING': 'Shipping',
       'locationKind.SUBCONTRACTOR': 'Subcontractor',
       'locationKind.FINISHED_GOODS': 'Finished goods',
+      'locationKind.CUSTOMER': 'At a customer',
+      'locationKind.TRANSIT': 'In transit',
+      'locationKind.PICK_FACE': 'Pick face',
+      'locationKind.BULK': 'Bulk storage',
       'locationStatus.ACTIVE': 'Active',
+      'locationStatus.BLOCKED': 'Blocked',
       'locationStatus.ARCHIVED': 'Archived',
       empty: 'Empty',
       'uom.PCS': 'pcs',

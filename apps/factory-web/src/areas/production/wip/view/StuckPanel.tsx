@@ -8,17 +8,24 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button } from '@nexus/ui/primitives'
 import { formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import type { BundlePlace } from '@nexus/factory-domain/production/bundles/where'
+import { STUCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { TrackedBundle } from '../api'
+import { BUNDLES_NAMESPACE, PLACE_WORD } from '../../bundles/model'
 import { bundleHref, lastPlace } from '../model'
 
 export interface StuckPanelModel {
   readonly prefix: string
   readonly stuck: { readonly value: readonly TrackedBundle[] | null; readonly problem: string | null }
   readonly capped: boolean
+  /** N33: the filter bar's term. */
+  readonly f: string
 }
 
 export interface StuckPanelActions {
+  onFilter?: (term: string) => void
   onOpen?: (row: TrackedBundle) => void
   onExport?: (rows: readonly TrackedBundle[], head: readonly string[]) => void
   onRetry?: () => void
@@ -31,6 +38,7 @@ export interface StuckPanelActions {
  */
 export function StuckPanel({ model, actions }: { model: StuckPanelModel; actions?: StuckPanelActions }) {
   const t = useT('production-floor')
+  const bundles = useT(BUNDLES_NAMESPACE) // N33: the places, as Bundles says them
   const locale = useLocale()
   const [selected, setSelected] = useState<string[]>([])
   const rows = model.stuck.problem ? [] : model.stuck.value
@@ -75,6 +83,8 @@ export function StuckPanel({ model, actions }: { model: StuckPanelModel; actions
     ]
   }, [model.prefix, locale, t])
 
+  const bar = listFilter(STUCK_FILTERS, { term: model.f, onTerm: (term) => actions?.onFilter?.(term), words: { place: (place) => bundles(PLACE_WORD[place as BundlePlace]) } })
+
   return (
     <section className="fw-fn-section" id="fn-stuck" aria-labelledby="fw-fn-stuck">
       <div className="fw-pr-card-head">
@@ -89,6 +99,7 @@ export function StuckPanel({ model, actions }: { model: StuckPanelModel; actions
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
+        filter={bar}
         count={rows ? t('stuck.count', { count: rows.length }) : '—'}
         onOpen={(row) => actions?.onOpen?.(row)}
         selection={{
@@ -103,7 +114,7 @@ export function StuckPanel({ model, actions }: { model: StuckPanelModel; actions
         state={
           model.stuck.problem ? (
             <EmptyState title={t('stuck.failed')} description={t(model.stuck.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-          ) : rows?.length === 0 ? (
+          ) : rows?.length === 0 && !model.f /* N33: with a filter on, the frame says it */ ? (
             <p className="fw-pr-hint">{t('stuck.none')}</p>
           ) : undefined
         }

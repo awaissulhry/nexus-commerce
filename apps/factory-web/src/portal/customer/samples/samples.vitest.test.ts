@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,13 +9,16 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { RoundRead, WaitingRead } from './api'
 import { designScreen } from './fixtures'
 import { addressOf, addressQuery, answerProblem, answerRefusal, commentNeeded, decisionHeld, decisionTitle, decisionsOf, dueStateOf, neighbourOf, NS, requestHeld, roundsShown, samplesBandOf, trackingText } from './model'
+// N33: the two filter bars' address.
+import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { termToAsk, withRoundsTerm, withStylesTerm, type SamplesAddress } from './model'
 // B-TH-253: the Projects block; B-TH-073: a style and a round discussed on their own pages.
 import { discussHref, projectBlockOf } from './model'
 
 /**
  * SCR-225 › the brand's Samples & tech packs (B-W2b-262), pure: the address, the waiting rows' due, the decision's rules
  * (the same as Home's pop-up and the Approve link: words with comments and with a rejection; held for a preview, the role,
- * offline, the request's own state), the tracking line, one style's rounds, the band — and every design case drawn in
+ * offline, the request's own state), the tracking line, the two filter bars' address (N33), the band — and every design case drawn in
  * Italian and English with no raw key, made-up data only.
  */
 
@@ -24,9 +28,43 @@ const t = createTranslator('en', CATALOGUE.en[NS] ?? {})
 describe('the address', () => {
   it('keeps only ids it can read and writes them back', () => {
     const params = new URLSearchParams(`decide=${id(1).toUpperCase()}&style=nope`)
-    expect(addressOf(params)).toEqual({ decide: id(1), style: null })
-    expect(addressQuery({ decide: id(1), style: id(2) })).toBe(`?style=${id(2)}&decide=${id(1)}`)
-    expect(addressQuery({ decide: null, style: null })).toBe('')
+    expect(addressOf(params)).toEqual({ decide: id(1), style: null, f: '', f2: '' })
+    expect(addressQuery({ decide: id(1), style: id(2), f: '', f2: '' })).toBe(`?style=${id(2)}&decide=${id(1)}`)
+    expect(addressQuery({ decide: null, style: null, f: '', f2: '' })).toBe('')
+  })
+})
+
+describe('N33 — the two bars’ address', () => {
+  const none: SamplesAddress = { decide: null, style: null, f: '', f2: '' }
+
+  it('reads the rounds’ term from f and the styles’ from f2, and writes them back', () => {
+    const address = addressOf(new URLSearchParams(`f=${encodeURIComponent('status:WAITING;due:late')}&f2=stage:FIT&decide=${id(1)}`))
+    expect(address).toEqual({ decide: id(1), style: null, f: 'status:WAITING;due:late', f2: 'stage:FIT' })
+    expect(addressOf(new URLSearchParams(addressQuery(address)))).toEqual(address)
+    expect(withStylesTerm(address, 'season:FW27')).toEqual({ ...address, f2: 'season:FW27' })
+  })
+
+  it('a style row opened stays the page’s own (?style=), beside the rounds bar: a change of either keeps the other', () => {
+    const opened: SamplesAddress = { ...none, style: id(2), f: 'status:WAITING' }
+    expect(withRoundsTerm(opened, 'kind:FIT')).toEqual({ ...opened, f: 'kind:FIT' })
+    expect(withRoundsTerm(opened, '')).toEqual({ ...opened, f: '' })
+    expect(withStylesTerm(opened, 'stage:FIT')).toEqual({ ...opened, f2: 'stage:FIT' })
+    expect(addressQuery(opened)).toBe(`?style=${id(2)}&f=status%3AWAITING`)
+  })
+
+  it('the designed line of one style’s rounds stays: "Rounds of X", "N of M", Show every round', () => {
+    const view = readFileSync(new URL('view/SamplesView.tsx', import.meta.url), 'utf8')
+    for (const key of ['rounds.only', 'rounds.countOf', 'rounds.showAll', 'rounds.noneOf']) expect(view, key).toContain(`t('${key}'`)
+    expect(view).toContain('filter={model.roundsFilter ?? null}')
+    expect(view).toContain('filter={model.stylesFilter ?? null}')
+  })
+
+  it('asks the server only a term its list knows (an old link’s unknown filter: its grid says so, the page still reads)', () => {
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, '')).toBeUndefined()
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, `status:WAITING;product:${id(2)}`)).toBe(`status:WAITING;product:${id(2)}`)
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, 'decision:APPROVED')).toBeUndefined()
+    expect(termToAsk(PORTAL_SAMPLE_STYLES_FILTERS, 'season:FW27;needsYou:yes')).toBe('season:FW27;needsYou:yes')
+    expect(termToAsk(PORTAL_SAMPLE_STYLES_FILTERS, 'status:WAITING')).toBeUndefined()
   })
 })
 
@@ -99,6 +137,36 @@ describe('the rows and the band', () => {
       const tr = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
       for (const key of [...BRAND_ROUND_STATUSES.map((status) => `status.${status}`), ...STYLE_STAGES.map((stage) => `stage.${stage}`), ...SCAN_STATES.map((state) => `pack.state.${state}`)]) expect(tr(key), `${locale} ${key}`).not.toBe(key)
     }
+  })
+})
+
+describe('PR-6 C4 — a mouse click on a row opens what Enter opens, on both grids', () => {
+  // ListFrame: `onOpen` is Enter only; without `onRowClick` a click on a row does nothing (list-frame/ListFrame.tsx, `onRowClick`).
+  // A click on the row's own buttons, links and its tick box stays theirs (ListFrame's onRowClicked). A real click is the end browser run's.
+  const view = readFileSync(new URL('view/SamplesView.tsx', import.meta.url), 'utf8')
+  const grid = (type: 'StyleRead' | 'RoundRead', keysOpen: 'styles' | 'rounds'): string => {
+    const at = view.indexOf(`<ListFrame<${type}>`)
+    expect(at, type).toBeGreaterThan(-1)
+    const end = view.indexOf(`keysOpen={model.keysOpen === '${keysOpen}'}`, at)
+    expect(end, type).toBeGreaterThan(at)
+    return view.slice(at, end)
+  }
+
+  it('two grids only: the styles and the rounds', () => {
+    expect(view.split('<ListFrame<').length - 1).toBe(2)
+  })
+
+  it('styles: Enter and a click both show the style’s rounds (onStyle)', () => {
+    const styles = grid('StyleRead', 'styles')
+    expect(styles).toContain('onOpen={(row) => actions?.onStyle?.(row)}')
+    expect(styles).toContain('onRowClick={(row) => actions?.onStyle?.(row)')
+  })
+
+  it('rounds: Enter and a click both run the same opener (decide a waiting round, else open it)', () => {
+    const rounds = grid('RoundRead', 'rounds')
+    expect(rounds).toContain('onOpen={openRound}')
+    expect(rounds).toContain('onRowClick={openRound')
+    expect(view).toContain('const openRound = (row: RoundRead): void => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))')
   })
 })
 

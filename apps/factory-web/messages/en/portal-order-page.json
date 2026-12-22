@@ -17,8 +17,11 @@
     "failed": "The order could not be read",
     "failedBody": "Nothing changed. Try again in a moment.",
     "retry": "Try again",
+    "noAccess": "This order is not part of your access",
+    "noAccessAsk": "A draft or a sent order opens for the people who prepare your orders. To open it, ask your admin: {names}.",
+    "noAccessAskAdmin": "A draft or a sent order opens for the people who prepare your orders. To open it, ask the admin of your organisation.",
+    "toOrders": "Back to your orders",
     "lines": {
-      "draft": "Change the lines here, or open the order for its sizes, options and columns.",
       "sent": "The order is sent: take it back to change it.",
       "open": "Open the order"
     },
@@ -108,17 +111,22 @@
     "takeBack": "This order can no longer be taken back: ask the factory."
   },
   "lines": {
-    "asked_one": "{count} change not asked yet",
-    "asked_other": "{count} changes not asked yet",
-    "undo": "Undo",
-    "review": "Review and ask…",
-    "askLine": "Line {seq}: {pieces} pieces (now {now})",
-    "askSizes": "Line {seq}: sizes {sizes} (now {now})",
-    "askMaterial": "Line {seq}: colour {material} (now {now})",
     "unsaved_one": "{count} change to the lines is not asked yet.",
     "unsaved_other": "{count} changes to the lines are not asked yet.",
     "draftHeld": "Your role reads draft orders: a colleague who may change drafts changes the lines.",
-    "saveFailed": "The line was not saved. Try again in a moment."
+    "saveFailed": "The line was not saved. Try again in a moment.",
+    "strip": {
+      "asks": "Confirmed. You can still add lines and change them. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
+      "ownPrice": "Your own price saves at once.",
+      "reads": "You can read these lines. Prices and changes are for the buyers of {customer}.",
+      "readsPrices": "You can read these lines. Changes are for the buyers of {customer}.",
+      "shipped": "It left the factory. A change now is a return.",
+      "ask": "ask"
+    },
+    "newFailed": "The new lines you asked for could not be read.",
+    "again": "Try again",
+    "notAsked_one": "{count} line was not asked: its cell says why.",
+    "notAsked_other": "{count} lines were not asked: their cells say why."
   },
   "money": {
     "totals": "Totals",
@@ -132,8 +140,12 @@
       "LINES": "The lines",
       "CHARGES": "Charges",
       "VAT": "VAT",
+      "NEVER_BILLED": "Cancelled pieces",
+      "CANCELLED_CHARGES": "Cancelled charges",
       "CREDIT_NOTES": "Credit notes",
-      "PAID": "Paid"
+      "PAID": "Paid",
+      "WRITTEN_OFF": "Written off",
+      "PAID_TOO_MUCH": "Paid too much"
     },
     "plan": "Payments",
     "stepOpen": "{amount} open",
@@ -149,6 +161,7 @@
     "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
       "INVOICE": "Invoice",
+      "DEPOSIT_INVOICE": "Deposit invoice",
       "CREDIT_NOTE": "Credit note"
     },
     "failed": "The money of this order could not be read.",
@@ -211,6 +224,7 @@
       "invoices_one": "{count} invoice",
       "invoices_other": "{count} invoices",
       "noInvoice": "No invoice yet",
+      "depositOnly": "Only the deposit invoice so far",
       "payments_one": "{count} payment",
       "payments_other": "{count} payments",
       "nothingYet": "Nothing yet",
@@ -220,10 +234,10 @@
     },
     "paymentsInfo": "Your payment plan. The factory records each payment that it receives.",
     "planLine": {
-      "split": "ONE plan: **{percent} %** with the order, the rest on the invoice.",
-      "all": "ONE plan: all with the order.",
-      "invoice": "ONE plan: all on the invoice. No deposit.",
-      "steps": "ONE plan: {count} payment steps.",
+      "split": "One plan: **{percent} %** with the order, the rest on the invoice.",
+      "all": "One plan: all with the order.",
+      "invoice": "One plan: all on the invoice. No deposit.",
+      "steps": "One plan: {count} payment steps.",
       "none": "The plan starts when the price is set."
     },
     "step": {
@@ -340,6 +354,7 @@
       }
     },
     "list": {
+      "boxesOf": "Boxes of shipment {seq}",
       "title": "Shipments",
       "info": "How your order travels. Each parcel has its own tracking number.",
       "none": "Nothing shipped yet. We tell you here when a parcel leaves.",
@@ -405,7 +420,8 @@
       "byName": "asked by {name}",
       "noMockup": "no mockup yet",
       "attach": "Attach a mockup",
-      "sizesLater": "sizes come later"
+      "sizesLater": "sizes come later",
+      "upload": "Upload for this ask…"
     },
     "files": {
       "title": "Files",
@@ -418,7 +434,9 @@
         "ORDER": "Your order",
         "LINES": "Lines & mockups",
         "REQUESTS": "Asks"
-      }
+      },
+      "addFiles": "Add files",
+      "adding": "The files are being added…"
     },
     "add": {
       "title": "Add a file",
@@ -433,7 +451,13 @@
       "needLine": "Choose the line.",
       "pickLine": "Choose a line…",
       "name": "Its name",
-      "namePh": "For example: logo.svg"
+      "namePh": "For example: logo.svg",
+      "notAdded_one": "{count} file was not added: {names}.",
+      "notAdded_other": "{count} files were not added: {names}.",
+      "waits_one": "{names} waits for the virus check.",
+      "waits_other": "{names} wait for the virus check.",
+      "others_one": "The other file is on the order.",
+      "others_other": "The others are on the order."
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…",
@@ -486,31 +510,25 @@
     "failed": "It was not sent. Try again in a moment."
   },
   "review": {
-    "title": "Review and ask the factory",
+    "title": "Review and ask",
     "changes_one": "{count} change",
     "changes_other": "{count} changes",
     "colWhat": "Line · what",
     "colBefore": "Before",
     "colAfter": "After",
     "colKind": "What it is",
-    "what": "{name} {seq} · Pieces",
-    "whatSizes": "{name} {seq} · Sizes",
-    "whatMaterial": "{name} {seq} · Colour",
-    "line": "Line {seq}",
+    "what": "{name} · line {seq} · {column}",
     "anAsk": "an ask",
     "why": "Why (if you want)",
     "whyPh": "For example: the customer added a rider",
     "noteLead": "The factory confirmed this order.",
-    "note": "Pieces, sizes and material change when the factory says yes. Your own price, your notes and your own columns are saved now.",
+    "note": "Nothing changes before the factory says yes. Your own price and your own columns are already saved.",
     "send": "Ask the factory",
     "discard": "Discard",
-    "undo": "Undo last edit",
     "busy": "Asking the factory…",
-    "reading": "Still reading what this order allows…",
-    "rulesFailed": "What this order allows could not be read. Close and try again.",
-    "barLabel": "Changes not asked yet",
-    "notSaved_one": "{count} change not saved",
-    "notSaved_other": "{count} changes not saved"
+    "newLine": "New line · {name}",
+    "newLineNone": "New line",
+    "notePlain": "Nothing changes before the factory says yes. Your own columns are already saved."
   },
   "askChange": {
     "title": "Ask for a change",

@@ -91,13 +91,17 @@ describe('owr-gh-s2-nl-plant — an address that names nothing says so (no read,
 describe('owr-gh-s2-nl-plant — tables: a column holds its value, the table still fits its card at 1440', () => {
   it('SDS library: "SDS version" whole, the Replace column its buttons\' width with no lone ⋮, the PDF name ends in "…"', () => {
     const view = source('./chemicals/view/LibrarySection.tsx')
-    const widths = minWidths(view, "{ colId: 'chemical'", 'cellRenderer: ReplaceCell }')
+    const widths = minWidths(view, "{ colId: 'chemical'", 'actionsColumn<LibraryRow>(')
     expect(widths.version).toBe(140)
-    expect(widths.replace).toBe(180)
-    expect(view).toContain("{ colId: 'replace', headerName: '', minWidth: 180, maxWidth: 180, flex: 0, sortable: false, suppressHeaderMenuButton: true, pinned: 'right',")
+    // N12 (Owner 2026-12-17): Replace is the design system's actionsColumn — pinned right, as wide as its own button, a blank
+    // header and no ⋯ (it has no items): no width written by hand.
+    expect(widths.replace).toBeUndefined()
+    expect(view).toMatch(/actionsColumn<LibraryRow>\(\{\n {8}primary: \{\n {10}id: 'replace',/)
+    expect(view).not.toContain('items:')
     expect(view).toMatch(/colId: 'superseded',\n {8}headerName: t\('library\.col\.superseded'\),\n {8}minWidth: 190,/)
-    // With Superseded (190) and the site column (All sites, 120) the least widths stay within the 1,312 px card (no box column).
-    expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 190 + 120).toBeLessThanOrEqual(1312 - 2)
+    // With Superseded (190), the site column (All sites, 120) and the 180 px the Replace button held, the least widths stay within
+    // the 1,312 px card (no box column).
+    expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 190 + 120 + 180).toBeLessThanOrEqual(1312 - 2)
     expect(view).toContain('<span className="fw-ch-ellipsis">')
     expect(source('./chemicals/chemicals.css')).toMatch(/\.fw-ch-ellipsis \{\n {2}overflow: hidden;\n {2}text-overflow: ellipsis;\n {2}white-space: nowrap;/)
   })
@@ -130,7 +134,7 @@ describe('owr-gh-s2-nl-plant — tables: a column holds its value, the table sti
   it('improvement plan: a measure ends in "…"; the view filter sits beside the count, Columns right after it', () => {
     expect(source('./risk/view/MeasureParts.tsx')).toContain('<Link href={open.current.hrefOf(data)} className="fw-rk-strong fw-rk-ellipsis">')
     const sections = source('./risk/view/Sections.tsx')
-    expect(sections).toMatch(/count=\{t\('measures\.count', \{ count: rows\.length \}\)\}\n[^\n]*\n {8}tools=\{\n {10}<Select size="sm" value=\{address\.view\}/)
+    expect(sections).toMatch(/count=\{rows \? t\('measures\.count', \{ count: rows\.length \}\) : '—'\}\n[^\n]*\n {8}tools=\{\n {10}<Select size="sm" value=\{address\.view\}/)
   })
 })
 

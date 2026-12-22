@@ -1,7 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
+import { SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import {
   REPAIR_LIMITS,
   repairActions,
@@ -18,6 +19,7 @@ import {
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
+import { garmentFor, OWNER_WORK_ORDER, ownersOf, type GarmentOwners } from '../service/store'
 
 /**
  * The reads of a repair (B-W2a-57): its row, its live repair work order and DDT, the garment its serial names, and the
@@ -122,9 +124,12 @@ export interface GarmentFacts {
   /** The customer it was made for (its order line's), to compare with the repair's. */
   readonly partyId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (../service/store.ts garmentFor). */
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly status: string
+  /** FR-1: whom the garment is of (never sent: ../service/store.ts garmentFor reads it). */
+  readonly owners: GarmentOwners
 }
 
 /** Our garment with this serial (as read from its label), or null when no garment of ours carries it. */
@@ -132,11 +137,17 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
   if (!serial || serial.trim() === '') return null
   const row = await db.garmentSerial.findFirst({
     where: { serial: serial.trim() },
-    select: { serial: true, status: true, createdAt: true, workOrderSize: { select: { styleId: true, colourwayId: true, size: true, partyId: true, workOrder: { select: { number: true, batchNumber: true } } } } },
+    select: {
+      serial: true,
+      status: true,
+      createdAt: true,
+      workOrderSize: { select: { styleId: true, colourwayId: true, size: true, partyId: true, workOrder: { select: { number: true, batchNumber: true, ...OWNER_WORK_ORDER } } } },
+      shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true } } } }, // FR-1e (N-E2): left or not
+    },
   })
   if (!row) return null
   const cell = row.workOrderSize
-  return { serial: row.serial, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, partyId: cell.partyId, madeOn: businessDate(row.createdAt), workOrderNumber: cell.workOrder.number, batchNumber: cell.workOrder.batchNumber, status: row.status }
+  return { serial: row.serial, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, partyId: cell.partyId, madeOn: businessDate(row.createdAt), workOrderNumber: cell.workOrder.number, batchNumber: cell.workOrder.batchNumber, status: row.status, owners: ownersOf(row) }
 }
 
 export async function styleOf(db: Reader, styleId: string | null) {
@@ -160,7 +171,10 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
   ]
   const style = await styleOf(db, repair.styleId)
   const colourway = repair.colourwayId ? await db.colourway.findUnique({ where: { id: repair.colourwayId }, select: { id: true, code: true, name: true } }) : null
-  const garment = await garmentOf(db, repair.serial)
+  // FR-1: our garment's facts and the serial's other repairs only of customers the reader reaches (never another one's problem).
+  const actor = actorOf(context)
+  const seen = garmentFor({ actor, permission: SALES_REPAIRS_VIEW }, await garmentOf(db, repair.serial))
+  const garment = seen.garment
   const line = repair.returnLineId
     ? await db.returnLine.findUnique({ where: { id: repair.returnLineId }, select: { id: true, seq: true, returnId: true, rma: { select: { number: true } } } })
     : null
@@ -174,9 +188,7 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
   })
   const live = ddts.find((ddt) => ddt.cancellations.length === 0) ?? null
   const reworkRound = reworkRoundOf(repair.stage as RepairStage, events.map((event) => ({ from: event.fromStage as RepairStage | null, to: event.stage as RepairStage })))
-  const history = repair.serial
-    ? await db.repairOrder.findMany({ where: { serial: repair.serial, id: { not: repair.id } }, select: { id: true, number: true, kind: true, stage: true, problem: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REPAIR_LIMITS.history })
-    : []
+  const history = repair.serial ? await historyOf(db, actor, repair.serial, repair.id) : []
   const ncrs = can(actorOf(context), QUALITY_NCR_VIEW, { companyId: repair.companyId }) ? await linkedNcrs(db, repair.id) : []
   const safety = safetyFactsOf(repair)
   const checklist = repair.safetyChecklist as unknown as SafetyChecklist | null
@@ -197,6 +209,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
       size: repair.size,
       /** Our garment with this serial: where and when it was made, and whether it was made for this customer. */
       found: garment ? { madeOn: garment.madeOn, workOrderNumber: garment.workOrderNumber, batchNumber: garment.batchNumber, forThisCustomer: garment.partyId === null || garment.partyId === repair.partyId } : null,
+      /** FR-1: why our garment with this serial shows nothing to the reader (its words name nobody). */
+      hidden: seen.hidden,
     },
     source: {
       returnLine: line ? { id: line.id, seq: line.seq, returnId: line.returnId, returnNumber: line.rma.number } : null,
@@ -238,6 +252,27 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
 }
 
 export type RepairView = Awaited<ReturnType<typeof repairView>>
+
+/**
+ * FR-1: the other repairs of a serial the reader may see (each one's own company, site and customer, and its style's brand),
+ * newest first; another customer's repair is left out, its number and problem with it.
+ */
+export async function historyOf(db: Reader, actor: Actor, serial: string, exceptId: string | null) {
+  const rows = await db.repairOrder.findMany({
+    where: { serial, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true, number: true, kind: true, stage: true, problem: true, createdAt: true, ...SEEN_REPAIR },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: REPAIR_LIMITS.history,
+  })
+  return rows.filter((row) => seesRepair(actor, row))
+}
+
+/** FR-1: what seesRepair reads of a repair. */
+export const SEEN_REPAIR = { companyId: true, siteId: true, partyId: true, style: { select: { brandPartyId: true } } } as const satisfies Prisma.RepairOrderSelect
+
+/** FR-1: the reader sees this repair (its own company, site and customer, and its style's brand when it has one). */
+export const seesRepair = (actor: Actor, row: { readonly companyId: string; readonly siteId: string; readonly partyId: string; readonly style: { readonly brandPartyId: string | null } | null }): boolean =>
+  can(actor, SALES_REPAIRS_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }) && (!row.style?.brandPartyId || can(actor, SALES_REPAIRS_VIEW, { partyId: row.style.brandPartyId }))
 
 /** The NCRs the repair is linked to or carries out (B-W2a-47: a repair as an NCR's follow-up). */
 async function linkedNcrs(db: Reader, repairId: string): Promise<{ id: string; number: string; stage: string }[]> {

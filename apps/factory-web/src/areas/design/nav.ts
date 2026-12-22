@@ -8,10 +8,11 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * the reader may see) — moved here from Home (Today); its address stays /home/design-desk (the design names none), and so does its
  * right: orders.view.own (the Owner, Read-only and the designer hold it: roles.vitest `holders('orders.view.own')`). The area's own
  * address is the page itself: the rail opens it, and the rail's longest-address rule lights Design there, not Today (/home).
- * Above Today (order 0, the design's place): the Owner's start page stays Today (office-nav `firstOfficePage` starts in Home).
+ * N21 (the Owner, 2026-12-17: "Design … should be under production"): order 4, right under Production (it was 0, above Today).
+ * The designer's own short menu still shows Design first (office-nav `forDesigner`), so the designer still starts on the Design desk.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 0,
+  order: 4,
   area: {
     id: 'design',
     label: 'shell:nav.design.area',

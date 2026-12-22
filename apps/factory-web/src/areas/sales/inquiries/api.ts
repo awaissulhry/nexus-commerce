@@ -198,13 +198,6 @@ export function readMailVersion(api: ApiClient, inboundEmailId: string, signal?:
 const partyOption = z.object({ id: z.string(), code: z.string(), legalName: z.string(), tradeName: z.string().nullable() })
 export type PartyOption = z.infer<typeof partyOption>
 
-/** The customers and brands an inquiry may be from (parties.view). */
-export function listCustomers(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<PartyOption[]> {
-  return api
-    .get('/parties', { query: { role: 'CUSTOMER,BRAND', status: 'ACTIVE', companyId: companyId ?? undefined, limit: 200 }, schema: z.object({ parties: z.array(partyOption) }), signal })
-    .then((result) => result.parties)
-}
-
 const contactOption = z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), status: z.string() })
 export type ContactOption = z.infer<typeof contactOption>
 
@@ -216,12 +209,30 @@ export function listContacts(api: ApiClient, partyId: string, signal?: AbortSign
 }
 
 // B-TH-221: the brand a style is made for (null: the open range) — a request names only its own customer's private labels.
-const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional() })
+// Session 2 PR 2 (the lines grid's Product list): its kind (the factory's own name of it, else its product type) and its main picture.
+const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional(), productType: z.string().optional(), typeName: z.string().nullable().optional(), thumbnail: z.object({ fileId: z.string() }).nullable().optional() })
 export type StyleOption = z.infer<typeof styleOption>
 
-export function findStyles(api: ApiClient, q: string, signal?: AbortSignal): Promise<StyleOption[]> {
-  return api.get('/product/styles', { query: { q: q.trim() || undefined, status: 'OPEN', limit: 200 }, schema: z.object({ styles: z.array(styleOption) }), signal }).then((result) => result.styles)
+/** Every open style the asked list has, page by page to its end: a long range is never cut at its first 200. */
+async function everyStyle(api: ApiClient, query: { readonly forCustomer?: string }, signal?: AbortSignal): Promise<StyleOption[]> {
+  const found: StyleOption[] = []
+  let cursor: string | null = null
+  do {
+    const page: { styles: StyleOption[]; nextCursor?: string | null } = await api.get('/product/styles', { query: { ...query, status: 'OPEN', limit: 200, cursor: cursor ?? undefined }, schema: z.object({ styles: z.array(styleOption), nextCursor: z.string().nullable().optional() }), signal })
+    found.push(...page.styles)
+    cursor = page.nextCursor ?? null
+  } while (cursor)
+  return found
 }
+
+/**
+ * Session 2 PR 2: the styles ONE customer's order may take — the factory's range and that customer's own, as the server keeps them apart
+ * (`forCustomer`: never another brand's; a customer this person may not see: 404).
+ */
+export const findCustomerStyles = (api: ApiClient, partyId: string, signal?: AbortSignal): Promise<StyleOption[]> => everyStyle(api, { forCustomer: partyId }, signal)
+
+/** Session 2 PR 4: the same where no customer is named yet, or many are (the orders sheet): each customer's are taken from it (`mapStylesOf`). */
+export const findEveryStyle = (api: ApiClient, signal?: AbortSignal): Promise<StyleOption[]> => everyStyle(api, {}, signal)
 
 const styleDetail = z.object({
   style: styleOption.extend({
@@ -230,8 +241,9 @@ const styleDetail = z.object({
 })
 export type StyleDetail = z.infer<typeof styleDetail>['style']
 
-export function readStyle(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StyleDetail> {
-  return api.get(`/product/styles/${enc(styleId)}`, { schema: styleDetail, signal }).then((result) => result.style)
+/** One style. `forCustomer` (s2-lines-tabs, D7): as that customer's order may take it, so the server leaves out the colours made for another customer. */
+export function readStyle(api: ApiClient, styleId: string, signal?: AbortSignal, forCustomer?: string | null): Promise<StyleDetail> {
+  return api.get(`/product/styles/${enc(styleId)}`, { query: { forCustomer: forCustomer ?? undefined }, schema: styleDetail, signal }).then((result) => result.style)
 }
 
 // ---- B-TH-221: New request — the picker's customers, and the picked customer's contacts and delivery addresses ------------------
@@ -358,6 +370,8 @@ export interface IncomingQuery {
   outcome?: RequestOutcome | null
   /** F-CQ-103 (B-CQ-021): some kinds only (the customer's tab: requests and portal orders; change requests are after an order). */
   kinds?: readonly IncomingKind[] | null
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 /**
@@ -381,6 +395,7 @@ export function listIncoming(api: ApiClient, query: IncomingQuery, options: { cu
       receivedTo: query.receivedTo ?? undefined,
       outcome: query.outcome ?? undefined,
       kinds: query.kinds && query.kinds.length > 0 ? query.kinds.join(',') : undefined, // F-CQ-103
+      f: query.f || undefined, // N33
       limit: options.limit ?? INCOMING_PAGE,
       cursor: options.cursor ?? undefined,
     },
@@ -407,9 +422,9 @@ export type WaitingPage = z.infer<typeof waitingPage>
 /** The most conversations one page brings (the API's WAITING_PAGE_MAX). */
 export const WAITING_PAGE = 100
 
-export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null }, options: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<WaitingPage> {
+export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null; /** N33: several customers of the filter bar. */ partyIds?: readonly string[] }, options: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<WaitingPage> {
   return api.get('/threads/waiting', {
-    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, limit: WAITING_PAGE, cursor: options.cursor ?? undefined },
+    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, partyIds: query.partyIds && query.partyIds.length > 0 ? query.partyIds.join(',') : undefined, limit: WAITING_PAGE, cursor: options.cursor ?? undefined },
     schema: waitingPage,
     signal: options.signal,
   })
@@ -472,6 +487,8 @@ const catalogueRecord = z.object({
     note: z.string().nullable(),
     currency: z.string(),
     shipTo: z.object({ id: z.string(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.string().nullable() }).nullable(),
+    /** N22 (session 6): the brand does not share its addresses with the designers: `shipTo` is null and this says why. */
+    shipToHidden: z.boolean().optional(),
     sentAt: z.string().nullable(),
     sentBy: z.string().nullable(),
     decidedAt: z.string().nullable(),
@@ -500,7 +517,7 @@ const acceptAnswer = catalogueRecord.extend({
     quoteId: z.string().nullable(),
     number: z.string(),
     dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-    warnings: z.array(z.string()),
+    warnings: z.array(z.object({ it: z.string(), en: z.string() })),
     // ── F-CP-157 (the API's B-CP-077 / B-CP-076): the accept's ONE line map, the customer's logos carried (and not), and how many of
     // the customer's prices the order took (the price grain: absent without it) ──
     lines: z.array(z.object({ requestLineId: z.string(), requestSeq: z.number().int(), into: z.array(z.object({ lineId: z.string(), seq: z.number().int() })) })).optional(),

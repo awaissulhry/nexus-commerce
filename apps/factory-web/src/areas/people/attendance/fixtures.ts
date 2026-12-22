@@ -17,7 +17,7 @@ import { AttendanceView } from './view/AttendanceView'
  * roll call, timesheets as a lead; no days), read-only, sales (no access).
  */
 
-const ADDRESS: AttendanceAddress = { month: MONTH, teamId: null, lineId: null, tile: null, status: null, anomaly: null, manual: false, open: null, entry: null, isNew: false, isClose: false }
+const ADDRESS: AttendanceAddress = { month: MONTH, teamId: null, lineId: null, tile: null, status: null, anomaly: null, manual: false, f: '', f2: '', f3: '', overtime: 'waiting', open: null, entry: null, isNew: false, isClose: false }
 
 interface AttendanceCase {
   role: PeopleRole
@@ -45,7 +45,7 @@ function attendance(role: PeopleRole = 'hr', over: Partial<AttendanceModel> = {}
       updates: 0,
       cells: {},
       approving: false,
-      overtime: { items: ENTRY_ROWS, more: false, problem: null, all: false, selected: [], busy: false },
+      overtime: { items: ENTRY_ROWS, more: false, problem: null, selected: [], busy: false },
       timesheets: { items: TIMESHEET_ROWS, more: false, problem: null, canPrepare: true, selected: [], busy: false },
       panel: { status: 'ready', value: PANEL_OPEN },
       panelBusy: false,
@@ -66,10 +66,10 @@ const dayState = (value: DayRecord, over: Partial<DayState> = {}): DayState => (
 const fixOf = (patch: Partial<FixDraft> = {}, value: DayRecord = DAY_RECORD): DayState => dayState(value, { dialog: { kind: 'fix', draft: { ...fixDraftOf(value), ...patch }, busy: false, problem: null } })
 const entryState = (value: typeof ENTRY_RECORD, over: Partial<EntryState> = {}): EntryState => ({ id: value.id, loaded: { status: 'ready', value }, busy: false, problem: null, dialog: null, ...over })
 const manual = (over: Partial<Extract<PageDialog, { kind: 'manual' }>['draft']> = {}, people: Extract<PageDialog, { kind: 'manual' }>['people'] = null): PageDialog => ({ kind: 'manual', draft: { choice: 'TIMES', employeeId: '', employeeName: '', date: TODAY, in: '', out: '', offSite: false, codeId: '', hours: '', documentRef: '', reasonCode: '', reason: '', ...over }, people, busy: false, problem: null })
-const NOTHING: Partial<AttendanceModel> = { days: { items: null, more: false, problem: null }, overtime: { items: null, more: false, problem: null, all: false, selected: [], busy: false }, timesheets: { items: null, more: false, problem: null, canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: null }, panel: { status: 'hidden' }, who: { value: null, problem: null, stale: false }, asOf: null }
+const NOTHING: Partial<AttendanceModel> = { days: { items: null, more: false, problem: null }, overtime: { items: null, more: false, problem: null, selected: [], busy: false }, timesheets: { items: null, more: false, problem: null, canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: null }, panel: { status: 'hidden' }, who: { value: null, problem: null, stale: false }, asOf: null }
 const SHUT: Partial<AttendanceModel> = { ...NOTHING, gate: 'closed' }
-const EMPTY: Partial<AttendanceModel> = { days: { items: [], more: false, problem: null }, overtime: { items: [], more: false, problem: null, all: false, selected: [], busy: false }, timesheets: { items: [], more: false, problem: null, canPrepare: true, selected: [], busy: false } }
-const LOADING: Partial<AttendanceModel> = { days: { items: null, more: false, problem: null }, overtime: { items: null, more: false, problem: null, all: false, selected: [], busy: false }, timesheets: { items: null, more: false, problem: null, canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: null }, panel: { status: 'loading' }, who: { value: null, problem: null, stale: false } }
+const EMPTY: Partial<AttendanceModel> = { days: { items: [], more: false, problem: null }, overtime: { items: [], more: false, problem: null, selected: [], busy: false }, timesheets: { items: [], more: false, problem: null, canPrepare: true, selected: [], busy: false } }
+const LOADING: Partial<AttendanceModel> = { days: { items: null, more: false, problem: null }, overtime: { items: null, more: false, problem: null, selected: [], busy: false }, timesheets: { items: null, more: false, problem: null, canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: null }, panel: { status: 'loading' }, who: { value: null, problem: null, stale: false } }
 const ready = (value: typeof PANEL_OPEN): Partial<AttendanceModel> => ({ panel: { status: 'ready', value } })
 const TOO_FEW = { days: { people: null, tooFew: true, tiles: { openAnomalies: null, daysToApprove: null, cleanDaysToApprove: null, absencesWithoutCode: null, manualDays: null, clockedInNow: null } }, entries: { tooFew: true, tiles: { waitingEntries: null, waitingMinutes: null, notPlanned: null } }, problem: null }
 
@@ -117,7 +117,7 @@ export const designScreen = defineDesignScreen<AttendanceCase>({
     { id: 'entry-override', label: 'Overtime: why it stands', model: attendance('hr', { entry: entryState(ENTRY_BLOCKED, { dialog: { kind: 'override', rules: ['OVERTIME_YEARLY_CAP'], reason: '', busy: false, problem: null } }) }) },
     { id: 'entry-reject', label: 'Reject overtime', model: attendance('hr', { entry: entryState(ENTRY_RECORD, { dialog: { kind: 'reject', reason: '', busy: false, problem: null } }) }) },
     { id: 'entry-decided', label: 'Overtime: rejected, Take back', model: attendance('hr', { entry: entryState(ENTRY_DECIDED) }) },
-    { id: 'entries-selected', label: 'Overtime selected: a block is left out', model: attendance('hr', { overtime: { items: ENTRY_ROWS, more: false, problem: null, all: false, selected: [ENTRY_ROWS[0]!.id, ENTRY_ROWS[2]!.id], busy: false } }) },
+    { id: 'entries-selected', label: 'Overtime selected: a block is left out', model: attendance('hr', { overtime: { items: ENTRY_ROWS, more: false, problem: null, selected: [ENTRY_ROWS[0]!.id, ENTRY_ROWS[2]!.id], busy: false } }) },
     { id: 'sheets-selected', label: 'Timesheets selected', model: attendance('hr', { timesheets: { items: TIMESHEET_ROWS, more: false, problem: null, canPrepare: true, selected: [TIMESHEET_ROWS[0]!.id, TIMESHEET_ROWS[2]!.id], busy: false } }) },
     { id: 'close-ready', label: 'Month close: ready', model: attendance('hr', ready(PANEL_READY)) },
     { id: 'close-not-over', label: 'Month close: not over', model: attendance('hr', { ...ready(PANEL_NOT_OVER), month: '2026-11', address: { ...ADDRESS, month: '2026-11' } }) },
@@ -137,7 +137,7 @@ export const designScreen = defineDesignScreen<AttendanceCase>({
     { id: 'keys', label: 'Keyboard shortcuts', model: attendance('hr', { help: true }) },
     { id: 'loading', label: 'Loading', model: attendance('hr', LOADING) },
     { id: 'empty', label: 'No attendance yet', model: attendance('hr', { ...EMPTY, ...ready({ ...PANEL_OPEN, checklist: PANEL_OPEN.checklist.map((entry) => ({ ...entry, left: 0, done: true })), days: 0, holds: [{ code: 'NO_DAYS' }] }) }) },
-    { id: 'no-match', label: 'Filters match nothing', model: attendance('hr', { ...EMPTY, address: { ...ADDRESS, status: 'NEEDS_FIX' } }) },
-    { id: 'error', label: "Days couldn't be read", model: attendance('hr', { days: { items: null, more: false, problem: 'problem.unavailable' }, overtime: { items: null, more: false, problem: 'problem.unavailable', all: false, selected: [], busy: false }, timesheets: { items: null, more: false, problem: 'problem.unavailable', canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: 'problem.unavailable' } }) },
+    { id: 'no-match', label: 'Filters match nothing', model: attendance('hr', { ...EMPTY, address: { ...ADDRESS, f: 'status:NEEDS_FIX' } }) },
+    { id: 'error', label: "Days couldn't be read", model: attendance('hr', { days: { items: null, more: false, problem: 'problem.unavailable' }, overtime: { items: null, more: false, problem: 'problem.unavailable', selected: [], busy: false }, timesheets: { items: null, more: false, problem: 'problem.unavailable', canPrepare: false, selected: [], busy: false }, tiles: { days: null, entries: null, problem: 'problem.unavailable' } }) },
   ],
 })

@@ -702,6 +702,11 @@ model SalesOrder {
   floorRestrictedAt   DateTime?        @db.Timestamptz(3)
   floorRestrictedById String?          @db.Uuid
   // ── end owb-b1
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan D4): the lines grid's layout, copied from the draft at Confirm and
+  // changed by either door afterwards (hidden columns, their order, the names given to built-in and own columns — see
+  // PortalOrderRequest.lineLayout); null: the grid's own. Written by the system for the customer (its role reads orders only).
+  lineLayout          Json?            @db.JsonB
+  // ── end s2-grid
   version             Int              @default(1)
   createdAt           DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
@@ -733,6 +738,8 @@ model SalesOrder {
   // W2b portal-sales.prisma (wave 21/22): the portal order requests it was made from, its change and cancel requests.
   portalOrderRequests PortalOrderRequest[] @relation("PortalOrderRequestOrder")
   changeRequests      OrderChangeRequest[] @relation("OrderChangeRequestOrder")
+  // s2-lines-tabs portal-sales.prisma: the new lines its customer asked for after Confirm.
+  lineAsks            OrderLineAsk[]       @relation("OrderLineAskOrder")
   // B-SA-005 (sales page plan, schema wave "sales page 1/1"): order-apply.prisma, the changes of its work orders an accepted
   // change left to do.
   workOrderChanges    WorkOrderChange[]    @relation("WorkOrderChangeOrder")
@@ -778,6 +785,13 @@ model SalesOrder {
   // owb-pd2w (S4 schema wave "routes"): the route choices of its lines (product.prisma SalesOrderLineRoute). No column of its
   // own (S4 settle 2).
   lineRoutes          SalesOrderLineRoute[]    @relation("SalesOrderLineRouteOrder")
+  // N16 (owner round 2026-12-17, Session 3 PR 3): its steps set by hand, the history of every move (SalesOrderStepSet below).
+  // No column of its own: `status` stays the facts' step.
+  stepSets            SalesOrderStepSet[]      @relation("SalesOrderStepSetOrder")
+  // N15 (owner round 2026-12-17, Session 3 PR 2): who opened it last, each person their own mark (OrderSeen).
+  seenMarks           OrderSeen[]              @relation("OrderSeenOrder")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N23): the brand chats with the floor about it.
+  chatFloorBridges    ChatFloorBridge[]        @relation("ChatFloorBridgeOrder")
 
   @@unique([tenantId, companyId, number])
   // TH-1b (B-TH-104): each customer's own running number, once per company and customer.
@@ -915,6 +929,26 @@ model SalesOrderLine {
   /// the backorder never wait for a FEE line (the API's).
   feeCreditOrderId     String?       @db.Uuid
   feeCreditedAt        DateTime?     @db.Timestamptz(3)
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan item 5, D8): where this line goes when not to the order's address —
+  // the plain address (the shape of shipTo on the order) and the customer's address it was copied from (null: typed for this
+  // line only). Both null: the order's address. Copied from the draft line at Confirm; shipping lists it so the office packs the
+  // line apart (no automatic split). Never on a print paper or the floor.
+  shipTo               Json?         @db.JsonB
+  shipToAddressId      String?       @db.Uuid
+  // ── end s2-grid
+  // ── s2-lines-tabs (session 2 PR 3; plan items 6 and 8, review 7): the customer's own words on a CONFIRMED line, both doors read them.
+  /// s2-lines-tabs (R6 "nothing is ever deleted"): a change of the order took the line out. It stays for the history and "Put it back"
+  /// (Reopen lines clears the mark), closed short whole, its net and VAT 0, and counts in NO total and NO count of the order, as the line
+  /// deleted before R6: pieces, money, boards, papers. A line closed by "Close line" is never marked (it keeps its money and its count).
+  takenOut             Boolean       @default(false)
+  /// The customer's note on the line (up to 1000): from its draft line at Confirm, or changed by an accepted change ask. `note` above
+  /// stays the office's note for the floor, never the customer's.
+  customerNote         String?
+  /// The material in the customer's words, when it is no option of the product (up to 200); null: its chosen option says it.
+  materialText         String?
+  /// The size in the customer's words, when it is no size of the product's scale ("54 long"; up to 100); null: its size row says it.
+  sizeText             String?
+  // ── end s2-lines-tabs
   version              Int           @default(1)
   createdAt            DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
@@ -957,6 +991,8 @@ model SalesOrderLine {
   // requests that ask for it.
   portalRequestLines PortalOrderRequestLine[] @relation("PortalOrderRequestLineSource")
   changeRequestLines OrderChangeRequestLine[] @relation("OrderChangeRequestLineOrderLine")
+  // s2-lines-tabs: the new-line ask it was confirmed from (one at most: its unique key).
+  lineAsks           OrderLineAsk[]           @relation("OrderLineAskLine")
   // B-CP-005 sales-brand-prices.prisma (customer page plan, schema wave "customer page 1/1"): the customer's own price for
   // it (one row at most; it holds the line: Restrict, so a split or a removal carries or removes the row first).
   /// @not-money the relation to the customer's price row (the row carries the grain)
@@ -975,6 +1011,9 @@ model SalesOrderLine {
   // owb-pd2w (S4 schema wave "routes"): its route choice (product.prisma SalesOrderLineRoute; one row at most: its unique
   // key). No column of its own (S4 settle 2).
   routes             SalesOrderLineRoute[]    @relation("SalesOrderLineRouteLine")
+  // s2-grid: the customer's address the line's own address was copied from (Restrict, not Prisma's SetNull default for an optional
+  // relation: that would also clear tenantId and partyId).
+  shipToAddress      PartyAddress?            @relation("SalesOrderLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, orderId, seq])
   // The target of the references from the line's size rows (and the work orders of W1-23).
@@ -1075,6 +1114,11 @@ model SalesSettings {
   /// FACTORY_SAFETY_REPORTS_OUTSIDE. Only on a company's own row, and switched on only while the company's SAFETY_REPORT
   /// privacy notice is published.
   safetyReportFormOn      Boolean @default(false)
+  /// N15 (owner round 2026-12-17, Session 3 PR 2): "not read" counts from here: an order a person never opened is bold only for
+  /// what came after this moment (and after the person's own start). Filled once, with the moment the feature arrived, by the
+  /// …_sales_order_seen_guards migration; null (a row or tenant made later): the person's own start alone. The tenant's latest is
+  /// read. No screen changes it.
+  ordersUnreadSince       DateTime? @db.Timestamptz(3)
   version             Int      @default(1)
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
@@ -1226,4 +1270,102 @@ enum SalesMilestoneStatus {
   PAID
   WAIVED
   CANCELLED
+}
+
+/// N15 "Not read" (owner round 2026-12-17, Session 3 PR 2; plan "2. Not read (N15)"; the Owner's words: "what I have not read is
+/// bold, for me"): when one person last opened one order, or one order not confirmed yet (a request). One row per person and
+/// record, made the first time they open it or mark it, moved as they open it again; `markedUnreadAt` set: they marked it not
+/// read, until they open it. A record with no row of the person counts as seen at the later of the settings' ordersUnreadSince and
+/// the person's own start (the API), so old orders never all turn bold. A personal mark, like ThreadRead: it goes with the
+/// person's erasure, no audit row and no order-log line is written for it, and NOBODY reads another person's mark (the API keeps
+/// each person to their own; a customer's session reaches only its own party's portal marks; the floor and links nothing).
+model OrderSeen {
+  id             String    @id @db.Uuid
+  tenantId       String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The record's company and customer (its foreign key; partyId the partner role's policy key). Never change.
+  companyId      String    @db.Uuid
+  partyId        String    @db.Uuid
+  /// The person: an office user, or a portal user of the record's customer; never a floor worker. Never changes.
+  personId       String    @db.Uuid
+  /// true: a portal person's mark (the only ones a customer's session reaches); false: an office person's. Never changes.
+  portal         Boolean
+  /// The record: an order, or a request. Exactly one (the …_sales_order_seen_guards CHECK). Never changes.
+  salesOrderId   String?   @db.Uuid
+  requestId      String?   @db.Uuid
+  /// When they last opened it (server time; not in the future).
+  seenAt         DateTime  @db.Timestamptz(3)
+  /// Marked "not read" by hand, when; null: not marked. Cleared when they open it.
+  markedUnreadAt DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  person  User                @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  order   SalesOrder?         @relation("OrderSeenOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Removed with a discarded draft.
+  request PortalOrderRequest? @relation("OrderSeenRequest", fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  // One mark per person and record (a null record counts in neither); the sheets' read of one page, the erasure.
+  @@unique([tenantId, personId, salesOrderId])
+  @@unique([tenantId, personId, requestId])
+  // A discarded draft's marks.
+  @@index([tenantId, requestId])
+}
+
+/// N16 "Step by hand" (owner round 2026-12-17, Session 3 PR 3; the Owner's words: "the office moves an order from any step to
+/// any step, one or many orders, with a reason, Undo and full history"; decisions D1, D4). The step SHOWN on an order, set by a
+/// person of the office, beside the facts: the order's own `status` stays the facts' step and is never written by it, so no
+/// stock, work order, basket, shipment, DDT, invoice, payment, mail or milestone moves. One row per move, never deleted.
+///
+/// A row STANDS while `endedAt` is null (at most one per order: the …_sales_order_step_set_guards partial unique). It ends once,
+/// with how: UNDONE (a person's Undo), REPLACED (a later move by hand) or FACTS (the order's real step changed in any way: the
+/// trigger on SalesOrder.status ends it, so none of the writers of the status changes). The shown step is the standing row's
+/// step, else the facts' (factory-domain sales/orders/step-set `shownStepOf`, one rule for every door).
+///
+/// Who reads what (ownership/sales.json): the office reads and writes (the right orders.step); the order's customer reads only
+/// the rows the office chose to show it (`showCustomer`, D1), as a plain step and when it was set — never the reason, who set it,
+/// the bulk group, the facts' step at the set or how it ended. The floor reads nothing.
+model SalesOrderStepSet {
+  id              String                @id @db.Uuid
+  tenantId        String                @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order's company and customer (the order's foreign key; partyId the partner role's policy key).
+  companyId       String                @db.Uuid
+  partyId         String                @db.Uuid
+  orderId         String                @db.Uuid
+  /// The step shown: CONFIRMED, IN_PRODUCTION, READY, SHIPPED or DELIVERED (the guard), never the facts' step of the moment.
+  step            SalesOrderStatus
+  /// The order's real step (its `status`) at the move. While the row stands it equals the status (the trigger ends it otherwise).
+  /// @internal
+  factStatusAtSet SalesOrderStatus
+  /// Why, in the office's words (3 to 500 characters). Never the customer's to read.
+  /// @internal
+  reason          String
+  /// D1: the customer reads the step as a plain word ("Shipped"), no mail; the office may untick it.
+  showCustomer    Boolean               @default(true)
+  /// One move of many orders at once (≤ 50, one reason): the same id on each row; Undo ends the group's standing rows together.
+  /// @internal
+  groupId         String?               @db.Uuid
+  /// The office person who set it, and when.
+  setById         String                @db.Uuid
+  setAt           DateTime              @default(now()) @db.Timestamptz(3)
+  /// Ended once: when, how and (UNDONE, REPLACED) by whom; FACTS has no person.
+  endedAt         DateTime?             @db.Timestamptz(3)
+  endedHow        SalesOrderStepSetEnd?
+  endedById       String?               @db.Uuid
+
+  // The order of the same company and customer.
+  order SalesOrder @relation("SalesOrderStepSetOrder", fields: [tenantId, companyId, partyId, orderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // An order's moves, newest last; a bulk move's rows.
+  @@index([tenantId, orderId, setAt])
+  @@index([tenantId, groupId])
+}
+
+/// How a step set by hand ended.
+enum SalesOrderStepSetEnd {
+  /// A person undid it: the facts' step shows again.
+  UNDONE
+  /// A person set another step by hand.
+  REPLACED
+  /// The order's real step changed (the trigger on SalesOrder.status).
+  FACTS
 }

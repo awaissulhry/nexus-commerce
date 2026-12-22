@@ -1,0 +1,57 @@
+{
+  "cell": {
+    "add": "Add",
+    "count_one": "{count} file",
+    "count_other": "{count} files",
+    "none": "no files",
+    "open": "{label}: {words}. Open the files"
+  },
+  "window": {
+    "title": "Files of line {n}",
+    "rules_one": "Pictures up to 15 MB; PDF, Word and Excel, CSV, text and artwork up to 25 MB · {count} file per order",
+    "rules_other": "Pictures up to 15 MB; PDF, Word and Excel, CSV, text and artwork up to 25 MB · {count} files per order",
+    "paste": "Drop files here, paste them (⌘V) or choose them.",
+    "refused": "Not added",
+    "going": "Going up",
+    "none": "No files on this line yet.",
+    "list_one": "{count} file",
+    "list_other": "{count} files",
+    "removed_one": "Removed ({count})",
+    "removed_other": "Removed ({count})",
+    "removedHint": "Kept for the record; put one back to use it again.",
+    "downloadAll_one": "Download all ({count})",
+    "downloadAll_other": "Download all ({count})",
+    "done": "Done",
+    "sheets": "Measurement sheets are personal data: at the factory only the people who handle measurements open them."
+  },
+  "file": {
+    "view": "View",
+    "download": "Download",
+    "rename": "Rename",
+    "replace": "Replace",
+    "remove": "Remove",
+    "putBack": "Put back",
+    "viewNamed": "View {name}",
+    "downloadNamed": "Download {name}",
+    "renameNamed": "Rename {name}",
+    "replaceNamed": "Replace {name}",
+    "removeNamed": "Remove {name}",
+    "putBackNamed": "Put back {name}",
+    "renameField": "New name for {name}",
+    "renameSave": "Save the name",
+    "renameSame": "Type a new name first.",
+    "cancel": "Cancel",
+    "scanning": "Being checked for viruses…",
+    "uploading": "Going up…",
+    "failed": "Did not go up: try again.",
+    "openFailed": "“{name}” could not be opened. Try again."
+  },
+  "refused": {
+    "full_one": "Not added: an order holds {count} file at most.",
+    "full_other": "Not added: an order holds {count} files at most.",
+    "oldOffice": "Not added: old Excel (.xls) and Word (.doc) files are refused. Save it as .xlsx or .docx, or as a PDF.",
+    "kind": "Not added: this kind of file is not taken. Pictures, PDF, Word, Excel, CSV, text, artwork (AI, EPS, PSD) and ZIP are.",
+    "bigPicture": "Not added: a picture may be 15 MB at most.",
+    "bigFile": "Not added: a file may be 25 MB at most."
+  }
+}

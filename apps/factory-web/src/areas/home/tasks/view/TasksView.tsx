@@ -7,6 +7,9 @@ import { Banner, EmptyState, Field, Menu, MetricStrip, type Metric } from '@nexu
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, InfoTip, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField, DetailModal, Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
+import { TASK_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
+import { RECORD_TYPE_NAMESPACES, useRecordTypeWord } from '../../../../list-frame/filters/record-types'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { isListKey, listKeys } from '../../../../list-frame/model'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -16,7 +19,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { TASK_TILES, taskDueWords, type TaskDraft, type TaskTile } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { SnoozeDialog } from '../../today/view/SnoozeDialog'
-import { actionHeld, bulkRows, pageKey, popupIds, reassignChanges, selectHeld, tasksKeys, tileValue, type TaskRow, type TasksDialog, type TasksScope, type TasksViewModel } from '../model'
+import { actionHeld, bulkRows, pageKey, popupIds, reassignChanges, SCOPE_FIELD, selectHeld, tasksKeys, tileValue, type RemindersAddress, type TaskRow, type TasksDialog, type TasksScope, type TasksViewModel } from '../model'
 import '../tasks.css'
 // B-W2b-388: Board by status and Calendar by due date; Reminders (each loads itself).
 import type { ListMode } from '../../../../list-frame/w2b/model'
@@ -33,6 +36,10 @@ export interface TasksActions {
   onScope?: (scope: TasksScope) => void
   onTile?: (tile: TaskTile | null) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (f: string) => void
+  /** N33: the reminders' own terms of the address. */
+  reminders?: { readonly address: RemindersAddress; readonly onAddress: (next: RemindersAddress) => void }
   onMore?: () => void
   onShowUpdates?: () => void
   onSelect?: (ids: string[]) => void
@@ -71,7 +78,7 @@ const NOBODY = '__nobody__'
  */
 export function TasksView({ model, actions }: { model: TasksViewModel; actions?: TasksActions }) {
   return (
-    <WithMessages namespaces={['home-tasks', 'records', 'lists', /* B-W2b-388 */ 'home-mywork']}>
+    <WithMessages namespaces={['home-tasks', 'records', 'lists', /* B-W2b-388 */ 'home-mywork', /* N33 */ ...RECORD_TYPE_NAMESPACES]}>
       <Tasks model={model} actions={actions} />
     </WithMessages>
   )
@@ -82,6 +89,7 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
   const r = useT('records')
   // B-W2b-388: the board's and the calendar's words.
   const mw = useT('home-mywork')
+  const typeWord = useRecordTypeWord() // N33
   const locale = useLocale()
   // Without a container (the design index) the view keeps its own selection, open row and dialog.
   const [ownSelected, setOwnSelected] = useState<readonly string[]>(model.selected)
@@ -275,7 +283,7 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
   const state: ReactNode =
     model.list.status === 'error' ? (
       <EmptyState title={t('error.title')} description={r(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-    ) : list && rows.length === 0 ? (
+    ) : list && rows.length === 0 && !model.f /* N33: the frame says it */ ? (
       <EmptyState
         icon={<ListTodo size={24} aria-hidden />}
         title={t(model.tile || model.q ? 'empty.filtered.title' : 'empty.title')}
@@ -339,6 +347,14 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
         columns={columns}
         count={list ? t('count', { count: list.total }) : '—'}
         search={<Input type="search" size="sm" value={model.q} onChange={(event) => actions?.onSearch?.(event.target.value)} placeholder={t('search')} aria-label={t('search')} />}
+        filter={listFilter(TASK_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onFilter?.(f),
+          words: { status: (value) => t(`status.${value}`) },
+          labels: { assignee: t('col.assignee'), createdBy: t('col.createdBy'), due: t('col.due') },
+          says: { recordType: typeWord },
+          hide: [SCOPE_FIELD[model.scope]],
+        })}
         selection={
           model.canManage
             ? {
@@ -372,7 +388,7 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
       />
 
       {/* B-W2b-388 (COL-041): Reminders — records and messages I asked to see again (only where the page has its container). */}
-      {actions && model.access === 'open' && <Reminders />}
+      {actions?.reminders && model.access === 'open' && <Reminders address={actions.reminders.address} onAddress={actions.reminders.onAddress} />}
 
       <TaskPopup model={model} openId={openId} rows={rows} held={held} onGo={setOpen} onDialog={openDialog} actions={actions} />
 

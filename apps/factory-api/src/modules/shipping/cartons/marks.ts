@@ -3,23 +3,27 @@ import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { cartonMarks, DEFAULT_MARK_FIELDS, type CartonMarks, type MarkAddress } from '@nexus/factory-domain/shipping/cartons/marks'
+import { cartonMarks, DEFAULT_MARK_ROWS, type CartonMarks, type MarkAddress } from '@nexus/factory-domain/shipping/cartons/marks'
 import { marksCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
-import { netWeightKg, templateFor, type ShippingMarkField } from '@nexus/factory-domain/shipping/packaging/rules'
+import { markValuesOf, netWeightKg, type MarkTemplate } from '@nexus/factory-domain/shipping/packaging/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { marksPdf, marksStockProblems, marksZpl } from '../../../platform/print/layouts/shipping-marks'
+import { processEmail } from '../../../platform/email-out/service'
+import { markLogoArt, marksPdf, marksStockProblems, marksZpl, type MarkLogoArt } from '../../../platform/print/layouts/shipping-marks'
 import { readPrinter } from '../../../platform/print/printers'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
+import { markLogoBytes } from './logos'
 import { contentsOf, numberedOf, readBench, renumberCartons, type Bench } from './store'
+import { shipmentMarkTemplate } from './template'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment } from '../shipments/orders-of'
 
 /**
  * A carton's shipping marks printed (B-W2b-384; LOG-013; design floor.pack "Close carton … prints its marks"): the
- * customer's template (else the company's default, else DEFAULT_MARK_FIELDS in the order's language) worded in
+ * customer's template (else the company's default, else DEFAULT_MARK_ROWS in the order's language), with the values typed on the
+ * shipment for its own rows (../mark-values) and the QR code's link (the factory web's origin, as the tech pack's QR), worded in
  * factory-domain shipping/cartons/marks.ts and laid out in platform/print/layouts/shipping-marks.ts.
  *
  *   printMarks   ZPL on a label printer of the shipment's site (shipping.pack + print.labels there): one print job per carton
@@ -33,10 +37,13 @@ import { orderRefsOfShipment } from '../shipments/orders-of'
  * what the floor receives is the label itself.
  */
 
-/** What decides a carton's marks, compared again inside the command (a carton changed meanwhile is printed again). */
+/**
+ * What decides a carton's marks, compared again inside the command (a carton changed meanwhile is printed again). Its version moves
+ * with a value typed for the label too (../mark-values), which a floor device cannot read.
+ */
 const fingerprint = (bench: Bench, parcelId: string): string => {
   const parcel = bench.parcels.find((entry) => entry.id === parcelId)!
-  return JSON.stringify({ seq: parcel.seq, closed: parcel.cartonNumber !== null, count: bench.parcels.length, gross: parcel.grossWeightKg?.toFixed(4) ?? null, type: parcel.packagingTypeId, contents: contentsOf(bench, parcelId).map((content) => [content.id, content.quantity, content.serials.length]) })
+  return JSON.stringify({ version: parcel.version, seq: parcel.seq, closed: parcel.cartonNumber !== null, count: bench.parcels.length, gross: parcel.grossWeightKg?.toFixed(4) ?? null, type: parcel.packagingTypeId, contents: contentsOf(bench, parcelId).map((content) => [content.id, content.quantity, content.serials.length]) })
 }
 
 /** The cartons whose marks are asked: those named (each closed), else the closed ones whose marks are not current. */
@@ -70,15 +77,13 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
       const refs = orders.filter((ref) => ids.has(ref.id))
       return refs.length > 0 ? refs : orders.slice(0, 1)
     }
-    const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true } })
     const settings = await client.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { senderAddress: true } })
-    const templates = await client.shippingMarkTemplate.findMany({ where: { companyId: shipment.companyId, active: true, OR: [{ partyId: shipment.partyId }, { partyId: null }] }, select: { partyId: true, fields: true, language: true, active: true } })
-    const header = await client.shipment.findUnique({ where: { id: shipment.id }, select: { shipTo: true } })
+    const header = await client.shipment.findUnique({ where: { id: shipment.id }, select: { shipTo: true, markValues: true } })
     const typeIds = [...new Set(cartons.flatMap((parcel) => (parcel.packagingTypeId ? [parcel.packagingTypeId] : [])))]
     const types = typeIds.length === 0 ? [] : await client.packagingType.findMany({ where: { id: { in: typeIds } }, select: { id: true, tareKg: true } })
-    const template = templateFor(templates, shipment.partyId)
-    const fields: readonly ShippingMarkField[] = template?.fields ?? DEFAULT_MARK_FIELDS
-    const language = template?.language ?? order?.language ?? 'it'
+    const template: MarkTemplate = (await shipmentMarkTemplate(client, shipment)) ?? { rows: DEFAULT_MARK_ROWS, logos: [], showCode: true, language: order?.language ?? 'it' }
+    const values = markValuesOf(header?.markValues)
+    const webOrigin = processEmail().webOrigin
     // A DRAFT's cartons take their place and the count when the marks are recorded; once PACKED their numbers are kept.
     const count = bench.parcels.length
     const draft = shipment.status === 'DRAFT'
@@ -86,8 +91,7 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
       const gross = parcel.grossWeightKg?.toFixed(4) ?? null
       const tare = types.find((type) => type.id === parcel.packagingTypeId)?.tareKg?.toFixed(4) ?? null
       const dimensions = parcel.lengthCm && parcel.widthCm && parcel.heightCm ? { length: parcel.lengthCm.toFixed(2), width: parcel.widthCm.toFixed(2), height: parcel.heightCm.toFixed(2) } : null
-      const marks = cartonMarks(fields, language, {
-        maker: company?.tradeName || company?.legalName || null,
+      const marks = cartonMarks(template, {
         sender: settings ? address(settings.senderAddress) : null,
         shipTo: address(header?.shipTo),
         // B-OP-042: the carton's own orders (one: as before).
@@ -100,11 +104,17 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
         grossWeightKg: gross,
         netWeightKg: netWeightKg(gross, tare),
         dimensionsCm: dimensions,
+        values,
+        webOrigin,
       })
       return { parcelId: parcel.id, marks }
     })
   })
 }
+
+/** The logos of the cartons' label (one template: the same on each), read and decoded once, outside any command's transaction. */
+const logosOf = async (reader: CommandCaller, shipment: ShipmentHeader, marked: readonly { marks: CartonMarks }[]): Promise<MarkLogoArt> =>
+  markLogoArt(await markLogoBytes(reader, shipment.companyId, [...new Set(marked.flatMap((entry) => entry.marks.logos.map((logo) => logo.fileId)))], shipment.partyId))
 
 /** Inside the command: the cartons as they were when their marks were made, numbered "n of N" (a DRAFT), marks recorded. */
 async function recordMarks(
@@ -168,7 +178,8 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
   const problems = marked.flatMap((entry) => marksStockProblems(entry.marks, stock))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.slice(0, 1))
-  const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies)]))
+  const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
+  const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies, art)]))
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
 
   return recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, async ({ tx, audit, emit, now, context: inside }) => {
@@ -216,8 +227,9 @@ export async function marksPdfOf(callers: { caller: CommandCaller; system: (tena
   const cartons = chosenCartons(bench, body.parcelIds)
   const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
+  const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
   await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
-  const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1)
+  const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1, art)
   const fileName = marked.length === 1 ? `${marked[0]!.marks.code.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` : `${shipment.number.replace(/[^A-Za-z0-9._-]/g, '_')}-marks.pdf`
   return { pdf, fileName }
 }

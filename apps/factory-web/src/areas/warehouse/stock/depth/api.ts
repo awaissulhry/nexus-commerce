@@ -237,6 +237,8 @@ export interface PostedLedgerQuery extends LedgerQuery {
   postedTo?: string | null
   /** Only the moves dated apart from the day they happened (true), or none of them (false). */
   backDated?: boolean | null
+  /** N33: the filter bar's term. */
+  f?: string | null
 }
 
 /** The Movements grid's ledger with each move's posting day, and the posting-day filters. */
@@ -264,6 +266,7 @@ export const readPostedLedger = (api: ApiClient, query: PostedLedgerQuery, signa
       limit: query.limit,
       q: query.q?.trim() || undefined,
       writeOffs: query.writeOffs === null || query.writeOffs === undefined ? undefined : String(query.writeOffs),
+      f: query.f,
     }),
     schema: postedLedgerSchema,
     signal,

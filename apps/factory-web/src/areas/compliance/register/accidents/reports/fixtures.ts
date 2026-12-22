@@ -7,13 +7,13 @@ import { ReportsListView, type ReportsListModel } from './view/ReportsListView'
 
 /**
  * SCR-421 (B-W2b-357; the office's place for B-W2b-351's product-safety reports, RECORD_PAGES.ProductSafetyReport) — the list:
- * the doors from outside closed (the office types reports meanwhile) or open, each tile pressed, Rows ▾ and Source ▾ as chips,
+ * the doors from outside closed (the office types reports meanwhile) or open, each tile pressed, Rows ▾ and the filter bar,
  * the selection with Copy and Export, live updates, the keys panel, New report (empty, a mail with an accident and an injury
  * with the consent, its problems, refused, sending), sales, quality, read-only (New report held), no permission, loading,
  * error, empty and filtered empty. Made-up data only.
  */
 
-const OPEN: ReportsAddress = { view: 'open', source: null, q: '', isNew: false }
+const OPEN: ReportsAddress = { view: 'open', f: '', q: '', isNew: false }
 const base = (over: Partial<ReportsListModel> = {}): ReportsListModel => ({
   prefix: PREFIX,
   today: TODAY,
@@ -70,9 +70,9 @@ export const designScreen = defineDesignScreen<ReportsListModel>({
   cases: [
     { id: 'normal', label: 'Open reports; the doors from outside closed (type reports from mails here)', model: base(), note: 'GATE-PRIVACY said at rest; a new public report not seen yet; serious harm not told.' },
     { id: 'outside-open', label: 'The doors from outside are open (no banner)', model: base({ outside: 'open' }) },
-    { id: 'tile-not-seen', label: 'Tile pressed: not seen', model: base({ address: { ...OPEN, view: 'new' }, rows: { items: ROWS.filter((row) => row.status === 'NEW'), more: false, problem: null } }) },
+    { id: 'tile-not-seen', label: 'Tile pressed: not seen', model: base({ address: { ...OPEN, view: 'notSeen' }, rows: { items: ROWS.filter((row) => row.status === 'NEW' && !row.seen), more: false, problem: null } }) },
     { id: 'tile-assessing', label: 'Tile pressed: being assessed', model: base({ address: { ...OPEN, view: 'assessing' }, rows: { items: ROWS.filter((row) => row.status === 'ASSESSING'), more: false, problem: null } }) },
-    { id: 'all-source', label: 'All rows, source: the public DoC page, search', model: base({ address: { ...OPEN, view: 'all', source: 'PUBLIC_LINK', q: 'L-2231' }, rows: { items: ROWS.filter((row) => row.source === 'PUBLIC_LINK'), more: false, problem: null } }) },
+    { id: 'all-source', label: 'All rows, source: the public DoC page, search', model: base({ address: { ...OPEN, view: 'all', f: 'source:PUBLIC_LINK', q: 'L-2231' }, rows: { items: ROWS.filter((row) => row.source === 'PUBLIC_LINK'), more: false, problem: null } }) },
     { id: 'selection', label: 'Two rows selected: Copy 2 numbers, Export 2', model: base({ selected: [ROWS[0]!.id, ROWS[1]!.id] }) },
     { id: 'more', label: 'More rows: Show more', model: base({ rows: { items: ROWS, more: true, problem: null } }) },
     { id: 'updates', label: 'Changes arrived: 1 update · Show', model: base({ updates: 1 }) },

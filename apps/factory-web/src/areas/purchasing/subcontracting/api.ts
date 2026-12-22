@@ -79,6 +79,8 @@ export interface OrderQuery {
   atWorkshop?: boolean
   dueThisWeek?: boolean
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -98,7 +100,7 @@ export function listOrders(api: ApiClient, query: OrderQuery, signal?: AbortSign
 const tileCountsSchema = z.object({ kitToSend: z.number(), atWorkshops: z.number(), dueBackThisWeek: z.number(), late: z.number() })
 export type TileCounts = z.infer<typeof tileCountsSchema>
 
-export function orderCounts(api: ApiClient, query: { siteId?: string | null; partyId?: string | null } = {}, signal?: AbortSignal): Promise<TileCounts> {
+export function orderCounts(api: ApiClient, query: { siteId?: string | null; partyId?: string | null; /* N33 */ q?: string; f?: string } = {}, signal?: AbortSignal): Promise<TileCounts> {
   return api.get('/purchasing/subcontracting/orders/counts', { query: clean(query), schema: tileCountsSchema, signal })
 }
 
@@ -407,7 +409,7 @@ const stockSchema = z.object({
 })
 export type WorkshopStock = z.infer<typeof stockSchema>
 
-export function workshopStock(api: ApiClient, query: { siteId?: string | null; partyId?: string | null; locationId?: string | null; itemId?: string | null } = {}, signal?: AbortSignal): Promise<WorkshopStock> {
+export function workshopStock(api: ApiClient, query: { siteId?: string | null; partyId?: string | null; locationId?: string | null; itemId?: string | null; /* N33 */ f?: string } = {}, signal?: AbortSignal): Promise<WorkshopStock> {
   return api.get('/purchasing/subcontracting/stock', { query: clean(query), schema: stockSchema, signal })
 }
 

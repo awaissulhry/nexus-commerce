@@ -45,7 +45,7 @@ import { codeAt, csvCell, csvOf, payProblem, scoped } from './depth'
 import { designScreen as ribaFileScreen } from './file/fixtures'
 import { designScreen as ribaScreen } from './fixtures'
 import { cbiReceipts, cbiRecords, feeMinor, issueHeld, picksOf, pickedTotal, ribaProblem, settlementOf, siaProblem, windowProblem } from './model'
-import { ribaUnpaidTile } from './unpaid/use-riba-unpaid'
+import { ribaUnpaidTile, ribaUnpaidUnder } from './unpaid/use-riba-unpaid'
 
 /** B-W2b-425 — payments, collections and payables on screen: the lists match their sources, the rules, every design case's words. */
 
@@ -136,6 +136,16 @@ describe('Ri.Ba.', () => {
     expect(ribaUnpaidTile(null)).toBeNull()
     expect(ribaUnpaidTile({ tiles: [], items: [] })).toEqual({ count: 0, open: 0, currency: 'EUR', others: 0 })
     expect(ribaUnpaidTile({ tiles: [{ currency: 'USD', count: 1, open: 10, fees: 1 }, { currency: 'EUR', count: 2, open: 300, fees: 7 }], items: [] })).toEqual({ count: 2, open: 300, currency: 'EUR', others: 1 })
+  })
+
+  it('N33: the filter bar narrows the unpaid rows and the tile’s sums of them', () => {
+    const P2 = '0190a000-0000-7000-8000-0000000000b2'
+    const item = (id: string, over: object = {}) => ({ itemId: id, batchId: 'b', company: { id: 'co', code: 'CO', name: 'Co' }, customer: { id: 'p1', code: 'P1', name: 'Uno' }, invoice: { id: `i-${id}`, number: id }, instalment: 1, dueDate: '2026-10-01', settledOn: '2026-10-05', amount: 100, unpaidFee: 5, invoiceOpen: 80, currency: 'EUR', daysSince: 3, ...over })
+    const value = { tiles: [{ currency: 'EUR', count: 2, open: 130, fees: 10 }], items: [item('a'), item('b', { customer: { id: P2, code: 'P2', name: 'Due' }, invoiceOpen: 50 })] }
+    expect(ribaUnpaidUnder(value, '', '2026-10-08')).toBe(value)
+    expect(ribaUnpaidUnder(value, `customer:${P2}`, '2026-10-08')).toMatchObject({ tiles: [{ currency: 'EUR', count: 1, open: 50, fees: 5 }], items: [{ itemId: 'b' }] })
+    // Every row under a filter: the same sums as the API's.
+    expect(ribaUnpaidUnder(value, 'amount>=1', '2026-10-08')!.tiles).toEqual(value.tiles)
   })
 })
 

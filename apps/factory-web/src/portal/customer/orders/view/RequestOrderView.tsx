@@ -1,14 +1,15 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { AlertCircle } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
+import { AlertCircle, Lock } from 'lucide-react'
+import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { TabLink } from '../../../../lib/tab-link/TabLink'
 import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
 import type { RequestFrame, RequestTab } from '../request-record'
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-6 (P3)
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
+import { FilesToasts } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the tab's short messages
 import { RequestFiles, RequestMoney, RequestOverview, RequestShipments, type RequestLook, type RequestTabActions } from './RequestTabs'
 import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-r5-4: the confirmed order's ONE window
 import '../orders.css'
@@ -20,7 +21,7 @@ import '../orders.css'
  * order): each tab is the confirmed order's own body, built from its parts (view/RequestTabs.tsx) on the request's reads —
  *   Overview   Where your order is · Asks & changes (its rows; "All changes" opens the four-part window) · Next dates · What you pay ·
  *              Order facts · Linked records · The order as it was written · Need help with the graphics?
- *   Lines      the ONE lines table (a Draft changes here; a sent order reads: "take it back to change it") — owb-po6.1
+ *   Lines      the lines grid (a Draft changes here; a sent order reads: "take it back to change it")
  *   Money      before the factory's price: its answer line, Totals, Payments, Invoices & credit notes, Price check
  *   Shipments  Not shipped yet · Where every garment is · Shipments · Complaints & returns
  *   Files      Waiting for files · Files (a file opens in the ONE viewer) · The picture of the order… · Add a file… · Ask the factory…
@@ -28,7 +29,8 @@ import '../orders.css'
  */
 
 export interface RequestOrderViewModel {
-  state: 'loading' | 'error' | 'ready'
+  /** Next round 2026-12-18 (B12, Owner D5 = A): `noAccess` — a Draft or Sent order this person may not open (no drafts right). */
+  state: 'loading' | 'error' | 'noAccess' | 'ready'
   frame: RequestFrame | null
   tab: RequestTab
   /** `/p/<party>/orders/requests/<id>` — the tabs' address. */
@@ -37,16 +39,16 @@ export interface RequestOrderViewModel {
   prefix: string
   /** A just-done act or a refusal, in our words. */
   notice: { tone: 'success' | 'warning' | 'danger'; text: string } | null
-  /** While a draft: the order window's address (its lines change there). */
-  draftHref: string | null
-  /** owb-po6.1: the ONE lines table (the page builds it); absent: round 1's line. */
+  /** The Lines tab (the page builds it: lines/RequestLines). */
   lines?: ReactNode
-  /** owr-s2-6 (P3; P/ui.js orderTextCard): "The order as it was written" (`textCardOf` of the draft); null or absent: no card. */
-  written?: TextCard | null
+  /** N32 (owner round 2026-12-17, Session 3): the order as a message, right under "Where your order is"; null or absent: no card. */
+  page?: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null
   /** owr-portal-fb (H7 · H8 · L31): the order body's facts of the request (request-look.ts); null: not read yet. */
   look: RequestLook | null
   /** owr-s1-r5-4 (no-stops row 5): the design window, open on the request's waiting artwork; null / absent: closed. */
   design?: DesignWindowModel | null
+  /** Next round B12: who to ask for access (the organisation's admins' names; absent or empty: "the admin of your organisation"). */
+  admins?: readonly string[]
 }
 
 export interface RequestOrderActions extends RequestTabActions {
@@ -69,6 +71,25 @@ function RequestTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; 
 export function RequestOrderView({ model, actions }: { model: RequestOrderViewModel; actions?: RequestOrderActions }) {
   const t = usePageWords()
   if (model.state === 'loading') return <div className="fw-pord" aria-busy="true" />
+  // Next round 2026-12-18 (B12, Owner D5 = A): honest words — this order is not part of the person's access, who to ask, the way back to the
+  // orders; no "Try again" (trying again never helps).
+  if (model.state === 'noAccess') {
+    const admins = model.admins ?? []
+    return (
+      <div className="fw-pord">
+        <EmptyState
+          icon={<Lock size={24} aria-hidden />}
+          title={t('request.noAccess')}
+          description={admins.length > 0 ? t('request.noAccessAsk', { names: admins.join(', ') }) : t('request.noAccessAskAdmin')}
+          action={
+            <Button asChild>
+              <a href={`${model.prefix}/orders`}>{t('request.toOrders')}</a>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
   if (model.state === 'error' || !model.frame) {
     return (
       <div className="fw-pord">
@@ -87,7 +108,6 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
     { id: 'shipments', label: t('tabs.shipments'), href: tabHref('shipments') },
     { id: 'files', label: t('tabs.files'), count: look?.files.read.total || null, href: tabHref('files') },
   ]
-  const draft = frame.status === 'DRAFT'
   return (
     <div className="fw-pord">
       <RequestTabs label={t('tabs.label')} tabs={tabs} active={model.tab} />
@@ -102,22 +122,15 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
           }
         />
       ) : null}
-      {model.tab === 'overview' && look ? <RequestOverview frame={frame} look={look} href={model.href} prefix={model.prefix} written={model.written ?? null} actions={actions} /> : null}
-      {model.tab === 'lines'
-        ? (model.lines ?? (
-            <Card padded>
-              <p className="fw-pord-quiet">{draft ? t('request.lines.draft') : t('request.lines.sent')}</p>
-              {draft && model.draftHref ? (
-                <Button asChild size="sm">
-                  <a href={model.draftHref}>{t('request.lines.open')}</a>
-                </Button>
-              ) : null}
-            </Card>
-          ))
-        : null}
+      {model.tab === 'overview' && look ? <RequestOverview frame={frame} look={look} href={model.href} prefix={model.prefix} page={model.page ?? null} actions={actions} /> : null}
+      {model.tab === 'lines' ? model.lines : null}
       {model.tab === 'money' && frame.seesPrices ? <RequestMoney pricesHref={look?.pricesHref ?? null} /> : null}
       {model.tab === 'shipments' && look ? <RequestShipments lines={look.lines} moneyHref={frame.seesPrices ? tabHref('money') : null} /> : null}
-      {model.tab === 'files' && look ? <RequestFiles title={frame.title} lines={look.lines} files={look.files} waiting={look.waitingLines ?? []} actions={actions} /> : null}
+      {model.tab === 'files' && look ? (
+        <FilesToasts>
+          <RequestFiles title={frame.title} lines={look.lines} files={look.files} waiting={look.waitingLines ?? []} actions={actions} />
+        </FilesToasts>
+      ) : null}
       {model.design ? <DesignWindow model={model.design} actions={actions?.design} /> : null}
     </div>
   )

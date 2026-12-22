@@ -10,9 +10,8 @@ import { MtmListView } from '../view/MtmListView'
  * SCR-036-list-filters — Sales › Made-to-measure's filters beyond the review (B-W2b-371, XF2:03; design mtm.tiles "Outside the
  * certified range", "Fittings this week", savedRows "Outside range", "By customer", Export ▾) with made-up riders and customers
  * only: the tiles' counts as riders (outside known, or "—" while no unit's range is known), the Inside certified range column
- * (inside, outside with its points, not checked), the Outside tile pressed, the Fittings tile pressed, one customer chosen (its chip
- * by name), the customer picker, nothing outside, a role that reads no customers (no picker). In the browser the tiles, chips and the
- * customer picker work for real; Export ▾ comes with the Office's list tools (none in the design index).
+ * (inside, outside with its points, not checked), the Outside tile pressed, the Fittings tile pressed, one customer chosen (N33: in
+ * the filter bar), nothing outside. In the browser the tiles and chips work for real; Export ▾ comes with the Office's list tools (none in the design index).
  */
 
 interface DesignModel {
@@ -46,7 +45,6 @@ const list = (over: Partial<MtmListModel> = {}, role: RoleCase = 'owner'): Desig
     measurements: null,
     link: null,
     quote: null,
-    customers: CUSTOMERS,
     ...over,
   },
 })
@@ -68,9 +66,8 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'ranges', label: 'The list: the range of each rider (outside with its points, inside, outside, not checked); the tiles count riders', model: list() },
     { id: 'outside', label: 'Tile pressed: Outside the certified range (the riders whose newest measures fall out)', model: list({ address: at({ view: 'outside' }), rows: only((row) => row.range.inside === false) }) },
     { id: 'fittings', label: 'Tile pressed: Fittings this week (the riders with a fitting booked or done this week)', model: list({ address: at({ view: 'fittings' }), rows: only((row) => row.nextFittingAt !== null) }) },
-    { id: 'customer', label: 'One customer chosen: its chip by name, the picker on it', model: list({ address: at({ customer: CUSTOMERS[0]!.id }), rows: only((row) => row.partyId === CUSTOMERS[0]!.id) }) },
+    { id: 'customer', label: 'One customer chosen (in the filter bar)', model: list({ address: at({ customer: CUSTOMERS[0]!.id }), rows: only((row) => row.partyId === CUSTOMERS[0]!.id) }) },
     { id: 'unknown', label: 'Made-to-measure off everywhere: the Outside tile says "—" (not known, never 0), every range "Not checked"', model: list({ tiles: TILES_DATA, rows: { items: ROWS, more: false, problem: null, matching: ROWS.length } }) },
     { id: 'outside-none', label: 'Outside pressed, none outside: Clear filters', model: list({ address: at({ view: 'outside' }), rows: { items: [], more: false, problem: null, matching: 0 }, tiles: { ...TILES_KNOWN, outsideRange: 0 } }) },
-    { id: 'no-customers', label: 'A role that reads no customers: no customer picker (the rest as usual)', model: list({ customers: null }, 'production') },
   ],
 })

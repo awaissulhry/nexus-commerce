@@ -5,17 +5,19 @@ import Link from 'next/link'
 import { AlertOctagon, AlertTriangle, BellRing, CheckCheck, ExternalLink, Info, ListChecks, MoreHorizontal } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, InfoTip, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
+import { ALERT_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { isListKey, listKeys } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { RULE_KINDS, type AlertSeverity, type RuleKind } from '@nexus/factory-domain/alerts/kinds'
+import type { AlertSeverity } from '@nexus/factory-domain/alerts/kinds'
 import type { AlertRule } from '../../../_shared/rules/api'
 import type { RuleDraft } from '../../../_shared/rules/model'
 import { RuleDialog, type RuleRoutesSlot } from '../../../_shared/rules/view/RuleDialog'
-import { actionHeld, ageWords, alertSentence, alertsKeys, assigneeWords, bulkRows, filtered, kindWords, selectHeld, SEVERITY_ORDER, stateWords, TILES, tileValue, type AlertRow, type AlertsControls, type AlertsViewModel } from '../model'
+import { actionHeld, ageWords, alertSentence, alertsKeys, assigneeWords, barPicked, bulkRows, filtered, kindWords, selectHeld, SEVERITY_ORDER, stateWords, tilePicked, TILES, tileValue, type AlertRow, type AlertsControls, type AlertsViewModel } from '../model'
 import { AlertPopup, AlertsDialogs } from './AlertPopup'
 import { RulesSection } from './RulesSection'
 import '../alerts.css'
@@ -174,7 +176,7 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
     <div className="fw-alerts-band" role="group" aria-label={t('band.label')}>
       <div className="fw-alerts-status">
         {list ? <UpdatedAsOf at={list.asOf} now={model.now} /> : <span className="fw-alerts-muted">{t('band.reading')}</span>}
-        {list && !model.controls.tile && !filtered(model.controls) && <Tag tone="neutral">{t(list.complete ? 'band.open' : 'band.openAtLeast', { count: list.total })}</Tag>}
+        {list && !filtered(model.controls) && !model.controls.f && <Tag tone="neutral">{t(list.complete ? 'band.open' : 'band.openAtLeast', { count: list.total })}</Tag>}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
       </div>
       <div className="fw-alerts-actions">
@@ -204,43 +206,22 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
       label,
       value: counted.complete ? t(words.key, { count: words.count }) : <span className="fw-alerts-unknown">{t(words.key, { count: words.count })}<InfoTip tip={t('tile.partial')} /></span>,
       hint: t(`tile.${tile}.hint`),
-      onClick: () => actions?.onControls?.({ tile: model.controls.tile === tile ? null : tile, open: null }),
+      onClick: () => actions?.onControls?.({ ...tilePicked(model.controls.tile === tile ? null : tile, model.controls.f), open: null }),
       active: model.controls.tile === tile,
     }
   })
 
-  const tools = (
-    <span className="fw-alerts-tools">
-      <Select size="sm" value={model.controls.severity ?? ''} aria-label={t('filter.severity')} onChange={(event) => actions?.onControls?.({ severity: (event.target.value || null) as AlertSeverity | null, open: null })}>
-        <option value="">{t('filter.anySeverity')}</option>
-        {SEVERITY_ORDER.map((severity) => (
-          <option key={severity} value={severity}>
-            {r(`severity.${severity}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" value={model.controls.kind ?? ''} aria-label={t('filter.kind')} onChange={(event) => actions?.onControls?.({ kind: (event.target.value || null) as RuleKind | null, open: null })}>
-        <option value="">{t('filter.anyKind')}</option>
-        {RULE_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {r(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-    </span>
-  )
-
   const state: ReactNode =
     model.list.status === 'error' ? (
       <EmptyState title={t('error.title')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-    ) : list && rows.length === 0 ? (
+    ) : list && rows.length === 0 && !model.controls.f /* N33: the frame says it */ ? (
       <EmptyState
         icon={<CheckCheck size={24} aria-hidden />}
         title={t(filtered(model.controls) ? 'empty.filtered.title' : 'empty.title')}
         description={t(filtered(model.controls) ? 'empty.filtered.body' : 'empty.body')}
         action={
           filtered(model.controls) ? (
-            <Button size="sm" onClick={() => actions?.onControls?.({ tile: null, severity: null, kind: null, q: '', open: null })}>
+            <Button size="sm" onClick={() => actions?.onControls?.({ tile: null, q: '', open: null })}>
               {t('empty.clear')}
             </Button>
           ) : undefined
@@ -285,7 +266,12 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
           columns={columns}
           count={list ? t(list.complete ? 'count' : 'countAtLeast', { count: list.total }) : '—'}
           search={<Input type="search" size="sm" value={model.controls.q} onChange={(event) => actions?.onSearch?.(event.target.value)} placeholder={t('search')} aria-label={t('search')} />}
-          tools={tools}
+          filter={listFilter(ALERT_FILTERS, {
+            term: model.controls.f,
+            onTerm: (f) => actions?.onControls?.({ ...barPicked(model.controls.tile, f), open: null }),
+            words: { severity: (value) => r(`severity.${value}`), kind: (value) => kindWords(value, r), state: (value) => t(value === 'SNOOZED' ? 'state.snoozedOnly' : `state.${value}`) },
+            labels: { kind: t('filter.kind'), assignee: t('col.assignee') },
+          })}
           selection={
             model.can.handle
               ? {

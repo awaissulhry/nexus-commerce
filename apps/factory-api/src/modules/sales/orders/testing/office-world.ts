@@ -12,7 +12,8 @@ import { seed as seedProduct } from '../../../../../../../packages/factory-db/se
 import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
-import { LOCAL_COOKIE_SECRET } from '../../../../env'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../../env'
+import { createOfficeAuth } from '../../../../platform/auth/sessions/office-auth'
 
 /**
  * owb-of1 (order workflow): ONE small world for the office orders tests (sheet, band, restrict, notices) — a throwaway PostgreSQL 17
@@ -25,7 +26,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../../env'
 export type Json = Record<string, any>
 
 // owr-s5-f1011 (plan-S2 F10 / F11 PR S): + measures, p4Walls, onlyP4All (the walls of a line's place, size file and leather).
-export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody', 'measures', 'p4Walls', 'onlyP4All'] as const
+export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody', 'measures', 'p4Walls', 'onlyP4All', 'stepper', 'stepP4'] as const // N16: + stepper, stepP4
 export type OfficeKey = (typeof OFFICE_PEOPLE)[number]
 
 // The office role "Factory designer" as the base left it (factory-domain auth/roles/templates.ts `designer`).
@@ -39,7 +40,8 @@ export interface OfficeWorld {
   readonly people: Readonly<Record<OfficeKey, string>>
   readonly ids: { readonly so1: string; readonly so2: string; readonly so3: string; readonly rq1: string; readonly rq2: string; readonly rq3: string; readonly company: string; readonly p1: string; readonly p4: string }
   get(who: OfficeKey, url: string): Promise<LightMyRequestResponse>
-  post(who: OfficeKey, url: string, payload?: unknown): Promise<LightMyRequestResponse>
+  /** `key`: the request's own Idempotency-Key (a retry sends the same); absent: a fresh one. */
+  post(who: OfficeKey, url: string, payload?: unknown, key?: string): Promise<LightMyRequestResponse>
   admin<T = Json>(sql: string, values?: unknown[]): Promise<T[]>
   /** Rows written with the database's rules off (replica). */
   planted(rows: readonly { readonly sql: string; readonly values: unknown[] }[]): Promise<void>
@@ -104,10 +106,18 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     p4Walls: () => ({ audience: 'office', tenantId: tenant, actorId: people.p4Walls, grants: [grant(['orders.view', 'orders.manage', 'files.read', 'threads.read']), grant(['workorders.view', 'sales.measurements.view'], [ids.p4])] }),
     // owr-s5-f1011: every right of the sheet's walls, limited to another customer (P4).
     onlyP4All: () => ({ audience: 'office', tenantId: tenant, actorId: people.onlyP4All, grants: [grant(['orders.view', 'orders.manage', 'workorders.view', 'sales.measurements.view', 'files.read', 'threads.read'], [ids.p4])] }),
+    // N16 (owner round 2026-12-17, Session 3; D4): the Owner's orders.step (Owner only for now) — Move an order to any step.
+    stepper: () => ({ audience: 'office', tenantId: tenant, actorId: people.stepper, grants: [grant(['orders.view', 'orders.manage', 'orders.step', 'files.read', 'threads.read', 'threads.post'])] }),
+    // N16: orders.step over another customer (P4) only (the brand wall of the move).
+    stepP4: () => ({ audience: 'office', tenantId: tenant, actorId: people.stepP4, grants: [grant(['orders.view', 'orders.manage', 'orders.step', 'files.read', 'threads.read', 'threads.post'], [ids.p4])] }),
   }
+  // FR-EC (fix wave 2026-12-21): the app carries an office sign-in, as every test app of the order-request routes does (the sessions stay
+  // the test's; nothing signs in or sends mail). The office draft read (GET /sales/order-requests/:id/draft → requestView) reads the
+  // app's clock from it (platform/portal/tasks/clock appClock) and answered 503 "Office sign-in is not configured" without one.
+  const officeAuth = createOfficeAuth({ database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200', mailer: { deliver: async () => {} } })
   const app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
+    { database, officeAuth, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
   )
   const run = randomBytes(4).toString('hex')
   let serial = 0
@@ -119,7 +129,7 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     people,
     ids,
     get: (who, url) => app.inject({ method: 'GET', url, headers: { 'x-test-session': who } }),
-    post: (who, url, payload) => app.inject({ method: 'POST', url, payload: (payload ?? {}) as object, headers: { 'x-test-session': who, 'idempotency-key': `owb-of1-${run}-${++serial}` } }),
+    post: (who, url, payload, key) => app.inject({ method: 'POST', url, payload: (payload ?? {}) as object, headers: { 'x-test-session': who, 'idempotency-key': key ?? `owb-of1-${run}-${++serial}` } }),
     admin,
     planted,
     async close() {

@@ -2,7 +2,8 @@ import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { STAGES, type CapaStatus, type CapaType } from '../../quality/capa/rules'
 import { COMPLAINT_LIMITS, type ComplaintStatus } from '../../quality/complaints/rules'
-import { RETURN_LIMITS, type ReturnDisposition, type ReturnGrade, type ReturnStatus } from '../returns/rules'
+import { AMOUNT_REFUSAL_WORDS, amountRefusalOf } from '../returns/amounts'
+import { isFinal, RETURN_LIMITS, type ReturnDisposition, type ReturnGrade, type ReturnLineKind, type ReturnStatus } from '../returns/rules'
 
 /**
  * Returns and complaints from outside (B-W2b-192; SAL-334, SAL-424; design portal.customer.returns "Returns & claims" and
@@ -47,6 +48,26 @@ export const OUTCOME_WANTED_WORDS: Readonly<Record<RecordedOutcomeWanted, Words>
   CREDIT: { en: 'A credit note', it: 'Una nota di credito' },
   REMAKE: { en: 'A remake', it: 'Un rifacimento' },
 })
+
+/**
+ * s4 (N29): what the customer would like for ONE row (factory-db ReturnLine.outcomeWanted, the case's enum), kept apart from
+ * the case's wish above (review #22: a case never records NOTICE_ONLY). NOTICE_ONLY = "Only tell us": a complaint, no goods
+ * back (returns/rules expectsGoods). null = "Let us decide". A REMAKE row writes the same history and event as a remake asked
+ * (returns-outcomes: the audit `returnsOutcomes.remakeAsked` and `return.remake_asked`), so the office's "remake asked" holds.
+ */
+export const ROW_WISHES = ['REPLACE', 'REPAIR', 'CREDIT', 'REMAKE', 'NOTICE_ONLY'] as const
+export type RowWish = (typeof ROW_WISHES)[number]
+export const ROW_WISH_WORDS: Readonly<Record<RowWish, Words>> = Object.freeze({
+  REPLACE: { en: 'Replace', it: 'Sostituzione' },
+  REPAIR: { en: 'Repair', it: 'Riparazione' },
+  CREDIT: { en: 'Credit', it: 'Nota di credito' },
+  REMAKE: { en: 'Remake', it: 'Rifacimento' },
+  NOTICE_ONLY: { en: 'Only tell us', it: 'Solo per informarvi' },
+})
+/** A row with no wish: the factory decides. */
+export const NO_ROW_WISH_WORDS: Words = Object.freeze({ en: 'Let us decide', it: 'Decidete voi' })
+export const rowWishWords = (wish: RowWish | null | undefined): Words => (wish ? ROW_WISH_WORDS[wish] : NO_ROW_WISH_WORDS)
+export const isRowWish = (value: unknown): value is RowWish => typeof value === 'string' && (ROW_WISHES as readonly string[]).includes(value)
 
 /** The list's chips (design cases "Chips: Open (default) · Waiting for you · Closed"). */
 export const CASE_CHIPS = ['OPEN', 'WAITING', 'CLOSED', 'ALL'] as const
@@ -121,7 +142,10 @@ export interface ReturnFacts {
   readonly dispositions: readonly ReturnDisposition[]
 }
 
-/** What happens next on a return, in the customer's words. */
+/**
+ * What happens next on a return, in the customer's words. From the status and these facts only, never from the rows' amounts
+ * (s4 review #14: a person without the price grain must not learn from the words that the amounts differ).
+ */
 export function returnNextStep(facts: ReturnFacts): NextStep {
   if (facts.openTask && isOpenReturn(facts.status)) return { forYou: true, code: 'ANSWER_US', words: { en: 'We asked you something: answer us in the messages.', it: 'Vi abbiamo chiesto qualcosa: rispondeteci nei messaggi.' } }
   switch (facts.status) {
@@ -257,6 +281,32 @@ export function cancelHeld(status: ReturnStatus): Words | null {
 /** Whether the customer may still add photos or words: before the factory decided. */
 export const returnTakesPhotos = (status: ReturnStatus): boolean => status === 'REQUESTED' || status === 'AUTHORISED' || status === 'RECEIVED'
 
+/**
+ * s4 (N29): why the customer may not add, change, take out or put back rows now (null: it may). Only while the request is
+ * REQUESTED; after the factory approved it only photos and the amount change (the held cell says why on hover and focus).
+ */
+export function rowHeld(status: ReturnStatus): Words | null {
+  if (status === 'REQUESTED') return null
+  if (isFinal(status)) return { en: 'This return is closed already.', it: 'Questo reso è già chiuso.' }
+  return { en: 'We have your request: rows no longer change here. Write to us in the messages.', it: 'Abbiamo la vostra richiesta: qui le righe non cambiano più. Scriveteci nei messaggi.' }
+}
+
+/** s4 (N28; lead 12-17): a row the factory took out is put back by the factory only; the customer puts back what it took out itself. */
+export const FACTORY_TOOK_OUT_WORDS: Words = Object.freeze({
+  en: 'The factory took this row out: write to us in the messages.',
+  it: 'La fabbrica ha tolto questa riga: scriveteci nei messaggi.',
+})
+export const putBackHeld = (byYou: boolean): Words | null => (byYou ? null : FACTORY_TOOK_OUT_WORDS)
+
+/**
+ * s4 (N28): why the customer's amount of a row may not change now (null: it may): the return closed, the row taken out or
+ * already decided (returns/amounts amountRefusalOf, the same words as the 409 `returnAmount/<CODE>`).
+ */
+export function amountHeld(status: ReturnStatus, decided: boolean, removed = false): Words | null {
+  const code = amountRefusalOf({ status, decided, removed })
+  return code === null ? null : AMOUNT_REFUSAL_WORDS[code]
+}
+
 // ---- a complaint in customer words ----------------------------------------------------------------------------------
 
 export const COMPLAINT_CASE_STATES = ['RECEIVED', 'INVESTIGATING', 'ANSWERED', 'CLOSED'] as const
@@ -364,6 +414,8 @@ export function stageReachedWords(type: CapaType, status: CapaStatus): Words | n
 // ---- what the customer sends ----------------------------------------------------------------------------------------
 
 export interface RequestLine {
+  /** s4 (N29): SOLD (default) names what was sold; FREE is a row in the customer's own words (`description`), no sold link. */
+  readonly kind?: ReturnLineKind | undefined
   readonly invoiceLineId?: string | null | undefined
   readonly salesOrderLineId?: string | null | undefined
   readonly size?: string | null | undefined
@@ -371,6 +423,10 @@ export interface RequestLine {
   readonly reasonCode: string
   readonly reasonNote?: string | null | undefined
   readonly serial?: string | null | undefined
+  /** s4 (N29): a FREE row's words (what it is about), 1 to RETURN_LIMITS.description characters. */
+  readonly description?: string | null | undefined
+  /** s4 (N29): what the customer would like for this row; null: let the factory decide. */
+  readonly wish?: RowWish | null | undefined
 }
 
 export interface ReturnRequestDraft {
@@ -389,7 +445,16 @@ export function returnRequestProblems(draft: ReturnRequestDraft): Issue[] {
   if (draft.lines.length > CASE_LIMITS.lines) problems.push({ path: 'body/lines', message: `At most ${CASE_LIMITS.lines} items in one request.` })
   for (const [index, line] of draft.lines.slice(0, CASE_LIMITS.lines).entries()) {
     const at = (field: string) => `body/lines/${index}/${field}`
-    if (!line.invoiceLineId && !line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'Pick the item from what you received.' })
+    if (line.kind === 'FREE') {
+      // s4 (N29): a free row is the customer's words, never a sold item (the office links it to one later).
+      const words = (line.description ?? '').trim()
+      if (words === '') problems.push({ path: at('description'), message: 'Say in your own words what this row is about.' })
+      else if (words.length > RETURN_LIMITS.description) problems.push({ path: at('description'), message: `At most ${RETURN_LIMITS.description} characters.` })
+      if (line.invoiceLineId) problems.push({ path: at('invoiceLineId'), message: 'A free row names no delivered item: pick the item in a row of its own.' })
+      if (line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'A free row names no delivered item: pick the item in a row of its own.' })
+      if (line.size) problems.push({ path: at('size'), message: 'A free row has no size of its own: write it in its words.' })
+    } else if (!line.invoiceLineId && !line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'Pick the item from what you received.' })
+    if (line.wish !== null && line.wish !== undefined && !isRowWish(line.wish)) problems.push({ path: at('wish'), message: 'Pick what you would like, or let us decide.' })
     if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), message: 'One piece or more.' })
     if (!line.reasonCode || line.reasonCode.trim() === '') problems.push({ path: at('reasonCode'), message: 'Say why it comes back.' })
     if (tooLong(line.reasonNote, CASE_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), message: `At most ${CASE_LIMITS.reasonNote} characters.` })

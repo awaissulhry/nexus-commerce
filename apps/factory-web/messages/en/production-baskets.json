@@ -48,8 +48,6 @@
     "moved": "Moved. The floor sees it at once.",
     "stayed": "The basket stays where it is.",
     "giveTo": "Give it to",
-    "given": "Given. The person sees it first.",
-    "giveAnyway": "Give it to {person}",
     "notQualified": "This person is not qualified for this step: the site's rule holds it.",
     "printAgain": "Print its card and pages again…",
     "failed": "It did not go. Try again.",
@@ -132,5 +130,13 @@
     "done": "Done",
     "doneLabel": "Done: {team}",
     "doneFailed": "Done did not go through. Try again."
+  },
+  "bar": {
+    "marked": "Marked as",
+    "mark": {
+      "FIRST": "First",
+      "PROBLEM": "Problem",
+      "LATE": "Late"
+    }
   }
 }

@@ -43,11 +43,14 @@ type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 let counter = 0
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
-const WORK: Permission[] = ['files.read', 'files.upload', 'files.manage', 'files.delete']
+// Session 6 (N22): + quotes.view, the right of a quote's own files (../threads/records THREAD_GATES); the customer limit is what is tested here.
+const WORK: Permission[] = ['files.read', 'files.upload', 'files.manage', 'files.delete', 'quotes.view']
 const SESSIONS: Record<string, () => SessionContext> = {
   everyBrand: () => office(WORK),
   alphaOnly: () => office(WORK, [P1]),
   betaOnly: () => office(WORK, [second.partyId]),
+  // Session 6 (N22): reads files, never quotes (the designer's and production's rights here).
+  noQuotes: () => office(['files.read']),
 }
 
 async function call(session: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<{ status: number; body: Json }> {
@@ -65,7 +68,20 @@ async function uploaded(name: string, record: { recordType: string; recordId: st
 }
 
 const ORDER_LINE_FILE = 'Brand Alpha order line artwork (made up).pdf'
-const QUOTE_LINE_FILE = 'Brand Alpha quote line logo (made up).pdf'
+// No priced stem in the name ("quote" makes an office upload priced: priced-name.ts): this file is read without the price grain.
+const QUOTE_LINE_FILE = 'Brand Alpha line logo (made up).pdf'
+/** An AVAILABLE office file of a record, written straight into the table (a version's proofs have their own upload route). */
+async function plantedFile(name: string, recordType: string, recordId: string): Promise<string> {
+  const id = newId()
+  const store = (await admin<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T]))[0]!.id
+  await admin(
+    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt")
+     VALUES ($1, $2, $3, $4, $5, 'DOCUMENT', $6, 'application/pdf', 100, $7, $8, $9, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now())`,
+    [id, T, companyA, recordType, recordId, name, createHash('sha256').update(id).digest('hex'), store, `t/${T}/c/${companyA}/2026/${newId()}`],
+  )
+  return id
+}
+
 let orderLine: string
 let quoteLine: string
 let orderLineFile: Json
@@ -148,5 +164,54 @@ describe('B-PR-44: an order line’s and a quote line’s file follow their orde
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
     expect(refused.body.error.issues[0].path).toBe('refusal/OTHER_PARTY')
     expect((await call('everyBrand', 'POST', `/files/${orderLineFile.id}/use-on`, { recordType: 'SalesOrder', recordId: SO1 })).status).toBe(201)
+  })
+})
+
+describe('session 6 (N22): a quote’s files ask quotes.view; what an order took from the quote is read as the order’s', () => {
+  it('a quote’s own file, and a line’s and a version’s no order took, are not found without quotes.view', async () => {
+    const [open] = await admin<{ quoteId: string; versionId: string; lineId: string }>(
+      `SELECT q.id::text AS "quoteId", qv.id::text AS "versionId", ql.id::text AS "lineId"
+         FROM "QuoteLine" ql JOIN "QuoteVersion" qv ON qv.id = ql."versionId" JOIN "Quote" q ON q.id = qv."quoteId"
+        WHERE ql."tenantId" = $1 AND NOT EXISTS (SELECT 1 FROM "SalesOrder" o WHERE o."quoteVersionId" = qv.id) AND NOT EXISTS (SELECT 1 FROM "SalesOrderLine" l WHERE l."quoteLineId" = ql.id)
+        ORDER BY ql.id LIMIT 1`,
+      [T],
+    )
+    expect(open, 'a seeded quote no order was made from').toBeDefined()
+    for (const [recordType, recordId] of [
+      ['Quote', open!.quoteId],
+      ['QuoteVersion', open!.versionId],
+      ['QuoteLine', open!.lineId],
+    ] as const) {
+      const name = `Made-up open ${recordType}.pdf`
+      const file = await plantedFile(name, recordType, recordId)
+      for (const url of [`/files/${file}`, `/files/${file}/download`, `/files/${file}/preview`]) {
+        const answer = await call('noQuotes', 'GET', url)
+        expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(404)
+        expect(JSON.stringify(answer.body)).not.toContain(name)
+      }
+      expect((await call('noQuotes', 'GET', `/files?recordType=${recordType}&recordId=${recordId}`)).body.files, recordType).toEqual([])
+      expect((await call('everyBrand', 'GET', `/files/${file}`)).status, recordType).toBe(200)
+    }
+  })
+
+  it('the artwork of a line and the proofs of a version an order took open without quotes.view; the quote’s own file does not', async () => {
+    const [taken] = await admin<{ quoteId: string; versionId: string; lineId: string }>(
+      `SELECT q.id::text AS "quoteId", qv.id::text AS "versionId", ql.id::text AS "lineId"
+         FROM "SalesOrderLine" l JOIN "QuoteLine" ql ON ql.id = l."quoteLineId" JOIN "QuoteVersion" qv ON qv.id = ql."versionId" JOIN "Quote" q ON q.id = qv."quoteId"
+         JOIN "SalesOrder" o ON o.id = l."orderId" AND o."quoteVersionId" = qv.id
+        WHERE l."tenantId" = $1 ORDER BY ql.id LIMIT 1`,
+      [T],
+    )
+    expect(taken, 'a seeded order made from a quote').toBeDefined()
+    for (const [recordType, recordId] of [
+      ['QuoteLine', taken!.lineId],
+      ['QuoteVersion', taken!.versionId],
+    ] as const) {
+      const file = await plantedFile(`Made-up taken ${recordType}.pdf`, recordType, recordId)
+      expect((await call('noQuotes', 'GET', `/files/${file}`)).status, recordType).toBe(200)
+      expect((await call('betaOnly', 'GET', `/files/${file}`)).status, recordType).toBe(404)
+    }
+    const own = await plantedFile('Made-up quote paper.pdf', 'Quote', taken!.quoteId)
+    expect((await call('noQuotes', 'GET', `/files/${own}`)).status).toBe(404)
   })
 })

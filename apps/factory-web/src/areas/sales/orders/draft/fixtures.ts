@@ -9,12 +9,16 @@ import { DRAFT_NS, DraftDoorProvider, draftWordsFor } from '../../../../lib/orde
 import { WithMessages } from '../../../../record-panels/i18n'
 import { describedLine, kindsRecord, mtmLine, TODAY } from '../../../../portal/customer/neworder/design-data'
 import type { DraftRow } from '../../customers/record/drafts/api'
-import { confirmRowsOf } from './confirm-model'
+import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
+import { flowWordsFor } from '../record/flow-words'
+import type { OtherRows } from './api'
+import { linesAskedOf } from './confirm-model'
+import type { ConfirmOrderLines, ConfirmState } from './use-confirm-order'
 import { OfficeDraftView, type OfficeDraftModel } from './view/OfficeDraftView'
 
 /**
  * SCR-038-draft › the office's draft order (THE SIMPLE ORDER START, od-tw t.3; R1, 10-design-r1 § 3.7 / § 4): the start (the customer
- * above the mail), the draft as Owner (prices) and as Sales (no prices, no styles right), a custom-size row making it a quote, the
+ * first on top), the draft as Owner (prices) and as Sales (no prices, no styles right), a custom-size row making it a quote, the
  * Confirm window asking what the rows left open, a reader who may not change it. Made-up data (Brand Alpha, example names); nothing
  * is sent from the gallery.
  */
@@ -53,6 +57,14 @@ const sentOf = (): DraftRecord => {
 
 const DRAFTS: DraftRow[] = []
 
+/** Session 2 PR 4: the Confirm window as it opens on this order, with what the server says of the line that names no product. */
+function confirmOf(record: DraftRecord, locale: Locale, mayMake: boolean, over: Partial<ConfirmState> = {}): Pick<OfficeDraftModel, 'record' | 'confirm' | 'confirmLines'> {
+  const others: OtherRows = { mayMake, rows: [{ lineId: gloves.id, words: gloves.description, kind: 'gloves', close: [{ styleId: '0194f0e2-1940-7000-8000-00000000c502', code: 'ALPHA-GLV-01', name: 'Alpha race gloves', same: false }] }] }
+  const asks = linesAskedOf(productRowsOf(record.request, locale), others)
+  const confirmLines: ConfirmOrderLines = { asks, entries: linesStartOf(asks, mayMake), facts: { mayMake, details: {}, kinds: kindOptionsOf([], (kind) => flowWordsFor(locale, 'office')(`cr.kinds.${kind}`), locale) }, unread: [], ready: true }
+  return { record, confirm: { promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: null, ...over }, confirmLines }
+}
+
 function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
   const record = over.record === undefined ? recordOf() : over.record
   return {
@@ -71,15 +83,13 @@ function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
     stale: false,
     staleBy: null,
     notice: null,
-    styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio' }],
-    saving: [],
+    styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio', ownLabel: false }],
     uploads: [],
     piecesWin: null,
     optionsWin: null,
-    filesRow: null,
     person: null,
     confirm: null,
-    details: {},
+    confirmLines: null,
     styleWin: null,
     done: null,
     mayStyles: true,
@@ -104,41 +114,57 @@ export const designScreen = defineDesignScreen<Builder>({
   title: 'Sales › Orders › the draft order (office)',
   view: OfficeDraftCase,
   cases: [
-    { id: 'start', label: 'The start: the customer above the mail; every field waits for it', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
+    { id: 'start', label: 'The start: the customer first; every field waits for it', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
     { id: 'start-customer', label: 'The start with the customer picked: its drafts to continue, the typed order link', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: CUSTOMER.id, drafts: { state: 'ready', rows: DRAFTS } } }) },
-    { id: 'draft-owner', label: 'The draft as the Owner: Confirm (a quote: a custom size), Design work, Price', model: () => model() },
-    { id: 'draft-sales', label: 'The draft as Sales: no prices (no Price card), no styles right (Make style draft held)', model: () => model({ record: recordOf({ seesPrices: false }), mayStyles: false }) },
+    { id: 'draft-owner', label: 'The draft as the Owner: the price columns in the grid, Confirm (a quote: a custom size)', model: () => model() },
+    { id: 'draft-sales', label: 'The draft as Sales: no price column, no styles right', model: () => model({ record: recordOf({ seesPrices: false }), mayStyles: false }) },
     { id: 'draft-order', label: 'A draft with no custom size: Confirm makes an order', model: () => model({ record: recordOf({ custom: false }) }) },
     {
       id: 'confirm-window',
-      label: 'The Confirm window: each row, what the order still needs (Missing only here)',
-      model: () => {
-        const record = recordOf()
-        return model({ record, confirm: { entries: Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry])), promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: null } })
-      },
+      label: 'The Confirm window: each line, what the order still needs; one without a product becomes a new one for the customer',
+      model: (locale) => model(confirmOf(recordOf(), locale, true)),
+    },
+    { id: 'confirm-window-sales', label: 'The same without the products right: only products that are there, no price', model: (locale) => model({ ...confirmOf(recordOf({ seesPrices: false }), locale, false), mayStyles: false }) },
+    {
+      id: 'confirm-refused',
+      label: 'The Confirm was refused: why, at the line it is about',
+      model: (locale) => model(confirmOf(recordOf(), locale, true, { failed: 'cf.invalid', why: [{ lineId: gloves.id, why: { key: 'cr.why.kind' } }, { lineId: null, why: { key: 'cr.why.address' } }] })),
+    },
+    {
+      id: 'confirmed-notes',
+      label: 'Confirmed: the order’s number, and what was made otherwise than asked',
+      model: () =>
+        model({
+          done: {
+            as: 'ORDER',
+            salesOrderId: '0190f0e2-9999-7000-8000-000000000777',
+            quoteId: null,
+            number: 'SO-DEMO-0777',
+            warnings: [{ it: 'Riga 1: la taglia “54 long” non è nella scala del prodotto. La riga si fa come taglia 54 e tiene le parole “54 long”.', en: 'Line 1: the size “54 long” is not in the product’s scale. The line is made as size 54 and keeps the words “54 long”.' }],
+            dropped: [],
+          },
+        }),
     },
     // owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm as order" on a custom-size row — the ONE 409 of warnings opens the ONE
     // "Do it anyway…" window over the Confirm window (made-up words, as the server says them).
     {
       id: 'confirm-anyway',
       label: 'Confirm anyway: the Confirm stopped on warnings only — one window asks why for every one, then confirms',
-      model: () => {
-        const record = recordOf()
-        const entries = Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry]))
+      model: (locale) => {
         const warnings = [
           { code: 'SIZES_NOT_TOTAL', words: 'Line 3: the sizes do not add up to the total asked.' },
           { code: 'MTM_AS_ORDER', words: "Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request." },
         ]
-        return model({ record, confirm: { entries, promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: { warnings, body: { as: 'ORDER' } } } })
+        return model(confirmOf(recordOf(), locale, true, { anyway: { warnings, body: { as: 'ORDER' }, sent: { lines: [], newProducts: [] } } }))
       },
     },
     { id: 'read-only', label: 'A reader who may not change it (orders.view only)', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: false }) },
     // od-fx8 (walk W-06, W-08, W-10, W-28): the Production manager reads the order and makes the style draft; a reader's start.
     { id: 'reader-styles', label: 'The Production manager: reads the order (windows open to read), makes the style draft', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: true }) },
     { id: 'start-reader', label: 'A reader’s start: said in words, no customer read, no typed order', model: (locale) => model({ record: null, writeHeld: words(locale).t('save.readonly'), start: { customers: { state: 'loading', rows: [] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
-    // owr-s2-27b (the lead's decision (a); prototype rec.js linesTab / orderBody for a Sent order): a SENT order — its Lines tab is the order
-    // page's face (no draft form); with the picture's ports, the page's tabs (Overview first: the band's More ▾ holds Make style draft…).
-    { id: 'sent-lines', label: 'A SENT order’s Lines tab: the answer line, one card per kind + material, Charges | Totals', model: () => model({ record: sentOf(), sentAdds: true }) },
+    // PR 4: a SENT order — its Lines tab is THE grid, full width (the mail's fields read on Overview); with the picture's ports, the page's
+    // tabs (Overview first: the band's More ▾ holds Make style draft…).
+    { id: 'sent-lines', label: 'A SENT order’s Lines tab: the lines grid, no mail fields over it', model: () => model({ record: sentOf(), sentAdds: true }) },
     { id: 'sent-overview', label: 'A SENT order’s Overview: the order as it was written, Order facts with More ▾ (Make style draft…)', model: () => model({ record: sentOf(), sentAdds: true, picture: { read: null, save: null, choices: [] }, tabs: ['overview', 'lines'] }) },
   ],
 })

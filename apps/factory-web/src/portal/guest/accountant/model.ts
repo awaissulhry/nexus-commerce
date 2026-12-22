@@ -3,11 +3,12 @@ import { GUEST_REFUSALS } from '@nexus/factory-domain/accounting/guest/files'
 import { guestPeriodWords, parseGuestPeriod, type GuestPeriodKind } from '@nexus/factory-domain/accounting/guest/periods'
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import { issuePath, type ApiIssue } from '../../../lib/api/errors'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import { formatDate, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 
 /**
- * The accountant's room (B-W2b-201, SCR-268; design portal.guest.accountant), the pure part: the address (`?period=`), the
+ * The accountant's room (B-W2b-201, SCR-268; design portal.guest.accountant), the pure part: the address (`?period=`, `?f=`), the
  * period picker, the three lists' rows, what holds a download and the refusals in words (by code: the API's English is
  * never shown). No amount anywhere: the files hold them.
  */
@@ -19,13 +20,21 @@ export type Translate = (key: string, params?: Readonly<Record<string, string | 
 export interface AccountantAddress {
   /** `2026-10`, `2026-Q4`, `2026`; null: the newest handed-over month. */
   period: string | null
+  /** N33 F4: the e-invoices' filter bar term ('': none); it stays when the period changes. */
+  f: string
 }
 
-export const addressOf = (params: { get(name: string): string | null } | null): AccountantAddress => ({ period: parseGuestPeriod(params?.get('period') ?? null)?.key ?? null })
-export const accountingHref = (prefix: string, period: string | null): string => `${prefix}/accounting${period ? `?period=${encodeURIComponent(period)}` : ''}`
+export const addressOf = (params: { get(name: string): string | null } | null): AccountantAddress => ({ period: parseGuestPeriod(params?.get('period') ?? null)?.key ?? null, f: termOfAddress(params) })
+export function accountingHref(prefix: string, period: string | null, f = ''): string {
+  const query = new URLSearchParams()
+  if (period) query.set('period', period)
+  if (f.trim()) query.set('f', f.trim())
+  const text = query.toString()
+  return `${prefix}/accounting${text ? `?${text}` : ''}`
+}
 
 /** The period shown: the address's, else the newest handed-over month, else none. */
-export const chosenPeriod = (address: AccountantAddress, overview: Pick<GuestOverviewAnswer, 'latest'> | null): string | null => address.period ?? overview?.latest ?? null
+export const chosenPeriod = (address: Pick<AccountantAddress, 'period'>, overview: Pick<GuestOverviewAnswer, 'latest'> | null): string | null => address.period ?? overview?.latest ?? null
 
 export const kindOf = (period: string | null): GuestPeriodKind => parseGuestPeriod(period)?.kind ?? 'MONTH'
 

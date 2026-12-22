@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, switchColumn, type ColDef, type ICellRendererParams, type SwitchHandlers, type ValueSetterParams } from '@nexus/ui/grid'
+import { Plus } from 'lucide-react'
+import { Banner, Card, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, switchColumn, type ColDef, type ICellRendererParams, type SwitchHandlers, type ValueSetterParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { movedSeq, OPTION_LIMITS, STATUS_TONE, surchargeEditText, surchargeOf, surchargeText, valuesInOrder, type GroupRecord, type OptionValue } from '../../model'
@@ -63,32 +63,6 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
       return lines + steps === 0 ? <span className="fw-lib-hint">—</span> : <span className="fw-opt-wrap">{[lines > 0 ? t('options.usedLines', { count: lines }) : null, steps > 0 ? t('options.usedSteps', { count: steps }) : null].filter(Boolean).join(' · ')}</span>
     }
     const StatusCell = ({ data }: ICellRendererParams<OptionValue>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{tl(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<OptionValue>) => {
-      if (!data) return null
-      const up = data.status === 'ACTIVE' ? movedSeq(group.values, data.id, -1) : null
-      const down = data.status === 'ACTIVE' ? movedSeq(group.values, data.id, 1) : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': tl('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'up', label: t('options.up'), disabled: !!held || up === null, description: held ?? (up === null ? t('options.atEnd') : undefined), onSelect: () => actions?.onMoveValue?.(data.id, -1) },
-            { id: 'down', label: t('options.down'), disabled: !!held || down === null, description: held ?? (down === null ? t('options.atEnd') : undefined), onSelect: () => actions?.onMoveValue?.(data.id, 1) },
-            data.status === 'ACTIVE'
-              ? { id: 'archive', label: t('options.archive'), tone: 'danger' as const, disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'archiveValue', valueId: data.id }) }
-              : { id: 'restore', label: t('options.restore'), disabled: !!(group.status === 'ARCHIVED' ? t('held.archived') : held), description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'restoreValue', valueId: data.id }) },
-            {
-              id: 'copy',
-              label: tl('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      )
-    }
     const switchHeld = (row: OptionValue) => valueHeld(row) ?? (model.cells[`${row.id}/freeText`]?.state === 'saving' ? tl('held.busy') : null)
     const freeTextColumn: ColDef<OptionValue> = {
       ...switchColumn<OptionValue>('freeText', {
@@ -188,7 +162,27 @@ export function OptionsTab({ group, model, actions }: { group: GroupRecord; mode
       outside,
       { colId: 'used', headerName: t('options.col.used'), minWidth: 200, flex: 1.1, sortable: false, wrapText: true, autoHeight: true, cellRenderer: UsedCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 110, flex: 0.6, sortable: false, cellRenderer: StatusCell },
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OptionValue>({
+        items: (data) => {
+          const up = data.status === 'ACTIVE' ? movedSeq(group.values, data.id, -1) : null
+          const down = data.status === 'ACTIVE' ? movedSeq(group.values, data.id, 1) : null
+          return [
+            { id: 'up', label: t('options.up'), disabled: !!held || up === null, description: held ?? (up === null ? t('options.atEnd') : undefined), onSelect: () => actions?.onMoveValue?.(data.id, -1) },
+            { id: 'down', label: t('options.down'), disabled: !!held || down === null, description: held ?? (down === null ? t('options.atEnd') : undefined), onSelect: () => actions?.onMoveValue?.(data.id, 1) },
+            data.status === 'ACTIVE'
+              ? { id: 'archive', label: t('options.archive'), tone: 'danger' as const, disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'archiveValue', valueId: data.id }) }
+              : { id: 'restore', label: t('options.restore'), disabled: !!(group.status === 'ARCHIVED' ? t('held.archived') : held), description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'restoreValue', valueId: data.id }) },
+            {
+              id: 'copy',
+              label: tl('list.copyCode'),
+              onSelect: () => {
+                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+              },
+            },
+          ]
+        },
+        menuLabel: (data) => tl('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [group, model.cells, model.can.seesPrice, model.locale, held, priceHeld, actions, t, tl])
 

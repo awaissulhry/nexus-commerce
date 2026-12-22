@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
@@ -62,7 +63,7 @@ export function PhotoViewer({ photos, openId, onOpen }: { photos: readonly { id:
       }
     >
       <div ref={body} className="fw-qd-photo-full">
-        {photo.src ? <img src={photo.src} alt={photo.label} /> : <p className="fw-q-hint" role="status">{td('photos.loading')}</p>}
+        {photo.src ? <StoreImage src={photo.src} alt={photo.label} /> : <p className="fw-q-hint" role="status">{td('photos.loading')}</p>}
       </div>
     </Modal>
   )
@@ -112,7 +113,7 @@ export function PhotoSet({ sheet, photoSrc }: { sheet: Read<Sheet> | null; photo
                 <span className="fw-qd-thumbs">
                   {slot.fileIds.map((fileId, index) => (
                     <button key={fileId} type="button" className="fw-qd-thumb" onClick={() => setOpenId(fileId)} aria-label={td('photos.open', { slot: labelIn(slot, locale), n: index + 1 })}>
-                      {photoSrc[fileId] ? <img src={photoSrc[fileId]} alt="" /> : <span className="fw-q-hint">{index + 1}</span>}
+                      {photoSrc[fileId] ? <StoreImage src={photoSrc[fileId]} alt="" /> : <span className="fw-q-hint">{index + 1}</span>}
                     </button>
                   ))}
                 </span>

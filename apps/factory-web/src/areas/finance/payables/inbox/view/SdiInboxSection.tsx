@@ -4,9 +4,11 @@ import { useMemo } from 'react'
 import Link from 'next/link'
 import { FileCode2, Inbox } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
+import { SDI_INBOX_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -23,6 +25,8 @@ export interface SdiInboxModel {
   prefix: string
   can: InboxCan
   rows: InboxRows
+  /** N33: the filter bar's term. */
+  filter?: string
   list: { value: InboxList | null; problem: string | null }
   dismissing: InboxItem | null
   reason: string
@@ -35,6 +39,8 @@ export interface SdiInboxModel {
 
 export interface SdiInboxActions {
   onRows?: (rows: InboxRows) => void
+  onFilter?: (term: string) => void
+  onMore?: () => void
   onDismiss?: (item: InboxItem | null) => void
   onReason?: (reason: string) => void
   onConfirmDismiss?: () => void
@@ -50,11 +56,11 @@ const STATUS_TONE: Readonly<Record<InboxStatus, 'warning' | 'success' | 'neutral
  * B-W2b-GB02 — the SDI inbox on Finance › Payables (B-W2b-21's routes; G088 keeps the file): every delivery SDI handed the
  * company that the pickup could not record, when it arrived, the file and its SDI number, why it waits (in words from the
  * code), how often it was tried, its state; open the file SDI handed over, dismiss one with the reason (payables.manage; it
- * is not tried again), reopen a dismissed one. The rows: waiting (default), dismissed, recorded, every one. Not drawn while
+ * is not tried again), reopen a dismissed one. The rows: waiting (default) or every one; a state, why it waits and the day are in the filter bar (N33). Not drawn while
  * nothing ever waited.
  */
 export function SdiInboxSection({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxActions }) {
-  if (!model.can.view || !inboxShown(model.list.value, model.rows, model.list.problem)) return null
+  if (!model.can.view || !inboxShown(model.list.value, model.rows, model.list.problem, model.filter)) return null
   return (
     <WithMessages namespaces={['finance', INBOX]}>
       <Section model={model} actions={actions} />
@@ -102,37 +108,43 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
           )}
         </span>
       ) : null
-    const Actions = ({ data }: ICellRendererParams<InboxItem>) => {
-      if (!data) return null
-      const file = fileHeld(data, model.can)
-      const dismiss = dismissHeld(data, model.can, model.busy)
-      // owr-gh-s2-nl-finance (V03-P12): the two buttons stay on ONE line — wrapped, "Open the file" rose to the header line and
-      // "Dismiss…" was cut by the row's bottom border.
-      return (
-        <span className="fw-fin-inline fw-fin-inline--one-line">
-          <Button size="sm" variant="quiet" heldReason={file ? n(file.key) : null} onClick={() => actions?.onOpenFile?.(data)} aria-label={`${n('openFile')} · ${data.fileName}`}>
-            <FileCode2 size={13} aria-hidden /> {n('openFile')}
-          </Button>
-          {data.status === 'DISMISSED' ? (
-            <Button size="sm" heldReason={!model.can.manage ? n('held.noManage') : model.busy ? n('held.busy') : null} onClick={() => actions?.onReopen?.(data)}>
-              {n('reopen')}
-            </Button>
-          ) : (
-            <Button size="sm" heldReason={dismiss ? n(dismiss.key) : null} onClick={() => actions?.onDismiss?.(data)}>
-              {n('dismiss.go')}
-            </Button>
-          )}
-        </span>
-      )
-    }
     return [
       { colId: 'received', headerName: n('col.received'), minWidth: 120, flex: 0.7, cellRenderer: Received },
       { colId: 'file', headerName: n('col.file'), minWidth: 220, flex: 1.4, cellRenderer: File },
       { colId: 'why', headerName: n('col.why'), minWidth: 220, flex: 1.6, cellRenderer: Why },
       { colId: 'tried', headerName: n('col.tried'), minWidth: 120, flex: 0.7, cellRenderer: Tried },
       { colId: 'state', headerName: n('col.state'), minWidth: 150, flex: 1, cellRenderer: State },
-      // owr-gh-s2-nl-finance (V03-P12): 230 left ~202 px for "Open the file" (~121) + "Dismiss…" (~82) + the 8 px gap.
-      { colId: 'actions', headerName: n('col.actions'), minWidth: 250, flex: 1, sortable: false, cellRenderer: Actions },
+      // owr-gh-s2-nl-finance (V03-P12) → N12: "Open the file" and "Reopen" / "Dismiss…" on ONE line, in the design system's
+      // actions column, pinned right, as wide as its buttons.
+      actionsColumn<InboxItem>({
+        primary: (row) => [
+          {
+            id: 'file',
+            label: (
+              <>
+                <FileCode2 size={13} aria-hidden /> {n('openFile')}
+              </>
+            ),
+            onClick: (data: InboxItem) => actions?.onOpenFile?.(data),
+            disabled: (data: InboxItem) => {
+              const file = fileHeld(data, model.can)
+              return file ? n(file.key) : null
+            },
+            ariaLabel: (data: InboxItem) => `${n('openFile')} · ${data.fileName}`,
+          },
+          row.status === 'DISMISSED'
+            ? { id: 'reopen', label: n('reopen'), onClick: (data: InboxItem) => actions?.onReopen?.(data), disabled: () => (!model.can.manage ? n('held.noManage') : model.busy ? n('held.busy') : null) }
+            : {
+                id: 'dismiss',
+                label: n('dismiss.go'),
+                onClick: (data: InboxItem) => actions?.onDismiss?.(data),
+                disabled: (data: InboxItem) => {
+                  const dismiss = dismissHeld(data, model.can, model.busy)
+                  return dismiss ? n(dismiss.key) : null
+                },
+              },
+        ],
+      }),
     ]
   }, [n, locale, model.can, model.busy, model.prefix, actions])
   const counts = model.list.value?.counts
@@ -171,6 +183,13 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
             ))}
           </Select>
         }
+        filter={listFilter(SDI_INBOX_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { state: (value) => n(`status.${value}`), reason: (value) => n(`problem.${value}`) },
+          labels: { reason: n('col.why'), received: n('col.received') },
+        })}
+        more={model.list.value?.nextCursor ? { label: n('more'), onMore: () => actions?.onMore?.() } : null}
         state={
           model.list.problem ? (
             <p className="fw-fin-hint">
@@ -179,7 +198,7 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
                 {t('common.retry')}
               </Button>
             </p>
-          ) : items && items.length === 0 ? (
+          ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
             <p className="fw-fin-hint">{n(`empty.${model.rows}`)}</p>
           ) : undefined
         }

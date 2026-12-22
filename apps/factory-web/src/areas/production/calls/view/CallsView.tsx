@@ -5,11 +5,11 @@ import Link from 'next/link'
 import { BarChart3, Check, CheckCheck, MoreHorizontal, Search, Settings2, ShieldOff, Users } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Kbd, SegmentedControl, Select, Skeleton, SWATCHES } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { CALL_KINDS, CALL_VIEWS, type CallKind, type CallView } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_VIEWS, type CallView } from '@nexus/factory-domain/production/calls/rules'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatTime } from '../../../../lib/i18n/format'
@@ -31,13 +31,14 @@ import {
   responseRows,
   routingRows,
   rowHeld,
-  searchRows,
   solveTargets,
   TILES,
   tileAddress,
   tileValue,
   totalCalls,
   typeLabel,
+  barAddress,
+  CALL_BAR,
   type CallsAddress,
   type CallsCan,
   type ChartBy,
@@ -49,9 +50,9 @@ import { CallDetail } from './CallDetail'
 import { CallDialogs } from './CallDialogs'
 import { Duration, kindColour, OpenFor, say, StatusPill, TypeCell, useCallsT, WaitingTag } from './parts'
 import '../calls.css'
-// F-PR-02: the customer filter (filter only on Help calls).
-import type { CustomerFilterState } from '../../_shared/customer/model'
-import { CustomerFilter } from '../../_shared/customer/view/CustomerFilter'
+// N33: the filter bar above the list (the customer too: filter only, a call is about a station).
+import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
 
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 
@@ -66,8 +67,6 @@ export interface CallsModel {
   prefix: string
   can: CallsCan
   address: CallsAddress
-  /** F-PR-02: the customer filter (`?party=`, set through onAddress; filter only: a call is about a station, 06-tree pick 1). */
-  customers?: CustomerFilterState
   timeZone: string
   rows: { items: readonly Call[] | null; problem: string | null }
   /** More calls behind "Show more" (the API's cursor). */
@@ -138,8 +137,7 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
   const place = { locale, timeZone: model.timeZone }
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
-  const all = model.rows.items
-  const filtered = useMemo(() => (all ? searchRows(all, model.address.q, locale) : null), [all, model.address.q, locale])
+  const filtered = model.rows.items // N33: the API searches and filters
   const shownKey = filtered?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => shownKey.includes(id))), [shownKey])
   const picked = (filtered ?? []).filter((row) => selected.includes(row.id))
@@ -448,19 +446,6 @@ function CallsList({
     const SeenCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.seenBy ? say(t, personPhrase(data.seenBy, false)) : '—'}</span> : null)
     const ResponseCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.responseSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
     const ResolveCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.resolveSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Call>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { station: data.station.code, type: typeLabel(data.type, locale) }) }}
-          items={[
-            { id: 'open', label: t('common.open'), onSelect: () => latest.current.actions?.onAddress?.({ open: data.id }) },
-            ...(data.status === 'SENT' && latest.current.model.can.answer ? [{ id: 'ack', label: t('detail.ack'), onSelect: () => latest.current.actions?.onAcknowledge?.([data.id]) }] : []),
-            ...(data.open && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'type', headerName: t('col.type'), minWidth: 150, flex: 1.1, cellRenderer: Type, valueGetter: (params) => (params.data ? typeLabel(params.data.type, locale) : '') },
       { colId: 'line', headerName: t('col.line'), minWidth: 80, flex: 0.5, cellRenderer: LineCell, valueGetter: (params) => params.data?.line?.code ?? '' },
@@ -473,14 +458,27 @@ function CallsList({
       { colId: 'seenBy', headerName: t('col.seenBy'), minWidth: 120, flex: 0.8, cellRenderer: SeenCell },
       { colId: 'response', headerName: t('col.response'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResponseCell, valueGetter: (params) => params.data?.times.responseSeconds ?? -1 },
       { colId: 'resolve', headerName: t('col.resolve'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResolveCell, valueGetter: (params) => params.data?.times.resolveSeconds ?? -1 },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Call>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), onSelect: () => latest.current.actions?.onAddress?.({ open: data.id }) },
+          ...(data.status === 'SENT' && latest.current.model.can.answer ? [{ id: 'ack', label: t('detail.ack'), onSelect: () => latest.current.actions?.onAcknowledge?.([data.id]) }] : []),
+          ...(data.open && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { station: data.station.code, type: typeLabel(data.type, locale) }),
+      }),
     ]
   }, [t, locale, model.timeZone, waitingMinutes])
 
-  const narrowed = model.address.q.trim() !== '' || model.address.tile !== null || model.address.kind !== null || model.address.view !== 'open' || !!model.address.party
+  // N33: the filter bar (the one kind and the one customer of an older link are read into it).
+  const bar = listFilter(CALL_FILTERS, {
+    term: CALL_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(barAddress(model.address, term)),
+    words: { status: (value) => t(`status.${value}`), kind: (value) => t(`kind.${value}`) },
+  })
+  const narrowed = model.address.q.trim() !== '' || model.address.tile !== null || (model.address.view !== 'open' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : filtered && filtered.length === 0 ? (
+  ) : filtered && filtered.length === 0 && !(bar.term && !narrowed) /* N33: the frame says it */ ? (
     narrowed ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -490,7 +488,7 @@ function CallsList({
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onAddress?.({ q: '', tile: null, kind: null, view: 'open', party: null })
+              actions?.onAddress?.({ q: '', tile: null, kind: null, view: 'open', party: null, f: '' })
             }}
           >
             {t('common.clearFilters')}
@@ -513,6 +511,7 @@ function CallsList({
       <ListFrame<Call>
         label={t('list.label')}
         title={t('list.title')}
+        filter={bar /* N33 */}
         rows={state ? [] : filtered}
         rowId={(row) => row.id}
         columns={columns}
@@ -540,15 +539,6 @@ function CallsList({
                 </option>
               ))}
             </Select>
-            <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as CallKind | null })}>
-              <option value="">{t('list.kindAll')}</option>
-              {CALL_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={(party) => actions?.onAddress?.({ party })} />}
           </span>
         }
         selection={

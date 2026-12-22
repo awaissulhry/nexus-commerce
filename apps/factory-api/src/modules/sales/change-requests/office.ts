@@ -3,7 +3,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Is
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import type { AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
+import { customerAsked, stillToAccept, type AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
 import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change-requests/fee'
 import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-PR-27a: a line in another colourway (a new line, the old one closed short).
@@ -30,12 +30,16 @@ import { MAX_REASON } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { shipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 // B-OP-015: an address the customer added in the portal waits for our check before the office uses it.
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { COMMAND_SETTINGS, runCommand, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { Clock } from '../../../core/time'
 import { actorOf } from '../../../core/context'
 import { amendInCommand, diffView, planAmendment, type AmendBody } from '../orders/amend'
+import { SEES_NOTHING, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { officeSees } from '../../brand-privacy/facts' // N22
+import { changeRequestFor } from '../../brand-privacy/mask' // N22
 import { assertMay, mayOn, officeContextOf } from '../orders/access'
 import { closeLinesInCommand, shortLinesOf } from '../orders/close-lines'
 import { impactView, readCancelFacts } from '../orders/impact'
@@ -46,6 +50,9 @@ import { approveWaitingInCommand } from '../portal-ordering/address-check'
 import { acceptedWithCounter, officeAnswersOf, type CounterState } from '@nexus/factory-domain/sales/change-requests/counter'
 import type { RequestStatus } from '@nexus/factory-domain/sales/change-requests/rules'
 import { agreedDateOf, answerableIn, counterOfRow, counterStateIn } from './counter'
+import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from '../orders/ask-revised' // owr-s3-asks (D3)
+import { customerYesOf } from './customer-yes' // owr-s3-asks (D3)
+import { agreedCounterToPutBack, noStepUp, putBackAgreedInCommand } from './refuse-agreed' // owr-s3-asks (N14 item 10)
 // B-CP-026: a priced counter-offer the customer agreed is accepted by a price holder only.
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -72,6 +79,10 @@ import {
   type OfficeRequestRow,
   type Reader,
 } from './store'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole, written on the line at the accept.
+import { lineFieldAsksOf, lineFieldsLeft, NO_LINE_FIELDS } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { detailsOfAsk, writeLineDetails } from '../orders/line-details'
+import { readLineFields } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 
@@ -120,6 +131,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     if (entry?.colourway) colourways.set(line.colourwayId, entry.colourway)
   }
   const cells = await readCells(db, rows.map((row) => row.id))
+  const fields = await readLineFields(db, [...new Set([...cells.values()].flatMap((list) => lineFieldAsksOf(list).map((ask) => ask.lineId)))]) // s2-lines-tabs
   // B-PR-27a: the colourways the changes ask, by name.
   for (const [colourwayId, name] of await askedColourwayNames(db, cells.values())) colourways.set(colourwayId, name)
   const addresses = await addressesOf(db, rows.map((row) => row.shipToAddressId))
@@ -135,6 +147,9 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
   const feeCompanies = [...new Set(rows.filter((row) => row.kind === 'CANCEL' && row.status === 'OPEN').map((row) => row.companyId))]
   const feePct = new Map<string, string | null>()
   for (const companyId of feeCompanies) feePct.set(companyId, (await readCutoffs(db, context.tenantId, companyId)).cancelFeePct)
+  // N22 (session 6): what this reader sees of each order (a read only for the factory's designer).
+  const seen = new Map<string, DesignerSees>()
+  for (const row of rows) if (!seen.has(row.orderId)) seen.set(row.orderId, await officeSees(db, context, row, { salesOrderId: row.orderId }))
   return rows.map((row) => {
     const order = orders.get(row.orderId)
     const party = parties.get(row.partyId)
@@ -142,6 +157,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       orderNumber: order?.number ?? '',
       customerRef: order?.customerRef ?? null,
       lines: new Map(lines.filter((line) => line.orderId === row.orderId).map((line) => [line.id, line])),
+      fields, // s2-lines-tabs
       names: { styles, colourways },
       addresses,
       reasons,
@@ -154,7 +170,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     // B-PR-26: an OPEN request, or a COUNTERED one the customer said yes to (accept) or whose counter lapsed (refuse).
     const answers = officeAnswersOf({ kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counterStateOfView(row, counters))
     return {
-      ...requestView(row, cells.get(row.id) ?? [], facts),
+      ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), seen.get(row.orderId) ?? SEES_NOTHING),
       companyId: row.companyId,
       party: { id: row.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
       askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
@@ -162,7 +178,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       amendment: row.amendmentId ? (amendments.get(row.amendmentId) ?? null) : null,
       // B-PR-23: Sales answers CHANGE and CANCEL; a production ask is read here and answered in Home › Approvals (B-PR-26).
       // B-PR-27b: and ship what is ready (SPLIT_SHIPMENT: orders.manage, accepted here).
-      mayAnswer: (answers.accept || answers.refuse) && !isProductionAccept(row.kind) && mayOn(context, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId }),
+      mayAnswer: (answers.accept || answers.refuse) /* owr-s3-asks: an agreed counter is accepted, or refused by who may put its yes back */ && !isProductionAccept(row.kind) && mayOn(context, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId }),
     }
   })
 }
@@ -359,7 +375,7 @@ async function openRequestIn(tools: CommandTools, requestId: string, version: nu
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row
-  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'The customer withdrew this request.' : 'This request is already answered.', [{ path: `request/${row.status}`, message: `The request is ${row.status}.` }])
+  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'This request is withdrawn.' : 'This request is already answered.', [{ path: `request/${row.status}`, message: `The request is ${row.status}.` }])
   if (row.version !== version) throw new StaleVersionError('OrderChangeRequest', requestId, row.version, version)
   return row
 }
@@ -379,6 +395,17 @@ export async function moveShipTo(tools: CommandTools, order: OrderRow, addressId
   const after = shipToSnapshot(address)
   await tx.salesOrder.update({ where: { id: order.id }, data: { shipTo: after as unknown as Prisma.InputJsonValue, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'orders.changeShipTo', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { shipTo: before }, after: { shipTo: after, addressId }, reason })
+}
+
+/** s2-lines-tabs: what an accepted change still writes on lines as a whole (the parts the line does not say already). */
+async function lineFieldsToWrite(db: Reader, cells: readonly AskedCell[]) {
+  const asks = lineFieldAsksOf(cells)
+  if (asks.length === 0) return []
+  const now = await readLineFields(db, asks.map((ask) => ask.lineId))
+  return asks.flatMap((ask) => {
+    const left = lineFieldsLeft(ask, now.get(ask.lineId) ?? NO_LINE_FIELDS)
+    return left ? [left] : []
+  })
 }
 
 export interface AcceptBody {
@@ -445,7 +472,12 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const plan = await planAmendment(db, order, order.status, facts, body, now)
       if (isIssueList(plan)) problems.push(...plan)
       else {
-        amendment = diffView(plan.diff)
+        // owr-s3-asks (D3): the preview says what Accept does — the same rule as Accept's amendInCommand: a colour that keeps the total
+        // asks nobody; else asked only when what the customer pays goes up, and not when the customer said yes already (the person who
+        // asked sees prices, or agreed our priced counter-offer). Accept adds no fee of ours here.
+        const yes = colourKeepsTotal(cells) ? null : await customerYesOf(db, tenantId, row, now)
+        const asks = !colourKeepsTotal(cells) && stillToAccept(customerAsked(body.askCustomer, { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: null }), yes !== null, null)
+        amendment = { ...diffView(plan.diff), reacceptanceNeeded: asks }
         // The old line of a colourway change is closed short after the amendment (it wants what shipped of it).
         const coloured = colourLinesOf(cells).filter((colour) => colour.sizes.length > 0).map((colour) => colour.fromLineId)
         const closing = coloured.length > 0 ? await storedGapLines(db, order, coloured, new Set(coloured)) : []
@@ -456,7 +488,8 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const problem = await shipToProblem(db, order, row.shipToAddressId)
       if (problem) problems.push(problem)
     }
-    if (!body && !row.shipToAddressId) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
+    // s2-lines-tabs: a line's note, material or own address is written beside the amendment, or alone.
+    if (!body && !row.shipToAddressId && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
   } else if (row.kind === 'DESIGN') {
     // B-SA-047 (R3): only a style of the customer's own private label takes the change; the order still in work.
     for (const style of await designStylesOf(db, tenantId, order, cells)) {
@@ -539,7 +572,7 @@ type SplitDone = {
   words: { it: string; en: string }
 }
 
-export async function acceptRequest(caller: CommandCaller, requestId: string, body: AcceptBody, idempotencyKey: string | undefined, clock: Clock) {
+export async function acceptRequest(caller: CommandCaller, requestId: string, body: AcceptBody, idempotencyKey: string | undefined, clock: Clock, mailer: AskMailer | null = null /* owr-s3-asks */) {
   const context = officeContextOf(caller)
   const { order } = await caller.withClient((client) => officeRequest(client, context, requestId))
   assertMay(context, ORDERS_MANAGE, order, 'Change request')
@@ -554,6 +587,12 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
   // accepts it. A counter of a date or words only is accepted as before. The counter is written once (OPEN → COUNTERED).
   if (asked && asked.status === 'COUNTERED' && counterPriced(counterOfRow(asked)) && !can(actorOf(context), grainPermission('price') as Permission, { companyId: order.companyId, partyId: order.partyId })) throw blindPriceHeld('request/counterFee')
   // ── end B-CP-026 ──
+  // ---- owr-s3-asks (D3, N14 item 1): the customer's own change: its yes already (who asked sees prices, or the priced counter it agreed),
+  // else the new total is asked in this accept's command — an order never waits for a yes nobody was asked for.
+  const customerYes = asked ? await caller.withClient((client) => customerYesOf(client, context.tenantId, asked, clock.now())) : null
+  const revisedAsk = await prepareRevisedAsk(caller, context, order, mailer)
+  let revisedAsked: RevisedAsked | null = null
+  // ---- end owr-s3-asks
   const splitProposals: AcceptProposals | null =
     asked?.kind === 'SPLIT_SHIPMENT'
       ? await caller.withClient(async (client) => {
@@ -580,7 +619,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       const orderLines = await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true, netAmount: true, closedShortQuantity: true } })
       cancelFee = cancelFeeFor(feeLinesOf(orderLines), cells.map((cell) => cell.orderLineId), (await readCutoffs(tx, context.tenantId, order.companyId)).cancelFeePct, order.currency)
     }
-    const feeAudit = cancelFee ? { cancelFee: { pct: cancelFee.pct, currency: cancelFee.currency, lines: cancelFee.lines.map((line) => ({ lineId: line.lineId, seq: line.seq, fee: markMoney('price', line.fee) })), totalFee: markMoney('price', cancelFee.totalFee) } } : {}
+    const feeAudit = cancelFee ? { cancelFee: { pct: markMoney('price', cancelFee.pct), currency: cancelFee.currency, lines: cancelFee.lines.map((line) => ({ lineId: line.lineId, seq: line.seq, fee: markMoney('price', line.fee) })), totalFee: markMoney('price', cancelFee.totalFee) } } : {}
     // B-PR-26: a partly shipped order's "whole order" is what is still to ship: those lines are closed short (the order is not
     // cancelled: some of it shipped).
     const partlyShipped = row.kind === 'CANCEL' && cells.length === 0 && (await readOrder(tx, order.id))?.status === 'PARTLY_SHIPPED'
@@ -643,11 +682,15 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       const asked = amendmentOf(row, cells, fresh, freshLines, reason)
       // B-SA-042 (R1): the extra pieces' outcome goes with the amendment (CHARGE makes it a priced change).
       const amend = asked ? { ...asked, extraOutcome: body.extraOutcome ?? null } : null
+      const addedLineIds: string[] = [] // s2-lines-tabs: the new lines of another colour
       // B-PR-27a: the same pieces in another colourway at the old line's prices move no money: no re-acceptance (as a split).
       if (amend) {
-        const done = await amendInCommand(tools, context.tenantId, fresh, amend, { ...(colourKeepsTotal(cells) ? { reacceptance: false } : {}), requestId, ...later })
+        const done = await amendInCommand(tools, context.tenantId, fresh, amend, { ...(colourKeepsTotal(cells) ? { reacceptance: false } : {}), customerSaidYes: customerYes !== null /* owr-s3-asks (D3) */, requestId, ...later })
         amendmentId = done.amendmentId
         for (const lineId of done.changedLineIds) touched.add(lineId)
+        const added = done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId)
+        // In the order the amendment numbered them: the order they were asked in (colourLinesOf).
+        if (added.length > 0) addedLineIds.push(...(await tx.salesOrderLine.findMany({ where: { id: { in: added } }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id))
         before = done.before
       }
       // B-PR-27a: then each old line closed short (a line a request names is never removed: W2a's close, with our reason); B-SA-042:
@@ -660,19 +703,39 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
         await approveWaitingInCommand(tools, row.shipToAddressId, { type: 'OrderChangeRequest', id: requestId, number: null })
         await moveShipTo(tools, fresh, row.shipToAddressId, reason)
       }
-      if (!amend && !row.shipToAddressId) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
+      // s2-lines-tabs (plan item 8): the note, material and own address of its lines. A line asked in another colour: its new line takes the
+      // old one's words, address and size in words, then what this change asks of it.
+      const fields = await lineFieldsToWrite(tx, cells)
+      const newLineOf = new Map(colourLinesOf(cells).filter((colour) => colour.sizes.length > 0).flatMap((colour, index) => (addedLineIds[index] ? [[colour.fromLineId, addedLineIds[index]] as const] : [])))
+      const asks = fields.map((ask) => detailsOfAsk(ask))
+      const details = asks.filter((line) => !newLineOf.has(line.lineId))
+      for (const [fromLineId, lineId] of newLineOf) {
+        const from = freshLines.find((line) => line.id === fromLineId)!
+        if (from.sizeText !== null) await tx.salesOrderLine.update({ where: { id: lineId }, data: { sizeText: from.sizeText }, select: { id: true } })
+        const asked = asks.find((line) => line.lineId === fromLineId)
+        details.push({ customerNote: from.customerNote, materialText: from.materialText, shipTo: from.shipTo === null ? null : { copy: from.shipTo as unknown as LineShipTo, addressId: from.shipToAddressId }, ...asked, lineId })
+      }
+      if (details.length > 0) {
+        if (!amend && !row.shipToAddressId) await lockOrder(tx, order.id, fresh.version)
+        // A delivery address the customer added for this request waits for our check: accepting approves it.
+        for (const addressId of new Set(details.flatMap((line) => (line.shipTo?.addressId ? [line.shipTo.addressId] : [])))) await approveWaitingInCommand(tools, addressId, { type: 'OrderChangeRequest', id: requestId, number: null })
+        await writeLineDetails(tools, order, details, { reason, requestId, quiet: new Set(addedLineIds) })
+      }
+      if (!amend && !row.shipToAddressId && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
     }
     // B-SA-042 (P6', R1): Accept is the commercial decision; the gap it leaves on the order's work orders is proposed in this command
     // (a WorkOrderChange per work order, held for who manages it), and Accept stays held while extra pieces have no outcome.
     // B-OP-012: and carried out where the accepter may (applied[]: the review window never applies them again, R-17).
     const gap = await proposeGapsInCommand(tools, { order: (await readOrder(tx, order.id))!, requestId, amendmentId, reason, extraOutcome: body.extraOutcome ?? null, requireOutcome: true, lineIds: [...touched], before }, autoApply)
+    revisedAsked = amendmentId ? await askRevisedInCommand(tools, context, order.id, revisedAsk) : null // owr-s3-asks (D3)
+    const yesAudit = amendmentId ? { customerYes: customerYes ?? null, ...(revisedAsked ? { askedToAccept: revisedAsked.requestId } : {}) } : {} // owr-s3-asks: whose yes it was
     await tx.orderChangeRequest.update({
       where: { id: requestId },
       data: { status: 'ACCEPTED', answer: blankToNull(body.answer), answeredAt: tools.now, answeredById: context.actorId, amendmentId, updatedAt: tools.now, version: { increment: 1 } },
       select: { id: true },
     })
     tools.audit({ action: 'orders.acceptChangeRequest', recordType: 'OrderChangeRequest', recordId: requestId, companyId: row.companyId, before: { status: row.status }, after: { status: 'ACCEPTED', amendmentId, orderCancelled, answer: blankToNull(body.answer), ...feeAudit, /* B-PR-26 */ ...(row.status === 'COUNTERED' ? { withCounter: row.counterApprovalId } : {}), ...(partlyShipped ? { closedRest: true } : {}), /* B-SA-047 */ ...(styleChanges.length > 0 ? { changeRequestIds: styleChanges.map((change) => change.id) } : {}) } })
-    tools.audit({ action: 'orders.changeRequestAccepted', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { requestId, kind: row.kind, amendmentId, orderCancelled, ...feeAudit } })
+    tools.audit({ action: 'orders.changeRequestAccepted', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { requestId, kind: row.kind, amendmentId, orderCancelled, ...feeAudit, ...yesAudit } })
     tools.emit({ type: 'order_change_request.answered', subject: requestId, companyId: row.companyId, payload: { requestId, orderId: order.id, partyId: row.partyId, kind: row.kind, answer: 'ACCEPTED', amendmentId, orderCancelled, /* B-SA-047 */ ...(styleChanges.length > 0 ? { changeRequestIds: styleChanges.map((change) => change.id) } : {}) } })
     // The wall (R7): a mixed work order made before the one-customer rule is named only to people who reach every customer.
     const named = gap.proposed.flatMap((change) => (change.workOrderId ? [change.workOrderId] : []))
@@ -681,20 +744,23 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
     const workOrders = { proposed: gap.proposed.map((change) => ({ id: change.id, kind: change.kind, workOrderId: change.workOrderId, number: change.workOrderId && mixed.has(change.workOrderId) && !everyCustomer ? null : change.number })), extra: gap.extra.map((entry) => ({ ...entry, words: CHANGE_WORDS.extra(entry.count, entry.size) })), extraOutcome: gap.extra.length > 0 ? (body.extraOutcome ?? null) : null, /* B-OP-012 */ applied: gap.applied, waiting: gap.waiting }
     return { orderCancelled, cancelFee, split, workOrders, styleChanges }
   }, { ...COMMAND_SETTINGS, clock }))
+  await deliverRevisedAsk(context, revisedAsk, revisedAsked, mailer, clock) // owr-s3-asks (a repeat answers from its receipt: nothing is sent twice)
   return { request: await viewAfter(caller, requestId), orderCancelled: result.orderCancelled, cancelFee: result.cancelFee ? feeView(result.cancelFee) : null, /* B-PR-27b */ split: result.split, /* B-SA-042 */ workOrders: result.workOrders, /* B-SA-047 */ styleChanges: result.styleChanges }
 }
 
-export async function refuseRequest(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly answer: string }, idempotencyKey: string | undefined, clock: Clock) {
+export async function refuseRequest(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly answer: string }, idempotencyKey: string | undefined, clock: Clock, stepUp: () => void = noStepUp /* owr-s3-asks */) {
   const context = officeContextOf(caller)
-  const { order } = await caller.withClient((client) => officeRequest(client, context, requestId))
+  const { order, row: found } = await caller.withClient((client) => officeRequest(client, context, requestId))
   assertMay(context, ORDERS_MANAGE, order, 'Change request')
   const problems = answerProblems('REFUSED', body.answer)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  const agreed = await agreedCounterToPutBack(caller, actorOf(context), found, stepUp) // owr-s3-asks (N14 item 10)
   await runCommand(caller, { name: 'orders.refuseChangeRequest', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const row = await openRequestIn(tools, requestId, body.version, 'REFUSED')
     const answer = body.answer.trim()
+    const putBack = await putBackAgreedInCommand(tools, row, agreed, context.actorId, answer) // owr-s3-asks: one step
     await tools.tx.orderChangeRequest.update({ where: { id: requestId }, data: { status: 'REFUSED', answer, answeredAt: tools.now, answeredById: context.actorId, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: 'orders.refuseChangeRequest', recordType: 'OrderChangeRequest', recordId: requestId, companyId: row.companyId, before: { status: row.status }, after: { status: 'REFUSED', answer } })
+    tools.audit({ action: 'orders.refuseChangeRequest', recordType: 'OrderChangeRequest', recordId: requestId, companyId: row.companyId, before: { status: row.status }, after: { status: 'REFUSED', answer, ...(putBack ? { counterPutBack: true } : {}) } })
     tools.audit({ action: 'orders.changeRequestRefused', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { requestId, kind: row.kind } })
     tools.emit({ type: 'order_change_request.answered', subject: requestId, companyId: row.companyId, payload: { requestId, orderId: order.id, partyId: row.partyId, kind: row.kind, answer: 'REFUSED', amendmentId: null, orderCancelled: false } })
     return null

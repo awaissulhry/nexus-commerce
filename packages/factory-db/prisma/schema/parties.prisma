@@ -164,6 +164,8 @@ model Party {
   // product.prisma: the items it supplies by default, the styles made for it as a brand, the BOM lines bought from it.
   suppliedItems       Item[]
   brandStyles         Style[]
+  // s2-lines-tabs product.prisma: the colours of our range made for this customer only.
+  brandColourways     Colourway[]         @relation("ColourwayBrand")
   // W2b-4 options.prisma (wave 28/33): the BOM lines whose material it sends us (customer-supplied).
   customerSuppliedBomLines BomLine[] @relation("BomLineCustomerSupplied")
   // W2b-5 inventory.prisma, sales-orders-depth.prisma (wave 39/44): the lots of its own material we hold (customer-owned
@@ -208,6 +210,8 @@ model Party {
   brandCustomerChanges BrandCustomerChange[] @relation("BrandCustomerChangeParty")
   brandBookAgreements  BrandBookAgreement[]  @relation("BrandBookAgreementParty")
   orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
+  // N22 brand-privacy.prisma: as a brand, what it shares with the designers.
+  designerShares       DesignerShare[]       @relation("DesignerShareParty")
   /// @not-money the relation to its agreed prices (the rows carry the grain)
   agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
   /// @not-money the relation to its agreed price steps (quantities)
@@ -457,6 +461,11 @@ model PartyAddress {
   bankAccountCallBacks SupplierBankAccount[] @relation("SupplierBankAccountCallBackAddress")
   // TH-1b sales-intake.prisma (threads schema wave 1/9, B-TH-009): the inquiries that ask to deliver there.
   inquiriesShipTo      Inquiry[] @relation("InquiryShipTo")
+  // s2-grid (owner round 2026-12-17, session 2 PR 1): the draft, order and change-ask lines whose own address was copied from it.
+  portalOrderRequestLinesShipTo PortalOrderRequestLine[] @relation("PortalOrderRequestLineShipTo")
+  salesOrderLinesShipTo         SalesOrderLine[]         @relation("SalesOrderLineShipTo")
+  orderChangeRequestLinesShipTo OrderChangeRequestLine[] @relation("OrderChangeRequestLineShipTo")
+  orderLineAsksShipTo           OrderLineAsk[]           @relation("OrderLineAskShipTo")
 
   @@unique([tenantId, partyId, id])
 }

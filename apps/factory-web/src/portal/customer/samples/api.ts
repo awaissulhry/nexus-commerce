@@ -97,7 +97,9 @@ export const samplesSchema = z.object({
 })
 export type SamplesRead = z.infer<typeof samplesSchema>
 
-export const fetchSamples = (api: ApiClient, signal?: AbortSignal): Promise<SamplesRead> => api.get('/portal/samples', { schema: samplesSchema, signal })
+/** N33: `f` keeps the rounds, `f2` the styles (the server's ./bar.ts); the counts stand under them, what waits does not. */
+export const fetchSamples = (api: ApiClient, terms: { readonly f?: string | undefined; readonly f2?: string | undefined }, signal?: AbortSignal): Promise<SamplesRead> =>
+  api.get('/portal/samples', { query: { f: terms.f || undefined, f2: terms.f2 || undefined }, schema: samplesSchema, signal })
 
 const openSchema = z.object({
   techPack: z.object({ id: z.string(), styleCode: z.string(), revision: z.number(), version: z.number(), language: z.string(), printed: z.string(), name: z.string() }),

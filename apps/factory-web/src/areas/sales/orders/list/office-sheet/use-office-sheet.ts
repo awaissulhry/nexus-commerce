@@ -1,5 +1,6 @@
 'use client'
 
+import { stepRowsPlanOf } from './step-rows' // N16 (Session 3): the rows Move N to a step… takes
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { Tone } from '@nexus/ui/primitives'
@@ -11,7 +12,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
-import { lastChangeOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
+import { lastChangeOf, markPlanOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
 import { useCoalesced, useLive, downloadText, type LiveState } from '../../hooks'
@@ -20,15 +21,25 @@ import { officeDraftPort } from '../../draft/api'
 // owb-of4 (lead): bulk Confirm walks THE Confirm window (owb-of5 ConfirmOrderWindow) one order at a time — the run is Incoming's own.
 import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueConfirmed, type ConfirmRun } from '../../../inquiries/catalogue-facts'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
+import { officeBar, type SheetAddress } from './filter-bar' // N33
+import { termOfAddress } from '../../../../../list-frame/filters/model' // N33
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
+import { newOrderWindowOf } from './new-order' // FR-11 (R2 #6): `?new=1&party=` opens New order with that customer chosen
+import { tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
-import { findStyles, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
+import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
+import { stepRowOpen } from './map' // N16 (Session 3)
+import { markRowOpen, withPictures } from './map' // N15, N9 (Session 3 PR 2)
+import { waitsWordsFor } from '../../../../../lib/order-waits/words' // N14
+import { MARK_MANY_MAX, markOrder, markOrders } from '../../../../../lib/order-seen/api' // N15
+import { rememberNewOrders } from '../../../../../lib/order-seen/new-orders' // N15
+import { pictureSetSeen } from '../../../../../lib/record-picture/changed' // N9
 import { attachSizeFile } from './size-file'
 import { previewLink } from '../../../../../record-panels/files/api'
 import { browserAddress } from '../../../../../lib/api/browser-address'
@@ -52,7 +63,7 @@ export type OfficeView = 'sheet' | 'list'
 export const viewFromAddress = (params: { get(name: string): string | null } | null): OfficeView => (params?.get('view') === 'list' ? 'list' : 'sheet')
 
 export type OfficeWindowState =
-  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string } }
+  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string }; readonly party?: string | null } /* FR-11: the door's customer, chosen */
   | { readonly kind: 'delete'; readonly rows: readonly SheetRowRead[] }
   | { readonly kind: 'asks'; readonly row: SheetRowRead }
   | { readonly kind: 'review'; readonly row: SheetRowRead; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
@@ -60,6 +71,7 @@ export type OfficeWindowState =
   | { readonly kind: 'print' | 'printAgain' | 'ship'; readonly orderId: string }
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
   | { readonly kind: 'mockup'; readonly orderKey: string; readonly orderId: string; readonly lineId: string } /* owr-s5-f1011 (row 41) */
+  | { readonly kind: 'step'; readonly rows: readonly SheetRowRead[]; readonly stays?: { readonly other: number; readonly later: number } } /* N16 (Session 3): Move N to a step… (+ how many ticked rows stay) */
 
 export interface OfficeSheetModel {
   /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
@@ -69,6 +81,8 @@ export interface OfficeSheetModel {
   readonly manage: boolean
   readonly filter: SheetFilter
   readonly q: string
+  /** N33: what the filter bar shows (the tab and the customer of the address read into it). */
+  readonly bar: string
   /** owb-of-wf2: the Sheet or the List; the withdrawn orders shown under All (the Sheet's chip pressed, or the List). */
   readonly view: OfficeView
   readonly withdrawnShown: boolean
@@ -92,8 +106,11 @@ export interface OfficeSheetModel {
 }
 
 export interface OfficeSheetActions {
-  onFilter(filter: SheetFilter): void
+  /** A tab, or a tile (video fix PR-1, O1: with its own field of the filter bar — Late: All + `promised:late`). */
+  onFilter(filter: SheetFilter, bar?: TileAsk): void
   onSearch(q: string): void
+  /** N33: the filter bar changed ('' : cleared). */
+  onBar(term: string): void
   onMore(): void
   onShowUpdates(): void
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
@@ -134,7 +151,7 @@ export function refusalWordsOf(error: unknown, t: Translate): string {
 }
 
 /** The live events that touch the sheet: an order's, a request's (draft, sent, accepted …), a customer's ask. */
-export const sheetTouches = (change: { type: string }): boolean => listTouches(change) || change.type.startsWith('portal_order_request.') || change.type.startsWith('order_change_request.')
+export const sheetTouches = (change: { type: string }): boolean => listTouches(change) || change.type.startsWith('portal_order_request.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.')
 
 /** After "Show": the rows that are new or changed since the last read (they flash once). */
 export function changedKeysOf(before: readonly SheetRowRead[] | null, after: readonly SheetRowRead[]): string[] {
@@ -144,6 +161,8 @@ export function changedKeysOf(before: readonly SheetRowRead[] | null, after: rea
 }
 
 const PAGE = 50
+/** The most rows one sheet read answers (the server's SHEET_LIMIT). */
+const SHEET_READ_MAX = 100
 
 export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeSheetActions } {
   const api = useOfficeApi()
@@ -156,6 +175,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const manage = session.permissions.includes('orders.manage')
+  const mayStep = session.permissions.includes('orders.step') // N16 (Session 3; D4): Move N to a step…
+  const o = useT('orders') // N16: the step window's words
   const asked = params?.get('life') ?? null
   const filter: SheetFilter = isSheetFilter(asked) ? asked : 'all'
   const q = params?.get('q') ?? ''
@@ -165,6 +186,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const withdrawn = view === 'list' || chip
   // B-TH-201: one customer's orders (`?party=<id>`, Sales › Reports' drill) — the read's own party filter.
   const partyId = partyFromAddress(params)
+  const f = termOfAddress(params) // N33
 
   const [rows, setRows] = useState<readonly SheetRowRead[] | null>(null)
   const [tiles, setTiles] = useState<SheetTiles | null>(null)
@@ -176,10 +198,12 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const [lastChange, setLastChange] = useState<string | null>(null)
   const [flashKeys, setFlashKeys] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<OfficeSheetModel['notice']>(null)
-  // `?new=1` (a door from another page): New order opens at once, for a person who may.
-  const [shown, setShown] = useState<OfficeWindowState | null>(() => (params?.get('new') === '1' && manage ? { kind: 'pick', seed: { column: 'customer', value: '' } } : null))
+  // `?new=1` (a door from another page): New order opens at once, for a person who may; FR-11 (R2 #6): `&party=<id>` with that customer chosen
+  // (./new-order.ts: read only — the draft is made when the person presses "Start the order", never on load).
+  const [shown, setShown] = useState<OfficeWindowState | null>(() => newOrderWindowOf(params, manage))
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  const ordersRef = useRef<readonly OrdersSheetOrder[]>([]) // N15: the bulk marks count the rows as they are drawn
   const readId = useRef(0)
 
   const load = useCallback(
@@ -187,9 +211,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const id = ++readId.current
       setLoading(true)
       try {
-        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn })
+        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn, f })
         if (id !== readId.current) return
         const before = rowsRef.current
+        rememberNewOrders(answer.rows.map((row) => ({ id: row.id, isNew: row.news.newOrder === true }))) // N15: the order's message card says "New"
         setRows((current) => (more ? [...(current ?? []), ...answer.rows] : answer.rows))
         setTiles(answer.tiles)
         setCounts(answer.counts)
@@ -207,7 +232,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         if (id === readId.current) setLoading(false)
       }
     },
-    [api, filter, q, partyId, withdrawn, t],
+    [api, filter, q, partyId, withdrawn, f, t],
   )
   useEffect(() => {
     setRows(null)
@@ -222,15 +247,24 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // Live: a change waits behind "N updates · Show" (rows never move under the person); the tiles' counts follow at once.
   const recount = useCoalesced(() => {
-    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1, withdrawn })
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1, withdrawn, f })
       .then((answer) => {
         setTiles(answer.tiles)
         setCounts(answer.counts)
       })
       .catch(() => undefined)
   }, 800)
+  // N9 (Session 3 PR 2; contract § 9.4): another picture of an order — its row's pictures read again in place; nothing waits behind "Show".
+  const rereadPictures = useCoalesced(() => {
+    const shown = rowsRef.current?.length ?? 0
+    if (shown === 0) return
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn, f })
+      .then((answer) => setRows((current) => (current ? withPictures(current, answer.rows) : current)))
+      .catch(() => undefined)
+  }, 400)
   const live = useLive(
     (change) => {
+      if (pictureSetSeen('office', change)) return rereadPictures()
       if (!sheetTouches(change)) return
       setUpdates((count) => count + 1)
       setLastChange(new Date().toISOString())
@@ -239,21 +273,23 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     () => setUpdates((count) => count + 1),
   )
 
+  const address = useMemo<SheetAddress>(() => ({ f, life: filter, party: partyId }), [f, filter, partyId]) // N33
   const go = useCallback(
-    (next: { life?: SheetFilter; q?: string; view?: OfficeView; withdrawn?: boolean }) => {
+    (next: { q?: string; view?: OfficeView; withdrawn?: boolean } & Partial<SheetAddress>) => {
       const search = new URLSearchParams()
-      const life = next.life ?? filter
+      const { life, party, f: term } = { ...address, ...next }
       const words = next.q ?? q
       const shownView = next.view ?? view
       if (life !== 'all') search.set('life', life)
       if (words.trim()) search.set('q', words.trim())
-      if (partyId) search.set('party', partyId)
+      if (party) search.set('party', party)
+      if (term) search.set('f', term)
       if (shownView === 'list') search.set('view', 'list')
       if (next.withdrawn ?? chip) search.set('withdrawn', '1')
       const tail = search.toString()
       router.replace(`${prefix}/sales/orders${tail ? `?${tail}` : ''}`)
     },
-    [router, prefix, filter, q, partyId, view, chip],
+    [router, prefix, address, q, view, chip],
   )
 
   // ---- typing (L2) -------------------------------------------------------------------------------------------------------------
@@ -307,14 +343,14 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   )
 
   // ---- owr-s1-f4a (F4 row 10; prototype sheet.js:118): the product cell of a text order's line ----------------------------------------
-  // The styles are read once, when a line that may take one is shown (the draft page's list, findStyles); each customer's are its own and
+  // The styles are read once, when a line that may take one is shown (findEveryStyle); each customer's are its own and
   // the range (mapStylesOf, one rule with the draft page and the Confirm window). The server checks the customer's catalogue again.
   const [styles, setStyles] = useState<readonly StyleOption[] | null>(null)
   const wantsStyles = (rows ?? []).some((row) => row.kind === 'REQUEST' && row.may.editLines === 'DRAFT' && row.lines.some((line) => line.kind !== 'CATALOGUE'))
   useEffect(() => {
     if (!wantsStyles || styles !== null) return
     let live = true
-    findStyles(api, '')
+    findEveryStyle(api)
       .then((all) => live && setStyles(all))
       .catch(() => live && setStyles([]))
     return () => {
@@ -394,6 +430,33 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     [rowOf, router, prefix],
   )
   // ---- end owr-s5-f1011
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): the marks — the rows follow at once, the server says it, the sheet's rows read again
+  // in place (their news with them). A refusal: the rows as they were, said in words.
+  const markRows = useCallback(
+    (marked: readonly SheetRowRead[], unread: boolean) => {
+      const chosen = marked.slice(0, MARK_MANY_MAX)
+      if (chosen.length === 0) return
+      const keys = new Set(chosen.map(orderKeyOf))
+      const before = new Map(chosen.map((row) => [orderKeyOf(row), row]))
+      const draw = (next: (row: SheetRowRead) => SheetRowRead) => setRows((current) => current?.map((row) => (keys.has(orderKeyOf(row)) ? next(row) : row)) ?? current)
+      setNotice(null)
+      draw((row) => ({ ...row, unread, news: unread ? row.news : { ...row.news, newOrder: false, newFiles: 0, newMessages: 0 } }))
+      const one = chosen[0]!
+      void (chosen.length === 1 ? markOrder(api, 'office', one.kind, one.id, unread) : markOrders(api, 'office', chosen.map((row) => row.id), unread)).catch((error: unknown) => {
+        draw((row) => ({ ...row, unread: before.get(orderKeyOf(row))?.unread ?? row.unread, news: before.get(orderKeyOf(row))?.news ?? row.news }))
+        setNotice({ tone: 'warning', words: refusalWordsOf(error, t) })
+      })
+    },
+    [api, t],
+  )
+  const markMany = useCallback(
+    (keys: readonly string[], unread: boolean) => {
+      const chosen = (rowsRef.current ?? []).filter((row) => keys.includes(orderKeyOf(row)) && markRowOpen(row) && row.unread !== unread)
+      markRows(chosen, unread)
+      if (chosen.length > MARK_MANY_MAX) setNotice({ tone: 'info', words: t('office.bulk.markMany', { max: MARK_MANY_MAX }) })
+    },
+    [markRows, t],
+  )
   const onOpen = useCallback(
     (target: string) => {
       const { act, key } = parseTarget(target)
@@ -431,6 +494,14 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         case 'asks':
           setShown({ kind: 'asks', row })
           return
+        case 'step':
+          // N16 (Session 3): the row's ⋯ — this order alone (its version guards the press).
+          if (mayStep && stepRowOpen(row)) setShown({ kind: 'step', rows: [row] })
+          return
+        case 'mark':
+          // N15 (Session 3 PR 2): the row's ⋯ — "Mark as not read", or "Mark as read" on a bold row.
+          if (markRowOpen(row)) markRows([row], !row.unread)
+          return
         case 'print':
         case 'printAgain':
         case 'ship':
@@ -450,7 +521,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
       }
     },
-    [router, prefix, rowOf, manage, openLine, chatPanel, t],
+    [router, prefix, rowOf, manage, mayStep, openLine, chatPanel, t, markRows],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
@@ -579,15 +650,35 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
+      // N15 (Session 3 PR 2; picture 10): the bold ones read · the others not read again (at most 100).
+      { id: 'markRead', words: t('office.bulk.markRead'), icon: 'mail-open', run: (keys: readonly string[]) => markMany(keys, false), countOf: (keys: readonly string[]) => markPlanOf(ordersRef.current, keys, false).length },
+      { id: 'markUnread', words: t('office.bulk.markUnread'), icon: 'mail', run: (keys: readonly string[]) => markMany(keys, true), countOf: (keys: readonly string[]) => markPlanOf(ordersRef.current, keys, true).length },
+      // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the orders that may move (≤ 50 at a time; the window says how many stay).
+      ...(mayStep
+        ? [
+            {
+              id: 'step',
+              words: o('stepByHand.menuMany'),
+              icon: 'arrow-right',
+              wordsOf: (count: number) => o('stepByHand.menuCount', { count }),
+              run: (keys: readonly string[]) => {
+                const plan = stepRowsPlanOf(rowsRef.current ?? [], keys)
+                if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go, stays: { other: plan.other, later: plan.later } })
+              },
+              countOf: (keys: readonly string[]) => stepRowsPlanOf(rowsRef.current ?? [], keys).go.length,
+            },
+          ]
+        : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
     ],
-    [manage, t, runConfirm, openDesigner, runRestrict, runExport],
+    [manage, mayStep, o, t, runConfirm, openDesigner, runRestrict, runExport, markMany],
   )
 
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
   // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
   const uploads = session.permissions.includes('files.upload')
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads)), [rows, prefix, t, products, uploads])
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep, waitsWordsFor(locale, reader))), [rows, prefix, t, products, uploads, mayStep, locale, reader])
+  ordersRef.current = orders
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own
@@ -596,9 +687,14 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   // owr-s1-f4b (F4; P app.js:96 sheetGo): "Open the sheet" names a line — its product cell takes the cursor once the rows hold it.
   const cellLine = params?.get(SHEET_CELL_PARAM) ?? null
   const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
-  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, bar: officeBar.term(address), view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
-    onFilter: (next) => go({ life: next }),
+    // N33: the tab picks the state; the bar's several go. Video fix PR-1 (O1): a tile's own field of the bar goes in beside it (Late).
+    onFilter: (next, bar) => {
+      const picked = officeBar.view(address, next)
+      go(bar ? { ...picked, f: tileTermOf(picked.f ?? address.f, bar) } : picked)
+    },
+    onBar: (term) => go(officeBar.change(address, term)),
     onSearch: (words) => go({ q: words }),
     onMore: () => cursor && void load(cursor),
     onShowUpdates: () => void load(null),

@@ -27,6 +27,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *         sales.measurements.view over the customer; a typed Draft / Sent line's `leather` (its Material choice, else its product's
  *         leathers, else a "New" line's order leathers; a text line none) only with orders.manage; a custom line's leather by its bare
  *         name (Q1b); a reader limited to another customer reads NONE of P1's lines — no place, no problem, no size file
+ *   SH-11 N33: the filter bar (`f`) only narrows — its rows are rows of the same list without it, the counts follow it, a customer the
+ *         reader does not reach finds nothing (no refusal that would name it), and a field the list does not know is 400
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -67,7 +69,8 @@ describe('SH-1 one list over both records', () => {
     // owb-of-wf5 (the Owner's "Follow the design": canEditOrder, the office types a SENT order's cells as a draft's): orders.manage → DRAFT.
     expect(request.may).toEqual({ confirm: true, deleteDraft: false, editLines: 'DRAFT' })
     // owb-of-wf2: + departments (W5) and lastChange (W3), additive. owr-s2-40 (moved pin, D3 a): + pictures (the row's front + back pair).
-    expect(Object.keys(request).sort()).toEqual(['customerOnHold', 'daysLate', 'departments', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'subject', 'version', 'wantedFor', 'where'])
+    // N16 (#3250): + byHand, factStatus; N32/N15/N14 (#3260): + unread, snippet, waitCounts — additive.
+    expect(Object.keys(request).sort()).toEqual(['byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
@@ -369,5 +372,65 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
       expect(text).not.toContain(SHEET_NAME)
       expect(text).not.toContain('"problem":true')
     }
+  })
+})
+
+describe('SH-11 the filter bar (N33)', () => {
+  const asked = (f: string, more = '') => `?limit=100${more}&f=${encodeURIComponent(f)}`
+  const idsOf = (page: { rows: Json[] }) => page.rows.map((row) => row.id as string)
+
+  it('one customer\'s orders and requests are the rows of that customer; the counts are their rows', async () => {
+    const all = await sheet('sales', '?limit=100')
+    const found = await sheet('sales', asked(`customer:${w.ids.p1}`))
+    expect(idsOf(found)).toEqual(idsOf({ rows: all.rows.filter((row) => row.party.id === w.ids.p1) }))
+    expect(found.rows.length).toBeGreaterThan(0)
+    expect(found.counts.all).toBe(found.rows.length)
+  })
+
+  it('several states at once are the rows of their tabs together, and never move the tabs\' counts', async () => {
+    const [plain, drafts, confirmed] = [await sheet('sales', '?limit=100'), await sheet('sales', '?limit=100&life=drafts'), await sheet('sales', '?limit=100&life=confirmed')]
+    const found = await sheet('sales', asked('status:drafts,confirmed'))
+    expect(idsOf(found).sort()).toEqual([...idsOf(drafts), ...idsOf(confirmed)].sort())
+    expect(found.counts).toEqual(plain.counts)
+  })
+
+  it('"waits for you" and "something new" keep exactly the rows that say it', async () => {
+    const all = await sheet('sales', '?limit=100')
+    expect(idsOf(await sheet('sales', asked('waits:you')))).toEqual(idsOf({ rows: all.rows.filter((row) => row.waitCounts.forYou > 0) }))
+    expect(idsOf(await sheet('sales', asked('unread:yes')))).toEqual(idsOf({ rows: all.rows.filter((row) => row.unread) }))
+  })
+
+  // Next round 2026-12-18 (A3): the row's "n I paid" is the ONE rule of the order's waits — only for a reader with the price right, an OPEN
+  // notice and a RECORDED one while its step is still open, nothing once the step is paid; a reader without the price right reads 0.
+  it('A3: "n I paid" only with the price right, OPEN and RECORDED-with-an-open-step notices — the waits\' own count', async () => {
+    const noticesOf = async (who: 'sales' | 'priced') => (await sheet(who, '?limit=100')).rows.find((row) => row.id === w.ids.so3)!.news.paymentNotices as number
+    const before = { sales: await noticesOf('sales'), priced: await noticesOf('priced') }
+    const [deposit, open, recorded] = [newId(), newId(), newId()]
+    await w.planted([{ sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 'EUR', 30000, CURRENT_DATE, 'NONE', 'test.deposit.EU_B2B_VIES' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so3] }])
+    const notice = (id: string, state: string) => ({ sql: `INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "depositRequestId", amount, currency, "paidOn", state, version, "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, $3, 30000, 'EUR', CURRENT_DATE, $4::"PaymentNoticeState", 1, now(), now() FROM "SalesOrder" WHERE id = $2`, values: [id, w.ids.so3, deposit, state] })
+    await w.planted([notice(open, 'OPEN'), notice(recorded, 'RECORDED')])
+    // The price holder: both (the open one, and the recorded one while the deposit waits); Sales without the price right: none.
+    expect(await noticesOf('priced')).toBe(before.priced + 2)
+    expect(await noticesOf('sales')).toBe(0)
+    expect(before.sales).toBe(0)
+    // The same count as the order page's PAYMENT_NOTICE waits (GET /sales/orders/:orderId answers `{ order }`; the window is `order.waits`).
+    const answer = await w.get('priced', `/sales/orders/${w.ids.so3}`)
+    expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
+    const { waits } = (answer.json() as { order: { waits: { forYou: Json[]; onOther: Json[] } } }).order
+    expect(await noticesOf('priced')).toBe([...waits.forYou, ...waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length)
+    // The deposit paid: the recorded notice waits no more; dismissed, the open one neither.
+    await w.planted([{ sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
+    await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'DISMISSED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [open, w.people.priced] }])
+    expect(await noticesOf('priced')).toBe(before.priced)
+  })
+
+  it('BRAND WALL: a role limited to another customer that asks for P1 finds no row and no count', async () => {
+    const found = await sheet('onlyP4', asked(`customer:${w.ids.p1}`))
+    expect(found.rows).toEqual([])
+    expect(Object.values(found.counts).every((count) => count === 0)).toBe(true)
+  })
+
+  it('a field this list does not know is refused in words', async () => {
+    expect((await w.get('sales', `/sales/orders/sheet${asked('price:1')}`)).statusCode).toBe(400)
   })
 })

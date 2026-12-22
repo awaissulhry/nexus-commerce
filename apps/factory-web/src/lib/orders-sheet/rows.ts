@@ -1,3 +1,4 @@
+import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue, SheetPair } from './model'
 
 /**
@@ -271,14 +272,26 @@ export function orderOwnOf(order: Pick<OrdersSheetOrder, 'lines'>): SheetOwnValu
   return out
 }
 
-/** An order's materials in one line ("Cowhide · Kangaroo"); a line with none counts as "not decided" (`null` in the list). */
-export function materialsOf(order: Pick<OrdersSheetOrder, 'lines'>): Array<string | null> {
-  return [...new Set(order.lines.map((line) => line.material))]
+/**
+ * Session 2 PR 2 (N13): an order's products for its row — each line's product name, else the customer's words (first seen first), and
+ * a picture for each (at most three) — "Race suit No. 27 +2 more" (lib/product-cell); before: its materials, "Not decided · Cowhide leather".
+ */
+export function productsOf(order: Pick<OrdersSheetOrder, 'lines'>): { readonly names: string[]; readonly pictures: Array<{ readonly url: string | null; readonly type: ProductType | null }> } {
+  const named = order.lines.map((line) => ({ name: (line.product?.name ?? line.text ?? '').trim(), url: line.pair?.front ?? line.picture?.url ?? null, type: line.product?.productType ?? null }))
+  const products = named.filter((product, at) => product.name !== '' && named.findIndex((other) => other.name === product.name) === at)
+  return { names: products.map((product) => product.name), pictures: products.slice(0, 3).map(({ url, type }) => ({ url, type })) }
 }
 
-export type SheetGroup = 'order' | 'production' | 'news' | 'product' | 'act'
+export type SheetGroup = 'order' | 'production' | 'news' | 'product'
 
-export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.freeze({
+/**
+ * N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the sheet's data columns — every column
+ * but `act`. The act column is no data column and no band's: the design system's actionsColumn, last, pinned right (view/SheetCells
+ * `actColumnOf`); the door's column list still names it, so Customise shows or hides it.
+ */
+export type DataColumnId = Exclude<SheetColumnId, 'act'>
+
+export const COLUMN_GROUP: Readonly<Record<DataColumnId, SheetGroup>> = Object.freeze({
   what: 'order',
   customer: 'order',
   wanted: 'order',
@@ -289,19 +302,16 @@ export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.
   sizes: 'product',
   pieces: 'product',
   details: 'product',
-  act: 'act',
 })
 
-/**
- * The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478;
- * prototype sheet.js:56 `sheetGroups … act:['slate', '', '']`): the act column's band wears slate too (its 2 px slate line, no words).
- */
-export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
+/** The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). */
+export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink' })
 
-/** The coloured strip: each run of neighbouring columns of one group is one band. */
-export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: SheetColumnId[] }> {
-  const out: Array<{ group: SheetGroup; columns: SheetColumnId[] }> = []
+/** The coloured strip: each run of neighbouring data columns of one group is one band (N12: the act column is in none). */
+export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: DataColumnId[] }> {
+  const out: Array<{ group: SheetGroup; columns: DataColumnId[] }> = []
   for (const column of columns) {
+    if (column === 'act') continue
     const group = COLUMN_GROUP[column]
     const last = out[out.length - 1]
     if (last && last.group === group) last.columns.push(column)
@@ -310,8 +320,12 @@ export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly gr
   return out
 }
 
-/** Each column's first width (px); a person pulls the edge of its head to change it. */
-export const COLUMN_WIDTH: Readonly<Record<SheetColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 184, sizes: 170, pieces: 92, details: 196, act: 124 })
+/**
+ * Each column's first width (px); a person pulls the edge of its head to change it.
+ * N14 (Session 3, the look at 1440): the two days and "Where it is" take what their words need, so the first chip of Waits · news
+ * ("3 for you") is in sight on the office's sheet without a scroll.
+ */
+export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 100, promised: 100, where: 160, news: 250, material: 216, sizes: 170, pieces: 92, details: 196 })
 
 /** The pinned first column (the chevron, P / C, the picture, the number, the department, + a piece, the bin). */
 export const IDENTITY_WIDTH: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 312, portal: 276 })
@@ -322,7 +336,7 @@ export const NUMBER_COLUMNS: ReadonlySet<SheetColumnId> = new Set<SheetColumnId>
 // ---- doors -------------------------------------------------------------------------------------------------------------------
 
 /** What a row's own buttons ask the door to do. A chip carries its own door (the door's target). */
-export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'production' /* owr-s5-f1011 (row 40): the order's Production */
+export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'step' /* N16 (Session 3): Move to a step… */ | 'mark' /* N15 (Session 3 PR 2): Mark as not read / as read */ | 'production' /* owr-s5-f1011 (row 40): the order's Production */
 
 export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${orderKey}`
 
@@ -387,6 +401,25 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
   if ((order.life === 'CONFIRMED' || order.life === 'IN_PRODUCTION' || order.life === 'READY_TO_SHIP') && order.may.askCancel && !cancelAsked) return 'askCancel'
   return null
 }
+
+/** N16 (owner round 2026-12-17, Session 3): "Move to a step…" in the row's ⋯ — the office's sheet, an order its door says may move. */
+export const stepOfferedOf = (order: Pick<OrdersSheetOrder, 'may'>, kind: SheetKind): boolean => kind === 'office' && order.may.step === true
+
+/** N15 (Session 3 PR 2; picture 10): the mark in the row's ⋯ — "Mark as read" on a bold row, "Mark as not read" on any other; null: none here. */
+export const markOfferedOf = (order: Pick<OrdersSheetOrder, 'may' | 'unread'>): 'read' | 'unread' | null => (order.may.mark !== true ? null : order.unread ? 'read' : 'unread')
+
+/** N15: the rows drawn bold — the order's own row, never its pieces. */
+export const isUnreadRow = (row: Pick<SheetRow, 'kind' | 'order'> | undefined): boolean => row?.kind === 'P' && row.order?.unread === true
+
+/**
+ * N15: the bulk band's two marks over the ticked rows — "Mark as read · 1" takes the bold ones, "Mark as not read · 2" the rest; a row with
+ * no mark (a draft nobody sent) is in neither.
+ */
+export const markPlanOf = (orders: readonly Pick<OrdersSheetOrder, 'key' | 'may' | 'unread'>[], keys: readonly string[], unread: boolean): string[] =>
+  orders.filter((order) => keys.includes(order.key) && markOfferedOf(order) === (unread ? 'unread' : 'read')).map((order) => order.key)
+
+/** N16: the order as its FACTS say it (its pieces read this: a step set by hand moves the order's shown step only). */
+export const factsOrderOf = (order: OrdersSheetOrder): OrdersSheetOrder => (order.byHand ? { ...order, life: order.byHand.factsLife, byHand: null } : order)
 
 /**
  * owr-s2-3 (step 4; prototype ui.js lifeChip): the department an order in production works in now — its route's `now` step (the door's

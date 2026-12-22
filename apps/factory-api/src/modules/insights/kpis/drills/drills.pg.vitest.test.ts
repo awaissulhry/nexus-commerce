@@ -182,6 +182,10 @@ describe('on-time in full (ANA-013)', () => {
     const customer = mine.find((row) => row.order.number === 'SEED-SO-0003')!.customer.id
     const one = await ok('owner', `/insights/kpis/drills/otif?${span(20)}&promise=CURRENT&partyId=${customer}`)
     expect((one.rows as Json[]).every((row) => row.customer.id === customer)).toBe(true)
+    // N33: the bar narrows the rows; the figures above them are the rows shown.
+    const bar = await ok('owner', `/insights/kpis/drills/otif?${span(20)}&promise=CURRENT&f=${encodeURIComponent(`outcome:LATE;customer:${customer}`)}`)
+    expect((bar.rows as Json[]).map((row) => [row.order.number, row.seq])).toEqual((drill.rows as Json[]).filter((row) => row.outcome === 'LATE' && row.customer.id === customer).map((row) => [row.order.number, row.seq]))
+    expect(bar.overall.due).toBe((bar.rows as Json[]).length)
     const priority = mine[0]!.priority
     expect(((await ok('owner', `/insights/kpis/drills/otif?${span(20)}&priority=${priority}`)).rows as Json[]).every((row) => row.priority === priority)).toBe(true)
     await sameAsKpi('owner', 'delivery.otif_current', '/insights/kpis/drills/otif', '&promise=CURRENT', (answer) => answer.overall.pct)

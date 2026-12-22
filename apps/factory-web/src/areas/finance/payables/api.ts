@@ -255,6 +255,8 @@ export interface InvoiceQuery {
   readonly matchStatus?: MatchStatus | null
   readonly source?: InvoiceSource | null
   readonly q?: string | null
+  /** N33: the filter bar's term. */
+  readonly f?: string | null
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -276,6 +278,7 @@ export function listInvoices(api: ApiClient, query: InvoiceQuery, signal?: Abort
       matchStatus: query.matchStatus,
       source: query.source,
       q: query.q,
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit ?? 50,
     }),
@@ -284,9 +287,9 @@ export function listInvoices(api: ApiClient, query: InvoiceQuery, signal?: Abort
   })
 }
 
-/** GET /payables/invoices/counts: the four "To handle" tiles. */
-export function getCounts(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<InvoiceCounts> {
-  return api.get('/payables/invoices/counts', { query: clean({ companyId }), schema: countsSchema, signal })
+/** GET /payables/invoices/counts: the four "To handle" tiles, under the search and the filter bar (N33). */
+export function getCounts(api: ApiClient, { companyId, q, f }: Pick<InvoiceQuery, 'companyId' | 'q' | 'f'>, signal?: AbortSignal): Promise<InvoiceCounts> {
+  return api.get('/payables/invoices/counts', { query: clean({ companyId, q, f }), schema: countsSchema, signal })
 }
 
 /** GET /payables/sdi: per company its SDI account and the last pickup. */

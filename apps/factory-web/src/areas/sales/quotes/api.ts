@@ -441,14 +441,20 @@ export interface ListFilter {
   // ---- F-CQ-102 (B-CQ-010, B-CQ-011): sent only when set (the read keeps its shape otherwise).
   /** A before-order group of quotes (the band's door), OPEN_QUOTES or LIVE ("Not closed"). */
   group?: QuoteGroupTerm
-  /** 'urgent': Most urgent first (the server's order, at most 2,000 quotes); absent: newest first. */
-  sort?: 'urgent'
+  /** 'urgent': Most urgent first; 'valid': the last day, soonest first (N33) — the server's orders, at most 2,000 quotes; absent: newest first. */
+  sort?: 'urgent' | 'valid'
   // ---- end F-CQ-102
+  // ---- N33
+  /** Only sent quotes whose offer ends within 7 days. */
+  expiring?: boolean
+  /** The filter bar's term. */
+  f?: string
+  // ---- end N33
 }
 
 export async function listQuotes(api: ApiClient, filter: ListFilter, cursor?: string | null, signal?: AbortSignal): Promise<{ quotes: QuoteListRow[]; nextCursor: string | null }> {
   return api.get('/sales/quotes', {
-    query: { status: filter.status, mine: filter.mine ? 'true' : undefined, q: filter.q?.trim() || undefined, partyId: filter.partyId, group: filter.group /* F-CQ-102 */, sort: filter.sort /* F-CQ-102 */, cursor: cursor ?? undefined, limit: 50 },
+    query: { status: filter.status, mine: filter.mine ? 'true' : undefined, q: filter.q?.trim() || undefined, partyId: filter.partyId, group: filter.group /* F-CQ-102 */, sort: filter.sort /* F-CQ-102 */, expiring: filter.expiring ? 'true' : undefined, f: filter.f || undefined /* N33 */, cursor: cursor ?? undefined, limit: 50 },
     schema: z.object({ quotes: z.array(listRowSchema), nextCursor: z.string().nullable() }),
     signal,
   })
@@ -506,8 +512,9 @@ export async function findStyles(api: ApiClient, query: string, companyId: strin
   return answer.styles
 }
 
-export async function getStyle(api: ApiClient, id: string, signal?: AbortSignal): Promise<StyleDetail> {
-  return (await api.get(`/product/styles/${enc(id)}`, { schema: z.object({ style: styleDetailSchema }), signal })).style
+/** One style. `forCustomer` (the brand wall, D7): as that customer's order may take it — without the colours made for another customer. */
+export async function getStyle(api: ApiClient, id: string, signal?: AbortSignal, forCustomer?: string | null): Promise<StyleDetail> {
+  return (await api.get(`/product/styles/${enc(id)}`, { query: { forCustomer: forCustomer ?? undefined }, schema: z.object({ style: styleDetailSchema }), signal })).style
 }
 
 // ---- writes (each with the quote's version as read) ------------------------------------------------------------------

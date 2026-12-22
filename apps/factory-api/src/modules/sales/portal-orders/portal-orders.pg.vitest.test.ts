@@ -214,7 +214,7 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
     const record = await ok(browsers.buyer, `/portal/sales-orders/${so2}`)
     expect(record.pieces).toEqual({ ordered: 7, shipped: 2, open: 5, closedShort: 0 })
     const blk = record.lines.find((line: Json) => line.colourway?.code === 'BLK')
-    expect(blk).toMatchObject({ style: { code: 'SEED-JKT-02' }, pieces: { ordered: 4, shipped: 1, open: 3 } })
+    expect(blk).toMatchObject({ style: { id: expect.any(String), code: 'SEED-JKT-02' }, pieces: { ordered: 4, shipped: 1, open: 3 } })
     expect(blk.sizes.map((size: Json) => [size.size, size.ordered, size.shipped, size.open])).toEqual([
       ['50', 1, 1, 0],
       ['52', 2, 0, 2],

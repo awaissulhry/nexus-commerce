@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, Hand, MoreHorizontal, PackagePlus, Printer, Search, Timer, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Hand, PackagePlus, Printer, Search, Timer, Truck } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -14,7 +14,10 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ShipmentRow } from '../../api'
 import { money, printDdtsHeld, printDdtsPlan } from '../../daily-model'
-import { carrierWords, kilos, placeOf, ROW_VIEWS, STATUS_TONE, TILES, waitsForHandOver, needsLabels, type CutOffCard, type RowView } from '../../model'
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping' // N33
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
+import { carrierWords, kilos, placeOf, ROW_VIEWS, STATUS_TONE, TILES, waitsForHandOver, needsLabels, type RowView } from '../../model'
 import { rowOrders } from '../../model' // F-OP-130 (order page N6)
 import type { ShipmentsListActions, ShipmentsListModel } from '../list-model'
 import { NewShipmentDialog } from './NewShipmentDialog'
@@ -117,7 +120,8 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
   )
   const rowsSelect = (
     <Select size="sm" aria-label={t('list.rowsLabel')} value={model.rows} onChange={(event) => actions?.onRows?.(event.target.value as RowView)}>
-      {ROW_VIEWS.map((view) => (
+      {/* N33: the states are the filter bar's; the view of one (a tile, an old link) is named here while it is on. */}
+      {ROW_VIEWS.filter((view) => ['today', 'atRisk', 'open', 'evidence', 'exceptions', 'all', model.rows].includes(view)).map((view) => (
         <option key={view} value={view}>
           {rowsWord(view)}
         </option>
@@ -250,21 +254,6 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       if (data.freightCharge === null) return <span className="fw-sh-muted">{data.status === 'CANCELLED' ? '—' : t('list.freightOpen')}</span>
       return <span>{money(data.freightCharge, data.currency, locale)}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<ShipmentRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'documents', label: t('tab.documents'), href: `${href(data)}?tab=documents` },
-            // B-TH-264: Carrier & label and Tracking & delivery are one tab now (Carrier & tracking): one door.
-            ...(data.transportBy === 'CARRIER' || data.labelled > 0 ? [{ id: 'carrier', label: t('tab.carrier'), href: `${href(data)}?tab=carrier` }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 140, flex: 0.9, cellRenderer: StatusCell },
@@ -278,19 +267,35 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       { colId: 'when', headerName: t('col.when'), minWidth: 150, flex: 0.9, cellRenderer: WhenCell },
       { colId: 'export', headerName: x('list.export.col'), minWidth: 110, flex: 0.6, cellRenderer: ExportCell },
       ...(model.can.price ? [{ colId: 'freight', headerName: t('col.freight'), field: 'freightCharge' as const, minWidth: 150, flex: 0.8, type: 'rightAligned', cellRenderer: FreightCell }] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ShipmentRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'documents', label: t('tab.documents'), href: `${href(data)}?tab=documents` },
+          // B-TH-264: Carrier & label and Tracking & delivery are one tab now (Carrier & tracking): one door.
+          ...(data.transportBy === 'CARRIER' || data.labelled > 0 ? [{ id: 'carrier', label: t('tab.carrier'), href: `${href(data)}?tab=carrier` }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, x, locale, model.prefix, model.cards, model.can.viewOrders, model.can.price])
 
-  const narrowed = model.q.trim() !== '' || model.carrier !== null || (model.rows !== 'today' && model.rows !== 'all')
+  // N33: one filter bar above every grid of the page; the view of one state and a pressed cut-off card are read into it.
+  const bar = listFilter(SHIPMENT_FILTERS, {
+    term: model.term ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`status.${value}`) },
+    drawn: true,
+    ...(model.depth?.sites && model.depth.sites.length < 2 ? { hide: ['site'] } : {}),
+  })
+  const narrowed = model.q.trim() !== '' || (model.rows !== 'today' && model.rows !== 'all' && !bar.term) || model.rows === 'open' || model.rows === 'evidence'
   const clearFilters = () => {
     setQuery('')
-    actions?.onSearch?.('')
-    actions?.onRows?.('all')
+    actions?.onClear?.()
   }
   const state = model.list.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !(bar.term && !narrowed) /* N33: the frame says it */ ? (
     narrowed ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={clearFilters}>{t('list.clearFilters')}</Button>} />
     ) : model.rows === 'today' ? (
@@ -365,11 +370,14 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
         ]}
       />
 
+      {/* N33: one bar above the day's board and the list: a state picked in it changes between the two. */}
+      <ListFilterBar filter={bar} />
       {model.depth?.grid ? (
         <QueueGrid
           model={model.depth}
           actions={actions?.depth}
           search={searchField}
+          filter={bar /* N33 */}
           tools={<span className="fw-sh-inline">{rowsSelect}</span>}
           keys={ownKeys}
           onHelp={() => setHelp(true)}
@@ -383,19 +391,8 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
           columns={columns}
           count={items ? t(model.list.more ? 'list.countMore' : 'list.count', { count: items.length }) : '—'}
           search={searchField}
-          tools={
-            <span className="fw-sh-inline">
-              {rowsSelect}
-              {model.carrier && (
-                <>
-                  <Tag tone="info">{t('cutoff.filtered', { carrier: cardName(t, model.cards?.find((card) => card.key === model.carrier) ?? null, model.carrier) })}</Tag>
-                  <Button size="sm" variant="quiet" onClick={() => actions?.onCarrier?.(null)}>
-                    {t('cutoff.clear')}
-                  </Button>
-                </>
-              )}
-            </span>
-          }
+          filter={bar /* N33 */}
+          tools={<span className="fw-sh-inline">{rowsSelect}</span>}
           selection={{
             selected,
             onChange: setSelected,
@@ -448,11 +445,6 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       {model.depth?.hold && <BulkHoldDialog model={model.depth.hold} actions={{ onReason: actions?.depth?.onHoldReason, onText: actions?.depth?.onHoldText, onGo: actions?.depth?.onHoldGo, onClose: actions?.depth?.onHoldClose }} />}
     </div>
   )
-}
-
-function cardName(t: (key: string, params?: Record<string, string | number>) => string, card: CutOffCard | null, fallback: string): string {
-  if (!card) return fallback
-  return t(card.carrier.key, card.carrier.params)
 }
 
 /** Design sh-cutoff: a card per carrier with today's cut-off (Countdown), what is ready and what is still to pack. */

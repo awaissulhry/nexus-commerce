@@ -17,7 +17,8 @@
     "ours": "message to {party}, {party} reads it",
     "note": "Office note, office only",
     "noteFloor": "Office note, also on the floor",
-    "floor": "from the floor, office only"
+    "floor": "from the floor, office only",
+    "room": "The floor and the office read it"
   },
   "mark": {
     "note": "Office note · Office only",
@@ -181,7 +182,9 @@
     "sent": "Sent"
   },
   "org": {
-    "floor": "Floor"
+    "floor": "Floor",
+    "customer": "Customer",
+    "shownAs": "shown as “{name}”"
   },
   "quiet": {
     "office": {
@@ -196,7 +199,11 @@
       "personTakenOut": "{who} removed {whom}",
       "promiseChanged": "{who} changed the promised date",
       "ownColumnNamed": "{who} added the column “{column}” to the lines",
-      "fileAskedAgain": "{who} asked again for the file"
+      "fileAskedAgain": "{who} asked again for the file",
+      "fileRenamed": "{who} renamed a file",
+      "fileReplaced": "{who} replaced a file",
+      "fileRemoved": "{who} removed a file",
+      "filePutBack": "{who} put a file back"
     },
     "side": {
       "CUSTOMER": "The customer",
@@ -248,5 +255,13 @@
     "doneAll": "Deleted for everyone.",
     "doneMe": "Deleted for you.",
     "mailed": "Deleted. The email was sent already."
+  },
+  "show": {
+    "brand": "Show to the brand",
+    "floor": "Show to the floor"
+  },
+  "hide": {
+    "brand": "Hide from the brand",
+    "floor": "Hide from the floor"
   }
 }

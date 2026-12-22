@@ -2,6 +2,7 @@ import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/fact
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Locale } from '../../../lib/i18n/locales'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
+import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
 import { rowNameOf, rowTitleOf } from '../orders/sheet/model' // owr-s2-31 (look S2-23b): the Sheet's and the List's ONE name rule
 import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
 
@@ -182,6 +183,8 @@ export type WaitingRow<T extends WaitingTask = WaitingTask> =
   | { readonly kind: 'detail'; readonly key: string; readonly href: string; readonly picture: PictureRef; readonly what: string | null; readonly seq: number; readonly open: 'leather' | 'sizes'; readonly number: string | null }
   /** The factory's warehouse waits for the customer's shipping label. */
   | { readonly kind: 'label'; readonly key: string; readonly href: string; readonly picture: PictureRef; readonly number: string | null }
+  /** N14: an order with things that wait and no row of their own here (a payment, a file to check …): its window "Things that wait". */
+  | { readonly kind: 'order'; readonly key: string; readonly href: string; readonly picture: PictureRef; readonly number: string | null; readonly subject: string | null; readonly count: number; /** Beside rows of its own. */ readonly more: boolean }
   /** A request of the frame's task list (a quote to accept, a document to upload, an approval …), in the same row look. */
   | { readonly kind: 'task'; readonly key: string; readonly task: T; readonly approval: string | null; readonly picture: PictureRef | null }
 
@@ -269,8 +272,48 @@ export function taskWordsOf(task: { readonly title: string; readonly record: str
   return { title, record: bare || title.includes(record) ? null : record, order: null }
 }
 
-/** How many rows wait (a task just marked done stays where it is and counts no more): the card's pill and the tile say the same. */
-export const waitingCountOf = (rows: readonly WaitingRow[]): number => rows.filter((row) => row.kind !== 'task' || !row.task.done).length
+/**
+ * How many things wait: the card's pill and the tile say the same. A task just marked done stays where it is and counts no more; N14
+ * (owner round 2026-12-17): an order's own row counts what its window lists, and a detail that may come later ("You can do it later. The
+ * work goes on.") is no thing that waits — the order's header, the list's chip and Home say ONE number.
+ */
+export const waitingCountOf = (rows: readonly WaitingRow[]): number =>
+  rows.reduce((sum, row) => sum + (row.kind === 'detail' ? 0 : row.kind === 'order' ? row.count : row.kind === 'task' && row.task.done ? 0 : 1), 0)
+
+const ORDER_PAGE_LINK = /\/(?:open\/(?:SalesOrder|PortalOrderRequest)|orders(?:\/requests)?)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+/** The order of Home's read a task is about: its link names it, or the customer's own number does (the server's `yours`). */
+function orderOfTask(task: WaitingTask, orders: HomeOrdersRead): HomeOrder | null {
+  const id = ORDER_PAGE_LINK.exec(task.href)?.[1]?.toLowerCase() ?? null
+  const no = task.yours?.kind === 'ORDER' ? task.yours.seq : null
+  return orders.items.find((row) => (id !== null && (row.id.toLowerCase() === id || pageOfRow(row).id.toLowerCase() === id)) || (no !== null && row.yourNumber?.seq === no)) ?? null
+}
+
+/**
+ * N14 (contract § 9.5) — Home's card "Waiting for you" and its ONE number. Each thing with a row of its own as before (the shipping label, a
+ * task: an approval answers in its pop-up); then, for an order whose window lists MORE than that (a payment, a file to check …), one row
+ * that opens that window; then the details that may come later. `allOrders`: the server's count over every order, when the customer has more
+ * than one read holds — what the rows cannot show is counted still.
+ */
+export function homeWaitsOf<T extends WaitingTask>(input: { readonly orders: HomeOrdersRead | null; readonly tasks: readonly WaitingRow<T>[]; readonly prefix: string; readonly locale: Locale; readonly allOrders?: number | null }): { readonly rows: WaitingRow<T>[]; readonly count: number } {
+  const { orders, prefix, locale } = input
+  const own = orderWaitsOf(orders, prefix, locale)
+  const labels = own.filter((row) => row.kind === 'label')
+  const shown = new Map<string, number>()
+  const say = (id: string) => shown.set(id, (shown.get(id) ?? 0) + 1)
+  for (const row of labels) say(row.key.slice('label:'.length))
+  for (const row of input.tasks) {
+    const order = orders && row.kind === 'task' ? orderOfTask(row.task, orders) : null
+    if (order) say(order.id)
+  }
+  const orderRows = (orders?.items ?? []).flatMap((row): WaitingRow<never>[] => {
+    const rows = shown.get(row.id) ?? 0
+    const count = (row.waitCounts?.forYou ?? 0) - rows
+    return count > 0 ? [{ kind: 'order', key: `order:${row.id}`, href: withWaitsOpen(pageHrefOf(prefix, pageOfRow(row))), picture: pictureOfRow(row), number: numberOfRow(row, locale), subject: subjectOfRow(row), count, more: rows > 0 }] : []
+  })
+  const rows: WaitingRow<T>[] = [...labels, ...input.tasks, ...orderRows, ...own.filter((row) => row.kind === 'detail')]
+  const read = (orders?.items ?? []).reduce((sum, row) => sum + (row.waitCounts?.forYou ?? 0), 0)
+  return { rows, count: waitingCountOf(rows) + Math.max(0, (input.allOrders ?? 0) - read) }
+}
 
 // ── What waits for you: the rows the Approve pop-up answers ────────────────────────────────────────────────────────────
 const APPROVAL_TASK_KINDS: ReadonlySet<string> = new Set(['APPROVE', 'RECONFIRM_ORDER'])

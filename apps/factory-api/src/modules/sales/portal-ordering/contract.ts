@@ -24,6 +24,15 @@ import { DRAFT_SIZINGS, STILL_OPEN_KINDS, STILL_OPEN_STATES } from '@nexus/facto
 import { BULK_MAX } from '@nexus/factory-domain/sales/portal-ordering/bulk' // owb- po2.1
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the shared answer shapes).
 import { recordOwnColumns } from '../own-columns/schemas'
+import { lineLayoutView, lineShipToInput, lineShipToRead } from './grid-schemas' // s2-grid
+import { OTHER_PRODUCT_KINDS } from '@nexus/factory-domain/sales/other-products/rules'
+import { closeProductView, newColourInput, newProductInput, newProductsInput } from '../other-products/fields' // s2-lines-tabs (D3, D7)
+import { messageCard, orderWaits, pictureSet, requestFile } from '../orders/page-contract' // s3-page (N32, N9, N14)
+// s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
+import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { REQUEST_PRICE_SOURCES } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // s2-lines-tabs (PR 4)
+import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 
 /**
  * Portal ordering (B-W2b-190; SAL-071, SAL-072, SAL-073, SAL-074, SAL-079; design portal.customer.catalogue,
@@ -57,7 +66,27 @@ const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'A price o
 
 // ---- B-CP-072 (customer page plan C5): a draft's files, as the customer reads them -------------------------------------------
 // od-s s.2: on the office's draft page a measurement sheet the reader may not open (no sales.measurements.view) is `locked`, nameless.
-const draftFile = output({ id: id(), lineId: id().nullable(), originalName: z.string().nullable(), kind: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), version, createdAt: at, locked: z.boolean() })
+// s3-files (N11, N31; contract § 4, the request twin): + who sent it (`from`: the customer's own file, by its person's name, or the factory's)
+// and what the reader may change on it (`canChange`; the portal: its own files only) — on the request read (absent elsewhere).
+// N32: the shape lives with the order pages' shared ones (the message card's files are these too).
+const draftFile = requestFile
+// s3-files (N11; contract § 9): one REMOVED file of the Draft / Sent order, as the order's own ?removed=true read says it (name, sizeBytes,
+// when and by whom — the portal: its own person by name or "The factory"), and whether the reader may put it back.
+const removedFileSide = output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() })
+const removedDraftFile = output({
+  id: id(),
+  lineId: id().nullable(),
+  name: z.string(),
+  kind: z.string(),
+  category: z.string().nullable(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  status: z.enum(['REMOVED']),
+  removedAt: at,
+  removedBy: removedFileSide,
+  canPutBack: z.boolean(),
+  from: removedFileSide,
+})
 const draftFiles = output({ logos: z.array(draftFile), references: z.array(draftFile), sheets: z.array(draftFile) })
 // ---- end B-CP-072
 
@@ -88,11 +117,17 @@ const savedBy = output({ who: z.enum(['YOU', 'COLLEAGUE', 'FACTORY']), name: z.s
 // ---- end od-s s.2
 
 // ---- B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4): the described and made-to-measure lines and their people ------------
+/**
+ * s2-lines-tabs (PR 4): the line's LEATHER in the draft's read — its name, and the option value's id the customer's agreed prices name it by
+ * (`ref.materialValueId`: "Ask for a price", pricing/contract.ts), one of the draft's `materials`. The office's request page says the name alone.
+ */
+const requestLeather = output({ name: z.string(), valueId: id().optional() })
 /** A person of a by-person line: a measurement sheet the customer reads by name; the office without sales.measurements.view: locked, nameless. */
 const person = output({
   id: id(),
   seq: z.number().int(),
   version,
+  /** Empty: nobody named the person yet (a number typed on a made-to-measure row); its words are its place (personPlaceWords). */
   name: z.string(),
   number: z.string().nullable(),
   measureBy: z.enum(MEASURE_BY),
@@ -100,7 +135,17 @@ const person = output({
   sheet: output({ id: id(), originalName: z.string().nullable(), locked: z.boolean() }).nullable(),
   note: z.string().nullable(),
 })
+// ---- s2-grid (session 2 PR 1): a line's own delivery address and the grid's layout, as read (./grid-schemas.ts) ----------------
+/** The grid's own fields of a line: its row key (null: a line not made by the grid), its own delivery address and address-book entry. */
+const gridLineFields = {
+  key: z.string().nullable().optional(),
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
+  shipToAddressId: id().nullable().optional(),
+}
+// ---- end s2-grid
+
 const customLine = output({
+  ...gridLineFields, // s2-grid
   id: id(),
   seq: z.number().int(),
   version,
@@ -134,13 +179,15 @@ const customLine = output({
    * owr-b-83 (F16): the line's LEATHER, read as Confirm reads it — its written leather, else its material choice resolved for its own style
    * (a value of that style's MATERIAL group); by name only; null: not decided yet. Optional for an older reader.
    */
-  leather: output({ name: z.string() }).nullable().optional(),
+  leather: requestLeather.nullable().optional(),
   /**
    * owr-s2-9b (S4's yes to walk 106 a): a line that names a product and its colour — today's price from the ONE price function (the
    * agreed price of its product + leather before the list), as a catalogue line's `priceNow`; null: a garment type with no product
    * ("no agreed price yet"), or no price known. The price grain only.
    */
   priceNow: money.price(z.string().nullable()).optional(),
+  /** s2-lines-tabs: where `priceNow` comes from — HAND (our price typed on the line), AGREED, OFFER (not agreed yet), LIST; null: no price. The price grain only. */
+  priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
@@ -254,6 +301,7 @@ export const cataloguePicturesContract = defineContract({
 // ---- order requests (the customer's) -----------------------------------------------------------------------------------
 
 const line = output({
+  ...gridLineFields, // s2-grid
   id: id(),
   seq: z.number().int(),
   version,
@@ -270,6 +318,8 @@ const line = output({
   unitPriceShown: money.price(z.string().nullable()),
   /** The customer's price today. */
   priceNow: money.price(z.string().nullable()),
+  /** s2-lines-tabs: where `priceNow` comes from, as a custom line's (HAND · AGREED · OFFER · LIST; null: no price). The price grain only. */
+  priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
   amount: money.price(z.string().nullable()),
   note: z.string().nullable(),
   /** A reorder line: the order line it came from. */
@@ -285,7 +335,7 @@ const line = output({
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway's name; null: none. */
   material: z.string().nullable(),
   /** owr-b-83 (F16): the line's LEATHER (as Confirm reads it), by name only; null: not decided yet. Optional for an older reader. */
-  leather: output({ name: z.string() }).nullable().optional(),
+  leather: requestLeather.nullable().optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
@@ -316,6 +366,8 @@ const requestBody = output({
   source: z.enum(SOURCES),
   /** od-s s.3 (addendum R2): the draft's subject, as a mail's — its title (null: none; the page says line 1's words or "Draft order"). */
   subject: z.string().nullable(),
+  /** s2-grid: the lines grid's layout of this draft (null: the grid's own); the next draft starts with the last one. */
+  lineLayout: lineLayoutView.nullable().optional(),
   customerRef: z.string().nullable(),
   shipToAddressId: id().nullable(),
   requestedDate: day.nullable(),
@@ -348,9 +400,14 @@ const requestBody = output({
   may: output({ send: z.boolean(), withdraw: z.boolean(), discard: z.boolean(), takeBack: z.boolean() }),
   /** B-CP-072: its logos, references and measurement sheets (the draft's own and its lines'). */
   files: draftFiles,
+  /** s3-files (N11): its removed files, the last removed first (never a measurement sheet); [] when none. */
+  removedFiles: z.array(removedDraftFile),
   /** B-CP-072 (D14): files go up here now; else why not, in words (live, until the virus scanner runs: send them by e-mail). */
   uploads: output({ open: z.boolean(), words: z.string().nullable() }),
-  /** owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back); [] once sent. */
+  /**
+   * owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back). s2-sent-lines: the office's read of a SENT
+   * request lists those taken out since it was sent (it may put them back); the customer's read of a sent one: [].
+   */
   removedLines: z.array(removedLine),
   /**
    * owr-s2-9 (web C's ask, walk 106: a "New: <kind>" line's Material select): the leathers the customer may pick — the ACTIVE values of
@@ -378,6 +435,11 @@ const requestBody = output({
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */
   picture: output({ fileId: id().nullable(), setAt: at.nullable(), contentType: z.string().nullable() }),
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2): who chose it (N9) · what the customer wrote (N32) · what waits, for whom (N14).
+  ...pictureSet,
+  message: messageCard,
+  waits: orderWaits,
+  // ---- end s3-page
   // ---- B-CP-075: the lines in the customer's own words (described, made to measure; with `lines`, one draft by seq), the parts it
   // sends later, who of the customer saved it last (a display name, never an id or an e-mail), and made to measure for it.
   customLines: z.array(customLine),
@@ -414,7 +476,9 @@ const address = output({
   version,
 })
 
-const record = output({ request: requestBody, addresses: z.array(address), seesPrices: notMoney(z.boolean()) })
+/** N22 (session 6): true — the reader is a designer who does not see the delivery addresses: none is listed (absent: they see them). */
+const addressesHidden = z.boolean().optional()
+const record = output({ request: requestBody, addresses: z.array(address), addressesHidden, seesPrices: notMoney(z.boolean()) })
 
 const header = {
   /** od-s s.3 (addendum R2): the subject, as a mail's (1 to 200; null or '' clears it). Nothing is required to start. */
@@ -554,6 +618,71 @@ export const changePersonContract = defineContract({
 })
 export const removePersonContract = defineContract({ params: personParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: record } })
 // ---- end B-CP-075
+
+// ---- s2-grid (session 2 PR 1, the Owner's plan 2026-12-17 N3/N4/N8): many rows in one write ---------------------------------------
+const layoutKey = z.string().regex(LAYOUT_KEY_PATTERN, 'A column key: a built-in column, or own:<column id>.')
+/** The lines grid's layout (null clears it): hidden columns, their order, labels of built-in and own columns — one label map. */
+export const lineLayoutInput = input({
+  hidden: z.array(layoutKey).max(LAYOUT_LIMITS.keys).optional(),
+  order: z.array(layoutKey).max(LAYOUT_LIMITS.keys).optional(),
+  labels: z.record(layoutKey, z.string().trim().min(1).max(LAYOUT_LIMITS.label)).optional(),
+})
+/**
+ * One grid row: one product in ONE size (the Owner, O3). Every cell optional: absent keeps the line's, null clears it. A row with no
+ * `lineId` is new — or, when a line of this draft already has its `key`, that line (the same key twice is ONE line).
+ */
+export const gridRowInput = input({
+  /** The grid's own key of the row (letters, digits, - and _; 1 to 64). */
+  key: z.string().regex(ROW_KEY_PATTERN, 'A row key is 1 to 64 letters, digits, - or _.'),
+  /** The line this row changes (absent: a new row, or the line of its key). */
+  lineId: id().optional(),
+  /** An old line with several sizes: the size this row stands for (its other sizes stay). */
+  lineSize: z.string().trim().min(1).max(ORDERING_LIMITS.size).optional(),
+  /** The kind (absent: it follows what the row holds — catalogue, described, made to measure). */
+  kind: z.enum(LINE_KINDS).optional(),
+  styleId: id().nullish(),
+  colourwayId: id().nullish(),
+  /** The product in the customer's words ("Other": "cardboard tags 5 × 9 cm"). */
+  description: z.string().trim().max(CUSTOM_LINE_LIMITS.description).nullish(),
+  colourText: z.string().trim().max(CUSTOM_LINE_LIMITS.colourText).nullish(),
+  garmentType: z.string().trim().max(CUSTOM_LINE_LIMITS.garmentType).nullish(),
+  /** The row's ONE size: of the product's scale, or the customer's own words (null clears it). */
+  size: z.string().trim().min(1).max(ORDERING_LIMITS.size).nullish(),
+  /** The Size cell says "Made to measure". */
+  madeToMeasure: z.boolean().optional(),
+  /**
+   * The row's pieces. On a made-to-measure row: how many people it is for (session 2 PR 4; at most PEOPLE_LIMITS.perLine) — more adds people
+   * with no name yet, fewer takes away only those nobody filled in (else PEOPLE_NAMED); null or absent keeps its people.
+   */
+  pieces: z.number().int().min(1).max(CUSTOM_LINE_LIMITS.total).nullish(),
+  note: z.string().trim().max(ORDERING_LIMITS.lineNote).nullish(),
+  /** The material (and any open choice): the row's choices (null or [] clears them). */
+  choices: choicesInput,
+  /** B-CP-076: "Your price" (price grain; the portal only — the office's write refuses it). */
+  brandUnitPrice: money.price(ownPriceText()),
+  /** The line's own delivery address typed for it (null: as the order). */
+  shipTo: lineShipToInput.nullish(),
+  /** One of the customer's active delivery addresses (copied onto the line); null: none. */
+  shipToAddressId: id().nullish(),
+  /** The customer's own columns ON this draft: a value each (null clears it). */
+  ownValues: z.array(input({ columnId: id(), value: z.union([z.string().max(OWN_COLUMN_LIMITS.text + 100), z.number(), z.boolean()]).nullable() })).max(GRID_LIMITS.ownValuesPerRow).optional(),
+})
+export const rowsBody = input({
+  version,
+  rows: z.array(gridRowInput).max(GRID_LIMITS.rowsPerWrite),
+  /** The grid's layout of the draft, saved in the same step (absent: kept; null: cleared). */
+  lineLayout: lineLayoutInput.nullish(),
+})
+/** A row's verdict: saved (`ok: true` and its line), or refused (`ok: false`, why: code, words, issues; the other rows were saved). */
+export const rowVerdict = z.discriminatedUnion('ok', [
+  output({ key: z.string(), ok: z.literal(true), lineId: id() }),
+  output({ key: z.string(), ok: z.literal(false), lineId: id().nullable(), code: z.enum(GRID_ROW_CODES), words, issues: z.array(output({ path: z.string(), message: z.string() })) }),
+])
+export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), addressesHidden, seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
+export const rowsContract = defineContract({ params: requestParams, body: rowsBody, response: { 200: rowsAnswer } })
+/** The lines grid's layout of a CONFIRMED order (office PUT /sales/orders/:orderId/line-layout; portal PUT /portal/sales-orders/:orderId/line-layout). */
+export const orderLineLayoutContract = defineContract({ params: input({ orderId: id() }), body: input({ lineLayout: lineLayoutInput.nullable() }), response: { 200: output({ lineLayout: lineLayoutView.nullable() }) } })
+// ---- end s2-grid
 
 // ---- B-CP-072: a draft's files (announce, complete, remove) ------------------------------------------------------------------
 
@@ -715,7 +844,8 @@ const portalAddress = address.extend({
   requestedAt: at.nullable(),
   decidedAt: at.nullable(),
 })
-const addressList = output({ addresses: z.array(portalAddress), canManage: z.boolean() })
+/** `hidden` (N22, session 6): true — a designer who does not see the delivery addresses: none is listed. */
+const addressList = output({ addresses: z.array(portalAddress), canManage: z.boolean(), hidden: z.boolean().optional() })
 
 export const addressesContract = defineContract({ response: { 200: addressList } })
 export const addAddressContract = defineContract({
@@ -755,6 +885,7 @@ const officeLine = output({
   brandUnitPrice: money.price(z.string().nullable()),
   /** owr-b-83 (F16): the line's LEATHER (as Confirm reads it), by name only; null: not decided yet. Optional for an older reader. */
   leather: output({ name: z.string() }).nullable().optional(),
+  ...gridLineFields, // s2-grid
 })
 
 // ---- B-CP-071 (customer page plan D10, K9 reversed): a draft as the office reads it (read-only; null once it is sent) ----------
@@ -804,6 +935,8 @@ const officeRecord = output({
     currency: z.string(),
     /** B-W2b-F13b: `approvalStatus` WAITING — the customer added it in the portal; accepting the request approves it. */
     shipTo: output({ id: id(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.enum(ADDRESS_APPROVALS).nullable() }).nullable(),
+    /** N22 (session 6): true — the customer keeps its addresses from this reader (the factory's designer); absent: they see them. */
+    shipToHidden: z.boolean().optional(),
     sentAt: at.nullable(),
     sentBy: z.string().nullable(),
     decidedAt: at.nullable(),
@@ -814,6 +947,8 @@ const officeRecord = output({
     quote: numbered.nullable(),
     version,
     lines: z.array(officeLine),
+    /** s2-grid: the lines grid's layout of the request (null: the grid's own). */
+    lineLayout: lineLayoutView.nullable().optional(),
     summary: output({ lines: z.number().int(), pieces: z.number().int(), netShown: money.price(z.string().nullable()) }),
     /** B-CP-071: a draft's facts (accept and refuse are held while it is one: `may` all false). */
     draft: officeDraft.nullable(),
@@ -922,8 +1057,17 @@ export const acceptContract = defineContract({
           into: z
             .array(
               input({
-                styleId: id(),
-                colourwayId: id(),
+                /** s2-lines-tabs (D3): the product it is made as, or `newProductKey`: one of `newProducts` below. */
+                styleId: id().optional(),
+                newProductKey: newProductInput.shape.key.optional(),
+                /**
+                 * s2-lines-tabs (D7): its colour, or `newColour`: a colour in words (the product's own of that name, else added to it).
+                 * Neither: 400 at this line's `colourwayId`, unless it is a draft design of the customer's own that has no colour yet (the
+                 * Confirm adds it: 409 `override/OWN_DESIGN_COMPLETED`, other-products/own-design.ts).
+                 */
+                colourwayId: id().optional(),
+                newColour: newColourInput.optional(),
+                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line; words that name none ("as the sample"): 409 `override/SIZE_NOT_NAMED` first. */
                 sizes: sizes.optional(),
                 unitPrice: money.price(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/)),
                 description: z.string().trim().max(MAX_TEXT.description).nullish(),
@@ -936,6 +1080,11 @@ export const acceptContract = defineContract({
       )
       .max(ORDERING_LIMITS.lines)
       .optional(),
+    /**
+     * s2-lines-tabs (session 2 PR 3, D3): the new products of this customer the map's lines name; equal words of one kind are ONE product.
+     * Making one (or a colour) needs product.styles.manage: without it 403 in words, and an existing product is picked.
+     */
+    newProducts: newProductsInput.optional(),
     /**
      * owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm anyway" — the checks passed with a reason: the Confirm's (a draft's
      * Send checks, a made-to-measure row as an order: MTM_AS_ORDER) and the order's own (S4's A20 / A21), which it hands on.
@@ -950,7 +1099,8 @@ export const acceptContract = defineContract({
         quoteId: id().nullable(),
         number: z.string(),
         dropped: z.array(output({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-        warnings: z.array(z.string()),
+        /** s2-lines-tabs: what the order made says beside it ("54 long" is made as 54, a day cleared, a price not carried), in both languages. */
+        warnings: z.array(words),
         /** B-CP-077: the accept's ONE map — each request line (by id, and its place) and the order or quote lines made from it. */
         lines: z.array(output({ requestLineId: id(), requestSeq: z.number().int(), into: z.array(output({ lineId: id(), seq: z.number().int() })) })),
         /** B-CP-077: the customer's logos carried onto the lines made (on a line) or the order or quote itself (on the draft); and those not. */
@@ -971,6 +1121,30 @@ export const acceptContract = defineContract({
  * pass with a reason (`override`); a wanted day that has passed is cleared and said in `made.warnings`.
  */
 export const confirmContract = acceptContract
+/** s2-lines-tabs (session 2 PR 3, D3, N13): the rows with no product yet, for the Confirm window ("Make it a new product", "Did you mean …?"). */
+export const otherRowsContract = defineContract({
+  params: requestParams,
+  response: {
+    200: output({
+      /** May make a product or add a colour (product.styles.manage); false: pick an existing product. */
+      mayMake: z.boolean(),
+      rows: z.array(
+        output({
+          lineId: id(),
+          seq: z.number().int(),
+          words: z.string().nullable(),
+          /** Rows of the same group are ONE new product (equal words). */
+          group: z.string().nullable(),
+          garmentType: z.string().nullable(),
+          /** The kind its garment type names; null: the office picks. */
+          kind: z.enum(OTHER_PRODUCT_KINDS).nullable(),
+          colourText: z.string().nullable(),
+          close: z.array(closeProductView),
+        }),
+      ),
+    }),
+  },
+})
 export const refuseContract = defineContract({ params: requestParams, body: input({ version, reason: z.string().trim().min(1).max(ORDERING_LIMITS.reason) }), response: { 200: officeRecord } })
 
 // ---- the office's check of the delivery addresses customers add (B-W2b-F13b, wave 23) ----------------------------------

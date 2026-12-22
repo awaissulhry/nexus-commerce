@@ -19,10 +19,9 @@ import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf,
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
 import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf } from './model'
 import { BETA_PAST, designScreen as newOrderScreen, reorderModel, REQUEST_CASES } from './fixtures'
-// owb-po-f1c: the parts the New order window still draws (the PAGE form went): the reorder panel, the ONE lines table, a row's window.
+// owb-po-f1c: the parts the New order window still draws (the PAGE form went): the reorder panel, the grid's rows, a row's window.
 import { ReorderPanel, type ReorderModel } from './view/ReorderPanel'
-import { OrderLinesTable } from '../../../lib/order-lines/view/OrderLinesTable'
-import { lineRowsOfDraft } from '../../../lib/order-lines/model'
+import { draftGridLinesOf } from '../../../lib/lines-grid/draft/model'
 import { draftViewOf } from '../../../lib/order-draft/model'
 import type { PiecesWindowModel } from '../../../lib/order-draft/view/RowWindows'
 // B-TH-220, B-TH-303: New order as an e-mail.
@@ -43,22 +42,23 @@ import { discardNewRequestDraft, fetchNewRequestDraft, saveNewRequestDraft } fro
 import { serverDraftBody } from '../../../lib/request-compose/server-draft'
 import { CATALOGUE_DOOR_OPEN, closedRefusal, failedKey, goesToOf, openItems, opensCatalogueDoor, receiptOf, reorderText, shipToChoices, stylesText, withCarried } from './request-model'
 // F-CP-152: which page /orders/new opens.
-import { newOrderDoorOf, WORDS_WAY, wordsHref } from './request-model'
+import { newOrderDoorOf, WORDS_WAY } from './request-model'
 // B-TH-304: the catalogue door open again.
 import { catalogueStartHref } from './request-model'
 import { orderLinesLabel, ownOrderRef } from './model'
 import { orderingWordsFor } from './words'
 import { DRAFT_NS } from '../../../lib/order-draft/words' // od-w1.1
 // od-w1.2 (THE SIMPLE ORDER START R1): the mail, the products table, Still open, saved by — the shared part's model.
-import { choicesTyped, optionHeld, productRowsOf, rowPiecesWords, savedByWords, stillOpenEntries } from '../../../lib/order-draft/model'
+import { choicesTyped, optionHeld, productRowsOf, rowPiecesWords, stillOpenEntries } from '../../../lib/order-draft/model'
 import { PiecesBody, piecesModesOf } from '../../../lib/order-draft/view/RowWindows'
 // F-CP-154: lines of every kind, the People and sizes roster, "Your price".
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { MEASURE_BY as DOMAIN_MEASURES } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { addCustomLine, addPeople, changeCustomLine, changeLine, changePerson, removePerson, recordSchema } from './api'
 import { describedLine, kindsRecord, mtmLine, RIDERS, SHEET_ON_MTM } from './design-data'
-import { EMPTY_PERSON, MEASURES, mtmOf, ownPriceOf, ownPriceWriteOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
-import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
+import { EMPTY_PERSON, MEASURES, ownPriceOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
+import { ApiError } from '../../../lib/api/errors'
+import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, draftsFull, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
 
 /**
  * SCR-185 and SCR-226 (B-W2b-194): New order & reorder and the Catalogue, pure — the addresses, the header's autosave (only
@@ -94,7 +94,12 @@ describe('the codes the page words match the domain', () => {
       }
       for (const kind of ['conflict', 'invalid', 'forbidden', 'not_found', 'rate_limited', 'unavailable', null]) expect(t(locale)(refusalOf(kind))).not.toMatch(/^refusal\./)
     }
-    expect(problemWords({ code: 'SIZE_NOT_OFFERED', lineId: lines[0]!.id, size: '62' }, lines, dkit('en'))).toBe('Size 62 is not offered for JKT-100.')
+    // The 21st draft is told as what it is, never as "someone changed this draft" (Session 2 PR 4, list point 17).
+    const full = new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/DRAFTS_FULL' }])
+    expect([draftsFull(full), draftsFull(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version' }]))]).toEqual([true, false])
+    expect(t('en')('refusal.draftsFull', { max: 20 })).toBe('You already have 20 drafts, the most we keep. Send or delete one of them first.')
+    expect(t('it')('refusal.draftsFull', { max: 20 })).toContain('20 bozze')
+    expect(problemWords({ code: 'SIZE_NOT_OFFERED', lineId: lines[0]!.id, size: '62' }, lines, dkit('en'))).toBe('Size 62 is not in the list of JKT-100: it is made to order, and the factory confirms it.')
     expect(noticeWords('PRICE_CHANGED', { priceNow: '410.00', priceThen: '400.00' }, dkit('it'))).toBe('Prezzo ora € 410.00 (era € 400.00)')
   })
 })
@@ -371,12 +376,13 @@ describe('B-TH-220 — New order as an e-mail', () => {
     const receipt = receiptOf(answer, { ...EMPTY_COMPOSE, message: 'Forty jackets\n\n' }, [], '/p/BRAND-BETA', (iso) => iso)
     expect(receipt.seq).toBe(7)
     expect(receipt.message).toBe('Forty jackets')
-    expect(receipt.requestHref).toBe(`/p/BRAND-BETA/orders/requests/${answer.request.id}`)
+    expect(receipt.requestHref).toBe(`/p/BRAND-BETA/orders/requests/${answer.request.id}?k=email`) // FR-10 (R2 #3): an e-mail request
     expect(JSON.stringify(receipt)).not.toMatch(OFFICE_SERIES)
     const items = openItems([...Array.from({ length: 8 }, (_, n) => ({ ...requestView('SENT'), id: `r${n}`, updatedAt: `2026-11-1${n}T09:00:00Z` }))], '/p/X', 'en', (iso) => iso)
     expect(items).toHaveLength(5)
     expect(items[0]!.id).toBe('r7')
     expect(items[0]!.yours).toBe('Your request 7')
+    expect(items[0]!.href).toBe('/p/X/orders/requests/r7?k=email') // FR-10 (R2 #3)
     const words = orderingWordsFor(t('en'), 'en')
     expect(requestBandOf({ words, phase: 'compose' })).toMatchObject({ title: 'New order', actions: [] })
     expect(requestBandOf({ words, phase: 'sent', state: { label: REQUEST_STATE_WORDS.SENT.en, code: 'SENT' }, customerRef: BRAND_BETA.customerRef })).toMatchObject({ title: 'Request sent', refs: { theirs: BRAND_BETA.customerRef, ours: null }, status: { label: 'Sent' } })
@@ -645,8 +651,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
 
   it('M-CP-2 (R1): a reader without prices gets no price card and no money fact; the shared table has no price for anyone', () => {
     for (const locale of ['it', 'en'] as const) {
-      // owb-po-f1c: the New order PAGE form is gone (owb-po3: the window); the window's ONE lines table draws no price without the grain
-      // (lib/order-lines + lib/order-draft tests). The words of the door stay price-free.
+      // owb-po-f1c: the New order PAGE form is gone (owb-po3: the window); the window's lines grid draws no price without the grain
+      // (lib/lines-grid + lib/order-draft tests). The words of the door stay price-free.
       expect(td(locale)('price.title')).not.toMatch(/€|EUR/)
     }
     // The row model is price-free: no price key on any row, whoever reads it.
@@ -686,12 +692,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(mayOf({})).toEqual({ send: true, withdraw: false, discard: true })
     for (const locale of ['it', 'en'] as const) {
       expect(t(locale)('draftPage.sendHeld', { names: 'Marta Esempio' })).toContain('Marta Esempio')
-      expect(td(locale)('head.shared'), `head.shared ${locale}`).not.toMatch(/^head\.|\{/)
       for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
     }
-    // od-w1.2 (S1-B3): the factory reads it from the first save — never "work starts only when you send it".
-    expect(td('en')('head.shared')).toBe('The factory reads this draft from the first save.')
-    expect(td('it')('head.shared')).toBe('La fabbrica legge questa bozza dal primo salvataggio.')
   })
 
   it('who may send it: the active buyers and admins of the reader’s own organisation, never the reader; else its admins', () => {
@@ -733,23 +735,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(draftTitleOf({ lines: [two, one], subject: ' Race team kit ' }, td('en'))).toBe('Race team kit')
     expect(draftTitleOf({ lines: [], createdAt: '2026-11-18T10:00:00Z' }, td('en'), 'en', () => '18/11/2026')).toBe('Draft order 18/11/2026')
     expect(draftTitleOf({ lines: [], createdAt: '2026-11-18T10:00:00Z' }, td('it'), 'it', () => '18/11/2026')).toBe('Bozza d’ordine del 18/11/2026')
-    // Drawn (owb-po-f1c: on the ONE lines table, the New order window's and the office page's): read in the other order, line 1 stays above.
-    const rows = lineRowsOfDraft(draftRecord({ lines: [two, one] }).request)
-    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['ds-words']) }, createElement(OrderLinesTable, { model: { rows, mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, room: 'wide' } })))
-    expect(html.indexOf(`line-${one.id}`)).toBeGreaterThan(-1)
-    expect(html.indexOf(`line-${one.id}`)).toBeLessThan(html.indexOf(`line-${two.id}`))
-  })
-
-  it('saved (R1): your own save "Draft saved 10:42", a colleague by name, any office save "by the factory" — never a worker’s name', () => {
-    const time = () => '10:42'
-    const at = { updatedAt: '2026-11-19T09:42:00Z', lastEditedAt: null }
-    expect(savedByWords({ ...at, lastEditedBy: null }, td('en'), time)).toBe('Draft saved 10:42')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'YOU', name: 'Bea Esempio' } }, td('en'), time)).toBe('Draft saved 10:42')
-    expect(savedByWords({ ...at, lastEditedBy: 'Marta Esempio' }, td('en'), time)).toBe('Saved 10:42 by Marta Esempio')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'COLLEAGUE', name: 'Marta Esempio' } }, td('it'), time)).toBe('Salvata alle 10:42 da Marta Esempio')
-    // W2: an office save reads "the factory" (own Italian form "dalla fabbrica"), even if a name came along.
-    expect(savedByWords({ ...at, lastEditedBy: 'Sam Example', savedBy: { who: 'FACTORY', name: 'Sam Example' } }, td('en'), time)).toBe('Saved 10:42 by the factory')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: null } }, td('it'), time)).toBe('Salvata alle 10:42 dalla fabbrica')
+    // The grid's rows: read in the other order, line 1 stays above.
+    expect([...new Set(draftGridLinesOf(draftRecord({ lines: [two, one] }).request, [], 'en').map((row) => row.lineId))]).toEqual([one.id, two.id])
   })
 
   it('a draft no longer a draft leads where the reader may go: its order or Orders, or — no orders in the access — who follows it', () => {
@@ -832,7 +819,6 @@ describe('F-CP-152 — the doors: /orders/new is the draft order for who keeps d
 
   it('which page /orders/new opens', () => {
     expect(WORDS_WAY).toBe('words')
-    expect(wordsHref('/p/X')).toBe('/p/X/orders/new?way=words')
     // Who keeps drafts: the draft start with no term; a draft, a way, a past order: the draft order.
     expect(newOrderDoorOf(q(''), { mayDraft: true })).toBe('draft')
     for (const text of ['draft=d1', 'way=pick', 'way=reorder', 'way=upload', 'reorder=o1', 'way=pick&styles=abc']) expect(newOrderDoorOf(q(text), { mayDraft: true }), text).toBe('draft')
@@ -863,11 +849,7 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
     expect(recordSchema.parse(draftRecord()).request.customLines).toBeUndefined()
   })
 
-  it('made to measure is open by default; “not open for you yet” only where the office switched it off — held, never hidden', () => {
-    expect(mtmOf({ status: 'DRAFT' }).open).toBe(true)
-    expect(mtmOf({ status: 'DRAFT', madeToMeasure: { open: true, words: null, garmentTypes: [] } }).open).toBe(true)
-    expect(mtmOf({ status: 'DRAFT', madeToMeasure: { open: false, words: { it: 'x', en: 'x' }, garmentTypes: [] } }).open).toBe(false)
-    expect(mtmOf({ status: 'SENT', madeToMeasure: null }).open).toBe(false)
+  it('made to measure: “not open for you yet” only where the office switched it off', () => {
     expect(td('en')('draftPage.mtmOff')).toBe('Made to measure is not open for you yet: ask us in the messages.')
     expect(td('it')('draftPage.mtmOff')).toBe('Il su misura non è ancora aperto per voi: chiedeteci nei messaggi.')
     // The problem of an existing made-to-measure line says the same words; the open draft never says them.
@@ -950,27 +932,19 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
     const roles = { 'customer-buyer': 'edit', 'customer-finance': 'edit', 'customer-admin': 'edit', 'customer-designer': 'none', 'customer-production': 'none', 'customer-viewer': 'none' } as const
     for (const [key, access] of Object.entries(roles)) {
       expect(seesOf(key) ? 'edit' : 'none', key).toBe(access) // the role's price grain (the page form's access helper went with it)
-      const record = kindsRecord({ seesPrices: seesOf(key) })
-      // A reader without the grain never sends the key (the grain filter would refuse the body).
-      expect(ownPriceWriteOf(record, describedLine().id, '20'), key).toEqual(access === 'edit' ? { lineKind: 'CUSTOM', value: '20' } : null)
     }
     // od-fx8 W-17: the card says "Your price"; its column "Without VAT" (whole on a phone card).
     expect(td('en')('price.col')).toBe('Without VAT')
     expect(td('it')('price.col')).toBe('IVA esclusa')
   })
 
-  it('Your price: typed the customer’s way, the API’s decimal; our list price beside it on catalogue lines only; the total', () => {
+  it('Your price: typed the customer’s way, the API’s decimal', () => {
     expect(ownPriceOf('18,50')).toEqual({ value: '18.50' })
     expect(ownPriceOf(' € 18.5 ')).toEqual({ value: '18.5' })
     expect(ownPriceOf('1.250,00')).toEqual({ value: '1250.00' })
     expect(ownPriceOf('1,250.00')).toEqual({ value: '1250.00' })
     expect(ownPriceOf('')).toEqual({ value: null })
     for (const bad of ['abc', '-1', '1.1234567', '12,3,4']) expect(ownPriceOf(bad), bad).toEqual({ problem: 'draftPage.price.problem' })
-    const record = kindsRecord()
-    expect(ownPriceWriteOf(record, describedLine().id, '18,50')).toBeNull() // the price it holds: nothing to write
-    expect(ownPriceWriteOf(record, record.request.lines[0]!.id, '400')).toEqual({ lineKind: 'CATALOGUE', value: '400' })
-    expect(ownPriceWriteOf(record, mtmLine().id, '')).toEqual({ lineKind: 'CUSTOM', value: null })
-    expect(ownPriceWriteOf(record, mtmLine().id, 'abc')).toEqual({ problem: 'draftPage.price.problem' })
   })
 
   it('od-w1.2 (R3): a row’s windows — Pieces by the row’s sizing; Options held at their fields, names only, "Not decided yet" an answer', () => {

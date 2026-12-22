@@ -126,13 +126,6 @@ export function materialLateOf(row: Pick<PlannedOrder, 'demand'>, delays: Delays
 /** "SEED-LEA-100 BLK": a material and its colour as codes. */
 export const materialCode = (material: { item: { code: string }; colour: { code: string } | null }): string => [material.item.code, material.colour?.code].filter(Boolean).join(' ')
 
-/** The rows the To make list shows (soonest start first; the API's order) and a search over style, colour, orders, line, workshop. */
-export function visiblePlanned(rows: readonly PlannedOrder[], q: string): PlannedOrder[] {
-  const needle = q.trim().toLowerCase()
-  if (!needle) return [...rows]
-  return rows.filter((row) => [row.style.code, row.style.name, row.colourway.code, row.line?.name, row.line?.code, row.workshop?.name, row.workshop?.code, ...row.demand.map((entry) => entry.orderNumber)].filter(Boolean).some((text) => text!.toLowerCase().includes(needle)))
-}
-
 // ---- action messages -----------------------------------------------------------------------------------------------------------
 
 /** The record an action message is about, in our words: "PO-0012, line 2", "WO-0003", the planned order or material. */
@@ -278,6 +271,15 @@ export interface DepthModel {
   /** The decided messages are listed too. */
   allMessages: boolean
   delays: Delays | null
+  /** N33: the delays could not be read (a person limited to some customers may not): the list has no "Material too late" to ask. */
+  delaysFailed?: boolean
+  /** N33: the planned orders' bar and search (`?f3=`, `?mq=`) and the messages' bar (`?f4=`). */
+  f3?: string
+  mq?: string
+  f4?: string
+  /** N33: the two bars' choices of this site, kept while a list is read again; null: not read yet. */
+  choices?: PlannedList['choices'] | null
+  materials?: readonly string[] | null
   dialog: DepthDialog | null
   notice: DepthNotice | null
   /** Rows a single write is on (their buttons say so). */
@@ -309,6 +311,11 @@ export interface DepthActions {
   onDecideNote?: (note: string) => void
   onDecideSave?: () => void
   onAllMessages?: (all: boolean) => void
+  /** N33: the bars and the search of the two lists; `onMessages`: the notice on the other views opens every message it counts. */
+  onMakeFilter?: (term: string) => void
+  onMakeSearch?: (q: string) => void
+  onMessageFilter?: (term: string) => void
+  onMessages?: () => void
   onCloseDialog?: () => void
   onDismissNotice?: () => void
   onLog?: (runId: string | null) => void
@@ -316,8 +323,8 @@ export interface DepthActions {
   onRetryProfile?: () => void
 }
 
-/** The To make tile: planned orders not made real yet ("—" while unknown). */
+/** The To make tile: planned orders not made real yet ("—" while unknown); N33: under the list's own bar and search, as it opens. */
 export const toMakeCount = (planned: Loaded<PlannedList> | null): number | null => (planned?.status === 'ready' ? planned.value.counts.make + planned.value.counts.subcontract : null)
 
-/** Open action messages of the latest plan (null while unknown). */
-export const openMessageCount = (messages: Loaded<ActionMessages> | null): number | null => (messages?.status === 'ready' ? messages.value.counts.open : null)
+/** Open action messages of the latest plan (null while unknown); N33: all of them, whatever the messages' bar asks. */
+export const openMessageCount = (messages: Loaded<ActionMessages> | null): number | null => (messages?.status === 'ready' ? messages.value.openInRun : null)

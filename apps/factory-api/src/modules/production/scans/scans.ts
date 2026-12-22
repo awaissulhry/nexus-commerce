@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -77,10 +77,14 @@ import { scrapWaitsInCommand, type ScrapWaits } from './hooks/scrap-limit'
 // B-W2b-40 hook (modules/production/terminal; MES-094): a report that ends a team's stretch names the team.
 import { timingAfterReportInCommand, timingAfterUndoInCommand } from './hooks/timing'
 // B-W2b-47 hooks: a report entered on someone's behalf (MES-099), Finish held by the operation's steps (MES-102).
-import { undoViewer } from '@nexus/factory-domain/production/onbehalf/rules'
+import { isHandEntry, undoViewer } from '@nexus/factory-domain/production/onbehalf/rules'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { checklistHoldInCommand } from './hooks/checklist'
-import { onBehalfRecordedInCommand, reportReason, type OnBehalf } from './hooks/onbehalf'
+import { onBehalfRecordedInCommand, reportReason, trackDoneFor, trackDoneUndone, type OnBehalf } from './hooks/onbehalf'
+// S5 N25: the newest row of the basket at the step (its timing too) ends the office's Undo of a Done for.
+import { readOperationRows } from '../terminal/store'
+// S5 N26: an entry on behalf is a hand act of the office's history (DONE_FOR).
+import { prefetchTrack, type TrackPrefetch } from '../history/track'
 // owb-fl2 (S5): the basket's own route and place in the report, and the second Done (a FORWARD move, no second scan).
 import { basketInCommand, isSecondDone, secondDone, type MovedOn } from '../baskets/second-done'
 
@@ -135,6 +139,8 @@ export interface ReportInput {
   readonly override?: VerifiedOverride | undefined
   /** B-W2b-47: the team leader enters it for this person or station (POST /production/on-behalf/report; checked there). */
   readonly onBehalf?: OnBehalf | undefined
+  /** S5 N25 (G8): with `onBehalf` — another team's basket or person (dispatch/own-team.ts), passed with a reason (the override kit). Not part of "the same request". */
+  readonly ownTeam?: { readonly checks: readonly CheckResult[]; readonly override?: OverrideInput | undefined } | undefined
 }
 
 export interface UndoInput {
@@ -165,6 +171,8 @@ export type BatchItem =
   | ({ readonly action: 'ASK_CORRECTION'; readonly workerId?: string | undefined } & AskInput)
 
 const UNDO_NOTE = 'Undone on the floor right after the report.'
+/** S5 N25: the UNDO row's words when the office takes back a Done for it entered (undoFromOffice). */
+const OFFICE_UNDO_NOTE = 'Undone in the office right after it was entered.'
 
 const at = (value: Date | null) => (value ? toUtcIso(value) : null)
 const deviceTimeOf = (occurredAt: string | undefined) => (occurredAt ? parseInstant(occurredAt) : null)
@@ -270,7 +278,8 @@ type Mode = 'online' | 'batch'
  * (its own session: its site, its device, its signed-in worker; production.scan), or the office counting at a chain's cell on
  * someone's behalf (modules/production/chains; always with `onBehalf`): the chain's site, no device (the command's key
  * `office.<send id>`; the row keeps the send id as its client scan id), the office person as who entered it, production.scan.behalf,
- * the scan's event posted by the OFFICE. Everything else of the report is the same code. Undo, ask and the batch stay the floor's.
+ * the scan's event posted by the OFFICE. Everything else of the report is the same code. S5 N25: the Undo of a Done for the office
+ * entered is the floor's undo with this sender too (undoFromOffice). The ask and the batch stay the floor's.
  */
 interface Sender {
   /** Who reaches the work order (mayScan): the floor's context (its own site only), or the office's (within its grants). */
@@ -285,6 +294,8 @@ interface Sender {
 }
 
 const floorSender = (context: FloorContext): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId: context.siteId, deviceId: context.deviceId, right: PRODUCTION_SCAN, postedBy: 'FLOOR' })
+
+const officeSender = (context: OfficeContext, siteId: string): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' })
 
 /** What one request reads once for all its reports: the device's station, the site's rules, the reasons, the gate. */
 interface ReportSession {
@@ -448,6 +459,9 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   // B-W2b-47 hook: an entry on behalf happened at the station picked, not at the team leader's tablet.
   const stationId = input.onBehalf ? input.onBehalf.stationId : await stationOf(caller, session)
   const timeZone = session.timeZone ?? (session.timeZone = await caller.withClient((client) => siteTimeZone(client, context.siteId)))
+  // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
+  const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
+  const { ownTeam: _checked, ...same } = input
 
   const outcome = await judged(
     async () => {
@@ -456,10 +470,10 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
         {
           name: 'production.reportScan',
           idempotencyKey: keyOf(context, input.clientScanId),
-          input: { ...input, bundleId: bundle.id, lines: normal.lines },
+          input: { ...same, bundleId: bundle.id, lines: normal.lines },
           ...(deviceTime ? { deviceTime } : {}),
         },
-        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone }),
+        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track }),
       )
       // owb-fl2: a second Done answers the move, not a scan.
       if ('moved' in result) return { status: replayed ? 'duplicate' : 'accepted', moved: result } as Outcome
@@ -483,6 +497,8 @@ interface ReportWork {
   readonly deviceTime: Date | null
   readonly stationId: string | null
   readonly timeZone: string
+  /** S5 N26: an entry on behalf — the history's prefetch (history/track.ts prefetchTrack; none in the office). */
+  readonly track: TrackPrefetch | undefined
 }
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
@@ -530,7 +546,14 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
-    return secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
+    const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
+    if (onBehalf) {
+      const move = await tx.basketMove.findFirst({ where: { groupId: moved.groupId, bundleId: locked.bundle.id }, select: { id: true } })
+      await trackDoneFor(tools, onBehalf, { siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: doneAt!, source: { type: 'BasketMove', id: move!.id }, track: work.track, deviceTime: work.deviceTime })
+    }
+    return moved
   }
 
   const decision = reportDecision({
@@ -563,6 +586,8 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
   await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id })
+  // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
+  if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).
   const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: person, stationId: work.stationId })
   const otherKind = station !== null && station.kind !== decision.operation.workCentreKind
@@ -605,7 +630,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // B-W2b-46 hook: what the checks found, the override and the lots, kept and told.
   recordGuardsInCommand(tools, guard, { scan: row, workOrder, bundleId: locked.bundle.id, operation: decision.operation })
   // B-W2b-47 hook: the entry on behalf, kept and told.
-  onBehalfRecordedInCommand(tools, onBehalf, { scanId: id, workOrder, bundleId: locked.bundle.id, operationId: decision.operation.id })
+  await onBehalfRecordedInCommand(tools, onBehalf, { scanId: id, workOrder, bundleId: locked.bundle.id, operationId: decision.operation.id, track: work.track, deviceTime: work.deviceTime })
   // B-W2b-53 hook: the scrap above the site's limit waits for the team leader before it posts; the tablet is told. B-W2b-81: its ScrapApproval row is written here.
   return { ...scanView(row, operations, locked.bundle.code, work.lines), scrapWaits: await scrapWaitsInCommand(tools, { id, siteId: workOrder.siteId, scrapQuantity: row.scrapQuantity, createdById: subject.workerId ? context.actorId : null }) }
 }
@@ -639,29 +664,31 @@ export function scanEvent(workOrder: Pick<ScanHeader, 'id' | 'number' | 'company
 
 // ---- undo ------------------------------------------------------------------------------------------------------------------------
 
-/** The device's scan a request names: by id, or by the client scan id this device sent it under. */
-async function namedScan(caller: CommandCaller, session: Session, ref: { readonly scanId?: string | undefined; readonly clientScanId?: string | undefined }): Promise<ScanRow | null> {
+/** The sender's scan a request names: by id, or by the client scan id this device sent it under. */
+async function namedScan(caller: CommandCaller, session: ReportSession, ref: { readonly scanId?: string | undefined; readonly clientScanId?: string | undefined }): Promise<ScanRow | null> {
   return caller.withClient(async (client) => {
     if (ref.scanId !== undefined) return readScan(client, ref.scanId)
-    if (ref.clientScanId !== undefined) return readScanByClient(client, session.context.deviceId, ref.clientScanId)
+    if (ref.clientScanId !== undefined) return readScanByClient(client, session.sender.deviceId, ref.clientScanId)
     return null
   })
 }
 
-async function undoneBefore(caller: CommandCaller, session: Session, input: UndoInput): Promise<Outcome | null> {
+async function undoneBefore(caller: CommandCaller, session: ReportSession, input: UndoInput): Promise<Outcome | null> {
   const found = await caller.withClient(async (client) => {
-    const scan = await readScanByClient(client, session.context.deviceId, input.clientScanId)
+    const scan = await readScanByClient(client, session.sender.deviceId, input.clientScanId)
     if (!scan) return null
     return { scan, bundle: await readBundle(client, scan.bundleId), operations: await readOperations(client, scan.workOrderId), target: scan.correctsId ? await readScan(client, scan.correctsId) : null }
   })
   if (!found) return null
-  const sameTarget = input.scanId !== undefined ? input.scanId === found.scan.correctsId : found.target?.clientScanId === input.undoesClientScanId && found.target?.deviceId === session.context.deviceId
+  const sameTarget = input.scanId !== undefined ? input.scanId === found.scan.correctsId : found.target?.clientScanId === input.undoesClientScanId && found.target?.deviceId === session.sender.deviceId
   if (found.scan.kind !== 'UNDO' || !sameTarget) return refused(clientIdReusedRefusal(input.clientScanId))
   return { status: 'duplicate', scan: scanView(found.scan, found.operations, found.bundle?.code ?? '', []) }
 }
 
-async function undo(caller: CommandCaller, session: Session, input: UndoInput): Promise<Outcome> {
-  const { context } = session
+/** The undo of a report: the floor's own last one, or (S5 N25, `enteredById`: who entered it) a Done for the office takes back. */
+async function undo(caller: CommandCaller, session: ReportSession, input: UndoInput, enteredById: string | null = null): Promise<Outcome> {
+  const context = session.sender
+  const note = context.deviceId ? UNDO_NOTE : OFFICE_UNDO_NOTE
   const before = await undoneBefore(caller, session, input)
   if (before) return before
   const target = await namedScan(caller, session, { scanId: input.scanId, clientScanId: input.undoesClientScanId })
@@ -672,6 +699,9 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
   }
   const deviceTime = deviceTimeOf(input.occurredAt)
   const stationId = await stationOf(caller, session)
+  // S5 N26: an entry for a person is a hand act of the history; taken back, the history says so (what the floor cannot read: now).
+  const entered = isHandEntry(target.reason)
+  const track = entered ? await prefetchTrack(caller, { workOrderIds: [target.workOrderId], bundleIds: [target.bundleId] }) : undefined
   return judged(
     async () => {
       const { result, replayed } = await command(
@@ -695,10 +725,12 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
             target: scans.find((scan) => scan.id === target.id) ?? null,
             operations,
             scans,
-            latestOnDevice: await latestOnDevice(tx, context.deviceId),
+            latestOnDevice: context.deviceId ? await latestOnDevice(tx, context.deviceId) : null,
             deviceId: context.deviceId,
+            // S5 N25: in the office the one who entered it, before anything was recorded after it at the step (its timing too).
+            office: context.deviceId ? undefined : { enteredById, actorId: context.actorId, last: (await readOperationRows(tx, target.bundleId, target.workOrderOperationId)).at(-1)?.id === target.id },
             // B-W2b-47 hook: the team leader takes back what they entered on someone's behalf, as its person could.
-            viewer: undoViewer({ scanSubject, workerId: context.actorId, stationId }, target, mayScan(context, PRODUCTION_SCAN_BEHALF, current)),
+            viewer: undoViewer({ scanSubject, workerId: context.actorId, stationId }, target, mayScan(context.reach, PRODUCTION_SCAN_BEHALF, current)),
             deviceTime,
             now: tools.now,
           })
@@ -713,7 +745,7 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
               bundleId: target.bundleId,
               kind: 'UNDO',
               correctsId: target.id,
-              reason: UNDO_NOTE,
+              reason: note,
               // The undo names the report's own worker and station (the trigger's rule): the person undoing is that worker.
               workerId: target.workerId,
               stationId: target.stationId,
@@ -725,14 +757,15 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
             },
             select: { id: true },
           })
-          await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, scanId: id })
+          if (context.deviceId) await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, scanId: id })
           const row = (await readScan(tx, id))!
           const operation = operations.find((entry) => entry.id === target.workOrderOperationId)!
           // owr-s5-16 hook (hooks/timing.ts; look W-14, design core.js undoLast): the work the report closed comes back as it was.
-          await timingAfterUndoInCommand(tools, { undoId: id, reportId: target.id, tenantId: context.tenantId, workOrder: current, bundleId: target.bundleId, workOrderOperationId: target.workOrderOperationId, operationSeq: operation.seq, deviceId: context.deviceId, actorId: context.actorId })
-          tools.audit({ action: 'production.undoScan', recordType: 'OperationScan', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { correctsId: target.id, bundleId: target.bundleId, operationId: operation.id, clientScanId: input.clientScanId }, reason: UNDO_NOTE })
-          tools.audit({ action: 'production.undoScan', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { scanId: id, undoneId: target.id, bundleId: target.bundleId, operationId: operation.id }, reason: UNDO_NOTE })
-          tools.emit(scanEvent(current, row, operation.seq, 'FLOOR'))
+          await timingAfterUndoInCommand(tools, { undoId: id, reportId: target.id, tenantId: context.tenantId, workOrder: current, bundleId: target.bundleId, workOrderOperationId: target.workOrderOperationId, operationSeq: operation.seq, deviceId: context.deviceId, actorId: context.actorId, postedBy: context.postedBy })
+          if (entered) await trackDoneUndone(tools, { siteId: current.siteId, workOrderId: current.id, bundleId: target.bundleId, operationId: operation.id, workerId: target.workerId, reportId: target.id, undoId: id, track, deviceTime })
+          tools.audit({ action: 'production.undoScan', recordType: 'OperationScan', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { correctsId: target.id, bundleId: target.bundleId, operationId: operation.id, clientScanId: input.clientScanId }, reason: note })
+          tools.audit({ action: 'production.undoScan', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { scanId: id, undoneId: target.id, bundleId: target.bundleId, operationId: operation.id }, reason: note })
+          tools.emit(scanEvent(current, row, operation.seq, context.postedBy))
           return scanView(row, operations, locked.bundle.code, [])
         },
       )
@@ -975,9 +1008,15 @@ export async function reportScan(caller: CommandCaller, input: ReportInput) {
  * the bundle). The sender is the office: the chain's site, no device, production.scan.behalf (see Sender).
  */
 export async function reportFromOffice(caller: CommandCaller, siteId: string, input: ReportInput & { readonly onBehalf: OnBehalf }) {
-  const context = officeOf(caller)
-  const sender: Sender = { reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' }
-  return reportAnswer(await report(caller, { sender, mode: 'online' }, input))
+  return reportAnswer(await report(caller, { sender: officeSender(officeOf(caller), siteId), mode: 'online' }, input))
+}
+
+/**
+ * S5 N25 (owner round 2026-12-17): the office takes back a Done for it entered, through THIS undo (modules/production/onbehalf
+ * undo-report.ts finds who entered it). The same locks, row, work given back, audit and event as the floor's; the sender is the office.
+ */
+export async function undoFromOffice(caller: CommandCaller, siteId: string, input: UndoInput, enteredById: string | null) {
+  return scanAnswer(await undo(caller, { sender: officeSender(officeOf(caller), siteId), mode: 'online' }, input, enteredById))
 }
 
 function reportAnswer(outcome: Outcome) {

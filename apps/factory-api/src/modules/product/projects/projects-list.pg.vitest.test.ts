@@ -197,6 +197,25 @@ describe('B-TH-070 the projects list', () => {
     expect(await exported('lina', `view=ALL&party=${P3}`)).toEqual([])
     expect(await exported('ada', 'view=ALL')).toEqual(await listed('ada', 'view=ALL'))
     expect(await exported('ada', `view=ALL&party=${P3}`)).toEqual([P.B1.id])
+    // N33: the page writes `mine` as no term, and its views in its own words (the file held every project).
+    expect(await exported('ada', '')).toEqual(await listed('ada', ''))
+    expect(await exported('ada', 'view=onHold')).toEqual([P.O1.id])
+  })
+
+  it('N33: the filter bar narrows the list and the file alike; its choices stop at the brand the person reads', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    expect(sorted(await listed('ada', `view=ALL&${f(`customer:${P1},${P3};status:ACTIVE`)}`))).toEqual(sorted([P.A1.id, P.A2.id, P.B1.id]))
+    expect(await listed('ada', `view=ALL&${f('internal:yes')}`)).toEqual([P.O1.id])
+    expect(await listed('ada', `view=ALL&${f('due:late')}`)).toEqual([P.A2.id])
+    expect(await listed('ada', `view=ALL&${f('linked:Style,Quote')}`)).toEqual([P.A1.id])
+    // My projects beside a status: the closed ones I am in.
+    expect(await listed('ada', f('status:CLOSED'))).toEqual([P.C1.id])
+    expect((await call('ada', 'GET', `/projects?${f('colour:NERO')}`)).statusCode).toBe(400)
+    const choices = async (person: Person, field: string) => (await ok(person, 'GET', `/list-filters/products.projects/${field}`)).choices.map((one: Json) => one.value)
+    expect(sorted(await choices('ada', 'customer'))).toEqual(sorted([P1, P3]))
+    expect(await choices('lina', 'customer')).toEqual([P1])
+    expect(await listed('lina', `view=ALL&${f(`customer:${P3}`)}`)).toEqual([])
+    expect(sorted(await choices('lina', 'lead'))).toEqual(sorted([PEOPLE.ada, PEOPLE.pia]))
   })
 })
 

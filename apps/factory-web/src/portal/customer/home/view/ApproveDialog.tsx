@@ -7,7 +7,7 @@ import { Banner, ChangeReview, Field, KeyValue, type ChangeReviewItem } from '@n
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { SignBlock } from '@nexus/ui/components/SignBlock/index'
-import { Button, RadioCard, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, RadioCard, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Countdown, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../lib/i18n/format'
 import { useT } from '../../../../lib/i18n/provider'
@@ -15,6 +15,8 @@ import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import type { ApprovalRead, RevisedOrder } from '../api'
 import { ANSWER_LIMITS, approvalTitle, commentNeeded, decidedTone, decisionsOf, isPicture, referenceOf } from '../model'
 import { useHomeWords } from '../words'
+// PR-16 (CUS-02): the answer window's date and its countdown (`.fw-pch-due`) are styled there; the Waiting page draws this pop-up too.
+import '../customer-home.css'
 
 /**
  * pop:approve-dialog (design portal.customer.home; B-W2b-184's portal answer, the same body as the Approve link SCR-198):
@@ -217,9 +219,18 @@ function WhatWeAsk({ page, model }: { page: ApprovalRead; model: ApproveDialogMo
           {
             label: t('approve.due'),
             value: (
+              // PR-16 (CUS-02 "07/11/2026, 18:00Due now"): the date, then the time left in its own DS Pill — two things, apart in words
+              // too (the space) — red once the answer is due, else amber.
               <span className="fw-pch-due">
-                {at(page.request.dueAt)}
-                {waiting ? <Countdown to={page.request.dueAt} now={model.now} label={(left) => t('approve.dueIn', { left })} doneLabel={t('approve.dueNow')} /> : null}
+                <span>{at(page.request.dueAt)}</span>
+                {waiting ? (
+                  <>
+                    {' '}
+                    <Pill tone={Date.parse(page.request.dueAt) <= (model.now ?? Date.now()) ? 'danger' : 'warning'}>
+                      <Countdown to={page.request.dueAt} now={model.now} label={(left) => t('approve.dueIn', { left })} doneLabel={t('approve.dueNow')} />
+                    </Pill>
+                  </>
+                ) : null}
               </span>
             ),
           },
@@ -234,7 +245,8 @@ function WhatWeAsk({ page, model }: { page: ApprovalRead; model: ApproveDialogMo
 function KindContent({ page }: { page: ApprovalRead }) {
   const { t, locale, day } = useHomeWords()
   const order = page.content.revisedOrder
-  const facts = page.content.facts.length > 0 ? <KeyValue labelCase="sentence" items={page.content.facts.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} /> : null
+  const shown = [...page.content.facts, ...(page.content.priceFacts ?? [])] // owr-s3-asks: the amounts only with the price right
+  const facts = shown.length > 0 ? <KeyValue labelCase="sentence" items={shown.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} /> : null
   if (!order) {
     return facts ? (
       <section className="fw-pch-dsection" aria-labelledby="fw-pch-ask-facts">

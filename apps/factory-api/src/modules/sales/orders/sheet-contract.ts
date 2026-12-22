@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+import { newsCounts, waitCounts } from './page-contract' // s3-page (N14, N15)
 
 /**
  * owb-of1 (order workflow, plan.md § 5b, § 5c; the Shape FIXED in build/briefs/owb-of1.md — web A of3 and web B of5 code against it):
@@ -89,8 +92,12 @@ const sheetRow = output({
   number: z.string().nullable(),
   subject: z.string().nullable(),
   party: sheetParty,
-  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. */
+  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. N16: of the step SHOWN (a hand step's). */
   life,
+  /** N16 (owner round 2026-12-17): ORDER only — the life shown was set by hand (the chip says "set by hand"; the facts' own life beside it). */
+  byHand: output({ factsLife: life }).nullable().default(null),
+  /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
+  factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),
   promised: businessDate().nullable(),
   daysLate: z.number().int().nullable(),
@@ -116,7 +123,19 @@ const sheetRow = output({
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),
     next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
     paymentNotices: z.number().int(),
+    /** s3-after-print (N11): the customer changed a file after the print and nobody of the office pressed Seen yet (file-acts/after-print.ts). */
+    fileChangedAfterPrint: z.boolean(),
+    /** N15 (owner round 2026-12-17): what is new since the reader last opened it: sent by the customer, its files, its messages. */
+    ...newsCounts,
   }),
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2) — ADDITIVE
+  /** N15: something new the person has not read, or marked not read by hand: the row is bold. */
+  unread: z.boolean(),
+  /** N32: the first words the order was sent with, on one line; null: none. */
+  snippet: z.string().nullable(),
+  /** N14: how many things wait for the factory and for the customer, as the order's window lists them. */
+  waitCounts,
+  // ---- end s3-page
   restricted: z.boolean(),
   customerOnHold: z.boolean(),
   pieces: z.number().int(),
@@ -168,6 +187,7 @@ export const orderSheetContract = defineContract({
     limit: z.coerce.number().int().min(1).max(SHEET_LIMIT).default(50),
     /** owb-of-wf2 (W1): `true` under `life=all` adds the withdrawn rows (the toolbar's Withdrawn chip, prototype sheet.js showGone). */
     withdrawn: z.enum(['true', 'false']).optional(),
+    f: filterTerm(), // N33: the filter bar
   }),
   response: {
     200: output({

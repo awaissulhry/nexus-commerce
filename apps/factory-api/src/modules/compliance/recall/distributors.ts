@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { draftDistributorMessage } from '@nexus/factory-domain/compliance/recall/drafts'
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
 import {
@@ -16,7 +15,6 @@ import {
 } from '@nexus/factory-domain/compliance/recall/rules'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -24,7 +22,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
-import { changed as entryChanged, ENTRY_SCOPE } from '../register/register'
+import { changed as entryChanged, registerWall } from '../register/register'
 import { lockEntry, updateEntry, type EntryRecord } from '../register/store'
 import { traceOf } from '../register/trace'
 import type { DistributorNoticeView } from './contract'
@@ -146,7 +144,7 @@ export async function distributorViews(db: Reader, context: OfficeContext | null
   })
 }
 
-const reach = (context: OfficeContext): Prisma.DistributorNoticeWhereInput => ({ registerEntry: scopeWhere(actorOf(context), REGISTER_VIEW, ENTRY_SCOPE) as Prisma.PpeRegisterEntryWhereInput })
+const reach = (context: OfficeContext): Prisma.DistributorNoticeWhereInput => ({ registerEntry: registerWall(actorOf(context)) }) // FR-1i (review F-H2): the register's own wall
 
 async function readNotice(db: Reader, context: OfficeContext, noticeId: string): Promise<NoticeRow> {
   uuidOr404(noticeId, DISTRIBUTOR_NOT_FOUND)

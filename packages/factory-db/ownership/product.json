@@ -56,7 +56,7 @@
       }
     },
     "Colourway": {
-      "about": "The office keeps a style's colourways. The floor reads them.",
+      "about": "The office keeps a style's colourways. The floor reads them. s2-lines-tabs (owner round 2026-12-17, session 2 PR 3, D7): a colour added to a product of our range in one customer's words names that customer (brandPartyId): the API shows it to no other customer (the floor reads it as it reads a style's own brand).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {

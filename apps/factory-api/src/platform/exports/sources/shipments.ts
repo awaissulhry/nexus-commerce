@@ -2,23 +2,25 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { SHIPMENT_STATUSES, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import { listShipments, type ListShipmentsQuery } from '../../../modules/shipping/shipments/shipments'
-import { defineExportSource } from '../source'
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { queueShipmentIds } from '../../../modules/shipping/queue/queue'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Warehouse › Shipments (SCR-066, `/warehouse/shipments`): the export of the list as the screen shows it. The address is
  * the list's own (apps/factory-web areas/warehouse/shipments model.ts rowsFromAddress / rowsQuery / listAddress):
- * `?rows=today|DRAFT|PACKED|SHIPPED|DELIVERED|RETURNED|CANCELLED|evidence|all` (nothing: the ship-today queue, what has
- * not left yet), `?q=`, `?carrier=` (a cut-off card's carrier: today's rows of that carrier, own van `SENDER` or the
- * customer `RECIPIENT`, `none` without one). Read through the module's listShipments (shipping.view, its companies,
+ * `?rows=today|atRisk|open|DRAFT|PACKED|SHIPPED|DELIVERED|RETURNED|CANCELLED|evidence|exceptions|all` (nothing: Ship today),
+ * `?q=`, `?f=` (N33: the filter bar), and one carrier or site as `?carrier=` (own van `SENDER`, the customer `RECIPIENT`, `none`
+ * without one) and `?site=`. N33 repairs: the site was forgotten; Ship today, At risk and Exceptions gave every open shipment, and now
+ * the ones those grids show (each shipment once). Read through the module's listShipments (shipping.view, its companies,
  * sites and customers), a page at a time. Freight charged is the price grain: absent without it. "When" writes the day
  * a shipment left or was cancelled; today's cut-off countdown of an open shipment is the screen's only. Tracking lists
  * the first parcels' numbers (the list reads at most three per shipment); B-OS-023: then the numbers typed by hand.
  */
 
 type Row = Awaited<ReturnType<typeof listShipments>>['shipments'][number]
-type Query = Omit<ListShipmentsQuery, 'cursor' | 'limit'> & { readonly carrier: string | null }
-
-const carrierKey = (row: Pick<Row, 'transportBy' | 'carrierCode'>): string => (row.transportBy !== 'CARRIER' ? row.transportBy : (row.carrierCode ?? 'none'))
+/** `grid`: a grid worked out in code, whose shipments are found first. */
+type Query = Omit<ListShipmentsQuery, 'cursor' | 'limit' | 'ids'> & { readonly grid?: 'today' | 'atRisk' }
 const isStatus = (value: string): value is ShipmentStatus => (SHIPMENT_STATUSES as readonly string[]).includes(value)
 
 export const shipments = defineExportSource<Query, Row>({
@@ -27,15 +29,21 @@ export const shipments = defineExportSource<Query, Row>({
   query(address) {
     const rows = address.get('rows') ?? 'today'
     const q = address.get('q')?.trim().slice(0, 80) || undefined
-    if (rows === 'all') return { q, carrier: null }
-    if (rows === 'evidence') return { q, evidence: 'open', carrier: null }
-    if (isStatus(rows)) return { q, status: rows, carrier: null }
-    return { q, open: 'true', carrier: address.get('carrier') || null }
+    const f = barTermWith(address, SHIPMENT_FILTERS, { carrier: address.get('carrier'), site: address.get('site') }) // N33
+    // A search looks at every shipment of the view, as the page's search grid does; without one, the view's own rows.
+    const terms = { q, ...(f ? { f } : {}) }
+    if (rows === 'all') return terms
+    if (rows === 'evidence') return { ...terms, evidence: 'open' }
+    if (rows === 'open') return { ...terms, open: 'true' }
+    if (rows === 'exceptions') return { ...terms, problem: true }
+    if (isStatus(rows)) return { ...terms, status: rows }
+    return { ...terms, grid: rows === 'atRisk' ? 'atRisk' : 'today' }
   },
   async read(caller, query, cursor, limit) {
-    const { carrier, ...filter } = query
-    const page = await listShipments(caller, { ...filter, cursor: cursor ?? undefined, limit })
-    return { rows: carrier ? page.shipments.filter((row) => carrierKey(row) === carrier) : page.shipments, next: page.nextCursor }
+    const { grid, ...filter } = query
+    const ids = grid ? await queueShipmentIds(caller, grid, query.f) : undefined
+    const page = await listShipments(caller, { ...filter, ids, cursor: cursor ?? undefined, limit })
+    return { rows: page.shipments, next: page.nextCursor }
   },
   columns: {
     number: { value: (row) => row.number },

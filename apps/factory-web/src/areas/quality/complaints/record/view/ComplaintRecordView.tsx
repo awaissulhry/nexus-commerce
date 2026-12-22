@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useId, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Link2, Pencil, ScanLine, ShieldAlert, Unlink } from 'lucide-react'
@@ -279,7 +280,7 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
                 {model.photos.map((photo, at) =>
                   photo.src ? (
                     <a key={photo.id} role="listitem" className="fw-cmp-photo" href={photo.src} target="_blank" rel="noreferrer" aria-label={t('photos.open', { n: at + 1 })}>
-                      <img src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
+                      <StoreImage src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
                     </a>
                   ) : (
                     <span key={photo.id} role="listitem" className="fw-q-hint">
@@ -304,7 +305,7 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
                   { label: t('field.shipment'), value: complaint.shipment ? <DocLink href={model.hrefs[`Shipment:${complaint.shipment.id}`]} label={complaint.shipment.number} /> : '—' },
                   { label: t('field.return'), value: complaint.return?.number ?? '—' },
                   { label: t('field.style'), value: complaint.style ? `${complaint.style.code} · ${complaint.style.name}` : '—', hint: complaint.size ? t('field.sizeValue', { size: complaint.size }) : undefined },
-                  { label: t('field.garment'), value: say(t, garmentWords(complaint)) || '—', hint: complaint.garment ? t('garment.found', { day: formatDate(dayAt(complaint.garment.madeOn), { locale }), workOrder: complaint.garment.workOrderNumber, batch: complaint.garment.batchNumber ?? '—' }) : complaint.serial ? t('garment.unknownSerial') : undefined },
+                  { label: t('field.garment'), value: say(t, garmentWords(complaint)) || '—', hint: complaint.garment ? t('garment.found', { day: formatDate(dayAt(complaint.garment.madeOn), { locale }), workOrder: complaint.garment.workOrderNumber ?? '—', batch: complaint.garment.batchNumber ?? '—' }) : complaint.serial ? (complaint.garmentHidden ? t(`garment.hidden.${complaint.garmentHidden}`, { serial: complaint.serial }) : t('garment.unknownSerial')) : undefined }, // FR-1
                   {
                     label: t('field.evidence'),
                     value: evidenceHref(model.prefix, complaint.evidence) ? (

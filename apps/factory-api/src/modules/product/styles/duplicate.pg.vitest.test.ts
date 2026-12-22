@@ -200,7 +200,7 @@ describe('a subcontracted routing step (PRD-120)', () => {
 describe('copying a style (PRD-011)', () => {
   it('offers each part with what it holds, and says why one cannot be picked', async () => {
     const offer = (await ok('engineer', 'GET', `/product/styles/${jacket}/duplicate`)).offer
-    expect(offer).toMatchObject({ source: { id: jacket, code: 'SEED-JKT-01', status: 'ACTIVE' }, revision: { id: revision1, revision: 1, status: 'RELEASED' }, colourways: 2, droppedSizes: [] })
+    expect(offer).toMatchObject({ source: { id: jacket, code: 'SEED-JKT-01', status: 'ACTIVE' }, revision: { id: revision1, revision: 1, status: 'RELEASED' }, colourways: 2, customerColourways: 0, droppedSizes: [] })
     // W2b (B-W2b-25): each reason also as a code with its facts.
     const facts = (more: Json = {}) => ({ style: 'SEED-JKT-01', revision: null, label: null, labelRevision: null, permission: null, everyCompany: false, ...more })
     const can = { reasonCode: null, reasonFacts: null }
@@ -309,6 +309,35 @@ describe('copying a style (PRD-011)', () => {
     } finally {
       await admin(`UPDATE "Colourway" SET status = 'ACTIVE' WHERE id = $1`, [red.id])
       await admin(`UPDATE "Size" SET status = 'ACTIVE' WHERE "scaleId" = $1 AND code = '54'`, [seedId('product:size-scale:EU-JKT')])
+    }
+  })
+
+  // s2-lines-tabs (the brand wall, D7). Written, not run (the Owner's rule: the database tests at the end).
+  it('BRAND WALL: a colour made for one customer comes along only in that customer\'s own copy', async () => {
+    const [{ brand }] = (await admin<{ brand: string }>(`SELECT "brandPartyId" AS brand FROM "Style" WHERE id = $1`, [jacket])) as [{ brand: string }]
+    const theirs = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Style" SET "brandPartyId" = NULL WHERE id = $1`, [jacket])
+      await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name, "brandPartyId") VALUES ($1, $2, $3, 'ALPHA001', 'Alpha teal', $4)`, [theirs, tenant, jacket, brand])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    try {
+      const copyOf = async (body: Json) => {
+        const copy = await ok('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { name: 'Made-up copy', parts: ['BOM'], ...body }, 201)
+        return { codes: copy.style.colourways.map((colourway: Json) => colourway.code), said: copy.noteCodes.filter((note: Json) => note.code === 'COLOURWAYS_CUSTOMER').map((note: Json) => note.count) }
+      }
+      // The window says it before and after: one colour of a customer stays behind.
+      expect((await ok('engineer', 'GET', `/product/styles/${jacket}/duplicate`)).offer).toMatchObject({ colourways: 2, customerColourways: 1 })
+      expect(await copyOf({ code: 'SEED-JKT-21' })).toEqual({ codes: ['BLK', 'RED'], said: [1] })
+      // The copy's colours are made in one instant: its read lists them by code (store.ts: by when made, then by code).
+      expect(await copyOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual({ codes: ['ALPHA001', 'BLK', 'RED'], said: [] })
+    } finally {
+      await admin('SET session_replication_role = replica')
+      await admin('DELETE FROM "Colourway" WHERE id = $1', [theirs])
+      await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jacket, brand])
+      await admin('SET session_replication_role = DEFAULT')
     }
   })
 

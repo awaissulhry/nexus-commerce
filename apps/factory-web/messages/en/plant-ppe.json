@@ -72,8 +72,6 @@
       "replace": "Replacements due",
       "all": "Everyone"
     },
-    "role": "Role",
-    "allRoles": "All roles",
     "col": {
       "person": "Person",
       "role": "Role",
@@ -143,11 +141,6 @@
     "personChip": "Person: {name}",
     "onePerson": "one person",
     "clearPerson": "Show every person",
-    "itemChip": "Item: {item}",
-    "oneItem": "one item",
-    "clearItem": "Show every item",
-    "datesChip": "From {from} to {to}",
-    "clearDates": "Show every date",
     "failed": "Couldn't read the issues.",
     "noneFiltered": "No line matches these filters",
     "emptyTitle": "No issues yet",

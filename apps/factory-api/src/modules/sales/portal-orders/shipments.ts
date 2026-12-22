@@ -10,6 +10,7 @@ import {
   trackingLinkOf,
   TRACKING_WORDS,
 } from '@nexus/factory-domain/sales/portal-orders/shipments'
+import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { partnerOrder, portalReader } from './access'
 import { latestByShipment, progressOfLines } from './orders'
 import { dayOrNull, hasLeft, liveDdts, namesOf, readLines, readPapers, readParcels, readShipmentLines, readShipments, readTracking, shippedPieces, type PortalShipmentRow, type PortalTrackingRow } from './store'
@@ -18,6 +19,10 @@ import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' 
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking' // B-OP-034: a typed link, https only
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules' // B-OS-006
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
+// Box labels with a QR (2026-12-22): the boxes of each shipment, what is in them and which arrived.
+import { isBoxReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { portalBoxReader } from '../../shipping/box-receipt/portal'
+import { boxesOf } from '../../shipping/box-receipt/store'
 // owb-po-lms1: the order's returns and complaints (the cases' own rights and open rule).
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_COMPLAINTS_VIEW, PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
@@ -58,8 +63,9 @@ const etaOf = (shipment: PortalShipmentRow): string | null => {
   return eta ? toUtcIso(eta) : null
 }
 
-function eventView(event: PortalTrackingRow, parcelSeq: number | null) {
-  return { at: toUtcIso(event.occurredAt), status: event.status, words: TRACKING_WORDS[event.status], description: event.description, location: event.location, parcelSeq }
+/** `place` (N22): whether the reader sees where the parcel is (a designer without the addresses: our words only, not the carrier's). */
+function eventView(event: PortalTrackingRow, parcelSeq: number | null, place: boolean) {
+  return { at: toUtcIso(event.occurredAt), status: event.status, words: TRACKING_WORDS[event.status], description: place ? event.description : null, location: place ? event.location : null, parcelSeq }
 }
 
 /** B-OP-044: the customer's other orders on a shipment, with their pieces, by their own number (never another customer's). */
@@ -86,8 +92,11 @@ function otherOrdersOn(
 export async function orderShipments(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
+  // N22 (session 6): a designer who does not see the addresses reads the steps, the tracking and the pieces; the shipping papers and the
+  // places the carrier names are left out.
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id })
   const read = await request.withClient(async (client) => {
-    const lines = await readLines(client, [order.id])
+    const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): a parcel may still name one; nothing of it is to ship
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     const ids = shipments.map((row) => row.id)
     // ── B-OP-044 (order page N6): a shared shipment shows this order's own lines, and the customer's other orders it carries
@@ -109,7 +118,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
       parcels: await readParcels(client, ids),
       tracking: await readTracking(client, ids),
       ddts: await liveDdts(client, ids),
-      papers: await readPapers(client, ids, reader.seesPrices), // of-fx6s (B-OF-005)
+      papers: sees.address ? await readPapers(client, ids, reader.seesPrices) : [], // of-fx6s (B-OF-005); N22
     }
   })
   // fix-wall-1: a paper whose content is another customer's (an old copy of a mixed lot's photo on the shipment) is not listed.
@@ -117,6 +126,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   // owb- po2.6 (S3's seam, ss1): a shipment that goes through the factory's warehouse first — where it is there, as S3 answers it (the
   // tenant's scope after the partner read found the shipments; S3's party filter keeps the brand wall; no person field).
   const legs = await reader.inTenant((client) => atWarehouseOf(client, { partyId: reader.session.partyId, shipmentIds: read.shipments.map((row) => row.id) }))
+  const boxes = await reader.inTenant((client) => boxesOf(client, read.shipments, portalBoxReader(reader)))
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))]))
   const lineOf = new Map(read.lines.map((line) => [line.id, line]))
   const styleOf = (lineId: string) => {
@@ -132,7 +142,8 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   const latest = latestByShipment(read.tracking)
 
   const shipments = read.shipments.map((shipment) => {
-    const events = read.tracking.filter((event) => event.shipmentId === shipment.id)
+    // A box received by a person is the boxes' own state (`boxes`), never the carrier's news: received at the factory's warehouse is not delivered.
+    const events = read.tracking.filter((event) => event.shipmentId === shipment.id && !isBoxReceiptEvent(event))
     const status = customerShipmentStatusOf(shipment.status, latest.get(shipment.id) ?? [])
     return {
       id: shipment.id,
@@ -170,10 +181,10 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
             trackingLink: number === null ? null : trackingLinkOf(customerUrlOfParcel(parcel)), // B-OS-022
             status: last?.status ?? null,
             words: last ? TRACKING_WORDS[last.status] : null,
-            lastEvent: last ? eventView(last, parcel.seq) : null,
+            lastEvent: last ? eventView(last, parcel.seq, sees.address) : null,
           }
         }),
-      events: [...events].reverse().map((event) => eventView(event, event.parcelId ? (parcelSeq.get(event.parcelId) ?? null) : null)),
+      events: [...events].reverse().map((event) => eventView(event, event.parcelId ? (parcelSeq.get(event.parcelId) ?? null) : null, sees.address)),
       // B-OP-044: this order's own lines first and only (another order's pieces are counted below).
       lines: read.contents
         .filter((row) => row.shipmentId === shipment.id && lineOf.has(row.salesOrderLineId))
@@ -182,6 +193,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
       // B-OP-044 (N6): "also N pieces of your order #12": the customer's other orders on this shipment (B-OP-047: N6 on).
       otherOrders: otherOrdersOn(read, shipment.id, order.partyId),
       papers: read.papers.filter((file) => file.recordId === shipment.id && !walled.has(file.id)).map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, versionNo: file.versionNo })),
+      boxes: ((view) => (view && view.boxes.length > 0 ? view : null))(boxes.get(shipment.id)),
       atWarehouse: legs.get(shipment.id) ?? null, // owb- po2.6: S3's value as is (null: it goes straight to the customer)
     }
   })
@@ -233,7 +245,7 @@ export async function claimsOf(reader: ReturnType<typeof portalReader>, order: {
   const read = await reader.inTenant(async (client) => {
     const where = { companyId: place.companyId, partyId: place.partyId, salesOrderId: order.id }
     const rmas = returns ? await client.returnAuthorisation.findMany({ where, select: { id: true, status: true, channel: true, requestedAt: true, customerNote: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], take: 50 }) : []
-    const lines = rmas.length > 0 ? await client.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) } }, select: { returnId: true, seq: true, description: true }, orderBy: [{ seq: 'asc' }] }) : []
+    const lines = rmas.length > 0 ? await client.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) }, removedAt: null /* s4 (N28) */ }, select: { returnId: true, seq: true, description: true }, orderBy: [{ seq: 'asc' }] }) : []
     const cases = await client.complaint.findMany({ where, select: { id: true, status: true, channel: true, receivedAt: true, description: true }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: 50 })
     return { rmas, lines, cases }
   })

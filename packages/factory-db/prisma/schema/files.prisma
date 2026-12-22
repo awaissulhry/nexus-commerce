@@ -147,6 +147,12 @@ model StoredFile {
   keptInsideAt     DateTime?      @db.Timestamptz(3)
   /// Who kept it inside: the office user (no reference, as createdById). Hidden from the floor and partner roles.
   keptInsideById   String?        @db.Uuid
+  /// s4 (session 4 of the Owner round 2026-12-17, N30, ADDITIVE): its place among its record's photos, from 0 (0 = the main
+  /// one); null = not placed: after the placed ones, oldest first. A tag the office sets on a live file, not its content (the
+  /// files guard leaves it out of what never changes). Null or 0 and more: the CHECK `StoredFile_seq_placed`
+  /// (…_files_photo_order). No Prisma default: NULL for every old row. Hidden from the floor and partner roles
+  /// (ownership/files.json): the API answers the photos in order, never the number.
+  seq              Int?
   version          Int            @default(1)
   createdAt        DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
@@ -307,6 +313,9 @@ model StoredFile {
   scanCodePlacements     ScanCodePlacement[]        @relation("ScanCodePlacementFile")
   // owr-s3-6: the scan code's place on a measurement page of this sheet.
   measurementPagePlacements MeasurementPagePlacement[] @relation("MeasurementPagePlacementFile")
+  // packing.prisma (box labels, 2026-12-22): the box labels it is a logo of.
+  markTemplateLogos       ShippingMarkTemplate[] @relation("ShippingMarkTemplateLogo")
+  markTemplateSecondLogos ShippingMarkTemplate[] @relation("ShippingMarkTemplateSecondLogo")
 
   @@unique([tenantId, storageKey])
   // The target of the tenant-safe references from other rows (a company's logo, a document's PDF).
@@ -403,11 +412,15 @@ enum FileCategory {
 
 /// Where a file is: PENDING_UPLOAD (row written, the upload not confirmed) → AVAILABLE (confirmed) or QUARANTINED (it
 /// did not match what was announced); any of them → DELETED (final; its object removed from the store).
+/// Session 3 PR 1 (owner round 2026-12-17, N11 "files like Gmail"): AVAILABLE → REMOVED (a person took it out of an order's
+/// files: the bytes stay, it can come back) and REMOVED → AVAILABLE (put back); REMOVED → DELETED only by a system purge
+/// (privacy erasure, a dated retention or expiry purge; the API's file machine refuses every person's delete of it).
 enum FileStatus {
   PENDING_UPLOAD
   AVAILABLE
   QUARANTINED
   DELETED
+  REMOVED
 }
 
 /// The virus scan of a file (PLT-245): NOT_SCANNED → PENDING → CLEAN | INFECTED | FAILED; CLEAN | FAILED → PENDING

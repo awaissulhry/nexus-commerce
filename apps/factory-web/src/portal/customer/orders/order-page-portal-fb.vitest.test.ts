@@ -49,6 +49,16 @@ function lookOf(record: DraftRecord, asks: readonly PortalFileAsk[] = []): Reque
   }
 }
 
+describe('N22 (session 6) — a hidden address and the fact “Designers see” on a Draft / Sent order', () => {
+  it('the delivery says "Hidden by your Admin"; the page’s own fact stands under the book’s', () => {
+    const record = draftOf({ status: 'SENT', lines: true })
+    const overview = (look: RequestLook) => textOf(render(createElement(RequestOverview, { frame: frameOf(record), look, href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, page: null, actions: {} as RequestTabActions })))
+    expect(overview({ ...lookOf(record), delivery: null, deliveryHidden: true })).toContain('Hidden by your Admin')
+    expect(overview({ ...lookOf(record), designersSee: 'DESIGNERS-SEE' })).toContain('DESIGNERS-SEE')
+    expect(overview(lookOf(record))).not.toContain('Hidden by your Admin')
+  })
+})
+
 describe('H7 — the Draft / Sent page draws the confirmed order’s Overview (P/rec.js:83-138)', () => {
   it('a draft: Where your order is (Draft · every step to come · NEXT STEP · Progress by line Not started), the flowing cards, no "Nothing waits" kit', () => {
     const text = textOf(drawCase('draft'))
@@ -109,7 +119,7 @@ describe('H7 — the Draft / Sent page draws the confirmed order’s Overview (P
     const onChanges = vi.fn()
     // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" is the one-press act (onDesignerHelp); the chat stays onAsk.
     const actions: RequestTabActions = { onAsk, onDesignerHelp: vi.fn(), onChanges, onMockupBig: vi.fn(), onPicture: vi.fn() }
-    const text = textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, written: null, actions })))
+    const text = textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, page: null, actions })))
     for (const words of ['Need help with the graphics?', 'Ask the factory designer', 'All changes', 'Open big']) expect(text, words).toContain(words)
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),")
@@ -138,8 +148,10 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
     const look = lookOf(record, [ASK()])
     const actions: RequestTabActions = { onPicture: vi.fn(), onAddFile: vi.fn(), onAskFile: vi.fn(), onDownloadAll: vi.fn(), files: { onOrderOpen: vi.fn() } }
     const text = textOf(render(createElement(RequestFiles, { title: 'Your order · Race suits', lines: look.lines, files: look.files, actions })))
-    for (const words of ['3 files.', '1 file still waits.', 'Waiting for files', 'The logo as a vector file', 'Uploads it: the factory', 'Ask the factory for a file…', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups', 'mockup-front.png'])
+    for (const words of ['3 files.', '1 file still waits.', 'Waiting for files', 'The logo as a vector file', 'Uploads it: the factory', 'Ask the factory for a file…', 'The picture of the order…', 'Download all', 'Add a file…', 'mockup-front.png'])
       expect(text, words).toContain(words)
+    // s3-files (owner round 12-17, N31; pin moved on purpose — the shared list): ONE list of tiles, no group heads.
+    for (const head of ['Your order', 'Lines & mockups']) expect(text, head).not.toContain(head)
     // a sent order takes no new file (the server's rule): no Add a file…
     const sent = lookOf(draftOf({ status: 'SENT', lines: true }))
     expect(textOf(render(createElement(RequestFiles, { title: 'Your order 7', lines: sent.lines, files: sent.files, actions })))).not.toContain('Add a file…')
@@ -183,7 +195,7 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
     expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })')
     expect(page).toContain("ask: (body, key) => askOnRequest(api, id, body, key),")
     // owr-s1-p4 (FINISH PORTAL H6): a file of the request is a REFERENCE; "Attach a mockup" on a line files its LOGO (the line's mockup).
-    expect(page).toContain("draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE'")
+    expect(page).toContain("putDraftFile(draftPort, id, file, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', lineId: place.lineId, name })")
     expect(page).toContain('zip: () => downloadRequestFilesZip(api, id),')
   })
 })

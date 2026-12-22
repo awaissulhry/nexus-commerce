@@ -13,12 +13,13 @@ import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar'
 import type { Order } from '../../../api'
 import { dayInstant } from '../../../model'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
-import type { OrderRecordModel } from '../../record-model'
+import type { OrderRecordActions, OrderRecordModel } from '../../record-model' // FR-10 (R2 #10): + the actions (the baskets' Try again)
 import { healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model'
 import { whereStripsOf } from '../../overview/where' // owr-a-f8a (W6): Problems & holds' own count, for "Nothing stops this order."
 import { gatesOf } from '../../links/model'
 import { healthWhyOf, nowStateOf, rushFlagsOf, urgencyOf, type HealthWhy } from '../../production/now'
-import { flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now'
+import { basketsFailedOf, flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now' // FR-10: + basketsFailedOf
+import { PartFailed } from '../../../../../../lib/record-sections/Kit' // FR-10 (R2 #10): a failed baskets read says so
 import { useFlowWords } from '../../flow-words'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
 import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8b (W6): "since 28/11", as Dates & plan
@@ -67,8 +68,10 @@ export function useHealthWhyWords(): (entry: HealthWhy) => string {
  * followed yet: …") with the stored health word beside it, the departments as tiles (S5's baskets per department), "Passed:" (the
  * order's own pieces per step — the production read's counts, never guessed — and "Ready k of n" baskets) and "On it:" (the workers S5's
  * office read names). Draws its model; fetches nothing.
+ * FR-10 (fix round 2026-12-21, R2 #10): the baskets' first read failed (after its one quiet 429 retry) — "Couldn't load Baskets" with
+ * its own Try again (actions.flow.onBaskets) where the sentence stood; never a silent nothing ("No basket yet" lost).
  */
-export function FlowNow({ order, model }: { readonly order: Order; readonly model: OrderRecordModel }): ReactElement | null {
+export function FlowNow({ order, model, actions }: { readonly order: Order; readonly model: OrderRecordModel; readonly actions?: OrderRecordActions }): ReactElement | null {
   const f = useFlowWords()
   const t = useT('orders') // owr-a-f8a (row 28): the flags' words, the older face's own
   const locale = useLocale()
@@ -118,6 +121,7 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   const flags = rushFlagsOf(urgencyOf(headline, read?.work ?? null), model.depth?.depth.value?.priority.level ?? headline?.urgency.officePriority.level)
   const started = order.status !== 'PENDING_APPROVAL'
   const baskets = model.flow.baskets
+  const basketsFailed = basketsFailedOf(model.flow) // FR-10 (R2 #10)
   const sentence = nowSentenceOf({ status: order.status, baskets, locale, printed: printedOnceOf(order.chain) /* owr-gh-s2-flow-words (T6) */ })
   const ready = readyOfBaskets(baskets)
   const hasBaskets = !!baskets && baskets.length > 0
@@ -160,6 +164,7 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
         {said ? <span>{said}</span> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
         {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
       </p>
+      {basketsFailed ? <PartFailed part={f('owr.baskets.title')} problem={basketsFailed} onRetry={() => actions?.flow?.onBaskets?.()} /> : null}
       {/* owr-s2-16 (look round 2 S2-14; prototype rec.js:443 `n ? deptStrip : ''`, `passed`): the route's departments as tiles and
           "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). owr-s2-tiles: only the
           order's own routes' departments (use-order-flow routeTilesOf), each with its baskets' pictures (P `basketPic(b, 30)`). */}

@@ -5,9 +5,12 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_OVERTIME_APPROVE, PEOPLE_OVERTIME_MANAGE, PEOPLE_SHIFTS_VIEW } from '@nexus/factory-domain/people/shifts/permissions'
 import { overtimeActionRefusal, overtimePlanProblems, overtimeStageOf, type OvertimeAction, type OvertimeStatus } from '@nexus/factory-domain/people/shifts/rules'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { OVERTIME_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf, todayOf, wallOf } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { blocking, overtimeChecks, type OvertimePlan, type WarningOut } from './checks'
 import { employmentIssue, fullName, peopleFacts, type PlannedPerson } from './planner'
@@ -161,7 +164,24 @@ export interface ListQuery {
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly stage?: OvertimeStatus | undefined
+  /** N33: the filter bar (OVERTIME_REQUEST_FILTERS). */
+  readonly f?: string | undefined
 }
+
+/** The requests this person sees: the list's wall, and its bar's choices' (N33). */
+export const overtimeRequestWall = (actor: Actor): Prisma.OvertimeRequestWhereInput => wallOf(actor, PEOPLE_SHIFTS_VIEW) as Prisma.OvertimeRequestWhereInput
+
+/** The stage the list says (overtimeStageOf), asked of the database: an asked request reads AGREED once somebody said yes. */
+export const stageWhere = (stage: OvertimeStatus): Prisma.OvertimeRequestWhereInput =>
+  stage === 'AGREED' ? { OR: [{ status: 'AGREED' }, { status: 'ASKED', agreements: { some: { answer: 'AGREED' } } }] } : stage === 'ASKED' ? { status: 'ASKED', agreements: { none: { answer: 'AGREED' } } } : { status: stage }
+
+const requestBar = (context: OfficeContext, term: string | undefined, today: BusinessDate) =>
+  filterWhere<typeof OVERTIME_REQUEST_FILTERS, Prisma.OvertimeRequestWhereInput>(OVERTIME_REQUEST_FILTERS, asksOf(actorOf(context), OVERTIME_REQUEST_FILTERS, term), {
+    date: (ask) => dayWhere<Prisma.OvertimeRequestWhereInput>(ask, { today, column: (date) => (date ? { date } : { id: { in: [] } }) }),
+    line: ({ values }) => ({ lineId: { in: [...values] } }),
+    stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OvertimeStatus)) }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
 
 /** GET /people/overtime-requests: from a week ago to six weeks ahead unless asked. */
 export async function listRequests(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
@@ -170,15 +190,15 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
   const from = query.from ?? plusDays(today, -7)
   const to = query.to ?? plusDays(today, 42)
   return caller.withClient(async (client) => {
-    const stage = query.stage
     const rows = await client.overtimeRequest.findMany({
       where: {
         AND: [
-          scopeOf(context, PEOPLE_SHIFTS_VIEW) as Prisma.OvertimeRequestWhereInput,
+          overtimeRequestWall(actorOf(context)),
           { date: { gte: dateOf(from), lte: dateOf(to) } },
           query.siteId ? { siteId: query.siteId } : {},
           query.lineId ? { lineId: query.lineId } : {},
-          stage === 'AGREED' ? { status: { in: ['ASKED', 'AGREED'] } } : stage ? { status: stage } : {},
+          query.stage ? stageWhere(query.stage) : {},
+          requestBar(context, query.f, today),
         ],
       },
       select: REQUEST_SELECT,
@@ -190,8 +210,6 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
     const views = []
     for (const row of rows) {
       const view = requestView(row, counts.get(row.id)!, names)
-      if (stage === 'AGREED' && view.stage !== 'AGREED') continue
-      if (stage === 'ASKED' && view.stage !== 'ASKED') continue
       let warn = 0
       let block = 0
       if (row.status !== 'DONE' && row.status !== 'CANCELLED' && dayOf(row.date) >= today) {

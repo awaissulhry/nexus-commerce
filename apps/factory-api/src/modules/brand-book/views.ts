@@ -6,6 +6,9 @@ import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sal
 import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import type { HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16
+import { handStepOf, standingStepsOf } from '../sales/orders/step-read' // N16: the step shown (the ONE read)
+import type { BookReader } from './access'
 
 /**
  * The reads of the brand's book (owr-s3-1), all in the partner scope (the party's rows only; another brand's are as unknown as a
@@ -45,6 +48,8 @@ export interface BookOrder {
   readonly subject: string | null
   /** SalesOrder status (CONFIRMED … DELIVERED) or the request's (DRAFT, SENT …): the web's life words. */
   readonly status: string
+  /** N16: the step the office shows this customer by hand (the order page's own rule); null: the facts. Never who, why or "by hand". */
+  readonly handStep: HandStep | null
   readonly promiseDate: string | null
   readonly currency: string
   readonly companyId: string
@@ -64,6 +69,8 @@ export async function indexOrders(client: Client, records: readonly { readonly r
   const requests = requestIds.length ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: REQUEST_COLUMNS }) : []
   const orderIds = [...new Set([...records.filter((r) => r.recordType === 'SalesOrder').map((r) => r.recordId), ...requests.flatMap((r) => (r.salesOrderId ? [r.salesOrderId] : []))])]
   const orders = orderIds.length ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: ORDER_COLUMNS }) : []
+  // N16: only the steps the office shows the customer (D1), so the book says the same step as the order's page.
+  const standing = await standingStepsOf(client, orderIds, { customer: true })
   // The subject of an order is the one of the Draft or Sent order it was confirmed from.
   const fromRequests = orderIds.length ? await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds } }, select: { salesOrderId: true, subject: true } }) : []
   const subjectOf = new Map(fromRequests.flatMap((r) => (r.salesOrderId && r.subject ? [[r.salesOrderId, r.subject] as const] : [])))
@@ -77,6 +84,7 @@ export async function indexOrders(client: Client, records: readonly { readonly r
     customerRef: order.customerRef,
     subject: subjectOf.get(order.id) ?? null,
     status: order.status,
+    handStep: handStepOf(order.status as SalesOrderStatus, standing.get(order.id)),
     promiseDate: day(order.promiseDate),
     currency: order.currency,
     companyId: order.companyId,
@@ -94,6 +102,7 @@ export async function indexOrders(client: Client, records: readonly { readonly r
       customerRef: request.customerRef,
       subject: request.subject,
       status: request.status,
+      handStep: null,
       promiseDate: day(request.requestedDate),
       currency: request.currency,
       companyId: request.companyId,
@@ -185,7 +194,7 @@ export const moneyOfCustomer = (row: Pick<CustomerRow, 'orders' | 'payments'>): 
 
 /** One of the brand's orders in the portal's words (the contract's OrderRef), under the record its link names. */
 export function orderRefOf(order: BookOrder, record: { readonly recordType: RecordType; readonly recordId: string }) {
-  const answer = order.kind === 'ORDER' ? orderLifeOf({ order: { status: order.status as SalesOrderStatus } }) : orderLifeOf({ request: { status: order.status as RequestStatus } })
+  const answer = order.kind === 'ORDER' ? orderLifeOf({ order: { status: order.status as SalesOrderStatus, handStep: order.handStep } }) : orderLifeOf({ request: { status: order.status as RequestStatus } })
   return {
     recordType: record.recordType,
     recordId: record.recordId,
@@ -237,9 +246,10 @@ const dayText = (value: Date): string => value.toISOString().slice(0, 10)
 
 /**
  * One customer as every screen of the book reads it (the contract's Customer). Money (each saleAmount, the payments, the money) only
- * for a person with the price grain: left out otherwise (the contract marks it too).
+ * for a person with the price grain: left out otherwise (the contract marks it too). N22 (session 6): a designer who does not see the
+ * contact details reads its people's names and roles, no address and no delivery (`detailsHidden`).
  */
-export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: boolean) {
+export function customerViewOf(row: CustomerRow, facts: BookFacts, { seesPrices, seesEndCustomers }: Pick<BookReader, 'seesPrices' | 'seesEndCustomers'>) {
   const sum = moneyOfCustomer(row)
   return {
     id: row.id,
@@ -250,8 +260,9 @@ export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: b
     erased: row.erasedAt !== null,
     version: row.version,
     archivesOnDelete: row._count.orders > 0 || row._count.payments > 0,
-    contacts: row.contacts,
-    addresses: row.addresses.map((address) => ({ ...address, line: addressLineOf(address) })),
+    contacts: seesEndCustomers ? row.contacts : row.contacts.map((contact) => ({ ...contact, phone: null, email: null })),
+    ...(seesEndCustomers ? {} : { detailsHidden: true }),
+    addresses: (seesEndCustomers ? row.addresses : []).map((address) => ({ ...address, line: addressLineOf(address) })),
     links: row.links,
     orders: row.orders.flatMap((link) => {
       const record = { recordType: link.recordType as RecordType, recordId: link.recordId }
@@ -264,7 +275,7 @@ export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: b
           version: link.version,
           order: orderRefOf(order, record),
           saleAmount: seesPrices ? asMoney('price', link.saleAmount) : undefined,
-          deliverTo: delivery ? { name: delivery.name, lines: delivery.lines, postcode: delivery.postcode, city: delivery.city, country: delivery.country, phone: delivery.phone } : null,
+          deliverTo: delivery && seesEndCustomers ? { name: delivery.name, lines: delivery.lines, postcode: delivery.postcode, city: delivery.city, country: delivery.country, phone: delivery.phone } : null,
         },
       ]
     }),

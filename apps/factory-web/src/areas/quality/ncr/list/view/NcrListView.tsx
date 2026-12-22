@@ -5,8 +5,11 @@ import Link from 'next/link'
 import { Download, GitPullRequestArrow, Kanban, List, MoreHorizontal, Plus, UserPlus } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { ListKeysInfo } from '../../../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -17,7 +20,7 @@ import { useBoardViewWords } from '../../../../_shared/board-view/words'
 import { isPageKey } from '../../../_shared/hooks'
 import { Freshness, NoAccess } from '../../../_shared/parts'
 import { BOARD_LANES, type NcrCard, type NcrSummary } from '../../api'
-import { cardHeld, laneHeld, NCR_TILES, NCR_VIEWS, nameOf, STAGE_TONE, type NcrView } from '../../model'
+import { cardHeld, laneHeld, NCR_BAR, NCR_TILES, NCR_VIEWS, nameOf, ncrBarred, STAGE_TONE, type NcrView } from '../../model'
 import { zoneWords, ContainmentDue, DecidedBar, KeysDialog, NcrMessages, NcrStepUp, NoticeLine, QuantityText, SeverityTag, StagePill, useNcrWords } from '../../parts'
 import { CloseNcrDialog } from '../../view/CloseNcrDialog'
 import { EscalateDialog } from '../../view/EscalateDialog'
@@ -170,24 +173,6 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
         )
       ) : null
     const CostCell = ({ data }: ICellRendererParams<NcrSummary>) => (data ? <span className="fw-q-num fw-ncr-cost">{costText(data.cost, data.currency ?? model.currency ?? 'EUR', lang)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<NcrSummary>) => {
-      if (!data) return null
-      const escalateHeld = say(rowEscalateHeld(data, model.can))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'escalate', label: t('list.escalate'), disabled: !!escalateHeld, description: escalateHeld ?? undefined, onSelect: () => act.current?.onEscalate?.([{ id: data.id, number: data.number }]) },
-            { id: 'printNcr', label: t('list.printNcr'), onSelect: () => act.current?.onPrintNcr?.(data.id) },
-            { id: 'copy', label: t('common.copyNumber'), onSelect: () => act.current?.onCopy?.(data.number) },
-          ]}
-        />
-      )
-    }
     const list: ColDef<NcrSummary>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 140, flex: 0.6, cellRenderer: NumberCell },
       { colId: 'title', headerName: t('col.title'), minWidth: 200, flex: 1.4, cellRenderer: TitleCell },
@@ -204,7 +189,19 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
       { colId: 'age', headerName: t('col.age'), minWidth: 84, flex: 0.3, cellRenderer: AgeCell },
       { colId: 'capa', headerName: t('col.capa'), minWidth: 124, flex: 0.5, cellRenderer: CapaCell },
       ...(model.can.cost ? [{ colId: 'cost', headerName: t('col.cost'), minWidth: 110, flex: 0.45, type: 'rightAligned', cellRenderer: CostCell } satisfies ColDef<NcrSummary>] : []),
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<NcrSummary>({
+        items: (data) => {
+          const escalateHeld = say(rowEscalateHeld(data, model.can))
+          return [
+            { id: 'open', label: t('list.open'), href: href(data) },
+            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+            { id: 'escalate', label: t('list.escalate'), disabled: !!escalateHeld, description: escalateHeld ?? undefined, onSelect: () => act.current?.onEscalate?.([{ id: data.id, number: data.number }]) },
+            { id: 'printNcr', label: t('list.printNcr'), onSelect: () => act.current?.onPrintNcr?.(data.id) },
+            { id: 'copy', label: t('common.copyNumber'), onSelect: () => act.current?.onCopy?.(data.number) },
+          ]
+        },
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 90, flex: 0.3, cellRenderer: SiteCell })
     return list
@@ -226,7 +223,16 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
     const row = items.find((entry) => entry.id === focusedId)
     if (row && !rowEscalateHeld(row, model.can)) actions?.onEscalate?.([{ id: row.id, number: row.number }])
   }
-  const filtered = model.address.view !== 'open' || model.address.siteId !== null || model.address.q.trim() !== ''
+  // N33: the bar's own "No rows with these filters" when it asks something; else the page's own words.
+  const barred = ncrBarred(model.address)
+  const filtered = model.address.view !== 'open' || model.address.q.trim() !== ''
+  const bar = listFilter(NCR_FILTERS, {
+    term: NCR_BAR.term(model.address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { stage: (value) => t(`stage.${value}`), severity: (value) => t(`severity.${value}`) },
+    labels: { due: t('col.due') },
+    ...(sites.length > 1 || model.address.siteId ? {} : { hide: ['site'] }),
+  })
   const ownKeys: ListKey[] = [
     { keys: ['c'], does: t('keys.new') },
     { keys: ['b'], does: t('keys.board') },
@@ -263,7 +269,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
   const listEmpty = !board && model.rows.items !== null && model.rows.items.length === 0
   const state = readProblem ? (
     <EmptyState title={t('list.failed')} description={t(readProblem)} action={retryButton} />
-  ) : listEmpty || boardEmpty ? (
+  ) : (listEmpty || boardEmpty) && (!barred || model.address.q.trim()) ? (
     filtered ? (
       <EmptyState title={t('list.noMatch')} description={t('list.noMatchBody')} action={clearButton} />
     ) : (
@@ -295,16 +301,6 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
           </option>
         ))}
       </Select>
-      {sites.length > 1 && (
-        <Select size="sm" aria-label={t('common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('common.allSites')}</option>
-          {sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
     </>
   )
 
@@ -387,11 +383,14 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
 
       {board ? (
         <div className="fw-q-stack">
+          <ListFilterBar filter={bar} />
           <span className="fw-ncr-tools">
             {searchField}
             {tools}
           </span>
-          {state ?? (
+          {state ?? (boardEmpty ? (
+            <NoRowsWithFilters filter={bar} />
+          ) : (
             <BoardView
               label={t('board.label')}
               lanes={lanes}
@@ -418,7 +417,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
                 return ncr ? <DecidedBar ncr={ncr} compact /> : null
               }}
             />
-          )}
+          ))}
           <div className="fw-ncr-boardfoot">
             <p className="fw-q-hint">{t('list.boardFoot')}</p>
             <ListKeysInfo keys={[...ownKeys, ...boardKeys]} onHelp={() => setKeysOpen(true)} />
@@ -428,6 +427,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
         <ListFrame<NcrSummary>
           label={t('list.tableLabel')}
           rows={state ? [] : model.rows.items}
+          filter={bar}
           rowId={(row) => row.id}
           columns={columns}
           count={model.rows.items ? (model.rows.truncated ? t('list.countMax', { count: model.rows.items.length }) : t('list.count', { count: model.rows.items.length })) : '—'}

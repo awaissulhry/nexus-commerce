@@ -70,7 +70,7 @@
       "CUSTOMER": "Il vostro team ha tolto {whom}"
     },
     "whom": {
-      "you": "te",
+      "you": "voi",
       "factory": "una persona della fabbrica"
     },
     "named": {
@@ -85,21 +85,29 @@
       "personTakenOut": "{who} ha tolto {whom}",
       "promiseChanged": "{who} ha cambiato la data promessa",
       "ownColumnNamed": "{who} ha aggiunto la colonna “{column}” alle righe",
-      "fileAskedAgain": "{who} ha chiesto di nuovo il file"
+      "fileAskedAgain": "{who} ha chiesto di nuovo il file",
+      "fileRenamed": "{who} ha rinominato un file",
+      "fileReplaced": "{who} ha sostituito un file",
+      "fileRemoved": "{who} ha rimosso un file",
+      "filePutBack": "{who} ha rimesso un file"
     },
     "mine": {
-      "pictureSet": "Hai cambiato l'immagine dell'ordine",
-      "lineAdded": "Hai aggiunto una riga",
-      "lineChanged": "Hai modificato una riga",
-      "lineTakenOut": "Hai tolto una riga",
-      "ownColumnAdded": "Hai aggiunto una delle vostre colonne",
-      "promiseSet": "Hai fissato la data promessa",
-      "fileShared": "Hai aggiunto un file",
-      "personAdded": "Hai aggiunto {whom}",
-      "personTakenOut": "Hai tolto {whom}",
-      "promiseChanged": "Hai cambiato la data promessa",
-      "ownColumnNamed": "Hai aggiunto la colonna “{column}” alle righe",
-      "fileAskedAgain": "Hai chiesto di nuovo il file"
+      "pictureSet": "Avete cambiato l'immagine dell'ordine",
+      "lineAdded": "Avete aggiunto una riga",
+      "lineChanged": "Avete modificato una riga",
+      "lineTakenOut": "Avete tolto una riga",
+      "ownColumnAdded": "Avete aggiunto una delle vostre colonne",
+      "promiseSet": "Avete fissato la data promessa",
+      "fileShared": "Avete aggiunto un file",
+      "personAdded": "Avete aggiunto {whom}",
+      "personTakenOut": "Avete tolto {whom}",
+      "promiseChanged": "Avete cambiato la data promessa",
+      "ownColumnNamed": "Avete aggiunto la colonna “{column}” alle righe",
+      "fileAskedAgain": "Avete chiesto di nuovo il file",
+      "fileRenamed": "Avete rinominato un file",
+      "fileReplaced": "Avete sostituito un file",
+      "fileRemoved": "Avete rimosso un file",
+      "filePutBack": "Avete rimesso un file"
     },
     "promiseChanged": {
       "FACTORY": "La fabbrica ha cambiato la data promessa",
@@ -112,6 +120,22 @@
     "fileAskedAgain": {
       "FACTORY": "La fabbrica ha chiesto di nuovo il file",
       "CUSTOMER": "Il vostro team ha chiesto di nuovo il file"
+    },
+    "fileRenamed": {
+      "FACTORY": "La fabbrica ha rinominato un file",
+      "CUSTOMER": "Il vostro team ha rinominato un file"
+    },
+    "fileReplaced": {
+      "FACTORY": "La fabbrica ha sostituito un file",
+      "CUSTOMER": "Il vostro team ha sostituito un file"
+    },
+    "fileRemoved": {
+      "FACTORY": "La fabbrica ha rimosso un file",
+      "CUSTOMER": "Il vostro team ha rimosso un file"
+    },
+    "filePutBack": {
+      "FACTORY": "La fabbrica ha rimesso un file",
+      "CUSTOMER": "Il vostro team ha rimesso un file"
     }
   }
 }

@@ -1,9 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { ToastProvider } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { listTeams, type Team } from '../../people/_shared/api'
@@ -20,9 +22,12 @@ import {
   peopleByTeamOf,
   problemKeyOf,
   teamsRightsOf,
+  type MemberModel,
   type Words,
 } from './model'
 import { TeamAsksPart } from '../baskets/parts/TeamAsksPart'
+import { HandPerson } from '../hand/HandPerson'
+import { HISTORY_RIGHT } from '../history/model'
 import { useGiveWindow } from './use-give'
 import { useLendWindow } from './use-lend'
 import { GiveTeamsWindow } from './view/GiveTeamsWindow'
@@ -36,6 +41,8 @@ import { TeamsBoardView } from './view/TeamsBoardView'
  * window (use-give.ts, PUT …/teams); a person opens "Lend {name}" (today's POST /people/loans; a team with no line waits in words).
  * "All sites" with several sites: the page asks for the site first (a team works on one site). Nothing is counted here: every figure
  * is the API's, a team's, never a person's.
+ * S5 N25 (owner round 2026-12-17; picture office-person): a person opens "What ‹name› has now" — the leader's person window in the office
+ * (../hand/HandPerson.tsx); "Lend…" stands in it. A reader without production.dispatch.view keeps the lend press.
  * owr-s3-fin3 (finish audit row 19; prototype teams.js:154 teamNew → `unew||team`, :64 the pencil → org.js:285 unitEditOpen →
  * `uedit|<id>`, org.js:294-295 unitSave): "New team…" and a column's pencil open the structure's unit window OVER this page (the same
  * hook, people/structure/use-unit-window.ts), with the structure read for it (only for a reader who may make units). A new team → its
@@ -43,8 +50,11 @@ import { TeamsBoardView } from './view/TeamsBoardView'
  */
 export function TeamsPage() {
   return (
-    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
-      <TeamsContainer />
+    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, /* N33: the departments' names */ 'department', /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
+      {/* S5 N25: the hand acts' toasts and their Undo outlive the person's window */}
+      <ToastProvider>
+        <TeamsContainer />
+      </ToastProvider>
     </WithMessages>
   )
 }
@@ -58,6 +68,7 @@ function TeamsContainer() {
   const tStructure = useT(STRUCTURE_NS)
   const pathname = usePathname()
   const prefix = pathname.replace(/\/production\/teams\/?$/, '')
+  const f = termOfAddress(useSearchParams()) // N33
   const rights = useMemo(() => teamsRightsOf(session.permissions), [session.permissions])
   const readPictures = useMemo(() => pictureReader(api), [api])
   const siteId = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
@@ -72,20 +83,21 @@ function TeamsContainer() {
     if (mustChoose) return
     const id = ++readId.current
     setBoard((current) => ({ value: current.value, problem: null }))
-    getTeamsBoard(api, siteId)
+    getTeamsBoard(api, siteId, undefined, f)
       .then((value) => id === readId.current && setBoard({ value, problem: null }))
       .catch((error: unknown) => id === readId.current && setBoard({ value: null, problem: problemKeyOf(error, false) }))
     if (rights.people)
       listTeams(api, siteId)
         .then((answer) => id === readId.current && setTeams(answer.teams.filter((team) => team.status === 'ACTIVE')))
         .catch(() => id === readId.current && setTeams(null))
-  }, [api, siteId, mustChoose, rights.people])
+  }, [api, siteId, mustChoose, rights.people, f])
 
+  // Another site: its board is read from nothing. Another filter (N33) keeps the columns on screen until the answer is here.
   useEffect(() => {
     setBoard({ value: null, problem: null })
     setTeams(null)
-    load()
-  }, [load])
+  }, [api, siteId, mustChoose])
+  useEffect(() => load(), [load])
 
   const give = useGiveWindow(api, {
     board: board.value,
@@ -107,6 +119,11 @@ function TeamsContainer() {
       load()
     },
   })
+
+  // ---- S5 N25 (picture office-person): a person pressed → what they have now and the hand acts; "Lend…" is a button of that window ----
+  const hands = session.permissions.includes(HISTORY_RIGHT)
+  const [handOf, setHandOf] = useState<{ readonly member: MemberModel; readonly team: { readonly id: string; readonly name: string } } | null>(null)
+  const closeHand = () => setHandOf(null)
 
   // ---- New team… / a column's pencil: the unit window over this page (owr-s3-fin3; finish audit row 19; prototype teams.js:154, :64,
   // org.js:285, :294-295) ----
@@ -158,12 +175,13 @@ function TeamsContainer() {
     rights,
     state: mustChoose ? ('site' as const) : board.value ? ('ready' as const) : board.problem ? ('failed' as const) : ('reading' as const),
     problem: board.problem,
-    board: board.value ? boardModelOf(board.value, people) : null,
+    board: board.value ? boardModelOf(board.value, people, f !== '') : null,
+    f,
     sites: scope.sites.map((site) => ({ id: site.id, name: site.name })),
     notice,
     readPictures,
+    hands,
   }
-
 
   return (
     <>
@@ -175,13 +193,33 @@ function TeamsContainer() {
           onSite: (id) => scope.setSite(id),
           onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
           onLend: (member, teamId) => lend.open(member, teamId),
+          onPerson: (member, team) => setHandOf({ member, team }),
           onNewTeam: () => setNewAsked(true),
           onEditTeam: editTeam,
           onDismissNotice: () => setNotice(null),
+          onFilter: (term) => router.replace(term ? `${pathname}?f=${encodeURIComponent(term)}` : pathname, { scroll: false }),
         }}
       />
       <GiveTeamsWindow model={give.model} actions={give.actions} />
       <LendWindow model={lend.model} actions={lend.actions} />
+      {handOf ? (
+        <HandPerson
+          key={handOf.member.employeeId}
+          member={handOf.member}
+          team={handOf.team}
+          prefix={prefix}
+          onLend={
+            rights.lend && !handOf.member.isLead
+              ? () => {
+                  closeHand()
+                  lend.open(handOf.member, handOf.team.id)
+                }
+              : null
+          }
+          onClose={closeHand}
+          onChanged={load}
+        />
+      ) : null}
       <UnitWindow model={unitWindow.model} actions={unitWindow.actions} />
     </>
   )

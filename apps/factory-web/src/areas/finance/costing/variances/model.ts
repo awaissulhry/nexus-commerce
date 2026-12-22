@@ -9,6 +9,8 @@ import { VARIANCE_CATEGORIES, type VarianceCategory, type VarianceRow, type Vari
  */
 
 export interface VariancesSectionModel {
+  /** N33: the filter bar's term. */
+  readonly filter?: string
   /** Unit costs and amounts: the cost grain (money.cost). */
   readonly cost: boolean
   readonly period: { readonly month: string; readonly from: string; readonly to: string }
@@ -27,6 +29,8 @@ export interface VariancesSectionModel {
 }
 
 export interface VariancesSectionActions {
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onMore?: () => void
   onExport?: (rows: readonly VarianceRow[], words: VariancesCsvWords, fileName: string) => void

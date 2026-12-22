@@ -51,11 +51,12 @@
       "intro": "Le lingue che i tablet di ogni sito offrono agli operatori, ciascuna nelle sue parole. Una lingua si aggiunge solo se l'informativa per gli operatori in vigore la contiene: l'operatore legge ciò che il reparto registra su di lui in una lingua che capisce.",
       "screens": "Gli schermi del reparto la parlano",
       "notYet": "Non ancora sugli schermi",
+      "draft": "Parole in bozza sugli schermi",
       "workers_one": "1 operatore la legge",
       "workers_other": "{count} operatori la leggono",
       "noSite": "Nessun sito attivo: i tablet di un sito offrono le sue lingue.",
       "noSiteLink": "Aziende e siti",
-      "screensNote": "Gli schermi del reparto hanno parole proprie in Italiano e English. Un sito può offrire un'altra lingua presente nella sua informativa: lì gli schermi mostrano Italiano o English finché non esistono le loro parole in quella lingua. Ogni nuova lingua richiede l'elenco del Titolare e il testo dell'informativa del consulente privacy.",
+      "screensNote": "Gli schermi del reparto hanno parole proprie in Italiano e English, e parole in bozza in اردو finché un madrelingua non le controlla (una parola non ancora scritta appare in English). Un sito può offrire un'altra lingua presente nella sua informativa: lì gli schermi mostrano Italiano o English finché non esistono le loro parole in quella lingua. Ogni nuova lingua richiede l'elenco del Titolare e il testo dell'informativa del consulente privacy.",
       "notice": "Informativa per gli operatori in vigore: {label}, in {languages}.",
       "noticeLink": "Privacy",
       "noNotice": "Nessuna informativa per gli operatori in vigore",
@@ -77,6 +78,7 @@
         "add": "Da ora i tablet del sito offrono {language} all'accesso.",
         "remove": "I tablet del sito non offrono più {language} all'accesso.",
         "noWords": "Gli schermi del reparto mostrano Italiano o English finché non esistono le loro parole in {language}; l'informativa per gli operatori è mostrata in {language}.",
+        "draftWords": "Gli schermi del reparto mostrano {language} con parole in bozza finché un madrelingua non le controlla; una parola non ancora scritta appare in English.",
         "after": "Dopo, il sito offre: {languages}."
       },
       "held": {

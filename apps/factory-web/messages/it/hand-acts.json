@@ -1,0 +1,84 @@
+{
+  "person": {
+    "you": "Tu",
+    "signedIn": "accesso alle {time}",
+    "notSignedIn": "nessun accesso oggi",
+    "hasNow": "Ha ora · tocca un cesto",
+    "nothing": "Ora non ha nessun cesto.",
+    "elsewhere": "Ora lavora su un cesto di un'altra squadra.",
+    "givenBy": "Dato da {name} {time}",
+    "givenByOffice": "Dato dall'ufficio {time}",
+    "givenToday": "Dato oggi",
+    "tookIt": "Preso da sé",
+    "state": {
+      "GIVEN": "non iniziato",
+      "WORKING": "ci lavora ora",
+      "PAUSED": "in pausa"
+    },
+    "giveMore": "Dai altro",
+    "aBasket": "Un cesto…",
+    "anOrder": "Un ordine intero…",
+    "kept": "Ogni azione resta registrata per l'ufficio",
+    "close": "Chiudi",
+    "offline": "Niente rete. Inizia e Fatto restano salvati qui; per dare o riprendere serve la rete."
+  },
+  "act": {
+    "group": "Cosa fare con {code}",
+    "start": "Inizia per {name}",
+    "done": "Fatto per {name}",
+    "give": "Dai a un altro…",
+    "takeBack": "Riprendi",
+    "takeBackAll": "Riprendi tutti e {count}",
+    "busy": "Attendi…"
+  },
+  "held": {
+    "self": "È il tuo lavoro: usa Inizia e Fatto sul cesto.",
+    "running": "Ci lavora già.",
+    "paused": "È in pausa: lo riprende la persona stessa.",
+    "noStep": "Questo cesto non è in nessun passo del reparto.",
+    "notGiven": "L'ha preso da sé: non c'è niente da riprendere.",
+    "offline": "Serve la rete."
+  },
+  "back": {
+    "workGoesOn": "Riprendere un cesto non ferma il lavoro che la persona ha aperto su di esso.",
+    "stillWhole": "{name} ha ancora una fase intera con dentro anche un altro ordine. Riprendi quella fase da sola."
+  },
+  "for": {
+    "pieces": "Pezzi fatti",
+    "piecesOf": "{good} di {pieces}",
+    "less": "Un pezzo in meno",
+    "more": "Un pezzo in più",
+    "whyDone": "Perché lo fai per {name}?",
+    "whyStart": "Perché lo inizi per {name}?",
+    "reason": {
+      "forgot": "Scansione dimenticata",
+      "phone": "Telefono non funziona",
+      "away": "Ora non è qui",
+      "other": "Altro…"
+    },
+    "note": "Scrivi il perché in poche parole",
+    "noteHint": "Almeno 3 lettere.",
+    "marked": "Segnato \"inserito dal capo squadra\". L'ufficio vede chi e quando. Annulla per 2 minuti.",
+    "go_one": "Fatto per {name} — {count} pezzo",
+    "go_other": "Fatto per {name} — {count} pezzi",
+    "goStart": "Inizia per {name}",
+    "pickReason": "Scegli prima il perché.",
+    "writeWhy": "Scrivi prima due parole."
+  },
+  "order": {
+    "title": "Dai l'ordine · {code}",
+    "pick": "Quale ordine?",
+    "none": "Nessun ordine della tua squadra ha un cesto da dare.",
+    "baskets_one": "{count} cesto",
+    "baskets_other": "{count} cesti",
+    "titlePerson": "Dai un ordine intero · {name}"
+  },
+  "said": {
+    "pauseGive": "Metti in pausa per {holder} e dallo a {name}",
+    "gone": "Questo cesto non è più suo. L'elenco viene riletto.",
+    "partly": "Alcuni cesti sono cambiati nel frattempo e restano come sono."
+  },
+  "anyway": {
+    "OTHER_RUNNING": "Lavora su un altro cesto: prima si mette in pausa."
+  }
+}

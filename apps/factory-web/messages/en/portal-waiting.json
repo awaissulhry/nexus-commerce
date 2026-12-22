@@ -49,6 +49,9 @@
     "buyer": "Waiting for your buyer"
   },
   "askedBy": "Asked by {name}",
+  "order": {
+    "open": "Open the order"
+  },
   "amount": "{amount} to pay",
   "done": {
     "pending": {
@@ -78,7 +81,8 @@
     "loading": "Reading what waits for your answer…",
     "failed": "We could not read what waits for your answer.",
     "none": "Nothing waits for your answer on these orders.",
-    "hint": "Tick each approval you give; open its photo or PDF first.",
+    "hint": "Tick each approval you give; where it has a photo or PDF, open it first.",
+    "hintNoFiles": "Tick each approval you give.",
     "listLabel": "Approvals waiting on the orders you picked",
     "dueBy": "By {date}",
     "orders": "Orders",

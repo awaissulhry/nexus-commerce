@@ -1361,7 +1361,6 @@ body.nds-drawer-resizing * {
 .nds-ms-opt input {
   width: 15px;
   height: 15px;
-  accent-color: var(--nds-primary);
 }
 /* A HELD MultiSelect (`heldReason`): focusable, says why, does not open. Its Tooltip wraps the trigger, so the wrapper
    takes the trigger's place in the row (2026-10-12). */

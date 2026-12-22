@@ -107,9 +107,9 @@ describe('owr-s2-38 step 2 — the sheet and the window', () => {
 describe('owr-s2-38 step 3 — W-14e Review and save: "<number> · <subject> · N changes" (prototype rec.js:394), no customer', () => {
   // owr-s2-42 item 4 (pins moved): the sheet hosts the order page's ONE window (record/view/lines/ReviewSave.tsx); the subtitle is that
   // window's, through the ONE title rule and its own count (the table's rows) — owr-s2-42.vitest.test.ts draws it in en and it.
-  it('the ONE title rule, then the count of changes; no subject: "New order" — in the ONE window', () => {
+  it('the ONE title rule, then the count of changes; no subject: the number alone (PR-22) — in the ONE window', () => {
     const review = read('../../record/view/lines/ReviewSave.tsx')
-    expect(review).toContain("const named = orderTitleWith(order.number, subject, f('owr.band.newOrder'))")
+    expect(review).toContain('const named = orderTitleWith(order.number, subject)')
     expect(review).toContain("const subtitle = rows.length > 0 ? `${named} · ${t('review.changes', { count: rows.length })}` : named")
     expect(review).not.toContain('legalName')
   })

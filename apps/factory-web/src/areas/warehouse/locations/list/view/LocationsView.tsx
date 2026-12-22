@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FolderInput, Lock, MapPin, MoreHorizontal, Plus, Printer, Search, Unlock } from 'lucide-react'
 import { Banner, EmptyState, EntityPath, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -15,7 +15,7 @@ import type { LiveState } from '../../../../_shared/buying/hooks'
 import type { LocationView, SiteLocations, StockOverview, Uom } from '../../../../_shared/stock/api'
 import { movesHref, unitTotals } from '../../../../_shared/stock/model'
 import { NoAccess, ReadFailed, StockMessages } from '../../../../_shared/stock/parts'
-import { LOCATIONS_NAMESPACES, placeRows, searchRows, type ListAddress, type LocationsCan, type PlaceRow } from '../../model'
+import { archivedSwitched, barRows, LOCATIONS_NAMESPACES, placeRows, searchRows, showsArchived, type ListAddress, type LocationsCan, type PlaceRow } from '../../model'
 import { LocationDialogs, type DialogActions, type LocationDialog } from '../../view/LocationDialogs'
 import '../../locations.css'
 // B-W2b-327: Status (blocked), Default for, the label code, Block / Unblock, Print labels and the bin labels PDF.
@@ -23,6 +23,9 @@ import type { DefaultView, PartyChoice, PlaceSite, PlaceView } from '../../depth
 import { blockHeldOf, countHref, defaultsOf, depthCan, labelRefusalOf, placeStatus, printStartHeldKey, STATUS_TONE, type Loaded, type PrintActions, type PrintDialogModel } from '../../depth/model'
 import { DEPTH_WORDS, DepthDialogs, PrintDialog, type DepthDialog, type DepthDialogActions } from '../../depth/view/DepthDialogs'
 import '../../../stock/depth/depth.css'
+// N33: the filter bar.
+import { LOCATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter, valuesIn } from '../../../../../list-frame/filters/model'
 
 export interface LocationsListModel {
   prefix: string
@@ -59,7 +62,8 @@ export interface LocationsListActions extends DialogActions, DepthDialogActions 
   onPrint?: (places: PlaceView[]) => void
   onParties?: (roles: readonly string[]) => void
   onSite?: (siteId: string) => void
-  onArchived?: (show: boolean) => void
+  /** N33: the bar, the archived switch, every filter taken off. */
+  onAddress?: (next: Partial<ListAddress>) => void
   onSearch?: (q: string) => void
   onRetry?: () => void
   onShowUpdates?: () => void
@@ -74,7 +78,8 @@ export interface LocationsListActions extends DialogActions, DepthDialogActions 
  * state, what lies there (stock keys · hides · quantity per unit, linked to Movements filtered by the place) and how
  * many places sit inside; row ⋯ New location inside, Move under…, Archive (held, with the amount, while the place holds
  * stock or active places), Open. New location (primary, `c`), ⋯ Import locations (the inventory.locations importer)
- * and Export. Blocks and bin labels are W2b: not drawn. Fetches nothing.
+ * and Export. Blocks and bin labels are W2b: not drawn. Fetches nothing. N33: the bar above the tree asks kind, status, stock and
+ * label; the Site box stays, for the page shows the tree of one site.
  */
 export function LocationsView({ model, actions, printActions }: { model: LocationsListModel; actions?: LocationsListActions; printActions?: PrintActions }) {
   return (
@@ -110,7 +115,9 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
   const [help, setHelp] = useState(!!model.helpOpen)
 
   const all = useMemo(() => (model.site ? placeRows(model.site, model.stock.value, model.can) : []), [model.site, model.stock.value, model.can])
-  const rows = useMemo(() => searchRows(all, query), [all, query])
+  const term = model.address.f
+  const cut = !!model.stock.value?.truncated
+  const rows = useMemo(() => barRows(searchRows(all, query), term, cut), [all, query, term, cut])
   const siteName = model.site ? `${model.site.code} · ${model.site.name}` : ''
 
   useEffect(() => {
@@ -207,20 +214,27 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       )
     }
     const InsideCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className="fw-st-num">{data.inside > 0 ? t('lc.inside', { count: data.inside }) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PlaceRow>) => {
-      if (!data) return null
-      const active = data.location.status === 'ACTIVE'
-      const held = (key: string | null) => (key ? t(key, data.archiveParams) : undefined)
-      const place = data.location as PlaceView
-      const blocked = placeStatus(place) === 'BLOCKED'
-      const blockHeld = blockHeldOf(place, model.can)
-      const labelHeld = labelRefusalOf(place)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lc.rowMenu', { code: data.location.code }) }}
-          items={[
+    return [
+      // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
+      // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
+      // 10 (its codes are ~70 px): the columns fit the card at 1440 (1,264 of 1,267 px), so the pinned ⋯ no longer covers Inside.
+      { colId: 'place', headerName: t('lc.col.place'), minWidth: 220, flex: 2, autoHeight: true, cellRenderer: NameCell },
+      { colId: 'code', headerName: t('lc.col.code'), minWidth: 130, flex: 1, cellRenderer: CodeCell },
+      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
+      { colId: 'status', headerName: t('lc.col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
+      { colId: 'defaults', headerName: w('wd.loc.col.defaults'), minWidth: 140, flex: 0.9, cellRenderer: DefaultCell },
+      { colId: 'label', headerName: w('wd.loc.col.label'), minWidth: 130, flex: 0.8, cellRenderer: LabelCell },
+      ...(model.can.stock ? [{ colId: 'stock', headerName: t('lc.col.stock'), minWidth: 180, flex: 1.3, cellRenderer: StockCell } satisfies ColDef<PlaceRow>] : []),
+      { colId: 'inside', headerName: t('lc.col.inside'), minWidth: 120, flex: 0.6, cellRenderer: InsideCell },
+      actionsColumn<PlaceRow>({
+        items: (data) => {
+          const active = data.location.status === 'ACTIVE'
+          const held = (key: string | null) => (key ? t(key, data.archiveParams) : undefined)
+          const place = data.location as PlaceView
+          const blocked = placeStatus(place) === 'BLOCKED'
+          const blockHeld = blockHeldOf(place, model.can)
+          const labelHeld = labelRefusalOf(place)
+          return [
             { id: 'open', label: stock('common.open'), href: recordHref(data.location) },
             ...(model.can.manage
               ? [
@@ -234,23 +248,10 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
               : []),
             { id: 'label', label: w('wd.loc.menu.printLabel'), icon: <Printer size={14} aria-hidden />, disabled: !!labelHeld, description: labelHeld ? w(labelHeld) : undefined, onSelect: () => actions?.onPrint?.([place]) },
             ...(data.stock && data.stock.lines > 0 ? [{ id: 'moves', label: t('lc.menu.moves'), href: movesHref(model.prefix, { siteId: data.location.siteId, locationId: data.location.id }) }] : []),
-          ]}
-        />
-      )
-    }
-    return [
-      // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
-      // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
-      // 10 (its codes are ~70 px): the columns fit the card at 1440 (1,264 of 1,267 px), so the pinned ⋯ no longer covers Inside.
-      { colId: 'place', headerName: t('lc.col.place'), minWidth: 220, flex: 2, autoHeight: true, cellRenderer: NameCell },
-      { colId: 'code', headerName: t('lc.col.code'), minWidth: 130, flex: 1, cellRenderer: CodeCell },
-      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
-      { colId: 'status', headerName: t('lc.col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
-      { colId: 'defaults', headerName: w('wd.loc.col.defaults'), minWidth: 140, flex: 0.9, cellRenderer: DefaultCell },
-      { colId: 'label', headerName: w('wd.loc.col.label'), minWidth: 130, flex: 0.8, cellRenderer: LabelCell },
-      ...(model.can.stock ? [{ colId: 'stock', headerName: t('lc.col.stock'), minWidth: 180, flex: 1.3, cellRenderer: StockCell } satisfies ColDef<PlaceRow>] : []),
-      { colId: 'inside', headerName: t('lc.col.inside'), minWidth: 120, flex: 0.6, cellRenderer: InsideCell },
-      { colId: 'more', headerName: '', headerTooltip: stock('common.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+          ]
+        },
+        menuLabel: (data) => t('lc.rowMenu', { code: data.location.code }),
+      }),
     ]
   }, [t, w, stock, locale, model.prefix, model.can, model.defaults])
 
@@ -273,7 +274,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
   )
   const tools = (
     <label className="fw-lc-switch">
-      <Toggle size="sm" checked={model.address.archived} onChange={(next) => actions?.onArchived?.(next)} aria-label={t('lc.showArchived')} />
+      <Toggle size="sm" checked={showsArchived(model.address)} onChange={(next) => actions?.onAddress?.(archivedSwitched(model.address, next))} aria-label={t('lc.showArchived')} />
       <span>{t('lc.showArchived')}</span>
     </label>
   )
@@ -314,12 +315,20 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         }
       />
     )
-  else if (model.site && rows.length === 0)
+  else if (model.site && rows.length === 0 && query.trim())
+    // With the bar alone the frame says it (N33).
     state = (
       <EmptyState
         title={stock('common.noMatch')}
         action={
-          <Button size="sm" onClick={() => setQuery('')}>
+          <Button
+            size="sm"
+            onClick={() => {
+              typed.current = false
+              setQuery('')
+              actions?.onAddress?.({ q: '', f: '' })
+            }}
+          >
             {stock('common.clearFilters')}
           </Button>
         }
@@ -327,7 +336,18 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
     )
 
   const sites = model.sites.status === 'ready' ? model.sites.items : []
-  const loading = model.sites.status === 'loading'
+  // A filter on stock waits for the stock: no place is said to be without it meanwhile.
+  const loading = model.sites.status === 'loading' || (model.can.stock && !model.stock.value && !model.stock.problem && valuesIn(LOCATION_FILTERS, term, 'stock').length > 0)
+  const filter = listFilter(LOCATION_FILTERS, {
+    term,
+    onTerm: (f) => actions?.onAddress?.({ f }),
+    words: {
+      kind: (value) => stock(`locationKind.${value}`),
+      status: (value) => w(`wd.loc.status.${value}`),
+      stock: (value) => (value === 'some' ? t('lc.stock.some') : t('lc.stock.empty')),
+      label: (value) => w(value === 'yes' ? 'wd.loc.label.has' : value === 'none' ? 'wd.loc.label.none' : 'wd.loc.label.noneKind'),
+    },
+  })
   const active = all.filter((row) => row.location.status === 'ACTIVE').length
 
   return (
@@ -382,9 +402,10 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         rows={loading ? null : rows}
         rowId={(row) => row.location.id}
         columns={columns}
-        count={loading ? '—' : query.trim() ? t('lc.countOf', { shown: rows.length, count: all.length }) : t('lc.count', { count: all.length, active })}
+        count={loading ? '—' : query.trim() || term !== '' ? t('lc.countOf', { shown: rows.length, count: all.length }) : t('lc.count', { count: all.length, active })}
         search={search}
         tools={tools}
+        filter={filter}
         right={right}
         selection={{
           selected,

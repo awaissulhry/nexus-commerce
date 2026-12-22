@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DDT_REASONS } from '@nexus/factory-domain/documents/model'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   HAND_MOVES,
   POINT_RESULTS,
@@ -15,6 +16,7 @@ import {
 } from '@nexus/factory-domain/sales/repairs/rules'
 import { fileView } from '../../../platform/files/contract'
 import { sourceRequest } from '../../shipping/ddt/contract'
+import { garmentHidden } from '../service/contract' // FR-1
 
 /**
  * Repairs and alterations (B-W2a-57; SAL-383, SAL-390, LOG-116; design sales.returns "Repair order"). No money anywhere
@@ -70,8 +72,10 @@ export const repairView = output({
     style: output({ id: id(), code: z.string(), name: z.string(), ppeCategory: z.string() }).nullable(),
     colourway: ref.nullable(),
     size: z.string().nullable(),
-    /** Our garment with this serial: made on, its work order and batch, made for this customer. */
-    found: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** Our garment with this serial: made on, its work order and batch (FR-1h: none for a stock garment its customer's person sees), made for this customer. */
+    found: output({ madeOn: businessDate(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** FR-1: why our garment with this serial shows nothing to the reader (then `found` is null). */
+    hidden: garmentHidden,
   }),
   source: output({
     returnLine: output({ id: id(), seq: z.number().int(), returnId: id(), returnNumber: z.string() }).nullable(),
@@ -135,6 +139,7 @@ export const listContract = defineContract({
     complaintId: id().optional(),
     owner: z.string().max(40).optional(),
     q: z.string().max(100).optional(),
+    f: filterTerm(), // N33: the filter bar of Sales › Returns
   }),
   response: {
     200: output({
@@ -174,7 +179,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-TH-201: one customer's tiles (the list's `?party=` on Sales › Returns).
-  querystring: input({ partyId: id().optional() }),
+  querystring: input({ partyId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       counts: output({ awaiting: z.number().int(), received: z.number().int(), inRepair: z.number().int(), toCheck: z.number().int(), toShip: z.number().int(), open: z.number().int() }),
@@ -237,7 +242,9 @@ export const previewContract = defineContract({
       problems: z.array(issue),
       warnings: z.array(issue),
       draft: draftView.nullable(),
-      garment: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      garment: output({ madeOn: businessDate(), workOrderNumber: z.string().nullable() /* FR-1h (S-R1) */, batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      /** FR-1: why our garment with this serial shows nothing to the person (then `garment` is null). */
+      garmentHidden,
       history: z.array(output({ id: id(), number: z.string(), stage, createdAt: instant() })),
     }),
   },

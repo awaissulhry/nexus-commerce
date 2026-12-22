@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Ban, CheckCheck, CreditCard, MoreHorizontal, Plus, Send, Undo2 } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Ban, CheckCheck, CreditCard, Plus, Send, Undo2 } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { Combobox } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -122,27 +122,23 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         </span>
       )
     }
-    const RowCell = ({ data }: ICellRendererParams<InvoiceLine>) => {
-      if (!data) return null
-      const items: MenuItemDef[] = [
-        {
-          id: 'edit',
-          label: t('lines.edit'),
-          disabled: !!editHeld,
-          description: held(editHeld) ?? undefined,
-          onSelect: () => live.current.actions?.onDialog?.({ kind: 'line', lineId: data.id, draft: draftOf(data) }),
-        },
-        {
-          id: 'remove',
-          label: t('lines.remove'),
-          tone: 'danger',
-          disabled: !!editHeld || invoice.lines.length <= 1,
-          description: editHeld ? (held(editHeld) ?? undefined) : invoice.lines.length <= 1 ? t('held.lastLine') : undefined,
-          onSelect: () => live.current.actions?.onDialog?.({ kind: 'removeLine', lineId: data.id }),
-        },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('lines.menu', { seq: data.seq }) }} items={items} />
-    }
+    const rowMenu = (data: InvoiceLine): MenuItemDef[] => [
+      {
+        id: 'edit',
+        label: t('lines.edit'),
+        disabled: !!editHeld,
+        description: held(editHeld) ?? undefined,
+        onSelect: () => live.current.actions?.onDialog?.({ kind: 'line', lineId: data.id, draft: draftOf(data) }),
+      },
+      {
+        id: 'remove',
+        label: t('lines.remove'),
+        tone: 'danger',
+        disabled: !!editHeld || invoice.lines.length <= 1,
+        description: editHeld ? (held(editHeld) ?? undefined) : invoice.lines.length <= 1 ? t('held.lastLine') : undefined,
+        onSelect: () => live.current.actions?.onDialog?.({ kind: 'removeLine', lineId: data.id }),
+      },
+    ]
     return [
       { colId: 'seq', headerName: t('lines.col.seq'), field: 'seq', width: 70, minWidth: 64 },
       { colId: 'description', headerName: t('lines.col.description'), minWidth: 220, flex: 1.6, cellRenderer: DescriptionCell },
@@ -151,7 +147,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
       { colId: 'vat', headerName: t('lines.col.vat'), minWidth: 80, flex: 0.5, type: 'rightAligned', cellRenderer: VatCell },
       ...(can.cost ? [{ colId: 'net', headerName: t('lines.col.net'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: NetCell } satisfies ColDef<InvoiceLine>] : []),
       { colId: 'map', headerName: t('lines.col.map'), minWidth: 280, flex: 1.8, cellRenderer: MapCell, autoHeight: true },
-      ...(typed ? [{ colId: 'menu', headerName: t('lines.col.menu'), width: 80, minWidth: 80, cellRenderer: RowCell, suppressHeaderMenuButton: true } satisfies ColDef<InvoiceLine>] : []),
+      ...(typed ? [actionsColumn<InvoiceLine>({ items: rowMenu, menuLabel: (data) => t('lines.menu', { seq: data.seq }) })] : []),
     ]
   }, [t, locale, invoice, can, typed, mapHeld, editHeld, options, model.prefix, model.savingLine, model.lineProblem, model.candidates])
 

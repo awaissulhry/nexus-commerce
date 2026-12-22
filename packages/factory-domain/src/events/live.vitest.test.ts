@@ -629,6 +629,9 @@ describe('quote, return, repair and ranking events name their customer (B-SA-004
     const definition = definitionOf(type)
     return { ...liveMessageFor(envelope(definition, payload), definition)!, subject: 'a-record-of-a-brand' }
   }
+  // s4 (N28; review #13, the money wall as B-CP-017): a return's amounts go live to price holders only (money.price), never to
+  // sales.returns.view (a person without prices has no amount to re-read). It names the return's customer like every return event.
+  const MONEY_WALLED: Readonly<Record<string, 'money.price'>> = { 'return.amounts_changed': 'money.price' }
 
   it('covers the quote, return and repair events of every module (W1, quotes in depth, seasons, W2a, outcomes, returns in depth, labels, repairs)', () => {
     expect(ONE).toEqual(expect.arrayContaining(['quote.updated', 'quote.lines_changed', 'quote.sent', 'quote.expired', 'quote.reminder_sent', 'quote.season_changed', 'return.received', 'return.decided', 'return.status_changed', 'return.finished', 'return.line_split', 'return.policy_checked', 'return.scan_code_set', 'return_label.changed', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.withdrawn']))
@@ -640,8 +643,19 @@ describe('quote, return, repair and ranking events name their customer (B-SA-004
     expect(field, `${type} names its record's customer`).toBeDefined()
     expect(field!.safeParse(ALPHA).success).toBe(true)
     expect(field!.safeParse('Brand Alpha').success).toBe(false)
-    expect(['quotes.view', 'sales.returns.view', 'sales.repairs.view']).toContain(definition.live?.permission)
+    if (Object.hasOwn(MONEY_WALLED, type)) expect(definition.live?.permission).toBe(MONEY_WALLED[type])
+    else expect(['quotes.view', 'sales.returns.view', 'sales.repairs.view']).toContain(definition.live?.permission)
     expect(definition.live!.fields ?? []).not.toContain('partyId')
+  })
+
+  it('s4: the money-walled return events are declared, carry ids only and reach no floor', () => {
+    for (const type of Object.keys(MONEY_WALLED)) {
+      expect(ONE, type).toContain(type)
+      const definition = definitionOf(type)
+      expect(Object.keys(definition.payload.shape).sort(), type).toEqual(['partyId', 'returnId'])
+      expect(definition.live?.floor, type).toBeNull()
+      expect(definition.live?.fields, type).toEqual(['returnId'])
+    }
   })
 
   it.each(ONE)("%s: a person limited to Brand Beta never receives Brand Alpha's; Beta's reaches them; every customer gets both", (type) => {
@@ -805,3 +819,33 @@ describe('the money events copy their customer to the browser (F-CM-S1)', () => 
   })
 })
 // ── end F-CM-S1 ──
+
+// ── N9 (owner round 2026-12-17, Session 3 PR 2) ──
+/** The order's picture chosen at one door is drawn at the other at once: its own customer's sessions only, ids only. */
+describe('a changed picture reaches the other door (N9)', () => {
+  const ALPHA = '0190a000-0000-7000-8000-0000000000b1'
+  const BETA = '0190a000-0000-7000-8000-0000000000b2'
+  const ID = '0190a000-0000-7000-8000-0000000000d2'
+  const messageOf = (type: string, payload: Record<string, unknown>) => {
+    const definition = EVENT_CATALOGUE.get(type, 1)
+    return liveMessageFor(envelope(definition, payload), definition)!
+  }
+  const portalOf = (partyId: string): Actor => ({ audience: 'partner', tenantId: TENANT, partyId, grants: [{ permissions: ['portal.salesOrders.view'], companies: 'all', sites: 'all', parties: [partyId] }] }) as Actor
+
+  it.each([
+    ['sales_order.picture_set', { orderId: ID, number: 'SO-1', partyId: ALPHA }, { orderId: ID }],
+    ['portal_order_request.picture_set', { requestId: ID, sent: true, partyId: ALPHA }, { requestId: ID }],
+  ] as const)('%s: Alpha reads its id alone, Beta nothing', (type, payload, fields) => {
+    const message = messageOf(type, payload)
+    expect(partnerLiveViewFor(message, portalOf(ALPHA), EVENT_CATALOGUE)!.fields).toEqual(fields)
+    expect(partnerLiveViewFor(message, portalOf(BETA), EVENT_CATALOGUE)).toBeNull()
+    // The office: neither the party nor the file nor who.
+    expect(message.fields).not.toHaveProperty('partyId')
+    expect(Object.keys(EVENT_CATALOGUE.get(type, 1).payload.shape).join()).not.toMatch(/file|by|name/i)
+  })
+
+  it('a draft’s picture wakes nobody who does not keep drafts', () => {
+    expect(partnerLiveViewFor(messageOf('portal_order_request.picture_set', { requestId: ID, sent: false, partyId: ALPHA }), portalOf(ALPHA), EVENT_CATALOGUE)).toBeNull()
+  })
+})
+// ── end N9 ──

@@ -6,6 +6,7 @@ import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
 import { MAX_CONVERT, REORDER_METHODS, REQUEST_HOLDS, REQUEST_KINDS, REQUEST_STATUSES, REQUEST_WARNINGS } from '@nexus/factory-domain/purchasing/requests/requests'
 import { SOURCE_PREFERENCES } from '@nexus/factory-domain/purchasing/sources/sources'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { PURCHASE_REQUEST_SOURCES, PURCHASE_REQUEST_STATUSES } from '@nexus/factory-domain/purchasing/ask-to-buy/ask-to-buy'
 
 /**
@@ -122,6 +123,10 @@ const requestView = output({
 const filters = {
   siteId: id().optional(),
   kind: z.enum(REQUEST_KINDS).optional(),
+  /** The material's code or name, the supplier's name, an order or work order number; case-insensitive. */
+  q: z.string().trim().min(1).max(60).optional(),
+  /** N33: the filter bar's term (factory-domain views/filters, REQUEST_FILTERS). */
+  f: filterTerm(),
 }
 
 export const listRequestsContract = defineContract({
@@ -135,13 +140,15 @@ export const listRequestsContract = defineContract({
     needBy: businessDate().optional(),
     /** Only requests that cannot be drafted now (true), or only those that can (false). */
     held: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
-    /** The material's code or name, the supplier's name, an order or work order number; case-insensitive. */
-    q: z.string().trim().min(1).max(60).optional(),
+    /** N33: put in a purchase order today (the tile "Converted today"). */
+    convertedToday: z.literal('true').transform(() => true as const).optional(),
+    /** N33: the rows of one supplier, or of one need week, together: over the whole queue, before it is cut into pages. */
+    group: z.enum(['supplier', 'week']).optional(),
     /** The last request id of the previous page. */
     cursor: z.string().min(1).max(60).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
   }),
-  response: { 200: output({ asOf: instant(), requests: z.array(requestView), matching: z.number().int(), nextCursor: z.string().nullable() }) },
+  response: { 200: output({ asOf: instant(), requests: z.array(requestView), matching: z.number().int(), /* N33: with `group`, how many rows each group holds in all (a supplier's id, '' for none; a need week) */ groups: z.record(z.string(), z.number().int()).optional(), nextCursor: z.string().nullable() }) },
 })
 
 export const requestCountsContract = defineContract({

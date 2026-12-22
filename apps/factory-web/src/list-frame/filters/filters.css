@@ -1,0 +1,12 @@
+/* N33: the filter bar above a list (the design system's FilterBar): its place only. */
+.fw-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+/* Above its own grid the frame has no gap of its own; a bar the page draws stands in the page's. */
+.fw-list > .fw-filters {
+  margin-bottom: var(--nds-space-10);
+}

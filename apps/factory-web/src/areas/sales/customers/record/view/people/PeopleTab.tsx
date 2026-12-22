@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Disclosure } from '@nexus/ui/components'
+import { Banner, Disclosure } from '@nexus/ui/components'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { facesOf } from '../../people/faces'
 import { PEOPLE_MORE_ID, PeopleFaces, PeopleLine } from './PeopleFaces'
@@ -54,6 +54,8 @@ export interface PeopleTabProps {
   readonly factoryPeople?: readonly { readonly userId: string; readonly name: string }[] | null
   /** owr-s2-18 (S2-23; prototype rec.js:232): the answer line's door to People › People by customer, for who keeps it; null: none. */
   readonly byCustomerHref?: string | null
+  /** N22 (session 6): the customer does not share its addresses, e-mails and phones with this reader (a designer). */
+  readonly detailsHidden?: boolean
 }
 
 /** The section a chip opens. */
@@ -67,7 +69,7 @@ export function PeopleTab(props: PeopleTabProps) {
   )
 }
 
-function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, factory, factoryPeople, byCustomerHref }: PeopleTabProps) {
+function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, factory, factoryPeople, byCustomerHref, detailsHidden }: PeopleTabProps) {
   const t = useT('customer-people')
   if (!model)
     return (
@@ -89,6 +91,7 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, facto
       {/* owr-s2-18 (look round 2, S2-23 / C-O12; prototype rec.js:232): the tab's ONE answer line is the design's sentence — "4 people of
           the customer, 3 of the factory work for this customer." — with its People by customer door; no extra line of facts and chips. */}
       <PeopleLine faces={faces} byCustomerHref={byCustomerHref} />
+      {detailsHidden ? <Banner tone="info" title={t('detailsHidden')} /> : null}
       {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's and the factory's together;
           the full table (e-mail, portal, personal data, each person's acts) and the Factory people card in ONE closed "More". owr-s2-18:
           the facts and the chips of what waits on us (each a door to exactly its rows) open that "More". */}

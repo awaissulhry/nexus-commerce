@@ -1,4 +1,4 @@
-import type { ApiError } from '../../lib/api/errors'
+import { issuePath, type ApiError } from '../../lib/api/errors'
 
 /**
  * The states of a one-off link page (SCR-028; SAL-099; A2 §3.2): valid, already used, expired, wrong person, withdrawn
@@ -8,10 +8,11 @@ import type { ApiError } from '../../lib/api/errors'
  * expired, unknown): a stranger holding an old link learns nothing. So `/link/open` gives `valid` or `unavailable`
  * ("used, expired or withdrawn"). The page knows more in a few places, and then says it exactly: right after its own
  * answer used the last use (`used`), when the expiry passes while the page is open (`expired`), and when an answer's
- * check of the typed name or address fails (`wrong_person`, from the module's answer route, W1).
+ * check of the typed name or address fails (`wrong_person`, from the module's answer route, W1). And the API tells who holds the true
+ * link of an order we changed again since that a newer e-mail asks (`asked_again`; its 404 carries the issue `askedAgain`).
  */
 
-export const LINK_STATES = ['loading', 'valid', 'used', 'expired', 'wrong_person', 'withdrawn', 'unavailable', 'missing', 'error'] as const
+export const LINK_STATES = ['loading', 'valid', 'used', 'expired', 'wrong_person', 'withdrawn', 'asked_again', 'unavailable', 'missing', 'error'] as const
 export type LinkState = (typeof LINK_STATES)[number]
 
 /** How a state looks: the DS tone and whether the person can still do anything here. */
@@ -30,6 +31,7 @@ export function linkStateLook(state: LinkState): LinkStateLook {
     case 'valid':
       return { tone: 'success', usable: true, askSender: false }
     case 'used':
+    case 'asked_again':
       return { tone: 'info', usable: false, askSender: true }
     case 'expired':
     case 'withdrawn':
@@ -44,8 +46,8 @@ export function linkStateLook(state: LinkState): LinkStateLook {
 }
 
 /** The state for a failed open. */
-export function linkStateFromError(error: Pick<ApiError, 'kind'>): LinkState {
-  if (error.kind === 'not_found') return 'unavailable'
+export function linkStateFromError(error: Pick<ApiError, 'kind' | 'issues'>): LinkState {
+  if (error.kind === 'not_found') return error.issues.some((issue) => issuePath(issue) === 'askedAgain') ? 'asked_again' : 'unavailable'
   if (error.kind === 'forbidden') return 'wrong_person'
   return 'error'
 }

@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { BellRing, CheckCheck, Download, MoreHorizontal, Printer, Search, X } from 'lucide-react'
+import { BellRing, CheckCheck, Download, MoreHorizontal, Printer, Search } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -24,7 +24,8 @@ import {
   statementKey,
   stepPhrase,
   tileAmount,
-  tileFilter,
+  tileOf,
+  tileTerm,
   TILE_IDS,
   type CsvWords,
   type Phrase,
@@ -42,6 +43,9 @@ import { StatementDialog, type StatementState } from './StatementDialog'
 import '../receivables.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+// N33: the filter bars.
+import { RECEIVABLES_FILTERS, REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter, withoutField } from '../../../../list-frame/filters/model'
 
 export interface Notice {
   readonly tone: 'danger' | 'info' | 'success' | 'warning'
@@ -95,6 +99,10 @@ export interface ReceivablesActions {
   onMoreReminders?: () => void
   onShowUpdates?: () => void
   onExport?: (rows: readonly AgeingRow[], words: CsvWords, fileName: string) => void
+  /** N33: every customer of the view (each page read), not only the rows shown. */
+  onExportAll?: (words: CsvWords, fileName: string) => void
+  /** N33: the reminders' filter bar. */
+  onRemindersFilter?: (term: string) => void
   onPrint?: (refs: readonly StatementRef[], period?: { from: string | null; to: string | null }) => void
   onPeriod?: (period: { from: string | null; to: string | null }) => void
   onSendStatement?: (message: string) => Promise<boolean>
@@ -449,7 +457,6 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
   const tiles = ageing?.tiles ?? []
   const picked = (rows ?? []).filter((row) => selected.includes(rowKey(row)))
   const pickedReminders = (reminders ?? []).filter((reminder) => pickedIds.includes(reminder.id))
-  const filtered = model.address.bucket !== null || model.address.party !== null || model.address.q !== null
   const csvWords: CsvWords = { header: (column) => t(`csv.${column}`) }
   const fileName = `${t('csv.file', { day: model.address.asOf ?? model.today })}.csv`
   const ownKeys: ListKey[] = [
@@ -471,10 +478,10 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
   }
 
   /** One currency's tiles; `zero`: read, and nobody owes anything (0, never '—'); no tile and not read: '—'. */
+  const pressed = tileOf(model.address.f) // N33: the tile the bar says
   const tileMetrics = (tile: (typeof tiles)[number] | null, zero = false): Metric[] =>
     TILE_IDS.map((id) => {
       const amount = tileAmount(tile, id)
-      const filter = tileFilter(id)
       const value = zero ? (can.price || id === 'OPEN' ? '0' : '—') : !tile ? '—' : can.price ? moneyText(amount, tile.currency, locale) : id === 'OPEN' ? String(tile.customers) : '—'
       const hint =
         id === 'OPEN'
@@ -492,9 +499,9 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
         hint,
         onClick: () =>
           actions?.onAddress?.({
-            bucket: model.address.bucket === filter ? null : filter,
+            f: tileTerm(model.address.f, id),
           }),
-        active: model.address.bucket === filter,
+        active: pressed === id,
       }
     })
 
@@ -512,31 +519,15 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
       }}
     />
   )
-  const partyName = model.address.party ? ((rows ?? []).find((row) => row.customer.id === model.address.party)?.customer.name ?? t('filter.customer')) : null
-  const chips =
-    model.address.bucket || partyName ? (
-      <span className="fw-frv-inline">
-        {partyName && (
-          <FilterChip pressed onClick={() => actions?.onAddress?.({ party: null })} aria-label={t('filter.clear', { name: partyName })}>
-            {partyName} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-        {model.address.bucket && (
-          <FilterChip pressed onClick={() => actions?.onAddress?.({ bucket: null })} aria-label={t('filter.clear', { name: t(`tile.${model.address.bucket}`) })}>
-            {t(`tile.${model.address.bucket}`)} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-      </span>
-    ) : undefined
   const clear = (
     <Button
       size="sm"
       onClick={() => {
         setTyped(null)
-        actions?.onAddress?.({ bucket: null, party: null, q: null })
+        actions?.onAddress?.({ q: null })
       }}
     >
-      {t('list.clearFilters')}
+      {t('list.clearSearch')}
     </Button>
   )
   const state = model.ageing.problem ? (
@@ -549,8 +540,8 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
         </Button>
       }
     />
-  ) : rows && rows.length === 0 ? (
-    filtered ? (
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
+    model.address.q !== null ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} />
     ) : (
       <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
@@ -566,7 +557,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
         </Button>
       }
     />
-  ) : reminders && reminders.length === 0 ? (
+  ) : reminders && reminders.length === 0 && !model.address.f2 ? (
     <EmptyState title={t(`reminders.empty.${model.address.reminders}`)} description={t('reminders.emptyBody')} />
   ) : undefined
   const bulkWords = bulkApprovePhrase(pickedReminders.length, switchedOn)
@@ -607,7 +598,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
               {
                 id: 'export',
                 label: t('band.export'),
-                onSelect: () => rows && actions?.onExport?.(rows, csvWords, fileName),
+                onSelect: () => actions?.onExportAll?.(csvWords, fileName),
                 ...(rows && rows.length > 0 ? {} : { disabled: true, description: t('band.exportHeld') }),
               },
               {
@@ -690,7 +681,11 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           columns={columns}
           count={rows ? t('list.count', { count: ageing?.count ?? rows.length }) : '—'}
           search={search}
-          tools={chips}
+          filter={listFilter(RECEIVABLES_FILTERS, {
+            term: model.address.f,
+            onTerm: (f) => actions?.onAddress?.({ f }),
+            words: { ageing: (value) => t(`bucket.${value}`) },
+          })}
           selection={{
             selected,
             onChange: setSelected,
@@ -740,7 +735,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
             wrap
             ariaLabel={t('reminders.viewLabel')}
             value={model.address.reminders}
-            onChange={(value) => actions?.onAddress?.({ reminders: value as ReminderView })}
+            onChange={(value) => actions?.onAddress?.({ reminders: value as ReminderView, f2: withoutField(model.address.f2, 'state') /* N33: one state at a time */ })}
             options={REMINDER_VIEW_ORDER.map((view) => ({
               value: view,
               label: viewLabel(view, model.counts, t),
@@ -758,6 +753,12 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           label={t('reminders.title')}
           title={t('reminders.title')}
           listKey="finance.receivables.2"
+          filter={listFilter(REMINDER_FILTERS, {
+            term: model.address.f2,
+            onTerm: (term) => actions?.onRemindersFilter?.(term),
+            words: { level: (value) => t('level.number', { level: value }), sentBy: (value) => t(`action.${value}`), state: (value) => t(`status.${value}`) },
+            labels: { due: t('col.oldest') },
+          })}
           rows={reminderState ? [] : reminders}
           rowId={(reminder) => reminder.id}
           columns={reminderColumns}

@@ -118,7 +118,7 @@ describe('B-SA-053: the floor note — floor words, the customer code, no person
   it('a work order of several customers names no customer at all; the other changes in floor words', () => {
     expect(floorNoteOf({ workOrder: 'WO-0007', customerCode: null, changes: [{ kind: 'SIZES', cells: [{ size: '52', from: 4, to: 3 }], waitSizes: [] }] }, 'en')).toBe('Order change on WO-0007: size 52 now 3 (was 4).')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'APPLIED', cells: [{ size: 'M', quantity: 36 }, { size: 'L', quantity: 24 }] }] }, 'en')).toBe('WO-0142 changed: cut M 36, L 24.')
-    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'PAUSED' }] }, 'it')).toBe("Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capoturno.")
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'PAUSED' }] }, 'it')).toBe("Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capo squadra.")
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RESUMED' }] }, 'en')).toBe('Work goes on: the pause is lifted.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RUSH' }] }, 'it')).toBe('Urgente: WO-0142 va per primo.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'DESIGN', changeRequest: 'CR-0031', revision: 2 }] }, 'en')).toBe('Design change coming (CR-0031): keep to revision 2 until the office decides.')
@@ -153,5 +153,31 @@ describe('B-SA-053: production.floor_note_posted — the tablets of its site re-
     // R2: no event records who or which station saw a change (no production.change_seen). The catalogue's one "seen" event is
     // safety's own "Seen by safety" on an incident a worker reported (#1143): a safety role's read told to the reporter, not the floor's.
     expect([...EVENT_CATALOGUE.types()].filter((type) => /seen/.test(type))).toEqual(['incident.seen'])
+  })
+})
+
+// s3-files (owner round 2026-12-17, N11; review 13): a customer file changed after the print — the office line names the customer and
+// the line, never the file; the floor note names neither the file nor the customer.
+describe('s3-files: a customer file changed after the print', () => {
+  it('writes the office line with the act and the line, never a file name', () => {
+    const line: SystemLine = { head: { kind: 'CUSTOMER_FILE', customer: 'Brand Alpha' }, at: new Date('2026-12-17T09:42:00Z'), done: [{ kind: 'CUSTOMER_FILE', act: 'REPLACED', seqs: [2] }], next: [], told: { people: 2, floor: [{ number: 'WO-0142' }], workshops: [] } }
+    expect(systemLineOf(line, 'en', ROME).split('\n')).toEqual([
+      'File changed after the print · Brand Alpha · 10:42',
+      'Done: a customer file replaced (line 2): check the papers.',
+      'Told: 2 people in the office · the floor of WO-0142',
+    ])
+    expect(systemLineOf({ ...line, done: [{ kind: 'CUSTOMER_FILE', act: 'REMOVED', seqs: [] }] }, 'it', ROME).split('\n').slice(0, 2)).toEqual([
+      'File cambiato dopo la stampa · Brand Alpha · 10:42',
+      'Fatto: un file del cliente tolto: controlla le carte.',
+    ])
+  })
+
+  it('tells the floor "Line n: the design changed. Check before you cut." — no file, no customer', () => {
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'FILE', seqs: [2] }] }, 'en')).toBe('Line 2: the design changed. Check before you cut.')
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'FILE', seqs: [] }] }, 'en')).toBe('The design changed. Check before you cut.')
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'FILE', seqs: [1, 3] }] }, 'it')).toBe('Righe 1, 3: il design è cambiato. Controlla prima di tagliare.')
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'FILE', seqs: [] }] }, 'it')).toBe('Il design è cambiato. Controlla prima di tagliare.')
+    expect(FLOOR_CHANGE_KINDS).toContain('FILE')
+    expect(WORKSHOP_CHANGES).not.toContain('FILE')
   })
 })

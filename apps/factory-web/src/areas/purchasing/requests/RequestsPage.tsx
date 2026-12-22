@@ -26,7 +26,9 @@ import {
   openOf,
   rejectAskedOf,
   rejectLinesOf,
+  NO_FILTERS,
   requestQuery,
+  REQUESTS_BAR,
   requestsAddress,
   requestsCan,
   viewOf,
@@ -47,8 +49,8 @@ import { MineContainer } from './ask/MineContainer'
 const LIVE_PREFIXES = ['purchase_requests.', 'planning.', 'purchase_order.', 'supplier_item.'] as const
 
 /**
- * `/w/<company>/purchasing/requests` (SCR-236): the queue of the saved view (`?view=`) with the site (`?site=`), the
- * kind (`?kind=`), the search (`?q=`) and the group (`?group=`, drawn on the client); the tiles (GET …/counts); the open
+ * `/w/<company>/purchasing/requests` (SCR-236): the queue of the saved view (`?view=`) with the filter bar (`?f=`, N33; the
+ * older `?site=` and `?kind=` are read into it), the search (`?q=`) and the group (`?group=`, made by the API over the whole queue); the tiles (GET …/counts); the open
  * request (`?open=<request id>` → GET …/:kind/:refId); "Draft POs for n" (preview, then ONE convert with the dialog's own
  * Idempotency-Key); "Reject with reason" (planning's set-aside of the plan lines; an asked request refused with the
  * reason, B-W2b-332); "Ask to buy" (requests/ask); live events behind "N updates · Show". A person who may ask but not see
@@ -83,7 +85,10 @@ function QueueContainer() {
   const can = useMemo(() => requestsCan(session.permissions), [session.permissions])
   const view = viewOf(params)
   const filters = filtersOf(params)
-  const filtersKey = `${filters.site ?? ''}|${filters.kind ?? ''}|${filters.q}`
+  const filtersKey = `${filters.group}|${filters.f}|${filters.q}`
+  // N33: what the tiles count under: the bar without its status, which each tile picks itself.
+  const here = { view, f: filters.f }
+  const tilesUnder = REQUESTS_BAR.counts(here)
   const open = openOf(params)
   const today = todayIn(DEFAULT_TIME_ZONE)
 
@@ -100,6 +105,7 @@ function QueueContainer() {
   const [reject, setReject] = useState<RejectModel | null>(null)
   const [offline, setOffline] = useState(false)
   const readId = useRef(0)
+  const countsId = useRef(0) // N33
   const draftKey = useRef(newIdempotencyKey())
 
   useEffect(() => {
@@ -117,13 +123,14 @@ function QueueContainer() {
 
   const loadCounts = useCallback(async () => {
     if (!can.view) return
+    const id = ++countsId.current
     try {
-      setCounts({ value: await requestCounts(api, { siteId: filters.site, kind: filters.kind }), problem: null })
+      const value = await requestCounts(api, { q: filters.q, f: tilesUnder })
+      if (id === countsId.current) setCounts({ value, problem: null })
     } catch (error) {
-      setCounts({ value: null, problem: readProblem(error) })
+      if (id === countsId.current) setCounts({ value: null, problem: readProblem(error) })
     }
-    // filtersKey holds the site and kind.
-  }, [api, can.view, filtersKey])
+  }, [api, can.view, filters.q, tilesUnder])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -131,7 +138,7 @@ function QueueContainer() {
     try {
       const page = await listRequests(api, requestQuery(view, filters, today))
       if (id !== readId.current) return
-      setRows({ items: page.requests, more: page.nextCursor !== null, matching: page.matching, problem: null })
+      setRows({ items: page.requests, more: page.nextCursor !== null, matching: page.matching, groups: page.groups, problem: null })
       setCursor(page.nextCursor)
       setAsOf(page.asOf)
       setUpdates(0)
@@ -158,12 +165,14 @@ function QueueContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listRequests(api, { ...requestQuery(view, filters, today), cursor })
+      if (id !== readId.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setRows((current) => ({ ...current, items: [...(current.items ?? []), ...page.requests.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
+      if (id === readId.current) setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
     }
   }, [api, cursor, view, filtersKey, today])
 
@@ -331,6 +340,7 @@ function QueueContainer() {
     can,
     view,
     filters,
+    filter: REQUESTS_BAR.term(here), // N33
     rows,
     counts,
     sites,
@@ -351,8 +361,13 @@ function QueueContainer() {
       model={model}
       actions={{
         onAsk: () => ask.open(null),
-        onView: (next) => go(next, filters, null),
+        onView: (next) => go(next, { ...filters, ...REQUESTS_BAR.view(here, next) }, null), // N33
         onFilters: (next) => go(view, next, open),
+        onFilter: (term) => {
+          const { view: rowsOfBar = view, f = '' } = REQUESTS_BAR.change(here, term)
+          go(rowsOfBar, { ...filters, f }, open)
+        },
+        onClear: () => go('open', { ...NO_FILTERS, group: filters.group }, null),
         onMore: () => void more(),
         onRetry: () => void load(),
         onRetryCounts: () => void loadCounts(),

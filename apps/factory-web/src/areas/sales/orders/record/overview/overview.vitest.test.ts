@@ -119,7 +119,7 @@ describe('Overview’s facts (F-SA-233)', () => {
       ['DEPOSIT', 'waiting.deposit.part', { kind: 'go', tab: 'money', anchor: 'payments' }],
       ['REST', 'waiting.rest.open', { kind: 'go', tab: 'money', anchor: 'payments' }],
     ])
-    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], nothing: true }) // owr-s2-f3: + P's Still to do
+    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], also: [], nothing: true }) // owr-s2-f3: + P's Still to do
   })
 
   it('the cards draw in both languages; the custom fields and the record chain moved to Overview', () => {
@@ -1256,7 +1256,7 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     expect(card).toContain("import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'")
     expect(card).not.toMatch(/function Group\(|className="fw-so-rq-groups"|className="fw-so-h3"/)
     expect(card).toContain('<StillDoorView row={row} order={order} model={model} actions={actions} />')
-    expect(card).toContain('changesBadgeOf(card)')
+    expect(card).toContain('orderNumberOf(waits, card)') // N14: the order page's ONE number (an older read: changesBadgeOf inside it)
     expect(card).toContain("t('told.aboutChanges', { count: told })")
     for (const gone of ['card.latest', 'overview.requests.latest', '<StillRow', 'WithMessages']) expect(card, gone).not.toContain(gone)
     for (const gone of ['readonly latest', 'latestRevision']) expect(read('./model.ts'), gone).not.toContain(gone)

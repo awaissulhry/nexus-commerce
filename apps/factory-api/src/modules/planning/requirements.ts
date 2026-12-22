@@ -102,7 +102,7 @@ async function planOf(db: Reader, context: OfficeContext, run: RunRow | null, si
  */
 async function outOfDateSince(db: Reader, companyId: string, siteId: string, since: Date) {
   const ordersConfirmed = await db.salesOrder.findMany({
-    where: { companyId, createdAt: { gt: since }, status: { in: [...PLANNED_ORDER_STATUSES] }, lines: { some: { OR: [{ siteId }, { siteId: null }] } } },
+    where: { companyId, createdAt: { gt: since }, status: { in: [...PLANNED_ORDER_STATUSES] }, lines: { some: { takenOut: false, OR: [{ siteId }, { siteId: null }] } } },
     select: { id: true, number: true },
     orderBy: { id: 'asc' },
     take: 50,

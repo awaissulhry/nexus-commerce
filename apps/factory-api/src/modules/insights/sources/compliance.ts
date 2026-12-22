@@ -7,7 +7,7 @@ import { actingPermission, KIND_RULES, type AttentionCandidate } from '@nexus/fa
 import { complianceActs, openDuties, registerSeverity } from '@nexus/factory-domain/insights/states'
 import { phrase, registerDutyWords, styleComplianceWords } from '@nexus/factory-domain/insights/words'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
-import { ENTRY_SCOPE } from '../../compliance/register/register'
+import { registerWall } from '../../compliance/register/register'
 import { readEntries } from '../../compliance/register/store'
 import { traceOf } from '../../compliance/register/trace'
 import { styleCompliance } from '../../product/compliance/read'
@@ -26,7 +26,7 @@ export const registerDuty: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     // B-PR-10: the register needs every customer (modules/compliance/register): nothing of it for a person limited to some.
     if (!reachesEveryParty(viewer.actor, REGISTER_VIEW)) return { kind: 'REGISTER_DUTY', candidates: [], complete: true }
-    const scope = scopeWhere(viewer.actor, REGISTER_VIEW, ENTRY_SCOPE) as Prisma.PpeRegisterEntryWhereInput
+    const scope = registerWall(viewer.actor) // FR-1i (review F-H2): the register's own wall
     const entries = await readEntries(db, { scope, status: 'OPEN', limit: CHECK_LIMIT + 1 })
     const complete = entries.length <= CHECK_LIMIT
     const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(entries.map((entry) => entry.styleId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
@@ -61,7 +61,7 @@ export const styleHold: Source = async ({ caller, viewer }) => {
     // work orders (B-PR-03's workOrderWhere) — so a style's counts never mix in another customer's.
     const orders = scopeWhere(viewer.actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' })
     const lines = await db.salesOrderLine.findMany({
-      where: { order: { AND: [orders as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_STATUSES] } }] } },
+      where: { takenOut: false, order: { AND: [orders as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_STATUSES] } }] } },
       distinct: ['styleId', 'orderId'],
       take: SOURCE_LIMIT * 5,
       select: { styleId: true, orderId: true },

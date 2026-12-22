@@ -9,6 +9,7 @@ import { BUNDLE_CODE_MODES } from '@nexus/factory-domain/production/bundles/coup
 import { FINDING_STATUSES, SCAN_PATTERN_KINDS, WHO_PURPOSES } from '@nexus/factory-domain/production/bundles/patterns'
 import { BUNDLE_PLACES, MAX_STUCK_BUNDLE_HOURS, MIN_STUCK_BUNDLE_HOURS, QUALITY_REASONS } from '@nexus/factory-domain/production/bundles/where'
 import { labelBody, printJobView } from '../../../platform/print/contract'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Bundles and bundle tickets (B-W1-41; MES-065, MES-066, MES-068, MES-073, MES-184; A2 SCR-095, SCR-072). Quantities
@@ -355,6 +356,10 @@ export const listBundlesContract = defineContract({
     place: commaList(BUNDLE_PLACES).optional(),
     /** true: only the bundles stuck now. */
     stuck: flag().optional(),
+    /** N33: true: of the bundles in quality only the held ones (the On hold tile; the screen dropped the reworks after the page was cut). */
+    held: flag().optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, BUNDLE_FILTERS). */
+    f: filterTerm(),
     /** A scanned or typed ticket or coupon code, or a work order number. */
     q: z.string().trim().min(1).max(60).optional(),
     /** B-PR-04a: one customer's (inside the caller's reach: another customer's gives none). */
@@ -369,7 +374,7 @@ export const listBundlesContract = defineContract({
 const siteQuery = input({ siteId: id().optional(), partyId: id().optional() })
 
 export const bundleTilesContract = defineContract({
-  querystring: siteQuery,
+  querystring: siteQuery.extend({ f: filterTerm(), q: z.string().trim().min(1).max(60).optional() }), // N33: the tiles follow the bar and the search
   response: {
     200: output({
       active: z.number().int(),
@@ -386,7 +391,8 @@ export const bundleTilesContract = defineContract({
 })
 
 export const stuckBundlesContract = defineContract({
-  querystring: siteQuery,
+  /** N33: `f`, the filter bar's term (factory-domain views/filters, STUCK_FILTERS). */
+  querystring: siteQuery.extend({ f: filterTerm() }),
   response: { 200: output({ bundles: z.array(trackedRow), capped: z.boolean(), asOf: instant() }) },
 })
 

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { listMeasures, type Measure, type MeasureView } from '../api'
+import { termOfAddress } from '../../../../list-frame/filters/model'
 import { MEASURE_VIEWS, readProblemOf, riskCan } from '../model'
 import { PlanPrintView } from './view/PlanPrintView'
 
@@ -24,10 +25,12 @@ export function PlanPrint() {
   const ids = useMemo(() => params.getAll('id').filter(Boolean), [params])
   const asked = params.get('view')
   const view: MeasureView = asked && (MEASURE_VIEWS as readonly string[]).includes(asked) ? (asked as MeasureView) : 'open'
+  // N33: the plan's filter bar, when the page is opened from it (not over chosen measures).
+  const f = termOfAddress(params)
   const [at] = useState(() => new Date().toISOString())
   const [read, setRead] = useState<{ measures: Measure[] | null; problem: string | null }>({ measures: null, problem: null })
   const siteId = scope.siteId
-  const key = `${assessments.join(',')}|${ids.join(',')}|${view}|${siteId ?? ''}`
+  const key = `${assessments.join(',')}|${ids.join(',')}|${view}|${f}|${siteId ?? ''}`
 
   useEffect(() => {
     if (!can.view) return
@@ -37,8 +40,8 @@ export function PlanPrint() {
       ids.length > 0
         ? listMeasures(api, { view: 'all' }).then((answer) => answer.measures.filter((measure) => ids.includes(measure.id)))
         : assessments.length > 0
-          ? Promise.all(assessments.map((assessmentId) => listMeasures(api, { assessmentId, view }))).then((answers) => answers.flatMap((answer) => answer.measures))
-          : listMeasures(api, { siteId, view }).then((answer) => answer.measures)
+          ? Promise.all(assessments.map((assessmentId) => listMeasures(api, { assessmentId, view, f }))).then((answers) => answers.flatMap((answer) => answer.measures))
+          : listMeasures(api, { siteId, view, f }).then((answer) => answer.measures)
     reading.then(
       (measures) => live && setRead({ measures, problem: null }),
       (error: unknown) => live && setRead({ measures: null, problem: readProblemOf(error) }),
@@ -59,6 +62,7 @@ export function PlanPrint() {
         canView: can.view,
         seesCost: can.cost,
         view: ids.length > 0 ? 'all' : view,
+        filtered: ids.length === 0 && f !== '',
         ...read,
       }}
     />

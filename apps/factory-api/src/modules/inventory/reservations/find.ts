@@ -9,7 +9,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { findHides, type FindHide } from '@nexus/factory-domain/inventory/reservations/find'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
-import { mayAt, officeContextOf, siteFor, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { gradesOf } from '../hides/facts'
 import { itemUnitsOf, readAtWorkOrder, readItems, readLocations, readSiteStock, type Reader } from '../issue/store'
 import { liveTagsOf } from '../remnants/lifecycle'
@@ -41,17 +41,20 @@ export interface FindQuery {
 
 export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   let siteId: string
   let workOrder: { id: string; number: string; companyId: string; siteId: string } | null = null
   if (query.workOrderId) {
     const row = isUuid(query.workOrderId) ? await caller.withClient((client) => client.workOrder.findUnique({ where: { id: query.workOrderId! }, select: { id: true, number: true, companyId: true, siteId: true } })) : null
     if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row)) throw new NotFoundError('Work order not found.')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, row) // FR-1f: at the work order's site (the hides found are every customer's)
     workOrder = row
     siteId = row.siteId
   } else {
     if (!query.itemId) throw new ValidationError('Name a work order, or the article to find.', [{ path: 'query/itemId', message: 'A work order or an article.' }])
-    siteId = (await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')).id
+    const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f: at the site
+    siteId = site.id
   }
   return caller.withClient(async (client) => {
     const db = client as Reader

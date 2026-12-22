@@ -17,15 +17,17 @@ import { batchBody, type Assignable, type BatchAnswer, type BatchAssignee, type 
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { romeToday } from '../../../finance/costing/model'
-import type { PartyRow } from '../../../parties/_shared/api'
+import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { listFilter } from '../../../../list-frame/filters/model' // N33
+import type { PartyRow, PartyWorkGroup } from '../../../parties/_shared/api'
 import type { ListDepthArgs, ListDepthSlot } from '../../../parties/_shared/PartiesList'
-import { partyName, recordHref, SIDES, type ListSort } from '../../../parties/_shared/model'
+import { partyName, recordHref, SIDES, type ListSort, type SideBar } from '../../../parties/_shared/model'
 import { hostTier, reaches } from '../../_shared/list-room' // F-CL-202: the list's own room (never the window)
 import type { ListDepth } from '../../../parties/_shared/view/PartiesListView'
 import { useOverdueColumns } from '../money/columns'
 import { useOverdueList } from '../money/hooks'
 import { customerBarActs, customerRowItems, customiseAboutOf, leanBarActs, useCustomerColumns } from './columns' // F-CL-301: + customiseAboutOf; owr-s2-32: + leanBarActs
-import { customerRightsOf, customerSortOf, CUSTOMERS_LIST_NS, namesOtherCustomer, workReadOf } from './model' // F-CL-301: + workReadOf
+import { CUSTOMERS_BAR, customerRightsOf, customerSortOf, CUSTOMERS_LIST_NS, namesOtherCustomer, workReadOf } from './model' // F-CL-301: + workReadOf
 import { useCustomersWork } from './use-customers-work' // F-CL-201
 import { useWorkBand } from './use-work-band' // F-CL-201
 import { bandHintOf, CustomersBand, groupName } from './view/CustomersBand' // F-CL-202
@@ -51,7 +53,7 @@ interface TaskWindow {
  * Add task…): each hidden without its own right. The slot it gives the list is called once per render of the list, at one place
  * (PartiesList.tsx), so its hooks keep their order; the windows mount beside the list.
  */
-export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly windows: ReactNode; readonly sort: ListSort; readonly workTerm: boolean } {
+export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly windows: ReactNode; readonly sort: ListSort; readonly workTerm: boolean; readonly bar: SideBar } {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const c = useT(CUSTOMERS_LIST_NS)
@@ -141,7 +143,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     const work = useCustomersWork(api, list.rows, workReads)
     const band = useWorkBand(api, list.terms, workReads)
     // A company with no customer at all: no band — the empty state carries the page (settle T28 / A11).
-    const unfiltered = list.view === 'open' && !list.terms.q?.trim() && !list.terms.kind && !list.terms.taxMode
+    const unfiltered = list.view === 'open' && !list.terms.q?.trim() && !list.terms.f
     const nobody = !!band.band && band.band.groups.every((group) => group.customers === 0) && list.rows.length === 0 && unfiltered && list.work === null
     // owr-s2-10c step 2 (O8): the design face decides the cells too (the round letter, the design's chips, the qcard), so it is known first.
     const lean = leanShown(workReads, nobody)
@@ -149,11 +151,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     const acts = customerBarActs(rights, list.selectedRows, c, { onTask: openTask, onSupervisor: openSupervisorFor })
     const bandNode = workReads && !nobody ? <CustomersBand band={band.band} problem={band.problem} work={list.work} onWork={list.onWork} wide={wide} about={p('customers.intro')} words={bandWords} onRoom={setRoom} /> : undefined
     const workChip = list.work
-      ? {
-          label: groupName(list.work, bandWords),
-          ...(band.band ? { hint: bandHintOf(list.work, band.band, bandWords) } : {}),
-          empty: list.work === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(list.work, bandWords) }),
-        }
+      ? { empty: list.work === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(list.work, bandWords) }) } // N33: the door itself shows in the filter bar
       : null
     // owr-s2-10b step 1 (O8; prototype rec.js custList): the design's face — the "All customers" card with its six tiles in place of the head
     // and the band, the design's columns first (the rest in Customise), today's extras in ONE closed "More", the bar "Add a task · Export N".
@@ -220,5 +218,21 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     </>
   )
   // F-CL-201 / F-CL-203: the order (Most urgent first with orders.view) and the band's door, read from the address.
-  return { depth, windows, sort: customerSortOf(rights), workTerm: rights.orders }
+  // N33: the filter bar, its values in the words of the columns, the views and the band.
+  const bar = useMemo<SideBar>(
+    () => ({
+      term: CUSTOMERS_BAR.term,
+      change: CUSTOMERS_BAR.change,
+      view: CUSTOMERS_BAR.view,
+      counts: CUSTOMERS_BAR.counts,
+      filter: (term, onTerm) =>
+        listFilter(CUSTOMER_FILTERS, {
+          term,
+          onTerm,
+          words: { status: (value) => p(`status.${value}`), kind: (value) => p(`kind.${value}`), taxMode: (value) => p(`taxMode.${value}`), work: (value) => groupName(value as PartyWorkGroup, bandWords), overdue: () => c('filter.overdue') },
+        }),
+    }),
+    [p, c, bandWords],
+  )
+  return { depth, windows, sort: customerSortOf(rights), workTerm: rights.orders, bar }
 }

@@ -4,11 +4,14 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from 'next/link'
 import { ArrowRightLeft, CalendarClock, Download, FileText, MoreHorizontal, PackageCheck, PauseCircle, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
+// N33: the filter bar.
+import { STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -36,14 +39,19 @@ import {
   holdHeldKey,
   holdSubjectsOf,
   onHandPerUnit,
+  onlyKeyFields,
   overReservedKeys,
   reservedPerUnit,
   scanTarget,
+  STOCK_BAR,
   STOCK_TILES,
   STOCK_VIEWS,
   stockNotices,
   tileCount,
+  tileLots,
   tileStock,
+  lowUnder,
+  underTiles,
   valueOf,
   visibleLines,
   type StockLine,
@@ -58,13 +66,14 @@ import '../stock-pages.css'
 export type { StockPageActions, StockPageModel } from '../model'
 
 /**
- * SCR-060 — Stock (Warehouse › Main; design warehouse.stock): the status (updated · live) and the site, the notices
+ * SCR-060 — Stock (Warehouse › Main; design warehouse.stock): the status (updated · live), the notices
  * (the most serious first, the rest behind "n more"), tiles that are saved filters (lots in quarantine, waiting for their
  * Cr VI result, blocked or rejected — each with the stock they hold, per unit — and what reservations hold), and the ONE
  * list frame of stock by material, colour, lot and place (views: by material, by lot, by place, leather one row per
  * hide, on hold). Every on-hand figure opens Movements for that stock key, explained. Values only with the cost grain
  * (the columns are absent otherwise). Adjust stock (a) is one row at a time and says so; the selection exports and puts
- * lots on hold. Totals per unit, never across.
+ * lots on hold. Totals per unit, never across. N33: the filter bar (material, kind, colour, supplier, site, place, quality, reserved);
+ * the tiles count under it.
  *
  * B-W2a-64: Reserved per row (lot and any-lot reservations placed per lot row; Available = on hand − held − reserved, an
  * over-reserved key said, never shown as free); a held row says the quality hold's reason; Put N lots on hold; stock as
@@ -294,28 +303,6 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     }
     const UnitCostCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{unitCost(data.unitCost, currency(data), locale)}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{money(data.value, currency(data), locale)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<StockLine>) => {
-      if (!data) return null
-      const held = adjustHeldKey(data, can, pastDate)
-      const holdHeld = holdHeldKey([data], daily, pastDate)
-      const moveHeld = moveStartHeldKey([data], can, pastDate)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('st.rowMenu', { material: data.item.code, place: data.location.code }) }}
-          items={[
-            ...(data.lot ? [{ id: 'lot', label: t('st.openLot', { code: data.lot.code }), href: lotHref(data.lot.id) }] : []),
-            ...(data.hide ? [{ id: 'hide', label: t('st.openHide', { code: data.hide.code }), href: hideHref(data.hide.id) }] : []),
-            { id: 'moves', label: t('st.showMoves'), href: movesHref(model.prefix, keyOf(data)) },
-            { id: 'adjust', label: t('st.adjustRow'), disabled: !!held, ...(held ? { description: t(held) } : {}), onSelect: () => !held && actions?.onAdjust?.(data) },
-            { id: 'hold', label: t('st.holdRow'), disabled: !!holdHeld, ...(holdHeld ? { description: d(holdHeld) } : {}), onSelect: () => !holdHeld && actions?.onHold?.([data]) },
-            // B-W2b-327: Move… to another place of the site.
-            { id: 'move', label: w('wd.move.row'), disabled: !!moveHeld, ...(moveHeld ? { description: w(moveHeld) } : {}), onSelect: () => !moveHeld && actions?.onMove?.([data]) },
-          ]}
-        />
-      )
-    }
     return [
       // owr-gh-s2-s4v-warehouse (V12-P01/P28): the table has no room to give at 1440 (its least widths already pass the card), so a
       // long material name ("SEED-LIN-W36 · Seed …" four times: which one?), a hold's reason ("On hold: Quality che…") and a place's
@@ -335,7 +322,23 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
             { colId: 'value', headerName: s('money.value'), minWidth: 105, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell },
           ] satisfies ColDef<StockLine>[])
         : []),
-      { colId: 'more', headerName: t('st.col.actions'), minWidth: 80, maxWidth: 80, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<StockLine>({
+        items: (data) => {
+          const held = adjustHeldKey(data, can, pastDate)
+          const holdHeld = holdHeldKey([data], daily, pastDate)
+          const moveHeld = moveStartHeldKey([data], can, pastDate)
+          return [
+            ...(data.lot ? [{ id: 'lot', label: t('st.openLot', { code: data.lot.code }), href: lotHref(data.lot.id) }] : []),
+            ...(data.hide ? [{ id: 'hide', label: t('st.openHide', { code: data.hide.code }), href: hideHref(data.hide.id) }] : []),
+            { id: 'moves', label: t('st.showMoves'), href: movesHref(model.prefix, keyOf(data)) },
+            { id: 'adjust', label: t('st.adjustRow'), disabled: !!held, ...(held ? { description: t(held) } : {}), onSelect: () => !held && actions?.onAdjust?.(data) },
+            { id: 'hold', label: t('st.holdRow'), disabled: !!holdHeld, ...(holdHeld ? { description: d(holdHeld) } : {}), onSelect: () => !holdHeld && actions?.onHold?.([data]) },
+            // B-W2b-327: Move… to another place of the site.
+            { id: 'move', label: w('wd.move.row'), disabled: !!moveHeld, ...(moveHeld ? { description: w(moveHeld) } : {}), onSelect: () => !moveHeld && actions?.onMove?.([data]) },
+          ]
+        },
+        menuLabel: (data) => t('st.rowMenu', { material: data.item.code, place: data.location.code }),
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, s, d, w, locale, model.prefix, can, crViLots, several, model.currencies, model.reservations, holdReasons, pastDate, daily, places])
@@ -349,23 +352,27 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
   }
 
   const over = model.rows && !pastDate ? overReservedKeys(model.rows, can.cost, model.reservations ?? []) : 0
-  const notices = pastDate ? [] : stockNotices(model.counts, model.truncated, can.cost ? model.unvalued : null, over).filter((notice) => !model.dismissed.includes(notice.id))
+  const notices = pastDate ? stockNotices(null, model.truncated, null) : stockNotices(model.counts, model.truncated, can.cost ? model.unvalued : null, over).filter((notice) => !model.dismissed.includes(notice.id))
   const [firstNotice, ...otherNotices] = notices
-  const reservedLinesAll = model.rows ? visibleLines(model.rows, { ...address, view: 'material', q: '', tile: 'reserved' }, false, crViLots, extras) : null
+  const barTerm = STOCK_BAR.term(address) // N33
+  const under = underTiles(address)
+  const reservedLinesAll = model.rows ? visibleLines(model.rows, { ...address, view: 'material', q: '', tile: 'reserved', f: under }, false, crViLots, extras) : null
   const tileWords = (tile: StockTile) => {
     if (tile === 'reserved') return reservedLinesAll === null ? '—' : t('st.tileRows', { count: reservedLinesAll.length })
-    if (tile === 'low') return model.low?.status === 'ready' ? w('wd.low.tileCount', { count: model.low.value.count }) : '—'
+    if (tile === 'low') return model.low?.status === 'ready' ? w('wd.low.tileCount', { count: onlyKeyFields(under) ? lowUnder(model.low.value.rows, under).length : model.low.value.count }) : '—'
+    // N33: under the bar the tiles count the lots of its rows (the API's count knows one site only); never of a cut answer.
+    if (under) return model.rows && !model.truncated ? s('lots', { count: tileLots(model.rows, tile, crViLots, under) }) : '—'
     const count = tileCount(tile, model.counts)
     return count === null ? '—' : s('lots', { count })
   }
 
-  const filtered = address.q.trim() !== '' || address.tile !== null || address.view === 'quarantine' || address.view === 'lot' || address.view === 'leather'
+  const filtered = address.q.trim() !== '' || address.tile === 'crvi' /* N33: the other tiles are in the bar */ || address.view === 'quarantine' || address.view === 'lot' || address.view === 'leather'
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onAddress?.({ q: '', tile: null, view: 'material' })
+        actions?.onAddress?.({ q: '', tile: null, view: 'material', f: '', site: null })
       }}
     >
       {s('common.clearFilters')}
@@ -373,7 +380,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
   )
   const state = model.problem ? (
     <ReadFailed problem={model.problem} onRetry={() => actions?.onRetry?.()} />
-  ) : model.rows && model.rows.length === 0 && !filtered ? (
+  ) : model.rows && model.rows.length === 0 && !filtered && !barTerm ? (
     pastDate ? (
       <EmptyState icon={<PackageCheck size={22} aria-hidden />} title={t('st.asOf.empty', { day: asOfDay ?? '' })} />
     ) : (
@@ -397,7 +404,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         }
       />
     )
-  ) : lines && lines.length === 0 ? (
+  ) : lines && lines.length === 0 && (filtered || !barTerm) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     <EmptyState title={s('common.noMatch')} action={filtered ? clearFilters : undefined} />
   ) : undefined
 
@@ -434,13 +441,20 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
           </option>
         ))}
       </Select>
-      {address.tile && (
+      {(address.tile === 'crvi' || address.tile === 'low') /* N33: the other tiles show in the bar */ && (
         <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ tile: null })} aria-label={t('st.removeChip', { chip: tileLabel(address.tile) })}>
           {tileLabel(address.tile)} <X size={12} aria-hidden />
         </Button>
       )}
     </span>
   )
+  // N33: the filter bar. Below minimum lists materials, not stock: only what those rows can say.
+  const filter = listFilter(STOCK_FILTERS, {
+    term: barTerm,
+    onTerm: (term) => actions?.onAddress?.(STOCK_BAR.change(address, term)),
+    hide: [...(model.sites.length === 1 ? ['site'] : []), ...(address.tile === 'low' ? ['supplier', 'place', 'quality', 'reserved'] : []), ...(pastDate ? ['reserved'] : [])],
+    words: { materialKind: (kind) => s(`materialKind.${kind}`), quality: (status) => s(`quality.${status}`), reserved: (value) => t(value === 'true' ? 'st.reservedYes' : 'st.reservedNo') },
+  })
   const filterTotals = lines ? unitTotals(onHandPerUnit(lines), unitWord, locale) : '—'
   const pickedTotals = unitTotals(onHandPerUnit(picked), unitWord, locale)
   const value = can.cost && lines ? valueOf(lines, currency) : null
@@ -483,16 +497,6 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
             <Pill tone="info">
               <CalendarClock size={12} aria-hidden /> {t('st.asOf.pill', { day: asOfDay })}
             </Pill>
-          )}
-          {model.sites.length > 1 && (
-            <Select size="sm" aria-label={s('common.site')} value={address.site ?? ''} onChange={(event) => actions?.onAddress?.({ site: event.target.value || null })}>
-              <option value="">{s('common.allSites')}</option>
-              {model.sites.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.code} · {site.name}
-                </option>
-              ))}
-            </Select>
           )}
         </span>
         <span className="fw-st-actions">
@@ -543,7 +547,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
               onDismiss={() => actions?.onDismiss?.(notice.id)}
               action={
                 notice.tile && address.tile !== notice.tile ? (
-                  <Button size="sm" onClick={() => actions?.onAddress?.({ tile: notice.tile ?? null })}>
+                  <Button size="sm" onClick={() => actions?.onAddress?.(STOCK_BAR.tile(address, notice.tile ?? null))}>
                     {t('st.notice.show')}
                   </Button>
                 ) : undefined
@@ -566,15 +570,15 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
           metrics={STOCK_TILES.map((tile) => ({
             label: tileLabel(tile),
             value: tileWords(tile),
-            hint: tile === 'low' ? w('wd.low.tileHint') : model.rows ? unitTotals(tile === 'reserved' ? reservedPerUnit(reservedLinesAll ?? []) : tileStock(model.rows, tile, crViLots, extras), unitWord, locale) : '—',
+            hint: tile === 'low' ? w('wd.low.tileHint') : model.rows ? unitTotals(tile === 'reserved' ? reservedPerUnit(reservedLinesAll ?? []) : tileStock(model.rows, tile, crViLots, extras, under), unitWord, locale) : '—',
             active: address.tile === tile,
-            onClick: () => actions?.onAddress?.({ tile: address.tile === tile ? null : tile }),
+            onClick: () => actions?.onAddress?.(STOCK_BAR.tile(address, address.tile === tile ? null : tile)),
           }))}
         />
       )}
 
       {address.tile === 'low' ? (
-        <LowList model={model} actions={actions} search={search} tools={tools} />
+        <LowList model={model} actions={actions} search={search} tools={tools} filter={filter} />
       ) : (
       <WhyContext.Provider value={{ prefix: model.prefix, why: model.why ?? null, onWhy: actions?.onWhy, onRetry: actions?.onRetryWhy, title: w('wd.why.label') }}>
       <ListFrame<StockLine>
@@ -585,6 +589,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         count={lines ? t('st.count', { count: lines.length }) : '—'}
         search={search}
         tools={tools}
+        filter={filter}
         selection={{ selected, onChange: setSelected, actions: bulk }}
         updates={model.updates > 0 && !pastDate ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         keys={ownKeys}

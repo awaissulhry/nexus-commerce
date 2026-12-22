@@ -13,11 +13,14 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { textOf } from '../../../adapters/ses/fake'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command' // owr-s3-asks
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { systemContext } from '../../../platform/outbox/system' // owr-s3-asks
 import { ACCEPTANCE_HELD } from './acceptance-state'
 import { NEEDS_ASK_RIGHT } from './ask-acceptance'
+import { followFloorReply } from './asks-follow' // owr-s3-asks
 import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s2-9b G3
 import { basketNameOfCode } from '../../production/baskets/name'
 
@@ -187,6 +190,34 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(409)
   })
 
+  // owr-s3-asks (N14 item 3): the question waits for the customer as ONE request of its portal list; its reply in the order's chat ends it
+  // and is read beside the question. Another customer's message, or one on another order, ends nothing.
+  it('the question is a thing that waits: one open request at its message; the customer\'s reply ends it and is read beside the question', async () => {
+    const tasks = () => admin<Json>(`SELECT status::text AS status, kind::text AS kind, "sourceKey", "partyId" FROM "PartnerTask" WHERE "sourceKey" LIKE $1`, [`FloorAsk:${S.call}:%`])
+    const [task] = await tasks()
+    expect(task).toMatchObject({ status: 'OPEN', kind: 'ANSWER_MESSAGE', partyId: S.party })
+    const questionId = String(task!.sourceKey).split(':')[2]!
+    const reply = async (over: Json) => {
+      const id = newId()
+      await planted([
+        {
+          sql: `INSERT INTO "Message" SELECT * FROM jsonb_populate_record(NULL::"Message", (SELECT to_jsonb(m) || $1::jsonb FROM "Message" m WHERE m.id = $2::uuid))`,
+          values: [JSON.stringify({ id, direction: 'INBOUND', audience: 'PARTNER', authorKind: 'PARTY', authorId: null, authorName: 'Made-up Buyer', bodyText: 'Made-up: use the 2026 logo.', replyToMessageId: questionId, at: new Date().toISOString(), createdAt: new Date().toISOString(), ...over }), questionId],
+        },
+      ])
+      return id
+    }
+    const system = callerFor(h.database, systemContext(tenant, newId()))
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: await reply({ partyId: newId() }) })).toBe(false)
+    expect((await tasks()).map((row) => row.status)).toEqual(['OPEN'])
+    const answerId = await reply({})
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(true)
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(false) // a repeat changes nothing
+    expect((await tasks()).map((row) => row.status)).toEqual(['DONE'])
+    const ask = ((await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]).find((row) => row.callId === S.call)!
+    expect(ask).toMatchObject({ state: 'WITH_CUSTOMER', customerReply: { messageId: answerId, text: 'Made-up: use the 2026 logo.' } })
+  })
+
   it('"Give the answer to the floor": the call SOLVED with the customer\'s words, resolution ANSWERED', async () => {
     expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/customer-answer`, { answer: '   ' })).statusCode).toBe(400)
     const done = await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/customer-answer`, { answer: 'Use the logo of the 2026 file.' })
@@ -339,6 +370,8 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     expect(amendment.revision).toBe(Math.max(0, ...revisions) + 1)
     expect((amendment.after.lines as Json[]).some((row) => row.id === body.charge.lineId && row.kind === 'FEE' && row.description === 'Rush fee')).toBe(true)
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'orders.addCharge'`, [tenant, S.so2])).toHaveLength(1)
+    // The customer is asked for its yes to the new total in the same step: ONE ask, on the newest revision (nobody asks after this window).
+    expect(await admin(`SELECT a.revision FROM "ApprovalRequest" r JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE r.kind = 'REVISED_ORDER' AND r.status = 'OPEN' AND a."orderId" = $1`, [S.so2])).toEqual([{ revision: amendment.revision }])
     // The order read: feeKind for everyone on it; the amount only for the price grain.
     const priced = (await get('priced', `/sales/orders/${S.so2}`)).json()
     expect((priced.order.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })

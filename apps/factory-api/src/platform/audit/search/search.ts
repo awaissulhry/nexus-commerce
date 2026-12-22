@@ -7,8 +7,9 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { fieldLinesOf } from '../../threads/timeline/field-lines'
 import type { AuditViewName } from '../contract'
-import { AUDIT_VIEW_ACTIONS, auditScope } from '../read'
+import { AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
 import { addressHashOf } from '../security-events/address'
+import { wallGarmentValues } from '../garment-wall' // FR-1e (review S3)
 import type { SearchEntryView } from './contract'
 
 /**
@@ -27,6 +28,8 @@ export interface SearchQuery {
   readonly siteId?: string | undefined
   readonly requestId?: string | undefined
   readonly view?: AuditViewName | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: string | undefined
   readonly to?: string | undefined
 }
@@ -94,12 +97,13 @@ async function addressWhere(client: FactoryClient, ip: string): Promise<Prisma.A
 
 /** The search as a where in the caller's scope (exported for the export source). */
 export async function searchWhere(client: FactoryClient, actor: Actor, query: SearchQuery): Promise<Prisma.AuditLogWhereInput> {
-  const scope = auditScope(actor) // fix-pr-8: the brand wall
+  const scope = await auditScope(client, actor) // fix-pr-8: the brand wall; FR-1m: per company
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   return {
     AND: [
       scope,
+      auditBarWhere(actor, query.f),
       ...(from || to ? [{ at: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }] : []),
       ...(query.actorId ? [{ actorId: query.actorId }] : []),
       ...(query.audience ? [{ audience: query.audience }] : []),
@@ -130,7 +134,8 @@ export async function searchPage(client: FactoryClient, where: Prisma.AuditLogWh
 }
 
 /** The entries as the screens show them: the office person's and the device's names, the field lines. */
-export async function entryViewsOf(client: FactoryClient, actor: Actor, rows: readonly EntryRow[]): Promise<SearchEntryView[]> {
+export async function entryViewsOf(client: FactoryClient, actor: Actor, read: readonly EntryRow[]): Promise<SearchEntryView[]> {
+  const rows = await wallGarmentValues(client, actor, read) // FR-1e (review S3): a garment's links only for a person who reaches its customers
   const officeIds = [...new Set(rows.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
   const deviceIds = [...new Set(rows.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([
@@ -163,8 +168,8 @@ export async function searchAudit(caller: CommandCaller, query: SearchQuery & { 
 /** GET /audit/entries/:entryId */
 export async function auditEntry(caller: CommandCaller, entryId: string) {
   const actor = actorOf(contextOf(caller))
-  const scope = auditScope(actor) // fix-pr-8: the brand wall
   return caller.withClient(async (client) => {
+    const scope = await auditScope(client, actor) // fix-pr-8: the brand wall; FR-1m: per company
     const row = await client.auditLog.findFirst({ where: { AND: [scope, { id: entryId }] }, select: ENTRY_SELECT })
     if (!row) throw new NotFoundError('No such audit entry.')
     const [entry] = await entryViewsOf(client, actor, [row])
@@ -182,7 +187,7 @@ export async function auditEntry(caller: CommandCaller, entryId: string) {
     return {
       entry: entry!,
       context: { ipCountry: sessions.length === 1 ? sessions[0]!.ipCountry : null, serverTime: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null },
-      siblings: siblings.map((sibling) => ({ ...sibling, at: toUtcIso(sibling.at) })),
+      siblings: (await wallGarmentValues(client, actor, siblings)).map((sibling) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
     }
   })
 }

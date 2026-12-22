@@ -1475,7 +1475,9 @@
       "LEFT_STOCK_one": "{what} left the stock by a {where} move: it can no longer be reversed as a whole — correct the stock with an adjustment instead.",
       "LEFT_STOCK_other": "{what} left the stock by a {where} move: it can no longer be reversed as a whole — correct the stock with an adjustment instead.",
       "ADDED_one": "{what} grew by a {where} move: reverse that correction first.",
-      "ADDED_other": "{what} grew by a {where} move: reverse that correction first."
+      "ADDED_other": "{what} grew by a {where} move: reverse that correction first.",
+      "otherCustomer": "of another customer",
+      "otherSite": "at another site"
     },
     "moveReason": {
       "SCRAP": "scrap",

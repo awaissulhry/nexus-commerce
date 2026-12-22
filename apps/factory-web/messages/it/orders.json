@@ -437,7 +437,6 @@
   "lines": {
     "readOnly": "Cosa ha ordinato il cliente, come accettato. Le modifiche passano da Modifica ordine.",
     "vatNature": "IVA {nature}",
-    "gridCaption": "{style}: capi ordinati per colore e taglia",
     "pricesOf": "Prezzi di {style}",
     "col": {
       "colour": "Colore",
@@ -447,107 +446,58 @@
       "net": "Imponibile",
       "vat": "IVA",
       "promise": "Promessa",
-      "unitPrice": "Prezzo unitario",
-      "exVat": "(IVA esclusa)",
-      "lineTotal": "Totale riga",
-      "readyBy": "Pronto entro"
+      "unitPrice": "Prezzo unitario"
     },
     "closedShort_one": "Chiusa in anticipo: {count} pezzo",
     "closedShort_other": "Chiusa in anticipo: {count} pezzi",
     "totals": "Totali",
     "units": "Capi",
-    "artwork_one": "Grafiche ({count})",
-    "artwork_other": "Grafiche ({count})",
     "note": "Nota: {note}",
     "rider": "Pilota: {rider} · {garment}, revisione {revision}",
-    "artworkOpen": "Apri le grafiche nel visualizzatore",
     "head": {
       "pieces_one": "{count} capo",
-      "pieces_other": "{count} capi",
-      "lines_one": "{count} riga",
-      "lines_other": "{count} righe",
-      "charges_one": "{count} costo",
-      "charges_other": "{count} costi",
-      "readyBy": "Pronto entro il {date}",
-      "noReadyBy": "Ancora nessuna data di pronto",
-      "readyByChange": "Cambia la data di pronto di tutto l'ordine",
-      "late_one": "{count} giorno di ritardo",
-      "late_other": "{count} giorni di ritardo",
-      "firstPromised": "prima pronto entro il {date}",
-      "total": "Totale ordine {amount}",
-      "totalVat": "Totale (IVA inclusa) {amount}",
-      "salesHow": "Cambi capi, taglie e note; i prezzi li imposta chi li vede.",
-      "more": "Altro per le righe"
-    },
-    "menu": {
-      "closeLines": "Chiudi righe con meno capi…"
+      "pieces_other": "{count} capi"
     },
     "style": {
       "open": "Apri il modello {code}"
     },
     "pattern": {
-      "approved": "Cartamodello v{revision} · approvato",
       "notApproved": "Cartamodello v{revision} · non ancora approvato",
       "none": "Versione del cartamodello: la sceglie la produzione"
     },
-    "locks_one": "{count} taglia bloccata dalle regole dell'azienda",
-    "locks_other": "{count} taglie bloccate dalle regole dell'azienda",
-    "lockOf": "{colour} {size}: da {stage}",
-    "leaves": "Questo modello esce dall'ordine",
     "freezeUnread": "Non siamo riusciti a leggere le regole di blocco dell'azienda: si controllano quando rivedi.",
     "floorsUnread": "Non siamo riusciti a leggere cosa è tagliato: si controlla quando rivedi.",
     "cell": {
-      "label": "{colour}, taglia {size}",
-      "wholeOnly": "Solo pezzi interi: questo non è preso.",
-      "notOffered": "non disponibile per questo colore",
-      "min": "min {count}",
       "minShipped": "Minimo {count}: {shipped} già spediti",
       "minCut": "{count} già tagliati",
-      "cutBeyond": "{count} tagliati in più: scegli dove vanno quando rivedi",
-      "was": "era {value}",
       "locked": "Serve il sì del cliente da {stage} (regola dell'azienda): un cambio qui va accettato dal cliente.",
       "lockedForGood": "Non si può più cambiare da {stage}.",
       "priceShipped_one": "{count} spedito: il prezzo resta. Un prezzo spedito si cambia con una nota di credito.",
       "priceShipped_other": "{count} spediti: il prezzo resta. Un prezzo spedito si cambia con una nota di credito."
     },
     "row": {
-      "shipped_one": "{count} spedito",
-      "shipped_other": "{count} spediti",
-      "sizesApart_one": "{count} taglia con prezzo a parte",
-      "sizesApart_other": "{count} taglie con prezzo a parte",
-      "new": "Nuova",
-      "removed": "Tolta",
       "closesShort": "Si chiuderà con meno capi: la fanno ordini di lavoro",
-      "newActions": "Azioni della nuova riga · {name}",
-      "orderDate": "La data dell'ordine",
-      "listPrice": "Prezzo dal listino di {customer}"
+      "listPrice": "Nessun prezzo scritto: il prezzo concordato, altrimenti il listino",
+      "leathersUnread": "Le pelli di questo prodotto non si possono leggere: scrivi il materiale a parole",
+      "reading": "Il prodotto è ancora in lettura"
     },
     "short": {
-      "tag": "Chiusa con meno capi",
       "figures": "{ordered} ordinati · {make} da fare · {cancelled} annullati",
+      "toMake_one": "{count} da fare",
+      "toMake_other": "{count} da fare",
       "by": "da {name}, il {day}"
     },
     "mtm": {
       "unit_one": "{count} capo · taglia base {size}",
-      "unit_other": "{count} capi · taglia base {size}",
-      "units_one": "{count} capo",
-      "units_other": "{count} capi",
-      "fixed": "Un capo su misura tiene taglia e prezzo; qui cambiano solo le note."
+      "unit_other": "{count} capi · taglia base {size}"
     },
     "notes": {
-      "count_one": "{count} nota",
-      "count_other": "{count} note",
-      "files_one": "{count} file",
-      "files_other": "{count} file",
-      "add": "Aggiungi una nota",
       "customer": "Sull'ordine — la vede il cliente",
       "floor": "Per il reparto — senza prezzi",
-      "filesLabel": "File"
+      "alsoFloor": "+ per il reparto"
     },
-    "addSizeLabel": "Aggiungi una taglia",
     "addColour": "Aggiungi un colore",
     "keys": "Tasti",
-    "keysList": "Tab casella dopo · Invio giù · Esc rimette la casella · ⌘Z annulla · ⌘S rivedi e salva",
     "total": "Totale",
     "clash": "tu {mine} · {name} {theirs}",
     "keepMine": "Tieni il mio",
@@ -564,42 +514,20 @@
       "once": "fatturato una volta",
       "fromQuote": "Un costo si cambia dal preventivo"
     },
-    "sum": {
-      "subtotal": "Imponibile",
-      "vat": "IVA {rate} %",
-      "vatNone": {
-        "export": "IVA: nessuna · esportazione fuori UE",
-        "intraEu": "IVA: nessuna · cessione a impresa UE",
-        "other": "IVA: nessuna"
-      },
-      "code": "Codice in fattura: {code}",
-      "total": "Totale (IVA inclusa)",
-      "ofWhichVat": "di cui IVA {rate} %",
-      "ofWhichVatNoRate": "di cui IVA"
-    },
     "empty": "Ancora nessuna riga",
-    "emptyHint": "Un ordine tiene almeno una riga: aggiungi un modello.",
     "autoReason": {
       "amend": "Modificato dalla pagina dell'ordine",
       "close": "Chiusa dalla pagina dell'ordine",
       "reopen": "Riaperta dalla pagina dell'ordine",
       "promise": "Data cambiata dalla pagina dell'ordine"
     },
-    "addColourTitle": "Aggiungi un colore a {style}",
-    "addColourPick": "Scegli un colore",
-    "addColourGo": "Aggiungi il colore",
-    "addColourNone": "Ogni colore di questo modello è già sull'ordine.",
-    "addColourCopy": "Copia le taglie di",
-    "addColourEmpty": "Niente: una riga vuota",
     "design": {
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi aggiuntivi",
       "total": "Totale"
     },
-    "own": {
-      "refused": "{words}"
-    }
+    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente."
   },
   "orderFacts": {
     "ref": {
@@ -651,7 +579,6 @@
     "appliesNow": "vale subito",
     "field": {
       "sizes": "Taglie",
-      "price": "Prezzo della fabbrica",
       "description": "Nota sull’ordine",
       "note": "Nota per il reparto",
       "added": "Nuova riga",
@@ -675,28 +602,13 @@
     "held": {
       "clash_one": "Scegli per {count} casella cambiata da entrambi",
       "clash_other": "Scegli per {count} caselle cambiate da entrambi",
-      "shipped": "{colour}, taglia {size}: {count} già spediti — alzala a {count}",
-      "price": "{colour}: il prezzo non è un numero",
-      "needsPrice": "{colour} ha bisogno di un prezzo: lo imposta chi vede i prezzi",
-      "noPieces": "{colour}: scrivi i capi",
-      "lockedForGood": "{colour}, taglia {size} è bloccata per sempre: rimettila com'era",
       "empty": "Un ordine tiene almeno una riga: per fermare tutto l'ordine, annullalo"
     },
-    "count_one": "{count} modifica non salvata",
-    "count_other": "{count} modifiche non salvate",
-    "undo": "Annulla l'ultimo passo",
-    "nothingToUndo": "Ancora nulla da annullare",
-    "review": "Rivedi e salva…",
     "saving": "Salvataggio…",
     "discard": {
-      "title_one": "Scartare {count} modifica?",
-      "title_other": "Scartare {count} modifiche?",
       "body": "Ciò che hai cambiato nella tabella va perso: {list}.",
       "more_one": "e {count} altra",
       "more_other": "e altre {count}",
-      "keep": "Continua a cambiare",
-      "go_one": "Scarta {count} modifica",
-      "go_other": "Scarta {count} modifiche",
       "leaveTitle_one": "Uscire con {count} modifica non salvata?",
       "leaveTitle_other": "Uscire con {count} modifiche non salvate?",
       "stay": "Resta",
@@ -715,7 +627,13 @@
     "gone_one": "{count} riga che hai cambiato è stata tolta nel frattempo: le tue modifiche su di essa non ci sono più.",
     "gone_other": "{count} righe che hai cambiato sono state tolte nel frattempo: le tue modifiche su di esse non ci sono più.",
     "show": "Mostra",
-    "lineName": "riga {seq} ({colour})"
+    "lineName": "riga {seq} ({colour})",
+    "partly_one": "Salvato. {count} cosa non è andata: {what}. Rifalla sulla sua pagina.",
+    "partly_other": "Salvato. {count} cose non sono andate: {what}. Rifalle sulla loro pagina.",
+    "left": {
+      "agreed": "riga {seq}, il prezzo concordato",
+      "own": "riga {seq}, le colonne del cliente"
+    }
   },
   "lineMenu": {
     "options": "Opzioni e grafica…",
@@ -726,7 +644,6 @@
     "make": "Crea ordini di lavoro…",
     "discuss": "Discuti questa riga",
     "remove": "Togli la riga",
-    "putBack": "Rimetti",
     "group": {
       "change": "Cambia",
       "pieces": "Capi"
@@ -1183,9 +1100,6 @@
       "both": "Modifica {revision} applicata · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina.",
       "bothTold": "Modifica {revision} applicata · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · {customer} avvisato."
     },
-    "floor": {
-      "shipped": "{count} già spediti: non può scendere"
-    },
     "held": {
       "extra_one": "Scegli cosa fare del {count} pezzo in più",
       "extra_other": "Scegli cosa fare dei {count} pezzi in più"
@@ -1234,7 +1148,8 @@
       "same": "È già questa la nota",
       "saved": "Nota dell'ufficio salvata."
     },
-    "shipToFollows": "Da comunicare"
+    "shipToFollows": "Da comunicare",
+    "hiddenByBrand": "Nascosto dal cliente"
   },
   "editor": {
     "add": {
@@ -3331,6 +3246,7 @@
         "hint": "Totale ordine − note di credito − pagato",
         "total": "Totale ordine",
         "neverBilled": "Chiuso con meno pezzi (mai fatturato)",
+        "chargesCredited": "Costi aggiuntivi accreditati (mai fatturati)",
         "credited": "Note di credito",
         "paid": "Pagato",
         "writtenOff": "Abbuonato",
@@ -4030,6 +3946,118 @@
       },
       "told": "non riceve e-mail; la pagina stessa dice che non è più valida.",
       "never": "La richiesta, il suo importo e i suoi pagamenti non cambiano."
+    }
+  },
+  "stepByHand": {
+    "menu": "Sposta a una fase…",
+    "menuMany": "Sposta a una fase…",
+    "title": "Sposta {number} a una fase",
+    "titleMany": "Sposta {count} ordini a una fase",
+    "subFacts": "i fatti dicono: {step}",
+    "subMany": "La fase mostrata su ogni ordine. Il lavoro reale non si sposta.",
+    "pick": "La fase da mostrare",
+    "nowFacts": "ora: i fatti",
+    "nowShown": "ora: a mano",
+    "shown": "{step} · impostata a mano",
+    "nowByHand": "Ora · impostata a mano",
+    "byHand": "a mano",
+    "makingShort": "In prod.",
+    "factsChip": "fatti: {step}",
+    "step": {
+      "CONFIRMED": "Confermato",
+      "IN_PRODUCTION": "In produzione",
+      "READY": "Pronto per la spedizione",
+      "SHIPPED": "Spedito",
+      "DELIVERED": "Consegnato"
+    },
+    "small": {
+      "CONFIRMED": "prima del lavoro",
+      "IN_PRODUCTION": "il lavoro è in corso",
+      "READY": "imballato, non partito",
+      "SHIPPED": "partito verso il cliente",
+      "DELIVERED": "dal cliente"
+    },
+    "facts": {
+      "PENDING_APPROVAL": "In attesa di un sì",
+      "CONFIRMED": "Confermato",
+      "IN_PRODUCTION": "In produzione",
+      "READY": "Pronto per la spedizione",
+      "PARTLY_SHIPPED": "Spedito in parte",
+      "SHIPPED": "Spedito",
+      "DELIVERED": "Consegnato",
+      "CLOSED": "Chiuso",
+      "CANCELLED": "Annullato"
+    },
+    "changes": "Cosa cambia",
+    "changesMany": "Cosa cambia su ogni ordine",
+    "change": {
+      "shown": "La fase mostrata su questo ordine:",
+      "shownMany": "La fase mostrata sull'ordine:",
+      "unpicked": "quella che scegli",
+      "history": "Una riga nella storia: chi, quando e perché",
+      "chat": "Una nota nella chat dell'ordine"
+    },
+    "keeps": "Cosa NON si sposta",
+    "keep": {
+      "stock": "Magazzino",
+      "work": "Ordini di lavoro e cesti",
+      "shipments": "Spedizioni",
+      "ddt": "DDT e tracciamento",
+      "money": "Fatture e pagamenti",
+      "door": {
+        "stock": "Magazzino › Giacenze",
+        "work": "Produzione › Tabellone dei cesti",
+        "shipments": "Per spedire davvero: Magazzino › Spedizioni",
+        "ddt": "Magazzino › Spedizioni › la spedizione",
+        "money": "Amministrazione › Fatture"
+      }
+    },
+    "why": "Perché?",
+    "needed": "obbligatorio",
+    "show": "Mostra questa fase a {customer}",
+    "showMany": "Mostra questa fase ai clienti: {customers}",
+    "showNoName": "Mostra questa fase al cliente",
+    "showHint": "Leggono “{step}” sul loro ordine. Nessuna mail viene inviata.",
+    "showHintNone": "Leggono la fase come una parola semplice sul loro ordine. Nessuna mail viene inviata.",
+    "showHintOff": "Continuano a leggere la fase reale.",
+    "note": "Quando la fase reale si sposta, i fatti tornano a valere da soli.",
+    "noteShipped": "Quando la spedizione reale parte, i fatti tornano a valere da soli.",
+    "act": "Sposta a {step}",
+    "actMany": "Sposta {count} a {step}",
+    "actNone": "Sposta a una fase",
+    "actNoneMany": "Sposta {count} a una fase",
+    "held": {
+      "pick": "Scegli prima una fase.",
+      "card": "Questo ordine non può andare a quella fase: scegline un'altra.",
+      "reason": "Scrivi prima il motivo (almeno {min} caratteri).",
+      "reasonLong": "Il motivo è al massimo {max} caratteri.",
+      "tooMany": "Al massimo {max} ordini alla volta.",
+      "none": "Nessuno degli ordini scelti può spostarsi: chiusi, annullati o in attesa di un sì."
+    },
+    "chip": "impostata a mano",
+    "chipHint": "La fase mostrata è stata impostata a mano. I fatti dicono: {facts}.",
+    "factsSay": "I fatti dicono: {facts}",
+    "hidden": "Non mostrata al cliente",
+    "by": "{who} · {when} · motivo: “{reason}”",
+    "byNoOne": "{when} · motivo: “{reason}”",
+    "undo": "Annulla",
+    "undoGroup": "Annulla (tutti e {count})",
+    "undoing": "Annullo…",
+    "done": {
+      "one": "{number} ora mostra “{step}”. Nient'altro si è spostato.",
+      "many": "{count} ordini ora mostrano “{step}”. Nient'altro si è spostato.",
+      "stay": "{count} restano come sono: {list}",
+      "unseen": "{count} sono fuori dalla tua portata.",
+      "undone": "Di nuovo i fatti."
+    },
+    "failed": "La fase non è stata spostata: {why}",
+    "undoFailed": "L'annullamento non è andato a buon fine: {why}",
+    "stale": "Qualcuno ha appena cambiato questo ordine: rileggilo e riprova.",
+    "refusedOther": "Il server l'ha rifiutato. Rileggi l'ordine e riprova.",
+    "menuCount": "Sposta {count} a una fase…",
+    "stays": {
+      "later": "Al massimo {max} ordini alla volta: altri {count} restano come sono. Spostali dopo.",
+      "other": "{count} righe scelte restano: una bozza, un ordine inviato, oppure chiuse, annullate o in attesa di un sì."
     }
   }
 }

@@ -82,11 +82,41 @@ export function companyTermsProblems(input: CompanyTermsInput): Issue[] {
   return issues
 }
 
-/** The order's PO number is missing where the company's terms require one: the words, else null. */
-export function poNumberProblem(required: boolean, customerRef: string | null | undefined, who: { readonly code: string; readonly company: string }): string | null {
+/** Who wants the PO number: the customer's code, and our company's name (null: none known, "this company"). */
+export interface PoNumberWho {
+  readonly code: string
+  readonly company: string | null
+}
+
+const THIS_COMPANY = Object.freeze({ en: 'this company', it: 'questa azienda' })
+
+/**
+ * The words of a missing PO number (SAL-013), in both languages. FR-2 (fix round 2026-12-21, R2 #17): the stop said English only —
+ * in an Italian "Do it anyway…" window too. The API sends `.en` (its warning's words, as before); the window reads them back
+ * (poNumberIn) in the reader's language.
+ */
+export function poNumberWords(who: PoNumberWho): { readonly en: string; readonly it: string } {
+  return {
+    en: `${who.code} needs its purchase order number on every order with ${who.company ?? THIS_COMPANY.en}: type the customer's PO number (customer reference) before the order is confirmed.`,
+    it: `${who.code} vuole il suo numero d'ordine d'acquisto (PO) su ogni ordine con ${who.company ?? THIS_COMPANY.it}: scrivi il numero PO del cliente (Ordine del cliente) prima di confermare l'ordine.`,
+  }
+}
+
+/** The order's PO number is missing where the company's terms require one: the words (English, as the API says them), else null. */
+export function poNumberProblem(required: boolean, customerRef: string | null | undefined, who: PoNumberWho): string | null {
   if (!required) return null
   if ((customerRef ?? '').trim() !== '') return null
-  return `${who.code} needs its purchase order number on every order with ${who.company}: type the customer's PO number (customer reference) before the order is confirmed.`
+  return poNumberWords(who).en
+}
+
+const PO_SAID = /^(.+?) needs its purchase order number on every order with (.+): type the customer's PO number \(customer reference\) before the order is confirmed\.$/s
+
+/** FR-2 (R2 #17): the API says the PO stop in English: the same in the reader's language; null: not these words. */
+export function poNumberIn(words: string, locale: 'it' | 'en'): string | null {
+  const found = PO_SAID.exec(words.trim())
+  if (!found) return null
+  const company = found[2] === THIS_COMPANY.en ? null : found[2]!
+  return poNumberWords({ code: found[1]!, company })[locale]
 }
 
 /** The changes of a company's terms its event names (party.company_terms_changed): SET (made or changed), ENDED. */

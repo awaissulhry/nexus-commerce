@@ -24,7 +24,7 @@ import { permissionCheck } from '../../lib/session/session'
 import { LINK_TASK_RULES, LINK_TASKS, linkKinds, linkTaskOf } from '../../links/_nav/link-types'
 import { matchPages } from '../palette/palette-model'
 import { FLOOR, FLOOR_NO_TILE, FRAME, LINKS, LINKS_NO_TOKEN, OFFICE, type TreePage } from './approved-tree'
-import { FRAME_PAGES, OFFICE_NAV, OFFICE_PAGES, officeAreaDeclarations, officeNavFor, palettePages, translateNav } from './office-nav'
+import { FRAME_PAGES, OFFICE_NAV, OFFICE_PAGES, firstOfficePage, officeAreaDeclarations, officeNavFor, palettePages, translateNav } from './office-nav'
 import { builtRowsOnly, DECLARED_PAGES } from './office-nav' // owb- (base settle 7)
 import { officeRedirects, RENAMED_PAGES, renamedAddress } from './renamed'
 
@@ -75,9 +75,9 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // People is W2b: B-W2b-55 ships its first page (Employees); its other rows show once their pages are built. owr-b-2 (the Owner's
     // pick E): the order workflow design's seven come first (People 6th), so Compliance sits right above Plant and Admin.
     expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['compliance', 'plant', 'admin'])
-    // owr-b-9 (O13, O14): the design's Design area on top (the designer's and the Owner's) and its Shipping area after People;
-    // Warehouse (the stock pages) right after Shipping.
-    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 9)).toEqual(['design', 'home', 'sales', 'products', 'production', 'finance', 'people', 'shipping', 'warehouse'])
+    // owr-b-9 (O13, O14): the design's Design area (the designer's and the Owner's) and its Shipping area after People;
+    // Warehouse (the stock pages) right after Shipping. N21 (the Owner, 2026-12-17): Design right under Production, no longer on top.
+    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 9)).toEqual(['home', 'sales', 'products', 'production', 'design', 'finance', 'people', 'shipping', 'warehouse'])
   })
 
   for (const locale of LOCALES) {
@@ -231,6 +231,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/settings': 'inventory.stock.view', // GET /inventory/rules (B-W2b-355)
       '/warehouse/ready-to-ship': 'shipping.view', // GET /shipping/ready (owb-ss3)
       '/warehouse/our-warehouses': 'shipping.view', // GET /shipping/our-warehouses (owb-ss3)
+      '/warehouse/box-labels': 'shipping.settings.view', // GET /shipping/packaging/mark-templates
       '/production/overview': 'workorders.view', // GET /production/overview (F-PR-04)
       '/production/floor': 'workorders.view', // GET /production/scans/wip
       '/production/work-orders': 'workorders.view', // GET /production/work-orders
@@ -242,6 +243,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/production/labour': 'production.labour.view', // GET /production/labour/inbox (B-W2b-57)
       '/production/bundles': 'production.bundles.view', // GET /production/bundles (B-W2b-59)
       '/production/dispatch': 'production.dispatch.view', // GET /production/dispatch/board (B-W2b-56)
+      '/production/history': 'production.dispatch.view', // GET /production/history (S5 N26)
       '/production/baskets': 'workorders.view', // GET /production/baskets/board (owb-fl4, fl9)
       '/production/chains': 'workorders.view', // GET /production/chains (owb-fl4, fl9)
       '/production/teams': 'workorders.view', // GET /production/teams/board (owb-ss7)
@@ -349,6 +351,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       // owb- (ss3): Ready to ship and Our warehouses (shipping.view); owr-b-9 (O14): the Shipping area's, before Warehouse.
       '/warehouse/ready-to-ship',
       '/warehouse/our-warehouses',
+      // Box labels (2026-12-22): shipping.settings.view.
+      '/warehouse/box-labels',
       '/warehouse/stock',
       '/warehouse/hides',
       '/warehouse/lots',
@@ -406,17 +410,21 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/sales/reports',
       '/sales/settings',
     ])
-    // owr-b-9 (O13; the design's Dina): the Factory designer's rail is Design + Products, her start the Design desk; the Owner's rail
-    // opens with Design (the desk's right, orders.view.own), the warehouse and sales roles have none (no orders.view.own).
+    // owr-b-9 (O13; the design's Dina): the Factory designer's rail is Design + Products (Design first), the designer's start the
+    // Design desk; the Owner's rail has Design right under Production (N21, 2026-12-17; the desk's right, orders.view.own), the
+    // warehouse and sales roles have none (no orders.view.own).
     const designer = officeNavFor(permissionCheck(templateOf('designer')!.permissions))
     expect(designer.areas.map((area) => area.id)).toEqual(['design', 'products'])
     expect(rows(designer).filter((row) => !row.href.startsWith('/products/')).map((row) => row.href)).toEqual(['/home/design-desk'])
-    expect(owner.areas[0]?.id).toBe('design')
+    const ownerIds = owner.areas.map((area) => area.id)
+    expect(ownerIds.indexOf('design')).toBe(ownerIds.indexOf('production') + 1)
+    expect(firstOfficePage(designer)).toBe('/home/design-desk')
     for (const nav of [warehouse, sales]) expect(nav.areas.map((area) => area.id)).not.toContain('design')
-    // A role's rows keep the full map's order.
+    // A role's rows keep the full map's order (the designer's: after the Design desk, which leads the designer's rail, N21).
     const order = rows(OFFICE_NAV).map((row) => row.href)
+    expect(rows(designer)[0]?.href).toBe('/home/design-desk')
     for (const nav of [warehouse, sales, designer]) {
-      const mine = rows(nav).map((row) => order.indexOf(row.href))
+      const mine = rows(nav).filter((row) => nav !== designer || row.href !== '/home/design-desk').map((row) => order.indexOf(row.href))
       expect(mine).toEqual([...mine].sort((a, b) => a - b))
     }
   })
@@ -462,19 +470,20 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const allPurchasing = ['suppliers', 'requests', 'orders', 'subcontracting', 'sourcing', 'claims', 'reports', 'settings']
     // owb- (ss3): Ready to ship and Our warehouses read shipping.view, as Shipments does: whoever has one has the three. owr-b-9
     // (O14): the two are the design's Shipping area, before Warehouse (their addresses stay /warehouse/…); Outbound keeps Shipments.
-    const allWarehouse = ['ready-to-ship', 'our-warehouses', 'stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'reports', 'locations', 'shipping', 'settings']
+    const allWarehouse = ['ready-to-ship', 'our-warehouses', 'box-labels', 'stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'reports', 'locations', 'shipping', 'settings']
+    // Box labels (2026-12-22) reads shipping.settings.view, as Carriers & shipping does: whoever has one has both.
     const outbound = ['ready-to-ship', 'our-warehouses', 'shipments']
     const without = (all: string[], ...gone: string[]) => all.filter((page) => !gone.includes(page))
     const expected: Record<string, { sales: string[]; planning: string[]; purchasing: string[]; warehouse: string[]; approvals: boolean; rules: boolean }> = {
       owner: { sales: allSales, planning: allPlanning, purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: true },
       read_only: { sales: without(allSales, /* B-W2b-362: body data, not the reader's */ 'made-to-measure'), planning: allPlanning, purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: false },
       sales: { sales: allSales, planning: ['promise'], purchasing: ['suppliers', 'requests'], warehouse: outbound, approvals: true, rules: false },
-      planner: { sales: ['orders'], planning: allPlanning, purchasing: without(allPurchasing, 'suppliers'), warehouse: without(allWarehouse, 'counts', 'shipping'), approvals: true, rules: false },
-      buyer: { sales: ['customers'], planning: without(allPlanning, 'promise'), purchasing: allPurchasing, warehouse: without(allWarehouse, 'counts', ...outbound, 'shipping'), approvals: true, rules: false },
+      planner: { sales: ['orders'], planning: allPlanning, purchasing: without(allPurchasing, 'suppliers'), warehouse: without(allWarehouse, 'counts', 'box-labels', 'shipping'), approvals: true, rules: false },
+      buyer: { sales: ['customers'], planning: without(allPlanning, 'promise'), purchasing: allPurchasing, warehouse: without(allWarehouse, 'counts', ...outbound, 'box-labels', 'shipping'), approvals: true, rules: false },
       warehouse: { sales: ['orders', 'customers', 'returns'], planning: [], purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: false },
-      finance: { sales: without(allSales, 'incoming', /* B-W2b-362 */ 'made-to-measure'), planning: [], purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'shipping'), approvals: true, rules: false },
-      production_manager: { sales: ['orders', /* B-TH-014 (Owner ask P7): the production manager reads Incoming */ 'incoming', 'customers', /* B-W2b-362: the factory review */ 'made-to-measure', 'returns', 'service', 'reports'], planning: allPlanning, purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'counts', 'shipping'), approvals: true, rules: true },
-      quality_inspector: { sales: ['customers', 'returns', 'service'], planning: [], purchasing: ['suppliers', 'requests'], warehouse: without(allWarehouse, 'counts', 'reports', 'shipping'), approvals: true, rules: false },
+      finance: { sales: without(allSales, 'incoming', /* B-W2b-362 */ 'made-to-measure'), planning: [], purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'box-labels', 'shipping'), approvals: true, rules: false },
+      production_manager: { sales: ['orders', /* B-TH-014 (Owner ask P7): the production manager reads Incoming */ 'incoming', 'customers', /* B-W2b-362: the factory review */ 'made-to-measure', 'returns', 'service', 'reports'], planning: allPlanning, purchasing: ['suppliers', 'requests', 'reports'], warehouse: without(allWarehouse, 'counts', 'box-labels', 'shipping'), approvals: true, rules: true },
+      quality_inspector: { sales: ['customers', 'returns', 'service'], planning: [], purchasing: ['suppliers', 'requests'], warehouse: without(allWarehouse, 'counts', 'reports', 'box-labels', 'shipping'), approvals: true, rules: false },
       floor_supervisor: { sales: [], planning: [], purchasing: ['requests'], warehouse: ['stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'locations', 'settings'], approvals: true, rules: false },
     }
     for (const [role, want] of Object.entries(expected)) {
@@ -597,6 +606,10 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
       if (unlisted.has(panel.path)) expect(address, panel.id).toBeNull()
       else expect(address && OFFICE_PAGES.has(address.split('?')[0]!), `${panel.id} ${panel.path}`).toBe(true)
     }
+    // FR-11 (R2 #4; was video fix PR-1 O2: no "See all"): the deposits panel's "See all" opens the Orders sheet on its own door term
+    // `deposit:open` — exactly the orders the panel counts (an open deposit, at any step), never a page of other orders.
+    const deposits = PANELS.find((panel) => panel.id === 'ordersWaitingDeposit')!
+    expect(listAddress(deposits.path, deposits.query, OFFICE_PAGES)).toBe('/sales/orders?f=deposit%3Aopen')
     for (const lens of Object.values(LENS_RULES)) {
       if (lens.list === null) continue
       expect(listAddress(lens.list, null, OFFICE_PAGES), lens.lens).toBe(LIST_PAGES[lens.list])
@@ -965,9 +978,9 @@ describe('Production opens with the order workflow prototype\'s four; Baskets bo
     const production = OFFICE_NAV.areas.find((area) => area.id === 'production')!
     const rows = production.sections!.flatMap((section) => section.items)
     expect(rows.slice(0, 4).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
-    expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch'])
+    expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch', 'production-history'])
     // Nothing is lost (plan § 5 E): every page of the area keeps its row.
-    expect(rows).toHaveLength(16)
+    expect(rows).toHaveLength(17)
     // owr-b-4 (prototype pageCount 'board', 'teams', 'rules'): Teams = no team yet, Order structures = rules never used; Chains none.
     expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
       ['production-baskets', 'production.baskets.onBoard'],

@@ -11,7 +11,7 @@ import { orderWords } from '../../../../portal/customer/orders/design-data'
 
 /**
  * owr-s2-36 step 2 (look round 6 "No-subject"; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`, portal `portalNo(o)`) —
- * the ONE way an order is named in a band and in every window's subtitle, both doors: "<number> · <subject>", else "· New order". The
+ * the ONE way an order is named in a band and in every window's subtitle, both doors: "<number> · <subject>" (PR-22: else the number alone). The
  * claim window (both doors), Ask for a change, All changes, I paid and the portal band wrote the number alone; the office band drew
  * "· New order" lighter than the number.
  */
@@ -20,21 +20,22 @@ const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8
 const yourOrder = (seq: number) => ({ seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
 
 describe('the rule', () => {
-  it('"<number> · <subject>"; no subject (null, absent, only spaces) → "<number> · New order"; the subject is trimmed', () => {
-    expect(orderTitleWith('SEED-SO-0101', 'Spring kit 2026', 'New order')).toBe('SEED-SO-0101 · Spring kit 2026')
-    expect(orderTitleWith('SEED-SO-0002', null, 'New order')).toBe('SEED-SO-0002 · New order')
-    expect(orderTitleWith('SEED-SO-0002', undefined, 'New order')).toBe('SEED-SO-0002 · New order')
-    expect(orderTitleWith('SEED-SO-0002', '   ', 'Nuovo ordine')).toBe('SEED-SO-0002 · Nuovo ordine')
-    expect(orderTitleWith('Your order 14', '  Race suits 2027 ', 'New order')).toBe('Your order 14 · Race suits 2027')
+  // PR-22 (video helper 12-21): no subject → the number alone, never "· New order" (a placeholder read as the subject).
+  it('"<number> · <subject>"; no subject (null, absent, only spaces) → "<number>" alone; the subject is trimmed', () => {
+    expect(orderTitleWith('SEED-SO-0101', 'Spring kit 2026')).toBe('SEED-SO-0101 · Spring kit 2026')
+    expect(orderTitleWith('SEED-SO-0002', null)).toBe('SEED-SO-0002')
+    expect(orderTitleWith('SEED-SO-0002', undefined)).toBe('SEED-SO-0002')
+    expect(orderTitleWith('SEED-SO-0002', '   ')).toBe('SEED-SO-0002')
+    expect(orderTitleWith('Your order 14', '  Race suits 2027 ')).toBe('Your order 14 · Race suits 2027')
   })
 
-  it('the portal: the customer\'s own number, never an office series; "New order" in en AND it (portal-orders record.noSubject)', () => {
-    expect(CATALOGUE.en['portal-orders']?.['record.noSubject']).toBe('New order')
-    expect(CATALOGUE.it['portal-orders']?.['record.noSubject']).toBe('Nuovo ordine')
+  it('the portal: the customer\'s own number, never an office series; no subject: the number alone in en AND it (record.noSubject gone)', () => {
+    expect(CATALOGUE.en['portal-orders']?.['record.noSubject']).toBeUndefined()
+    expect(CATALOGUE.it['portal-orders']?.['record.noSubject']).toBeUndefined()
     const en = orderWords('en')
     const it = orderWords('it')
-    expect(orderTitleOf({ yourNumber: yourOrder(7), customerRef: 'PO-1', subject: null }, 'en', en.t)).toBe('Your order 7 · New order')
-    expect(orderTitleOf({ yourNumber: yourOrder(7), customerRef: 'PO-1', subject: null }, 'it', it.t)).toBe('Il vostro ordine 7 · Nuovo ordine')
+    expect(orderTitleOf({ yourNumber: yourOrder(7), customerRef: 'PO-1', subject: null }, 'en', en.t)).toBe('Your order 7')
+    expect(orderTitleOf({ yourNumber: yourOrder(7), customerRef: 'PO-1', subject: null }, 'it', it.t)).toBe('Il vostro ordine 7')
     expect(orderTitleOf({ yourNumber: yourOrder(13), customerRef: null, subject: 'Team suit — rider 19' }, 'en', en.t)).toBe('Your order 13 · Team suit — rider 19')
   })
 })
@@ -42,12 +43,12 @@ describe('the rule', () => {
 describe('every door uses it (pins moved from "the number alone")', () => {
   it('the office band: ONE bold run — no lighter "· New order" span', () => {
     const view = src('./view/OrderRecordView.tsx')
-    expect(view).toContain("orderTitleWith(order.number, subject, f('owr.band.newOrder'))")
+    expect(view).toContain('orderTitleWith(order.number, subject)')
     expect(view).not.toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
   })
 
-  it('the office claim window (W-14f): the door composes "<number> · <subject>", else "· New order"', () => {
-    expect(src('./claim/OfficeClaimDoor.tsx')).toContain("title: orderTitleWith(order.number, subject, f('owr.band.newOrder')),")
+  it('the office claim window (W-14f): the door composes "<number> · <subject>", else the number alone', () => {
+    expect(src('./claim/OfficeClaimDoor.tsx')).toContain('title: orderTitleWith(order.number, subject),')
     expect(src('./use-shipments-acts.ts')).not.toContain('const title = input.subject ?')
   })
 
@@ -56,7 +57,7 @@ describe('every door uses it (pins moved from "the number alone")', () => {
     const page = src('../../../../portal/customer/orders/OrderPage.tsx')
     expect(page).toContain('title: orderTitleOf(record.order, locale, t), // owr-s2-36 step 2')
     expect(page).toContain('subtitle: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */')
-    expect(page).toContain("subtitle: `${orderTitleOf(record.order, locale, t)} · ${pageT('review.changes', { count: lineAsks.order.length })}`")
+    expect(src('../../../../portal/customer/orders/lines/PortalLines.tsx')).toContain("subtitle: `${orderTitleOf(record.order, locale, words.t)} · ${page('review.changes', { count: reviewRows.length })}`") // the grid's own Review and ask
     expect(page).not.toContain("record.order.subject ?? ''].filter(Boolean).join(' · ')")
     expect(src('../../../../portal/customer/orders/view/OrderRecordView.tsx')).toContain('title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */')
     expect(src('../../../../portal/customer/orders/view/MoneyTab.tsx')).toContain('order={orderTitleOf(record.order, words.locale, words.t) /* owr-s2-36 step 2 */}')
@@ -67,7 +68,7 @@ describe('every door uses it (pins moved from "the number alone")', () => {
 // ---- step 3: the W-14f leftovers (P/ship.js:167-168 the section, :188-193 the window) ---------------------------------------------------
 const claimModel = (over: Partial<ClaimWindowModel> = {}): ClaimWindowModel => ({
   open: true,
-  title: 'SEED-SO-0002 · New order',
+  title: 'SEED-SO-0002',
   kind: 'RETURN',
   pieces: { state: 'ready', rows: [] },
   pieceKey: '',
@@ -105,7 +106,10 @@ describe('owr-s2-36 step 3 — W-14f: the head words, no ⋯, the round arrow, t
   it('the window, both doors: "A return" with the round arrow (lucide rotate-ccw, never undo2); the text field takes the first focus', () => {
     for (const reader of ['office', 'outside'] as const) {
       const html = drawClaim(reader)
-      const card = html.slice(html.indexOf('data-kind="RETURN"'))
+      // ds-controls PR-D (#3319): the DS RadioCard draws the icon tile FIRST (`leading`) and its radio LAST (`markAt="end"`), so the
+      // RETURN card is the label that ends at its radio: from that label's start to the radio.
+      const radio = html.indexOf('value="RETURN"')
+      const card = html.slice(html.lastIndexOf('<label', radio), radio)
       expect(card, reader).toContain('lucide-rotate-ccw')
       expect(html, reader).not.toContain('lucide-undo2')
       expect(html, reader).toMatch(/<input[^>]*data-autofocus="true"[^>]*>/)

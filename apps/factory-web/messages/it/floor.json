@@ -20,13 +20,13 @@
     },
     "helpDialog": {
       "title": "Aiuto",
-      "body": "Chiedi al tuo capoturno, o all'ufficio.",
+      "body": "Chiedi al tuo capo squadra, o all'ufficio.",
       "later": "Accedi per chiamare aiuto da questo tablet."
     },
     "languageDialog": {
       "title": "Lingua",
       "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua.",
-      "signedIn": "La tua lingua su questo telefono fino all'uscita."
+      "signedIn": "La tua lingua qui fino all'uscita."
     },
     "idle": {
       "title": "Ci sei ancora?",
@@ -66,9 +66,9 @@
     "scanAgain": "Scansiona di nuovo",
     "checking": "Controllo del codice…",
     "scan": {
-      "title": "Scansiona il codice di configurazione",
-      "where": "In ufficio: Sistema › Dispositivi e stampanti › il dispositivo › Codice di configurazione. Avvicina il tablet al codice QR.",
-      "label": "Codice di configurazione",
+      "title": "Scansiona il codice di registrazione",
+      "where": "In ufficio: Sistema › Dispositivi e stampanti › Registra un dispositivo, oppure un dispositivo › Nuovo codice di registrazione. Avvicina il tablet al codice QR.",
+      "label": "Codice di registrazione",
       "hint": "Il codice vale una volta, per 15 minuti.",
       "read": "Codice letto",
       "type": "Digita il codice",
@@ -103,7 +103,7 @@
     "binding": {
       "title": "Questo tablet ora è",
       "device": "Dispositivo",
-      "site": "Sede",
+      "site": "Stabilimento",
       "station": "Postazione",
       "mode": "Modalità",
       "language": "Lingua prima dell'accesso",
@@ -207,7 +207,7 @@
       "letters": "Vai a una lettera",
       "all": "Tutti",
       "emptyTitle": "Nessun nome",
-      "empty": "Nessuno è ancora configurato per questa sede. Chiedi all'ufficio.",
+      "empty": "Nessuno è ancora configurato per questo stabilimento. Chiedi all'ufficio.",
       "back": "Torna al badge"
     },
     "pin": {
@@ -223,14 +223,14 @@
     },
     "forgot": {
       "title": "Hai dimenticato il PIN?",
-      "body": "Lo azzera il tuo capoturno o l'ufficio. Ne scegli uno nuovo al prossimo accesso."
+      "body": "Lo azzera il tuo capo squadra o l'ufficio. Ne scegli uno nuovo al prossimo accesso."
     },
     "problem": {
-      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capoturno.",
+      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capo squadra.",
       "rateLimited": "Troppi tentativi su questo tablet. Attendi un minuto.",
       "unavailable": "Il server della fabbrica non risponde. Riprova.",
       "operatorActive": "Un'altra persona è entrata su questo tablet. Chiedile di uscire.",
-      "pinNeeded": "In questa sede si entra con badge e PIN.",
+      "pinNeeded": "In questo stabilimento si entra con badge e PIN.",
       "crew": "Questa persona non può unirsi: la squadra è al completo (un capo squadra ne aggiunge un'altra), oppure è nella squadra di un altro tablet."
     },
     "signedOut": {
@@ -254,8 +254,12 @@
         "mismatch": "I due PIN non erano uguali. Ricomincia.",
         "refused": "Scegli un altro PIN: questo è troppo facile da indovinare.",
         "wrong": "Non è il PIN che ti ha dato l'ufficio. Digitalo di nuovo.",
-        "repeat": "Non la stessa cifra sei volte. Scegline un altro.",
-        "run": "Non cifre in fila. Scegline un altro."
+        "repeat": "Non le stesse cifre ripetute (come 111111 o 121212). Scegline un altro.",
+        "run": "Non cifre in fila. Scegline un altro.",
+        "mirror": "Non uguale nei due sensi (come 123321). Scegline un altro.",
+        "common": "Questo PIN è tra i più usati. Scegline un altro.",
+        "employee": "Non il tuo numero di matricola. Scegline un altro.",
+        "same": "Non il PIN che ti ha dato l'ufficio. Scegline uno nuovo."
       }
     },
     "clock": {
@@ -338,7 +342,7 @@
     },
     "empty": {
       "title": "Niente da fare qui",
-      "body": "Con il tuo ruolo non c'è niente da fare a questa postazione. Chiedi al tuo capoturno."
+      "body": "Con il tuo ruolo non c'è niente da fare a questa postazione. Chiedi al tuo capo squadra."
     },
     "notice": {
       "title": "Nuova informativa ai lavoratori",
@@ -346,8 +350,8 @@
       "blocks": "Leggila prima della prima scansione.",
       "open": "Leggila"
     },
-    "switched": "{from} è uscito · {to} è entrato",
-    "badgeRefused": "Questo badge non apre questo tablet. Chiedi al tuo capoturno.",
+    "switched": "Esce {from} · entra {to}",
+    "badgeRefused": "Questo badge non apre questo tablet. Chiedi al tuo capo squadra.",
     "offline": {
       "queues": "Nessuna rete: il tuo lavoro resta salvato sul tablet e parte quando torna la rete.",
       "held": {
@@ -485,11 +489,11 @@
       "body": "La sua scheda non si apre ancora su questo dispositivo. Chiedi all'ufficio."
     },
     "noPermission": "Qui non puoi aprire {type}.",
-    "noPermissionBody": "Il tuo ruolo a questa postazione non le apre. Chiedi al tuo capoturno.",
+    "noPermissionBody": "Il tuo ruolo a questa postazione non le apre. Chiedi al tuo capo squadra.",
     "unknown": {
       "otherFactory": {
         "title": "Questa etichetta non è di questa fabbrica",
-        "body": "Controlla l'etichetta, o chiedi al tuo capoturno."
+        "body": "Controlla l'etichetta, o chiedi al tuo capo squadra."
       },
       "typo": {
         "title": "Questo codice ha un errore",
@@ -501,7 +505,7 @@
       },
       "badge": {
         "title": "Questo badge non apre questo dispositivo",
-        "body": "La persona dentro resta. Chiedi al tuo capoturno."
+        "body": "La persona dentro resta. Chiedi al tuo capo squadra."
       }
     },
     "unavailable": {
@@ -759,6 +763,7 @@
       "handover": "Nota di consegna",
       "onBehalf_one": "Inserimento per conto di altri: {code} · {count} buono",
       "onBehalf_other": "Inserimento per conto di altri: {code} · {count} buoni",
+      "onBehalfStart": "Inizio per conto di altri: {code}",
       "progress": "Avanzamento di una segnalazione guasto",
       "repair": "Scansione di riparazione di {code}",
       "incident": "Segnalazione di sicurezza",
@@ -893,6 +898,7 @@
     "me": "Profilo",
     "back": "Indietro",
     "language": "Lingua: {name}",
+    "switchTo": "Passa a {name}",
     "problems_one": "{count} problema aperto",
     "problems_other": "{count} problemi aperti"
   }

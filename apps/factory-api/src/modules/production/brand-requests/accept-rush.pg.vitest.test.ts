@@ -156,6 +156,8 @@ describe('B-PR-27b: accepting "Urgent – asked" and another sample round does t
     const bBefore = await brandBSide()
     // F1 (owb-fl-f1b): the harness order is promised for a FIXED day (two-brands.ts, 18 Dec 2026) and a rush asks a day before
     // its promise; today + 20 met that day on 28 Nov (end run 1). Today + 20, or the day before the promise when that is earlier.
+    // That day has come: here the harness order is promised 40 days ahead (as planning/actions.pg moves it), so the ask always has a day.
+    await admin(`UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1`, [world.w.a.salesOrderId, addDays(TODAY(), 40)])
     const promise = (await admin<{ promise: string }>(`SELECT "promiseDate"::text AS promise FROM "SalesOrder" WHERE id = $1`, [world.w.a.salesOrderId]))[0]!.promise
     const needBy = [addDays(TODAY(), 20), addDays(promise, -1)].sort()[0]!
     expect(needBy >= TODAY(), `the harness order's promise ${promise} has passed: move it in two-brands.ts`).toBe(true)

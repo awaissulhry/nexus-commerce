@@ -12,21 +12,23 @@ import type { DraftRecord } from '../../../lib/order-draft/schema'
 import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
-import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture' // owr-s2-11 (walk 113)
-import { putToStore, readFromStore, sha256Hex } from '../../../record-panels/store'
+import { draftPictureUpload } from '../../../lib/record-picture/upload-ports' // owr-s2-11 (walk 113)
+import { readFromStore } from '../../../record-panels/store'
 import { WithMessages } from '../../../record-panels/i18n'
-// ---- owb-po6.1: the ONE lines table (web A's), mounted
 import { Button } from '@nexus/ui/primitives'
-import { OrderLinesTable } from '../../../lib/order-lines'
+import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
+import { useLeaveLines, useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines'
+import { putDraftFile } from '../../../lib/order-draft/send-files'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { portalDraftPort, sendDraft } from '../neworder/api'
 import { fetchColleagues } from '../neworder/api' // owr-s2-6 (P6): who may order, named to the Designer
 import { whoMayOrder } from '../neworder/model'
 import { CustomerRequestRecordPage } from '../requests/RequestPage'
+import { isEmailKind } from '../requests/model' // FR-10 (R2 #3): `?k=email`
 import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
-import { fetchRequestRecord, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record'
+import { readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { saveBytes, useOffline } from './hooks'
 // ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31): the confirmed order's body on the request's reads, its parts reused
@@ -36,19 +38,30 @@ import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/f
 import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
+import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
+import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1): the ONE list's acts on a Draft / Sent order too
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
 import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
-import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestRemovedFilesOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
 import { BOOK_NS } from '../book/model'
 // ---- end owr-portal-fb
-import { useRequestLines } from './request-lines' // owb-f1d
+import { RequestLines } from './lines/RequestLines' // Session 2 PR 4
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
-import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
+// ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
+import { pictureChangeOf } from '../../../lib/order-message/model'
+import { useMessageWords } from '../../../lib/order-message/words'
+import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
+import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
+import { pictureSetSeen } from '../../../lib/record-picture/changed'
+import { markMenuItem } from './mark-item'
+import { waitsOf } from './asks-count' // N14
+import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
+// ---- end Session 3 PR 2
 
 /**
  * `/p/<party>/orders/requests/<id>` (owb-po5.2, lead settle 2): ONE route for both kinds of request. A Draft or Sent order (a
@@ -56,35 +69,60 @@ import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): 
  * the life chip · ONE primary: Draft "Review and send…" (A's ReviewSendWindow) · Sent "Take it back") and the five tabs; an e-mail
  * request (an `Inquiry`, whose id the draft read does not know: 404) keeps its own page (B-TH-222). An accepted request sends the
  * person to the order it became. Who opens it: a customer who reads orders or keeps drafts (the brand's Designer starts drafts).
+ * FR-10 (R2 #3): the address says it is an e-mail request (`?k=email`, a door that knows the row's kind): its page at once, no draft
+ * read first (request-record.ts readRequestRoute `email`).
  */
 export function CustomerRequestRoute({ id }: { id: string }) {
   const frame = usePortalFrame()
   const api = usePortalApi()
-  const [kind, setKind] = useState<'reading' | 'draft' | 'email'>('reading')
+  const email = isEmailKind(useSearchParams().get('k')) // FR-10 (R2 #3)
+  const [kind, setKind] = useState<'reading' | 'draft' | 'email' | 'noAccess'>('reading')
   const [record, setRecord] = useState<DraftRecord | null>(null)
   const [failed, setFailed] = useState(false)
   const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit')
   const reads = frame.me.permissions.includes('portal.salesOrders.view')
   const read = useCallback(async () => {
     try {
-      const answer = mayDraft || reads ? await fetchRequestRecord(api, id) : null
-      setRecord(answer)
-      setKind(answer ? 'draft' : 'email')
+      // Next round 2026-12-18 (B12, Owner D5 = A): the draft read only with the drafts right; without it, an e-mail request or "not part of
+      // your access" (request-record.ts readRequestRoute) — never "could not be read · Try again".
+      const route = await readRequestRoute(api, id, { mayDraft, reads, email })
+      const answer = route.kind === 'draft' ? route.record : null
+      // A read that started before a save is answered after it: what the save left stands.
+      setRecord((now) => (now && answer && answer.request.version < now.request.version ? now : answer))
+      setKind(route.kind)
       setFailed(false)
     } catch {
       setFailed(true)
       setKind('draft')
     }
-  }, [api, id, mayDraft, reads])
+  }, [api, id, mayDraft, reads, email])
   useEffect(() => {
     void read()
   }, [read])
   if (kind === 'email') return <CustomerRequestRecordPage id={id} />
+  if (kind === 'noAccess')
+    return (
+      <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words']}>
+        <RequestNoAccess />
+      </WithMessages>
+    )
   return (
     <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
       <RequestOrderContainer id={id} record={record} reading={kind === 'reading'} failed={failed} onRead={read} onRecord={setRecord} />
     </WithMessages>
   )
+}
+
+/**
+ * Next round 2026-12-18 (B12, Owner D5 = A): a Draft or Sent order this person may not open (no drafts right): the band "Your order" with
+ * Back to Orders, and the view's honest "not part of your access" — who to ask, and the way back to the orders; no Try again.
+ */
+function RequestNoAccess() {
+  const frame = usePortalFrame()
+  const t = usePageWords()
+  usePortalBand({ title: t('request.name'), back: { href: `${frame.prefix}/orders`, label: t('band.back') } })
+  const model: RequestOrderViewModel = { state: 'noAccess', frame: null, tab: 'overview', href: `${frame.prefix}/orders`, prefix: frame.prefix, notice: null, look: null, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName) }
+  return <RequestOrderView model={model} />
 }
 
 function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }: { id: string; record: DraftRecord | null; reading: boolean; failed: boolean; onRead: () => Promise<void>; onRecord: (record: DraftRecord) => void }) {
@@ -133,6 +171,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   // The live channel: a change of this request (the office's, a colleague's) reads it again.
   usePortalLive({
     onChange: (change) => {
+      pictureSetSeen('portal', change) // N9: another picture was chosen — the small ones read again (the read below says by whom)
       if (change.type.startsWith('portal_order_request.') && change.fields.requestId === id) {
         void onRead()
         readAsks()
@@ -191,15 +230,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const held = preview ? t('held.preview') : offline ? t('held.offline') : null
   // owr-s2-11 (walks 108 / 113; P/oplus.js coverModal): a picture from the computer or phone goes up as a file of the request (a reference,
   // the New order window's own upload), then the window uses it at once.
-  const uploadPicture = async (file: File): Promise<PictureChoice> => {
-    const contentType = file.type || 'application/octet-stream'
-    const bytes = await file.arrayBuffer()
-    const { file: announced, upload } = await portalDraftPort(api).announceFile(id, { part: 'REFERENCE', originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
-    await putToStore(upload, new Blob([bytes], { type: contentType }))
-    await portalDraftPort(api).completeFile(id, announced.id, newIdempotencyKey())
-    void onRead()
-    return { fileId: announced.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
-  }
+  const draftPort = useMemo(() => portalDraftPort(api), [api])
+  const uploadPicture = draftPictureUpload(draftPort, id, () => void onRead())
   // ---- owr-s2-6 (P6; plan.md wins over R5): the customer's Designer presses "Review and send…" too (the design's band: ONE primary for
   // everyone, P/rec.js:79); the window then says who sends it (P/sheet.js sendModal: "Ask Bianca Brand."), its Send waiting.
   const noSend = shown?.primary === 'send' && !shown.may.send && !preview
@@ -218,25 +250,14 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   }, [noSend, orderers, api])
   const noSendWords = noSend ? (orderers && orderers.length > 0 ? t('send.noSend', { names: orderers.join(', ') }) : t('send.noSendNone')) : null
   // ---- end owr-s2-6
-  // owb-f1d (lead F1 item 2): a Draft's lines change in place — A's ONE table through the draft's port; the New order window stays a door.
-  const draftPort = useMemo(() => portalDraftPort(api), [api])
+  // Session 2 PR 4: the lines on THE grid (lines/RequestLines). What is typed there gets its answer before the order is sent or left.
   const mayDraft = can('portal.orderDrafts.edit')
   const windowHref = `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}`
-  const requestLines = useRequestLines({
-    api,
-    port: draftPort,
-    record,
-    locale,
-    enabled: mayDraft && shown?.status === 'DRAFT',
-    held: held ?? (mayDraft ? null : t('lines.draftHeld')),
-    onRecord,
-    onRead,
-    onFailed: () => setNotice({ tone: 'danger', text: t('lines.saveFailed') }),
-    openWindow: () => router.push(windowHref),
-  })
+  const linesDoor = useSettledLines()
+  useLeaveLines(linesDoor, (to) => router.push(to, { scroll: false }))
   const primary =
     shown?.primary === 'send'
-      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Send size={16} aria-hidden />, heldReason: held /* owr-s2-6 (P6): pressable for the Designer too */, onClick: () => setReview({ busy: false }) }
+      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Send size={16} aria-hidden />, heldReason: held /* owr-s2-6 (P6): pressable for the Designer too */, onClick: () => void linesDoor.settled('send').then((go) => (go ? setReview({ busy: false }) : undefined)) }
       : shown?.primary === 'takeBack'
         ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
         : null
@@ -271,14 +292,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const filesPort: FilesTabPort = useMemo(
     () => ({
       ask: (body, key) => askOnRequest(api, id, body, key),
-      add: async (file, place, name) => {
-        const contentType = file.type || 'application/octet-stream'
-        const bytes = await file.arrayBuffer()
-        // owr-s1-p4 (FINISH PORTAL H6): "Attach a mockup" files the line's LOGO (its mockup on the page: request-look mockupsOf).
-        const { file: announced, upload } = await draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
-        await putToStore(upload, new Blob([bytes], { type: contentType }))
-        await draftPort.completeFile(id, announced.id, newIdempotencyKey())
-      },
+      // owr-s1-p4 (FINISH PORTAL H6): "Attach a mockup" files the line's LOGO (its mockup on the page: request-look mockupsOf).
+      add: (file, place, name) => putDraftFile(draftPort, id, file, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', lineId: place.lineId, name }), // s3-files: its status (on the order, or held by the virus check)
       zip: () => downloadRequestFilesZip(api, id),
     }),
     [api, id, draftPort],
@@ -288,6 +303,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     readAsks()
   }, [onRead, readAsks])
   const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })
+  // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; "Removed (n)" from its own `removedFiles`.
+  const removedFiles = useMemo(() => (record ? requestRemovedFilesOf(record) : []), [record])
+  const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFiles })
   // H8 (P/dl.js fileViewer): a file opens in the ONE viewer (← / → over every file, Download); a card's download saves it.
   const listed = useMemo(() => (filesRead ? orderShownFilesOf(orderSectionsOf(filesRead, 'customer')) : null), [filesRead])
   const openFile = useCallback(async (fileId: string, mode: 'preview' | 'download') => {
@@ -324,6 +342,32 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
 
+  // ── N14 · N15 · N32 (owner round 2026-12-17, Session 3 PR 2): the message card, the mark, "Things that wait" and its doors ──────────
+  const openChat = () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined)
+  const chat = can('threads.read') ? openChat : null
+  const page = usePortalOrderPage({
+    kind: 'REQUEST',
+    id,
+    facts: record?.request ?? null,
+    seen: shown?.status === 'SENT', // a draft nobody sent is nobody's news
+    search,
+    doors: portalWaitDoorsOf({
+      tab: (to, anchor) => (to === 'money' && !shown?.seesPrices ? null : `${href}?tab=${to}${anchor ? `#${anchor}` : ''}`),
+      waitingHref: `${frame.prefix}/waiting`,
+      readsApprovals: can('portal.approvals.view'),
+      design: { id: designApproval?.requestId ?? null, open: design.open },
+      accept: null,
+      tasks: [],
+      pay: () => null,
+      chat,
+      message: null, // a question from the floor waits on an order in work, never on a Draft or Sent one
+      changes: () => setChangesOpen(true),
+    }),
+    chat,
+    onAllChanges: () => setChangesOpen(true),
+  })
+  const mt = useMessageWords()
+
   usePortalBand(
     shown
       ? {
@@ -335,6 +379,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           status: { label: '', tone: 'neutral', life: shown.life, note: shown.note },
           picture: { recordId: id, number: shown.title, source: 'customerRequest', onOpen: shown.may.picture ? () => setPictureOpen(true) : null },
           actions: primary ? [primary] : [],
+          face: { lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={page.waits.onShow} /> },
+          more: page.mark && !page.message.model ? [markMenuItem(page, mt)] : [],
           // owb-po-f4b (S1's golden stop cp-portal-draft; design `orderBand('portal')`: Chat on every order's band, a draft's too): the
           // request's conversation (PortalOrderRequest — "Ask <name>, factory designer" in its box) opens from the band's Chat in the top
           // bar's Chat panel, as the order's (owb-po6.4); its "Ask a question" is that same Chat (no second door in the ⋯).
@@ -351,16 +397,24 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     href,
     prefix: frame.prefix,
     notice,
-    // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
-    draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
-    // owr-s2-6 (P3, P/ui.js orderTextCard): the order as the customer wrote it — the office's ONE card model, read from the draft.
-    written: record ? textCardOf(record.request) : null,
-    // owb-po6.1 + owb-f1d: the ONE lines table — a Draft changes here in place (owb-f1d) and in the order window (A's, still a door);
-    // a sent order reads ("take it back to change it": the table's own words). The Your price column only for a price holder.
+    page, // owner round 2026-12-17 (Session 3 PR 2): the message card
+    // The lines (Session 2 PR 4): a Draft changes here and in the New order window (still a door); a Sent order reads.
     lines:
-      requestLines.model && shown ? (
+      record && shown ? (
         <div className="fw-pord-tab">
-          <OrderLinesTable model={requestLines.model} {...(requestLines.actions ? { actions: requestLines.actions } : {})} />
+          <RequestLines
+            api={api}
+            port={draftPort}
+            record={record}
+            mayDraft={mayDraft}
+            mayAsk={can('portal.salesOrders.ask')}
+            stopped={held}
+            onRecord={onRecord}
+            onRead={onRead}
+            onSaid={(tone, text) => setNotice({ tone, text })}
+            openWindow={() => void linesDoor.settled('leave').then((go) => (go ? router.push(windowHref) : undefined))}
+            onDoor={linesDoor.onDoor}
+          />
           {shown.status === 'DRAFT' ? (
             <Button asChild size="sm" variant="quiet">
               <a href={windowHref}>{t('request.lines.open')}</a>
@@ -377,6 +431,11 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             waiting,
             materials: requestMaterialsOf(orderLines, words.t('look.facts.notDecided')),
             delivery: requestDeliveryOf(record),
+            deliveryHidden: record.addressesHidden === true, // N22 (session 6)
+            // N22: "Designers see" — for who sees private details, as on the confirmed order.
+            designersSee: can('portal.privateDetails.view') ? (
+              <OrderDesignersSee order={{ recordType: 'PortalOrderRequest', recordId: id }} name={shown.name} customerRef={shown.customerRef} customer={book.model.customer?.name ?? null} offline={offline} />
+            ) : null,
             currency: record.request.currency,
             remake,
             designerHelps, // owr-s1-p2
@@ -388,7 +447,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sheets,
             book: book.model,
             held,
-            files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture },
+            files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture, tiles: fileTiles.model },
           }
         : null,
     design: design.model({ ...designFrame, sheets }), // owr-s1-r5-4
@@ -415,6 +474,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           design: design.actions,
           ...filesActs.actions,
           files: {
+            ...fileTiles.actions, // s3-files: + the chosen tiles' "Download N", each file as its Download
+            onOrderBulk: (bulk: 'download' | 'whoCanSee' | 'delete', ids: readonly string[]) => (bulk === 'download' ? ids.forEach((fileId) => downloadFile(fileId)) : undefined),
             onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),
             onViewerIndex: viewer.onIndex,
             onViewerClose: viewer.onClose,
@@ -437,6 +498,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sent: sentNow && sentRow ? { at: sentRow.at, who: sentRow.who } : null,
             you: waiting.you,
             factory: waiting.factory,
+            waits: waitsOf(page), // N14
             requests: null,
             items: [],
             log,
@@ -461,8 +523,17 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
           upload={shown.may.picture && !held ? uploadPicture : null}
           onSaved={() => void onRead()}
+          changed={pictureChangeOf(record.request)}
         />
       ) : null}
+      {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}
+      {shown ? (
+        <WaitsWindow
+          model={{ open: page.waits.open, side: 'portal', order: shown.name, subject: shown.subject, other: null, waits: page.waits.rows }}
+          actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
+        />
+      ) : null}
+      <NotSavedWindow ask={linesDoor.ask} />
       {record && shown && review ? (
         <ReviewSendWindow
           model={{ open: true, drafts: [reviewDraftOf(record, shown.title)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? noSendWords, busy: review.busy, results: null }}

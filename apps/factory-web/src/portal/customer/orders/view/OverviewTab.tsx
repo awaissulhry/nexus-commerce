@@ -1,21 +1,24 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { openDeposits, orderNameOf, recordHref, shownLinesOf } from '../model'
+import { countedLinesOf, depositsDueNow, orderNameOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
-import { overviewOf, type RequestsModel } from '../overview/model'
+import { openWaitsOf, waitsOf } from '../asks-count' // N14
+import { cancelledOfOrder, overviewOf, paidOfOrder, piecesOfOrder, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, WrittenLook, type WaitRow } from './overview/LookCards'
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
+import { MessageLook } from './MessageLook' // N32 (owner round 2026-12-17, Session 3)
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
@@ -62,18 +65,15 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           ...(tile.pictures.length > 0 ? { pictures: <DeptPictures pictures={tile.pictures.map((picture, index) => ({ key: `${tile.no}:${index}`, src: picture.small.url }))} /> } : {}),
         }))
       : null
-  const lines = shownLinesOf(record.lines)
+  const lines = countedLinesOf(record.lines) // s2-lines-tabs (R6): a line a change took out is shown on the Lines tab only
   const linesHref = recordHref(model.prefix, order.id, 'lines')
   const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
   const customerHref = (customerId: string) => `${model.prefix}/customers/${encodeURIComponent(customerId)}`
   // owr-s2-28 step 5 (look C-P3; P/rec.js nextBox + datesRows, the design's `o.promised` set by Confirm): before the factory confirms
   // (Sent) the order has no promise for the customer — "No promised date yet. · Set when the order is confirmed", "—" in NEXT STEP.
   const promise = order.status === 'REQUESTED' ? null : order.promiseDate
-  // The order it remakes: Linked records' row and the written card's head (P/ui.js orderTextCard "Remake of …").
+  // The order it remakes: Linked records' row.
   const remake = order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null
-  // owr-s2-28 step 5 (P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of what the
-  // customer wrote; a remake with nothing written still draws it ("No text. Only a subject.").
-  const written: TextCard | null = model.written ?? (remake ? { subject: null, text: null, lines: [], files: [] } : null)
 
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
@@ -81,7 +81,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const designWaits = order.design === 'WAITING_YOU' // owb-po-lm3: the read asked of the S1 lead (absent today: nothing drawn)
   const { you, factory } = waitRowsOf(model, cards.where.strips, words) // owr-s2-6 (walk 7): the same rows in "Asks & changes"
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
-  const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
+  const waits = waitsOf(model.page) // N14: the header's own list
+  const open = openWaitsOf(waits) ?? you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
   // owr-s2-6 (walk 47): "In production · <stage>. 1 piece in work, 0 ready." — the figures only where the level shares the pieces.
   const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
@@ -93,7 +94,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
-    facts: { pieces: record.pieces.ordered, promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm
+    facts: { pieces: piecesOfOrder(record), promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm; next round B11: less closed short
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
     // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
@@ -171,13 +172,15 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       ) : null}
       {/* owr-s2-19 step 2: the stage opens the line's design file big (the ONE file viewer) where the page wires it. */}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
-      {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
+      {/* N32 (owner round 2026-12-17; pictures 04–06): "Your message" right under it — the whole text, the files big, Reply. */}
+      <MessageLook page={model.page} />
+      {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={piecesOfOrder(record)} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
       {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top) → owr-s2-36 (look round 6 M-47; P/rec.js:120 `secFlow(reqs, dates,
           pay, photos, facts, linked)`, the design draws What you pay on the LEFT under Next dates at every share level): LEFT Asks & changes
           → Next dates → What you pay; RIGHT Quality and photos → Order facts → Linked records. On a phone one column in the same order. */}
       <Flow>
         <div className="fw-plk-col">
-        <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
+        <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} waits={waits} actions={actions} />
         {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, confirmed: order.status !== 'REQUESTED' /* gh-s1-walk (E5): REQUESTED = before the factory's confirm */, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
             price check (the ONE price function's answer, read by the page; price holders only). */}
@@ -189,13 +192,19 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           rows={[
             [t('look.facts.yourOrder'), orderNameOf(order, locale, t)],
             ...(order.customerRef ? [[t('look.facts.yourRef'), order.customerRef] as const] : []),
-            [t('look.facts.pieces'), String(record.pieces.ordered)],
+            [t('look.facts.pieces'), String(piecesOfOrder(record))], // next round B11: less closed short
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
-            [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : (shipTo ?? t('look.facts.notChosen'))],
+            [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : isHiddenAddress(order.shipTo) ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (shipTo ?? t('look.facts.notChosen'))],
           ]}
           // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
           // owr-s2-28 step 6 (look S2-7; P/rec.js:118 `kv(…) + orderCustFact(o)`): its own row under the grid, as the design draws it.
-          after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
+          // N22 (session 6): under it "Designers see", for a person who sees private details (the page's own part).
+          after={
+            <>
+              {book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
+              {model.designersSee}
+            </>
+          }
         />
         {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
         <LinkedLook
@@ -206,8 +215,6 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         />
         </div>
       </Flow>
-      {/* owr-s2-28 step 5 (look C-P3; P/rec.js:120 `secFlow(…) + orderTextCard(o)`): "The order as it was written", after the two columns. */}
-      {written ? <WrittenLook card={written} remake={remake} /> : null}
       {/* owr-s1-p2 (FINISH PORTAL H9; P/rec.js:121 + core.js designHelp): "Ask the factory designer" asks at once (no longer only the chat). */}
       {actions?.onDesignerHelp && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}
@@ -229,15 +236,25 @@ function placeOf(line: OrderLine, life: OrderLife, words: OrderWords): { readonl
   return { words: t('look.place.production'), tone: 'info' }
 }
 
-/** "Factory total € 1,080 · paid € 0 · still to pay € 1,080." — the price grain only (the figures What you pay read before). */
-function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly paid: string; readonly still: string } | null {
+/**
+ * "Order total € 1,080 · paid € 0 · still to pay € 1,080." — the price grain only (the figures What you pay read before). Next round
+ * 2026-12-18 (Owner Q1 = A): the total stays the agreed one; what was cancelled of it stands right after it, each part in its own words —
+ * "cancelled pieces − € 120", "cancelled charges − € 30" (the read's own figure) — so total − cancelled − paid comes to still to pay.
+ * Nothing cancelled: no such part.
+ * FR-3 (fix round 2026-12-21, R1 l.111): "Order total", the Money tab's word, because it is the Money tab's figure: the record's
+ * grossAmount and Money's totals.order are both the order's gross + the VAT its invoices added (an order without tax details), in the API
+ * (portal-orders/orders.ts, money.ts; pinned by fr21-one-total.pg). A VAT-later order says so after it, in both places.
+ */
+export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelledPieces: string | null; readonly cancelledCharges: string | null; readonly paid: string; readonly still: string } | null {
   if (!record.seesPrices) return null
   const order = record.order
   const money = (minor: number | null) => (minor === null ? '—' : words.money(minor, order.currency))
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = order.status === 'CANCELLED' ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
-  const paid = gross !== null && still !== null ? Math.max(0, gross - still) : null
-  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), paid: money(paid), still: money(still) }
+  const paid = paidOfOrder(order) // next round A4: what was paid (the read's own figure), never the total less still to pay
+  const cancelled = cancelledOfOrder(record) // next round Q1 = A: what was cancelled of the agreed total, by part
+  const part = (minor: number | null | undefined) => (typeof minor === 'number' ? money(minor) : null)
+  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), cancelledPieces: part(cancelled?.pieces), cancelledCharges: part(cancelled?.charges), paid: money(paid), still: money(still) }
 }
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */
@@ -314,7 +331,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
     else if (ask.from === 'YOU' && ask.state === 'ARRIVED') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door: filesDoor })
   }
   if (record?.seesPrices) {
-    for (const deposit of openDeposits(record.deposits)) {
+    // End check (walk T4): a deposit is "your turn" only once it is asked (its day came, or it is part paid); a later one is not a row.
+    for (const deposit of depositsDueNow(record.deposits, record.asOf)) {
       const part = typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0
       you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: moneyDoor })
     }
@@ -339,10 +357,11 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
   // owr-s1-ordwait (FINISH PORTAL H5; P/rec.js:508 `ptext`): "The factory still sets a price" — a goods line whose price is to follow (S4's
   // A19 mark, read only by a price holder); not once the order was delivered or ended. No door, as the Draft / Sent order's row.
-  if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && record.lines.some((line) => line.kind !== 'FEE' && line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
+  if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && countedLinesOf(record.lines).some((line) => line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
   for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:522 PL.notices): your "I paid" that the factory still checks (a price holder only).
-  if (record?.seesPrices && money?.notices.some((notice) => notice.state === 'OPEN')) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
+  // End check (walk T10): also once the factory RECORDED it while its step is not paid yet (the Money read's noticeOpen): still the factory's turn.
+  if (record?.seesPrices && (money?.notices.some((notice) => notice.state === 'OPEN') || money?.plan.some((step) => step.noticeOpen))) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
   factory.push(...strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door })))
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:527 `ptext`): each open return / complaint — "The factory looks at your return / complaint".
   for (const [index, kind] of (order?.openClaims ?? []).entries()) factory.push({ id: `claim-${index}`, mark: 'problem', text: t(kind === 'RETURN' ? 'look.asks.claimReturn' : 'look.asks.claimComplaint'), door: null })

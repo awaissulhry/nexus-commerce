@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FilePlus2, MoreHorizontal, Search, ShieldOff, Undo2, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -13,8 +13,11 @@ import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { money, quantity } from '../../../../_shared/buying/model'
-import type { ClaimKind, ClaimRow } from '../../api'
-import { CLAIM_VIEWS, defaultView, KIND_TONE, newClaimHeld, reasonWords, returnHeld, say, STATUS_TONE, TILES, type ClaimsListActions, type ClaimsListModel, type ClaimView } from '../../model'
+import type { ClaimRow } from '../../api'
+import { defaultView, KIND_TONE, newClaimHeld, reasonWords, returnHeld, ROW_VIEWS, say, STATUS_TONE, TILES, type ClaimsListActions, type ClaimsListModel, type ClaimView } from '../../model'
+// N33: the filter bar above the list.
+import { SUPPLIER_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ReturnDialog } from './ReturnDialog'
 import '../../../../_shared/buying/buying.css'
 import '../../claims.css'
@@ -162,20 +165,6 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill> : null)
     const AgeCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <span className="fw-by-num">{t('list.age', { count: data.ageDays })}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ClaimRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            // B-TH-263: Goods returned and Credit are one tab now, "Goods & credit".
-            { id: 'goods', label: t('tab.goods'), href: `${href(data)}?tab=goods` },
-          ]}
-        />
-      ) : null
     return [
       // owr-s5-gh-visual-1 (V09-P18): at 1440 every cell of the one row was cut and the lot number hidden ("SEED-LOT-…"). A lot
       // code takes 150 (a whole "SEED-LOT-LEA-01"; several lots wrap between the codes, never inside one); Number gives 10 (a
@@ -192,7 +181,15 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: ValueCell } satisfies ColDef<ClaimRow>] : []),
       { colId: 'status', headerName: t('col.status'), minWidth: 120, flex: 0.8, cellRenderer: StatusCell },
       { colId: 'age', headerName: t('col.age'), minWidth: 90, flex: 0.5, type: 'rightAligned', cellRenderer: AgeCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ClaimRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          // B-TH-263: Goods returned and Credit are one tab now, "Goods & credit".
+          { id: 'goods', label: t('tab.goods'), href: `${href(data)}?tab=goods` },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.cost, model.timeZone])
 
@@ -214,9 +211,10 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
   const filters = model.filters
   const chips = [
     ...(filters.receipt ? [{ id: 'receipt' as const, label: model.chips.receipt ? t('chip.receipt', { number: model.chips.receipt }) : t('chip.thisReceipt') }] : []),
-    ...(filters.lot ? [{ id: 'lot' as const, label: model.chips.lot ? t('chip.lot', { code: model.chips.lot }) : t('chip.thisLot') }] : []),
   ]
-  const narrowed = filters.q.trim() !== '' || filters.kind !== null || chips.length > 0 || model.view !== defaultView(filters)
+  // N33: with only the bar on, the frame says "No rows with these filters" itself.
+  const bar = listFilter(SUPPLIER_CLAIM_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: { kind: (value) => t(`kindPlural.${value}`), status: (value) => t(`status.${value}`) } })
+  const narrowed = filters.q.trim() !== '' || chips.length > 0 || (model.view !== defaultView(filters) && !bar.term)
   const clearAll = (
     <Button
       size="sm"
@@ -230,7 +228,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && bar.term && !narrowed ? undefined /* N33 */ : items && items.length === 0 ? (
     narrowed ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clearAll} />
     ) : (
@@ -300,18 +298,13 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
         )}
       </section>
 
-      {(chips.length > 0 || filters.kind) && (
+      {chips.length > 0 && (
         <div className="fw-cl-chips" role="group" aria-label={t('chip.label')}>
           {chips.map((chip) => (
             <FilterChip key={chip.id} pressed onClick={() => actions?.onClearFilter?.(chip.id)} aria-label={t('chip.remove', { filter: chip.label })}>
               {chip.label} <X size={12} aria-hidden />
             </FilterChip>
           ))}
-          {filters.kind && (
-            <FilterChip pressed onClick={() => actions?.onKind?.(null)} aria-label={t('chip.remove', { filter: t(`kind.${filters.kind}`) })}>
-              {t(`kindPlural.${filters.kind}`)} <X size={12} aria-hidden />
-            </FilterChip>
-          )}
           <Button size="sm" variant="quiet" onClick={() => actions?.onClearFilter?.('all')}>
             {t('chip.clearAll')}
           </Button>
@@ -339,21 +332,16 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
           />
         }
         tools={
-          <span className="fw-by-inline">
-            <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ClaimView)}>
-              {CLAIM_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`view.${view}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('list.kindLabel')} value={filters.kind ?? ''} onChange={(event) => actions?.onKind?.((event.target.value || null) as ClaimKind | null)}>
-              <option value="">{t('list.everyKind')}</option>
-              <option value="RETURN">{t('kindPlural.RETURN')}</option>
-              <option value="CLAIM">{t('kindPlural.CLAIM')}</option>
-            </Select>
-          </span>
+          <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ClaimView)}>
+            {/* N33: one status is the bar's; the saved row of one status (a pressed tile, an old link) is named here while it is on. */}
+            {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
+              <option key={view} value={view}>
+                {t(`view.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,
@@ -372,7 +360,6 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
         focusRow={model.focusRow}
       />
       {model.view !== defaultView(filters) && <p className="fw-by-hint">{t('list.viewing', { view: t(`view.${model.view}`) })}</p>}
-      {model.view === 'closed' && <p className="fw-by-hint">{t('list.closedNote')}</p>}
 
       {model.ret && (
         <ReturnDialog

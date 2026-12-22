@@ -373,7 +373,7 @@ async function recutSources(db: Reader, site: SiteRow): Promise<DemandSource[]> 
 
 async function returnRemakeSources(db: Reader, site: SiteRow): Promise<DemandSource[]> {
   const rows = await db.returnLine.findMany({
-    where: { siteId: site.id, disposition: 'REMAKE', salesOrderLineId: { not: null }, rma: { status: { in: [...OPEN_RETURNS] } } },
+    where: { siteId: site.id, disposition: 'REMAKE', salesOrderLineId: { not: null }, removedAt: null /* s4 (N28) */, rma: { status: { in: [...OPEN_RETURNS] } } },
     select: {
       id: true,
       seq: true,

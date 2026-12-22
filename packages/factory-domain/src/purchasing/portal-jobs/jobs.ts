@@ -48,6 +48,9 @@ export const MAX_DDT_NUMBER = 40
 
 // ---- the job as the workshop sees it ------------------------------------------------------------------------------------
 
+/** How many jobs the list reads at most, newest first (the page says so when there are more: the bar's filters find older ones). */
+export const JOBS_LIST_MAX = 300
+
 /** The chips of the job list (design portal.supplier.jobs "Which jobs"). */
 export const JOB_CHIPS = ['NEW', 'KIT', 'WORK', 'BACK', 'DONE'] as const
 export type JobChip = (typeof JOB_CHIPS)[number]

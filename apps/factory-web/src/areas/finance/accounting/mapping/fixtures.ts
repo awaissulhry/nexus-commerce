@@ -80,7 +80,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'unmapped', label: 'View · Without an account (4)', model: page('finance', { address: at({ view: 'unmapped' }) }) },
     { id: 'upcoming', label: 'View · Changing soon (leather from 1 December, WIP from 1 January)', model: page('finance', { address: at({ view: 'upcoming' }) }) },
     { id: 'other', label: 'View · Not posted by Nexus: the row kept for the key "22", apart', model: page('finance', { address: at({ view: 'other' }) }) },
-    { id: 'kind-search', label: 'Kind · Tax codes, search "iva"', model: page('finance', { address: at({ kind: 'TAX_CODE', q: 'iva' }) }) },
+    { id: 'kind-search', label: 'Kind · Tax codes, search "iva"', model: page('finance', { address: at({ f: 'kind:TAX_CODE', q: 'iva' }) }) },
     { id: 'no-match', label: 'No key matches the search · Show every key', model: page('finance', { address: at({ q: 'zzz' }) }) },
     { id: 'selected', label: 'Three keys chosen · Map 3 keys…, Export 3 (CSV)', model: page('finance', { selected: THREE }) },
     { id: 'keys', label: 'Keys in the footer info icon', model: page('finance', { keysOpen: true, focusRow: 4 }) },

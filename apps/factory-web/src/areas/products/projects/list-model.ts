@@ -1,3 +1,6 @@
+import { PROJECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { isProjectLinkType, PROJECT_LIMITS, type ProjectLinkType, type ProjectMove } from '@nexus/factory-domain/projects/rules'
 import type { ApiSort, ApiTarget, ApiView, CreateProjectBody, ProjectQuery, ProjectRow } from './api'
 import type { PartyOption } from './list-api'
@@ -28,13 +31,15 @@ export interface ListAddress {
   readonly season: string | null
   readonly target: ApiTarget | null
   readonly q: string
+  /** N33: the filter bar's own term (`?f=`). */
+  readonly f: string
   /** New project open (`?new=1`). */
   readonly isNew: boolean
   /** New project from a record (`?link=<Type>:<id>`, with `&linkLabel=` the record's number). */
   readonly link: { readonly type: ProjectLinkType; readonly id: string; readonly label: string | null } | null
 }
 
-export const HOME_ADDRESS: ListAddress = { view: 'mine', party: null, office: false, lead: null, season: null, target: null, q: '', isNew: false, link: null }
+export const HOME_ADDRESS: ListAddress = { view: 'mine', party: null, office: false, lead: null, season: null, target: null, q: '', f: '', isNew: false, link: null }
 
 const API_TO_PAGE: Readonly<Record<string, PageView>> = { MINE: 'mine', ACTIVE: 'active', ON_HOLD: 'onHold', CLOSED: 'closed', ALL: 'all' }
 const ID = /^[0-9a-f-]{8,64}$/i
@@ -70,6 +75,7 @@ export function addressOf(params: { get(name: string): string | null } | null | 
     season,
     target: target && (TARGET_FILTERS as readonly string[]).includes(target) ? (target as ApiTarget) : null,
     q: params.get('q') ?? '',
+    f: termOfAddress(params),
     isNew: params.get('new') === '1',
     link,
   }
@@ -85,6 +91,7 @@ export function addressText(address: ListAddress): string {
   if (address.season) terms.set('season', address.season)
   if (address.target) terms.set('target', address.target)
   if (address.q.trim()) terms.set('q', address.q.trim())
+  if (address.f) terms.set('f', address.f)
   if (address.isNew) terms.set('new', '1')
   if (address.link) {
     terms.set('link', `${address.link.type}:${address.link.id}`)
@@ -93,6 +100,22 @@ export function addressText(address: ListAddress): string {
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
+
+// ---- N33: the filter bar ------------------------------------------------------------------------------------------------------
+
+const TARGET_WORD: Readonly<Record<ApiTarget, string>> = { OVERDUE: 'late', THIS_MONTH: 'this-month' }
+
+/** Active, On hold and Closed are statuses of the bar; My projects and By outside company stand beside it (the second holds active projects only). */
+export const PROJECT_BAR = addressBar<typeof PROJECT_FILTERS, ListAddress>(PROJECT_FILTERS, {
+  single: { customer: 'party', lead: 'lead', season: 'season' },
+  views: { key: 'view', field: 'status', states: { active: 'ACTIVE', onHold: 'ON_HOLD', closed: 'CLOSED' }, all: 'all', base: 'all', opens: 'mine', excludes: { party: ['ON_HOLD', 'CLOSED'] } },
+  older: { internal: (address) => (address.office ? 'yes' : null), due: (address) => (address.target ? TARGET_WORD[address.target] : null) },
+  cleared: { office: false, target: null },
+})
+
+/** A cell's door: this one value in the bar, the rest of the address as it is. */
+export const doorTo = (address: ListAddress, field: 'lead' | 'due', value: string): Partial<ListAddress> => PROJECT_BAR.change(address, withAsk(PROJECT_BAR.term(address), field, { kind: 'choice', values: [value] }))
+export const targetDoor = (address: ListAddress, target: ApiTarget): Partial<ListAddress> => doorTo(address, 'due', TARGET_WORD[target])
 
 const VIEW_QUERY: Readonly<Record<PageView, { view: ApiView; sort: ApiSort }>> = {
   mine: { view: 'MINE', sort: 'TARGET' },
@@ -110,35 +133,21 @@ export function queryOf(address: ListAddress, cursor: string | null = null): Pro
   return {
     view,
     sort,
-    partyId: address.office ? null : address.party,
-    officeOnly: address.office,
-    leadId: address.lead,
-    seasonCode: address.season,
-    target: address.target,
     q: address.q.trim() || null,
+    f: PROJECT_BAR.term(address) || null,
     cursor,
     limit: 50,
   }
 }
 
-/** The filters on top of the view (each a chip with its own clear). */
-export function isFiltered(address: ListAddress): boolean {
-  return address.office || address.party !== null || address.lead !== null || address.season !== null || address.target !== null || address.q.trim() !== ''
-}
+/** The bar narrows the rows beyond the view (it says its own "No rows with these filters"). */
+export const barNarrows = (address: ListAddress): boolean => PROJECT_BAR.term(address) !== PROJECT_BAR.term({ ...HOME_ADDRESS, view: address.view })
 
-/**
- * "A view with no rows says which filter hides them": the view and each filter set, as phrases (the view first). Names are
- * filled by the caller (`partyName`, `leadName`: what the loaded rows or the pickers know; else a plain word).
- */
-export function hiddenBy(address: ListAddress, names: { readonly party?: string | null; readonly lead?: string | null } = {}): Phrase[] {
-  const out: Phrase[] = [{ key: `view.${address.view}` }]
-  if (address.office) out.push({ key: 'filter.officeChip' })
-  else if (address.party) out.push(names.party ? { key: 'filter.partyChip', params: { name: names.party } } : { key: 'filter.partyChipPlain' })
-  if (address.lead) out.push(names.lead ? { key: 'filter.leadChip', params: { name: names.lead } } : { key: 'filter.leadChipPlain' })
-  if (address.season) out.push({ key: 'filter.seasonChip', params: { code: address.season } })
-  if (address.target) out.push({ key: `filter.target.${address.target}` })
-  if (address.q.trim()) out.push({ key: 'filter.searchChip', params: { q: address.q.trim() } })
-  return out
+export const isFiltered = (address: ListAddress): boolean => barNarrows(address) || address.q.trim() !== ''
+
+/** "A view with no rows says which filter hides them": the view and the search, as phrases (the bar shows its own above). */
+export function hiddenBy(address: ListAddress): Phrase[] {
+  return [{ key: `view.${address.view}` }, ...(address.q.trim() ? [{ key: 'filter.searchChip', params: { q: address.q.trim() } }] : [])]
 }
 
 /** A notice of the list (a bulk receipt, a refusal): its first line is the title, the rest under it. */

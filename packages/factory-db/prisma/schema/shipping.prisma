@@ -331,6 +331,10 @@ model Shipment {
   /// no user name or password in it, only with manualTrackingNumber (clearing the number clears it); it may still be
   /// typed after the goods left.
   manualTrackingUrl          String?
+  /// Box labels (2026-12-22): the values the office typed for its label's own rows "Typed on each shipment": an object, own-row
+  /// id (ShippingMarkTemplate.rows) → text of 1 to 120 characters; null: none typed. Fixed once it left. The office's only: the
+  /// floor and portal sessions read the printed label, never this column.
+  markValues                 Json?
   version              Int            @default(1)
   createdAt            DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime       @default(now()) @updatedAt @db.Timestamptz(3)

@@ -15,10 +15,12 @@ import { Browser, startHarness, type Harness, type TestTenant } from '../../../p
  * :147-151) through the app's real routes and the real portal sign-in by code, on a throwaway PostgreSQL 17 database (row-level security
  * and the partner role's grants real). Seeds: core, pricing (SEED-JKT-01 in P1's catalogue, P1's own label), numbering.
  *   - "A new design… → Ask the factory": a DRAFT Style of P1 (brandPartyId = the session's party, the portal's company), revision 1 DRAFT,
- *     no office creator, a code from the name; one key = one design; P1's "Your designs" lists it with "The factory works on it", its page
+ *     no office creator, a code of the brand's letters and random digits (never the name's "-2"); one key = one design; P1's "Your designs" lists it with "The factory works on it", its page
  *     opens (no colourway, no Order)
  *   - WALL: another brand never sees it (not in its list; its page, sizes and change asks: the same 404 as an unknown style); our range's
  *     drafts are never offered; a viewer may not ask for one (403)
+ *   - D1 = A (next round PR-12, C1): a PLAIN customer (no BRAND role: a shop, a club, a person) makes its own design too — its brand
+ *     that customer; P1 never sees it (the same 404)
  * Every name and number is made up. Run with `node scripts/factory/run-pg-tests.mjs product/portal-designs`.
  */
 
@@ -34,6 +36,8 @@ const jkt01 = idOf('product:style:JKT-01')
 const people = { buyer: 'bea.buyer@customer-p1.example', viewer: 'vito.viewer@customer-p1.example', other: 'oscar.buyer@brand-alpha.example' }
 
 let h: Harness
+/** portalWorld's "Brand Alpha": a plain customer (roles CUSTOMER only, no BRAND), oscar's party. */
+let otherBrand: string
 let buyer: Browser
 let viewer: Browser
 let other: Browser
@@ -94,7 +98,7 @@ beforeAll(async () => {
     )
   }
   const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
-  const otherBrand = (await portalWorld(h, seedTenant)).partyId
+  otherBrand = (await portalWorld(h, seedTenant)).partyId
   await h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, async (client) => {
     const settings = await client.portalSettings.findFirst({ where: { partyId: P1 }, select: { id: true } })
     if (settings) await client.portalSettings.update({ where: { id: settings.id }, data: { portalOn: true }, select: { id: true } })
@@ -117,12 +121,12 @@ afterAll(async () => {
 
 describe('"A new design… → Ask the factory" makes the customer\'s own draft product (owr-s4-f8)', () => {
   let made: Json
-  it('a DRAFT style of P1 in the portal\'s company, revision 1 DRAFT, no office creator, its code from the name; one key = one design', async () => {
+  it('a DRAFT style of P1 in the portal\'s company, revision 1 DRAFT, no office creator, its code the brand\'s letters and random digits; one key = one design', async () => {
     const once = key()
     const first = await send(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' }, once)
     expect(first.status, JSON.stringify(first.body)).toBe(201)
     made = first.body as Json
-    expect(made.code).toBe('RACE-SUIT-2027-BLUE')
+    expect(made.code).toMatch(/^[A-Z0-9]{2,}-\d{6}$/)
     const again = await send(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' }, once)
     expect(again.status).toBe(201)
     expect((again.body as Json).styleId).toBe(made.styleId)
@@ -130,9 +134,11 @@ describe('"A new design… → Ask the factory" makes the customer\'s own draft 
     expect(style).toEqual({ status: 'DRAFT', brand: P1, company: companyA, type: 'SUIT', mtmAllowed: true, sizes: [], createdById: null })
     const revisions = await admin<Json>('SELECT revision, status::text FROM "StyleRevision" WHERE "styleId" = $1', [made.styleId])
     expect(revisions).toEqual([{ revision: 1, status: 'DRAFT' }])
-    expect((await admin('SELECT id FROM "Style" WHERE code = $1', ['RACE-SUIT-2027-BLUE'])).length).toBe(1)
-    // the same name again (another press, another key): the next code
-    expect((await ok(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' })).code).toBe('RACE-SUIT-2027-BLUE-2')
+    expect((await admin('SELECT id FROM "Style" WHERE code = $1', [made.code])).length).toBe(1)
+    // the same name again (another press, another key): another code of the same shape, never a "-2" (it would tell that a name is taken)
+    const second = (await ok(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' })).code as string
+    expect(second).toMatch(/^[A-Z0-9]{2,}-\d{6}$/)
+    expect(second).not.toBe(made.code)
   })
 
   it('P1 sees it in "Your designs" with "The factory works on it", and its page opens with no colourway (no Order)', async () => {
@@ -161,5 +167,29 @@ describe('"A new design… → Ask the factory" makes the customer\'s own draft 
     const before = (await admin('SELECT id FROM "Style"')).length
     expect((await send(viewer, 'POST', '/portal/catalogue/designs', { name: 'Viewer design', kind: 'tee' })).status).toBe(403)
     expect((await admin('SELECT id FROM "Style"')).length).toBe(before)
+  })
+})
+
+// D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): every customer may use "New design", a brand or a plain customer.
+describe('D1 = A: a plain customer (no BRAND role) makes its own design too', () => {
+  let mine: Json
+  it("oscar's customer holds no BRAND role; its New design is a DRAFT style of its own party, revision 1 DRAFT", async () => {
+    const [party] = await admin<Json>('SELECT roles::text[] AS roles FROM "Party" WHERE id = $1', [otherBrand])
+    expect(party!.roles).toEqual(['CUSTOMER'])
+    const answer = await send(other, 'POST', '/portal/catalogue/designs', { name: 'Club jersey 2027 (made up)', kind: 'tee' })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    mine = answer.body as Json
+    const [style] = await admin<Json>('SELECT status::text, "brandPartyId"::text AS brand, "companyId"::text AS company, "createdById" FROM "Style" WHERE id = $1', [mine.styleId])
+    expect(style).toEqual({ status: 'DRAFT', brand: otherBrand, company: companyA, createdById: null })
+    expect(await admin<Json>('SELECT revision, status::text FROM "StyleRevision" WHERE "styleId" = $1', [mine.styleId])).toEqual([{ revision: 1, status: 'DRAFT' }])
+    const list = await ok(other, 'GET', '/portal/catalogue')
+    expect(list.styles.find((entry: Json) => entry.id === mine.styleId)).toMatchObject({ ownLabel: true, worksOnIt: true })
+  })
+
+  it("WALL: another customer (P1's buyer) never sees it — not in its list; its page, sizes and change asks answer 404", async () => {
+    expect((await ok(buyer, 'GET', '/portal/catalogue')).styles.map((entry: Json) => entry.id)).not.toContain(mine.styleId)
+    for (const url of [`/portal/catalogue/${mine.styleId}`, `/portal/catalogue/${mine.styleId}/sizes`, `/portal/catalogue/${mine.styleId}/change-asks`]) {
+      expect((await send(buyer, 'GET', url)).status, url).toBe(404)
+    }
   })
 })

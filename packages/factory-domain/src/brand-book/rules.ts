@@ -208,6 +208,9 @@ export type ChangeKey = (typeof CHANGE_KEYS)[keyof typeof CHANGE_KEYS] | `${'con
 /** A changed cell of a contact, an address or a link: "contact.phone" ("Contact · phone"). */
 export const cellKey = (part: 'contact' | 'address' | 'link', field: string): ChangeKey => `${part}.${field}`
 
+/** A history line whose values are contact details: of a contact, an address or a delivery (N22: not shown to a designer who does not see them). */
+export const isContactDetail = (what: string): boolean => /^(contact|address|deliver)\./.test(what)
+
 /**
  * The refusal codes of the book (an issue `refusal/<CODE>`; plan/S3-book-contract.md § 0): the web words them by the code.
  * BOOK_NOT_ACCEPTED (the art. 28 gate), TEXT_CHANGED, TEXT_NOT_READY (the placeholder outside a local server), NAME_NEEDED, ORDER_NOT_YOURS, ORDER_GONE, ORDER_PAID, NOTHING_OPEN,

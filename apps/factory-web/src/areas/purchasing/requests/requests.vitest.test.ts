@@ -32,6 +32,7 @@ import {
   rejectConfirmHeld,
   rejectHeld,
   rejectLinesOf,
+  REQUESTS_BAR,
   requestQuery,
   requestsAddress,
   requestsCan,
@@ -78,10 +79,10 @@ describe('requests to buy: the views, the address, the tiles', () => {
     const today = '2026-10-30'
     expect(requestQuery('open', NO_FILTERS, today)).toMatchObject({ status: 'OPEN' })
     expect(requestQuery('need14', NO_FILTERS, today)).toMatchObject({ status: 'OPEN', needBy: '2026-11-13' })
-    expect(requestQuery('held', { ...NO_FILTERS, kind: 'REORDER' }, today)).toMatchObject({ status: 'OPEN', held: true, kind: 'REORDER' })
+    expect(requestQuery('held', { ...NO_FILTERS, f: 'source:REORDER' }, today)).toMatchObject({ status: 'OPEN', held: true, f: 'source:REORDER' })
     expect(requestQuery('converted', NO_FILTERS, today).status).toBe('CONVERTED')
     expect(requestQuery('setAside', NO_FILTERS, today).status).toBe('SET_ASIDE')
-    expect(requestQuery('all', { ...NO_FILTERS, site: 's1', q: ' zip ' }, today)).toMatchObject({ status: 'ALL', siteId: 's1', q: ' zip ' })
+    expect(requestQuery('all', { ...NO_FILTERS, q: ' zip ' }, today)).toMatchObject({ status: 'ALL', q: ' zip ' })
     expect(requestParams({ status: 'OPEN', held: true, q: ' zip ', siteId: 's1' })).toEqual({ siteId: 's1', kind: undefined, status: 'OPEN', needBy: undefined, held: 'true', q: 'zip', cursor: undefined, limit: 200 })
     expect(plusDays('2026-12-25', 14)).toBe('2027-01-08')
   })
@@ -90,10 +91,27 @@ describe('requests to buy: the views, the address, the tiles', () => {
     expect(viewOf(new URLSearchParams(''))).toBe('open')
     expect(viewOf(new URLSearchParams('view=need14'))).toBe('need14')
     expect(viewOf(new URLSearchParams('view=nonsense'))).toBe('open')
-    expect(filtersOf(new URLSearchParams('site=s1&kind=PLAN&q=nappa&group=week'))).toEqual({ site: 's1', kind: 'PLAN', q: 'nappa', group: 'week' })
+    expect(filtersOf(new URLSearchParams('site=s1&kind=PLAN&q=nappa&group=week'))).toEqual({ q: 'nappa', group: 'week', f: 'site:s1;source:PLAN' }) // N33: the older terms are read into the bar
     expect(filtersOf(new URLSearchParams('kind=STAFF&group=colour'))).toEqual(NO_FILTERS)
     expect(requestsAddress('/w/DEMO/purchasing/requests', 'open', NO_FILTERS)).toBe('/w/DEMO/purchasing/requests')
-    expect(requestsAddress('/w/DEMO/purchasing/requests', 'held', { site: null, kind: 'REORDER', q: ' zip ', group: 'supplier' }, 'reorder:x')).toBe('/w/DEMO/purchasing/requests?view=held&kind=REORDER&q=zip&group=supplier&open=reorder%3Ax')
+    expect(requestsAddress('/w/DEMO/purchasing/requests', 'held', { q: ' zip ', group: 'supplier', f: 'source:REORDER' }, 'reorder:x')).toBe('/w/DEMO/purchasing/requests?view=held&q=zip&group=supplier&f=source%3AREORDER&open=reorder%3Ax')
+  })
+
+  it('N33 the filter bar: one status is its own saved row, the queue opens on Open with no filter on, a tile counts under the bar without its status, a group says its full number', () => {
+    const at = (view: Parameters<typeof requestQuery>[0], f = '') => ({ view, f })
+    expect(REQUESTS_BAR.term(at('open'))).toBe('')
+    expect(REQUESTS_BAR.term(at('waiting', 'source:ASKED'))).toBe('source:ASKED;status:WAITING_APPROVAL')
+    expect(REQUESTS_BAR.change(at('open'), 'status:CONVERTED')).toEqual({ view: 'converted', f: '' })
+    expect(REQUESTS_BAR.change(at('open'), 'status:OPEN,CONVERTED')).toEqual({ view: 'all', f: 'status:OPEN,CONVERTED' })
+    expect(REQUESTS_BAR.change(at('converted'), '')).toEqual({ view: 'open', f: '' })
+    expect(REQUESTS_BAR.change(at('need14'), 'source:PLAN')).toEqual({ f: 'source:PLAN' })
+    expect(REQUESTS_BAR.change(at('need14'), 'status:CONVERTED')).toEqual({ view: 'converted', f: '' })
+    expect(REQUESTS_BAR.view(at('all', 'status:OPEN,CONVERTED;source:PLAN'), 'need14')).toEqual({ view: 'need14', f: 'source:PLAN' })
+    expect(REQUESTS_BAR.counts(at('waiting', 'source:ASKED'))).toBe('source:ASKED')
+    expect(requestQuery('convertedToday', { ...NO_FILTERS, group: 'supplier' }, '2026-10-30')).toEqual({ q: '', group: 'supplier', status: 'CONVERTED', convertedToday: true })
+    const first = OPEN_ROWS.find((row) => row.supplier)!
+    const of = OPEN_ROWS.filter((row) => row.supplier?.id === first.supplier!.id)
+    expect(grouped(of, 'supplier', { [first.supplier!.id]: 41 }).first.get(of[0]!.id)).toBe(41)
   })
 
   it('draws the tiles: 0 is 0, unknown is —; waiting approval counts the requests asked in the office (B-W2b-332)', () => {
@@ -101,7 +119,7 @@ describe('requests to buy: the views, the address, the tiles', () => {
     expect(TILES.map((tile) => tileValue(tile, counts))).toEqual(['7', '0', '—', '1'])
     expect(TILES.map((tile) => tileValue(tile, { ...counts, waitingApproval: 2 }))).toEqual(['7', '0', '2', '1'])
     expect(TILES.map((tile) => tileValue(tile, null))).toEqual(['—', '—', '—', '—'])
-    expect(TILES.map((tile) => tile.view)).toEqual(['open', 'need14', 'waiting', 'converted'])
+    expect(TILES.map((tile) => tile.view)).toEqual(['open', 'need14', 'waiting', 'convertedToday'])
     expect(requestQuery('waiting', NO_FILTERS, '2026-10-30').status).toBe('WAITING_APPROVAL')
   })
 
@@ -233,9 +251,9 @@ describe('the calls, as the API takes them', () => {
 
   it('reads the queue, previews, converts with the dialog’s key, rejects through planning', async () => {
     const { api, calls } = fake()
-    const page = await listRequests(api, requestQuery('need14', { ...NO_FILTERS, kind: 'PLAN' }, '2026-10-30'))
+    const page = await listRequests(api, requestQuery('need14', { ...NO_FILTERS, f: 'source:PLAN' }, '2026-10-30'))
     expect(page.requests).toHaveLength(OPEN_ROWS.length)
-    expect(calls[0]!.url).toBe('http://api.test/purchasing/requests?kind=PLAN&status=OPEN&needBy=2026-11-13&limit=200')
+    expect(calls[0]!.url).toBe('http://api.test/purchasing/requests?status=OPEN&needBy=2026-11-13&f=source%3APLAN&limit=200')
     const body = { requests: [{ kind: 'PLAN' as const, id: 'plan:x', version: 3 }] }
     expect((await previewConversion(api, body)).cards).toHaveLength(3)
     await convertRequests(api, { ...body, into: [{ supplierId: 's', siteId: 'site', purchaseOrderId: null }] }, 'key-1')

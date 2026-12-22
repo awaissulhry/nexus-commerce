@@ -126,7 +126,11 @@ export function warehouseFactsOf(legs: readonly LegFacts[] | null | undefined): 
   return { toWarehouse: list.some((leg) => leg.state === 'ON_THE_WAY'), here: here ? { label: here.label ?? null, place: here.place ?? null } : null }
 }
 
-/** A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on). */
+/**
+ * A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on) — the FACTS.
+ * N16 (owner round 2026-12-17, Session 3): a step set by hand changes the step SHOWN only (the band's chip and the strip of "Where it is
+ * now": step/StepChip, handLifeStepsOf) — the main button, the next step, each line's place and the dates go on reading the facts here.
+ */
 export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']; readonly progress: { readonly shipped: number; readonly ordered: number } }, legs?: readonly LegFacts[] | null): OrderLifeAnswer {
   return orderLifeOf({
     order: {
@@ -184,11 +188,7 @@ export function bandTagsOf(facts: TagFacts): BandTag[] {
 /** The open problems of an order: the production asks still OPEN (the issues list). */
 export const openProblemsOf = (issues: readonly { readonly status: string }[] | null | undefined): number => (issues ?? []).filter((issue) => issue.status === 'OPEN').length
 
-// ---- the order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side") -------------------------------
-// owr-s2-6 (P3: the customer's order page draws the same card): ONE model for both doors, in lib/order-draft/written.ts.
-import type { TextCard } from '../../../../../lib/order-draft/written'
 import type { ChatPeople } from '../../../../../lib/chat-panel' // owr-s2-41 step 3: the order chat's members (S1's ONE people read)
-export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'
 
 // ---- Restrict on the floor (owb-of5 step 2; design § 5g R23; of1 step 4) ----------------------------------------------------------
 
@@ -213,18 +213,16 @@ export interface OrderFlowModel {
   readonly restrict: { readonly may: boolean; readonly now: { readonly by: string; readonly at: string } | null; readonly busy: boolean; readonly problem: string | null }
   /** The subject the customer gave (the request it came from), null when none. */
   readonly subject: string | null
-  /** The card "The order as it was written" (null: the order did not come as text, or the request is not read). */
-  readonly text: TextCard | null
-  /**
-   * owr-buildc-f5f6s (row 13): the request's words are read (or the order came from no request) — a remake with nothing written draws its
-   * card only then (never "No text" for words still coming). Absent: read (a design case).
-   */
-  readonly textRead?: boolean
   /** The order's baskets per department (S5's board read; null before it is read or where it is not on the server). */
   readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null
   // ---- owb-of6 ----
   /** Every basket of the order (S5's board read, L8); null: not read (the Baskets section keeps today's work-order rows). */
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
+  /**
+   * FR-10 (fix round 2026-12-21, R2 #10): the baskets' FIRST read failed (after its one quiet 429 retry) — a key of the `orders` words;
+   * Production now draws "Couldn't load Baskets" with Try again (actions.onBaskets). Absent or null: read, reading, or not asked.
+   */
+  readonly basketsProblem?: string | null
   /**
    * owr-ord-fin1 (P/office.js:178 the basket window's "Give it to"): the site's people by name, where the site names workers (the board
    * read's `people`); absent or null: none (the window draws no "Give it to").
@@ -275,7 +273,7 @@ export interface OrderFlowActions {
   onPictureSaved?: () => void
   onRestrict?: (restricted: boolean) => void
   /** owb-of6: answer a customer's "I paid" notice (Recorded: seen — the payment is then recorded with Record a payment…; Dismissed). */
-  onNotice?: (noticeId: string, state: 'RECORDED' | 'DISMISSED') => void
+  onNotice?: (noticeId: string, state: 'RECORDED' | 'DISMISSED', words?: string | null /* owr-s3-asks: what the customer reads with it */) => void
   /** owb-of6: Download all — ONE zip of what this reader may open. */
   onZip?: () => void
   /** owb-of7: Send the design for approval (ONE `POST /approvals-out`, kind ARTWORK, the order's picture as the mockup). */

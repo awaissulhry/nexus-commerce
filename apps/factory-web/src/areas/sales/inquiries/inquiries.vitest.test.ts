@@ -109,7 +109,7 @@ describe('the address: the API’s own filters, the inquiry open in its DetailMo
   it('the tiles and saved rows are the API’s own; a chip per filter, the tile’s too', () => {
     // B-TH-233: the saved rows are Incoming's own tiles (B-TH-039) and "Customer replies".
     for (const tile of [...DESIGN_TILES, ...SAVED_ROWS]) expect(LIST_TILES).toContain(tile)
-    expect(chipsOf({ ...HOME_ADDRESS, tile: 'NEW', source: 'MAIL', q: 'x' }, null).map((chip) => chip.id)).toEqual(['tile', 'source', 'q'])
+    expect(chipsOf({ ...HOME_ADDRESS, tile: 'NEW', source: 'MAIL', q: 'x' }, null).map((chip) => chip.id)).toEqual(['tile', 'q']) // N33: how it came is in the filter bar
     expect(chipsOf(HOME_ADDRESS, null)).toEqual([])
   })
 
@@ -315,8 +315,8 @@ describe('Sales › Incoming (B-TH-216)', () => {
     expect(address).toMatchObject({ tile: 'ALL', status: 'ASSIGNED', company })
     expect(addressText(address)).toBe(`?tile=ALL&status=ASSIGNED&company=${company}`)
     expect(addressOf(new URLSearchParams('status=NOPE&company=x'))).toMatchObject({ status: null, company: null })
-    expect(chipsOf(address, null, 'Demo Factory').map((chip) => chip.id)).toEqual(['tile', 'status', 'company'])
-    expect(chipsOf(address, null, null).find((chip) => chip.id === 'company')?.label).toEqual({ key: 'chip.companyUnknown' })
+    expect(chipsOf(address, 'Demo Factory').map((chip) => chip.id)).toEqual(['tile', 'company']) // N33: the state is in the filter bar
+    expect(chipsOf(address, null).find((chip) => chip.id === 'company')?.label).toEqual({ key: 'chip.companyUnknown' })
   })
 
   it('the Owner cell names the office person (never "A colleague" when the API names them); Files are counted, never named', () => {
@@ -402,16 +402,14 @@ describe('B-TH-235 the list reads the request figure’s doors: the days, what a
     expect(isFiltered({ ...HOME_ADDRESS, from: '2026-11-01' })).toBe(true)
   })
 
-  it('a chip says the days and what the requests became, in words; ✕ clears them', () => {
+  it('a chip says what the requests became, in words; ✕ clears it; the days are in the filter bar (N33)', () => {
     const chips = chipsOf({ ...HOME_ADDRESS, tile: 'ALL', from: '2026-11-09', to: '2026-11-15', outcome: 'NOT_AN_ORDER' }, null)
-    expect(chips.map((chip) => chip.id)).toEqual(['tile', 'received', 'outcome'])
-    expect(chips[1]).toMatchObject({ label: { key: 'chip.received', params: { from: '2026-11-09', to: '2026-11-15' } }, clear: { from: null, to: null } })
-    expect(chipsOf({ ...HOME_ADDRESS, from: '2026-11-09', to: '2026-11-09' }, null)[0]!.label).toEqual({ key: 'chip.receivedOn', params: { day: '2026-11-09' } })
-    expect(chips[2]).toMatchObject({ label: { key: 'chip.outcome.NOT_AN_ORDER' }, clear: { outcome: null } })
+    expect(chips.map((chip) => chip.id)).toEqual(['tile', 'outcome'])
+    expect(INCOMING_BAR.term({ ...HOME_ADDRESS, from: '2026-11-09', to: '2026-11-15' })).toBe('received>=2026-11-09;received<=2026-11-15')
+    expect(chips[1]).toMatchObject({ label: { key: 'chip.outcome.NOT_AN_ORDER' }, clear: { outcome: null } })
     // B-TH-233: the catalogue is read flat (lib/i18n/messages flattenMessages): `chip.outcome.ORDERED`, never `chip.outcome` as an object.
     for (const locale of LOCALES) {
       const all = words(locale)
-      for (const key of ['received', 'receivedOn', 'receivedFrom', 'receivedTo']) expect(typeof all[`chip.${key}`], `${locale} ${key}`).toBe('string')
       for (const outcome of REQUEST_OUTCOMES) expect(typeof all[`chip.outcome.${outcome}`], `${locale} ${outcome}`).toBe('string')
     }
   })
@@ -444,7 +442,7 @@ describe('B-TH-233 Incoming over every door', () => {
     expect(addressOf(new URLSearchParams(`kind=CATALOGUE_ORDER&open=${CATALOGUE_ROW.id}`))).toMatchObject({ open: null, catalogue: CATALOGUE_ROW.id })
     expect(addressOf(new URLSearchParams('kind=NOPE&catalogue=x'))).toMatchObject({ kind: null, catalogue: null })
     expect(addressOf(new URLSearchParams('tile=CUSTOMER_REPLIES')).tile).toBe(CUSTOMER_REPLIES)
-    expect(chipsOf({ ...HOME_ADDRESS, kind: 'CHANGE_REQUEST' }, null)).toEqual([{ id: 'kind', label: { key: 'chip.kind', params: { kind: 'kind.CHANGE_REQUEST' } }, clear: { kind: null } }])
+    expect(INCOMING_BAR.term({ ...HOME_ADDRESS, kind: 'CHANGE_REQUEST' })).toBe('kind:CHANGE_REQUEST') // N33: the kind is in the filter bar
     expect(isFiltered({ ...HOME_ADDRESS, kind: 'REQUEST' })).toBe(true)
     // The one read's query: the kind goes to the API; "Customer replies" reads Incoming's counts as Open does (its rows are conversations).
     expect(queryOf({ ...HOME_ADDRESS, kind: 'CATALOGUE_ORDER' })).toMatchObject({ tile: 'OPEN', kind: 'CATALOGUE_ORDER' })
@@ -623,13 +621,13 @@ describe('F-SA-277: the Incoming list lifted — the locked container, the page 
       expect(queryOf(incomingLocked(locked, address))).toMatchObject({ partyId: LOCK, prospect: false })
       expect(new URLSearchParams(incomingToolsQuery(locked, address)).get('party')).toBe(LOCK)
     }
-    expect(hook).toContain("const repliesKey = JSON.stringify({ companyId: read.company, partyId: read.prospect ? null : read.party })")
+    expect(hook).toContain("const repliesKey = JSON.stringify({ companyId: read.company, partyId: read.prospect ? null : read.party, partyIds: valuesIn(INCOMING_FILTERS, read.f, 'customer')")
     // "Clear filters" (HOME_ADDRESS) and a saved view naming another customer: the lock comes back.
     expect(incomingMemory(docked, { ...HOME_ADDRESS }).party).toBe(LOCK)
     expect(incomingFromQuery(docked, `tile=ALL&party=${OTHER}`)).toMatchObject({ tile: 'ALL', party: LOCK })
-    // The view never counts it as a filter, draws no chip and no From switcher for it.
+    // The view never counts it as a filter, and its bar has no customer field (N33).
     expect(view).toContain('const narrowing = model.locked ? { ...model.address, party: null } : model.address')
-    expect(view).toContain('{!model.locked && <CustomerSwitcher')
+    expect(view).toContain("hide: [...(model.locked ? ['customer', 'prospect'] : [])")
     expect(isFiltered({ ...incomingMemory(docked, HOME_ADDRESS), party: null })).toBe(false)
   })
 
@@ -637,7 +635,9 @@ describe('F-SA-277: the Incoming list lifted — the locked container, the page 
     const address = at({ tile: 'ALL', party: OTHER, q: 'jacket', open: ROWS[0]!.id, tab: 'files' })
     expect(incomingLocked({}, address)).toBe(address)
     expect(incomingAddress('/w/DEMO/sales/incoming', address)).toBe(`/w/DEMO/sales/incoming${addressText(address)}`)
-    expect(incomingAddress('/w/DEMO/sales/incoming', HOME_ADDRESS)).toBe('/w/DEMO/sales/incoming')
+    // N33: no term left: the address still says it is this list, never the Sent orders' card (which the bare path opens).
+    expect(incomingAddress('/w/DEMO/sales/incoming', HOME_ADDRESS)).toBe('/w/DEMO/sales/incoming?all=1')
+    expect(incomingAddress('/w/DEMO/sales/incoming', { ...HOME_ADDRESS, f: 'customer:a,b' })).toBe('/w/DEMO/sales/incoming?f=customer%3Aa%2Cb')
     const page = readFileSync(new URL('./InquiriesPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('useInquiriesList({ basePath: PAGE_PATH })')
     expect(page.split('\n').length).toBeLessThan(40)
@@ -861,9 +861,8 @@ describe('F-CQ-103: the Incoming list — kinds, To answer and Ended, Most urgen
     expect(hook).toContain('...(kinds ? { kinds } : {}) /* F-CQ-103 */')
     // The order is not a file term (it ranks the screen's one page): never written into the tools' query.
     expect(incomingToolsQuery({ locked: { party: LOCK } }, { ...address, rank: 'urgent' })).toBe(`party=${LOCK}`)
-    // Kind ▾ offers the host's kinds only and says why change requests are not here.
-    expect(view).toContain('(model.kinds ?? INCOMING_KINDS).map((kind) =>')
-    expect(view).toContain("{t('list.kindNotHere')}")
+    // N33: the bar's Kind says that change requests are not here.
+    expect(view).toContain("model.kinds && !model.kinds.includes(value as IncomingKind) ? t('list.kindNotHere')")
   })
 
   it('To answer and Ended are saved rows with their words, hints and band counts in both languages (C8)', () => {
@@ -1031,3 +1030,42 @@ describe('F-CQ-201 / 203 / 204: the Incoming list acts', () => {
   })
 })
 // ---- end F-CQ-201 / 203 / 204
+
+// ---- N33: the filter bar above Incoming — old links read into it, several values, a tile beside it, "Customer replies" ------------
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { INCOMING_STATES, listStateWords } from '@nexus/factory-domain/sales/incoming/rules'
+import { barChange, INCOMING_BAR, narrowTo, tileChange } from './model'
+
+describe('N33: the filter bar of Incoming', () => {
+  const party = '0190f0e2-0000-7000-8000-00000000a1a1'
+  const other = '0190f0e2-0000-7000-8000-00000000b2b2'
+  const at = (patch: Partial<ListAddress>): ListAddress => ({ ...HOME_ADDRESS, ...patch })
+
+  it('an old link shows in the bar and still asks the API as before; the first change writes the bar\'s own term', () => {
+    const old = addressOf(new URLSearchParams(`tile=ALL&party=${party}&kind=REQUEST&source=MAIL&from=2026-11-09&status=WITHDRAWN`))
+    expect(INCOMING_BAR.term(old)).toBe(`customer:${party};state:WITHDRAWN;kind:REQUEST;source:MAIL;received>=2026-11-09`)
+    expect(queryOf(old)).toMatchObject({ partyId: party, kind: 'REQUEST', source: 'MAIL', status: 'WITHDRAWN', f: '' })
+    expect(INCOMING_BAR.term(at({ prospect: true }))).toBe('prospect:true')
+    const next = { ...old, ...barChange(old, `customer:${party};source:MAIL,PHONE`) }
+    expect(next).toMatchObject({ party, kind: null, status: null, source: null, from: null, f: 'source:MAIL,PHONE' })
+    expect(addressOf(new URLSearchParams(addressText(next).slice(1)))).toEqual(next)
+  })
+
+  it('several customers go in the term; a state picked in the bar looks in every row; a tile takes the state away', () => {
+    const two = { ...HOME_ADDRESS, ...barChange(HOME_ADDRESS, `customer:${party},${other};state:NEW,SENT`) }
+    expect(two).toMatchObject({ tile: 'ALL', party: null, f: `customer:${party},${other};state:NEW,SENT` })
+    expect(barChange(at({ tile: 'NEW' }), 'state:QUOTED')).toMatchObject({ tile: 'ALL' })
+    expect(barChange(at({ tile: 'MINE' }), 'state:DECLINED')).toMatchObject({ tile: 'ALL' }) // Mine holds no declined request
+    // Customer replies are conversations: no search and no outcome of a request stays beside them.
+    expect(addressOf(new URLSearchParams(`tile=CUSTOMER_REPLIES&q=Rossi&outcome=LOST&party=${party}`))).toMatchObject({ q: '', outcome: null, party })
+    expect({ ...two, ...tileChange(two, 'WAITING_US') }).toMatchObject({ tile: 'WAITING_US', f: `customer:${party},${other}` })
+    expect(narrowTo(two, 'kind', 'REQUEST')).toMatchObject({ f: `customer:${party},${other};state:NEW,SENT;kind:REQUEST` })
+  })
+
+  it('"Customer replies" lists conversations: only the customer stays; every state has its words in both languages', () => {
+    expect(addressOf(new URLSearchParams(`tile=CUSTOMER_REPLIES&kind=REQUEST&f=${encodeURIComponent(`customer:${party},${other};state:NEW;wanted:late`)}`))).toEqual(at({ tile: CUSTOMER_REPLIES, f: `customer:${party},${other}` }))
+    for (const state of INCOMING_STATES) for (const locale of LOCALES) expect(listStateWords(state)[locale], state).toBeTruthy()
+    expect(INCOMING_FILTERS.fields.map((field) => field.key)).toEqual(['customer', 'kind', 'state', 'source', 'owner', 'received', 'wanted', 'prospect'])
+  })
+})
+// ---- end N33

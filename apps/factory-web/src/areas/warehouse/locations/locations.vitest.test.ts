@@ -10,7 +10,9 @@ import { NORTH, NORTH_ALL, overviewOf, STOCK_ROWS } from './demo/fixtures'
 import { designScreen as listScreen } from './list/fixtures'
 import { LocationsView } from './list/view/LocationsView'
 import {
+  archivedSwitched,
   archiveHeldOf,
+  barRows,
   chosenSite,
   listAddressOf,
   listQuery,
@@ -22,6 +24,7 @@ import {
   recordStockRows,
   recordTabOf,
   searchRows,
+  showsArchived,
   stockByPlace,
   suggestCode,
   withPlacesInside,
@@ -94,15 +97,39 @@ describe('Locations (SCR-065): the tree, what lies where, archive and move', () 
     expect(recordStockRows(overview, LOCATIONS.rackA.id, NORTH.locations, false)).toHaveLength(0)
     expect(recordStockRows(overview, LOCATIONS.rackA.id, NORTH.locations, true)).toHaveLength(5)
     const params = new URLSearchParams('site=s1&archived=1&q=A-0')
-    expect(listAddressOf(params)).toEqual({ siteId: 's1', archived: true, q: 'A-0' })
-    expect(listQuery({ siteId: 's1', archived: true, q: 'A-0' })).toBe('?site=s1&archived=1&q=A-0')
-    expect(listQuery({ siteId: null, archived: false, q: ' ' })).toBe('')
+    expect(listAddressOf(params)).toEqual({ siteId: 's1', archived: true, q: 'A-0', f: '' })
+    expect(listQuery({ siteId: 's1', archived: true, q: 'A-0', f: '' })).toBe('?site=s1&archived=1&q=A-0')
+    expect(listQuery({ siteId: null, archived: false, q: ' ', f: '' })).toBe('')
     expect(recordTabOf('stock')).toBe('stock')
     // B-W2b-327: the Labels tab.
     expect(recordTabOf('labels')).toBe('labels')
     expect(recordTabOf('nope')).toBe('overview')
     expect(chosenSite([], null)).toBeNull()
     expect(searchRows(placeRows(NORTH, null, { manage: true, stock: false }), 'a-0').map((row) => row.location.code)).toEqual(['N-MAG-A-01', 'N-MAG-A-02'])
+  })
+
+  it('N33: the bar keeps kinds, the three words of the status, stock and label over the whole tree; Archived in it reads them too', () => {
+    const block = { holds: true, reason: 'DAMAGE' }
+    const site = { ...NORTH_ALL, locations: NORTH_ALL.locations.map((place) => (place.id === LOCATIONS.binA2.id ? { ...place, block, labelCode: 'N-A2' } : { ...place, block: null, labelCode: null })) } as typeof NORTH_ALL
+    const rows = placeRows(site, overviewOf(false), { manage: true, stock: true })
+    const codes = (term: string, cut = false, of = rows) => barRows(of, term, cut).map((row) => row.location.code)
+    expect(codes('')).toHaveLength(rows.length)
+    expect(codes('kind:BIN')).toEqual(['N-MAG-A-01', 'N-MAG-A-02'])
+    expect(codes('status:BLOCKED')).toEqual(['N-MAG-A-02'])
+    expect(codes('status:ACTIVE;kind:BIN')).toEqual(['N-MAG-A-01']) // a blocked place says Blocked, not Active
+    expect(codes('status:BLOCKED,ARCHIVED')).toEqual(expect.arrayContaining(['N-MAG-A-02', 'N-MAG-Z']))
+    expect(codes('label:yes')).toEqual(['N-MAG-A-02'])
+    expect(codes('stock:some')).toContain('N-MAG-A-01')
+    expect(codes('stock:empty')).toContain('N-MAG-A')
+    // Cut or unknown stock: a place is never said to be empty.
+    expect(codes('stock:empty', true)).toEqual([])
+    expect(codes('stock:empty', false, placeRows(site, null, { manage: true, stock: false }))).toEqual([])
+    // The address: the bar's term beside the older terms; Archived in it is read, and the switch takes it out again.
+    const address = listAddressOf(new URLSearchParams(`site=s1&f=${encodeURIComponent('status:BLOCKED,ARCHIVED;kind:BIN')}`))
+    expect(listAddressOf(new URLSearchParams(listQuery(address)))).toEqual(address)
+    expect([showsArchived(address), showsArchived({ ...address, f: 'status:BLOCKED' })]).toEqual([true, false])
+    expect(archivedSwitched(address, false)).toEqual({ archived: false, f: 'status:BLOCKED;kind:BIN' })
+    expect(archivedSwitched({ f: 'status:ARCHIVED' }, false)).toEqual({ archived: false, f: '' })
   })
 
   it('never draws a money figure for a role without the cost grain', () => {

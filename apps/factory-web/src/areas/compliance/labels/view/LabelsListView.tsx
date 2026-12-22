@@ -4,15 +4,18 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Plus, Search, Tag as TagIcon, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
+import { LABEL_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import { useT } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
+import { useListSearch } from '../../../../list-frame/search/use-list-search'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { isPageKey } from '../../../quality/_shared/hooks'
 import { Freshness, NoAccess, NoticeBanner, PageHead } from '../../../quality/_shared/parts'
 import type { LabelTemplate } from '../api'
-import { classWords, LABEL_TILES, LABEL_VIEWS, labelHref, LIST_CAP, mmWords, tileCounts, viewRows, type LabelView } from '../model'
+import { classWords, LABEL_BAR, LABEL_TILES, LABEL_VIEWS, labelChoices, labelHref, mmWords, tileCounts, viewRows, type LabelFilters, type LabelView } from '../model'
 import { carriesGpsr, KIND_TONE, kindOf, NO_DEPTH, phraseLibraryHref } from '../depth/model'
 import type { LabelsListActions, LabelsListModel } from '../view-model'
 import { NewLabelDialog } from './NewLabelDialog'
@@ -43,7 +46,14 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
   const can = model.can
   const depth = model.depth ?? NO_DEPTH
   const all = useMemo(() => model.rows.value ?? [], [model.rows.value])
-  const rows = useMemo(() => viewRows(all, model.view, model.query, depth), [all, model.view, model.query, depth])
+  const { filters } = model
+  const rows = useMemo(() => viewRows(all, { ...filters, f: LABEL_BAR.term(filters) }, depth), [all, filters, depth])
+  const choices = useMemo(() => labelChoices(model.rows.value), [model.rows.value]) // N33: the bar's choices are the labels themselves
+  const latest = useRef({ filters, actions })
+  latest.current = { filters, actions }
+  const setFilters = (patch: Partial<LabelFilters>) => latest.current.actions?.onFilters?.({ ...latest.current.filters, ...patch })
+  const setView = (view: LabelView) => setFilters(LABEL_BAR.view(filters, view))
+  const search = useListSearch(filters.q, (next) => setFilters({ q: next }))
   const selectedRows = rows.filter((row) => model.selected.includes(row.id))
   const manageHeld = can.manage ? null : t('held.noManage')
 
@@ -135,8 +145,6 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<LabelTemplate>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code, revision: data.revision }) }} items={rowItems(data)} /> : null
     const rowItems = (row: LabelTemplate): MenuItemDef[] => {
       const href = labelHref(model.prefix, row.id)
       const items: MenuItemDef[] = [
@@ -148,7 +156,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       items.push({ id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(row.code) })
       return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('label', t('list.col.label'), LabelCell, { flex: 1.6, minWidth: 190 }),
       column('kind', d('list.col.kind'), KindCell, { flex: 1, minWidth: 150 }),
@@ -162,31 +170,37 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       { colId: 'size', headerName: t('list.col.size'), sortable: false, flex: 0.7, minWidth: 100, valueGetter: (params) => (params.data ? t('list.size', { width: mmWords(params.data.widthMm), height: mmWords(params.data.heightMm) }) : '') },
       // owr-gh-s2-nl-compliance (V04-P09): 165 holds the "Proof waiting approval" chip whole (≈137 px + 2 × 14 px padding).
       column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 165 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<LabelTemplate>({ items: rowItems, menuLabel: (data) => t('row.menu', { code: data.code, revision: data.revision }) }),
     ]
     // The W2b reads land after the list: new columns redraw the cells that show them.
   }, [t, d, model.prefix, can.manage, can.styles, depth.waiting, depth.gaps])
 
   if (!can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
-  const filtered = model.view !== 'all' || model.query.trim() !== ''
-  const tiles = tileCounts(model.rows.value, !!model.rows.problem, depth)
+  // The bar says what it filters itself; these are the view and the search beside it.
+  const term = LABEL_BAR.term(filters)
+  const filtered = filters.view !== 'all' || filters.q.trim() !== ''
+  const clearAll = () => {
+    search.reset('')
+    setFilters({ view: 'all', f: '', q: '' })
+  }
+  const tiles = tileCounts(model.rows.value, !!model.rows.problem, depth, filters)
   // B-W2b-270's tiles speak from their own catalogue.
   const tileWords = (id: (typeof LABEL_TILES)[number], hint = false) => (id === 'artwork' || id === 'translations' ? d(`tile.${id}${hint ? 'Hint' : ''}`) : t(`tile.${id}${hint ? 'Hint' : ''}`))
   const tile = (id: (typeof LABEL_TILES)[number]) => {
-    const entry = tiles[id]
-    const active = model.view === id
+    const count = tiles[id]
+    const active = filters.view === id
     return {
       label: tileWords(id),
-      value: entry.count === undefined ? <Skeleton width={36} height={22} /> : entry.count === null ? '—' : entry.atLeast ? t('tile.atLeast', { count: entry.count }) : String(entry.count),
-      hint: entry.count === null ? t('tile.unknown') : tileWords(id, true),
+      value: count === undefined ? <Skeleton width={36} height={22} /> : count === null ? '—' : String(count),
+      hint: count === null ? t('tile.unknown') : tileWords(id, true),
       active,
-      onClick: () => actions?.onView?.(active ? 'all' : id),
+      onClick: () => setView(active ? 'all' : id),
     }
   }
 
   const viewWords = (view: LabelView) => (view === 'artwork' || view === 'translations' ? d(`view.${view}`) : t(`view.${view}`))
-  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...LABEL_VIEWS.map((view) => ({ id: view, label: viewWords(view), checked: model.view === view, onSelect: () => actions?.onView?.(view) }))]
+  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...LABEL_VIEWS.map((view) => ({ id: view, label: viewWords(view), checked: filters.view === view, onSelect: () => setView(view) }))]
   const moreItems: MenuItemDef[] = [
     // B-W2b-270 (design page.h more): the phrase library the labels' warnings, care and marking words come from.
     { id: 'phrases', label: d('list.phraseLibrary'), href: phraseLibraryHref(model.prefix), description: d('list.phraseLibraryHint') },
@@ -201,12 +215,12 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
   )
   const tools = (
     <>
-      <Menu label={t('list.rows', { view: viewWords(model.view) })} items={viewItems} />
+      <Menu label={t('list.rows', { view: viewWords(filters.view) })} items={viewItems} />
       {filtered && (
         <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {model.view !== 'all' && chip('view', viewWords(model.view), () => actions?.onView?.('all'))}
-          {model.query.trim() !== '' && chip('q', `“${model.query.trim()}”`, () => actions?.onQuery?.(''))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onClearAll?.()}>
+          {filters.view !== 'all' && chip('view', viewWords(filters.view), () => setView('all'))}
+          {filters.q.trim() !== '' && chip('q', `“${filters.q.trim()}”`, () => setFilters({ q: '' }))}
+          <Button size="sm" variant="quiet" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         </span>
@@ -221,10 +235,10 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
   )
 
   // B-W2b-270: a W2b view whose own read failed says so (never drawn as an empty list).
-  const depthFailed = (model.view === 'artwork' && depth.waitingFailed) || (model.view === 'translations' && depth.gapsFailed)
+  const depthFailed = (filters.view === 'artwork' && depth.waitingFailed) || (filters.view === 'translations' && depth.gapsFailed)
   const state = depthFailed ? (
     <EmptyState
-      title={d(`list.failed.${model.view}`)}
+      title={d(`list.failed.${filters.view}`)}
       description={d('list.failed.body')}
       action={
         <Button size="sm" onClick={() => actions?.onRetry?.()}>
@@ -242,12 +256,12 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
         </Button>
       }
     />
-  ) : model.rows.value !== null && rows.length === 0 ? (
-    filtered ? (
+  ) : model.rows.value !== null && rows.length === 0 && (all.length === 0 || filtered) ? (
+    all.length > 0 ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onClearAll?.()}>
+          <Button size="sm" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         }
@@ -269,7 +283,6 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
   ) : undefined
 
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
-  const capped = (model.rows.value?.length ?? 0) >= LIST_CAP
 
   return (
     <div className="fw-q">
@@ -290,7 +303,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
         rows={model.rows.problem ? [] : model.rows.value === null ? null : rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={model.rows.value === null ? '—' : t(capped ? 'list.countCapped' : 'list.count', { count: rows.length, max: LIST_CAP })}
+        count={model.rows.value === null ? '—' : t('list.count', { count: rows.length })}
         search={
           <Input
             size="sm"
@@ -298,11 +311,11 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
             leadingIcon={<Search size={14} aria-hidden />}
             aria-label={t('list.search')}
             placeholder={t('list.search')}
-            value={model.query}
-            onChange={(event) => actions?.onQuery?.(event.target.value)}
+            {...search.field}
           />
         }
         tools={tools}
+        filter={listFilter(LABEL_FILTERS, { term, onTerm: (next) => setFilters(LABEL_BAR.change(filters, next)), words: { status: (value) => t(`status.${value}`), kind: (value) => d(`kind.${value}`) }, labels: { maker: t('list.col.maker') }, own: choices })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}

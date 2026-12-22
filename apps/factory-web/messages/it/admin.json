@@ -477,7 +477,7 @@
       "invoicingHint": "Ciò che serve allo SDI per consegnare e ricevere le fatture.",
       "look": "Piè di pagina dei documenti",
       "lookHint": "Stampato in fondo a preventivi, ordini, DDT e fatture.",
-      "logoLater": "Il caricamento del logo e l'anteprima dei documenti arrivano con Documenti e numerazioni."
+      "logoWhere": "Il logo si imposta in Sistema › Documenti e numerazioni › Marchio; Anteprima di un documento, nella stessa pagina, mostra ogni documento come si stampa."
     },
     "field": {
       "tradeName": "Nome commerciale",
@@ -549,7 +549,7 @@
     "defaults": {
       "title": "Valori predefiniti",
       "hint": "Valori con cui iniziano i nuovi record di questa società.",
-      "later": "L'identità e-mail predefinita arriva con Collegamenti; le numerazioni di questa società con Documenti e numerazioni."
+      "where": "Il dominio di invio delle e-mail di questa società si imposta in Sistema › Connessioni e API; le sue numerazioni in Sistema › Documenti e numerazioni."
     }
   },
   "site": {
@@ -742,7 +742,7 @@
       "language": "Lingua dell'invito e dell'Ufficio",
       "noAssign": "Puoi invitare ma non dare ruoli: accederanno senza vedere nulla finché un amministratore non ne dà uno.",
       "noRoles": "Non è stato possibile leggere i ruoli.",
-      "stepUp": "L'invito chiede un codice nuovo dall'app di autenticazione.",
+      "stepUp": "L'invito potrebbe chiedere un codice nuovo dall'app di autenticazione.",
       "nobody": "Aggiungi almeno una persona.",
       "exists": "Questo indirizzo ha già un account.",
       "twice": "Questo indirizzo è ripetuto.",
@@ -864,9 +864,8 @@
       "noRolesRight": "Puoi aggiungere operatori, non dare ruoli di reparto: li darà un amministratore.",
       "rolesStepUp": "Dare ruoli di reparto chiede un codice nuovo.",
       "go": "Aggiungi l'operatore",
-      "made": "{name} è stato aggiunto",
+      "made": "Accesso dal tablet creato per {name}",
       "madeBody": "Due cose prima del primo accesso dal tablet:",
-      "nextSteps": "Prossimi passi",
       "step": "Passo",
       "how": "Come",
       "badgeStep": "Stampa un badge",
@@ -955,9 +954,9 @@
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",
-      "suspend": "Sospeso: ogni sessione è terminata.",
-      "reactivate": "Riattivato.",
-      "deactivate": "Disattivato.",
+      "suspend": "Accesso sospeso: ogni sessione è terminata.",
+      "reactivate": "Accesso riattivato.",
+      "deactivate": "Accesso disattivato.",
       "given": "{role} assegnato.",
       "signInLink": "Un link di accesso è partito per e-mail a {email}."
     },
@@ -988,7 +987,7 @@
       "ownerOnly": "Solo un Titolare cambia l'accesso di un Titolare.",
       "selfRoles": "Nessuno si dà ruoli da solo.",
       "notActive": "Solo per una persona attiva.",
-      "notJoined": "Non è ancora entrata: invitala di nuovo (Utenti › Invita persone) per un nuovo link.",
+      "notJoined": "Non ha ancora fatto il primo accesso: invia di nuovo l'invito (Utenti › Invita persone) per un nuovo link.",
       "ownerGivesPrices": "Solo il Titolare dà un ruolo che vede i prezzi.",
       "notSuspended": "Solo per una persona sospesa.",
       "deactivated": "Questa persona è disattivata.",
@@ -1014,7 +1013,7 @@
       "toHint": "Vuoto: finché qualcuno non lo chiude.",
       "endAfterStart": "La fine deve venire dopo l'inizio.",
       "summary": "{name} riceve {role} in {where}.",
-      "raises": "Gli dà più di quanto ha ora: viene chiesto un codice nuovo.",
+      "raises": "Questo dà alla persona più di quanto ha ora: viene chiesto un codice nuovo.",
       "noRaise": "Niente di nuovo oltre a quanto ha già."
     },
     "bulk": {
@@ -1082,7 +1081,7 @@
       "hint": "Cosa fanno sul tablet; al massimo vedono le paghe e il proprio cottimo.",
       "change": "Cambia ruoli",
       "dialog": "Ruoli di reparto di {name}",
-      "stepUp": "Cambiare i ruoli di reparto chiede un codice nuovo."
+      "stepUp": "Cambiare i ruoli di reparto potrebbe chiedere un codice nuovo."
     },
     "deactivate": {
       "title": "Disattiva",
@@ -1120,7 +1119,7 @@
         "body": "Potrà di nuovo accedere dal tablet con badge e PIN.",
         "go": "Riattiva"
       },
-      "stepUp": "Questo chiede un codice nuovo dall'app di autenticazione."
+      "stepUp": "Potrebbe chiedere un codice nuovo dall'app di autenticazione."
     },
     "done": {
       "saved": "Salvato.",
@@ -1937,6 +1936,7 @@
     "orders_waive": "Rinunciare all’acconto di un ordine o a una scadenza prima della spedizione",
     "orders_freeze_override": "Modificare comunque un ordine dove una regola di blocco lo ferma definitivamente alla fase raggiunta dalla produzione, con un motivo tenuto nello storico",
     "orders_moneyPlan": "Cambiare a mano il piano di pagamento di un ordine: l’acconto, le rate, le loro scadenze e i termini di pagamento",
+    "orders_step": "Spostare a mano un ordine in qualsiasi fase, con un motivo: si sposta solo la fase mostrata, mai magazzino, ordini di lavoro, spedizioni o fatture",
     "orders_view_own": "Vedere solo gli ordini in cui la persona è coinvolta: messa sull’ordine o chiamata per un aiuto sul design",
     "privacy_view": "Vedere gli adempimenti privacy della società",
     "privacy_manage": "Scrivere e pubblicare informative; registrare le prese visione",
@@ -1960,8 +1960,8 @@
     "production_bundles": "Creare i cesti e stamparne i cartellini",
     "production_scan": "Dichiarare i cesti fatti in una fase",
     "production_scan_correct": "Decidere le correzioni delle scansioni del reparto",
-    "production_scan_override": "Sbloccare una scansione trattenuta con il proprio PIN (caposquadra)",
-    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (caposquadra)",
+    "production_scan_override": "Sbloccare una scansione trattenuta con il proprio PIN (capo squadra)",
+    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (capo squadra, responsabile di produzione)",
     "production_extraops_add": "Aggiungere un'operazione non prevista a un ordine di produzione",
     "production_serials": "Stampare le etichette dei capi all'ultima fase",
     "quality_inspections_view": "Vedere le ispezioni finali e i controlli di rilascio",
@@ -2250,13 +2250,16 @@
     "portal_payments_notify": "Comunicare alla fabbrica che avete pagato un ordine (quanto, quando, come, con la ricevuta); la fabbrica lo verifica",
     "production_baskets_takeBackOwn": "Annullare l'assegnazione appena fatta da questo dispositivo di reparto (un cesto dato a una persona che non ne aveva), entro il tempo per annullare e finché nessuno l'ha cambiata",
     "threads_groups_manage": "Creare, rinominare, cambiare l'immagine ed eliminare qualsiasi gruppo di chat dei clienti che la persona raggiunge, aggiungere o togliere persone e leggere ogni gruppo",
-    "threads_groups_manageOwn": "Creare un gruppo di chat con le persone di un cliente; rinominare, cambiare l'immagine e aggiungere o togliere persone in un gruppo creato dalla persona, mai eliminarlo; leggere ogni gruppo dei clienti che raggiunge",
+    "threads_groups_manageOwn": "Creare un gruppo di chat con le persone di un cliente; rinominare, cambiare l'immagine e aggiungere o togliere persone in un gruppo creato dalla persona, mai eliminarlo; leggere ogni gruppo dei clienti che raggiunge; in una chat con il reparto, mostrare un file in attesa al cliente o al reparto",
     "threads_erased_read": "Leggere il vecchio testo di un messaggio eliminato per tutti; ogni lettura viene registrata",
     "portal_chatGroups_manage": "Creare, rinominare e cambiare l'immagine dei gruppi di chat della propria organizzazione, aggiungere o togliere persone, eliminare un gruppo creato da sé prima che la fabbrica vi scriva; leggere ogni gruppo della propria organizzazione",
     "portal_chatGroups_start": "Creare un gruppo di chat della propria organizzazione con dentro solo sé stessi (un Buyer aggiunge le persone); leggere solo i gruppi di cui si fa parte",
     "portal_orderPeople_manage": "Aggiungere le persone della propria organizzazione, o le persone della fabbrica assegnate al proprio marchio, ai propri ordini e richieste d'ordine, e toglierle",
     "portal_brandCustomers_view": "Vedere i clienti della propria organizzazione con contatti, indirizzi e ordini collegati; Pagamenti e importi solo per i ruoli che vedono i prezzi. La fabbrica non li legge mai",
     "portal_brandCustomers_manage": "Gestire i clienti della propria organizzazione: aggiungere, modificare, archiviare o eliminare un cliente, collegare ordini, registrare pagamenti (importi solo per i ruoli che vedono i prezzi), esportare l'elenco o cancellare un cliente",
+    "portal_designerShares_manage": "Decidere che cosa vedono i designer: condividere prezzi, indirizzi o i contatti dei clienti della propria organizzazione con i suoi designer e con quelli della fabbrica, sempre o su un solo ordine, e smettere in qualsiasi momento. La fabbrica non può farlo",
+    "portal_privateDetails_view": "Vedere gli indirizzi di consegna e di fatturazione degli ordini della propria organizzazione e i contatti dei suoi clienti. Chi non ha questo permesso (un Designer) li vede solo quando l'Admin del cliente li condivide",
+    "portal_boxes_receive": "Segnare come ricevuti i colli delle spedizioni della propria organizzazione, e annullarlo. Con l'ultimo collo la spedizione è consegnata",
     "portal_addresses_view": "Vedere gli indirizzi di consegna della vostra organizzazione",
     "portal_addresses_manage": "Aggiungere o archiviare gli indirizzi di consegna della vostra organizzazione e scegliere quello predefinito",
     "portal_salesOrders_ask": "Chiedere alla fabbrica di modificare o annullare gli ordini della propria organizzazione entro i limiti previsti, e ritirare una richiesta finché attende",

@@ -12,7 +12,7 @@ import { PORTAL_SUPPLIER_DOCUMENTS_VIEW, PORTAL_SUPPLIER_PROFILE_VIEW } from '..
 import { PORTAL_COLLEAGUES_VIEW } from '../../auth/partners/permissions'
 import { PORTAL_ADDRESSES_VIEW, PORTAL_ORDER_DRAFTS_EDIT } from '../../sales/portal-ordering/permissions'
 // B-TH-011: a customer's requests (its list, tiles and request page update).
-import { PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
+import { PORTAL_PAYMENTS_NOTIFY /* owr-s3-asks */, PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
 // B-PR-16: the customer's own production (stage, health, urgency, hold).
 import { PORTAL_PRODUCTION_VIEW } from '../../production-brand/permissions'
 
@@ -43,6 +43,9 @@ export interface PartnerLiveRule {
   // `partyIds`, from the payload's party keys; never sent to any screen) must be exactly that one party: the viewer's.
   readonly partyFrom?: 'fields' | 'payload'
   // ---- end B-SA-055
+  // ---- N16 (owner round 2026-12-17, step by hand, D1): a live field that must be `true` for the message to reach a partner at all
+  // (a step set by hand reaches the customer only when the office showed it); left out: always.
+  readonly onlyWhen?: string
 }
 
 const tasks = (fields: readonly string[]): PartnerLiveRule => ({ permission: PORTAL_HOME_VIEW, party: 'partyId', fields: ['taskId', 'partyId', 'kind', ...fields] })
@@ -99,6 +102,10 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'order_change_request.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId', 'orderId', 'kind', 'answer'] },
   'order_change_request.countered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId', 'orderId', 'kind'] },
   // ── end B-SA-055
+  // ── s2-lines-tabs (session 2 PR 3, O1): the factory answered new lines the customer asked for — its OWN order's only (the payload's
+  // `partyId`, the order row's), the order's id and the answer only: never the reason, the line's words or a price (its page reads them again).
+  'order_line_ask.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId', 'answer'] },
+  // ── end s2-lines-tabs
   // ── od-s s.3 (order start, W3): a draft order changed — by the office too — reaches the SAME customer's portal sessions that keep
   // drafts (portal.orderDrafts.edit), so the open draft reads again; the request's id only (never who changed it or what), the
   // party from the payload (the office rule keeps it out of its fields), never another customer's session.
@@ -108,6 +115,24 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   // drafts (its sheet row and its page read again); the request's id only, the party from the payload, never another customer's.
   'portal_order_request.taken_back': { permission: PORTAL_ORDER_DRAFTS_EDIT, party: 'partyId', partyFrom: 'payload', fields: ['requestId'] },
   // ── end owb- po1.2
+  // ── N16 (owner round 2026-12-17, Session 3 PR 3; D1; review 14): a step set by hand, or undone, that the office showed to the customer
+  // (or one not shown that took the place of a shown one: their page must leave the old step)
+  // reaches the SAME customer's sessions that see its orders, so its list and order page read again; the order's id only (never the
+  // step, the reason, who or the group), the party from the payload, never another customer's; an unshown one reaches no partner.
+  'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'customerReads' },
+  'sales_order.step_undone': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
+  // ── end N16
+  // ── N9 (owner round 2026-12-17, Session 3 PR 2): the order's picture chosen or cleared, by the office or a colleague, reaches the SAME
+  // customer's sessions that see its orders, so the list and the order page draw it at once. The id only (never the file or who), the
+  // party from the payload, never another customer's. A draft's reaches nobody here (`sent` false): it says `draft_changed` above.
+  'sales_order.picture_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'] },
+  'portal_order_request.picture_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId'], onlyWhen: 'sent' },
+  // ── end N9
+  // ── owr-s3-asks (N14 items 4, 5): our answer to "I paid" (to who tells us so), the file the customer asked us for: its order page reads
+  // again. Ids only, the party from the payload, never another customer's session.
+  'payment_notice.answered': { permission: PORTAL_PAYMENTS_NOTIFY, party: 'partyId', partyFrom: 'payload', fields: ['noticeId', 'salesOrderId'] },
+  'customer_file_ask.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['askId', 'recordType', 'recordId'] },
+  // ── end owr-s3-asks
 })
 
 /**
@@ -120,6 +145,8 @@ export function partnerLiveViewFor(message: LiveMessage, viewer: Actor, catalogu
   if (!catalogue.find(message.type, message.version)?.live) return null
   const rule = Object.hasOwn(PARTNER_LIVE_EVENTS, message.type) ? PARTNER_LIVE_EVENTS[message.type] : undefined
   if (!rule) return null
+  // N16: only when the named live field is true (a step set by hand the office did not show reaches no partner).
+  if (rule.onlyWhen !== undefined && message.fields[rule.onlyWhen] !== true) return null
   // B-SA-055: a party kept out of the live fields is the message's server-side parties — exactly one, the viewer's.
   const party = rule.partyFrom === 'payload' ? (message.partyIds?.length === 1 ? message.partyIds[0] : undefined) : message.fields[rule.party]
   if (party !== viewer.partyId) return null

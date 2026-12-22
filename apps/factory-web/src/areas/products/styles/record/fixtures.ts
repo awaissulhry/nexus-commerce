@@ -18,7 +18,7 @@ const owner = recordModel('owner')
 const released = [REVISIONS[1]!, REVISIONS[2]!]
 const ready = recordModel('owner', { bom: { status: 'ready', value: demoBom({ complete: true }) } })
 const offer = demoOffer()
-const heldOffer = demoOffer({ held: true, dropped: ['58'] })
+const heldOffer = demoOffer({ held: true, dropped: ['58'], ofCustomers: 2 })
 const duplicate = { source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo' }, offer: { status: 'ready' as const, value: offer }, draft: { ...draftFor(offer), code: 'DEMO-JKT-01-SS', name: 'Giacca Touring Demo Estiva', season: 'SS28' }, busy: false, problem: null, refused: [], done: null }
 
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({

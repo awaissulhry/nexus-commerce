@@ -67,6 +67,8 @@ describe('a priced change and its extra deposit (SAL-219, SAL-221)', () => {
     expect(customerDecisionOf(false, null)).toBe('NOT_NEEDED')
     expect(customerDecisionOf(true, null)).toBe('NOT_ASKED')
     expect(customerDecisionOf(true, 'REFUSED')).toBe('REFUSED')
+    expect(customerDecisionOf(false, 'OPEN')).toBe('WAITING') // owr-s3-asks: asked all the same
+    expect(customerDecisionOf(false, 'APPROVED')).toBe('ACCEPTED')
     expect(changeYesStateOf('REJECTED')).toBe('TURNED_DOWN')
     expect(changeYesStateOf(null)).toBe('NOT_ASKED')
   })

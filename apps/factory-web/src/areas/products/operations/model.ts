@@ -1,4 +1,6 @@
 import { minutesOf, OPERATION_CODE, sameMinutes, WORK_CENTRE_KINDS } from '@nexus/factory-domain/product/routing/operations'
+import { OPERATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import { csvOf, type LibraryCan } from '../library/model'
 import type { OperationQuery, OperationRow, OperationView, WhereUsed } from './api'
 
@@ -45,13 +47,50 @@ export function viewQuery(view: OperationListView): OperationQuery {
 export interface OperationFilters {
   view: OperationListView
   q: string
-  /** A department (work centre kind) or ''. */
+  /** A department (work centre kind) of an older link, or ''. */
   kind: '' | WorkCentreKind
+  /** N33: the filter bar's own term (`?f=`), and the one of the SMV changes waiting (`?f2=`), a list of its own. */
+  f: string
+  f2: string
 }
 
-export const NO_FILTERS: OperationFilters = { view: 'open', q: '', kind: '' }
-export const isFiltered = (filters: OperationFilters): boolean => filters.view !== 'open' || filters.kind !== '' || filters.q.trim() !== ''
-export const listQuery = (filters: OperationFilters, cursor: string | null): OperationQuery => ({ ...viewQuery(filters.view), q: filters.q, kind: filters.kind || undefined, cursor })
+export const NO_FILTERS: OperationFilters = { view: 'open', q: '', kind: '', f: '', f2: '' }
+
+/** The filters in the address (`?view=unused&q=…&f=…`), so a filtered list can be shared. */
+export function filtersOf(params: Pick<URLSearchParams, 'get'> | null): OperationFilters {
+  const kind = params?.get('kind') ?? ''
+  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', kind: (WORK_CENTRE_KINDS as readonly string[]).includes(kind) ? (kind as WorkCentreKind) : '', f: termOfAddress(params), f2: termOfAddress(params, 'f2') }
+}
+
+export function searchOf(filters: OperationFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'open') search.set('view', filters.view)
+  if (filters.kind) search.set('kind', filters.kind)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  if (filters.f) search.set('f', filters.f)
+  if (filters.f2) search.set('f2', filters.f2)
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+/** N33: the bar beside the older terms. "In no routing" speaks about the bar's Used; the archived ones are its Status. */
+export const OPERATION_BAR = addressBar<typeof OPERATION_FILTERS, OperationFilters>(OPERATION_FILTERS, {
+  views: { key: 'view', field: 'status', states: { archived: 'ARCHIVED' }, all: 'all', base: 'open', about: { unused: 'used' } },
+  older: { department: (filters) => filters.kind || null },
+  cleared: { kind: '' },
+})
+
+/** The views of the Rows menu: the bar's Status says the archived ones. */
+export const MENU_VIEWS = OPERATION_VIEWS.filter((view) => view !== 'archived')
+
+/** The list's query: the view, the search and the bar's term; a state asked looks in every operation, not only in the active ones. */
+export function listQuery(filters: OperationFilters, cursor: string | null): OperationQuery {
+  const f = OPERATION_BAR.term(filters)
+  return { ...viewQuery(filters.view), ...(valuesIn(OPERATION_FILTERS, f, 'status').length > 0 ? { status: 'ALL' } : {}), q: filters.q, f: f || undefined, cursor }
+}
+
+/** What a tile counts: its view under the search and the bar, so its number is its press. */
+export const tileQuery = (filters: OperationFilters, tile: OperationTile): OperationQuery => ({ ...viewQuery(tile), q: filters.q, f: OPERATION_BAR.counts(filters, tile) })
 
 // ---- minutes in words ---------------------------------------------------------------------------------------------------
 

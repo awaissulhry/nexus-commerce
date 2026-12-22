@@ -21,7 +21,6 @@ const returnsManage = { audiences: ['office'], permission: 'sales.returns.manage
 const complaintsManage = { audiences: ['office'], permission: 'quality.complaints.manage', scope: 'record' } as const
 
 export const manifest = defineManifest({
-  'GET /portal/returns': view,
   'GET /portal/returns/returnable': view,
   'POST /portal/returns': view,
   'POST /portal/returns/files/:fileId/open': view,
@@ -50,4 +49,22 @@ export const manifest = defineManifest({
   'POST /sales/claim-links': returnsManage,
   'POST /quality/complaints/:complaintId/answer/publish': complaintsManage,
   'POST /quality/complaints/:complaintId/share-eight-d': complaintsManage,
+
+  // s4 (C2): the grid and its pictures; the customer's amount of a row and its history (the handler adds portal.returns.request
+  // and the price grain); the photos' order of the request, a row or a complaint (the handler adds the upload capability)
+  'GET /portal/returns/grid': view,
+  'POST /portal/returns/pictures': view,
+  'PUT /portal/returns/:returnId/lines/:lineId/amount': view,
+  'POST /portal/returns/:returnId/lines/:lineId/amount/accept': view,
+  'POST /portal/returns/:returnId/lines/:lineId/amount/take-back': view,
+  'GET /portal/returns/:returnId/lines/:lineId/amounts': view,
+  'GET /portal/returns/:returnId/photos': view,
+  'PUT /portal/returns/:returnId/photos/order': view,
+  'PUT /portal/complaints/:complaintId/photos/order': view,
+
+  // s4 (C1): the customer's rows while the request waits (the handler adds portal.returns.request and REQUESTED)
+  'POST /portal/returns/:returnId/lines': view,
+  'PATCH /portal/returns/:returnId/lines/:lineId': view,
+  'POST /portal/returns/:returnId/lines/:lineId/take-out': view,
+  'POST /portal/returns/:returnId/lines/:lineId/put-back': view,
 })

@@ -59,9 +59,18 @@ import { REPAIR_KINDS, REPAIR_STAGES, SAFETY_RESULTS } from './repairs/rules'
  * owb-of1 (order workflow, settle L6; live: orders.view):
  *   sales_order.floor_restricted the order was restricted on the floor (only workers given its baskets by name open them) or
  *                                opened to its departments again (orders.manage)
+ * N16 (owner round 2026-12-17, step by hand; live: orders.view; the portal only when `shown`):
+ *   sales_order.step_set         the step shown on the order was set by hand (orders.step), alone or in a group of many
+ *   sales_order.step_undone      a step set by hand was undone (the order shows its facts again)
+ * N9 (owner round 2026-12-17; live: orders.view; the customer's portal too):
+ *   sales_order.picture_set      the order's picture was chosen or cleared, from either door
  * B-W2a-43 (customer returns; live: sales.returns.view; the dock's events also reach the floor of the RMA's site):
  *   return.authorised            an RMA was made (AUTHORISED, numbered), with the lines that come back and the deadline
- *   return.lines_changed         lines were added, changed or removed before the goods arrived
+ *   return.lines_changed         lines were added, changed or taken out before the goods arrived; s4 (N28): a taken-out
+ *                                line put back (PUT_BACK), a free row linked to a delivered line (LINKED); REMOVED =
+ *                                taken out (a line is never deleted)
+ *   return.amounts_changed       s4 (N28): the amounts of its rows changed (given, replaced, withdrawn, the other side's
+ *                                taken or that taken back): ids only (review #13); live to price holders only (money.price)
  *   return.changed               its owner, deadline, customer reference or note changed (which fields)
  *   return.received              goods arrived at the dock (a receipt): the lines and pieces received
  *   return.graded                received lines were graded (grade, cause, condition)
@@ -328,6 +337,33 @@ export const events = [
     payload: z.strictObject({ orderId: z.uuid(), number: z.string(), restricted: z.boolean(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'number', 'restricted'] },
   }),
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D1): the step SHOWN on an order set by hand, or undone — never status_changed, so no
+  // stock, mail, milestone, shipment or invoice moves. Ids, the step and `shown` only (never the reason or who: the audit row). The
+  // customer's portal reads again only when the step was shown to it, or took the place of one that was (`customerReads`); an Undo, when
+  // the undone one was shown (dom/portal/notifications/live.ts; the party from the payload).
+  defineEvent({
+    type: 'sales_order.step_set',
+    context: 'sales',
+    description: "A person of the office set the step shown on a sales order by hand (one order, or one move of many: the group); its real step and everything that follows it did not move.",
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, factStatus: orderStatus, shown: z.boolean(), customerReads: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'step', 'shown', 'customerReads'] },
+  }),
+  defineEvent({
+    type: 'sales_order.step_undone',
+    context: 'sales',
+    description: 'A step set by hand on a sales order was undone (one order, or a move of many as one group): the order shows its facts again.',
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, shown: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'shown'] },
+  }),
+  // N9 (owner round 2026-12-17, Session 3 PR 2; the Owner's words: "the picture I change here must change there at once"): the order's
+  // chosen picture was set or cleared, from either door. Ids only (never the file, who or a name); both doors' lists and pages read again.
+  defineEvent({
+    type: 'sales_order.picture_set',
+    context: 'sales',
+    description: "A sales order's picture was chosen or cleared, by the office or by its customer: every list and page that shows the order reads it again.",
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number'] },
+  }),
   // B-W2a-43: customer returns (ids, numbers and what changed; never an amount, a price or a credit value).
   defineEvent({
     type: 'return.authorised',
@@ -339,9 +375,22 @@ export const events = [
   defineEvent({
     type: 'return.lines_changed',
     context: 'sales',
-    description: "Lines of a customer return were added, changed or removed before the goods arrived (the dock's expected lines change).",
-    payload: z.strictObject({ returnId: z.uuid(), number: z.string(), change: z.enum(['ADDED', 'CHANGED', 'REMOVED']), lineIds: z.array(z.uuid()), partyId: livePartyId() /* B-SA-004b */ }),
+    description: "Lines of a customer return were added, changed, taken out or put back before the goods arrived, or a free row was linked to a delivered line (the dock's expected lines change).",
+    // s4 (N28): PUT_BACK (a taken-out line came back) and LINKED (a free row now names what was sold); REMOVED = taken out.
+    payload: z.strictObject({ returnId: z.uuid(), number: z.string(), change: z.enum(['ADDED', 'CHANGED', 'REMOVED', /* s4 */ 'PUT_BACK', 'LINKED']), lineIds: z.array(z.uuid()), partyId: livePartyId() /* B-SA-004b */ }),
     live: { ...returnLive, floor: 'sales.returns.receive', fields: ['returnId', 'number', 'change'] },
+  }),
+  // s4 (N28; review #13, the money wall as sales_order.brand_price_changed, ../brand-prices/events.ts): the two amounts of a
+  // return's rows changed. Names the return and its customer only: never an amount, a side, an act, a state ("agreed",
+  // "differs"), the lines or a number. Live only to an office viewer who holds the PRICE grain (money.price) over the return's
+  // company and customer, so the MONEY columns re-read; never the floor, never a person without prices. `partyId` (livePartyId,
+  // the RMA row's own) for the office's live wall, never in the live fields.
+  defineEvent({
+    type: 'return.amounts_changed',
+    context: 'sales',
+    description: "The amounts of a customer return's rows changed (an amount given, replaced or withdrawn, the other side's amount taken, or that taken back): its amount check reads differently now.",
+    payload: z.strictObject({ returnId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'money.price', fields: ['returnId'] },
   }),
   defineEvent({
     type: 'return.changed',
@@ -443,4 +492,16 @@ export const events = [
     payload: z.strictObject({ depositRequestId: z.uuid(), orderId: z.uuid(), number: z.string(), partyId: z.uuid(), milestoneIds: z.array(z.uuid()) }),
     live: { ...orderLive, fields: ['depositRequestId', 'orderId', 'number', 'partyId' /* F-CM-S1 */] },
   }),
+  // ---- s3-files (owner round 2026-12-17, Session 3 PR 1, N11): the customer replaced, removed or put back one of its own files on a
+  // printed, open order (a rename is a quiet chat line only). The change-note writer (sales.orderChangeNotes) tells the office (a note,
+  // the bell) and the floor of the line's open work orders ("Line n: the design changed. Check before you cut."); the order's notice
+  // and its list chip "File changed after print" read it. Ids only: never the file's name, never a person.
+  defineEvent({
+    type: 'sales_order.customer_file_changed',
+    context: 'sales',
+    description: 'The customer replaced, removed or put back one of its own files on an order after the order was printed.',
+    payload: z.strictObject({ orderId: z.uuid(), fileId: z.uuid(), act: z.enum(['REPLACED', 'REMOVED', 'PUT_BACK']), lineId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'fileId', 'act', 'lineId'] },
+  }),
+  // ---- end s3-files
 ] as const

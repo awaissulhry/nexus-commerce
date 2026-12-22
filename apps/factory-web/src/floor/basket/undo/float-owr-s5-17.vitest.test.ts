@@ -50,14 +50,14 @@ describe('owr-s5-17 E: the words — the basket\'s name → where it went', () =
     expect(undoFloatWords(move(), tb)).toBe('B-0001J2 → Quality')
     expect(undoFloatWords(move({ code: null, count: 3 }), tb)).toBe('3 baskets → Quality')
     expect(undoFloatWords(move({ to: null, toReady: true }), tb)).toBe('B-0001J2 is ready to ship')
-    expect(undoFloatWords(move({ kept: ['client-1'] }), tb)).toBe('B-0001J2: saved on this phone. It goes when the network is back.')
+    expect(undoFloatWords(move({ kept: ['client-1'] }), tb)).toBe('B-0001J2: saved here. It goes when the network is back.')
     expect(undoFloatWords(move({ to: null, toReady: false }), tb)).toBeNull()
   })
 
   it('a Done, a second Done that moved it on, a Done kept on the phone; a give says who has it now', () => {
     expect(undoFloatWords(done(), tb)).toBe('B-0001J2 → Quality')
     expect(undoFloatWords(done({ scanId: null, groupId: 'group-7' }), tb)).toBe('B-0001J2: moved on to Quality')
-    expect(undoFloatWords(done({ scanId: null, kept: 'client-2' }), tb)).toBe('B-0001J2: saved on this phone. It goes when the network is back.')
+    expect(undoFloatWords(done({ scanId: null, kept: 'client-2' }), tb)).toBe('B-0001J2: saved here. It goes when the network is back.')
     // owr-s5-19 step 14 (P/fplus.js:229): moved to the new truth — a give names who has it by the first name.
     expect(undoFloatWords(give, tb)).toBe('B-0431 → Tilde')
   })
@@ -66,7 +66,7 @@ describe('owr-s5-17 E: the words — the basket\'s name → where it went', () =
     expect(doneFloatWords({ code: 'BN-NZ-0001J2-2', to: stitching, moved: false, saved: false }, tb)).toBe('B-0001J2 → Stitching')
     expect(doneFloatWords({ code: 'BN-NZ-0001J2-2', to: stitching, moved: true, saved: false }, tb)).toBe('B-0001J2: moved on to Stitching')
     expect(doneFloatWords({ code: 'BN-NZ-0001J2-2', to: null, moved: false, saved: false }, tb)).toBe('B-0001J2 is ready to ship')
-    expect(doneFloatWords({ code: 'BN-NZ-0001J2-2', to: stitching, moved: false, saved: true }, tb)).toBe('B-0001J2: saved on this phone. It goes when the network is back.')
+    expect(doneFloatWords({ code: 'BN-NZ-0001J2-2', to: stitching, moved: false, saved: true }, tb)).toBe('B-0001J2: saved here. It goes when the network is back.')
   })
 })
 
@@ -88,8 +88,9 @@ describe('owr-s5-17 E: drawn as the floating line', () => {
   })
 
   it('the store keeps when a change was put; the floor app hands it to the bar', () => {
-    expect(source('./store.ts')).toContain('entry: { ...entry, id, personId, at: Date.now() }')
-    expect(source('../../FloorApp.tsx')).toContain('{ entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null }')
+    expect(source('./store.ts')).toContain('entry: { ...entry, id, personId, at: Date.now(), actKey: newIdempotencyKey() }')
+    // video build PR-12: `asks` (the Undo's held give back) follows `at`
+    expect(source('../../FloorApp.tsx')).toContain('{ entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks }')
   })
 
   it('the look: under the floor\'s top bar, centred, dark, 16 px bold, above everything, nothing to tap — by tokens', () => {

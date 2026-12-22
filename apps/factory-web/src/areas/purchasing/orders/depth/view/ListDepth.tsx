@@ -2,11 +2,12 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../../list-frame/filters/model' // N33
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/buying/model'
 import type { WorklistRow } from '../api'
@@ -55,7 +56,7 @@ export const lateRowId = (row: WorklistRow): string => `${row.lineId}:${row.next
  * supplier's day and how many days later, what it puts at risk — on the list frame (select-all, shift range, x; Export N),
  * the row's ⋯ Open the delivery schedule · Chase. The rest of the list is the PO list (Rows ▾ All).
  */
-export function ConfirmedLateSection({ part, more, can, prefix, selected: initial, tools, actions }: { part: { rows: readonly WorklistRow[] | null; problem: string | null }; more: boolean; can: Pick<DepthCan, 'send'>; prefix: string; selected?: readonly string[]; /** The list's Rows ▾ (back to the orders). */ tools?: ReactNode; actions?: { onMore?: () => void; onRetry?: () => void; onExport?: (rows: WorklistRow[]) => void; onChase?: (row: WorklistRow) => void; onOpen?: (row: WorklistRow) => void } }) {
+export function ConfirmedLateSection({ part, more, can, prefix, selected: initial, tools, filter, search, onClearSearch, actions }: { /** N33: the page's filter bar (drawn above) and its search; set while a search is on: search, rows and bar off. */ filter?: ListFilter; search?: ReactNode; onClearSearch?: (() => void) | undefined; part: { rows: readonly WorklistRow[] | null; problem: string | null }; more: boolean; can: Pick<DepthCan, 'send'>; prefix: string; selected?: readonly string[]; /** The list's Rows ▾ (back to the orders). */ tools?: ReactNode; actions?: { onMore?: () => void; onRetry?: () => void; onExport?: (rows: WorklistRow[]) => void; onChase?: (row: WorklistRow) => void; onOpen?: (row: WorklistRow) => void } }) {
   const t = useT(DEPTH)
   const tb = useT('buying')
   const say = useDepthSay()
@@ -96,18 +97,6 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       ) : null
     const OpenCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <span className="fw-by-num">{data.baseUom ? `${quantity(data.outstandingBase, locale)} ${tb(`uom.${data.baseUom}`)}` : quantity(data.outstandingBase, locale)}</span> : null)
     const BlocksCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <OrderBlocksCell blocks={blocksOf(data.blocks.entries.filter((entry) => entry.lateBy > 0))} known prefix={prefix} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<WorklistRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('late.rowMenu', { number: data.number, seq: data.seq }) }}
-          items={[
-            { id: 'open', label: t('late.openSchedule'), href: href(data) },
-            ...(chaseVerbHeld(data.status, can) === null ? [{ id: 'chase', label: t('chase.open'), onSelect: () => actions?.onChase?.(data) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'order', headerName: t('late.col.order'), minWidth: 170, flex: 1.1, cellRenderer: OrderCell },
       { colId: 'line', headerName: t('late.col.line'), minWidth: 220, flex: 1.6, cellRenderer: LineCell },
@@ -115,14 +104,22 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       { colId: 'theirs', headerName: t('late.col.theirs'), minWidth: 170, flex: 1, cellRenderer: TheirsCell },
       { colId: 'open', headerName: t('late.col.open'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: OpenCell },
       { colId: 'blocks', headerName: t('blocks.colList'), minWidth: 200, flex: 1.3, cellRenderer: BlocksCell },
-      { colId: 'more', headerName: tb('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<WorklistRow>({
+        items: (data) => [
+          { id: 'open', label: t('late.openSchedule'), href: href(data) },
+          ...(chaseVerbHeld(data.status, can) === null ? [{ id: 'chase', label: t('chase.open'), onSelect: () => actions?.onChase?.(data) }] : []),
+        ],
+        menuLabel: (data) => t('late.rowMenu', { number: data.number, seq: data.seq }),
+      }),
     ]
   }, [t, tb, locale, prefix, can])
 
   const picked = (rows ?? []).filter((row) => selected.includes(rowId(row)))
   const state = part.problem ? (
     <EmptyState title={t('late.failed')} description={tb(part.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{tb('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && onClearSearch ? (
+    <EmptyState title={tb('po.list.noMatch.title')} description={tb('po.list.noMatch.body')} action={<Button size="sm" onClick={onClearSearch}>{tb('common.clearFilters')}</Button>} />
+  ) : rows && rows.length === 0 && !filter?.term ? (
     <EmptyState title={t('late.empty')} description={t('late.emptyBody')} />
   ) : undefined
   return (
@@ -133,6 +130,8 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       columns={columns}
       count={rows ? t('late.count', { count: rows.length }) : '—'}
       listKey={null}
+      search={search}
+      filter={filter}
       tools={tools}
       selection={{
         selected,

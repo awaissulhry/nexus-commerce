@@ -41,6 +41,11 @@
   .fw-pord-sec-h2 { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
   .fw-pord-sec-acts { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
 }
+/* N14 (Session 3, the look at 320 px): too narrow for the title beside a button — the buttons take their own line, the title keeps its words. */
+@container fw-pord-sec (max-width: 320px) {
+  .fw-pord-sec-head { flex-wrap: wrap; }
+  .fw-pord-sec-h2 { overflow-wrap: normal; }
+}
 
 /* ── the tab's ONE answer line ── */
 .fw-pord-ans { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); border-radius: var(--nds-radius-xl); background: color-mix(in srgb, var(--fw-pord-bg) 60%, var(--nds-surface)); border: 1px solid var(--fw-pord-rule); min-width: 0; }

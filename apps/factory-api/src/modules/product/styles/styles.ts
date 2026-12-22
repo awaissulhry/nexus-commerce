@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
@@ -40,6 +40,11 @@ import { rowExtras } from './row-extras'
 import { assertMayEditDraft, draftRefusal, mayManage, newestRevisionStatus } from '../drafts/may-edit'
 // owr-s4-14b (look SP-2): whether a draft would release now (its gate has no blocker).
 import { releasableStyles } from '../release/summary'
+// N33: the filter bar above the list.
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
+import { coloursFor } from './colours-of-others'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -77,9 +82,28 @@ import {
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
+/** The list's own wall: the companies and the customers the reader reaches (a style of our own collection is everyone's). */
+export const styleWall = (actor: Actor): Prisma.StyleWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput
+
+/** owr-s4-14b (look SP-2): the DRAFT products among these rows whose newest draft would release now (true), or would not (false). */
+async function draftsThat(client: FactoryClient, filters: readonly Prisma.StyleWhereInput[], ready: boolean): Promise<Prisma.StyleWhereInput> {
+  const drafts = await client.style.findMany({ where: { AND: [...filters, { status: 'DRAFT' }] }, select: { id: true } })
+  const releasable = await releasableStyles(client, drafts.map((row) => row.id))
+  return { status: 'DRAFT', id: { in: drafts.map((row) => row.id).filter((id) => releasable.has(id) === ready) } }
+}
+
+/** N33: the Status the bar asks, in the column's four words. "Draft" and "Ready for release" share one record state: only one of them asks each draft's release gate. */
+async function statusWhere(client: FactoryClient, filters: readonly Prisma.StyleWhereInput[], states: readonly string[]): Promise<Prisma.StyleWhereInput> {
+  const [draft, ready] = [states.includes('DRAFT'), states.includes('READY')]
+  const kept = (['ACTIVE', 'ARCHIVED'] as const).filter((state) => states.includes(state))
+  return { OR: [{ status: { in: [...kept, ...(draft && ready ? (['DRAFT'] as const) : [])] } }, ...(draft !== ready ? [await draftsThat(client, filters, ready)] : [])] }
+}
+
 /** The styles the caller may see, by code, one page at a time (SCR-040). */
 export async function listStyles(caller: CommandCaller, query: ListStylesQuery): Promise<{ styles: StyleRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
+  const actor = actorOf(context)
+  const asks = asksOf(actor, STYLE_FILTERS, query.f) // N33
   const search = query.q?.trim()
   // B-OL-033 (order lines plan, 18 F1): the search for an order — our own collection and that customer's own styles only, each
   // row with its active colourways and whether the customer's list prices them (sales/orders/style-search.ts); an order the
@@ -92,7 +116,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   const filters: Prisma.StyleWhereInput[] = [
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
-    scopeWhere(actorOf(context), PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput,
+    styleWall(actor),
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {
@@ -115,16 +139,23 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     query.mtmAllowed === undefined ? {} : { mtmAllowed: query.mtmAllowed },
     query.draftRevision === undefined ? {} : query.draftRevision ? { revisions: { some: { status: 'DRAFT' } } } : { revisions: { none: { status: 'DRAFT' } } },
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
+    filterWhere<typeof STYLE_FILTERS, Prisma.StyleWhereInput>(STYLE_FILTERS, asks, {
+      customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
+      type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
+      status: null, // statusWhere, below
+      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> } }),
+      season: ({ values }) => ({ season: { in: [...values] } }),
+      family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
+      sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
+    }),
   ]
   const cursor = decodeCursor(query.cursor)
   return caller.withClient(async (client) => {
     // owr-s4-14b (look SP-2; design prod.js:37, :48): Drafts = the drafts with things before release, Ready for release = the drafts
     // without — disjoint, from the release gate of each draft (release/summary releasableStyles), counted under the same filters.
-    if (query.ready !== undefined) {
-      const drafts = await client.style.findMany({ where: { AND: [...filters, { status: 'DRAFT' }] }, select: { id: true } })
-      const ready = await releasableStyles(client, drafts.map((row) => row.id))
-      filters.push({ status: 'DRAFT', id: { in: drafts.map((row) => row.id).filter((id) => ready.has(id) === query.ready) } })
-    }
+    if (query.ready !== undefined) filters.push(await draftsThat(client, filters, query.ready))
+    const states = choiceOf(asks, 'status')
+    if (states) filters.push(await statusWhere(client, filters, states)) // N33
     const rows = await client.style.findMany({ where: { AND: [...filters, afterCursor(cursor)] }, select: STYLE_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: query.limit + 1 })
     const count = await client.style.count({ where: { AND: filters } })
     const page = await withRefs(client, rows.slice(0, query.limit))
@@ -144,10 +175,16 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   })
 }
 
-/** One style with its colourways, range, SKU matrix and revisions (SCR-041). */
-export async function getStyle(caller: CommandCaller, styleId: string): Promise<StyleView> {
+/**
+ * One style with its colourways, range, SKU matrix and revisions (SCR-041). `forCustomer` (s2-lines-tabs, the brand wall, D7): as ONE
+ * customer's order may take it, as the list's (F-CT-S1) — another brand's own style is not found, and neither the colours nor the SKUs of
+ * a colour made for another customer are in the answer; a customer the person may not see is not found (readParty).
+ */
+export async function getStyle(caller: CommandCaller, styleId: string, forCustomer?: string): Promise<StyleView> {
+  const customer = forCustomer === undefined ? null : await readParty(caller, forCustomer)
   const row = await readStyle(caller, styleId)
-  return styleViewOf(row, await caller.withClient((client) => readParts(client, row)))
+  if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.')
+  return styleViewOf(row, await caller.withClient((client) => readParts(client, row, customer ? coloursFor(customer.id) : undefined)))
 }
 
 // ---- shared -------------------------------------------------------------------------------------------------------------
@@ -227,23 +264,31 @@ export async function prepareStyle(caller: CommandCaller, body: CreateStyleBody)
  * person, as the tenant's system — the partner role writes no style.
  */
 export async function prepareStyleFacts(caller: CommandCaller, body: CreateStyleBody): Promise<PreparedStyle> {
+  return prepareStyleWith((read) => caller.withClient(read), body)
+}
+
+/** The same checks with any reader: s2-lines-tabs (D3) reads inside its command, where a size scale may just have been made. */
+export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient | CommandTx) => Promise<T>) => Promise<T>, body: CreateStyleBody): Promise<PreparedStyle> {
   const companyId = body.companyId ?? null
   // B-W2b-221 (PRD-008): a style of a product type takes what the body leaves out from the type's defaults.
   const typeId = body.productTypeProfileId ?? null
-  const typed = typeId === null ? body : fillFromType(body, await caller.withClient((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
+  const typed = typeId === null ? body : fillFromType(body, await reads((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
   const sizeScaleId = typed.sizeScaleId
   if (sizeScaleId === undefined) throw invalid([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
   const input = styleInputOf({ ...typed, sizeScaleId })
   const colourways = (body.colourways ?? []).map(normaliseColourway)
   // Checked here first against the scale as it is, so a refusal answers before any lock; again on the locked scale.
-  const preview = newStyle(input, await caller.withClient((client) => readScaleSizes(client, sizeScaleId)))
+  const preview = newStyle(input, await reads((client) => readScaleSizes(client, sizeScaleId)))
   const issues = [...(preview.ok ? [] : prefixed(preview.issues)), ...prefixed(colourwayListProblems(colourways))]
   if (issues.length > 0 || !preview.ok) throw invalid(issues)
   return { companyId, typeId, sizeScaleId, input, colourways, code: preview.style.code }
 }
 
-/** The style made inside the caller's command (createStyle's, or Make style draft's): checked again, written, audited, its event. */
-export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle): Promise<StyleView> {
+/**
+ * The style made inside the caller's command (createStyle's, or Make style draft's): checked again, written, audited, its event.
+ * s2-lines-tabs (D3): `ownCustomer` — made at a Confirm for the order's own customer (store.ts brandProblems).
+ */
+export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle, options: { readonly ownCustomer?: boolean } = {}): Promise<StyleView> {
   const { tx, now } = tools
   const { companyId, typeId, sizeScaleId, input, colourways } = prepared
   if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
@@ -257,7 +302,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style
   const problems: Issue[] = [
-    ...(await brandProblems(tx, style.brandPartyId, companyId)),
+    ...(await brandProblems(tx, style.brandPartyId, companyId, options)),
     ...(await templateProblems(tx, style.measurementTemplateId, style, companyId)),
   ]
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))

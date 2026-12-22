@@ -4,17 +4,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, Download, MessageSquareWarning, MoreHorizontal, Play, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
+import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { ListKey } from '../../../../list-frame/model'
 import { Freshness, NoAccess, PageHead } from '../../_shared/parts'
-import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS, type ComplaintRow, type ComplaintView } from '../api'
-import { COMPLAINT_TILES, garmentWords, isFiltered, personName, recordHref, rowStep, type ComplaintTile } from '../model'
+import { COMPLAINT_VIEWS, type ComplaintRow, type ComplaintView } from '../api'
+import { COMPLAINT_BAR, COMPLAINT_TILES, garmentWords, isFiltered, personName, recordHref, rowStep, type ComplaintTile } from '../model'
 import type { ComplaintsListActions, ComplaintsListModel } from '../view-model'
 import { LogComplaintModal } from './LogComplaintModal'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, isPageKey, KeysModal, SafetyBanner, say, SeverityTag, StatusPill, useWords } from './parts'
@@ -26,7 +28,7 @@ export type { ComplaintsListActions, ComplaintsListModel } from '../view-model'
  * SCR-113 Complaints (Quality › Problems; design quality.complaints, W2a part: SAL-416, QHS-113, QHS-115): customer
  * complaints with severity and answer due. The head (one sentence, Updated · Live, Triage (n), Log complaint), the
  * safety banner (a safety complaint the owner has not acknowledged: never timed out), the tiles (each a named saved
- * filter: pressing one puts its chip in the toolbar), then the ONE list frame: count, search, Rows ▾, Filters ▾, chips,
+ * filter), then the ONE list frame: the filter bar (N33), count, search, Rows ▾, Mine,
  * ⋯ — swapped for the bulk actions while rows are selected (Triage N, Copy numbers, Export N) — and the footer with Show
  * more and the keys icon. A new complaint opens in the triage DetailModal (J / K), any other its record page. The order's
  * value only with the price grain. Fetches nothing: ComplaintsPage.tsx reads and writes.
@@ -171,23 +173,7 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
       ) : null
     const ValueCell = ({ data }: ICellRendererParams<ComplaintRow>) =>
       data ? <span className="fw-q-num">{data.order?.netAmount !== undefined && data.order ? formatNumber(data.order.netAmount / 100, locale, { style: 'currency', currency: data.order.currency }) : '—'}</span> : null
-    const MoreCell = ({ data }: ICellRendererParams<ComplaintRow>) => {
-      if (!data) return null
-      const now = latest.current
-      const triage = rowStep(data, 'triage', now.can)
-      const register = rowStep(data, 'register', now.can)
-      const ncr = rowStep(data, 'createNcr', now.can)
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
-        { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
-        { id: 'triage', label: t('row.triage'), onSelect: () => now.actions?.onStartTriage?.([data.id]), disabled: !triage.allowed, description: triage.held ? t(triage.held) : undefined },
-        { id: 'ncr', label: t('row.createNcr'), href: ncr.allowed ? `${recordHref(model.prefix, data.id)}?do=ncr` : undefined, disabled: !ncr.allowed, description: ncr.held ? t(ncr.held) : undefined },
-        { id: 'register', label: t('row.register'), href: register.allowed ? `${recordHref(model.prefix, data.id)}?do=register` : undefined, disabled: !register.allowed, description: register.held ? t(register.held) : undefined },
-        { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
-    }
-    const column = (colId: string, header: string, cellRenderer: ColDef<ComplaintRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<ComplaintRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<ComplaintRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ComplaintRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     const list: ColDef<ComplaintRow>[] = [
       column('complaint', t('col.complaint'), ComplaintCell, { flex: 1.5, minWidth: 190 }),
       column('received', t('col.received'), ReceivedCell, { flex: 0.8, minWidth: 110 }),
@@ -207,7 +193,23 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
         ...column('value', t('col.value'), ValueCell, { flex: 0.8, minWidth: 120 }),
         headerTooltip: can.price ? t('col.valueHint') : t('col.valueNoGrain'),
       },
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
+      actionsColumn<ComplaintRow>({
+        items: (data) => {
+          const now = latest.current
+          const triage = rowStep(data, 'triage', now.can)
+          const register = rowStep(data, 'register', now.can)
+          const ncr = rowStep(data, 'createNcr', now.can)
+          return [
+            { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
+            { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
+            { id: 'triage', label: t('row.triage'), onSelect: () => now.actions?.onStartTriage?.([data.id]), disabled: !triage.allowed, description: triage.held ? t(triage.held) : undefined },
+            { id: 'ncr', label: t('row.createNcr'), href: ncr.allowed ? `${recordHref(model.prefix, data.id)}?do=ncr` : undefined, disabled: !ncr.allowed, description: ncr.held ? t(ncr.held) : undefined },
+            { id: 'register', label: t('row.register'), href: register.allowed ? `${recordHref(model.prefix, data.id)}?do=register` : undefined, disabled: !register.allowed, description: register.held ? t(register.held) : undefined },
+            { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     return list
     // The cells close over the words, the prefix and the day: a change of language rebuilds them.
@@ -237,11 +239,17 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
   if (!can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
   const counts = model.counts
-  const fresh = counts?.tiles.new ?? null
+  const fresh = counts?.toTriage ?? null
   const triageHeld = !can.manage ? t('held.NO_PERMISSION.triage') : fresh === 0 ? t('held.nothingToTriage') : null
   const logHeld = !can.log ? t('held.NO_PERMISSION.log') : model.offline ? t('held.offline') : null
   const acknowledgeHeld = !can.acknowledge ? 'held.NO_PERMISSION.acknowledge' : model.offline ? 'held.offline' : null
   const filtered = isFiltered(address)
+  // N33: the bar's own "No rows with these filters" when it asks something; else the page's own words.
+  const bar = listFilter(COMPLAINT_FILTERS, {
+    term: COMPLAINT_BAR.term(address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`status.${value}`), category: (value) => t(`category.${value}`), severity: (value) => t(`severity.${value}`) },
+  })
   const pickedRows = items.filter((row) => selected.includes(row.id))
   const pickedNew = pickedRows.filter((row) => row.status === 'NEW')
 
@@ -252,46 +260,25 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
       value: counts ? String(TILE_COUNT[id](counts.tiles)) : model.countsFailed ? '—' : <Skeleton width={36} height={22} />,
       hint: model.countsFailed ? t('tile.unknown') : t(`tileHint.${id}`),
       active,
-      onClick: () => actions?.onAddress?.({ view: active ? 'open' : id }),
+      onClick: () => actions?.onView?.(active ? 'open' : id),
     }
   }
 
   const viewItems: MenuItemDef[] = [
     { id: 'heading', heading: true, label: t('list.rowsHeading') } as MenuItemDef,
-    ...(COMPLAINT_VIEWS as readonly ComplaintView[]).map((view) => ({ id: view, label: t(`view.${view}`), checked: address.view === view, onSelect: () => actions?.onAddress?.({ view }) }) as MenuItemDef),
+    ...(COMPLAINT_VIEWS as readonly ComplaintView[]).map((view) => ({ id: view, label: t(`view.${view}`), checked: address.view === view, onSelect: () => actions?.onView?.(view) }) as MenuItemDef),
   ]
-  const filterItems: MenuItemDef[] = [
-    { id: 'category', heading: true, label: t('col.category') } as MenuItemDef,
-    ...COMPLAINT_CATEGORIES.map((category) => ({ id: `c-${category}`, label: t(`category.${category}`), checked: address.category === category, onSelect: () => actions?.onAddress?.({ category: address.category === category ? null : category }) }) as MenuItemDef),
-    { id: 'sep1', separator: true } as MenuItemDef,
-    { id: 'severity', heading: true, label: t('triage.severity') } as MenuItemDef,
-    ...COMPLAINT_SEVERITIES.map((severity) => ({ id: `s-${severity}`, label: t(`severity.${severity}`), checked: address.severity === severity, onSelect: () => actions?.onAddress?.({ severity: address.severity === severity ? null : severity }) }) as MenuItemDef),
-    { id: 'sep2', separator: true } as MenuItemDef,
-    { id: 'mine', label: t('list.mine'), checked: address.mine, onSelect: () => actions?.onAddress?.({ mine: !address.mine }) },
-  ]
-  const filterCount = (address.category ? 1 : 0) + (address.severity ? 1 : 0) + (address.mine ? 1 : 0)
-  const chip = (key: string, label: string, onRemove: () => void) => (
-    <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
-      {label} <X size={12} aria-hidden />
-    </FilterChip>
-  )
-  const linked = address.partyId || address.salesOrderId || address.shipmentId || address.returnId
+  const linked = address.shipmentId || address.returnId
   const tools = (
     <>
       <Menu label={t('list.rows', { view: t(`view.${address.view}`) })} items={viewItems} />
-      <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
-      {filtered && (
-        <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {address.view !== 'open' && chip('view', t(`view.${address.view}`), () => actions?.onAddress?.({ view: 'open' }))}
-          {address.category && chip('category', t(`category.${address.category}`), () => actions?.onAddress?.({ category: null }))}
-          {address.severity && chip('severity', t(`severity.${address.severity}`), () => actions?.onAddress?.({ severity: null }))}
-          {address.mine && chip('mine', t('list.mine'), () => actions?.onAddress?.({ mine: false }))}
-          {linked && chip('linked', t('list.linked'), () => actions?.onAddress?.({ partyId: null, salesOrderId: null, shipmentId: null, returnId: null }))}
-          {address.q.trim() !== '' && chip('q', `“${address.q.trim()}”`, () => actions?.onAddress?.({ q: '' }))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onClearFilters?.()}>
-            {t('list.clearAll')}
-          </Button>
-        </span>
+      <FilterChip pressed={address.mine} onClick={() => actions?.onAddress?.({ mine: !address.mine })}>
+        {t('list.mine')}
+      </FilterChip>
+      {linked && (
+        <FilterChip pressed onClick={() => actions?.onAddress?.({ shipmentId: null, returnId: null })} aria-label={t('list.removeFilter', { name: t('list.linked') })}>
+          {t('list.linked')} <X size={12} aria-hidden />
+        </FilterChip>
       )}
     </>
   )
@@ -326,7 +313,7 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
         </Button>
       }
     />
-  ) : model.rows.items !== null && items.length === 0 ? (
+  ) : model.rows.items !== null && items.length === 0 && (address.f === '' || address.q.trim() !== '') ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -405,6 +392,7 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
             onChange={(event) => actions?.onAddress?.({ q: event.target.value })}
           />
         }
+        filter={bar}
         tools={tools}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected, onChange: setSelected, actions: bulkActions }}

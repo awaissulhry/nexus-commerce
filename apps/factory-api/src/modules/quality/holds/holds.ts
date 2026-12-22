@@ -392,7 +392,7 @@ export async function lockActiveHold(tools: CommandTools, holdId: string, expect
 // ── B-PR-09 ──
 /**
  * B-PR-09 (the brand wall): the `partyIds` of a hold's events — the customers of the goods it holds, each once; [] when the
- * goods name none (a lot, a hide) or one of them names no customer — so the office's live screens send them only to people who
+ * goods name none (our own lot or hide; FR-1g: a customer's own lot names it) or one of them names no customer — so the office's live screens send them only to people who
  * reach every one of them (factory-domain events/live.ts), as the hold itself is found (../wall reachesHold).
  */
 export async function holdPartyIds(db: Reader, hold: Pick<HoldRow, 'id' | 'subjectType' | 'subjectIds'>): Promise<string[]> {

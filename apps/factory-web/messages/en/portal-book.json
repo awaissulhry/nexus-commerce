@@ -370,6 +370,7 @@
     "addresses": "Addresses",
     "addressesInfo": "The address marked “Delivery” is used for a direct delivery.",
     "noAddress": "No address yet.",
+    "hiddenByAdmin": "Hidden by your Admin",
     "address": "Address",
     "delivery": "Delivery",
     "links": "Other links",
@@ -418,5 +419,11 @@
     "part.address": "Address · {field}",
     "part.link": "Link · {field}",
     "inUse": "In use"
+  },
+  "bar": {
+    "owes": "Still owes you",
+    "openOrder": "Order not delivered yet",
+    "pay": "Paid",
+    "endCustomer": "Your customer"
   }
 }

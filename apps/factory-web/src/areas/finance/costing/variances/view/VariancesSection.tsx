@@ -10,6 +10,8 @@ import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { WORK_ORDER_VARIANCE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { CLOSE_NS } from '../../../../production/work-orders/close/model'
@@ -26,15 +28,15 @@ import { amountTone, totalsOf, varianceUnit, type VariancesCsvWords, type Varian
  * amounts only with the cost grain: without them those columns are not drawn (never '—'). The states: loading with "Still
  * loading…", failed with Try again (never drawn as empty), empty. Per work order, category and material: never per person.
  */
-export function VariancesSection({ model, prefix, actions }: { model: VariancesSectionModel; prefix: string; actions?: VariancesSectionActions }) {
+export function VariancesSection({ model, prefix, actions, oneSite = false }: { model: VariancesSectionModel; prefix: string; actions?: VariancesSectionActions; /** N33: the company works at one site: no Site field. */ oneSite?: boolean }) {
   return (
     <WithMessages namespaces={[CLOSE_NS, COSTING_NAMESPACE, 'lists']}>
-      <VariancesList model={model} prefix={prefix} actions={actions} />
+      <VariancesList model={model} prefix={prefix} actions={actions} oneSite={oneSite} />
     </WithMessages>
   )
 }
 
-function VariancesList({ model, prefix, actions }: { model: VariancesSectionModel; prefix: string; actions?: VariancesSectionActions }) {
+function VariancesList({ model, prefix, actions, oneSite }: { model: VariancesSectionModel; prefix: string; actions?: VariancesSectionActions; oneSite: boolean }) {
   const t = useT(CLOSE_NS)
   const lists = useT('lists')
   const locale = useLocale()
@@ -111,7 +113,7 @@ function VariancesList({ model, prefix, actions }: { model: VariancesSectionMode
         </Button>
       }
     />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={t('variancesList.empty.title')} description={t('variancesList.empty.body', { month: monthText(model.period.month) })} />
   ) : undefined
 
@@ -155,6 +157,7 @@ function VariancesList({ model, prefix, actions }: { model: VariancesSectionMode
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t('variancesList.count', { count: rows.length }) : '—'}
+        filter={listFilter(WORK_ORDER_VARIANCE_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: { category: (value) => t(`category.${value}`) }, hide: oneSite ? ['site'] : [] })}
         selection={{
           selected,
           onChange: setSelected,

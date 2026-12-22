@@ -24,7 +24,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { officeContextOf, wholeWarehouseContextOf } from '../ledger/access'
+import { officeContextOf, wholeWarehouseContextOf, wholeAnywhereContextOf, assertWholeWarehouse } from '../ledger/access'
 import {
   balancesAt,
   dayOf,
@@ -32,10 +32,10 @@ import {
   invalid,
   keyText,
   LINE_SELECT,
-  managesFrom,
   managesTo,
   mayAt,
   mustManage,
+  mustManageEither,
   recordView,
   refuse,
   rowView,
@@ -48,6 +48,8 @@ import {
   type TransferRowData,
 } from './store'
 import { placeWall } from '../locations-depth/places'
+import { transferBarWhere } from './filters' // N33
+import { actorOf } from '../../../core/context' // N33
 
 /**
  * Transfers between sites, the draft and the reads (B-W2b-326; SCM-219; design warehouse.transfers): the list with its
@@ -88,7 +90,7 @@ export function transferChanged(
 
 /** The record as the caller sees it now. */
 export async function transferRecord(caller: CommandCaller, transferId: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_STOCK_VIEW) // FR-1f: visibleTransfer and mustManage ask at its ends
   return caller.withClient(async (client) => recordView(client, context, await visibleTransfer(client, context, transferId)))
 }
 
@@ -96,9 +98,12 @@ export async function transferRecord(caller: CommandCaller, transferId: string):
 
 const LIST_LINES = { select: { shippedQuantity: true, receivedQuantity: true, differenceReasonCode: true, resolvedAt: true } } as const
 
-/** The transfers the caller sees (either end), newest first, with the tiles' counts over all of them. */
-export async function listTransfers(caller: CommandCaller, query: ListQuery): Promise<TransferList> {
-  const context = wholeWarehouseContextOf(caller)
+/**
+ * The transfers the caller sees (either end), newest first, with the tiles' counts. N33: the counts are under the search and the filter
+ * bar, so a tile says how many rows it shows; `after`: the last transfer read (the Export file reads past the screen's 200).
+ */
+export async function listTransfers(caller: CommandCaller, query: ListQuery, after?: string): Promise<TransferList> {
+  const context = wholeWarehouseContextOf(caller, INVENTORY_STOCK_VIEW) // a list over every site: the rule over every place
   const day = today()
   return caller.withClient(async (client) => {
     const sites = (await visibleSites(client, context)).map((site) => site.id)
@@ -111,17 +116,12 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery): Pr
     const withDifferences = candidates.filter((row) => row.lines.some((line) => openDifference({ shippedQuantity: line.shippedQuantity?.toString() ?? null, receivedQuantity: line.receivedQuantity.toString(), inTransit: '0', differenceReasonCode: line.differenceReasonCode, resolvedAt: line.resolvedAt ? toUtcIso(line.resolvedAt) : null }))).map((row) => row.id)
     const inTransit: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] } }
     const arriving: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] }, expectedOn: toDay(day) }
-    const counts = {
-      IN_TRANSIT: await client.transferOrder.count({ where: { AND: [scope, inTransit] } }),
-      ARRIVING_TODAY: await client.transferOrder.count({ where: { AND: [scope, arriving] } }),
-      WITH_DIFFERENCES: withDifferences.length,
-      ALL: await client.transferOrder.count({ where: scope }),
-    }
+    const open: Prisma.TransferOrderWhereInput = { id: { in: withDifferences } }
     const q = query.q?.trim()
-    const where: Prisma.TransferOrderWhereInput = {
+    const asked: Prisma.TransferOrderWhereInput = {
       AND: [
         scope,
-        query.tile === 'IN_TRANSIT' ? inTransit : query.tile === 'ARRIVING_TODAY' ? arriving : query.tile === 'WITH_DIFFERENCES' ? { id: { in: withDifferences } } : {},
+        transferBarWhere(actorOf(context), query.f, withDifferences),
         query.status ? { status: query.status } : {},
         query.fromSiteId ? { fromSiteId: query.fromSiteId } : {},
         query.toSiteId ? { toSiteId: query.toSiteId } : {},
@@ -138,8 +138,15 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery): Pr
           : {},
       ],
     }
+    const counts = {
+      IN_TRANSIT: await client.transferOrder.count({ where: { AND: [asked, inTransit] } }),
+      ARRIVING_TODAY: await client.transferOrder.count({ where: { AND: [asked, arriving] } }),
+      WITH_DIFFERENCES: await client.transferOrder.count({ where: { AND: [asked, open] } }),
+      ALL: await client.transferOrder.count({ where: asked }),
+    }
+    const where: Prisma.TransferOrderWhereInput = { AND: [asked, query.tile === 'IN_TRANSIT' ? inTransit : query.tile === 'ARRIVING_TODAY' ? arriving : query.tile === 'WITH_DIFFERENCES' ? open : {}] }
     const limit = query.limit ?? TRANSFER_LIMITS.list
-    const rows = await client.transferOrder.findMany({ where, select: { ...TRANSFER_SELECT, lines: LIST_LINES }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await client.transferOrder.findMany({ where, select: { ...TRANSFER_SELECT, lines: LIST_LINES }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}) })
     return {
       rows: rows.slice(0, limit).map((row) => rowView(row, row.lines, day)),
       counts,
@@ -191,10 +198,11 @@ const PICKER_ROWS = 300
 
 /** What the sending site holds (not on its transit places), less what this draft's lines take already. */
 export async function transferStock(caller: CommandCaller, transferId: string, query: { readonly locationId?: string | undefined; readonly q?: string | undefined }): Promise<StockList> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_STOCK_VIEW) // FR-1f: visibleTransfer and mustManage ask at its ends
   return caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
     if (!mayAt(context, INVENTORY_STOCK_VIEW, { companyId: row.companyId, siteId: row.fromSiteId })) throw new NotFoundError('Transfer not found.')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, { companyId: row.companyId, siteId: row.fromSiteId }) // FR-1f: the sending site's stock
     const q = query.q?.trim()
     const matches: Prisma.StockMoveWhereInput = q
       ? { OR: [{ item: { code: { contains: q, mode: 'insensitive' } } }, { item: { name: { contains: q, mode: 'insensitive' } } }, { lot: { code: { contains: q, mode: 'insensitive' } } }, { hide: { code: { contains: q, mode: 'insensitive' } } }] }
@@ -290,13 +298,14 @@ export { numberOf as transferNumberOf }
 
 /** inventory.transfers.manage at the sending site: a draft from one site to another (or another company's site). */
 export async function createTransfer(caller: CommandCaller, body: CreateBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const facts = await caller.withClient(async (client) => {
     const from = await client.site.findUnique({ where: { id: body.fromSiteId }, select: { id: true, companyId: true, code: true, status: true } })
     const to = await client.site.findUnique({ where: { id: body.toSiteId }, select: { id: true, companyId: true, code: true, status: true } })
     if (!from || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: from.companyId, siteId: from.id })) throw new NotFoundError('Site not found.')
     if (!to) throw new NotFoundError('The receiving site was not found.')
     mustManage(context, { companyId: from.companyId, fromSiteId: from.id, toCompanyId: to.companyId, toSiteId: to.id }, 'from')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, { companyId: from.companyId, siteId: from.id }) // FR-1f (review N7): the answer is read with the view; asked before the write
     const first = draftProblems({ fromSiteId: from.id, toSiteId: to.id, fromActive: from.status === 'ACTIVE', toActive: to.status === 'ACTIVE', shipOn: body.shipOn ?? null, expectedOn: body.expectedOn ?? null })
     refuse(first.refusals)
     invalid(first.fields)
@@ -343,12 +352,12 @@ export async function createTransfer(caller: CommandCaller, body: CreateBody, id
 
 /** Its header: while a draft every field (the sender); once it left the expected day, the receiving place, the tracking and the note (either end); closed: the note. */
 export async function updateTransfer(caller: CommandCaller, transferId: string, body: UpdateBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const before = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   const status = before.status as TransferStatus
   const draft = status === 'DRAFT'
   if (draft) mustManage(context, before, 'from')
-  else if (!managesFrom(context, before) && !managesTo(context, before)) mustManage(context, before, 'from')
+  else mustManageEither(context, before)
   const draftOnly = (['transitLocationId', 'fromLocationId', 'shipOn'] as const).filter((field) => body[field] !== undefined)
   const openOnly = (['expectedOn', 'toLocationId', 'trackingRef', 'trackingUrl'] as const).filter((field) => body[field] !== undefined)
   if (!draft && draftOnly.length > 0) refuse([problem('NOT_DRAFT', `Once it left, ${draftOnly.join(', ')} never change.`)])
@@ -431,7 +440,7 @@ async function lineCheck(client: Reader, row: TransferRowData, facts: Awaited<Re
 
 /** A line of a draft (from the stock picker): its material, lot and hide, where it is picked and how much (a hide: whole). */
 export async function addLine(caller: CommandCaller, transferId: string, body: AddLineBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const checked = await caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
@@ -485,7 +494,7 @@ export async function addLine(caller: CommandCaller, transferId: string, body: A
 
 /** A draft line's cell (autosave per cell): the quantity, the place it is picked from, its note; on the line's version. */
 export async function updateLine(caller: CommandCaller, transferId: string, lineId: string, body: UpdateLineBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const checked = await caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
@@ -523,7 +532,7 @@ export async function updateLine(caller: CommandCaller, transferId: string, line
 
 /** A draft line removed (on the transfer's version). */
 export async function removeLine(caller: CommandCaller, transferId: string, lineId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   mustManage(context, row, 'from')
   if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
@@ -540,7 +549,7 @@ export async function removeLine(caller: CommandCaller, transferId: string, line
 
 /** A draft cancelled, with why (it never left). */
 export async function cancelTransfer(caller: CommandCaller, transferId: string, body: CancelBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   mustManage(context, row, 'from')
   if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])

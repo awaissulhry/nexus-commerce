@@ -49,6 +49,8 @@ export interface BasketHomeViewModel {
   readonly pick: DepartmentPickModel
   readonly state: 'loading' | 'ready' | 'offline' | 'unavailable'
   readonly lists: HomeLists | null
+  /** Fix round 21 Dec (FR-5, R3 #12): the baskets whose own act is still kept on this phone — their card carries "Saved here". */
+  readonly savedHere?: ReadonlySet<string> | null
   readonly locale: string
   /** When the lists were read (the pictures' address life). */
   readonly readAt: number
@@ -86,7 +88,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   const rtl = model.frame.locale === 'ur'
   const piecesWord = usePiecesWord()
   // The baskets the page knows, for a For you line's picture and a card's "New design".
-  const known = new Map<string, BasketRow>([...(lists?.here ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
+  const known = new Map<string, BasketRow>([...(lists?.given ?? []), ...(lists?.here ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
   const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
@@ -129,6 +131,12 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             </span>
             {t('home.badgeRefused')}
           </p>
+        ) : null}
+        {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}
+        {lists && lists.given.length > 0 ? (
+          <HomeSection id="fw-bk-given" words={fw('flag.givenToYou')} count={null} tone="violet">
+            <BasketCards label={tb('flag.givenToYou')} rows={lists.given} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+          </HomeSection>
         ) : null}
         <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
           <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
@@ -176,17 +184,22 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
   }
   if (model.lists.here.length === 0) {
     return (
-      <div className={`fw-hempty ${model.lists.next.length > 0 ? 'is-row' : ''}`}>
+      <div className={`fw-hempty ${model.lists.next.length > 0 || model.lists.given.length > 0 ? 'is-row' : ''}`}>
         <Package aria-hidden="true" />
         <span>{model.pick.current ? fw('homePage.nothingHere') : fw('homePage.noDepartment')}</span>
       </div>
     )
   }
+  return <BasketCards label={tb('homePage.here')} rows={model.lists.here} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+}
+
+/** The basket cards of a section (Given to you · In this department). */
+function BasketCards({ label, rows, model, changed, rtl, onAction }: { readonly label: string; readonly rows: readonly BasketRow[]; readonly model: BasketHomeViewModel; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {
   return (
-    <ul className="fw-bkc-list" aria-label={tb('homePage.here')}>
-      {model.lists.here.map((row) => (
+    <ul className="fw-bkc-list" aria-label={label}>
+      {rows.map((row) => (
         <li key={row.bundleId}>
-          <BasketCard row={row} locale={model.locale} now={model.readAt} newDesign={changed.has(row.bundleId)} rtl={rtl} onOpen={() => onAction({ type: 'open', code: row.code })} />
+          <BasketCard row={row} locale={model.locale} now={model.readAt} newDesign={changed.has(row.bundleId)} savedHere={model.savedHere?.has(row.bundleId) ?? false} rtl={rtl} onOpen={() => onAction({ type: 'open', code: row.code })} />
         </li>
       ))}
     </ul>

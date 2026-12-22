@@ -122,10 +122,11 @@ export function NewRepairModal({ model, prefix, actions }: { model: NewRepairMod
 
         {preview?.garment && (
           <Banner tone={preview.garment.forThisCustomer ? 'info' : 'warning'} title={t(preview.garment.forThisCustomer ? 'newRepair.garmentFound' : 'newRepair.garmentOther')}>
-            {t('newRepair.garmentFacts', { day: dayWords(preview.garment.madeOn), workOrder: preview.garment.workOrderNumber, batch: preview.garment.batchNumber ?? '—' })}
+            {t('newRepair.garmentFacts', { day: dayWords(preview.garment.madeOn), workOrder: preview.garment.workOrderNumber ?? '—', batch: preview.garment.batchNumber ?? '—' })}
           </Banner>
         )}
-        {preview && !preview.garment && draft.serial.trim() !== '' && !model.fromLine && <Banner tone="warning" title={t('newRepair.notOurs')} />}
+        {/* FR-1: a serial of ours made for a customer this person does not work for: no fact, words that name nobody. */}
+        {preview && !preview.garment && draft.serial.trim() !== '' && !model.fromLine && <Banner tone="warning" title={preview.garmentHidden ? t(`newRepair.hidden.${preview.garmentHidden}`, { serial: draft.serial.trim() }) : t('newRepair.notOurs')} />}
         {preview?.draft?.safetyCheckRequired && <p className="fw-q-hint">{t('newRepair.safetyNeeded')}</p>}
         {preview && preview.history.length > 0 && (
           <Banner tone="warning" title={t('newRepair.history', { count: preview.history.length })}>

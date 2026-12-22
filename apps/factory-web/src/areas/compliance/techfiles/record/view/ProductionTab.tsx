@@ -2,9 +2,9 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { CalendarPlus, ClipboardCheck, MoreHorizontal } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CalendarPlus, ClipboardCheck } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { FREQUENCIES, TEST_KINDS, TEST_RESULTS, type TestKind } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { Countdown, DateField, FileDropzone, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -100,8 +100,7 @@ export function ProductionTab({ model, actions }: { model: RecordModel; actions?
           )}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<Batch>) => {
-      if (!data) return null
+    const rowItems = (data: Batch): MenuItemDef[] => {
       const due = data.tests.find((test) => !test.result) ?? null
       const trail = data.workOrder.batchNumber ? evidenceAddress(prefix, { batch: data.workOrder.batchNumber }) : null
       const items: MenuItemDef[] = [
@@ -109,7 +108,7 @@ export function ProductionTab({ model, actions }: { model: RecordModel; actions?
         { id: 'schedule', label: t('production.scheduleFor', { number: data.workOrder.number }), disabled: !!held, description: held ? t(held) : undefined, onSelect: () => actions?.onSchedule?.(data.workOrder.id) },
         trail ? { id: 'trail', label: t('row.trail', { batch: data.workOrder.batchNumber ?? '' }), href: trail, target: '_blank' } : { id: 'trail', label: t('row.trailNone'), disabled: true, description: t('held.noBatch') },
       ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('production.menu', { number: data.workOrder.number }) }} items={items} />
+      return items
     }
     return [
       { colId: 'order', headerName: t('production.col.order'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.workOrder.number ?? '', cellRenderer: OrderCell, autoHeight: true },
@@ -117,7 +116,7 @@ export function ProductionTab({ model, actions }: { model: RecordModel; actions?
       { colId: 'tests', headerName: t('production.col.tests'), minWidth: 220, flex: 1.6, valueGetter: (params) => params.data?.tests.length ?? 0, cellRenderer: TestsCell, autoHeight: true, wrapText: true },
       { colId: 'final', headerName: t('production.col.final'), minWidth: 190, flex: 1.2, valueGetter: (params) => params.data?.finalInspection?.number ?? '', cellRenderer: FinalCell, autoHeight: true },
       { colId: 'state', headerName: t('production.col.state'), minWidth: 190, flex: 1.2, valueGetter: (params) => (params.data ? t(`batchState.${params.data.evidence.state}`) : ''), cellRenderer: StateCell, autoHeight: true },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Batch>({ items: rowItems, menuLabel: (data) => t('production.menu', { number: data.workOrder.number }) }),
     ]
   }, [t, day, prefix, model.can.workOrders, model.can.inspections, held, actions])
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react' // B-W2b-340
+import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
 import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
 import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
@@ -51,10 +52,10 @@ import type { ChangeReviewActions, ChangeReviewModel } from '../../../home/appro
 // F-CP-142: Money's "Price check" card and the ONE customer's-price window it opens (so/price-check, F-CP-114).
 import type { PriceCheckCardActions, PriceCheckCardModel } from './price-check-card'
 import type { PriceCheckDialogActions, PriceCheckDialogModel } from '../price-check/use-price-check'
-import { amendHeld } from '../daily-model' // F-OO-144: Requested's small dialog (the amendment's own rule)
+import { amendHeld, type ChangedStyle } from '../daily-model' // F-OO-144: Requested's small dialog (the amendment's own rule)
 import type { MilestonesActions, MilestonesModel } from '../../../planning/milestones/view-model' // F-OO-145: Planning's gate dialogs in place
 import type { CreditState } from './overview/where' // F-OO-106: the order's own credit hold
-import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (use-lines-draft.ts)
+import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (lines/use-office-lines.ts)
 import type { OrderOwnColumnsActions } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { Words } from './overview/api' // F-MS-102: a refusal of the stage set by hand in the domain's own words
 import type { StageByHandAsk } from './overview/stage-by-hand' // F-MS-103: what the stage dialog sends
@@ -65,6 +66,7 @@ import type { ReceiptActions, ReceiptModel } from './production/receipt' // F-PT
 import type { ShortageLine } from '../../../purchasing/requests/ask/model' // F-PT-304
 import type { OrderFlowActions, OrderFlowModel } from './band/model' // owb-of5: the design band and the Overview's new parts
 import type { FloorAsksActions, FloorAsksModel } from './production/floor-asks' // owr-s2-9w G1
+import type { ProofLine } from './proof/model' // owr-s3-asks
 import type { AskAcceptanceView } from './changes/ask-acceptance' // owr-s2-9w G2
 import type { AddChargeActions, AddChargeModel } from './lines-charge' // owr-s2-9w G3
 
@@ -277,6 +279,8 @@ export type OrderChangesActions = ChangeReviewActions & {
 export interface OrderRecordModel {
   /** owb-of5: what the design band and the Overview's new parts read beside the order (legs, picture, request, strip); absent: a design case. */
   flow?: OrderFlowModel | null
+  // N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait"; absent in a design case.
+  page?: OrderPageModel | null
   /** F-OP-116: the order's work-order changes and the decide window; absent: not read here (a design case). */
   orderChanges?: OrderChangesModel | null
   /** F-OP-101: the reasons a no names (the tenant's APPROVAL_REJECT list) while Refuse… is open; null: not open or not read. */
@@ -338,10 +342,12 @@ export interface OrderRecordModel {
   amendments: Part<AmendmentsAnswer> | null
   /** owr-s2-9w G2 (walks 44, 50): whether "Ask <customer> to accept" applies now, else why not (use-ask-acceptance); null / absent: no button. */
   askAcceptance?: AskAcceptanceView | null
+  /** owr-s3-asks (N14 item 7): the made-to-measure lines "Ask to approve the proof…" may ask on (proof/model.ts); absent: no button. */
+  proofLines?: readonly ProofLine[]
   /** owr-s2-9w G3 (walk 42): Lines › Charges "Add a charge" — its row (use-add-charge); null / absent: not live (today's Charges card). */
   addCharge?: AddChargeModel | null
   /** Styles the Changes tab names that the order no longer holds (their codes). */
-  changeStyles: Record<string, StyleDetail | null | undefined>
+  changeStyles: Record<string, ChangedStyle | null | undefined>
   /** The cancel dialog's impact check: null until read. */
   cancelCheck: Part<CancelCheck> | null
   /**
@@ -464,7 +470,7 @@ export interface OrderRecordModel {
   priceCheck?: PriceCheckCardModel | null
   priceCheckDialog?: PriceCheckDialogModel | null
   // ---- end F-CP-142
-  // ---- F-OL-01: the Lines tab — the draft of my changes, Review and save, Add a style, two people (use-lines-draft.ts); absent: a
+  // ---- F-OL-01: the Lines tab — the draft of my changes, Review and save, Add a style, two people (lines/use-office-lines.ts); absent: a
   // design case that draws the order as saved.
   linesTab?: LinesTabModel | null
   // ---- end F-OL-01
@@ -598,6 +604,8 @@ export interface OrderRecordActions {
   floorAsks?: FloorAsksActions
   /** owr-s2-9w G2: "Ask <customer> to accept" (Changes › Customer's agreement) — asks at once through the page's one write. */
   onAskAcceptance?: () => void
+  /** owr-s3-asks (N14 item 7): "Ask to approve the proof…" of one made-to-measure line. */
+  onAskProof?: (lineId: string) => void
   /** owr-s2-9w G3: "Add a charge" — what is typed, and the add through the page's one write. */
   addCharge?: AddChargeActions
   /** F-PT-401 (L6): "What we make it to" came into view — its style reads start. */

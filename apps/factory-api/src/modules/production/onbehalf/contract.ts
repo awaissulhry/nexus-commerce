@@ -1,9 +1,11 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { OVERRIDE_REASON_CODES } from '@nexus/factory-domain/production/guards/rules'
 import { ON_BEHALF_REASON_CODES, SEVERAL_LIMITS } from '@nexus/factory-domain/production/onbehalf/rules'
 import { SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
+import { TIMING_CLIENT_ID } from '@nexus/factory-domain/production/terminal/rules'
 import { reportContract } from '../scans/contract'
+import { startBody, startContract } from '../terminal/contract'
 
 /**
  * Scan on behalf and several bundles at once (B-W2b-47; MES-099, MES-100). A report entered on behalf is the scans' report
@@ -14,17 +16,38 @@ import { reportContract } from '../scans/contract'
 
 const scanAnswer = reportContract.response[201]
 
-export const onBehalfBody = reportContract.body.extend({
-  /** Where the work was done. */
-  stationId: id(),
+/** What an entry for a person says beside the report or the start itself (S5 N25: the same fields for both). */
+const forPerson = {
+  /** Where the work was done. S5 N25: left out, the device's own station (a phone's has none; the office names one only where it matters). */
+  stationId: id().optional(),
   /** The person who did it: required where the site names workers, absent where it records the station. */
   workerId: id().optional(),
   reasonCode: z.enum(ON_BEHALF_REASON_CODES),
   /** A few words; required with OTHER. */
   note: z.string().trim().min(3).max(200).optional(),
+}
+
+/** S5 N25 (G8): `override` — another team's basket or person (BASKET_OTHER_TEAM, PERSON_OTHER_TEAM), passed with a reason. */
+export const onBehalfBody = reportContract.body.extend({ ...forPerson, override: overrideField().optional() })
+
+/** S5 N25: a START for a person (./start.ts). `override`: the own-team warnings, and the START's own (OTHER_RUNNING: their other work is paused first). */
+export const startForBody = startBody.omit({ memberIds: true }).extend(forPerson)
+
+export const startForContract = defineContract({ body: startForBody, response: startContract.response })
+
+/** S5 N25: the one Undo of a Start for (./undo-start.ts): the START's id; `undone`: the row that closed it. */
+export const undoStartForContract = defineContract({
+  params: input({ scanId: id() }),
+  body: input({ clientScanId: z.string().regex(TIMING_CLIENT_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'), occurredAt: instant().optional() }),
+  response: { 200: output({ undone: id(), bundleId: id(), replayed: z.boolean() }) },
 })
 
+/** S5 N25: the office's one Undo of a Done for (./undo-report.ts): what the Done for answered, its `scan.id` or its `movedGroupId`. */
+export const undoDoneForContract = defineContract({ params: input({ doneId: id() }), body: undoStartForContract.body, response: undoStartForContract.response })
+
 export const optionsContract = defineContract({
+  /** The office names the site; a floor device reads its own. */
+  querystring: input({ siteId: id().optional() }),
   response: {
     200: output({
       subject: z.enum(SCAN_SUBJECTS),

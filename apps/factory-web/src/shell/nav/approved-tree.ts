@@ -6,8 +6,9 @@
  * it. A later wave that ships a page adds it here from the tree, with its address.
  *
  *  - OFFICE: the rail areas (the tree's `order`; owr-b-2, the Owner's pick E, and owr-b-9 (O13, O14; the Owner 2026-11-30 "follow
- *    the design"): the order workflow design's areas first, in its order and words — Design 0 (the designer's and the Owner's),
- *    Today 1, Sales 2, Products 3, Production 4, Finance 5, People 6, Shipping 7 — then Warehouse 8 (the stock pages), Planning 9,
+ *    the design"): the order workflow design's areas first, in its order and words — Today 0, Sales 1, Products 2, Production 3,
+ *    Design 4 (the designer's and the Owner's; N21, the Owner 2026-12-17: under Production, it was 0 above Today), Finance 5,
+ *    People 6, Shipping 7 — then Warehouse 8 (the stock pages), Planning 9,
  *    Purchasing 10, Quality 11, Compliance 12, Plant 13 right above Admin 14), their groups
  *    and pages. `href` is the page's built address; `early` and `deferred` name a page the build ships outside its tree
  *    wave and why. owb- (order workflow, base settle 7): the lane's new office pages are declared here with wave `owb`,
@@ -46,29 +47,9 @@ export interface TreeArea {
 }
 
 export const OFFICE: readonly TreeArea[] = [
-  // owr-b-9 (O13; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV): the order workflow design's Design area,
-  // above Today, with its one page, the Design desk (moved from Today; its address stays). The designer's and the Owner's
-  // (orders.view.own); the designer's rail is Design + Products (office-nav `forDesigner`).
-  {
-    id: 'design',
-    order: 0,
-    title: 'Design',
-    titleIt: 'Design',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          // owb-: Design desk (/home/design-desk), the Factory designer's page (was Today's second page).
-          { id: 'design.desk', title: 'Design desk', titleIt: 'Scrivania design', wave: 'owb', href: '/home/design-desk' },
-        ],
-      },
-    ],
-  },
   {
     id: 'home',
-    order: 1,
+    order: 0,
     // owr-b-2 (the Owner's pick E): the order workflow design's word, "Today"; the address stays /home.
     title: 'Today',
     titleIt: 'Oggi',
@@ -105,7 +86,7 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'sales',
-    order: 2,
+    order: 1,
     title: 'Sales',
     titleIt: 'Vendite',
     groups: [
@@ -162,7 +143,7 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'products',
-    order: 3,
+    order: 2,
     title: 'Products',
     titleIt: 'Prodotti',
     groups: [
@@ -207,8 +188,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'production',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 7.
-    order: 4,
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 7. N21 (2026-12-17): 3, Design right under it.
+    order: 3,
     title: 'Production',
     titleIt: 'Produzione',
     groups: [
@@ -229,6 +210,8 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'production.workorders', title: 'Work orders', titleIt: 'Ordini di produzione', wave: 'W1', href: '/production/work-orders' },
           // W2b: B-W2b-56 Dispatch (SCR-138).
           { id: 'production.dispatch', title: 'Dispatch', titleIt: 'Assegnazione lavoro', wave: 'W2b', href: '/production/dispatch' },
+          // S5 N26 (owner round 2026-12-17, plan § 2): Who had what.
+          { id: 'production.history', title: 'Who had what', titleIt: 'Chi aveva cosa', wave: 'owr', href: '/production/history' },
         ],
       },
       // W2a: B-W2a-60 Cutting (SCR-238) and Scrap & rework (SCR-140).
@@ -269,6 +252,26 @@ export const OFFICE: readonly TreeArea[] = [
         hideLabel: false,
         pages: [
           { id: 'production.settings', title: 'Floor rules & codes', titleIt: 'Regole di reparto', wave: 'W1', href: '/production/settings' },
+        ],
+      },
+    ],
+  },
+  // owr-b-9 (O13; prototype ui.js OFFICE_NAV): the order workflow design's Design area. N21 (the Owner, 2026-12-17): right under
+  // Production (it was above Today), with its one page, the Design desk (moved from Today; its address stays). The designer's and the Owner's
+  // (orders.view.own); the designer's rail is Design + Products (office-nav `forDesigner`).
+  {
+    id: 'design',
+    order: 4,
+    title: 'Design',
+    titleIt: 'Design',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          // owb-: Design desk (/home/design-desk), the Factory designer's page (was Today's second page).
+          { id: 'design.desk', title: 'Design desk', titleIt: 'Scrivania design', wave: 'owb', href: '/home/design-desk' },
         ],
       },
     ],
@@ -385,6 +388,8 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           { id: 'shipping.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
           { id: 'shipping.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
+          // The Owner, 2026-12-22 (box labels, design 2): what a box label shows, per customer.
+          { id: 'shipping.boxLabels', title: 'Box labels', titleIt: 'Etichette dei colli', wave: 'owb', href: '/warehouse/box-labels' },
         ],
       },
     ],

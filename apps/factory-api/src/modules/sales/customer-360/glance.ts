@@ -12,7 +12,7 @@ import { creditStateOf, daysLate, GLANCE_LIMITS, GLANCE_PARTS, latestProfiles, P
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { RepairKind, RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
-import { SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
+import { repairWall } from '../returns/bar' // PR-1d
 import type { SampleKind, SampleStage } from '@nexus/factory-domain/sales/samples/rules'
 import { SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -213,7 +213,7 @@ async function ridersOf(db: Reader, context: OfficeContext, partyId: string, com
 /** Repairs and alterations of the customer with the company in progress, the newest first. */
 async function repairsOf(db: Reader, context: OfficeContext, partyId: string, companyId: string) {
   const where: Prisma.RepairOrderWhereInput = {
-    AND: [scopeWhere(actorOf(context), SALES_REPAIRS_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.RepairOrderWhereInput, { partyId, companyId, stage: { in: [...REPAIR_OPEN_STAGES] } }],
+    AND: [repairWall(actorOf(context)), { partyId, companyId, stage: { in: [...REPAIR_OPEN_STAGES] } }], // PR-1d: the repairs page's wall (its style's brand too)
   }
   const count = await db.repairOrder.count({ where })
   const rows = await db.repairOrder.findMany({ where, select: { id: true, number: true, kind: true, stage: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: GLANCE_LIMITS.rows })

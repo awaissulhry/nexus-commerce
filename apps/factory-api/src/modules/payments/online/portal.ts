@@ -5,6 +5,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
+import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // N14
 import { LIVE_INTENT_STATUSES, type IntentMethod, type IntentTarget, type OnlineLocale } from '@nexus/factory-domain/payments/online/rules'
 import { daysBetween, firstOpenDueDate } from '@nexus/factory-domain/receivables/ledger'
 import { movementLabel, statementDocument } from '@nexus/factory-domain/receivables/documents'
@@ -18,6 +19,7 @@ import { statementData } from '../../receivables/statement'
 import { openInvoices } from '../../receivables/store'
 import { processPayments } from './runtime'
 import { startIntent, type PayerOrigin, type StartedPayment } from './start'
+import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
@@ -59,13 +61,16 @@ function latestByTarget(rows: readonly IntentRow[]): Map<string, IntentRow> {
   return latest
 }
 
-export async function portalOpenItems(request: FastifyRequest, now: Date) {
+export async function portalOpenItems(request: FastifyRequest, now: Date, term?: string) {
   const session = portalSessionOf(request)
   const locale = localeOf(session)
   const today = businessDate(now)
+  // N33: the bar's term, read first (400 / 403 before any read); no term keeps every item.
+  const keeps = toPayKeeps(toPayAsks(actorOf(requireContext(request)), term), today)
   const system = systemCallerOf(request)(session.tenantId)
   const scope = { companyId: session.company.id, partyId: session.partyId }
   const pays = mayPay(request, session)
+  const seesOrders = can(actorOf(requireContext(request)), PORTAL_SALES_ORDERS_VIEW, scope)
   const runtime = processPayments()
   const read = await system.withClient(async (db) => {
     // B-W2b-GB02 (G150): a debit note (TD05) is no online payment (the payment intent's guard: TD01 and TD24).
@@ -77,9 +82,10 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
       // owr-s3-11 (plan § 5 walls): the order as the customer knows it (its own number, its PO), never the office's number.
       const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerSeq: true, customerRef: true } }) : null
-      const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quote: { select: { number: true } } } }) : null
-      const quoteDocument = version ? `${version.quote.number} v${version.revision}` : null
-      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, order, quoteDocument })
+      // The quote as the customer knows it (its own number, "#3"), never the office's QT-… series.
+      const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { quote: { select: { customerSeq: true } } } }) : null
+      const quote = version ? version.quote : null
+      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, order, quote })
     }
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
@@ -93,14 +99,15 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
     if (late) entry.overdue += open
     totals.set(currency, entry)
   }
-  const invoices = read.invoices.map((row) => {
+  const invoices = read.invoices.flatMap((row) => {
     const dueDate = firstOpenDueDate(row.instalments) ?? row.issueDate
     const open = row.instalments.reduce((sum, entry) => sum + entry.open, 0)
     const daysLate = Math.max(0, daysBetween(dueDate, today))
-    add(row.currency, open, daysLate > 0)
     const file = read.files.find((entry) => entry.id === row.id)
+    if (!keeps({ kind: invoiceKindOf(row.docType), due: dueDate, issued: row.issueDate, sdi: file?.status ?? 'ISSUED' })) return []
+    add(row.currency, open, daysLate > 0)
     const intent = read.intents.get(row.id)
-    return {
+    return [{
       invoiceId: row.id,
       number: row.number,
       docType: row.docType,
@@ -116,19 +123,21 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       xmlFileId: file?.xmlFileId ?? null,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
-    }
+    }]
   })
-  const deposits = read.deposits.map((row) => {
+  const deposits = read.deposits.flatMap((row) => {
     const dueDate = businessDate(row.dueDate, 'UTC')
     const daysLate = Math.max(0, daysBetween(dueDate, today))
+    if (!keeps({ kind: 'DEPOSIT', due: dueDate, issued: null, sdi: null })) return []
     add(row.currency, row.open, daysLate > 0)
     const intent = read.intents.get(row.id)
-    return {
+    return [{
       depositRequestId: row.id,
-      label: depositLabelOf(row.order, row.quoteDocument),
+      label: depositLabelOf(row.order, row.quote),
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
       orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
-      quoteDocument: row.quoteDocument,
+      quoteDocument: row.quote ? customerRefOf('QUOTE', row.quote.customerSeq) : null,
+      orderId: seesOrders ? row.orderId : null, // N14 (owner round 2026-12-17, Session 3): Waiting for you opens the order
       dueDate,
       daysLate,
       total: asMoney('price', row.amount),
@@ -136,7 +145,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       currency: row.currency,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
-    }
+    }]
   })
   return {
     asOf: today,

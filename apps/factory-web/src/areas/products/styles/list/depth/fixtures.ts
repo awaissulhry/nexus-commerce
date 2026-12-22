@@ -39,7 +39,7 @@ const base: StylesListViewModel = {
   prefix: PREFIX,
   can: CAN.owner,
   grains: GRAINS.owner,
-  filters: { view: 'open', q: '', type: '', ppe: '' },
+  filters: { view: 'open', q: '', type: '', ppe: '', f: '' },
   rows: { items: open, more: false, count: open.length, problem: null },
   tiles: { drafts: 2, waiting: 2, active: 6, archived: 1 },
   updates: 0,

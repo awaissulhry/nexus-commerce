@@ -181,7 +181,7 @@
     "reporter": "Come possiamo contattarvi?",
     "reporterHint": "Facoltativo. Usato solo per chiedervi di questa segnalazione.",
     "reporterOffice": "Chi l'ha segnalato",
-    "reporterOfficeHint": "Come si è presentato. Si cancella su richiesta.",
+    "reporterOfficeHint": "Il nome che ha dato. Si cancella su richiesta.",
     "scan": "Inquadra l'etichetta",
     "serial": "Numero di serie",
     "serialHint": "Sull'etichetta interna del capo, sotto il codice a barre.",
@@ -250,7 +250,6 @@
     "rowsHeading": "Righe",
     "search": "Cerca un numero, una serie, un lotto o un modello",
     "showMore": "Mostra altre",
-    "sourceIs": "Origine: {source}",
     "table": "Segnalazioni di sicurezza prodotto",
     "tile": {
       "accidentsToTell": "Incidenti da comunicare",
@@ -290,16 +289,6 @@
     "intro": "Una riga per ogni incidente registrato da una segnalazione di sicurezza, come dice la sua revisione più recente: il giorno, il luogo, il prodotto e com'è andata. La lesione non è mai qui.",
     "law": "Gli incidenti con un prodotto che hanno causato un decesso o un danno grave si comunicano senza ritardo all'autorità di vigilanza del mercato, tramite il Safety Business Gateway.",
     "lawLine": "L'autorità va informata di un incidente che ha causato un decesso o un danno grave alla salute.",
-    "outcomeIs": "Com'è andata: {outcome}",
-    "period": "Periodo",
-    "periodIs": "Periodo: {period}",
-    "periodRange": "dal {from} al {to}",
-    "periodValue": {
-      "all": "Sempre",
-      "thirty": "Ultimi 30 giorni",
-      "twelve": "Ultimi 12 mesi",
-      "year": "Quest'anno"
-    },
     "q37Body": "Se questi obblighi valgano per i DPI è la domanda aperta del titolare all'organismo notificato: il registro degli incidenti si tiene in ogni caso.",
     "q37Title": "Tenuto in ogni caso",
     "revisions_one": "{count} revisione",
@@ -380,9 +369,7 @@
       "preview": "Un'anteprima dall'ufficio non può inviare segnalazioni.",
       "reading": "Verifica in corso se si possono inviare segnalazioni…"
     },
-    "open": "Segnala un incidente di sicurezza",
-    "type": "Incidente di sicurezza",
-    "typeBody": "Qualcosa in un capo che potrebbe far male a qualcuno, o un incidente: arriva oggi alla qualità, separato dai resi."
+    "open": "Segnala un incidente di sicurezza"
   },
   "problem": {
     "closeNote": "Di' cosa ha trovato la qualità e cosa è stato fatto.",
@@ -581,6 +568,7 @@
     "assessing": "In valutazione",
     "closed": "Chiuse",
     "new": "Nuove",
-    "open": "Aperte"
+    "open": "Aperte",
+    "notSeen": "Non viste"
   }
 }

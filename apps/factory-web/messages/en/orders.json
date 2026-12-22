@@ -437,7 +437,6 @@
   "lines": {
     "readOnly": "What the customer ordered, as accepted. Changes go through Amend order.",
     "vatNature": "VAT {nature}",
-    "gridCaption": "{style}: ordered pieces by colour and size",
     "pricesOf": "Prices of {style}",
     "col": {
       "colour": "Colour",
@@ -447,107 +446,58 @@
       "net": "Net",
       "vat": "VAT",
       "promise": "Promise",
-      "unitPrice": "Unit price",
-      "exVat": "(excl. VAT)",
-      "lineTotal": "Line total",
-      "readyBy": "Ready by"
+      "unitPrice": "Unit price"
     },
     "closedShort_one": "Closed short: {count} piece",
     "closedShort_other": "Closed short: {count} pieces",
     "totals": "Totals",
     "units": "Units",
-    "artwork_one": "Artwork ({count})",
-    "artwork_other": "Artwork ({count})",
     "note": "Note: {note}",
     "rider": "Rider: {rider} · {garment}, revision {revision}",
-    "artworkOpen": "Open the artwork in the viewer",
     "head": {
       "pieces_one": "{count} piece",
-      "pieces_other": "{count} pieces",
-      "lines_one": "{count} line",
-      "lines_other": "{count} lines",
-      "charges_one": "{count} charge",
-      "charges_other": "{count} charges",
-      "readyBy": "Ready by {date}",
-      "noReadyBy": "No ready-by date yet",
-      "readyByChange": "Change the ready-by date of the whole order",
-      "late_one": "{count} day late",
-      "late_other": "{count} days late",
-      "firstPromised": "first ready by {date}",
-      "total": "Order total {amount}",
-      "totalVat": "Total (VAT incl.) {amount}",
-      "salesHow": "You change pieces, sizes and notes; prices are set by someone who sees them.",
-      "more": "More for the lines"
-    },
-    "menu": {
-      "closeLines": "Close lines with fewer pieces…"
+      "pieces_other": "{count} pieces"
     },
     "style": {
       "open": "Open the style {code}"
     },
     "pattern": {
-      "approved": "Pattern v{revision} · approved",
       "notApproved": "Pattern v{revision} · not approved yet",
       "none": "Pattern version: chosen by production"
     },
-    "locks_one": "{count} size locked by your company's rules",
-    "locks_other": "{count} sizes locked by your company's rules",
-    "lockOf": "{colour} {size}: from {stage}",
-    "leaves": "This style leaves the order",
     "freezeUnread": "We could not read your company's lock rules: they are checked when you review.",
     "floorsUnread": "We could not read what is cut: it is checked when you review.",
     "cell": {
-      "label": "{colour}, size {size}",
-      "wholeOnly": "Whole pieces only: this is not taken.",
-      "notOffered": "not offered for this colour",
-      "min": "min {count}",
       "minShipped": "Lowest {count}: {shipped} already shipped",
       "minCut": "{count} already cut",
-      "cutBeyond": "{count} cut beyond this: you choose where they go when you review",
-      "was": "was {value}",
       "locked": "Needs the customer's yes from {stage} (your company's rule): a change here goes to the customer to accept.",
       "lockedForGood": "Can't change any more from {stage}.",
       "priceShipped_one": "{count} shipped: the price stays. A shipped price changes with a credit note.",
       "priceShipped_other": "{count} shipped: the price stays. A shipped price changes with a credit note."
     },
     "row": {
-      "shipped_one": "{count} shipped",
-      "shipped_other": "{count} shipped",
-      "sizesApart_one": "{count} size priced apart",
-      "sizesApart_other": "{count} sizes priced apart",
-      "new": "New",
-      "removed": "Removed",
       "closesShort": "Will close with fewer pieces: work orders make it",
-      "newActions": "Actions for the new line · {name}",
-      "orderDate": "The order's date",
-      "listPrice": "Price from {customer}'s price list"
+      "listPrice": "No price typed: the agreed price, else the price list",
+      "leathersUnread": "The leathers of this product could not be read: type the material in words",
+      "reading": "The product is still being read"
     },
     "short": {
-      "tag": "Closed with fewer pieces",
       "figures": "{ordered} ordered · {make} to make · {cancelled} cancelled",
+      "toMake_one": "{count} to make",
+      "toMake_other": "{count} to make",
       "by": "by {name}, {day}"
     },
     "mtm": {
       "unit_one": "{count} unit · base size {size}",
-      "unit_other": "{count} units · base size {size}",
-      "units_one": "{count} unit",
-      "units_other": "{count} units",
-      "fixed": "A made-to-measure unit keeps its size and price; only its notes change here."
+      "unit_other": "{count} units · base size {size}"
     },
     "notes": {
-      "count_one": "{count} note",
-      "count_other": "{count} notes",
-      "files_one": "{count} file",
-      "files_other": "{count} files",
-      "add": "Add a note",
       "customer": "On the order — the customer sees it",
       "floor": "For the floor — no prices",
-      "filesLabel": "Files"
+      "alsoFloor": "+ for the floor"
     },
-    "addSizeLabel": "Add a size",
     "addColour": "Add a colour",
     "keys": "Keys",
-    "keysList": "Tab next box · Enter down · Esc puts the box back · ⌘Z undo · ⌘S review and save",
     "total": "Total",
     "clash": "you {mine} · {name} {theirs}",
     "keepMine": "Keep mine",
@@ -564,42 +514,20 @@
       "once": "billed once",
       "fromQuote": "A charge changes from the quote"
     },
-    "sum": {
-      "subtotal": "Subtotal (excl. VAT)",
-      "vat": "VAT {rate} %",
-      "vatNone": {
-        "export": "VAT: none · export outside the EU",
-        "intraEu": "VAT: none · sale to an EU business",
-        "other": "VAT: none"
-      },
-      "code": "Code on the invoice: {code}",
-      "total": "Total (VAT incl.)",
-      "ofWhichVat": "of which VAT {rate} %",
-      "ofWhichVatNoRate": "of which VAT"
-    },
     "empty": "No lines yet",
-    "emptyHint": "An order keeps at least one line: add a style.",
     "autoReason": {
       "amend": "Changed on the order page",
       "close": "Closed on the order page",
       "reopen": "Reopened on the order page",
       "promise": "Date changed on the order page"
     },
-    "addColourTitle": "Add a colour to {style}",
-    "addColourPick": "Pick a colour",
-    "addColourGo": "Add the colour",
-    "addColourNone": "Every colour of this style is on the order already.",
-    "addColourCopy": "Copy the sizes of",
-    "addColourEmpty": "Nothing: an empty row",
     "design": {
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",
       "total": "Total"
     },
-    "own": {
-      "refused": "{words}"
-    }
+    "asksUnread": "We could not read the new lines this customer asked for."
   },
   "orderFacts": {
     "ref": {
@@ -651,7 +579,6 @@
     "appliesNow": "applies now",
     "field": {
       "sizes": "Sizes",
-      "price": "Factory price",
       "description": "Note on the order",
       "note": "Note for the floor",
       "added": "New line",
@@ -675,28 +602,13 @@
     "held": {
       "clash_one": "Choose for {count} cell changed by both",
       "clash_other": "Choose for {count} cells changed by both",
-      "shipped": "{colour}, size {size}: {count} already shipped — raise it to {count}",
-      "price": "{colour}: the price is not a number",
-      "needsPrice": "{colour} needs a price: someone who sees prices sets it",
-      "noPieces": "{colour}: type its pieces",
-      "lockedForGood": "{colour}, size {size} is locked for good: put it back",
       "empty": "An order keeps at least one line: to stop the whole order, cancel it"
     },
-    "count_one": "{count} change not saved",
-    "count_other": "{count} changes not saved",
-    "undo": "Undo last edit",
-    "nothingToUndo": "Nothing to undo yet",
-    "review": "Review and save…",
     "saving": "Saving…",
     "discard": {
-      "title_one": "Discard {count} change?",
-      "title_other": "Discard {count} changes?",
       "body": "What you changed in the table is lost: {list}.",
       "more_one": "and {count} more",
       "more_other": "and {count} more",
-      "keep": "Keep changing",
-      "go_one": "Discard {count} change",
-      "go_other": "Discard {count} changes",
       "leaveTitle_one": "Leave with {count} change not saved?",
       "leaveTitle_other": "Leave with {count} changes not saved?",
       "stay": "Stay",
@@ -715,7 +627,13 @@
     "gone_one": "{count} line you changed was removed meanwhile: your changes on it are dropped.",
     "gone_other": "{count} lines you changed were removed meanwhile: your changes on them are dropped.",
     "show": "Show",
-    "lineName": "line {seq} ({colour})"
+    "lineName": "line {seq} ({colour})",
+    "partly_one": "Saved. {count} thing did not go: {what}. Do it again on its own page.",
+    "partly_other": "Saved. {count} things did not go: {what}. Do them again on their own page.",
+    "left": {
+      "agreed": "line {seq}, the agreed price",
+      "own": "line {seq}, the customer’s own columns"
+    }
   },
   "lineMenu": {
     "options": "Options and artwork…",
@@ -726,7 +644,6 @@
     "make": "Make work orders…",
     "discuss": "Discuss this line",
     "remove": "Remove line",
-    "putBack": "Put back",
     "group": {
       "change": "Change",
       "pieces": "Pieces"
@@ -1183,9 +1100,6 @@
       "both": "Amendment {revision} applied · {changed} changed · waiting for production: {waits} — decide on this page.",
       "bothTold": "Amendment {revision} applied · {changed} changed · waiting for production: {waits} — decide on this page · {customer} told."
     },
-    "floor": {
-      "shipped": "{count} already shipped: it cannot go lower"
-    },
     "held": {
       "extra_one": "Choose what happens to the {count} extra piece",
       "extra_other": "Choose what happens to the {count} extra pieces"
@@ -1234,7 +1148,8 @@
       "same": "It is the note already",
       "saved": "Office note saved."
     },
-    "shipToFollows": "To follow"
+    "shipToFollows": "To follow",
+    "hiddenByBrand": "Hidden by the customer"
   },
   "editor": {
     "add": {
@@ -3331,6 +3246,7 @@
         "hint": "Order total − credit notes − paid",
         "total": "Order total",
         "neverBilled": "Closed with fewer pieces (never billed)",
+        "chargesCredited": "Charges credited (never billed)",
         "credited": "Credit notes",
         "paid": "Paid",
         "writtenOff": "Written off",
@@ -4030,6 +3946,118 @@
       },
       "told": "not e-mailed; the page itself says it is no longer valid.",
       "never": "The request, its amount and its payments do not change."
+    }
+  },
+  "stepByHand": {
+    "menu": "Move to a step…",
+    "menuMany": "Move to a step…",
+    "title": "Move {number} to a step",
+    "titleMany": "Move {count} orders to a step",
+    "subFacts": "the facts say: {step}",
+    "subMany": "The step shown on each order. The real work does not move.",
+    "pick": "The step to show",
+    "nowFacts": "now: the facts",
+    "nowShown": "now: set by hand",
+    "shown": "{step} · set by hand",
+    "nowByHand": "Now · set by hand",
+    "byHand": "by hand",
+    "makingShort": "In prod.",
+    "factsChip": "facts: {step}",
+    "step": {
+      "CONFIRMED": "Confirmed",
+      "IN_PRODUCTION": "In production",
+      "READY": "Ready to ship",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered"
+    },
+    "small": {
+      "CONFIRMED": "before the work",
+      "IN_PRODUCTION": "the work runs",
+      "READY": "packed, not gone",
+      "SHIPPED": "gone to the customer",
+      "DELIVERED": "with the customer"
+    },
+    "facts": {
+      "PENDING_APPROVAL": "Waiting for a yes",
+      "CONFIRMED": "Confirmed",
+      "IN_PRODUCTION": "In production",
+      "READY": "Ready to ship",
+      "PARTLY_SHIPPED": "Partly shipped",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CLOSED": "Closed",
+      "CANCELLED": "Cancelled"
+    },
+    "changes": "What changes",
+    "changesMany": "What changes on each order",
+    "change": {
+      "shown": "The step shown on this order:",
+      "shownMany": "The step shown on the order:",
+      "unpicked": "the one you pick",
+      "history": "A line in the history: who, when and why",
+      "chat": "A note in the order chat"
+    },
+    "keeps": "What does NOT move",
+    "keep": {
+      "stock": "Stock",
+      "work": "Work orders and baskets",
+      "shipments": "Shipments",
+      "ddt": "DDT and tracking",
+      "money": "Invoices and payments",
+      "door": {
+        "stock": "Warehouse › Stock",
+        "work": "Production › Baskets board",
+        "shipments": "To ship for real: Warehouse › Shipments",
+        "ddt": "Warehouse › Shipments › the shipment",
+        "money": "Finance › Invoices"
+      }
+    },
+    "why": "Why?",
+    "needed": "needed",
+    "show": "Show this step to {customer}",
+    "showMany": "Show this step to the customers: {customers}",
+    "showNoName": "Show this step to the customer",
+    "showHint": "They read “{step}” on their order. No mail is sent.",
+    "showHintNone": "They read the step as a plain word on their order. No mail is sent.",
+    "showHintOff": "They keep reading the real step.",
+    "note": "When the real step moves, the facts take over again by themselves.",
+    "noteShipped": "When the real shipment leaves, the facts take over again by themselves.",
+    "act": "Move to {step}",
+    "actMany": "Move {count} to {step}",
+    "actNone": "Move to a step",
+    "actNoneMany": "Move {count} to a step",
+    "held": {
+      "pick": "Pick a step first.",
+      "card": "This order cannot move to that step: pick another one.",
+      "reason": "Write why first ({min} characters or more).",
+      "reasonLong": "The reason is at most {max} characters.",
+      "tooMany": "At most {max} orders at a time.",
+      "none": "None of the ticked orders can move: closed, cancelled or waiting for a yes."
+    },
+    "chip": "set by hand",
+    "chipHint": "The step shown was set by hand. The facts say: {facts}.",
+    "factsSay": "The facts say: {facts}",
+    "hidden": "Not shown to the customer",
+    "by": "{who} · {when} · why: “{reason}”",
+    "byNoOne": "{when} · why: “{reason}”",
+    "undo": "Undo",
+    "undoGroup": "Undo (all {count})",
+    "undoing": "Undoing…",
+    "done": {
+      "one": "{number} now shows “{step}”. Nothing else moved.",
+      "many": "{count} orders now show “{step}”. Nothing else moved.",
+      "stay": "{count} stay as they are: {list}",
+      "unseen": "{count} are out of your reach.",
+      "undone": "Back to the facts."
+    },
+    "failed": "The step was not moved: {why}",
+    "undoFailed": "Undo did not go through: {why}",
+    "stale": "Someone changed this order a moment ago: read it again and retry.",
+    "refusedOther": "The server refused it. Read the order again and retry.",
+    "menuCount": "Move {count} to a step…",
+    "stays": {
+      "later": "At most {max} orders at a time: {count} more stay as they are. Move them after this.",
+      "other": "{count} ticked rows stay: a draft, a sent order, or closed, cancelled or waiting for a yes."
     }
   }
 }

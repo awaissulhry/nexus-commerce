@@ -1,6 +1,8 @@
 import type { MilestoneStep, PromiseMove } from '@nexus/ui/components/MilestoneTracker/index'
 import type { PaymentState } from '@nexus/ui/components/PaymentPanel/index'
+import { neverBilledPartsOf } from '@nexus/factory-domain/sales/orders/later-columns' // next round Q1 = A: the ONE rule of what is never billed, by part
 import { formatNumber } from '../../../lib/i18n/format'
+import { todayIn } from '../../../lib/order-draft/model'
 import type { Locale } from '../../../lib/i18n/locales'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type {
@@ -11,6 +13,7 @@ import type {
   CustomerOrderStatus,
   DepositRead,
   OrderMilestone,
+  OrderLine,
   OrderRecord,
   OrderRow,
   PaymentIntent,
@@ -77,10 +80,10 @@ export function orderNameOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'cu
 }
 /**
  * owr-s2-36 step 2 (look round 6 "No-subject"; P/rec.js:80 `portalNo(o) · (o.subject || 'New order')`): the order's ONE title in the
- * band and in every window's subtitle — "Your order 14 · Race suits 2027"; no subject: "Your order 14 · New order".
+ * band and in every window's subtitle — "Your order 14 · Race suits 2027"; no subject: "Your order 14" alone (PR-22).
  */
 export function orderTitleOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef' | 'subject'>, locale: Locale, t: Translate): string {
-  return orderTitleWith(orderNameOf(order, locale, t), order.subject, t('record.noSubject'))
+  return orderTitleWith(orderNameOf(order, locale, t), order.subject)
 }
 export function orderRefOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef'>, t: Translate): string {
   if (order.yourNumber) return `#${order.yourNumber.seq}`
@@ -194,6 +197,15 @@ export function shipToLines(shipTo: Readonly<Record<string, unknown>> | null): s
 export const openDeposits = (deposits: readonly DepositRead[]): DepositRead[] => deposits.filter((deposit) => deposit.status === 'OPEN')
 
 /**
+ * End check (walk T4): the open deposits asked NOW — due on the read's day or before, or part paid — as the Money tab (its step DUE, LATE
+ * or PART_PAID) and the order's waits read them (factory-domain sales/orders/waits paymentAskedNow). A day still ahead is later: no "your turn".
+ */
+export const depositsDueNow = (deposits: readonly DepositRead[], asOf: string): DepositRead[] => {
+  const today = todayIn(new Date(asOf))
+  return openDeposits(deposits).filter((deposit) => deposit.dueDate.slice(0, 10) <= today || (typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0))
+}
+
+/**
  * The deposits paid, in minor units (null without the grain). F-OM-204 (B-OM-005, M3-B6): what the payments placed on each request
  * (a part payment counts, not only a request PAID in full); an older answer without it: the PAID requests' amounts, as before.
  */
@@ -222,6 +234,24 @@ export const linePromise = (line: { promiseDate: string | null }, order: { promi
  * Lines round gives charges their row); the order's totals already count it, and the change rules never list it.
  */
 export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE')
+/** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
+export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
+
+/**
+ * Next round 2026-12-18 (Owner Q1 = A): what the order will never bill, in its two parts, each named in its own words — "Cancelled pieces"
+ * (the pieces closed short: their share of the line) and "Cancelled charges" (a charge the factory credited: all of it) — by the ONE rule
+ * (factory-domain neverBilledPartsOf, the Money tab's). `net`: the Lines tab's Totals (net, as its Total); `gross`: with VAT, as Money and
+ * the Overview. A line a change took out counts nowhere; a line without its price (no price grain) adds 0.
+ */
+export function cancelledPartsOf(lines: readonly Pick<OrderLine, 'kind' | 'takenOut' | 'quantity' | 'closedShort' | 'netAmount' | 'vatAmount' | 'feeCredited'>[], vat: 'net' | 'gross'): { readonly pieces: number; readonly charges: number } {
+  const amount = (value: number | null | undefined) => (typeof value === 'number' ? value : 0)
+  const parts = neverBilledPartsOf(
+    lines
+      .filter((line) => !line.takenOut)
+      .map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShort?.quantity ?? null, netAmount: amount(line.netAmount), vatAmount: vat === 'gross' ? amount(line.vatAmount) : 0, feeCredited: line.kind === 'FEE' && line.feeCredited === true })),
+  )
+  return { pieces: parts.pieces, charges: parts.fees }
+}
 
 // ── the change request (pop:change-request) ────────────────────────────────────────────────────────────────────────────
 export interface ChangeDraft {
@@ -476,7 +506,7 @@ export const yoursOf = (row: ListRow, locale: Locale): string | null => (row.kin
 
 /** Where a row opens: the request's page, the order's page; a catalogue order still waiting for us has none yet. */
 export function rowHref(prefix: string, row: ListRow): string | null {
-  if (row.kind === 'request') return requestHref(prefix, row.request.id)
+  if (row.kind === 'request') return requestHref(prefix, row.request.id, { email: true }) // FR-10 (R2 #3): an e-mail request, said
   return opens(row.order) ? recordHref(prefix, row.order.id) : null
 }
 
@@ -489,7 +519,7 @@ export function threadOf(row: ListRow): { readonly recordType: 'Inquiry' | 'Sale
 
 /** The door of a row's New messages cell: the record's page with its conversation (a request's page holds it; an order docks it, B-TH-275). */
 export function threadHref(prefix: string, row: ListRow): string | null {
-  if (row.kind === 'request') return requestHref(prefix, row.request.id)
+  if (row.kind === 'request') return requestHref(prefix, row.request.id, { email: true }) // FR-10 (R2 #3)
   return opens(row.order) ? orderThreadHref(prefix, row.order.id) : null
 }
 // ---- end B-TH-230

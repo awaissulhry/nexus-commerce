@@ -5,23 +5,23 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ApiClient } from '../../../../lib/api/client'
 import { problemKey } from '../../shared/model'
 import { listSecurityEvents, oneSecurityEvent, type SecurityEvent } from './api'
-import { eventsQuery, eventsState, type EventFilters } from './model'
+import { barPicked, eventsQuery, eventsState, type EventFilters } from './model'
 import type { SecurityEventsModel } from './view/SecurityEventsCard'
 
 const PAGE = 50
 
 /**
- * Security events (SCR-166, B-W2b-413): the address is the state (`?view=&surface=&ip=&event=`, the export's own terms), so a
+ * Security events (SCR-166, B-W2b-413): the address is the state (`?view=&ip=&f=&event=`, the export's own terms), so a
  * saved view, Back and the CSV agree. `GET /audit/security-events` 50 a page ("Show older": the API's cursor); `?event=<id>`
  * reads the event alone with the others from the same address. Read again when the tab comes back. `canView`: the person
  * holds security.events.view (the API also asks it over every company; a refusal says so in words).
  */
-export function useSecurityEvents(api: ApiClient, canView: boolean): { model: SecurityEventsModel | null; actions: { onFilters: (filters: EventFilters) => void; onOpen: (id: string | null) => void; onOlder: () => void; onRetry: () => void } } {
+export function useSecurityEvents(api: ApiClient, canView: boolean): { model: SecurityEventsModel | null; actions: { onFilters: (filters: EventFilters) => void; onBar: (term: string) => void; onOpen: (id: string | null) => void; onOlder: () => void; onRetry: () => void } } {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
   const { filters, open: openId } = eventsState(params)
-  const key = `${filters.view ?? ''}|${filters.surface ?? ''}|${filters.ip ?? ''}`
+  const key = JSON.stringify(filters)
   const [events, setEvents] = useState<SecurityEvent[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [nextBefore, setNextBefore] = useState<string | null>(null)
@@ -42,12 +42,11 @@ export function useSecurityEvents(api: ApiClient, canView: boolean): { model: Se
   const load = useCallback(async () => {
     if (!canView) return
     const mine = ++seq.current
-    const [view, surface, ip] = key.split('|')
     setEvents(null)
     setProblem(null)
     setOlder({ loading: false, problem: null })
     try {
-      const page = await listSecurityEvents(api, { view: (view || null) as EventFilters['view'], surface: (surface || null) as EventFilters['surface'], ip: ip || null, limit: PAGE })
+      const page = await listSecurityEvents(api, { ...(JSON.parse(key) as EventFilters), limit: PAGE })
       if (mine !== seq.current) return
       setEvents(page.events)
       setNextBefore(page.nextBefore)
@@ -97,6 +96,7 @@ export function useSecurityEvents(api: ApiClient, canView: boolean): { model: Se
     model: canView ? { filters, events, problem, nextBefore, older, open } : null,
     actions: {
       onFilters: (next) => go(next, null, 'push'),
+      onBar: (f) => go(barPicked(filters, f), null, 'replace'),
       onOpen: (id) => go(filters, id, 'replace'),
       onOlder: () => void showOlder(),
       onRetry: () => void load(),

@@ -5,12 +5,14 @@ import { ArrowLeftRight, Check, Clock, Lock } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
-import type { LogRow } from '../../../../lib/change-log/model' // owr-s2-28 step 7
+import type { LogRow, LogValue } from '../../../../lib/change-log/model' // owr-s2-28 step 7
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ddmmOf } from '../../../../lib/record-thread/files-view/day' // owr-s2-36: the design's dd/mm
 import { whoViewOf } from '../../../../lib/change-log/model' // owr-portal-fb (L12): "Sent by <who>"
 import { useChangeLogWords } from '../../../../lib/change-log/words'
 import type { ChangeRequest, OrderRecord } from '../api'
+import { askPartsOf } from '../ask-parts'
+import type { AsksWaits } from '../asks-count' // N14
 import type { RequestsModel } from '../overview/model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -74,7 +76,11 @@ export function canChangeOf(stage: ChangeStage, seesPrices: boolean, partlyShipp
  */
 export function askStoriesOf(items: readonly ChangeRequest[], locale: 'en' | 'it'): readonly LogRow[] {
   return items.map((item): LogRow => {
-    const one = item.cells.length === 1 ? item.cells[0]! : null
+    const parts = askPartsOf(item)
+    const cell = item.cells.length === 1 ? item.cells[0]! : null
+    // One thing asked of one line: its value before → asked (a note, a colour, a material, an address in its own words).
+    const part = parts.length === 1 ? parts[0]! : null
+    const one = part ?? cell
     return {
       id: `ask:${item.id}`,
       at: item.askedAt,
@@ -82,13 +88,14 @@ export function askStoriesOf(items: readonly ChangeRequest[], locale: 'en' | 'it
       action: 'CHANGE_ASKED',
       icon: 'arrow-left-right',
       subject: one ? { kind: 'LINE', label: String(one.seq) } : { kind: 'ORDER', label: null },
-      from: one ? { kind: 'COUNT', n: one.before } : null,
-      to: one ? { kind: 'COUNT', n: one.asked } : null,
+      from: part ? valueOf(part.from) : cell ? { kind: 'COUNT', n: cell.before } : null,
+      to: part ? valueOf(part.to) : cell ? { kind: 'COUNT', n: cell.asked } : null,
       reason: null,
       story: { what: item.kindWords[locale], answer: { tone: ASK_TONE[item.status], words: item.words[locale] } },
     }
   })
 }
+const valueOf = (value: number | string | null): LogValue | null => (typeof value === 'number' ? { kind: 'COUNT', n: value } : value === null ? null : { kind: 'TEXT', text: value })
 const ASK_TONE: Readonly<Record<ChangeRequest['status'], 'neutral' | 'success' | 'warning' | 'danger'>> = { OPEN: 'warning', COUNTERED: 'warning', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' }
 
 /** "Your agreement": a change waits for your yes · not confirmed yet · the design waits for your approval · agreed. */
@@ -115,6 +122,8 @@ export interface AsksChangesModel {
   readonly sent?: { readonly at: string; readonly who: LogRow['who'] } | null
   readonly you: readonly WaitRow[]
   readonly factory: readonly WaitRow[]
+  /** N14: what the page's header counts; absent or null: an older read. */
+  readonly waits?: AsksWaits | null
   readonly requests: RequestsModel | null
   readonly items: readonly ChangeRequest[]
   /** The ONE log's read port (the portal's route). */
@@ -138,13 +147,13 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
     // owr-s2-31 (look round 5 M-7; P/rec.js:603 `.mfoot` — no `.grow`: both at the right): "Ask for a change…" right BESIDE Close
     // (owr-b-23's `before`), never at the foot's left edge.
     <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} before={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
-      {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
+      {model.open ? <AsksChangesBody model={model} actions={actions} onClose={onClose} /> : null}
     </WindowShell>
   )
 }
 
 /** The window's body (exported for the tests: a server render draws no dialog). */
-export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
+export function AsksChangesBody({ model, actions, onClose }: { model: AsksChangesModel; actions?: OrderRecordActions; /** A wait's door closes the window first. */ onClose?: () => void }): ReactNode {
   const page = usePageWords()
   const { locale } = useOrderWords()
   const log = useChangeLogWords()
@@ -158,7 +167,7 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
   const sent = model.sent && sender ? page('changes.agree.sentBy', { who: sender.kind === 'name' ? sender.name : log.t(sender.kind === 'word' ? sender.key : 'who.DEPARTMENT'), when: log.short(model.sent.at) }) : null
   return (
     <div className="fw-pord-stack">
-      <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} actions={actions} inWindow />
+      <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} waits={model.waits ? { ...model.waits, ...(onClose ? { onGo: onClose } : {}) } : null} actions={actions} inWindow />
       <Section id="changes-can" title={page('changes.can.title')} icon={<Lock size={16} aria-hidden />} tone="blue" info={page('changes.can.info')} answer={rich(page(can.sentence))}>
         <table className="fw-pord-cantable">
           <thead>

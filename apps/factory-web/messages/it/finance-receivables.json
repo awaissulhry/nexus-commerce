@@ -63,12 +63,11 @@
     "fileTitle": "Crediti per cliente",
     "hint": "Il saldo di ogni cliente diviso per anzianità; una riga apre l'estratto conto.",
     "search": "Cerca un cliente per codice o nome",
-    "clearFilters": "Togli i filtri",
     "failed": "Impossibile caricare per cliente",
     "slow": "Ancora in caricamento…",
     "noMatch": {
       "title": "Nessun cliente corrisponde",
-      "body": "Cambia la ricerca o il riquadro, oppure togli i filtri."
+      "body": "Cambia la ricerca, oppure toglila."
     },
     "empty": {
       "title": "Nessuno deve niente",
@@ -77,11 +76,8 @@
     "count_one": "{count} cliente",
     "count_other": "{count} clienti",
     "more": "Mostra altri",
-    "creditLater": "Fido utilizzato: la parte del fido del cliente con la società occupata dai suoi ordini aperti e dalle fatture non pagate. I fidi sono sotto, in Fidi."
-  },
-  "filter": {
-    "clear": "Togli il filtro {name}",
-    "customer": "Questo cliente"
+    "creditLater": "Fido utilizzato: la parte del fido del cliente con la società occupata dai suoi ordini aperti e dalle fatture non pagate. I fidi sono sotto, in Fidi.",
+    "clearSearch": "Togli la ricerca"
   },
   "col": {
     "customer": "Cliente",

@@ -2,16 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Plus, Search } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { CountRow } from '../../api'
-import { LIST_VIEWS, TILES, type ListView } from '../../model'
+import { ROW_VIEWS, TILES, type ListView } from '../../model'
+// N33: the filter bar above the list.
+import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { CountsMessages, KeysModal, KindTag, Money, NoCountsAccess, say, scopeText, StatusPill, useWords } from '../../parts'
 import type { CountsListActions, CountsListModel } from '../../view-model'
 import { NewCountDialog } from './NewCountDialog'
@@ -148,26 +151,6 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
         const value = data ? pick(data) : null
         return <span className="fw-st-num">{value ? formatDate(value, place) : '—'}</span>
       }
-    const MoreCell = ({ data }: ICellRendererParams<CountRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'differences', label: t('tab.differences'), href: `${href(data)}?tab=differences` },
-            { id: 'approval', label: t('tab.approval'), href: `${href(data)}?tab=approval` },
-            ...(data.status !== 'DRAFT' && data.status !== 'CANCELLED'
-              ? [
-                  { id: 'sheets', label: t('sheets.withExpected'), onSelect: () => actions?.onSheets?.(data.id, true) },
-                  { id: 'blind', label: t('sheets.blind'), onSelect: () => actions?.onSheets?.(data.id, false) },
-                ]
-              : []),
-          ]}
-        />
-      ) : null
     const base: ColDef<CountRow>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 140, flex: 0.8, cellRenderer: KindCell },
@@ -179,7 +162,21 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       { colId: 'diffs', headerName: t(model.can.cost ? 'col.diffsValue' : 'col.diffs'), minWidth: 170, flex: 0.9, type: 'rightAligned', cellRenderer: DiffCell },
       { colId: 'started', headerName: t('col.started'), minWidth: 115, flex: 0.6, cellRenderer: DateCell((row) => row.startedAt) },
       { colId: 'applied', headerName: t('col.applied'), minWidth: 120, flex: 0.6, cellRenderer: DateCell((row) => row.appliedAt) },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CountRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'differences', label: t('tab.differences'), href: `${href(data)}?tab=differences` },
+          { id: 'approval', label: t('tab.approval'), href: `${href(data)}?tab=approval` },
+          ...(data.status !== 'DRAFT' && data.status !== 'CANCELLED'
+            ? [
+                { id: 'sheets', label: t('sheets.withExpected'), onSelect: () => actions?.onSheets?.(data.id, true) },
+                { id: 'blind', label: t('sheets.blind'), onSelect: () => actions?.onSheets?.(data.id, false) },
+              ]
+            : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
     return base
   }, [t, locale, model.prefix, model.can.cost, model.timeZone])
@@ -194,16 +191,21 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
 
   const tileView = TILES.find((tile) => tile.view === model.view)?.view ?? null
   const picked = (model.rows.items ?? []).filter((row) => selected.includes(row.id))
-  const filtered = model.q.trim() !== '' || model.view !== 'open' || model.siteId !== null
+  const bar = listFilter(COUNT_FILTERS, {
+    term: model.filter ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`status.${value}`), kind: (value) => t(`kind.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+  })
+  // With only the bar on, the frame says "No rows with these filters" itself.
+  const filtered = model.q.trim() !== '' || (model.view !== 'open' && !bar.term)
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('open')
-        actions?.onSite?.(null)
+        actions?.onClear?.()
       }}
     >
       {t('stock:common.clearFilters')}
@@ -216,7 +218,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('stock:problem.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !(bar.term && !filtered) ? (
     filtered ? (
       <EmptyState title={t('list.noMatch')} description={t('stock:common.noMatch')} action={clearFilters} />
     ) : (
@@ -241,22 +243,13 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
   const tools = (
     <>
       <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ListView)}>
-        {LIST_VIEWS.map((view) => (
+        {/* N33: one state is the bar's; the view of one state (an old link) is named here while it is on. */}
+        {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
           <option key={view} value={view}>
             {t(`view.${view}`)}
           </option>
         ))}
       </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('stock:common.site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('stock:common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
     </>
   )
 
@@ -323,6 +316,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
 
       <ListFrame<CountRow>
         label={t('list.tableLabel')}
+        filter={bar}
         rows={state ? [] : model.rows.items}
         rowId={(row) => row.id}
         columns={columns}

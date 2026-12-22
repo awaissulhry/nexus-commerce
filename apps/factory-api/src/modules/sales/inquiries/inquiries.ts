@@ -121,6 +121,9 @@ export async function viewInCommand(tools: CommandTools, inquiryId: string) {
 
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
+/** The requests a reader may see (N33: the filter bar's choices are read through it too). */
+export const requestWall = (actor: Actor): Prisma.InquiryWhereInput => scopeWhere(actor, SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput
+
 // B-TH-039: Sales › Incoming's one read (modules/sales/incoming) filters its requests with the same words.
 export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 'tile' | 'limit'>): Prisma.InquiryWhereInput {
   const q = query.q?.trim()
@@ -129,7 +132,7 @@ export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 
   const keeps = holds(actorOf(context), SALES_INQUIRIES_MANAGE)
   return {
     AND: [
-      scopeWhere(actorOf(context), SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput,
+      requestWall(actorOf(context)),
       query.status ? { status: query.status } : {},
       query.source ? { source: query.source } : {},
       query.partyId ? { partyId: query.partyId } : {},
@@ -300,15 +303,15 @@ export async function assertContact(db: Reader, partyId: string, contactId: stri
  * The lines as asked, checked: each line's own rules, then its style (of the company or tenant-wide, not archived) and colourway
  * (of that style). B-TH-009 (PR-05): a private-label style only for its own customer, or a rider of its team (the quote rule
  * PRIVATE_LABEL, said to the office in words; the database's …_sales_intake_portal_th_guards hold it too); a prospect's
- * inquiry names none.
+ * inquiry names none. s2-lines-tabs (D7): the same for a colour made for one customer on a product of our range.
  */
 export async function checkedLines(db: Reader, companyId: string, lines: readonly LineBody[], path = 'body/lines', partyId: string | null = null): Promise<LineBody[]> {
   assertNoProblems(lines.flatMap((line, index) => lineProblems(line, `${path}/${index}`)), 'These lines cannot be the inquiry.')
   const styleIds = [...new Set(lines.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, companyId: true, status: true, brandPartyId: true } })
   const colourwayIds = [...new Set(lines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])))]
-  const colourways = colourwayIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, styleId: true } })
-  const branded = styles.some((style) => style.brandPartyId !== null && style.brandPartyId !== partyId)
+  const colourways = colourwayIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, styleId: true, brandPartyId: true } })
+  const branded = [...styles, ...colourways].some((row) => row.brandPartyId !== null && row.brandPartyId !== partyId)
   const team = branded && partyId ? ((await db.party.findUnique({ where: { id: partyId }, select: { teamPartyId: true } }))?.teamPartyId ?? null) : null
   const problems: Issue[] = []
   for (const [index, line] of lines.entries()) {
@@ -318,7 +321,10 @@ export async function checkedLines(db: Reader, companyId: string, lines: readonl
     else if (style.status === 'ARCHIVED') problems.push({ path: `${path}/${index}/styleId`, message: `${style.code} is archived.` })
     else if (style.brandPartyId !== null && style.brandPartyId !== partyId && (team === null || team !== style.brandPartyId))
       problems.push({ path: `${path}/${index}/styleId`, message: partyId ? `${style.code} is another customer's private-label style: only its own customer asks for it.` : `${style.code} is a customer's private-label style: match the inquiry to that customer first, or ask in words.` })
-    if (line.colourwayId && colourways.find((row) => row.id === line.colourwayId)?.styleId !== line.styleId) problems.push({ path: `${path}/${index}/colourwayId`, message: 'Not a colourway of this style.' })
+    if (!line.colourwayId) continue
+    const colour = colourways.find((row) => row.id === line.colourwayId)
+    if (colour?.styleId !== line.styleId) problems.push({ path: `${path}/${index}/colourwayId`, message: 'Not a colourway of this style.' })
+    else if (colour.brandPartyId !== null && colour.brandPartyId !== partyId && (team === null || team !== colour.brandPartyId)) problems.push({ path: `${path}/${index}/colourwayId`, message: `${style?.code ?? 'The product'}: this colour was made for another customer. Pick another colour.` })
   }
   assertNoProblems(problems, 'These lines cannot be the inquiry.')
   return [...lines]

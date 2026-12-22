@@ -25,7 +25,8 @@ import { ACCEPT_WORDS, PAST_DUE_WORDS } from './portal' // owr-s2-9b: + ACCEPT_W
  *
  *   ASK       on a confirmed order and on a Draft: 201, OPEN, "YOU"; the list and the order's files read show it (`from: YOU`); a due day
  *             in the past: 400 in words; the viewer (no portal.upload): 403
- *   WITHDRAW  "Cancel this ask": WITHDRAWN, out of the list; twice: refused; a stale version: 409
+ *   WITHDRAW  "Cancel this ask": WITHDRAWN, out of the list; twice: refused; a stale version: 409; next round PR-11b: ONE
+ *             customer_file_ask.withdrawn (ids only) for the office's bell
  *   LOG       the order's ONE log shows "File asked" and "File ask cancelled", by the customer's own person by name
  *   WALLS     customer B never asks on, lists or cancels A's (404, the words of an unknown id); no office series in any answer; who in
  *             the office would answer is never read
@@ -173,6 +174,10 @@ describe('owr-s2-2 P10 the portal asks the factory for a file', { timeout: SLOW_
     expect(done.ask).toMatchObject({ id: asked.id, state: 'WITHDRAWN', version: 2, may: { withdraw: false } })
     expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks).toEqual([])
     expect((await call(browsers.buyer, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 2 })).status).toBe(409)
+    // Next round PR-11b (D3 = A): the cancel tells the office in its own command — ONE customer_file_ask.withdrawn, ids only (its notice
+    // is settled: platform/notifications brand-notices.pg); the refused tries and B's 404 wrote none.
+    const told = (await h.db.admin.query(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'customer_file_ask.withdrawn'`, [T])).rows as { payload: Json }[]
+    expect(told.map((row) => row.payload)).toEqual([{ askId: asked.id, recordType: 'SalesOrder', recordId: A.so, partyId: P1 }])
   })
 
   it('LOG: the order\'s ONE log shows "File asked" and "File ask cancelled" by the customer\'s own person, with its words', async () => {

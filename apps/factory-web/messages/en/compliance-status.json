@@ -31,14 +31,9 @@
   },
   "scope": {
     "label": "Board scope",
-    "markets": "Markets",
     "marketsAll": "Markets switched on",
-    "marketsChosen_one": "1 market: {codes}",
-    "marketsChosen_other": "{count} markets: {codes}",
-    "brand": "Brand",
     "allBrands": "All brands",
     "thisBrand": "This brand",
-    "brandOnly": "Only the styles of {brand}",
     "rows": "Rows",
     "rowsStyles": "Rows: styles",
     "rowsOrders": "Orders in production (comes later)",
@@ -197,8 +192,7 @@
     "brand": "Brand: {brand}",
     "ownName": "Sold under our name",
     "cellLabel": "{style} for {market}: {state}. Open the checklist",
-    "search": "Search styles",
-    "statusFilter": "State of the rows",
+    "search": "Search a style, work order or shipment",
     "statusAll": "Every row",
     "status": {
       "ready": "Ready in every market",
@@ -208,8 +202,6 @@
     },
     "count_one": "1 style",
     "count_other": "{count} styles",
-    "countOf_one": "1 of {total} styles",
-    "countOf_other": "{count} of {total} styles",
     "export_one": "Export 1 (CSV)",
     "export_other": "Export {count} (CSV)",
     "more_one": "Only the first style is shown: narrow by brand, market or search.",
@@ -227,8 +219,6 @@
     "hint_other": "Every time a gate stopped work in the last {count} days.",
     "count_one": "1 refusal",
     "count_other": "{count} refusals",
-    "countOf_one": "1 of {total}",
-    "countOf_other": "{count} of {total}",
     "export_one": "Export 1 (CSV)",
     "export_other": "Export {count} (CSV)",
     "failed": "The refusals could not be read",
@@ -236,17 +226,9 @@
     "empty_one": "No refusals in 1 day",
     "empty_other": "No refusals in {count} days",
     "gateFilter": "Gate",
-    "gateAll": "Every gate",
-    "stateFilter": "State",
     "daysFilter": "Days",
     "days_one": "Last day",
     "days_other": "Last {count} days",
-    "filter": {
-      "all": "Every state",
-      "blocked": "Still blocked",
-      "cleared": "Cleared since",
-      "overridden": "Overridden"
-    },
     "state": {
       "BLOCKED": "Still blocked",
       "CLEARED": "Cleared since",
@@ -270,7 +252,10 @@
     "open": "Open {number}",
     "override": "Override…",
     "nothing": "Nothing to do here",
-    "menu": "Actions for {number}"
+    "menu": "Actions for {number}",
+    "more_one": "Only the newest refusal is shown: narrow with the filters.",
+    "more_other": "Only the newest {count} refusals are shown: narrow with the filters.",
+    "searchClear": "Clear the search {words}"
   },
   "subject": {
     "WorkOrder": "Work order",
@@ -444,7 +429,8 @@
     "actionsTitle_other": "Needs action ({count} lines)",
     "gatesTitle_one": "Gate refusals of the last day",
     "gatesTitle_other": "Gate refusals of the last {count} days",
-    "expiryTitle": "What expires from {from} to {to}"
+    "expiryTitle": "What expires from {from} to {to}",
+    "product": "Product"
   },
   "ppe": {
     "NOT_PPE": "Not PPE",

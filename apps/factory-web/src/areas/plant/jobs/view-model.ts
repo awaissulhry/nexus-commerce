@@ -67,9 +67,7 @@ export type JobsDialog =
 export interface JobsListModel {
   prefix: string
   can: PlantCan
-  address: Pick<JobsAddress, 'view' | 'siteId' | 'machineId' | 'mode'>
-  /** The machine the list is filtered to (`?machine=`), when known. */
-  machine: { id: string; assetNumber: string } | null
+  address: JobsAddress
   sites: SiteChoice[]
   rows: JobRows
   tiles: JobTiles | null
@@ -90,9 +88,9 @@ export interface JobsListModel {
 }
 
 export interface JobsListActions {
+  /** N33: the filter bar changed the address. */
+  onAddress?: (change: Partial<JobsAddress>) => void
   onView?: (view: JobsAddress['view']) => void
-  onSite?: (siteId: string | null) => void
-  onMachine?: (machineId: string | null) => void
   onMode?: (mode: JobsAddress['mode']) => void
   onRetry?: () => void
   onMore?: () => void

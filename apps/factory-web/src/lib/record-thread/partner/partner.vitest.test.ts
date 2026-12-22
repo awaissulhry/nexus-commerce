@@ -22,7 +22,7 @@ describe('pt-w2 W2.1 — the partner model', () => {
 
   it('WALL: the portal thread’s message map has no audience, note, author id or office field', () => {
     // owr-s1-7b: `mentions` — whom the message names, by the face rule (a name or null, and `you`): no author id, no audience.
-    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole'>()
+    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole' | 'floorKind' | 'fileWaits' /* session 5 N23 N24: what a floor post is; that a paper waits (never its name) */>()
     // owr-s1-c2 (walk W3): + `authorRole` — a NAMED factory writer's role in words (no id, no person field).
     // owr-s1-2/-5: `authorFaceKey` is the profile key the face rule gives (`u:` only for a person the brand may see, else `factory:<n>`), never the author id field.
     expectTypeOf<keyof PortalQuote>().toEqualTypeOf<'id' | 'authorName' | 'authorKind' | 'excerpt' | 'at' | 'erased' | 'deleted' | 'mine' | 'fileCount' | 'firstFile'>()
@@ -158,7 +158,7 @@ describe('pt-w2 W2.2 — the partner face', () => {
     expect(html).toMatch(/<textarea[^>]*class="nds-textarea fw-rt-cx-text"[^>]*aria-label="Your message"/)
     expect(html).not.toMatch(/<textarea[^>]*role="combobox"/)
     expect(html).toContain('aria-label="Send"')
-    expect(html).toMatch(/<button type="button" role="checkbox" aria-checked="false"[^>]*>.*Ask Dora Campione, factory designer<\/button>/)
+    expect(html).toMatch(/<button type="button" class="nds-fchip fw-rtp-designer" role="checkbox" aria-checked="false"[^>]*>.*Ask Dora Campione, factory designer.*?<\/button>/) // ds-controls PR-C: the DS FilterChip
     expect(html).not.toContain('fw-rt-cx-count')
     // A mail on an email only; the quote of the reader's colleague's message; no Reply when the box is held.
     expect(html.match(/lucide-mail/g)?.length).toBe(1)
@@ -294,7 +294,7 @@ describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin
   it('a face opens the writer’s profile in the panel (authorFaceKey); none: no button; the floor door: no buttons', () => {
     const column = readFileSync(new URL('./view/PartnerColumn.tsx', import.meta.url), 'utf8')
     expect(column).toContain("const onPerson = panelPlace && panelPlace.door !== 'floor' ? panelPlace.onPerson : null")
-    expect(column).toContain('...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {})')
+    expect(column).toContain('...(onPerson && message.source.authorFaceKey && !isFloorFaceKey(message.source.authorFaceKey) /* session 5 N23: no profile */ ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {})')
   })
 })
 

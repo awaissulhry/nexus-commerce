@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatScanId } from '@nexus/factory-domain/numbering/scan-id'
 import { DEMO_TAG, OTHER_TAG, typo } from '../design-data'
-import { groupOf, hrefOf, isOpenable, looksLikeLabel, matchPages, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords } from './palette-model'
+import { groupOf, hrefOf, isOpenable, isStale, lastAnswerOf, looksLikeLabel, matchPages, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords } from './palette-model'
 
 const pages: PalettePage[] = [
   { id: 'users', label: 'Users', area: 'Admin', href: '/w/DEMO/admin/users' },
@@ -114,10 +114,41 @@ describe('the palette finds records (B-W2a-32)', () => {
     expect(paletteResults('4', { ...source, records: { query: '', state: 'idle', hits: [], total: 0, allHref: null } }).map((result) => result.kind)).toEqual([])
   })
 
-  it('shows an answer only for the query it answers (an older one is still loading)', () => {
+  it('opens an answer only for the query it answers; an older one stays on screen, inert, while this one loads', () => {
     const results = paletteResults('pista r', { ...source, records: answered('pista', [hit('Party', 'CLI-1')]) })
-    expect(results.map((result) => result.kind)).toEqual(['records-state'])
-    expect(results[0]).toMatchObject({ state: 'loading' })
+    expect(results.map((result) => result.kind)).toEqual(['record', 'all'])
+    expect(results.every(isStale)).toBe(true)
+    expect(results.some(isOpenable)).toBe(false)
+  })
+
+  // Video look OFF-02 (1:24.8): typing "Seed Racing" emptied the list to a skeleton at every key — five jumps.
+  it('keeps the last answer on screen while the next query loads: no skeleton once answers were shown', () => {
+    const seed = answered('Seed', [hit('Party', 'CLI-7', 'words', 1), hit('SalesOrder', 'ORD-2026-00007', 'words', 2)], 5)
+    // What the record search holds once "Seed R" is asked (use-record-search.ts: last = lastAnswerOf(the screen's answer)).
+    const loading: PaletteRecords = { query: 'Seed R', state: 'loading', hits: [], total: 0, allHref: '/w/DEMO/search?q=Seed R', last: lastAnswerOf(seed) }
+    const results = paletteResults('Seed R', { ...source, records: loading })
+    expect(results.map((result) => result.kind)).toEqual(['record', 'record', 'all'])
+    expect(results.map((result) => result.id)).toEqual(paletteResults('Seed', { ...source, records: seed }).map((result) => result.id))
+    expect(results.some((result) => result.kind === 'records-state')).toBe(false)
+    // Drawn, never opened: a scanner's Enter waits for this query's answer.
+    expect(results.some(isOpenable)).toBe(false)
+    // Still loading after a second: the rows stay.
+    expect(paletteResults('Seed R', { ...source, records: { ...loading, state: 'slow' } }).map((result) => result.kind)).toEqual(['record', 'record', 'all'])
+    // The answer replaces them, live.
+    const answer = paletteResults('Seed R', { ...source, records: answered('Seed R', [hit('Party', 'CLI-7', 'words', 1)]) })
+    expect(answer.map((result) => [result.kind, isOpenable(result)])).toEqual([['record', true], ['all', true]])
+  })
+
+  it('keeps the last answer through key after key, and lets it go on an error or a query too short', () => {
+    const seed = answered('Seed', [hit('Party', 'CLI-7')])
+    const first: PaletteRecords = { query: 'Seed ', state: 'loading', hits: [], total: 0, allHref: null, last: lastAnswerOf(seed) }
+    expect(lastAnswerOf(first)).toEqual({ query: 'Seed', hits: seed.hits, total: 1, allHref: seed.allHref })
+    expect(lastAnswerOf({ ...first, state: 'slow' })?.query).toBe('Seed')
+    expect(lastAnswerOf({ query: 'Seed R', state: 'error', hits: [], total: 0, allHref: null })).toBeNull()
+    expect(lastAnswerOf({ query: '', state: 'idle', hits: [], total: 0, allHref: null })).toBeNull()
+    // Nothing answered yet (or an empty answer): the skeleton, as before.
+    expect(paletteResults('Seed', { ...source, records: { query: 'Seed', state: 'loading', hits: [], total: 0, allHref: null } }).map((result) => result.kind)).toEqual(['records-state'])
+    expect(paletteResults('Seedx', { ...source, records: { query: 'Seedx', state: 'loading', hits: [], total: 0, allHref: null, last: lastAnswerOf(answered('Seed', [])) } }).map((result) => result.kind)).toEqual(['records-state'])
   })
 
   it('opens a scanned label through the record that has it as its number', () => {

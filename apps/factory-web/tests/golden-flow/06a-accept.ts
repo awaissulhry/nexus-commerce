@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { CUSTOMER } from './01-customer'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
@@ -52,7 +53,10 @@ export default defineStage({
     const order = await flow.step('the order is there, made from the accepted version', async () => {
       const { orders } = await flow.read(sales.page, `/sales/orders?partyId=${flow.state.party.id}`)
       expect(orders.length).toBe(1)
-      return { id: orders[0].id as string, number: orders[0].number as string }
+      // The customer's own number of the order ("#1"): the pay page names it, never the office's SO- number.
+      const own = customerRefOf('ORDER', orders[0].customerSeq as number | null)
+      expect(own, 'the order has a number of the customer’s own').toBeTruthy()
+      return { id: orders[0].id as string, number: orders[0].number as string, own: own! }
     })
     flow.state.order = order
 
@@ -70,7 +74,7 @@ export default defineStage({
       await press(form.getByRole('button', { name: 'Done' }))
       const link = await flow.linkSentTo(to, before)
       const customer = await flow.visitor('customer', link.url)
-      await expect(customer.page.getByText(new RegExp(`^Deposit for order ${order.number}`)).first()).toBeVisible({ timeout: 60_000 })
+      await expect(customer.page.getByText(`Deposit for order ${order.own}`, { exact: true }).first()).toBeVisible({ timeout: 60_000 })
       await expect(customer.page.getByText('Pay by bank transfer').first()).toBeVisible()
       await expect(customer.page.getByText(/IT60/).first()).toBeVisible()
       await flow.shot(customer.page, 'customer-deposit-page')

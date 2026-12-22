@@ -7,7 +7,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
-import { stateOfTile, tileOfState, tilesOf, type TileId } from '../model'
+import { CLAIMS_BAR, stateOfTile, tileOfState, tilesOf, type TileId } from '../model'
 import type { SourcingPageActions, SourcingPageModel } from '../view-model'
 import '../sourcing.css'
 import { ClaimsSection, WithdrawManyDialog } from './ClaimsSection'
@@ -78,7 +78,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
   const counts = model.counts.status === 'ready' ? model.counts.value : null
   const activeTile = tileOfState(address.state)
   const tileClick = (id: TileId) => {
-    actions?.onAddress?.({ state: activeTile === id ? 'current' : stateOfTile(id) })
+    actions?.onAddress?.(CLAIMS_BAR.view(address, activeTile === id ? 'current' : stateOfTile(id)))
     goTo(claimsRef)
   }
   const metrics: Metric[] = tilesOf(counts).map((tile): Metric => ({

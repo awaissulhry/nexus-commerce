@@ -14,6 +14,8 @@ import { PPV_REFUSALS, type PpvDocument, type PpvPostAnswer, type PpvSkip } from
 
 /** The section's view model (PpvSection draws it and fetches nothing). */
 export interface PpvSectionModel {
+  /** N33: the filter bar's term. */
+  readonly filter?: string
   /** Unit costs and differences: the cost grain (money.cost). */
   readonly cost: boolean
   /** The page's period (the API's from/to are its days). */
@@ -120,6 +122,8 @@ export function ppvFindProblem(error: unknown, at: 'RECEIPT' | 'INVOICE'): PpvPh
 // ---- end B-W2b-GB02
 
 export interface PpvSectionActions {
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onMore?: () => void
   onExport?: (rows: readonly PpvRow[], words: PpvCsvWords, fileName: string) => void

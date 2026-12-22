@@ -546,3 +546,44 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
     expect(draw('bar-readonly')).toContain('Your role reads customers and changes none')
   })
 })
+
+// ---- N33: the filter bar ------------------------------------------------------------------------------------------------------
+import { barTermOf, type PartyAddress } from '../../../parties/_shared/model'
+import { CUSTOMERS_BAR } from './model'
+
+describe('N33: the customers’ filter bar and its address', () => {
+  const at = (patch: Partial<PartyAddress> = {}): PartyAddress => ({ f: '', view: 'open', kind: null, taxMode: null, work: null, ...patch })
+
+  it('an old link shows in the bar: a view of one status, the kind, the tax mode, the band’s group', () => {
+    expect(CUSTOMERS_BAR.term(at({ view: 'blocked', kind: 'PERSON', taxMode: 'IT_B2C', work: 'NOT_SENT' }))).toBe('work:NOT_SENT;status:BLOCKED;kind:PERSON;taxMode:IT_B2C')
+    // Views that are no status filter beside the bar.
+    for (const view of ['open', 'riders', 'brands', 'invoice', 'vies', 'all'] as const) expect(CUSTOMERS_BAR.term(at({ view })), view).toBe('')
+  })
+
+  it('a change of the bar never leaves the older form beside the new one; one status is its view, one group stays the band’s door', () => {
+    const old = at({ view: 'blocked', kind: 'PERSON', work: 'NOT_SENT' })
+    expect({ ...old, ...CUSTOMERS_BAR.change(old, 'work:NOT_SENT;status:BLOCKED;kind:PERSON;country:DE,FR') }).toEqual(at({ view: 'blocked', work: 'NOT_SENT', f: 'kind:PERSON;country:DE,FR' }))
+    const several = { ...old, ...CUSTOMERS_BAR.change(old, 'work:NOT_SENT,READY;status:BLOCKED,ARCHIVED') }
+    expect(several).toEqual(at({ view: 'all', f: 'work:NOT_SENT,READY;status:BLOCKED,ARCHIVED' }))
+    expect(CUSTOMERS_BAR.term(several)).toBe('work:NOT_SENT,READY;status:BLOCKED,ARCHIVED')
+    expect({ ...several, ...CUSTOMERS_BAR.change(several, '') }).toEqual(at())
+    // A view of one status takes the place of the bar's statuses; the rest stays.
+    expect({ ...several, ...CUSTOMERS_BAR.view(at({ ...several, f: 'country:DE;status:BLOCKED,ARCHIVED' }), 'prospects') }).toEqual(at({ view: 'prospects', f: 'country:DE' }))
+  })
+
+  it('the list asks the bar’s fields beside its view and its door; the band asks them without the work groups', () => {
+    const address = at({ view: 'active', kind: 'PERSON', work: 'NOT_SENT', f: 'country:DE' })
+    expect(barTermOf(CUSTOMERS_BAR, address)).toBe('country:DE;kind:PERSON')
+    const list = listQueryOf({ ...viewQuery(SIDES.customers, 'active', {}, ''), f: 'work:READY,DONE;country:DE' }, 'needs', null)
+    expect(partyQueryParams(list)).toMatchObject({ f: 'work:READY,DONE;country:DE', status: 'ACTIVE', sort: 'needs' })
+    expect(bandTermsOf(list)).toEqual({ ...viewQuery(SIDES.customers, 'active', {}, ''), f: 'country:DE' })
+    expect(bandTermsOf({ ...list, f: 'work:READY,DONE' })).not.toHaveProperty('f')
+  })
+
+  it('the bar stands in place of Filters ▾ and its chips', () => {
+    const view = readFileSync(new URL('../../../parties/_shared/view/PartiesListView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('FilterChip')
+    expect(view).toContain('filter={model.filter}')
+    expect(readFileSync(new URL('../CustomersPage.tsx', import.meta.url), 'utf8')).toContain('bar={bar}')
+  })
+})

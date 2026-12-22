@@ -1,5 +1,9 @@
 'use client'
 
+import { StepWindow } from '../../step/StepWindow' // N16
+import { customersOf, stepOrderOfRow } from './step-rows' // N16
+import { PairPicture } from '../../../../../lib/orders-sheet/view/PairPicture' // N16: the order's small picture in the step window
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // N16
 import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
 import type { PreferencesValue } from '@nexus/ui/patterns'
@@ -18,8 +22,9 @@ import { SheetPicturesProvider } from '../../../../../lib/orders-sheet/pictures'
 import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
-import { isSheetFilter } from './api'
-import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilesOf } from './map'
+import { isSheetFilter, type SheetRowRead } from './api'
+import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
+import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilePressed, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -32,10 +37,11 @@ import { SheetPictureWindow } from './windows/SheetPictureWindow'
 import { GiveDesignerWindow } from './windows/GiveDesignerWindow' // owb-of4
 import { LineMockupWindow } from './windows/LineMockupWindow' // owr-s5-f1011 (row 41): a piece's picture opens its mockup
 import { ConfirmOrderWindow } from '../../draft/ConfirmOrderWindow' // owb-of4 (lead): THE Confirm window for bulk Confirm
+import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { fixedDepartments } from '../../../../../lib/department/model'
+import { ListFilterBar, useNoRows } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import './office-sheet.css'
-
-/** The tiles that are the filter they set (pressed while it is shown): Incoming, Waiting for the print, In production, Ready to ship. */
-const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'inProduction', 'readyToShip'])
 
 /**
  * owb-of3 step 4 — Sales › Orders, the Sheet: the ONE orders sheet part (kind `office`) on of1's sheet read — Draft and Sent orders
@@ -46,7 +52,7 @@ const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'in
  */
 export function OfficeSheetPage() {
   return (
-    <WithMessages namespaces={['orders', NS, 'order-life']}>
+    <WithMessages namespaces={['orders', NS, 'order-life', 'department']}>
       <Page />
     </WithMessages>
   )
@@ -58,6 +64,7 @@ function Page() {
   // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" → Finance › Prices by customer, for pricelists.view WITH the price grain only.
   const session = useOfficeSession()
   const pricesHref = session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null
+  const say = useT('department') // N33: the departments' names, as the sheet's cells say them
   const locale = useLocale()
   const [q, setQ] = useState(model.q)
   const sent = useRef(model.q)
@@ -90,6 +97,14 @@ function Page() {
       // kept for this visit only
     }
   }
+  // N16 (Session 3; picture 19): the order's small picture in "Move N orders to a step" — the row's own (its first line's front, else the order's).
+  const pictureOf = (row: SheetRowRead) => (
+    <PairPicture
+      pair={{ front: sheetPairOf(row.pictures)?.front ?? null, back: null }}
+      words={{ both: '', front: '' }}
+      fallback={<RecordPicture source={model.pictures.sourceOf({ kind: row.kind })} recordId={row.id} number={row.number ?? ''} size="cell" read={model.pictures.read} />}
+    />
+  )
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
@@ -107,6 +122,26 @@ function Page() {
     />
   )
 
+  // N33 (the Owner, 2026-12-17: "Wherever there is a grid … a collapsible filter bar"): ONE bar above the Sheet and the List.
+  const bar = listFilter(ORDER_SHEET_FILTERS, {
+    drawn: true,
+    term: model.bar,
+    onTerm: actions.onBar,
+    words: {
+      status: (state) => t(`office.filter.${state}`),
+      waits: (side) => t(`office.bar.waits.${side}`),
+      kind: (kind) => t(`office.bar.kind.${kind}`),
+      deposit: (state) => t(`office.bar.deposit.${state}`), // FR-11
+      stage: (stage) => t(`office.bar.stage.${stage}`), // FR-11
+    },
+    labels: { person: t('office.bar.person') },
+    // FR-11 (R2 #4–#5): the doors' own terms (Today's flow strip and deposit panel, Sales reports' backlog) — drawn only while a door set them.
+    hide: ['deposit', 'stage'],
+    says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
+  })
+  const { refused, instead: empty } = useNoRows(bar, model.rows?.length)
+  const problem = refused ? null : model.problem
+
   return (
     <div className="fw-osp">
       {/* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles first (a press filters), then the sheet's
@@ -118,8 +153,9 @@ function Page() {
           // work orders (workorders.view, the board's own right); anyone else: its filter, as before.
           tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null).map((tile) => {
             const id = tile.id as keyof typeof TILE_LOOK
-            const filter = TILES.find((item) => item.id === id)?.filter
-            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: PRESSES.has(id) && filter === model.filter }
+            const own = TILES.find((item) => item.id === id)
+            // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
+            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
             return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, ...door }
           })}
         />
@@ -137,11 +173,13 @@ function Page() {
         />
       )}
 
+      <ListFilterBar filter={bar} />
+
       <SheetPicturesProvider value={model.pictures}>
         {model.view === 'list' ? (
           <>
-            {model.problem && <Banner tone="danger" title={model.problem} />}
-            <OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk} loading={model.loading} onOpen={actions.onOpen} />
+            {problem && <Banner tone="danger" title={problem} />}
+            <OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk} loading={model.loading} empty={empty} onOpen={actions.onOpen} />
           </>
         ) : (
           <OrdersSheet
@@ -204,7 +242,8 @@ function Page() {
             bulk={actions.bulk}
             live={{ lastChange: model.lastChange, flashKeys: model.flashKeys }}
             loading={model.loading}
-            error={model.problem}
+            error={problem}
+            empty={empty} // N33
           />
         )}
       </SheetPicturesProvider>
@@ -217,7 +256,7 @@ function Page() {
             pickColumns(columnsOfPreferences(next))
             setCustomising(false)
           }}
-          allColumns={OFFICE_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? t('office.customise.act') : t(`part.col.${id}`) }))}
+          allColumns={OFFICE_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? t('office.customise.act') : t(`part.col.${id}`), ...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {}) }))}
           defaultVisible={OFFICE_COLUMNS}
           pageSizeChoices={[]}
           sortFieldOptions={[]}
@@ -234,7 +273,7 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}
@@ -245,6 +284,21 @@ function Page() {
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'ship' && <ShipWholeOrderWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
+      {/* N16 (owner round 2026-12-17, Session 3): Move N to a step… — the ONE step window (the order page's own). */}
+      {shown?.kind === 'step' && (
+        <StepWindow
+          open
+          onClose={close}
+          orders={shown.rows.flatMap((row) => {
+            const order = stepOrderOfRow(row)
+            return order ? [{ ...order, picture: pictureOf(row) }] : []
+          })}
+          stays={shown.stays}
+          customers={customersOf(shown.rows)}
+          prefix={model.prefix}
+          onDone={(words) => done(words)}
+        />
+      )}
     </div>
   )
 }

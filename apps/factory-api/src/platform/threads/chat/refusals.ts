@@ -18,6 +18,18 @@ const CODE_OF: Readonly<Record<ChatRefusalCode, ErrorCode>> = Object.freeze({
   DELETE_OWN_ONLY: 'forbidden',
   SYSTEM_LINE: 'conflict',
   GROUP_DELETED: 'conflict',
+  // session 5 (N23): a chat with the floor is the office's to shape; a customer's price words never reach the floor.
+  BRIDGE_OFFICE_PICKS: 'conflict',
+  BRIDGE_PRICE: 'conflict',
+  BRIDGE_NO_MAIL: 'conflict',
+  BRIDGE_FILE_NOT_READY: 'conflict',
+  BRIDGE_FILE_NOT_WAITING: 'conflict',
+  BRIDGE_FILE_OTHERS: 'conflict',
+  // next round PR-11 (D2 = A): Hide, the way back of Show.
+  BRIDGE_HIDE_NOT_READY: 'conflict',
+  BRIDGE_FILE_BRANDS_OWN: 'conflict',
+  BRIDGE_FILE_FLOORS_OWN: 'conflict',
+  BRIDGE_FILE_NOT_SHOWN_HERE: 'conflict',
 })
 
 /** Who is refused: the office, or a portal person in their language. */

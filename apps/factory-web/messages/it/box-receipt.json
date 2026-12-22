@@ -1,0 +1,87 @@
+{
+  "box": "Collo {seq}",
+  "empty": "Nessun contenuto indicato",
+  "pieces_one": "{count} capo",
+  "pieces_other": "{count} capi",
+  "piecesWord": "capi",
+  "count_one": "{received} di {count} collo ricevuto",
+  "count_other": "{received} di {count} colli ricevuti",
+  "receive": "Ricevuto",
+  "receiveOf": "Ricevuto: collo {seq}",
+  "undo": "Annulla",
+  "undoOf": "Annulla: il collo {seq} non è ricevuto",
+  "saving": "Salvataggio…",
+  "receivedWord": "Ricevuto:",
+  "receivedBy": "{when}, {who}",
+  "by": {
+    "factory": "la fabbrica"
+  },
+  "markAll_one": "Segna {count} ricevuto",
+  "markAll_other": "Segna tutti i {count} colli ricevuti",
+  "markOther_one": "Segna l'altro {count} ricevuto",
+  "markOther_other": "Segna gli altri {count} ricevuti",
+  "showAll": "Mostra tutto ({count})",
+  "showLess": "Mostra meno",
+  "showAllOf": "Mostra tutto il contenuto del collo {seq}",
+  "showLessOf": "Mostra meno del collo {seq}",
+  "toCome_one": "Il collo {boxes} deve ancora arrivare.",
+  "toCome_other": "I colli {boxes} devono ancora arrivare.",
+  "allReceived_one": "Il collo è ricevuto.",
+  "allReceived_other": "Tutti i {count} colli sono ricevuti.",
+  "failed": "Non salvato. Riprovare.",
+  "retry": "Riprova",
+  "state": {
+    "PACKING": "non ancora partita",
+    "ON_THE_WAY": "in viaggio",
+    "TO_OUR_WAREHOUSE": "in viaggio verso il magazzino della fabbrica",
+    "AT_OUR_WAREHOUSE": "nel magazzino della fabbrica",
+    "DELIVERED": "consegnata",
+    "CAME_BACK": "tornata in fabbrica",
+    "CANCELLED": "annullata"
+  },
+  "held": {
+    "office": {
+      "NOT_LEFT": "La spedizione non è ancora partita: i colli si ricevono dopo la partenza.",
+      "CANCELLED": "La spedizione è annullata.",
+      "CAME_BACK": "La spedizione è tornata in fabbrica.",
+      "AT_OUR_WAREHOUSE": "La spedizione è nel nostro magazzino: il cliente riceve i colli dopo l'inoltro.",
+      "DELIVERED": "L'ultimo collo ha reso la spedizione consegnata. Per annullare un collo, prima annulla la consegna sulla spedizione."
+    },
+    "portal": {
+      "NOT_LEFT": "La spedizione non è ancora partita dalla fabbrica: potete segnare i colli ricevuti dopo la partenza.",
+      "CANCELLED": "La spedizione è annullata.",
+      "CAME_BACK": "La spedizione è tornata in fabbrica.",
+      "AT_OUR_WAREHOUSE": "I colli passano prima dal magazzino della fabbrica: potete segnarli ricevuti dopo l'inoltro.",
+      "DELIVERED": "La spedizione è consegnata. Per annullare un collo, chiedete alla fabbrica."
+    }
+  },
+  "page": {
+    "title": "Collo {seq} di {count}",
+    "received": "Collo {seq} ricevuto",
+    "shipment": "Spedizione {number}, {state}",
+    "inside_one": "capo all'interno",
+    "inside_other": "capi all'interno",
+    "whole": "Apri tutta la spedizione",
+    "alsoIn": "Anche un'altra azienda ha un collo con questo codice:"
+  },
+  "notFound": {
+    "title": "Non trovato",
+    "text": "Nessun collo con questo codice. Controllare il codice sull'etichetta."
+  },
+  "signIn": {
+    "title": "Accesso per vedere questo collo",
+    "text": "Dove si trova il vostro account?",
+    "portal": "Ricevo la merce (portale clienti)",
+    "office": "Lavoro in fabbrica (ufficio)"
+  },
+  "unavailable": {
+    "title": "La pagina non si è aperta",
+    "text": "Il server della fabbrica non ha risposto. Riprovare tra poco."
+  },
+  "card": {
+    "title": "Colli ricevuti",
+    "what": "Cosa c'è in ogni collo e quali sono arrivati.",
+    "loading": "Lettura dei colli…",
+    "failed": "Non è stato possibile leggere i colli."
+  }
+}

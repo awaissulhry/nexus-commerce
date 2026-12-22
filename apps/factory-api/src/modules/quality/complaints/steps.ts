@@ -24,6 +24,7 @@ import {
   type StatusMove,
 } from '@nexus/factory-domain/quality/complaints/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { followInCommand } from '../../../platform/threads/followers'
@@ -101,7 +102,11 @@ export interface ChangeBody {
 const TEXT_FIELDS = ['customerRef', 'size', 'serial', 'batchNumber', 'internalNote'] as const
 const ID_FIELDS = ['contactId', 'salesOrderId', 'shipmentId', 'returnId', 'styleId'] as const
 
-/** PATCH /quality/complaints/:complaintId: while new with `log`, once triaged with `manage`. */
+/**
+ * PATCH /quality/complaints/:complaintId: while new with `log`, once triaged with `manage`. A change that changes nothing (every value
+ * sent is the complaint's already) writes nothing: no version move, no audit row, no event; the complaint is answered as it is
+ * (core/nothing-changed.ts).
+ */
 export async function changeComplaint(caller: CommandCaller, complaintId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ complaint: ComplaintView; warnings: Issue[] }> {
   const { context, complaint: seen } = await officeComplaint(caller, complaintId, QUALITY_COMPLAINTS_LOG)
   const { result } = await command(caller, { name: 'complaints.change', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
@@ -164,10 +169,11 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
         },
         problems,
         warnings,
+        { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG }, // FR-1: words of a garment the person reaches only
       )
     }
     if (problems.length > 0) refuse(problems, 'The complaint cannot be changed like this.')
-    if (fields.length === 0) return { complaintId: row.id, warnings }
+    if (fields.length === 0) throw new NothingChanged(warnings)
     const after = await touchComplaint(tools, row, data)
     const before: Record<string, unknown> = {}
     const changed: Record<string, unknown> = {}
@@ -184,7 +190,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
     tools.audit({ recordType: COMPLAINT_RECORD, recordId: row.id, companyId: row.companyId, before: { ...before, version: row.version }, after: { ...changed, fields, version: after.version } })
     tools.emit({ type: 'complaint.changed', subject: row.id, companyId: row.companyId, payload: { complaintId: row.id, number: row.number, fields } })
     return { complaintId: row.id, warnings }
-  })
+  }).catch(ifNothingChanged((warnings: Issue[]) => ({ result: { complaintId: seen.id, warnings }, replayed: false })))
   return { complaint: await recordOf(caller, result.complaintId), warnings: result.warnings }
 }
 

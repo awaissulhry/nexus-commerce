@@ -21,7 +21,8 @@
     "offline": "Offline — this waits until you are back online.",
     "busy": "A change is being sent.",
     "unknown": "The count is not known yet.",
-    "nothingUnread": "Nothing unread here."
+    "nothingUnread": "Nothing unread here.",
+    "filtered": "This marks every notification of “{tab}”, also the ones the filter hides: clear the filter first."
   },
   "tabs": {
     "title": "Which ones"
@@ -369,6 +370,29 @@
         "workOrderChangeProposed": "{actor} proposes a work order change on {record}",
         "workOrderChangeApplied": "{actor} applied the work order change on {record}",
         "workOrderChangeDeclined": "{actor} left the work order change on {record} as is"
+      },
+      "orders": {
+        "customerApprovedDesign": "{customer} approved the design of {record}",
+        "customerApprovedDesignChanges": "{customer} approved the design of {record} with changes: read them in its thread",
+        "customerRefusedDesign": "{customer} refused the design of {record}: it waits on us",
+        "customerAcceptedChange": "{customer} accepted the changed order {record}",
+        "customerRefusedChange": "{customer} refused the changed order {record}: it waits on us",
+        "customerApprovedSample": "{customer} approved the sample of {record}",
+        "customerApprovedSampleChanges": "{customer} approved the sample of {record} with changes: read them in its thread",
+        "customerRefusedSample": "{customer} refused the sample of {record}: it waits on us",
+        "customerApprovedColour": "{customer} approved the colour of {record}",
+        "customerApprovedColourChanges": "{customer} approved the colour of {record} with changes: read them in its thread",
+        "customerRefusedColour": "{customer} refused the colour of {record}: it waits on us",
+        "customerApprovedLeather": "{customer} approved the leather of {record}",
+        "customerApprovedLeatherChanges": "{customer} approved the leather of {record} with changes: read them in its thread",
+        "customerRefusedLeather": "{customer} refused the leather of {record}: it waits on us",
+        "customerPaid": "{customer} says it paid for order {record}: record the payment, or say it did not arrive",
+        "customerAskedFile": "{customer} asks for a file on {record}: send it from its chat",
+        "customerAskedFileAgain": "{customer} asks again for a file on {record}: send another one from its chat",
+        "customerSentDocument": "{customer} marked the document we asked for on {record} as sent",
+        "customerSentMeasurements": "{customer} marked the measurements we asked for on {record} as sent",
+        "customerAnsweredMessage": "{customer} marked our message on {record} as answered",
+        "customerDidTask": "{customer} marked our request on {record} as done"
       }
     },
     "fallback": "News on {record}",

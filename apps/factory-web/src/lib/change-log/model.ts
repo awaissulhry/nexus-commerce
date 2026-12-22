@@ -1,3 +1,4 @@
+import type { DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionFaceOf, ORDER_LOG_ACTIONS, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
 import { DEFAULT_TIME_ZONE, formatTime } from '../i18n/format'
@@ -26,6 +27,8 @@ export type LogValue =
   | { readonly kind: 'TEXT'; readonly text: string }
   | { readonly kind: 'COUNT'; readonly n: number }
   | { readonly kind: 'PICTURE'; readonly fileId: string | null }
+  /** N22: which of the three private things the designers see. */
+  | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
 
 /** One row of the log as this web reads it. A face or subject kind it does not know stays a string (drawn neutrally). */
 export interface LogRow {
@@ -179,10 +182,17 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, 'all'>>>> = {
   CHANGE_ACCEPTED: 'asks',
+  // s2-lines-tabs: the new lines the customer asks for after Confirm.
+  LINE_ASKED: 'asks',
+  LINE_ASK_CHANGED: 'asks',
+  LINE_ASK_WITHDRAWN: 'asks',
+  LINE_ASK_CONFIRMED: 'asks',
+  LINE_ASK_REFUSED: 'asks',
   DRAFT_CHANGED: 'lines',
   LINES_ADDED: 'lines',
   LINE_CHANGED: 'lines',
   LINE_TAKEN_OUT: 'lines',
+  LINE_PUT_BACK: 'lines', // s2-sent-lines
   PEOPLE_CHANGED: 'lines',
   PRICES_TAKEN: 'lines',
   PROMISE_MOVED: 'dates',

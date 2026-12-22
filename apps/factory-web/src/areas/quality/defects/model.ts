@@ -15,14 +15,17 @@ import {
   type DispositionOutcome,
   type QualityStage,
 } from '@nexus/factory-domain/quality/defects/rules'
+import { DEFECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { LiveState } from '../_shared/model'
 import type { Causes, Coverage, DefectCategory, DefectCode, DefectEdit, Disposition, DispositionEdit, Dispositions, Grades, Library, NewDefectBody, NewDispositionBody, OutcomeOption, Severity } from './api'
 import type { NewCauseDraft, NewGradeDraft } from './vocabulary'
 
 /**
  * The rules of Quality › Defects & dispositions (SCR-079; design quality.defects df-tabs, df-library, df-dispositions,
- * df-drawer, df-retire), without React and without the API: the address (tab, rows, search, the open code, a new one),
+ * df-drawer, df-retire), without React and without the API: the address (tab, filters, search, the open code, a new one),
  * the library as a tree (category › defect), a cell's change → the PATCH it sends (or why not, in our words), the save
  * marks, the held reasons said before the click, the drafts of a new defect and a new disposition (the domain's own
  * checks, at their fields), the stock action of a code in our words, the CSV. Message keys are the `defects` catalogue's.
@@ -36,13 +39,10 @@ export type Tab = (typeof TABS)[number]
 export const BUILT_TABS: readonly Tab[] = TABS
 export type BuiltTab = Tab
 
-/** The library's rows: every code, the active ones, the retired ones. */
-export const LIBRARY_VIEWS = ['all', 'active', 'retired'] as const
-export type LibraryView = (typeof LIBRARY_VIEWS)[number]
-
 export interface Address {
   readonly tab: BuiltTab
-  readonly view: LibraryView
+  /** N33: the filter bar of the library (`?f=`; an older link's `?view=active|retired` is its Status). */
+  readonly f: string
   readonly q: string
   /** `?open=<id>`: a code in its drawer (a defect or a category; on Dispositions a disposition). */
   readonly open: string | null
@@ -57,7 +57,7 @@ export function addressOf(params: Params): Address {
   const view = params?.get('view')
   return {
     tab: tab && (TABS as readonly string[]).includes(tab) ? (tab as Tab) : 'defects',
-    view: view && (LIBRARY_VIEWS as readonly string[]).includes(view) ? (view as LibraryView) : 'all',
+    f: withOlder(DEFECT_FILTERS, termOfAddress(params), { status: view === 'active' || view === 'retired' ? view : null }),
     q: (params?.get('q') ?? '').slice(0, 80),
     open: params?.get('open') || null,
     isNew: params?.get('new') === '1',
@@ -68,8 +68,8 @@ export function addressOf(params: Params): Address {
 export function queryOf(address: Partial<Address> & Pick<Address, 'tab'>): string {
   const query = new URLSearchParams()
   if (address.tab !== 'defects') query.set('tab', address.tab)
-  if (address.view && address.view !== 'all') query.set('view', address.view)
   if (address.q) query.set('q', address.q)
+  if (address.f) query.set('f', address.f)
   if (address.open) query.set('open', address.open)
   if (address.isNew) query.set('new', '1')
   const text = query.toString()
@@ -84,7 +84,7 @@ export interface LibraryRow {
   readonly code: DefectCode
   /** The category (a category: itself). */
   readonly category: DefectCode
-  /** A category: its defects (all of them, whatever the view shows). */
+  /** A category: its defects (all of them, whatever the bar shows). */
   readonly defects: number
 }
 
@@ -97,19 +97,26 @@ export function matches(code: Pick<DefectCode, 'code' | 'labelIt' | 'labelEn' | 
   return [code.code, code.labelIt, code.labelEn, ...Object.values(code.labelI18n)].some((text) => fold(text).includes(query))
 }
 
-const inView = (code: Pick<DefectCode, 'active'>, view: LibraryView): boolean => view === 'all' || (view === 'active' ? code.active : !code.active)
+type CodeOf = Pick<LibraryRow, 'kind' | 'code'>
+/** What a code answers to the bar. A category has no class and no stages of its own; a defect with no stage applies at every one. */
+const CODE_VALUES: RowValues<typeof DEFECT_FILTERS, CodeOf> = {
+  severity: ({ kind, code }) => (kind === 'defect' ? code.severity : null),
+  stage: ({ kind, code }) => (kind === 'category' ? null : code.stages.length === 0 ? QUALITY_STAGES : code.stages),
+  status: ({ code }) => (code.active ? 'active' : 'retired'),
+}
 
 /**
- * The rows the list frame draws: each category, then its defects under it. A category shows when it is in the view and
- * matches the search, or when one of its defects does (then only those defects show).
+ * The rows the list frame draws: each category, then its defects under it. A category shows when the filter bar and the
+ * search find it, or when they find one of its defects (then only those defects show).
  */
-export function libraryRows(library: Pick<Library, 'categories'> | null, view: LibraryView, q: string): LibraryRow[] {
+export function libraryRows(library: Pick<Library, 'categories'> | null, term: string, q: string): LibraryRow[] {
   if (!library) return []
+  const passes = rowTest<typeof DEFECT_FILTERS, CodeOf>(DEFECT_FILTERS, readTerm(DEFECT_FILTERS, term, () => true).asks, CODE_VALUES, '')
   const rows: LibraryRow[] = []
   for (const category of library.categories) {
-    const own = inView(category, view) && matches(category, q)
-    // A search that names the category shows all its defects (in the view); else the defects that match themselves.
-    const defects = category.defects.filter((defect) => inView(defect, view) && (matches(defect, q) || (!!q.trim() && matches(category, q))))
+    const own = passes({ kind: 'category', code: category }) && matches(category, q)
+    // A search that names the category shows all its defects (that the bar finds); else the defects that match themselves.
+    const defects = category.defects.filter((defect) => passes({ kind: 'defect', code: defect }) && (matches(defect, q) || (!!q.trim() && matches(category, q))))
     if (!own && defects.length === 0) continue
     rows.push({ id: category.id, kind: 'category', code: category, category, defects: category.defects.length })
     for (const defect of defects) rows.push({ id: defect.id, kind: 'defect', code: defect, category, defects: 0 })

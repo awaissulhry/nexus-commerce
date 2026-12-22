@@ -154,14 +154,14 @@ export function FieldDialog({ model, actions }: { model: FieldDialogModel; actio
                       checked={draft.type === type}
                       selected={draft.type === type}
                       onChange={() => set({ type })}
-                      title={
-                        <span className="fw-flds-type">
-                          <span className="fw-flds-type-picture">
-                            <Icon size={20} aria-hidden />
-                          </span>
-                          {t(`type.${type}`)}
+                      // ds-look-end (the claim link's 1.7, same family): the 32 px picture is the DS card's `leading` tile, not part of the
+                      // title — inside the title it made the title's line 32 px tall and the radio sat 7 px above the words.
+                      leading={
+                        <span className="fw-flds-type-picture" aria-hidden>
+                          <Icon size={20} aria-hidden />
                         </span>
                       }
+                      title={t(`type.${type}`)}
                       description={t(`typeHint.${type}`)}
                     />
                   )

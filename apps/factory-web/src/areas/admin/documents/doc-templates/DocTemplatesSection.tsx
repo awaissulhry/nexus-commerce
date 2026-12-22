@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { problemKey, type Loaded } from '../../shared/model'
 import type { CompanyOption } from '../model'
 import { refusalOf } from '../template-editor/model'
@@ -33,6 +34,7 @@ export function DocTemplatesSection({ companies, askedCompany, onView, onCompany
     () => (companies.items ? companies.items.filter((company) => company.status === 'ACTIVE').map((company) => ({ id: company.id, name: company.legalName })) : session.companies.map((company) => ({ id: company.id, name: company.name }))),
     [companies.items, session.companies],
   )
+  const { f, onBar } = useBarTerm() // N33
   const companyId = askedCompany ?? session.company?.id ?? choices[0]?.id ?? null
   const [read, setRead] = useState<ListRead<DocumentTemplatesAnswer>>({ status: 'loading' })
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -98,7 +100,7 @@ export function DocTemplatesSection({ companies, askedCompany, onView, onCompany
   }
 
   const legal = companies.items?.find((company) => company.id === companyId) ?? null
-  const model: DocTemplatesModel = { prefix, companies: choices, companyId, read, selected, confirm, busy, notice, asOf, updates, legalMissing: legal ? legal.legalMissing : null }
+  const model: DocTemplatesModel = { prefix, companies: choices, companyId, read, f, selected, confirm, busy, notice, asOf, updates, legalMissing: legal ? legal.legalMissing : null }
 
   return (
     <DocTemplatesView
@@ -106,6 +108,7 @@ export function DocTemplatesSection({ companies, askedCompany, onView, onCompany
       actions={{
         onView,
         onCompany,
+        onBar, // N33
         onSelect: setSelected,
         onRetry: () => {
           setRead({ status: 'loading' })

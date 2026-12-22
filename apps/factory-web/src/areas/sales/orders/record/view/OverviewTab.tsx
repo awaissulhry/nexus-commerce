@@ -17,9 +17,8 @@ import { RequestsCard } from './overview/RequestsCard'
 import { LinkedCard } from './overview/LinkedCard'
 import { FactsCard } from './overview/FactsCard'
 // ---- end F-OO-100
-import { OrderTextCard } from './overview/FlowParts' // owb-of5 step 2: "The order as it was written" (a text order)
-import { remakeLinkOf } from './overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order's door (only with its number)
-import { NOTHING_WRITTEN } from '../../../../../lib/order-draft/written' // owr-buildc-f5f6s (row 13): a remake with nothing written
+import { OrderAfterPrintNotice } from './AfterPrintNotice' // s3-after-print (N11): the customer changed a file after the print
+import { MessageSection } from './overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
 import { FlowProgressCard } from './overview/FlowProgressCard' // owr-ord-fin1: the design's "Progress by line" (rec.js:103)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
 // old overview.css moved there: F-OO-201's pairs and the shared card row). Imported after the cards, where overview.css was. ----
@@ -79,17 +78,17 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
 // "Progress by line" only while the order is in production (before, the lines sit inside the hero; owr-ord-fin1: the design's own card,
 // FlowProgressCard — its lines with their place, basket and worker, no stage counts), then the cards FLOW in two
 // columns in the design's order: Asks & changes · People · Next dates · Linked records · Order facts · Custom fields.
-// owb-of5 step 2 (design § 5g): an order that came as text keeps "The order as it was written" — the customer's words and files.
+// N32 (owner round 2026-12-17, Session 3): the message card — who, when, the whole text, the files big, Reply — right under "Where it is
+// now"; it took the place of "The order as it was written" at the tab's end. A remake is said by the band's tag and Linked records.
 function FlowOverview({ order, model, actions, customFields, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; customFields?: ReactNode; waiting: ReturnType<typeof orderWaitingOf> }) {
   if (!model.flow) return null
   const life = lifeOfOrder(order, model.flow.legs).life
-  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-240): a remake keeps the written card even with nothing written (once the request's
-  // words are read), its head the flag "Remake of <number>" — the order read's remakeOf (null when this reader may not see that order).
-  const remake = remakeLinkOf(model.prefix, order.remakeOf)
-  const written = model.flow.text ?? (order.remakeOf && model.flow.textRead !== false ? NOTHING_WRITTEN : null)
   return (
     <Overview>
+      {/* s3-after-print (N11): the customer changed a file after the print — on top until Seen, as on Files. */}
+      <OrderAfterPrintNotice order={order} model={model} actions={actions} />
       <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
+      {model.page ? <MessageSection model={model.page.message.model} actions={model.page.message.actions} mayReply={model.page.mayReply} /> : null}
       {/* owr-ord-fin1 (prototype rec.js:103, :71): pic · Piece · Where it is · Basket · Worker, "N lines, N pieces.", All lines. */}
       {life === 'IN_PRODUCTION' ? <FlowProgressCard order={order} model={model} /> : null}
       <OverviewFlow>
@@ -100,7 +99,6 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
         <FactsCard order={order} model={model} actions={actions} />
         {customFields}
       </OverviewFlow>
-      {written ? <OrderTextCard card={written} remake={remake} /> : null}
     </Overview>
   )
 }

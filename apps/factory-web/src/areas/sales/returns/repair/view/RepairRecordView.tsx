@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Send, ShieldCheck } from 'lucide-react'
@@ -243,7 +244,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 { label: t('newRepair.kind'), value: t(`kind.${repair.kind}`) }, // owr-b-22a (B3): the kind, out of the band
                 { label: t('intake.serial'), value: repair.garment.serial ?? '—' },
                 { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, repair.garment.size].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
-                { label: t('intake.made'), value: found ? t('newRepair.garmentFacts', { day: dayWords(found.madeOn), workOrder: found.workOrderNumber, batch: found.batchNumber ?? '—' }) : t('intake.notOurs') },
+                { label: t('intake.made'), value: found ? t('newRepair.garmentFacts', { day: dayWords(found.madeOn), workOrder: found.workOrderNumber ?? '—', batch: found.batchNumber ?? '—' }) : repair.garment.hidden ? t(`intake.hidden.${repair.garment.hidden}`) : t('intake.notOurs') }, // FR-1
                 { label: t('intake.received'), value: repair.receivedAt ? <InstantText value={repair.receivedAt} /> : t('stage.AWAITING_GOODS') },
                 { label: t('intake.ddt'), value: repair.inboundDdt ? t('intake.ddtValue', { number: repair.inboundDdt.number, date: repair.inboundDdt.date ? dayWords(repair.inboundDdt.date) : '—' }) : repair.receivedAt ? t('intake.noDdt') : '—' },
                 { label: t('intake.source'), value: repair.source.returnLine ? <Link className="fw-q-link fw-q-code" href={returnHref(prefix, repair.source.returnLine.returnId, '?tab=inspection')}>{t('intake.fromLine', { number: repair.source.returnLine.returnNumber, seq: repair.source.returnLine.seq })}</Link> : repair.source.complaint ? <Link className="fw-q-link fw-q-code" href={`${prefix}/quality/complaints/${encodeURIComponent(repair.source.complaint.id)}`}>{repair.source.complaint.number}</Link> : t('source.HAND') },
@@ -266,7 +267,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
               <p className="fw-q-hint">{can.filesRead ? t('intake.noPhotos') : t('held.right.filesRead')}</p>
             ) : (
               <div className="fw-rr-photos">
-                {model.photos.map((photo) => (photo.src ? <img key={photo.id} className="fw-rr-photo" src={photo.src} alt={photo.name} /> : <span key={photo.id} className="fw-rr-photo" role="img" aria-label={photo.name} />))}
+                {model.photos.map((photo) => (photo.src ? <StoreImage key={photo.id} className="fw-rr-photo" src={photo.src} alt={photo.name} /> : <span key={photo.id} className="fw-rr-photo" role="img" aria-label={photo.name} />))}
               </div>
             )}
             {/* owr-gh-c-visual-p3 (V02-P29): the DS drop zone (drag or click, its words in the person's language), never the browser's raw

@@ -190,13 +190,15 @@ const WAITS_FOR_US: Words = Object.freeze({ it: 'Aspetta la nostra risposta', en
 const CLOSED_WORDS: Readonly<Record<'ACCEPTED' | 'REFUSED' | 'WITHDRAWN', Words>> = Object.freeze({
   ACCEPTED: { it: 'Accettata', en: 'Accepted' },
   REFUSED: { it: 'Rifiutata', en: 'Refused' },
-  WITHDRAWN: { it: 'Ritirata dal cliente', en: 'Withdrawn by the customer' },
+  // By the customer, or with its order (closed or cancelled): the state alone does not say which, so no name.
+  WITHDRAWN: { it: 'Ritirata', en: 'Withdrawn' },
 })
 
 /**
  * What the office may answer, from the request's state and its counter's: an OPEN request is accepted, countered (every kind but
  * a resume) or refused; a COUNTERED one waits for the customer, is accepted once the customer said yes (it is carried out with
- * the counter), and refused once the counter lapsed (it is countered only once); an answered or withdrawn one takes nothing.
+ * the counter; owr-s3-asks: or refused, its yes put back in the same step), and refused once the counter lapsed (it is countered
+ * only once); an answered or withdrawn one takes nothing.
  */
 export function officeAnswersOf(request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, counter: CounterState | null): OfficeAnswers {
   if (request.status === 'OPEN') return { accept: true, refuse: true, counter: isCounterable(request.kind), waitingOn: 'US', words: WAITS_FOR_US }
@@ -205,7 +207,9 @@ export function officeAnswersOf(request: { readonly kind: OrderRequestKind; read
     case 'WAITING':
       return { accept: false, refuse: false, counter: false, waitingOn: 'CUSTOMER', words: COUNTER_STATE_WORDS.WAITING.office }
     case 'AGREED':
-      return { accept: true, refuse: false, counter: false, waitingOn: 'US', words: COUNTER_STATE_WORDS.AGREED.office }
+      // owr-s3-asks (N14 item 10): refused too, when the order moved on — the customer's yes is put back in the same step (the API keeps
+      // that step's own rights: sales/change-requests/refuse-agreed.ts).
+      return { accept: true, refuse: true, counter: false, waitingOn: 'US', words: COUNTER_STATE_WORDS.AGREED.office }
     case 'REFUSED':
       // The customer's no withdraws the request (the approvals' settle); until it has, nothing is answered.
       return { accept: false, refuse: false, counter: false, waitingOn: null, words: COUNTER_STATE_WORDS.REFUSED.office }
@@ -221,7 +225,7 @@ export type OfficeAnswer = 'ACCEPTED' | 'REFUSED' | 'COUNTERED'
 export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, counter: CounterState | null): Issue | null {
   const may = officeAnswersOf(request, counter)
   if (answer === 'ACCEPTED' ? may.accept : answer === 'REFUSED' ? may.refuse : may.counter) return null
-  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', message: 'The customer withdrew this request.' }
+  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', message: 'This request is withdrawn.' }
   if (request.status === 'ACCEPTED' || request.status === 'REFUSED') return { path: `request/${request.status}`, message: 'This request is already answered.' }
   if (request.status === 'OPEN') return { path: 'request/RESUME', message: 'A resume is accepted or refused: the pause is the customer’s to end.' }
   const state = counter ?? 'LAPSED'
@@ -229,9 +233,7 @@ export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly ki
     state === 'WAITING'
       ? 'Our counter-offer waits for the customer’s answer: they answer it first.'
       : state === 'AGREED'
-        ? answer === 'COUNTERED'
-          ? 'We countered this request already: the customer said yes, accept it to carry it out.'
-          : 'The customer said yes to our counter-offer: accept the request to carry it out.'
+        ? 'We countered this request already: the customer said yes, accept it to carry it out, or refuse it with words.'
         : state === 'REFUSED'
           ? 'The customer said no to our counter-offer: the request is withdrawn.'
           : answer === 'COUNTERED'

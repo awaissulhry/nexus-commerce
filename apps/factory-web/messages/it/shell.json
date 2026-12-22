@@ -56,8 +56,8 @@
       "main": "Principali",
       "customers": "Clienti",
       "incoming": "In arrivo",
-      "incomingWaiting_one": "In arrivo, {count} ferma da noi",
-      "incomingWaiting_other": "In arrivo, {count} ferme da noi",
+      "incomingWaiting_one": "In arrivo, {count} da rispondere",
+      "incomingWaiting_other": "In arrivo, {count} da rispondere",
       "quotes": "Preventivi",
       "orders": "Ordini",
       "ordersCount_one": "Ordini, {count} ordine",
@@ -154,6 +154,7 @@
       "floor": "Reparto ora",
       "workOrders": "Ordini di produzione",
       "dispatch": "Assegnazione lavoro",
+      "history": "Chi aveva cosa",
       "settings": "Impostazioni",
       "floorRules": "Regole di reparto",
       "reports": "Report",
@@ -281,6 +282,7 @@
       "main": "Principali",
       "readyToShip": "Pronto da spedire",
       "ourWarehouses": "I nostri magazzini",
+      "boxLabels": "Etichette dei colli",
       "readyToShipCount_one": "Pronto da spedire, {count} ordine",
       "readyToShipCount_other": "Pronto da spedire, {count} ordini",
       "ourWarehousesCount_one": "I nostri magazzini, {count} spedizione nel nostro magazzino",
@@ -319,6 +321,10 @@
       "labelNew_one": "Chat, {count} messaggio nuovo",
       "labelNew_other": "Chat, {count} messaggi nuovi",
       "open": "Apri o chiudi la chat"
+    },
+    "money": {
+      "hide": "Nascondi gli importi",
+      "tip": "Per la privacy: ogni importo sullo schermo appare come •••• su questo dispositivo finché non lo mostri di nuovo. Esportazioni e documenti stampati mantengono gli importi."
     }
   },
   "banner": {
@@ -483,6 +489,11 @@
         "title": "Questo link è stato ritirato",
         "body": "{sender} lo ha ritirato. Chiedetene uno nuovo se vi serve ancora.",
         "bodyAnonymous": "È stato ritirato. Se vi serve ancora, chiedetene uno nuovo a chi ve l'ha inviato."
+      },
+      "asked_again": {
+        "title": "L'ordine è cambiato ancora",
+        "body": "{sender} ha cambiato l'ordine dopo avervi inviato questo link, che quindi è chiuso. Usate quello dell'email più recente: se non è ancora arrivata, arriva tra una decina di minuti.",
+        "bodyAnonymous": "L'ordine è cambiato dopo l'invio di questo link, che quindi è chiuso. Usate quello dell'email più recente: se non è ancora arrivata, arriva tra una decina di minuti."
       },
       "unavailable": {
         "title": "Questo link non si può più aprire",

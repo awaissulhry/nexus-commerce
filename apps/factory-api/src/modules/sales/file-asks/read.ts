@@ -98,7 +98,7 @@ async function customerAsksOf(db: Reader, order: OrderOfAsks, today: string): Pr
   const rows = await db.partnerTask.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { id: true, recordLabel: true, dueAt: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })
   return rows.map((row) => {
     const dueOn = row.dueAt ? businessDate(row.dueAt) : null
-    return { id: row.id, words: { it: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'it'), en: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'en') }, dueOn, lateDays: dueOn ? lateDaysOf(dueOn, today) : 0, status: 'OPEN' as const }
+    return { id: row.id, words: { it: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'it', null, 'OFFICE'), en: taskWords('UPLOAD_DOCUMENT', row.recordLabel, 'en', null, 'OFFICE') }, dueOn, lateDays: dueOn ? lateDaysOf(dueOn, today) : 0, status: 'OPEN' as const }
   })
 }
 

@@ -14,6 +14,7 @@ import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
 import { testAuthenticator, type SessionContext } from '../../core/context'
+import { serverClock } from '../../core/time'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { startHarness, type Harness } from '../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../platform/outbox/system'
@@ -39,7 +40,9 @@ let app: FastifyInstance
 const NS = 'w2bf7-payment-methods'
 const id = (name: string) => seedUuid(NS, name)
 const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), SO2: id('production:sales-order:SO-0002'), actor: id('actor') }
-const TODAY = businessDate(new Date())
+// FR-13 (fix round 2026-12-21, R4 B): today per call, on the clock the API dates by (core/time serverClock; payments' "received:today"
+// reads it) — never one frozen when the file was imported: a file imported before midnight Rome and run after it asked for yesterday.
+const today = () => businessDate(serverClock.now())
 
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const office = (permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(permissions)] })
@@ -82,16 +85,16 @@ afterAll(async () => {
 describe('the office types bank transfers only (B-W2b-F7)', () => {
   it.each<PaymentMethod>(['CARD', 'SEPA_DEBIT'])('a %s payment typed by hand is refused in words; nothing is written', async (method) => {
     const externalRef = `TRN-W2BF7-HAND-${method.replace('_', '')}`
-    const error = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 12_000, receivedOn: TODAY, externalRef, method })
+    const error = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 12_000, receivedOn: today(), externalRef, method })
     expect(error).toMatchObject({ code: 'validation_failed', message: PAYMENT_REFUSALS.PROVIDER_ONLY, issues: [{ path: 'body/method/PROVIDER_ONLY', message: PAYMENT_REFUSALS.PROVIDER_ONLY }] })
     expect(await admin(`SELECT id FROM "Payment" WHERE "externalRef" = $1`, [externalRef])).toEqual([])
   })
 
   it('"deposit received" by card or SEPA debit is refused in the same words; the deposit request stays OPEN', async () => {
     const request = randomUUID()
-    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, $6, 'NONE', 'test.deposit.EU_B2B_VIES')`, [request, A.tenant, A.company, A.P1, A.SO2, TODAY])
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, $6, 'NONE', 'test.deposit.EU_B2B_VIES')`, [request, A.tenant, A.company, A.P1, A.SO2, today()])
     for (const method of ['CARD', 'SEPA_DEBIT'] as const) {
-      const error = await refused('/payments/deposit-received', { depositRequestId: request, amount: 30_000, receivedOn: TODAY, externalRef: `TRN-W2BF7-DEP-${method.replace('_', '')}`, method, issueDepositInvoice: false })
+      const error = await refused('/payments/deposit-received', { depositRequestId: request, amount: 30_000, receivedOn: today(), externalRef: `TRN-W2BF7-DEP-${method.replace('_', '')}`, method, issueDepositInvoice: false })
       expect(error.issues).toEqual([{ path: 'body/method/PROVIDER_ONLY', message: PAYMENT_REFUSALS.PROVIDER_ONLY }])
     }
     expect(await admin(`SELECT status FROM "DepositRequest" WHERE id = $1`, [request])).toEqual([{ status: 'OPEN' }])
@@ -99,24 +102,27 @@ describe('the office types bank transfers only (B-W2b-F7)', () => {
   })
 
   it('a bank transfer goes in as before, named or not; a method the API does not know is a plain 400', async () => {
-    const named = (await ok('POST', '/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: TODAY, externalRef: 'TRN-W2BF7-BANK-1', method: 'BANK_TRANSFER' }, 201)).payment
-    const unnamed = (await ok('POST', '/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: TODAY, externalRef: 'TRN-W2BF7-BANK-2' }, 201)).payment
+    const named = (await ok('POST', '/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-BANK-1', method: 'BANK_TRANSFER' }, 201)).payment
+    const unnamed = (await ok('POST', '/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-BANK-2' }, 201)).payment
     expect([named.method, unnamed.method]).toEqual(['BANK_TRANSFER', 'BANK_TRANSFER'])
     expect((await recordedEvents(named.id)).map((row) => row.payload.method)).toEqual(['BANK_TRANSFER'])
-    const unknown = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: TODAY, externalRef: 'TRN-W2BF7-CASH', method: 'CASH' })
+    const unknown = await refused('/payments', { companyId: A.company, partyId: A.P1, amount: 5_000, receivedOn: today(), externalRef: 'TRN-W2BF7-CASH', method: 'CASH' })
     expect(unknown.issues.map((issue: Json) => issue.path)).toEqual(['body/method'])
   })
 })
 
 describe('a card and a SEPA debit payment of a payment intent read back (B-W2b-F7)', () => {
   const ids: Partial<Record<PaymentMethod, string>> = {}
+  /** The day the two intent payments were received on (their month is the journal's period). */
+  let receivedOn = ''
 
   beforeAll(async () => {
+    receivedOn = today()
     // As B-W2b-185 will record a succeeded intent's payment: the system scope (a provider's webhook), insertPayment.
     for (const method of ['CARD', 'SEPA_DEBIT'] as const) {
       const system = callerFor(h.database, systemContext(A.tenant, newId()))
       const { result } = await command(system, { name: 'payments.record', input: { method } }, async (tools) => {
-        const payment = await insertPayment(tools, { companyId: A.company, partyId: A.P1, amount: method === 'CARD' ? 24_400 : 36_600, currency: 'EUR', receivedOn: TODAY, externalRef: `PI-W2BF7-${method.replace('_', '')}`, method, internalNote: null })
+        const payment = await insertPayment(tools, { companyId: A.company, partyId: A.P1, amount: method === 'CARD' ? 24_400 : 36_600, currency: 'EUR', receivedOn, externalRef: `PI-W2BF7-${method.replace('_', '')}`, method, internalNote: null })
         return { id: payment.id }
       })
       ids[method] = result.id
@@ -136,12 +142,19 @@ describe('a card and a SEPA debit payment of a payment intent read back (B-W2b-F
     expect(new Set(banks.map((row: Json) => row.method))).toEqual(new Set(['BANK_TRANSFER']))
     const all = (await ok('GET', `/payments?companyId=${A.company}&limit=200`)).payments
     expect(new Set(all.map((row: Json) => row.method))).toEqual(new Set(['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT']))
+    // N33: the filter bar — several methods, the amount, the bank reference by its payment.
+    const bar = async (term: string) => (await ok('GET', `/payments?companyId=${A.company}&limit=200&f=${encodeURIComponent(term)}`)).payments.map((row: Json) => row.id)
+    expect(await bar('method:CARD,SEPA_DEBIT')).toEqual(all.filter((row: Json) => row.method !== 'BANK_TRANSFER').map((row: Json) => row.id))
+    // "received:today" is the API's today at the moment it is asked: the expected rows are those received on today() read then too.
+    expect(await bar('amount>=24400;amount<=24400;received:today')).toEqual(all.filter((row: Json) => row.amount === 24_400 && row.receivedOn === today()).map((row: Json) => row.id))
+    expect(await bar(`reference:${ids.CARD}`)).toEqual([ids.CARD])
+    expect((await ok('GET', '/list-filters/finance.payments/reference?q=pi-w2bf7-card')).choices).toEqual([{ value: ids.CARD, label: 'PI-W2BF7-CARD' }])
   })
 
   it('the accounting export’s PAYMENTS journal carries each method as recorded', async () => {
     const rows = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, async (client) => {
       const company = await client.company.findUniqueOrThrow({ where: { id: A.company }, select: COMPANY_SELECT })
-      const facts = await readPeriodFacts(client, company, periodOfMonth(monthOfDay(TODAY)), ['PAYMENTS'])
+      const facts = await readPeriodFacts(client, company, periodOfMonth(monthOfDay(receivedOn)), ['PAYMENTS'])
       return (documentsOf(facts, company, ['PAYMENTS']).journals.get('PAYMENTS') ?? []).flatMap((document) => document.rows)
     })
     // Kind, date, reference, customer code, customer, method, amount …

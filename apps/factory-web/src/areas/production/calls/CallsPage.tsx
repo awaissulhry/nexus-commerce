@@ -26,10 +26,10 @@ import {
   type CallCounts,
   type CallRecord,
 } from './api'
-import { addressOf, addressText, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase } from './model'
+import { addressOf, addressText, CALL_BAR, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase } from './model'
 import { CallsView, type CallDialog, type CallsModel } from './view/CallsView'
-// F-PR-02: the customer filter.
-import { useProductionCustomers } from '../_shared/customer/use-customers'
+// F-PR-02: the customer of the address.
+import { useProductionParty } from '../_shared/customer/use-customers'
 
 const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
@@ -64,8 +64,10 @@ function Container() {
   const can = useMemo(() => callsCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
   // F-PR-02: the customer filter (the inbox and its tiles follow it; the chart stays the site's day).
-  const customers = useProductionCustomers('calls')
-  const partyId = customers.partyId
+  const { partyId } = useProductionParty()
+  // N33: the filter bar's term: for the rows, and without the status for the tiles (a tile is a state of its own).
+  const f = address.f || undefined
+  const countsTerm = CALL_BAR.counts(address)
   const siteId = scope.siteId
   const chartSite = useMemo(() => {
     const site = scope.site ?? scope.sites[0] ?? session.sites[0] ?? null
@@ -89,13 +91,13 @@ function Container() {
   const readId = useRef(0)
   const dialogKey = useRef<string>(newIdempotencyKey())
 
-  const go = useCallback((next: Partial<CallsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CallsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const [page, tiles] = await Promise.all([listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, limit: PAGE, partyId }), callCounts(api, siteId, undefined, partyId)])
+      const [page, tiles] = await Promise.all([listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, limit: PAGE, partyId, f, q: address.q }), callCounts(api, siteId, undefined, partyId, countsTerm, address.q)])
       if (id !== readId.current) return
       setRows({ items: page.calls, problem: null })
       setCursor(page.nextCursor)
@@ -105,7 +107,7 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, problem: readProblem(error) })
     }
-  }, [api, can.view, siteId, address.view, address.tile, address.kind, partyId])
+  }, [api, can.view, siteId, address.view, address.tile, address.kind, address.q, partyId, f, countsTerm])
 
   const loadSite = useCallback(async () => {
     if (!can.view || !chartSite) return
@@ -315,7 +317,6 @@ function Container() {
     prefix,
     can,
     address,
-    customers: customers.state,
     timeZone: TIME_ZONE,
     rows,
     hasMore: cursor !== null,
@@ -346,12 +347,14 @@ function Container() {
         onMore: () => {
           if (!cursor || loadingMore) return
           setLoadingMore(true)
-          listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, cursor, limit: PAGE, partyId })
+          const id = readId.current // N33: a page of the old filter never comes under the new one
+          listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, cursor, limit: PAGE, partyId, f, q: address.q })
             .then((page) => {
+              if (id !== readId.current) return
               setRows((current) => ({ items: [...(current.items ?? []), ...page.calls.filter((call) => !(current.items ?? []).some((row) => row.id === call.id))], problem: null }))
               setCursor(page.nextCursor)
             })
-            .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
+            .catch((error: unknown) => id === readId.current && setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
             .finally(() => setLoadingMore(false))
         },
         onRetry: () => {

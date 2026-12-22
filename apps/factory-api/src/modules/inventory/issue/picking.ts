@@ -13,6 +13,7 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
+import { workOrderBalances } from '../trace/wall' // FR-1g
 import { reachesWorkOrder, workOrderWhere, type WorkOrderReach } from '../../production/work-orders/scope' // B-PR-05
 import { LEDGER_SELECT, type LedgerRow } from '../ledger/post-moves'
 import { reasonWords } from '../../../platform/reasons/service'
@@ -161,13 +162,18 @@ export async function getPickList(caller: CommandCaller, workOrderId: string) {
   return caller.withClient((client) => pickListView(client, context, workOrder))
 }
 
+/**
+ * FR-1g (the brand wall): a lot of another customer's own material (Lot.ownerPartyId) is not in the site's stock the list offers or
+ * proposes: the database's own rule for a work order (a lot of no owner, or of the work order's customer; otherCustomersLotIds),
+ * never the reader's grants — so the floor and the system read their customer's own lots as the office does.
+ */
 export async function pickListView(db: Reader, context: StockContext, workOrder: PickHeader) {
   const style = await db.style.findUniqueOrThrow({ where: { id: workOrder.styleId }, select: STYLE_COLUMNS })
   const materials = await readPickMaterials(db, workOrder.id, style)
   const itemIds = [...new Set(materials.map((row) => row.itemId))]
   const items = await readItems(db, itemIds)
   const colours = await readColours(db, [...new Set(materials.flatMap((row) => (row.itemColourId ? [row.itemColourId] : [])))])
-  const stock = await readSiteStock(db, workOrder.siteId, { itemIds })
+  const stock = await workOrderBalances(db, workOrder, await readSiteStock(db, workOrder.siteId, { itemIds })) // FR-1g
   const atWorkOrder = await readAtWorkOrder(db, workOrder.siteId, workOrder.id)
   const lots = await readLots(db, [...new Set([...stock, ...atWorkOrder].flatMap((row) => (row.lotId ? [row.lotId] : [])))])
   const hideIds = [...new Set([...stock, ...atWorkOrder].flatMap((row) => (row.hideId ? [row.hideId] : [])))]

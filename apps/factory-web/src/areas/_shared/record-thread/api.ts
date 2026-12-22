@@ -45,6 +45,7 @@ export const officeMessageSchema = messageSchema.extend({
   deletedText: z.string().nullable().optional().catch(undefined),
   floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional().catch(undefined), // session 5 N24: what a floor post is
   skippedAttachments: z.array(skippedSchema).optional(),
   // F-SA-265 (B-SA-061): office only — the part of its order the message is about (null: none, or a work order out of the reader's reach).
   about: z.object({ kind: z.string(), id: z.string() }).nullable().optional(),
@@ -130,7 +131,7 @@ export async function postFloorNote(api: ApiClient, orderId: string, input: Floo
 }
 /** The chat's small previews of photos (S1-contract § 4: ≤ 60 ids; `url` null = locked, not a picture, or not yours). */
 export async function chatThumbnails(api: ApiClient, fileIds: readonly string[]): Promise<{ items: Array<{ fileId: string; url: string | null; expiresAt: string | null }> }> {
-  const answer = await api.post('/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })
+  const answer = await api.post('/chat/thumbnails', { reread: true /* PR-14: a read */, body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })
   // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
   return { items: answer.items.map((item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) })) }
 }
@@ -479,6 +480,9 @@ export function searchThread(api: ApiClient, record: RecordKey, q: string, signa
 // ---- end B-TH-288
 
 // ── F-SA-237 (sales page plan N9, P14, R7): a sales order's files from its one walled read (the Files tab and this thread's window) ──
+/** s3-files (contract § 4): what the reader may change on a file; `removedBy` the face (or plain words). */
+export const fileChangeSchema = z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() })
+export const removedBySchema = z.union([z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional() }), z.string()]).nullable()
 const orderFileRef = z.object({ type: z.string(), id: z.string(), label: z.string() })
 const orderFileSchema = z.object({
   id: z.string(),
@@ -491,7 +495,13 @@ const orderFileSchema = z.object({
   at: z.string(),
   // F-OF-101 (B-OF-003, S3): an annulled DDT's paper, an invoice's replaced file — optional until it lands.
   // F-OF-101 (B-OF-003, S3): + a DDT's paper names the shipment it travels with (drawn inside that shipment's block).
-  from: orderFileRef.extend({ state: z.enum(['ANNULLED', 'REPLACED']).nullable().optional(), shipment: z.object({ id: z.string(), label: z.string(), /* fx5w (W-12, fx5s) */ shippedOn: z.string().nullable().optional(), ddtNumber: z.string().nullable().optional() }).nullable().optional() }),
+  from: orderFileRef.extend({
+    state: z.enum(['ANNULLED', 'REPLACED']).nullable().optional(),
+    shipment: z.object({ id: z.string(), label: z.string(), /* fx5w (W-12, fx5s) */ shippedOn: z.string().nullable().optional(), ddtNumber: z.string().nullable().optional() }).nullable().optional(),
+    // s3-files (contract § 4; § 9 note: read INSIDE `from`): who sent it — absent or unreadable: not said.
+    side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined),
+    name: z.string().nullable().optional().catch(undefined),
+  }),
   line: z.object({ id: z.string(), seq: z.number() }).nullable(),
   audience: z.enum(['CUSTOMER_CAN_SEE', 'OFFICE_ONLY']),
   bodyData: z.boolean(),
@@ -518,6 +528,14 @@ const orderFileSchema = z.object({
   askId: z.string().nullable().optional(),
   // owr-s2-16 (owr-s2-9c #2353): the earlier versions of an ORDER / LINES file's document, newest first (the design's Versions rows).
   earlier: z.array(z.object({ versionNo: z.number(), name: z.string(), at: z.string() })).optional().catch(undefined),
+  // ---- s3-files (contract § 4; optional until the server half lands: then the web's own rule decides, tiles.ts tileChangeOf) ----
+  canChange: fileChangeSchema.optional().catch(undefined),
+  // `?removed=true`: a removed file, who removed it (the face, or words) and whether the reader may put it back.
+  status: z.string().nullable().optional().catch(undefined),
+  removedAt: z.string().nullable().optional().catch(undefined),
+  removedBy: removedBySchema.optional().catch(undefined),
+  canPutBack: z.boolean().optional().catch(undefined),
+  // ---- end s3-files
 })
 // F-OF-102 (B-OF-002, S3): one of the reader's own uploads the virus scan holds (a card; never opened, never previewed).
 const orderHeldSchema = z.object({ id: z.string(), name: z.string(), group: z.string(), at: z.string(), reason: z.enum(['SCAN_PENDING', 'INFECTED', 'SCAN_FAILED', 'OTHER']) })
@@ -597,6 +615,11 @@ export function readOrderFiles(api: ApiClient, orderId: string, signal?: AbortSi
   return api.get(`/sales/orders/${enc(orderId)}/files`, { schema: orderFilesSchema, signal })
 }
 
+/** s3-files (contract § 4): GET /sales/orders/:orderId/files?removed=true — the order's REMOVED files only (the same walls). */
+export function readRemovedOrderFiles(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<z.infer<typeof orderFilesSchema>> {
+  return api.get(`/sales/orders/${enc(orderId)}/files`, { query: { removed: true }, schema: orderFilesSchema, signal })
+}
+
 const openSchema = z.object({ open: z.object({ mode: z.enum(['inline', 'download']), method: z.literal('GET'), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() }) })
 
 /** POST /sales/orders/:orderId/files/:fileId/open — ONE of them, found again in the same read (body data: the opening is recorded). */
@@ -633,7 +656,7 @@ export type OrderFilePreview = z.infer<typeof orderFilePreviewsSchema>['previews
  * simply absent; body data never has an address. Never the generic /files/:id/preview. The addresses go through the browser's path.
  */
 export async function readOrderFilePreviews(api: ApiClient, orderId: string, fileIds: readonly string[], signal?: AbortSignal): Promise<OrderFilePreview[]> {
-  const answer = await api.post(`/sales/orders/${enc(orderId)}/files/previews`, { body: { fileIds: [...fileIds] }, schema: orderFilePreviewsSchema, signal })
+  const answer = await api.post(`/sales/orders/${enc(orderId)}/files/previews`, { body: { fileIds: [...fileIds] }, schema: orderFilePreviewsSchema, signal, reread: true /* PR-14: a read */ })
   // A picture's small address is an <img> src (through the browser's path); a PDF's inline address is read as bytes by the store's reader.
   return answer.previews.map((preview) => ({ ...preview, small: preview.small ? { url: browserAddress(preview.small.url), expiresAt: preview.small.expiresAt } : null }))
 }

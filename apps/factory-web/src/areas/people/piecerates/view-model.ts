@@ -82,7 +82,8 @@ export interface PieceModel {
   periods: Read<readonly PeriodRow[]> | null
   ledger: LedgerState | null
   lines: readonly Ref[]
-  held: Read<readonly HeldRow[]> | null
+  /** `complete`: false when more scans are held than were read. */
+  held: Read<{ readonly held: readonly HeldRow[]; readonly complete: boolean }> | null
   selectedHeld: readonly string[]
   /** The records open in their modals. */
   version: Read<VersionDetail> | null

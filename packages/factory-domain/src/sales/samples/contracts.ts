@@ -1,3 +1,4 @@
+import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, currency, id, input, instant, output } from '../../core/contracts'
 import { money } from '../../money/marked'
@@ -101,6 +102,8 @@ export const roundListQuery = input({
   dueTo: businessDate().optional(),
   /** Part of the number, the style's code or name, the customer's code or name. */
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(SAMPLE_LIMITS.list).optional(),
 })
 export type RoundListQuery = z.output<typeof roundListQuery>

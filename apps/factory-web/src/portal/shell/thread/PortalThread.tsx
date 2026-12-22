@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useLocale, useReader, useT } from '../../../lib/i18n/provider'
 // pt-w2 W2.3 (lane pt-, S5): the jump both doors run — pages of 200 over the SAME portal page read, at most 1,000, the row lit.
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
@@ -20,6 +20,7 @@ import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 // ---- end B-TH-273
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
 import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
+import { bridgePriceKey } from '../thread-model' // session 5 N23
 import { deleteCardTone, listToNewest } from '../thread-model' // owr-s1-10
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
@@ -29,7 +30,7 @@ import { designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKe
 // ---- end F-CP-156
 // owr-s1-5 (5.2 – 5.4): photos, files and voice notes through the thread's files route; the buyer's bin; the media port.
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
-import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { deleteRefusalKey, deleteScopeOf, doneKeyOf, DONE_WORDS_MS, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
 import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/model'
 import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
@@ -91,7 +92,9 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   }, [])
   const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
   const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
-  const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
+  // video PR-3: the delete words as the page's reader reads them (outside-words.json): the portal says "Eliminato per voi.", never the office's "te".
+  const reader = useReader()
+  const deleteWords = useMemo(() => createTranslator(locale, catalogueFor(locale, 'chat-panel', reader)), [locale, reader])
   // owr-s1-10 (look r28): the partner face's names (PartnerColumn's), for the card's face in the writer's colour.
   const partnerWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['record-thread-partner'])['record-thread-partner'] ?? {}), [locale])
   // pt-w2 W2.3: the message the box answers, what the last post said, the row a jump lights, the person's reading on arrival.
@@ -250,6 +253,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       if (refused) {
         key.current = null
         setFailed(t(refused))
+        return false
+      }
+      // ---- session 5 N23: a price in a chat the factory floor reads — nothing was posted, the text stays, the words say where prices go.
+      const price = bridgePriceKey(paths)
+      if (price) {
+        key.current = null
+        setFailed(t(price))
         return false
       }
       // ---- F-CP-156: the ask refused before the post (nothing posted): the text stays, with its words; no name now → no chip.

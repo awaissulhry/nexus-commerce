@@ -13,7 +13,12 @@
     "retry": "Riprova",
     "none": "Nessuna chat qui.",
     "found": "Chat · {count}",
-    "messages": "Messaggi · {count}"
+    "messages": "Messaggi · {count}",
+    "section": {
+      "BRAND": "Chat con il marchio (c'è anche l'ufficio)",
+      "TEAM": "La mia squadra",
+      "FACTORY": "Fabbrica"
+    }
   },
   "row": {
     "yesterday": "Ieri",
@@ -24,11 +29,17 @@
     "floor": "Il reparto",
     "voice": "Messaggio vocale",
     "photo": "Foto",
-    "deleted": "Questo messaggio è stato eliminato"
+    "deleted": "Questo messaggio è stato eliminato",
+    "officeNamed": "Ufficio · {name}",
+    "customer": "Cliente",
+    "customerNamed": "{name} · Cliente",
+    "file": "File",
+    "fileWaits": "Un file aspetta l'ufficio",
+    "closed": "Chiusa"
   },
   "everybody": {
     "title": "Reparto · tutti",
-    "sub": "Caposquadra e operai"
+    "sub": "Capo squadra e operai"
   },
   "pick": "Scegli una chat",
   "off": {
@@ -48,7 +59,8 @@
     "kind": {
       "ALL": "Tutto",
       "PHOTO": "Foto",
-      "VOICE": "Vocali"
+      "VOICE": "Vocali",
+      "FILE": "File"
     },
     "voice": "Vocale",
     "voiceLength": "Vocale · {length}",
@@ -81,23 +93,28 @@
     "photoHeld": "La foto non è ancora pronta.",
     "row": "{who}, {time}",
     "play": "Ascolta il messaggio vocale",
-    "stop": "Ferma il messaggio vocale"
+    "stop": "Ferma il messaggio vocale",
+    "file": "File",
+    "fileHeld": "Il file non è ancora pronto.",
+    "openFile": "Apri il file: {type}",
+    "waitsOffice": "Aspetta l'ufficio",
+    "paperWaits": "Questo documento aspetta l'ufficio. Il cliente lo riceve dopo il controllo dell'ufficio."
   },
   "composer": {
     "box": "Scrivi un messaggio",
     "send": "Invia",
     "photo": "Invia una foto",
     "voice": "Registra un messaggio vocale",
-    "mention": "Menziona il designer o il caposquadra",
+    "mention": "Menziona il designer o il capo squadra",
     "noMention": "Nessuna menzione",
     "photoTitle": "Una foto per {chat}",
     "needsNetwork": "Serve la rete",
     "empty": "Scrivi prima qualcosa",
-    "waiting": "Niente rete: il messaggio aspetta su questo telefono e parte quando torna la rete.",
+    "waiting": "Niente rete: il messaggio è salvato qui e parte quando torna la rete.",
     "sent": "Inviato.",
     "asked": {
       "DESIGNER": "Inviato. Il designer è chiamato.",
-      "TEAM_LEADER": "Inviato. Il caposquadra è chiamato."
+      "TEAM_LEADER": "Inviato. Il capo squadra è chiamato."
     },
     "askedAlready": "Inviato. La richiesta era già aperta.",
     "failed": "Non è partito. Riprova.",
@@ -106,21 +123,51 @@
     "voiceDelete": "Ferma ed elimina la registrazione",
     "voiceSend": "Invia il messaggio vocale",
     "micFailed": "Non riesco a usare il microfono. Consentilo nel browser e riprova.",
-    "voiceOffline": "Niente rete: un messaggio vocale ha bisogno della rete."
+    "voiceOffline": "Niente rete: un messaggio vocale ha bisogno della rete.",
+    "boxShort": "Scrivi…",
+    "kindLabel": "Che cos'è",
+    "file": "Invia un file",
+    "fileOffline": "Niente rete: un file ha bisogno della rete.",
+    "replyTo": "Risposta a {who}",
+    "noReply": "Non rispondere a questo",
+    "closed": "L'ufficio ha chiuso questa chat. Puoi ancora leggerla."
   },
   "role": {
     "DESIGNER": "Designer",
-    "TEAM_LEADER": "Caposquadra"
+    "TEAM_LEADER": "Capo squadra"
   },
   "refusal": {
     "FLOOR_PRICE": "Sembra un prezzo. Il reparto non vede mai importi: toglilo.",
-    "EMPTY": "Scrivi qualcosa, o invia una foto o un messaggio vocale.",
+    "EMPTY": "Scrivi qualcosa, o invia una foto, un messaggio vocale o un file.",
     "NO_ASK_TILE": "L'ufficio non ha una richiesta per questo. Invialo senza la @.",
     "CHAT_CLOSED": "La chat di questo cesto è chiusa in ufficio. Chiedi dal cesto.",
     "NOT_THIS_CHAT": "Quel messaggio non è in questa chat.",
-    "FILE_NOT_HERE": "Rifai la foto o registra di nuovo il vocale in questa chat.",
-    "NOT_A_CHAT_FILE": "La chat prende una foto o un messaggio vocale.",
+    "FILE_NOT_HERE": "Aggiungi di nuovo la foto, il vocale o il file in questa chat.",
+    "NOT_A_CHAT_FILE": "La chat accetta una foto, un messaggio vocale, un PDF o un documento.",
     "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
-    "NO_STATION": "Scegli prima il tuo reparto."
+    "NO_STATION": "Scegli prima il tuo reparto.",
+    "CHAT_CLOSED_HERE": "L'ufficio ha chiuso questa chat.",
+    "NAMES_OTHER_CUSTOMER": "Questo messaggio nomina un altro cliente. Togli l'altro nome, o chiedi all'ufficio.",
+    "NO_MENTION_HERE": "Questa chat è con il cliente. Invialo senza la @.",
+    "NO_MENTION_TEAM": "La tua squadra legge già questa chat. Invialo senza la @."
+  },
+  "team": {
+    "sub": "La tua squadra e l'ufficio"
+  },
+  "bridge": {
+    "sub": "Cliente · Ufficio · tu",
+    "banner": "L'ufficio ha aperto questa chat e la legge tutta. Qui niente prezzi.",
+    "allOrders": "Tutti gli ordini"
+  },
+  "fileType": {
+    "PDF": "PDF",
+    "DOC": "Documento",
+    "SHEET": "Foglio",
+    "TEXT": "Testo"
+  },
+  "kind": {
+    "MESSAGE": "Messaggio",
+    "UPDATE": "Aggiornamento",
+    "QUESTION": "Domanda"
   }
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Image as ImageIcon, Route, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
@@ -66,7 +67,7 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
             return (
               <li key={row.lineId} className="fw-lr-row">
                 {/* owb-pd-lm12 (prototype itemPic(it, 28)): the line's picture, or a quiet tile. */}
-                <span className="fw-lr-pic">{row.picture ? <img src={row.picture} alt="" loading="lazy" /> : <ImageIcon size={14} aria-hidden />}</span>
+                <span className="fw-lr-pic">{row.picture ? <StoreImage src={row.picture} alt="" loading="lazy" /> : <ImageIcon size={14} aria-hidden />}</span>
                 <div className="fw-lr-main">
                   <span className="fw-lr-name">
                     <b>{title}</b>

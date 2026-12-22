@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef } from 'react'
 import { Upload } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
@@ -85,7 +86,7 @@ export function PictureEdit({ model, actions = {} }: { readonly model: PictureEd
       <div className="fw-cpp-sw-row">
         {model.photo ? (
           <span className="fw-cpp-swp is-on" role="img" aria-label={t('info.photoNow')}>
-            {model.photo.url ? <img src={model.photo.url} alt="" /> : null}
+            {model.photo.url ? <StoreImage src={model.photo.url} alt="" /> : null}
           </span>
         ) : null}
         {model.canLoad ? (

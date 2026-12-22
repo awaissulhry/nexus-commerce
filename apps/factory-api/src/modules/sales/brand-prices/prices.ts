@@ -10,6 +10,7 @@ import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/p
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { NothingChanged as NothingToSave } from '../../../core/nothing-changed'
 import type { OfficeContext } from '../../../core/context'
 import { mayOn, officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
@@ -88,9 +89,6 @@ export class StaleBrandPricesError extends ConflictError {
     this.issues = issues
   }
 }
-
-/** Nothing to write (every row sent is as stored): no command, the check as it is. */
-class NothingToSave extends Error {}
 
 /** The order the caller reaches (orders.view, else not found; `permission` over it, else forbidden) and holds the price grain over. */
 export async function pricedOrder(caller: CommandCaller, orderId: string, permission: Permission = ORDERS_VIEW): Promise<{ context: OfficeContext; order: OrderRow }> {
@@ -179,7 +177,7 @@ async function takeOverOf(db: Reader, order: OrderRow, lines: readonly TakeLine[
 
 /** The price check of one order as the answer carries it (every key money-marked in ./contract). */
 export async function priceCheckView(db: Reader, context: OfficeContext, order: OrderRow) {
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const rows = await brandPriceRowsOf(db, [order.id])
   const styleIds = [...new Set(lines.map((line) => line.styleId))]
   const colourwayIds = [...new Set(lines.map((line) => line.colourwayId))]
@@ -344,7 +342,10 @@ async function saveInCommand(tools: CommandTools, context: OfficeContext, order:
   for (const [index, row] of rows.entries()) {
     if (!row.sourceFileId) continue
     const file = files.get(row.sourceFileId)
-    if (!file || file.recordType !== 'SalesOrder' || file.recordId !== order.id || file.status === 'DELETED' || (file.partyId !== null && file.partyId !== order.partyId)) place.push({ path: `body/rows/${index}/sourceFileId`, message: BRAND_PRICE_WORDS.notAFile })
+    // s3-files (N11): a REMOVED file is no source either — only when the row names it now (a row kept as it was keeps its file: the
+    // database guard refuses it only when the link is set or changed).
+    const named = byKey.get(keyOf(row.lineId))?.sourceFileId !== row.sourceFileId
+    if (!file || file.recordType !== 'SalesOrder' || file.recordId !== order.id || file.status === 'DELETED' || (named && file.status === 'REMOVED') || (file.partyId !== null && file.partyId !== order.partyId)) place.push({ path: `body/rows/${index}/sourceFileId`, message: BRAND_PRICE_WORDS.notAFile })
   }
   if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'The customer\'s prices cannot be saved like this.', place)
   if (stale.length > 0) throw new StaleBrandPricesError(stale)
@@ -414,7 +415,7 @@ export async function takeOverBrandPrices(caller: CommandCaller, orderId: string
       const { tx, now } = tools
       const locked = await lockOrder(tx, order.id)
       if (isClosed(locked.status)) throw new ValidationError(BRAND_PRICE_WORDS.closedOrder, [{ path: 'body', message: BRAND_PRICE_WORDS.closedOrder }])
-      const lines = await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true, quantity: true, quoteLineId: true /* B-CP-076 */ } })
+      const lines = await tx.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true, seq: true, quantity: true, quoteLineId: true /* B-CP-076 */ } })
       const take = await takeOverOf(tx, order, lines, await brandPriceRowsOf(tx, [order.id]))
       if (take && body.requestId !== undefined && take.requestId !== body.requestId) throw new ValidationError(BRAND_PRICE_WORDS.notTheRequest, [{ path: 'body/requestId', message: BRAND_PRICE_WORDS.notTheRequest }])
       if (!take) throw new NothingToSave()

@@ -9,7 +9,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { canOf } from '../../_shared/buying/fixtures'
 import { firmLine, getShortages, sendChecks, sendMany, type PlanLine, type SendCard, type Shortage } from './api'
 import { designScreen } from './fixtures'
-import { buyLinesOf, fixHeld, inView, moveFirmProblem, MRP_NAMESPACE, sendable, shortageId, shortWorkOrders, viewOf } from './model'
+import { buyLinesOf, fixHeld, inView, moveFirmProblem, MRP_NAMESPACE, PLAN_BAR, sendable, shortageId, shortWorkOrders, tileCount, TILES, viewOf, visibleLines, visibleShortages, lineFilter } from './model'
 
 /**
  * What to buy & make, the W2a parts (SCR-055; B-W2a-70 on B-W2a-22 and B-W2a-52): Short on open work orders and its
@@ -58,6 +58,46 @@ describe('Short on open work orders: its own view, its fixes', () => {
     const cards = [{ id: 'a', version: 3, ready: true }, { id: 'b', version: 1, ready: false }, { id: 'c', version: null, ready: true }] as unknown as SendCard[]
     expect(sendable(cards)).toEqual([{ id: 'a', version: 3 }])
     expect(sendable(null)).toEqual([])
+  })
+})
+
+describe('N33: the filter bars of the plan and of the short list', () => {
+  const TODAY = '2026-10-29'
+  const at = (next: Partial<Parameters<typeof PLAN_BAR.term>[0]> = {}) => ({ view: 'open' as const, q: '', f: '', f2: '', ...next })
+
+  it('filters the lines by supplier, material, order, action, decision and days', () => {
+    const shown = (term: string) => visibleLines(LINES, 'all', '', lineFilter(term, TODAY))
+    const supplier = LINES.find((line) => line.supplier)!.supplier!.id
+    expect(shown(`supplier:${supplier}`).every((line) => line.supplier?.id === supplier)).toBe(true)
+    expect(shown('action:MAKE').every((line) => line.action === 'MAKE')).toBe(true)
+    expect(shown('decision:DRAFT').map((line) => line.id).sort()).toEqual(visibleLines(LINES, 'inDraft', '').map((line) => line.id).sort())
+    expect(shown('decision:ORDERED')).toHaveLength(visibleLines(LINES, 'ordered', '').length)
+    const order = LINES.find((line) => line.orders.length > 0)!.orders[0]!.id
+    expect(shown(`order:${order}`).every((line) => line.orders.some((entry) => entry.id === order))).toBe(true)
+    expect(shown('orderBy:none').every((line) => line.orderBy === null)).toBe(true)
+    expect(shown('neededBy:late').every((line) => line.decision === 'OPEN' && line.needDate < TODAY)).toBe(true)
+    expect(shown('')).toHaveLength(LINES.length)
+  })
+
+  it('a decision is its tile; a tile counts what it opens, under the bar and the search', () => {
+    expect(PLAN_BAR.change(at(), 'decision:IGNORED')).toEqual({ view: 'setAside', f: '' })
+    expect(PLAN_BAR.term(at({ view: 'setAside' }))).toBe('decision:IGNORED')
+    expect(PLAN_BAR.change(at({ view: 'make' }), 'action:BUY')).toEqual({ view: 'open', f: 'action:BUY' })
+    expect(PLAN_BAR.change(at({ view: 'late' }), 'decision:ORDERED')).toEqual({ view: 'ordered', f: '' })
+    const supplier = LINES.find((line) => line.supplier)!.supplier!.id
+    for (const address of [at(), at({ f: `supplier:${supplier};action:MAKE` }), at({ q: 'pel' })]) {
+      for (const tile of TILES) {
+        const next = { ...address, ...PLAN_BAR.view(address, tile.view) }
+        expect(tileCount(LINES, address, tile.view, TODAY), `${tile.id} ${address.f} ${address.q}`).toBe(visibleLines(LINES, next.view, next.q, lineFilter(next.f, TODAY)).length)
+      }
+    }
+  })
+
+  it('the short list has its own', () => {
+    const row = ROWS[0]!
+    expect(visibleShortages(ROWS, '', `workOrder:${row.workOrder.id}`, TODAY).every((entry) => entry.workOrder.id === row.workOrder.id)).toBe(true)
+    expect(visibleShortages(ROWS, '', `state:${row.word}`, TODAY)).toHaveLength(ROWS.filter((entry) => entry.word === row.word).length)
+    expect(visibleShortages(ROWS, row.workOrder.number, '', TODAY)).toContain(row)
   })
 })
 

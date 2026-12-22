@@ -26,6 +26,7 @@ import { PARCEL_TRACKING_WORDS, parcelReasonProblems, parcelTrackingProblems, pa
 // B-OS-022 (os-fx3): the shipment's own consignment number the customer could read asks the same reason as a parcel's.
 import { seenNumbersReasonNeeded } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
+import { BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -68,7 +69,7 @@ const refuseIf = (refusal: { code: OwnTransportRefusalCode; message: string } | 
 }
 
 /** What the rules read of a shipment (a scoped client or the command's transaction). */
-async function factsOf(db: CommandTx, shipment: ShipmentHeader): Promise<OwnTransportFacts & { readonly ddt: { id: string; number: string } | null; /* B-OP-034 */ readonly manualTrackingUrl: string | null }> {
+export async function factsOf(db: CommandTx, shipment: ShipmentHeader): Promise<OwnTransportFacts & { readonly ddt: { id: string; number: string } | null; /* B-OP-034 */ readonly manualTrackingUrl: string | null }> {
   const row = await db.shipment.findUnique({ where: { id: shipment.id }, select: { manualTrackingNumber: true, /* B-OP-034 (office only, never the floor) */ manualTrackingUrl: true } })
   const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { trackingNumber: true, carrierParcelId: true }, orderBy: { seq: 'asc' } })
   const ddt = await liveDdtOf(db, shipment.id)
@@ -94,7 +95,8 @@ async function transportView(db: CommandTx, shipmentId: string) {
   const parcelRows = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, trackingUrl: true, manualTrackingNumber: true, manualTrackingUrl: true, /* os-fx3 */ grossWeightKg: true }, orderBy: { seq: 'asc' } })
   const noticeSentAt = (await noticeSentAtOf(db, [shipment.id])).get(shipment.id) ?? null
   const events = await db.trackingEvent.findMany({
-    where: { shipmentId: shipment.id, source: 'MANUAL' },
+    // A box received or taken back (../box-receipt) is its box's own line, never a status typed for the shipment.
+    where: { shipmentId: shipment.id, source: 'MANUAL', OR: [{ carrierStatusCode: null }, { carrierStatusCode: { notIn: [...BOX_RECEIPT_CODES] } }] },
     select: { id: true, status: true, description: true, location: true, occurredAt: true, recordedAt: true, createdById: true },
     orderBy: [{ occurredAt: 'desc' }, { recordedAt: 'desc' }, { id: 'desc' }],
   })
@@ -367,6 +369,61 @@ export interface StatusBody {
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
+export interface WholeStatus {
+  readonly status: ManualEventStatus
+  readonly description: string | null
+  readonly location: string | null
+  readonly occurredAt: Date
+  /** Who says it (a person of the office, or of the brand for its boxes). */
+  readonly byId: string | null
+  /** Over a carrier's labels (B-OS-015). */
+  readonly overrode: boolean
+  readonly reason: string | null
+  /** What made it when no person typed it: ALL_BOXES_RECEIVED (../box-receipt). */
+  readonly code?: string
+  /** Checks asked right before the shipment moves. */
+  readonly beforeMove?: () => Promise<void>
+}
+
+/**
+ * Inside a command on the shipment (its row locked, the refusals checked): one MANUAL status of the whole shipment, and DELIVERED or
+ * RETURNED moves it — so the order, the notices and the money follow as for a carrier's tracking. The typed status (below) and the
+ * last box received (../box-receipt) both write through here. The answer: the event's id.
+ */
+export async function recordWholeStatus(tools: CommandTools, current: ShipmentHeader, input: WholeStatus): Promise<string> {
+  const { status, occurredAt, overrode, reason } = input
+  const id = newId()
+  await tools.tx.trackingEvent.create({
+    data: {
+      id,
+      siteId: current.siteId,
+      partyId: current.partyId,
+      shipmentId: current.id,
+      parcelId: null,
+      status,
+      carrierStatusCode: input.code ?? null,
+      description: input.description,
+      location: input.location,
+      occurredAt,
+      recordedAt: tools.now,
+      source: 'MANUAL',
+      externalEventId: null,
+      createdById: input.byId,
+    },
+    select: { id: true },
+  })
+  tools.audit({ action: 'shipping.typeTransportStatus', recordType: 'TrackingEvent', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { shipmentId: current.id, status, source: 'MANUAL', occurredAt: toUtcIso(occurredAt), /* B-OS-015 */ overrode, ...(input.code ? { code: input.code } : {}) }, ...(reason ? { reason } : {}) })
+  tools.emit({ type: 'shipment.tracking_recorded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, events: 1, status, source: 'MANUAL', partyId: current.partyId /* B-SA-004 */ } })
+  const move = moveOfStatus(status)
+  if (move === null) return id
+  if (current.status !== 'SHIPPED') throw new InvalidStateError(`The shipment is ${current.status}; it moves to ${move} only once it left.`)
+  await input.beforeMove?.()
+  await tools.tx.shipment.update({ where: { id: current.id }, data: { status: move, ...(move === 'DELIVERED' ? { deliveredAt: occurredAt } : { returnedAt: occurredAt }) }, select: { id: true } })
+  tools.audit({ action: 'shipping.trackingMove', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: move, at: toUtcIso(occurredAt), source: 'MANUAL', /* B-OS-015 */ overrode, ...(reason ? { reason } : {}) }, ...(reason ? { reason } : {}) })
+  tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: move, partyId: current.partyId /* B-SA-004 */ } })
+  return id
+}
+
 /** shipping.manage: a status typed for goods no carrier tracks (see the file's comment). */
 export async function typeStatus(caller: CommandCaller, shipmentId: string, body: StatusBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
@@ -397,38 +454,22 @@ export async function typeStatus(caller: CommandCaller, shipmentId: string, body
       const occurredAt = body.occurredAt ? (parseInstant(body.occurredAt) ?? tools.now) : tools.now
       const times = eventTimeProblems(occurredAt, current.shippedAt, tools.now)
       if (times.length > 0) throw new ValidationError(times[0]!.message, times)
-      const id = newId()
-      await tools.tx.trackingEvent.create({
-        data: {
-          id,
-          siteId: current.siteId,
-          partyId: current.partyId,
-          shipmentId: current.id,
-          parcelId: null,
-          status: body.status,
-          // B-OS-015: a move by hand over the carrier's labels keeps its reason as the event's words (the deliveries read says it).
-          description: overrode ? reason : (blankToNull(body.description) ?? reason),
-          location: blankToNull(body.location),
-          occurredAt,
-          recordedAt: tools.now,
-          source: 'MANUAL',
-          externalEventId: null,
-          createdById: tools.context.audience === 'office' ? tools.context.actorId : null,
-        },
-        select: { id: true },
-      })
-      tools.audit({ action: 'shipping.typeTransportStatus', recordType: 'TrackingEvent', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { shipmentId: current.id, status: body.status, source: 'MANUAL', occurredAt: toUtcIso(occurredAt), /* B-OS-015 */ overrode }, ...(reason ? { reason } : {}) })
-      tools.emit({ type: 'shipment.tracking_recorded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, events: 1, status: body.status, source: 'MANUAL', partyId: current.partyId /* B-SA-004 */ } })
       const move = moveOfStatus(body.status)
-      if (move !== null) {
-        if (current.status !== 'SHIPPED') throw new InvalidStateError(`The shipment is ${current.status}; it moves to ${move} only once it left.`)
+      const id = await recordWholeStatus(tools, current, {
+        status: body.status,
+        // B-OS-015: a move by hand over the carrier's labels keeps its reason as the event's words (the deliveries read says it).
+        description: overrode ? reason : (blankToNull(body.description) ?? reason),
+        location: blankToNull(body.location),
+        occurredAt,
+        byId: tools.context.audience === 'office' ? tools.context.actorId : null,
+        overrode,
+        reason,
         // owb- (order workflow, S3 ss1; G9): through our warehouse first — delivered only after Send on, unless delivered there
         // with a reason (owr-ov-d, BLOCKS D48: 409 override/DELIVERED_AT_OUR_WAREHOUSE before the database says it).
-        if (move === 'DELIVERED') await passChecks(tools, await atWarehouse(tools.tx), body.override)
-        await tools.tx.shipment.update({ where: { id: current.id }, data: { status: move, ...(move === 'DELIVERED' ? { deliveredAt: occurredAt } : { returnedAt: occurredAt }) }, select: { id: true } })
-        tools.audit({ action: 'shipping.trackingMove', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: move, at: toUtcIso(occurredAt), source: 'MANUAL', /* B-OS-015 */ overrode, ...(reason ? { reason } : {}) }, ...(reason ? { reason } : {}) })
-        tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: move, partyId: current.partyId /* B-SA-004 */ } })
-      }
+        beforeMove: async () => {
+          if (move === 'DELIVERED') await passChecks(tools, await atWarehouse(tools.tx), body.override)
+        },
+      })
       return { eventId: id, moved: move }
     },
   )

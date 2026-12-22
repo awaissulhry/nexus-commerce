@@ -1,6 +1,6 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
-import { RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import type { CapaStatus, CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import {
@@ -10,12 +10,10 @@ import {
   complaintStateOf,
   complaintTakesPhotos,
   COMPLAINT_STATE_WORDS,
-  CASE_CHIPS,
   decisionWords,
   disciplinesOf,
   DISPOSITION_WORDS,
   GRADE_WORDS,
-  inChip,
   isOpenReturn,
   OUTCOME_WANTED_WORDS,
   returnMilestones,
@@ -24,13 +22,13 @@ import {
   returnStateOf,
   returnTakesPhotos,
   stageReachedWords,
-  type CaseChip,
   type NextStep,
   type Words,
 } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { reasonWords } from '../../../platform/reasons/service'
-import { w2aDispositionOf } from '../returns/store'
+import { caseWishOf, w2aDispositionOf } from '../returns/store'
 import { answerByFor } from './create'
+import { hiddenLinksOf } from '../service/store' // FR-1
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import {
   capasOf,
@@ -106,7 +104,7 @@ function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet
 }
 
 /** A complaint in the cases list (every role of the page sees that it exists and where it is). */
-function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: ReadonlyMap<string, { code: string; name: string }>, readsAnswer: boolean, fallbackAnswerBy: BusinessDate | null) {
+export function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: ReadonlyMap<string, { code: string; name: string }>, readsAnswer: boolean, fallbackAnswerBy: BusinessDate | null) {
   const status = row.status as ComplaintStatus
   const next = complaintNextStep({ status, answerBy: dayOrNull(row.answerDueOn) ?? fallbackAnswerBy, openTask: tasks.has(`${COMPLAINT_RECORD}:${row.id}`), readsAnswer })
   const open = status !== 'CLOSED'
@@ -130,37 +128,29 @@ function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: R
   }
 }
 
-async function stylesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, { code: string; name: string }>> {
+/**
+ * The styles complaints name, as `partyId` reads them. FR-1 (the brand wall): a complaint's style may have been filled in from a
+ * garment's serial; another customer's own-label style is left out (the customer reads no other brand's style).
+ */
+export async function stylesOf(db: Reader, ids: readonly (string | null)[], partyId: string): Promise<Map<string, { code: string; name: string }>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
-  return new Map((await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, { code: row.code, name: row.name }]))
+  const rows = await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true, brandPartyId: true } })
+  return new Map(rows.filter((row) => row.brandPartyId === null || row.brandPartyId === partyId).map((row) => [row.id, { code: row.code, name: row.name }]))
 }
 
-export interface ListQuery {
-  readonly chip?: CaseChip | undefined
-  readonly q?: string | undefined
-}
-
-/** The cases of a place (RMAs and complaints), newest first, with the chips' counts. `only`: a claim link's own cases. */
-export async function listCases(db: Reader, place: Place, query: ListQuery, options: ViewOptions, only?: ReadonlySet<string>) {
-  const chip = query.chip ?? 'OPEN'
+/** The cases of a place (RMAs and complaints), newest first: the home's counts and a claim link's own cases (`only`). */
+export async function listCases(db: Reader, place: Place, options: ViewOptions, only?: ReadonlySet<string>) {
   const rmas = (await readReturns(db, place)).filter((row) => !only || only.has(`${RETURN_RECORD}:${row.id}`))
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
   const lines = await readLines(db, rmas.map((row) => row.id))
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
-  const styles = await stylesOf(db, complaints.map((row) => row.styleId))
+  const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
-  const all = [
+  return [
     ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null)),
     ...complaints.map((row) => complaintItem(row, tasks, styles, options.readsComplaints, row.status === 'NEW' ? answerBy : null)),
   ].sort((a, b) => (a.opened < b.opened ? 1 : a.opened > b.opened ? -1 : a.id < b.id ? 1 : -1))
-  const words = (query.q ?? '').trim().toLowerCase()
-  const found = words === '' ? all : all.filter((item) => [item.number, item.yourRef ?? '', ...item.items.flatMap((entry) => [entry.description, entry.serial ?? ''])].some((text) => text.toLowerCase().includes(words)))
-  return {
-    chip,
-    chips: CASE_CHIPS.map((entry) => ({ chip: entry, count: found.filter((item) => inChip(entry, { open: item.open, forYou: item.next.forYou })).length })),
-    items: found.filter((item) => inChip(chip, { open: item.open, forYou: item.next.forYou })),
-  }
 }
 
 /** The complaints with their investigation (design complaints "Complaint no., subject, opened, 8D step reached, answer due"). */
@@ -224,7 +214,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       opened: iso(row.requestedAt),
       // B-W2b-F13b (wave 23): the RMA's own columns (before them, the request's audit row said these).
       via: row.channel,
-      outcomeWanted: row.outcomeWanted ? { code: row.outcomeWanted, words: OUTCOME_WANTED_WORDS[row.outcomeWanted] } : null,
+      // s4 (review #22): NOTICE_ONLY is a row's wish, never the case's (caseWishOf).
+      outcomeWanted: ((wish) => (wish ? { code: wish, words: OUTCOME_WANTED_WORDS[wish] } : null))(caseWishOf(row.outcomeWanted)),
       note: row.customerNote,
       photos: files.filter((file) => file.recordType === RETURN_RECORD).map((file) => fileView(file, 'PHOTO')),
       lines: lines.map((line) => ({
@@ -244,8 +235,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       decision: decisionWords({ status, goodsDueBy: dayOrNull(row.goodsDueBy), rejectReason: status === 'REJECTED' ? row.statusReason : null, authorised: row.authorisedAt !== null }),
       goodsDueBy: dayOrNull(row.goodsDueBy),
       sendTo: site?.name ?? null,
-      /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. */
-      instructions: status === 'AUTHORISED',
+      /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. s4 (review #10): only when a row expects goods back. */
+      instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
       inspection: lines
         .filter((line) => line.grade !== null || line.disposition !== null)
@@ -287,7 +278,10 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
   const status = row.status as ComplaintStatus
   const tasks = await openTasksOn(db, place.partyId, [complaintRef(row)])
   const files = await sharedFilesOf(db, place.partyId, [complaintRef(row)])
-  const style = row.styleId ? await db.style.findUnique({ where: { id: row.styleId }, select: { code: true, name: true } }) : null
+  // FR-1 (the brand wall): no other customer's own-label style, and no batch of ours made for another customer (a serial's
+  // facts may have been filled in by the office).
+  const style = (await stylesOf(db, [row.styleId], place.partyId)).get(row.styleId ?? '') ?? null
+  const hidden = await hiddenLinksOf(db, { partyId: place.partyId }, [row])
   // fix-portal-numbers-1 (B-TH-303): the customer's own order number (customerSeq), never the office's series.
   const order = row.salesOrderId ? await db.salesOrder.findUnique({ where: { id: row.salesOrderId }, select: { id: true, customerSeq: true, customerRef: true } }) : null
   const shipment = row.shipmentId ? await db.shipment.findUnique({ where: { id: row.shipmentId }, select: { id: true } }) : null
@@ -321,7 +315,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
       opened: iso(row.receivedAt),
       via: row.channel,
       description: row.description,
-      item: { style: style ? { code: style.code, name: style.name } : null, size: row.size, serial: row.serial, batchNumber: row.batchNumber },
+      item: { style: style ? { code: style.code, name: style.name } : null, size: row.size, serial: row.serial, batchNumber: row.batchNumber && hidden.batches.has(row.batchNumber) ? null : row.batchNumber },
       order: order ? { id: order.id, yourNumber: customerNumberOf('ORDER', order.customerSeq) /* fix-portal-numbers-1 */, yourRef: order.customerRef } : null,
       // owb-po2c (the brand wall, plan §0.5 "counts do not leak"): the shipment by its id only, never the office's series (SH-…).
       shipment: shipment ? { id: shipment.id } : null,

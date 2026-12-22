@@ -1,6 +1,9 @@
 import type { Uom } from '@nexus/factory-domain/product/units/units'
-import { PURCHASE_ORDER_STATUSES, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { MAX_SAMPLE_LINES, SAMPLE_LINE_KINDS, SAMPLE_ORDER_REFUSALS, type SampleLineKind } from '@nexus/factory-domain/purchasing/sample-orders/rules'
+import { PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
+// N33: the filter bar above the list.
+import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Choices, CreateBody, MaterialChoice, SampleRow } from './api'
 
@@ -22,21 +25,26 @@ export type RowFilter = (typeof ROW_FILTERS)[number]
 
 export interface SourcingAddress {
   readonly rows: RowFilter
-  readonly status: PurchaseOrderStatus | null
+  /** N33: the filter bar's term (`?f=`); the older `?status=` is read into it. */
+  readonly f: string
   readonly q: string
   /** New sample order is open. */
   readonly add: boolean
 }
 
-export const EMPTY_ADDRESS: SourcingAddress = Object.freeze({ rows: 'OPEN', status: null, q: '', add: false })
+export const EMPTY_ADDRESS: SourcingAddress = Object.freeze({ rows: 'OPEN', f: '', q: '', add: false })
 
-const isStatus = (value: string | null): value is PurchaseOrderStatus => value !== null && (PURCHASE_ORDER_STATUSES as readonly string[]).includes(value)
+/** N33: the bar beside Rows ▾: a status picked looks in every order, not only in the open ones. */
+export const SAMPLES_BAR = addressBar<typeof SAMPLE_ORDER_FILTERS, SourcingAddress>(SAMPLE_ORDER_FILTERS, { views: { key: 'rows', field: 'status', states: {}, all: 'ALL', base: 'OPEN' } })
 
 export function addressOf(params: Pick<URLSearchParams, 'get'>): SourcingAddress {
+  const f = termOfAddress(params)
   const status = params.get('status')
+  const older = withOlder(SAMPLE_ORDER_FILTERS, f, { status: (PURCHASE_ORDER_STATUSES as readonly string[]).includes(status ?? '') ? status : null })
   return {
-    rows: params.get('rows') === 'all' ? 'ALL' : 'OPEN',
-    status: isStatus(status) ? status : null,
+    // The older `?status=` alone meant every order of that status.
+    rows: params.get('rows') === 'all' || older !== f ? 'ALL' : 'OPEN',
+    f: older,
     q: (params.get('q') ?? '').slice(0, 60),
     add: params.get('new') === '1',
   }
@@ -45,8 +53,8 @@ export function addressOf(params: Pick<URLSearchParams, 'get'>): SourcingAddress
 export function addressText(address: SourcingAddress): string {
   const query = new URLSearchParams()
   if (address.rows === 'ALL') query.set('rows', 'all')
-  if (address.status) query.set('status', address.status)
   if (address.q) query.set('q', address.q)
+  if (address.f) query.set('f', address.f)
   if (address.add) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
@@ -54,7 +62,8 @@ export function addressText(address: SourcingAddress): string {
 
 export const withAddress = (address: SourcingAddress, change: Partial<SourcingAddress>): SourcingAddress => ({ ...address, ...change })
 
-export const isFiltered = (address: SourcingAddress): boolean => address.status !== null || address.q.trim() !== '' || address.rows === 'ALL'
+/** Filtered beside the bar (N33: with only the bar on, the frame says so itself). */
+export const isFiltered = (address: SourcingAddress): boolean => address.q.trim() !== '' || (address.rows === 'ALL' && !address.f)
 
 // ---- who may do what ---------------------------------------------------------------------------------------------------------
 
@@ -73,9 +82,6 @@ export function sourcingCan(permissions: readonly string[]): SourcingCan {
 }
 
 // ---- the rows in words -------------------------------------------------------------------------------------------------------
-
-/** The rows' status filter: open ones (default), every one, or one status. */
-export const STATUS_FILTERS: readonly PurchaseOrderStatus[] = PURCHASE_ORDER_STATUSES
 
 /** "GIA-DEMO-01 Giacca Demo" (the style alone when the order buys for no round). */
 export const styleText = (row: Pick<SampleRow, 'style'>): string => (row.style ? `${row.style.code} ${row.style.name}` : '—')

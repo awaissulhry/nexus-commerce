@@ -18,6 +18,7 @@ import { officeAuthOf } from '../auth/sessions/office-auth'
 import { systemCallerOf } from '../files/files'
 import { recordMarkupInCommand } from '../files/markup/markup'
 import { linkSessionOf, linkUnavailable } from '../links/authenticator'
+import { registerLinkAskedAgainCheck } from '../links/records' // s2-lines-tabs
 import { linkCommand, useLink } from '../links/use'
 import { commandOn } from '../portal/tasks/clock'
 import { closeTasksInCommand } from '../portal/tasks/store'
@@ -193,6 +194,13 @@ async function answererHeldOf(system: CommandCaller, row: PartnerRow, who: Pick<
 
 // ---- the link -----------------------------------------------------------------------------------------------------------
 
+// s2-lines-tabs: the link of a request we took back, when its party is asked again about the same thing (the record's module knows).
+registerLinkAskedAgainCheck('APPROVAL', async (client, link) => {
+  const row = link.recordType === RECORD ? await readPartner(client, link.recordId) : null
+  if (!row || row.status !== 'WITHDRAWN' || row.partyId !== link.partyId) return false
+  return (await adapterOf(row.kind as ApprovalKind, row.recordType)?.askedAgain?.(client, refOf(row))) ?? false
+})
+
 function approvalLink(request: FastifyRequest) {
   const link = linkSessionOf(request)
   if (link.purpose !== 'APPROVAL' || link.record.type !== RECORD) throw linkUnavailable()
@@ -251,6 +259,20 @@ const sees = (request: FastifyRequest, row: { readonly kind: string; readonly co
   return pageNeeds(row.kind as ApprovalKind).every((permission) => can(actor, permission, { companyId: row.companyId, partyId: row.partyId }))
 }
 
+/**
+ * N14 (owner round 2026-12-17, Session 3 PR 2; contract § 4 "`/waiting` rows open their order"): the order a request is about — the record
+ * whose thread keeps its answer (an order, its line, its revision, a new date, a counter-offer: the order; a design asked before Confirm: the
+ * Draft / Sent order). Null: another record (a concession, a sample, a project), another party's, or a reader who sees no orders.
+ */
+async function orderOfApproval(request: FastifyRequest, system: CommandCaller, row: PartnerRow, now: Date): Promise<{ readonly kind: 'order' | 'request'; readonly id: string } | null> {
+  if (!can(actorOf(requireContext(request)), PORTAL_SALES_ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId })) return null
+  const kind = row.kind as ApprovalKind
+  const adapter = adapterOf(kind, row.recordType)
+  const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
+  if (!record?.thread || record.partyId !== row.partyId) return null
+  return record.thread.type === 'SalesOrder' ? { kind: 'order', id: record.thread.id } : record.thread.type === 'PortalOrderRequest' ? { kind: 'request', id: record.thread.id } : null
+}
+
 /** GET /portal/approvals?state=OPEN|DONE: what we ask the organisation (OPEN), or what it answered or no longer waits (DONE). */
 export async function portalApprovals(app: FastifyInstance, request: FastifyRequest, state: 'OPEN' | 'DONE' = 'OPEN') {
   const who = portalWho(request)
@@ -275,7 +297,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     // the same rule as the page's and the answer's (B-PR-26 answererHeldOf). Never the amount: yes or no only.
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
-    items.push({ id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer })
+    items.push({ id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, order: await orderOfApproval(request, system, row, now) })
   }
   return { state, items }
 }

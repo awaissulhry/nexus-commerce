@@ -33,6 +33,8 @@ const minWidths = (text: string, from: string, to: string): Record<string, numbe
 const sum = (widths: Record<string, number>, leave: readonly string[] = []): number => Object.entries(widths).reduce((total, [id, width]) => (leave.includes(id) ? total : total + width), 0)
 /** The table's card at 1440 px: 1,312 px between its outer borders (the shots), less its two 1 px borders and the 43 px box column. */
 const ROOM_1440 = 1312 - 2 - 43
+/** N12 (2026-12-17): the ⋯ is the design system's actionsColumn, last, pinned right; a ⋯ alone is 56 px (28 + 2 × 14 padding). */
+const ACTIONS_MENU = 56
 /** The column def's line. */
 const columnLine = (text: string, colId: string): string => text.split('\n').find((line) => line.includes(`colId: '${colId}'`)) ?? ''
 
@@ -69,7 +71,7 @@ describe('owr-gh-s2-s4v-warehouse — Stock, Counts, a count (V12-P01/P28, P02, 
   it('a count: the material, the team and the state wrap and the row grows to a found line\'s three lines; the widths stay', () => {
     const view = source('./counts/record/view/LinesTab.tsx')
     for (const id of ['material', 'by', 'state']) expect(columnLine(view, id), id).toContain('autoHeight: true')
-    expect(minWidths(view, "{ colId: 'seq'", "cellRenderer: MoreCell }")).toEqual({ seq: 70, place: 140, material: 190, tag: 130, expected: 110, unit: 90, by: 140, state: 160, more: 64 })
+    expect(minWidths(view, "{ colId: 'seq'", 'actionsColumn<CountLine>({')).toEqual({ seq: 70, place: 140, material: 190, tag: 130, expected: 110, unit: 90, by: 140, state: 160 })
     expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={`${data.item.code} · ${data.item.name}`}>\n          <span className="fw-st-wrap">')
     expect(view).toContain('<span className="fw-st-cell fw-st-grow" title={value.countTeam ?? undefined}>\n          <span className="fw-st-wrap">')
     expect(view).toContain('<span className="fw-st-cell fw-st-grow">\n          <span>\n            <Pill tone={save?.state === \'failed\'')
@@ -79,9 +81,9 @@ describe('owr-gh-s2-s4v-warehouse — Stock, Counts, a count (V12-P01/P28, P02, 
 describe('owr-gh-s2-s4v-warehouse — Locations (V12-P06)', () => {
   it('the place\'s name and its kind wrap and the row grows; the columns fit the card at 1440, so the pinned ⋯ covers nothing', () => {
     const view = source('./locations/list/view/LocationsView.tsx')
-    const widths = minWidths(view, "{ colId: 'place'", 'cellRenderer: MoreCell }')
-    expect(widths).toEqual({ place: 220, code: 130, kind: 130, status: 150, defaults: 140, label: 130, stock: 180, inside: 120, more: 64 })
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
+    const widths = minWidths(view, "{ colId: 'place'", 'actionsColumn<PlaceRow>({')
+    expect(widths).toEqual({ place: 220, code: 130, kind: 130, status: 150, defaults: 140, label: 130, stock: 180, inside: 120 })
+    expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
     expect(columnLine(view, 'place')).toContain('autoHeight: true')
     expect(columnLine(view, 'kind')).toContain('wrapText: true, autoHeight: true')
     expect(view).toContain('<Link className="fw-st-link fw-st-wrap" href={recordHref(data.location)}>')
@@ -92,10 +94,10 @@ describe('owr-gh-s2-s4v-warehouse — Locations (V12-P06)', () => {
 describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P09)', () => {
   it('the list: whole codes and a whole "Work orders", the texts wrap; the room is moved, never added', () => {
     const view = source('./lots/list/view/LotsListView.tsx')
-    const widths = minWidths(view, "{ colId: 'lot'", 'cellRenderer: MoreCell }')
-    expect(widths).toEqual({ lot: 135, material: 170, supplier: 120, received: 140, quality: 130, crVi: 115, evidence: 120, onHand: 135, issued: 120, lifecycle: 130, more: 84 })
+    const widths = minWidths(view, "{ colId: 'lot'", 'actionsColumn<LotRow>({')
+    expect(widths).toEqual({ lot: 135, material: 170, supplier: 120, received: 140, quality: 130, crVi: 115, evidence: 120, onHand: 135, issued: 120, lifecycle: 130 })
     // The first nine columns end where they ended before (1,185 px): the same columns are seen beside the pinned Actions.
-    expect(sum(widths, ['lifecycle', 'more'])).toBe(120 + 170 + 140 + 120 + 160 + 115 + 120 + 150 + 90)
+    expect(sum(widths, ['lifecycle'])).toBe(120 + 170 + 140 + 120 + 160 + 115 + 120 + 150 + 90)
     // 16 mono characters at ~6.6 px ("PROTO-LOT-KAN-01") + the 2 × 14 px padding; "Work orders" with its menu.
     expect(widths.lot).toBeGreaterThanOrEqual(Math.ceil(16 * 6.6) + 28)
     for (const id of ['material', 'supplier', 'received', 'quality']) expect(columnLine(view, id), id).toContain('autoHeight: true')
@@ -108,9 +110,9 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
     const empty = page.slice(page.indexOf('if (ids.length === 0) {'), page.indexOf('const page = await listLotsDepth(api, { ids,'))
     expect(empty).toContain('if (keep) return')
     expect(empty).toContain('setFacts({})')
-    expect(empty).toContain("setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })).counts)")
+    expect(empty).toContain("setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, f, limit: 1 })).counts)")
     // The same read the live refresh makes.
-    expect(page).toContain("listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })\n      .then((page) => setDepthCounts(page.counts))")
+    expect(page).toContain("listLotsDepth(api, { view: 'ALL', siteId, f, limit: 1 })\n      .then((page) => setDepthCounts(page.counts))")
   })
 
   it('a lot: the hold\'s reason is drawn whole, its own line wrapping under the hold', () => {
@@ -124,10 +126,11 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
 describe('owr-gh-s2-s4v-warehouse — Movements, Our warehouses, Picking & kits (V12-P11, P12, P13)', () => {
   it('Movements: "Lot · hide" holds a whole code, the material wraps; the owner\'s columns take the room they took', () => {
     const view = source('./moves/view/MovesView.tsx')
-    const widths = minWidths(view, "{ colId: 'when'", 'cellRenderer: MoreCell }')
-    expect(widths).toEqual({ when: 155, reason: 140, material: 135, lot: 160, route: 130, quantity: 105, balance: 100, document: 150, posted: 115, value: 100, more: 80 })
-    // The owner (with Value, no running balance): 1,270 px, as before (155 + 140 + 160 + 125 + 140 + 105 + 150 + 115 + 100 + 80).
-    expect(sum(widths, ['balance'])).toBe(1270)
+    const widths = minWidths(view, "{ colId: 'when'", 'actionsColumn<LedgerRow>({')
+    expect(widths).toEqual({ when: 155, reason: 140, material: 135, lot: 160, route: 130, quantity: 105, balance: 100, document: 150, posted: 115, value: 100 })
+    // The owner (with Value, no running balance): 1,190 px of data columns, as before (1,270 with the old 80 px ⋯); the ⋯ beside
+    // them is the design system's actionsColumn now (N12, 2026-12-17): it measures itself.
+    expect(sum(widths, ['balance'])).toBe(1270 - 80)
     // "PROTO-LOT-KAN-01": 16 characters at ~8.1 px + the padding.
     expect(widths.lot).toBeGreaterThanOrEqual(Math.ceil(16 * 8.1) + 28)
     expect(columnLine(view, 'material')).toContain('autoHeight: true')
@@ -152,9 +155,9 @@ describe('owr-gh-s2-s4v-warehouse — Movements, Our warehouses, Picking & kits 
 describe('owr-gh-s2-s4v-warehouse — Transfers and a transfer (V12-P29, P30)', () => {
   it('Transfers: a whole header, a whole DDT number, "Between two companies" wraps; the columns fit the card at 1440', () => {
     const view = source('./transfers/list/view/TransfersListView.tsx')
-    const widths = minWidths(view, "{ colId: 'number'", 'cellRenderer: MoreCell }')
-    expect(widths).toEqual({ number: 150, from: 150, to: 150, status: 140, lines: 80, shipOn: 110, expectedOn: 150, ddt: 140, differences: 120, more: 72 })
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
+    const widths = minWidths(view, "{ colId: 'number'", 'actionsColumn<TransferRow>({')
+    expect(widths).toEqual({ number: 150, from: 150, to: 150, status: 140, lines: 80, shipOn: 110, expectedOn: 150, ddt: 140, differences: 120 })
+    expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
     for (const id of ['shipOn', 'expectedOn']) expect(columnLine(view, id), id).toContain('wrapHeaderText: true, autoHeaderHeight: true')
     expect(columnLine(view, 'number')).toContain('autoHeight: true')
     expect(view).toContain('<span className="fw-trf-cell is-grow">\n          <Link className="fw-trf-link fw-trf-code" href={href(data)}>')
@@ -165,9 +168,9 @@ describe('owr-gh-s2-s4v-warehouse — Transfers and a transfer (V12-P29, P30)', 
 
   it('a transfer: "Available at source" whole (the Italian wraps), the lot code whole; the columns fit the card at 1440', () => {
     const view = source('./transfers/record/view/LinesTab.tsx')
-    const widths = minWidths(view, "{ colId: 'seq'", 'cellRenderer: More }')
-    expect(widths).toEqual({ seq: 64, material: 180, colour: 100, lot: 160, hide: 120, quantity: 150, available: 170, picked: 130, state: 120, more: 64 })
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
+    const widths = minWidths(view, "{ colId: 'seq'", 'actionsColumn<LineView>({')
+    expect(widths).toEqual({ seq: 64, material: 180, colour: 100, lot: 160, hide: 120, quantity: 150, available: 170, picked: 130, state: 120 })
+    expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
     expect(columnLine(view, 'available')).toContain('wrapHeaderText: true, autoHeaderHeight: true')
   })
 })

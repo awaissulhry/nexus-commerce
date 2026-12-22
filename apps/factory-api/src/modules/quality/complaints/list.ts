@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_MANAGE, QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import {
@@ -24,7 +24,9 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
+import { complaintBar, complaintScope } from './bar'
 import { asDay, COMPLAINT_COLUMNS, peopleOf, rowFacts, rowView, summaryOf, type Reader } from './store'
+import { hiddenLinksOf, hiddenMatchesOf, type HiddenMatches } from '../../sales/service/store' // FR-1, FR-1e
 
 /**
  * The complaints list, its tiles and the safety banner (B-W2a-65; design quality.complaints cmp-metrics, cmp-safety,
@@ -33,9 +35,10 @@ import { asDay, COMPLAINT_COLUMNS, peopleOf, rowFacts, rowView, summaryOf, type 
  *   GET /quality/complaints          newest first (received, then id): `view` new | safety | dueSoon | open (default) |
  *                                    answeredMonth | closed | all, or `status` (one or a comma list), `category`,
  *                                    `severity`, `partyId`, `salesOrderId`, `shipmentId`, `returnId`, `owner` me | <id>,
- *                                    `q` (number, customer code or name, their reference, serial, batch); pages of `limit`
- *                                    (≤ 200, default 50) with `nextCursor`.
- *   GET /quality/complaints/counts   the tiles and the banner's safety alerts (raised, not acknowledged, oldest first).
+ *                                    `q` (number, customer code or name, their reference, serial, batch), `f` (N33, the
+ *                                    filter bar, ./bar.ts); pages of `limit` (≤ 200, default 50) with `nextCursor`.
+ *   GET /quality/complaints/counts   the tiles under the same bar, search, owner and link; the banner's safety alerts
+ *                                    (raised, not acknowledged, oldest first) and the triage queue whatever is asked.
  *   GET /quality/complaints/people   who may own a complaint of a company, and whom its safety alert tells.
  */
 
@@ -50,11 +53,11 @@ export interface ListQuery {
   readonly returnId?: string | undefined
   readonly owner?: string | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
 
-const SCOPE = { company: 'companyId', party: 'partyId' } as const
 const PAGE = 50
 
 /** The tiles' and rows' filters (named saved filters: the same words on the screen and here). */
@@ -78,13 +81,17 @@ export function viewWhere(view: ComplaintView, now: Date): Prisma.ComplaintWhere
   }
 }
 
-const scopeOfCaller = (caller: CommandCaller) => scopeWhere(actorOf(officeOf(caller)), QUALITY_COMPLAINTS_VIEW, SCOPE) as Prisma.ComplaintWhereInput
+const scopeOfCaller = (caller: CommandCaller) => complaintScope(actorOf(officeOf(caller)))
 
-function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.ComplaintWhereInput {
+/** FR-1e (review S2): the batches of ours the person's words may not match on (a batch filled from a garment they do not reach). */
+const hiddenMatchesFor = (client: Reader, caller: CommandCaller, q: string | undefined): Promise<HiddenMatches> => hiddenMatchesOf(client, { actor: actorOf(officeOf(caller)), permission: QUALITY_COMPLAINTS_VIEW }, { q })
+
+/**
+ * What the list and its tiles ask alike: everything but the state of a row (a tile's own). FR-1e (review S2): a word that matches
+ * only a batch of ours the person may not see (`hidden`) does not count; the serial as reported does (the complaint's own words).
+ */
+function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
   const context = officeOf(caller)
-  const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
-  const bad = statuses.find((status) => !(COMPLAINT_STATUSES as readonly string[]).includes(status))
-  if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', message: `One or more of ${COMPLAINT_STATUSES.join(', ')}.` }])
   if (query.category && !(COMPLAINT_CATEGORIES as readonly string[]).includes(query.category)) throw new ValidationError('Not a category.', [{ path: 'querystring/category', message: COMPLAINT_CATEGORIES.join(', ') }])
   if (query.severity && !(COMPLAINT_SEVERITIES as readonly string[]).includes(query.severity)) throw new ValidationError('Not a severity.', [{ path: 'querystring/severity', message: COMPLAINT_SEVERITIES.join(', ') }])
   if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
@@ -92,7 +99,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.Com
   return {
     AND: [
       scopeOfCaller(caller),
-      statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', now),
+      complaintBar(actorOf(context), query.f),
       query.category ? { category: query.category } : {},
       query.severity ? { severity: query.severity } : {},
       query.partyId ? { partyId: query.partyId } : {},
@@ -106,7 +113,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.Com
               { number: { contains: q, mode: 'insensitive' } },
               { customerRef: { contains: q, mode: 'insensitive' } },
               { serial: { contains: q, mode: 'insensitive' } },
-              { batchNumber: { contains: q, mode: 'insensitive' } },
+              ...(hidden.everyBatch ? [] : [{ AND: [{ batchNumber: { contains: q, mode: 'insensitive' as const } }, ...(hidden.batches.length > 0 ? [{ NOT: { batchNumber: { in: [...hidden.batches] } } }] : [])] }]),
               { party: { legalName: { contains: q, mode: 'insensitive' } } },
               { party: { code: { contains: q, mode: 'insensitive' } } },
             ],
@@ -114,6 +121,13 @@ function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.Com
         : {},
     ],
   }
+}
+
+function whereOf(caller: CommandCaller, query: ListQuery, now: Date, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
+  const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
+  const bad = statuses.find((status) => !(COMPLAINT_STATUSES as readonly string[]).includes(status))
+  if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', message: `One or more of ${COMPLAINT_STATUSES.join(', ')}.` }])
+  return { AND: [askedWhere(caller, query, hidden), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', now)] }
 }
 
 /** The cursor of a page: the last row's received time and id (newest first). */
@@ -132,7 +146,7 @@ export async function listComplaints(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? PAGE, COMPLAINT_LIMITS.list)
   return caller.withClient(async (client) => {
-    const where = { AND: [whereOf(caller, query, now), afterCursor(query.cursor)] }
+    const where = { AND: [whereOf(caller, query, now, await hiddenMatchesFor(client, caller, query.q)), afterCursor(query.cursor)] }
     const rows = await client.complaint.findMany({ where, select: COMPLAINT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
     const facts = await rowFacts(client, shown, context)
@@ -146,11 +160,12 @@ export async function listComplaints(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /quality/complaints/counts */
-export async function complaintCounts(caller: CommandCaller) {
+export async function complaintCounts(caller: CommandCaller, query: Pick<ListQuery, 'shipmentId' | 'returnId' | 'owner' | 'q' | 'f'> = {}) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const scope = scopeOfCaller(caller)
-    const count = async (view: ComplaintView) => client.complaint.count({ where: { AND: [scope, viewWhere(view, now)] } })
+    const asked = askedWhere(caller, query, await hiddenMatchesFor(client, caller, query.q))
+    const count = async (view: ComplaintView) => client.complaint.count({ where: { AND: [asked, viewWhere(view, now)] } })
     const banner = { AND: [scope, { safetyRaisedAt: { not: null }, safetyAcknowledgedAt: null, status: { not: 'CLOSED' as const } }] }
     const alerts = await client.complaint.findMany({
       where: banner,
@@ -162,14 +177,17 @@ export async function complaintCounts(caller: CommandCaller) {
     const styles = styleIds.length ? await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }) : []
     const styleOf = new Map(styles.map((row) => [row.id, row]))
     const total = alerts.length < COMPLAINT_LIMITS.banner ? alerts.length : await client.complaint.count({ where: banner })
+    // FR-1: a batch of ours filled in from a garment only for a reader who reaches its customers.
+    const hidden = await hiddenLinksOf(client, { actor: actorOf(officeOf(caller)), permission: QUALITY_COMPLAINTS_VIEW }, alerts)
     return {
+      toTriage: await client.complaint.count({ where: { AND: [scope, viewWhere('new', now)] } }),
       tiles: { new: await count('new'), safety: await count('safety'), dueSoon: await count('dueSoon'), open: await count('open'), answeredMonth: await count('answeredMonth') },
       safetyAlerts: alerts.map((row) => ({
         id: row.id,
         number: row.number,
         summary: summaryOf(row.description),
         style: row.styleId ? (styleOf.get(row.styleId) ?? null) : null,
-        batchNumber: row.batchNumber,
+        batchNumber: row.batchNumber && hidden.batches.has(row.batchNumber) ? null : row.batchNumber,
         serial: row.serial,
         raisedAt: toUtcIso(row.safetyRaisedAt!),
         version: row.version,

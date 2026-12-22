@@ -1,7 +1,7 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
@@ -72,6 +72,9 @@ import { kitLinesOf } from './kit-lines'
 import { NO_NEW_ORDER, type SupplierStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
 import { reachesWorkOrder, viaWorkOrder } from '../../production/work-orders/scope' // B-PR-10
+// N33: the filter bar above the list.
+import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * Subcontract orders (B-W2a-25; SCM-138; design purchasing.subcontracting "New subcontract order", record tab
@@ -146,15 +149,44 @@ export interface ListQuery {
   readonly atWorkshop?: boolean | undefined
   readonly dueThisWeek?: boolean | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
 
 // B-PR-10 (the brand wall): the workshop (party) AND the work order's customer — an order for another customer's work order is
 // not listed nor counted, whatever workshop the person reaches.
-const scopeOf = (context: OfficeContext): Prisma.SubcontractOrderWhereInput => ({
-  AND: [scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SubcontractOrderWhereInput, viaWorkOrder(actorOf(context), PURCHASING_VIEW) as Prisma.SubcontractOrderWhereInput],
+export const subcontractWall = (actor: Actor): Prisma.SubcontractOrderWhereInput => ({
+  AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SubcontractOrderWhereInput, viaWorkOrder(actor, PURCHASING_VIEW) as Prisma.SubcontractOrderWhereInput],
 })
+const scopeOf = (context: OfficeContext): Prisma.SubcontractOrderWhereInput => subcontractWall(actorOf(context))
+
+/** N33: the search, as the list, its tiles and the open balances ask it. */
+export const subcontractSearch = (q: string | undefined): Prisma.SubcontractOrderWhereInput =>
+  q
+    ? {
+        OR: [
+          { number: { contains: q, mode: 'insensitive' } },
+          { party: { code: { contains: q, mode: 'insensitive' } } },
+          { party: { legalName: { contains: q, mode: 'insensitive' } } },
+          { party: { tradeName: { contains: q, mode: 'insensitive' } } },
+          { workOrder: { number: { contains: q, mode: 'insensitive' } } },
+        ],
+      }
+    : {}
+
+/** N33: what the filter bar asks of an order. */
+const barWhere = (actor: Actor, term: string | undefined, day: BusinessDate): Prisma.SubcontractOrderWhereInput =>
+  filterWhere<typeof SUBCONTRACT_FILTERS, Prisma.SubcontractOrderWhereInput>(SUBCONTRACT_FILTERS, asksOf(actor, SUBCONTRACT_FILTERS, term), {
+    workshop: ({ values }) => ({ partyId: { in: [...values] } }),
+    service: ({ values }) => ({ operations: { some: { workOrderOperation: { is: { code: { in: [...values] } } } } } }),
+    status: ({ values }) => ({ status: { in: [...values] as SubcontractOrderStatus[] } }),
+    workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
+    product: ({ values }) => ({ workOrder: { is: { styleId: { in: [...values] } } } }),
+    back: (ask) => dayWhere<Prisma.SubcontractOrderWhereInput>(ask, { today: day, column: (expectedBackDate) => ({ expectedBackDate }), open: { status: { in: [...DUE_STATUSES] } } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
 
 /** The last day of the week of `day` (Sunday): "due back this week". */
 function sundayOf(day: BusinessDate): Date {
@@ -185,17 +217,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery): Promi
       query.kitToSend ? TILE_WHERE.kitToSend() : {},
       query.atWorkshop ? TILE_WHERE.atWorkshop() : {},
       query.dueThisWeek ? TILE_WHERE.dueThisWeek(now) : {},
-      query.q
-        ? {
-            OR: [
-              { number: { contains: query.q, mode: 'insensitive' } },
-              { party: { code: { contains: query.q, mode: 'insensitive' } } },
-              { party: { legalName: { contains: query.q, mode: 'insensitive' } } },
-              { party: { tradeName: { contains: query.q, mode: 'insensitive' } } },
-              { workOrder: { number: { contains: query.q, mode: 'insensitive' } } },
-            ],
-          }
-        : {},
+      subcontractSearch(query.q),
+      barWhere(actorOf(context), query.f, now), // N33
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
   }
@@ -206,11 +229,11 @@ export async function listOrders(caller: CommandCaller, query: ListQuery): Promi
   })
 }
 
-/** purchasing.view: the tiles (kit to send, at workshops, due back this week, late). */
-export async function orderCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
+/** purchasing.view: the tiles (kit to send, at workshops, due back this week, late). N33: under the search and the filter bar, as the rows. */
+export async function orderCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const now = today()
-  const base: Prisma.SubcontractOrderWhereInput[] = [scopeOf(context), query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}]
+  const base: Prisma.SubcontractOrderWhereInput[] = [scopeOf(context), query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}, subcontractSearch(query.q), barWhere(actorOf(context), query.f, now)]
   return caller.withClient(async (client) => {
     const kitToSend = await client.subcontractOrder.count({ where: { AND: [...base, TILE_WHERE.kitToSend()] } })
     const atWorkshops = await client.subcontractOrder.count({ where: { AND: [...base, TILE_WHERE.atWorkshop()] } })

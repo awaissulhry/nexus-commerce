@@ -4,17 +4,17 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Bell, Download, FileText, MoreHorizontal, Search, Send, X } from 'lucide-react'
 import { EmptyState, Field, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { isPageKey } from '../../../../quality/_shared/hooks'
 import { Freshness, NoAccess, NoticeBanner, PageHead } from '../../../../quality/_shared/parts'
-import { DECLARATION_KINDS } from '@nexus/factory-domain/compliance/substances/rules'
-import { SHOWN_STATUSES } from '@nexus/factory-domain/compliance/declarations-asked/rules'
+import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { DEPTH_NAMESPACE, DepthMessages } from '../../substances/frame/parts'
 import { ShortcutsDialog, useListWords } from '../../view/parts'
 import type { DeclarationRequest } from '../api'
@@ -117,7 +117,6 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
           <span className="fw-q-hint">{t('decl.noFile')}</span>
         )
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<DeclarationRequest>) => (data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={rowItems(data)} /> : null)
     const rowItems = (row: DeclarationRequest): MenuItemDef[] => {
       const { model: now, actions: act } = live.current
       const verb = (id: string, label: string, reason: Held | null, onSelect: () => void): MenuItemDef => (reason ? { id, label, disabled: true, description: words(reason) ?? undefined } : { id, label, onSelect })
@@ -132,7 +131,7 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
         { id: 'copy', label: t('row.copy'), onSelect: () => act?.onCopy?.(row.number) },
       ]
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<DeclarationRequest>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<DeclarationRequest> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<DeclarationRequest>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<DeclarationRequest> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('decl.col.number'), NumberCell, { flex: 1, minWidth: 125 }),
       column('supplier', t('decl.col.supplier'), SupplierCell, { flex: 1.3, minWidth: 140 }),
@@ -144,45 +143,24 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
       column('status', t('decl.col.status'), StatusCell, { flex: 1.3, minWidth: 140 }),
       { colId: 'validTo', headerName: t('decl.col.validTo'), sortable: false, flex: 0.8, minWidth: 100, valueGetter: (params) => (params.data?.validTo ? formatDate(params.data.validTo, { locale }) : '—') },
       column('file', t('decl.col.file'), FileCell, { flex: 0.9, minWidth: 100 }),
-      { ...column('actions', t('decl.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<DeclarationRequest>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
   }, [t, locale])
 
   if (!can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
   const address = model.address
-  const filtered = address.shown !== null || address.kind !== null || address.q.trim() !== ''
+  const searched = address.q.trim() !== ''
   const choose = (change: Partial<DeclarationsAddress>) => actions?.onAddress?.(change)
-  const statusItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('decl.statusHeading') },
-    { id: 'all', label: t('decl.allStatuses'), checked: address.shown === null, onSelect: () => choose({ shown: null }) },
-    ...SHOWN_STATUSES.map((shown) => ({ id: shown, label: t(`shown.${shown}`), checked: address.shown === shown, onSelect: () => choose({ shown }) })),
-  ]
-  const kindItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('decl.kindHeading') },
-    { id: 'all', label: t('decl.allKinds'), checked: address.kind === null, onSelect: () => choose({ kind: null }) },
-    ...DECLARATION_KINDS.map((kind) => ({ id: kind, label: t(`kind.${kind}`), checked: address.kind === kind, onSelect: () => choose({ kind }) })),
-  ]
   const chip = (key: string, label: string, onRemove: () => void) => (
     <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
       {label} <X size={12} aria-hidden />
     </FilterChip>
   )
-  const tools = (
-    <>
-      <Menu label={t('decl.statusMenu', { status: address.shown ? t(`shown.${address.shown}`) : t('decl.allStatuses') })} items={statusItems} />
-      <Menu label={t('decl.kindMenu', { kind: address.kind ? t(`kind.${address.kind}`) : t('decl.allKinds') })} items={kindItems} />
-      {filtered && (
-        <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {address.shown && chip('shown', t(`shown.${address.shown}`), () => choose({ shown: null }))}
-          {address.kind && chip('kind', t(`kind.${address.kind}`), () => choose({ kind: null }))}
-          {address.q.trim() !== '' && chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
-          <Button size="sm" variant="quiet" onClick={() => choose({ shown: null, kind: null, q: '' })}>
-            {t('list.clearAll')}
-          </Button>
-        </span>
-      )}
-    </>
+  const tools = searched && (
+    <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
+      {chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
+    </span>
   )
   const moreItems: MenuItemDef[] = [
     { id: 'export', label: t('list.exportView'), onSelect: () => actions?.onExport?.(rows), disabled: rows.length === 0, description: rows.length === 0 ? t('list.exportNothing') : t('list.exportViewHint', { count: rows.length }) },
@@ -203,8 +181,8 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
   const state = model.list.problem ? (
     <EmptyState title={t('list.failedTitle')} description={q(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{q('common.retry')}</Button>} />
   ) : model.list.value !== null && rows.length === 0 ? (
-    filtered ? (
-      <EmptyState title={t('list.noMatch')} action={<Button size="sm" onClick={() => choose({ shown: null, kind: null, q: '' })}>{t('list.clearAll')}</Button>} />
+    address.f ? undefined : searched ? (
+      <EmptyState title={t('list.noMatch')} action={<Button size="sm" onClick={() => choose({ q: '' })}>{t('list.clearAll')}</Button>} />
     ) : (
       <EmptyState
         icon={<Send size={24} aria-hidden />}
@@ -240,6 +218,7 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
         count={t('decl.count', { count: rows.length })}
         search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('decl.search')} placeholder={t('decl.search')} value={address.q} onChange={(event) => choose({ q: event.target.value })} />}
         tools={tools}
+        filter={listFilter(ASKED_DECLARATION_FILTERS, { term: address.f, onTerm: (f) => choose({ f }), words: { kind: (value) => t(`kind.${value}`), status: (value) => t(`shown.${value}`) } })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}

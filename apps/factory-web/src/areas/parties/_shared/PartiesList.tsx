@@ -16,6 +16,7 @@ import { checkParty } from '../../admin/import/duplicates/api'
 import {
   BULK_MAX,
   bandTermsOf, // F-CL-201
+  barTermOf, // N33
   identityBody,
   identityWanted,
   listCanOf, // F-CL-101
@@ -44,10 +45,13 @@ import {
   type Loaded,
   type NewPartyDraft,
   type Notice,
+  type PartyAddress, // N33
   type Side,
+  type SideBar, // N33
   type TileId,
 } from './model'
 import { PartiesListView, type ListDepth } from './view/PartiesListView'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 
 /**
  * B-W2b-334: a side's own list parts (Suppliers: the "Documents expiring in 30 days" tile and its view, Request documents
@@ -70,6 +74,10 @@ export interface ListDepthArgs {
   /** Press a group (null: leave it): one write of the address. */
   readonly onWork: (group: PartyWorkGroup | null) => void
   // ---- end F-CL-201
+  /** N33: the side's filter bar as the address holds it, and a change of it (a side's own tile picks in it). */
+  readonly bar: { readonly term: string; readonly onTerm: (term: string) => void }
+  /** When the rows were last read (a side's own numbers are read again with them). */
+  readonly asOf: string | null
   /** owr-s2-10b step 1 (O8): how many parties the view holds (the server's count; null before the first read). */
   readonly total: number | null
 }
@@ -83,12 +91,12 @@ export type ListDepthSlot = (list: ListDepthArgs) => ListDepth
  * selection at a time (F-SA-225: Export ▾ and Export N go through the export job, the view's terms in the address), and listens to the live stream: changes wait behind "N updates · Show"
  * (rows never move under the cursor). `?view=` keeps the view in the address; `?new=1` opens New.
  */
-export function PartiesList({ side, headActions, columns, depth, sort, workTerm }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean }) {
+export function PartiesList({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean; /** N33: the side's filter bar. */ bar: SideBar }) {
   // F-CL-201 (13-backend §8.1): two static side options — `sort` (Sort ▾ and `?sort=`; absent: code order, no Sort ▾) and `workTerm`
   // (read and write `?work=`, the band's door); Suppliers passes neither and reads exactly as before.
   return (
     <WithMessages namespaces={['parties']}>
-      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} />
+      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} bar={bar} />
     </WithMessages>
   )
 }
@@ -97,7 +105,7 @@ const VIEWS = new Set<string>(['open', 'active', 'prospects', 'brands', 'riders'
 /** F-CL-101: no rows read yet — one empty list, the same between renders (a side's per-page read keys on it). */
 const EMPTY_ROWS: readonly PartyRow[] = []
 
-function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean }) {
+function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean; bar: SideBar }) {
   const config = SIDES[side]
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -107,7 +115,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const can = listCanOf(held) // F-CL-101: + views.export (the bar's Export N)
   const prefix = companyPrefix(session.company?.code ?? '')
-  // F-SA-225 (screen = file): the view, the search and the kind / tax-mode chips live in the ADDRESS — Export ▾ and Export N (the export
+  // F-SA-225 (screen = file): the view, the search and the filter bar (N33) live in the ADDRESS — Export ▾ and Export N (the export
   // job reads the screen's address: exports/sources/parties.ts), a saved view, Back and a shared link hold the screen's rows; every
   // change writes the address in one step (writeAddress) and the list reads it back.
   const askedView = params?.get('view') ?? 'open'
@@ -122,9 +130,14 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   // F-CL-201: the order and the band's door, read from the address only for a side that asks for them.
   const sortValue: PartySort | null = sort ? sortOf(params?.get('sort'), sort) : null
   const work: PartyWorkGroup | null = workTerm ? workOf(params?.get('work')) : null
-  const terms = useMemo(() => viewQuery(config, view, filters, query), [config, view, filters, query])
+  // N33: the kind and the tax mode of an older link are the bar's; the bar filters beside the view and the one group.
+  const f = termOfAddress(params)
+  const address = useMemo<PartyAddress>(() => ({ f, view, kind: filters.kind ?? null, taxMode: filters.taxMode ?? null, work }), [f, view, filters, work])
+  const barTerm = barTermOf(bar, address)
+  const terms = useMemo(() => ({ ...viewQuery(config, view, {}, query), ...(barTerm ? { f: barTerm } : {}) }), [barTerm, config, view, query])
   const listQuery = useMemo(() => listQueryOf(terms, sortValue, work), [terms, sortValue, work])
   const bandTerms = useMemo(() => bandTermsOf(terms), [terms])
+  const tilesUnder = bar.counts(address) // N33
   const [sortedBy, setSortedBy] = useState<PartySort | null>(null)
   const [rows, setRows] = useState<Loaded<PartyRow>>(loading())
   const [total, setTotal] = useState<number | null>(null)
@@ -143,6 +156,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const [bulk, setBulk] = useState<BulkRun | null>(null)
   const createKey = useRef<string | null>(null)
   const request = useRef<AbortController | null>(null)
+  const tilesId = useRef(0) // N33: an older count never lands under newer filters
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -168,17 +182,18 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
 
   const loadTiles = useCallback(async () => {
     if (!can.view) return
+    const id = ++tilesId.current
     await Promise.all(
       config.tiles.map(async (tile) => {
         try {
-          const count = await countParties(api, viewQuery(config, TILE_VIEW[tile]))
-          setTiles((current) => ({ ...current, [tile]: count }))
+          const count = await countParties(api, { ...viewQuery(config, TILE_VIEW[tile], {}, query), ...(tilesUnder ? { f: tilesUnder } : {}) }) // N33: what its press shows
+          if (id === tilesId.current) setTiles((current) => ({ ...current, [tile]: count }))
         } catch {
-          setTiles((current) => ({ ...current, [tile]: null }))
+          if (id === tilesId.current) setTiles((current) => ({ ...current, [tile]: null }))
         }
       }),
     )
-  }, [api, can.view, config])
+  }, [api, can.view, config, query, tilesUnder])
 
   // F-SA-223: the search field waits for a pause in typing itself (list-frame/search: 300 ms, Enter at once): every change reads at once.
   useEffect(() => {
@@ -205,7 +220,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
 
   // F-SA-225: one write of the address for a change of the view, the search or the chips (the other terms kept).
   // F-CL-201: + the band's door and the order (written only when it is not the side's fallback).
-  const writeAddress = (next: { view?: ListView; query?: string; filters?: ListFilters; work?: PartyWorkGroup | null; sort?: PartySort }) => {
+  const writeAddress = (next: { view?: ListView; query?: string; filters?: ListFilters; work?: PartyWorkGroup | null; sort?: PartySort; f?: string }) => {
     const search = new URLSearchParams(params?.toString() ?? '')
     const nextView = next.view ?? view
     const nextQuery = (next.query ?? query).trim()
@@ -218,6 +233,10 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     else search.delete('kind')
     if (nextFilters.taxMode) search.set('taxMode', nextFilters.taxMode)
     else search.delete('taxMode')
+    // N33
+    const nextTerm = next.f ?? f
+    if (nextTerm) search.set('f', nextTerm)
+    else search.delete('f')
     // F-CL-201
     const nextWork = next.work === undefined ? work : next.work
     if (workTerm && nextWork) search.set('work', nextWork)
@@ -233,7 +252,14 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const changeView = (next: ListView) => {
     setRows(loading())
     setSelected([])
-    writeAddress({ view: next })
+    writeAddress({ view: next, f: bar.view(address, next).f ?? '' }) // N33: a view of one status takes the bar's status's place
+  }
+  // N33: the bar changed: one write of the address, the older terms gone.
+  const changeBar = (term: string) => {
+    const next = { ...address, ...bar.change(address, term) }
+    setRows(loading())
+    setSelected([])
+    writeAddress({ view: next.view, filters: {}, work: workOf(next.work), f: next.f })
   }
 
   // F-CL-201: a band door pressed or left, and another order: one write of the address each.
@@ -405,12 +431,15 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const onMore = async () => {
     if (!cursor) return
     setLoadingMore(true)
+    const read = request.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listParties(api, { ...listQuery, cursor }) // F-CL-201: the same order and door
+      if (read !== request.current) return
       setRows((current) => loaded([...(current.items ?? []), ...page.parties]))
       setCursor(page.nextCursor)
       setTotal(page.count)
     } catch (error) {
+      if (read !== request.current) return
       setNotice({ key: problemKey(error), tone: 'danger' })
     } finally {
       setLoadingMore(false)
@@ -429,6 +458,8 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     work,
     onWork: changeWork,
     total,
+    bar: { term: bar.term(address), onTerm: changeBar }, // N33
+    asOf,
   })
 
   return (
@@ -450,8 +481,9 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         loadingMore,
         tiles,
         view,
-        filters,
         query,
+        filter: bar.filter(bar.term(address), changeBar), // N33
+        barOn: barTerm !== '',
         asOf,
         live,
         updates,
@@ -476,18 +508,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         },
         onView: changeView,
         onSort: changeSort, // F-CL-203
-        onWork: changeWork, // F-CL-202: the chip's ✕
-        // F-CL-202: Clear all — the band's door and the chips in ONE write of the address.
-        onClearChips: () => {
-          setRows(loading())
-          setSelected([])
-          writeAddress({ filters: {}, work: null })
-        },
-        onFilters: (next) => {
-          setRows(loading())
-          setSelected([])
-          writeAddress({ filters: next }) // F-SA-225
-        },
+        onWork: changeWork, // F-CL-202: an empty list's Clear
         onMore: () => void onMore(),
         onRetry: () => {
           setRows(loading())

@@ -13,7 +13,12 @@
     "retry": "Try again",
     "none": "No chat here.",
     "found": "Chats · {count}",
-    "messages": "Messages · {count}"
+    "messages": "Messages · {count}",
+    "section": {
+      "BRAND": "Brand chats (the office is in them)",
+      "TEAM": "My team",
+      "FACTORY": "Factory"
+    }
   },
   "row": {
     "yesterday": "Yesterday",
@@ -24,7 +29,13 @@
     "floor": "The floor",
     "voice": "Voice message",
     "photo": "Photo",
-    "deleted": "This message was deleted"
+    "deleted": "This message was deleted",
+    "officeNamed": "Office · {name}",
+    "customer": "Customer",
+    "customerNamed": "{name} · Customer",
+    "file": "File",
+    "fileWaits": "A file waits for the office",
+    "closed": "Closed"
   },
   "everybody": {
     "title": "Floor · everybody",
@@ -48,7 +59,8 @@
     "kind": {
       "ALL": "All",
       "PHOTO": "Photos",
-      "VOICE": "Voice"
+      "VOICE": "Voice",
+      "FILE": "Files"
     },
     "voice": "Voice",
     "voiceLength": "Voice · {length}",
@@ -81,7 +93,12 @@
     "photoHeld": "The photo is not ready yet.",
     "row": "{who}, {time}",
     "play": "Play the voice message",
-    "stop": "Stop the voice message"
+    "stop": "Stop the voice message",
+    "file": "File",
+    "fileHeld": "The file is not ready yet.",
+    "openFile": "Open the file: {type}",
+    "waitsOffice": "Waits for the office",
+    "paperWaits": "This paper waits for the office. The customer gets it after the office checks it."
   },
   "composer": {
     "box": "Write a message",
@@ -93,7 +110,7 @@
     "photoTitle": "A photo for {chat}",
     "needsNetwork": "Needs the network",
     "empty": "Write something first",
-    "waiting": "No network: the message waits on this phone and goes when the network is back.",
+    "waiting": "No network: the message is saved here and goes when the network is back.",
     "sent": "Sent.",
     "asked": {
       "DESIGNER": "Sent. The designer is asked.",
@@ -106,7 +123,14 @@
     "voiceDelete": "Stop and delete the recording",
     "voiceSend": "Send the voice message",
     "micFailed": "The microphone could not be used. Allow it in the browser and try again.",
-    "voiceOffline": "No network: a voice message needs the network."
+    "voiceOffline": "No network: a voice message needs the network.",
+    "boxShort": "Write…",
+    "kindLabel": "What it is",
+    "file": "Send a file",
+    "fileOffline": "No network: a file needs the network.",
+    "replyTo": "Reply to {who}",
+    "noReply": "Do not reply to it",
+    "closed": "The office closed this chat. You can still read it."
   },
   "role": {
     "DESIGNER": "Designer",
@@ -114,13 +138,36 @@
   },
   "refusal": {
     "FLOOR_PRICE": "That looks like a price. The floor never sees money: take it out.",
-    "EMPTY": "Write something, or send a photo or a voice message.",
+    "EMPTY": "Write something, or send a photo, a voice message or a file.",
     "NO_ASK_TILE": "The office has no ask for this. Send it without the @.",
     "CHAT_CLOSED": "This basket's chat is closed in the office. Ask from the basket.",
     "NOT_THIS_CHAT": "That message is not in this chat.",
-    "FILE_NOT_HERE": "Take the photo or record the voice message again in this chat.",
-    "NOT_A_CHAT_FILE": "The chat takes a photo or a voice message.",
+    "FILE_NOT_HERE": "Add the photo, the voice message or the file again in this chat.",
+    "NOT_A_CHAT_FILE": "The chat takes a photo, a voice message, a PDF or an office paper.",
     "VOICE_TOO_LONG": "A voice message runs at most 2 minutes.",
-    "NO_STATION": "Pick your department first."
+    "NO_STATION": "Pick your department first.",
+    "CHAT_CLOSED_HERE": "The office closed this chat.",
+    "NAMES_OTHER_CUSTOMER": "This message names another customer. Take the other name out, or ask the office.",
+    "NO_MENTION_HERE": "This chat is with the customer. Send it without the @.",
+    "NO_MENTION_TEAM": "Your team reads this chat already. Send it without the @."
+  },
+  "team": {
+    "sub": "Your team and the office"
+  },
+  "bridge": {
+    "sub": "Customer · Office · you",
+    "banner": "The office opened this chat and reads all of it. No prices here.",
+    "allOrders": "All orders"
+  },
+  "fileType": {
+    "PDF": "PDF",
+    "DOC": "Document",
+    "SHEET": "Sheet",
+    "TEXT": "Text"
+  },
+  "kind": {
+    "MESSAGE": "Message",
+    "UPDATE": "Update",
+    "QUESTION": "Question"
   }
 }

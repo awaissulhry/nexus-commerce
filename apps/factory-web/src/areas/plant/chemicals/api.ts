@@ -126,22 +126,22 @@ export type Choices = z.infer<typeof choicesAnswer>
 export interface ListQuery {
   readonly siteId: string | null
   readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined
-  readonly tile?: 'withoutSds' | 'toRequest' | null | undefined
-  readonly use?: ChemicalUse | null | undefined
-  readonly cabinet?: string | null | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly q?: string | null | undefined
 }
 
 /** GET /safety/chemicals (safety.view): the register as the list's address asks. */
 export const listChemicals = (api: ApiClient, query: ListQuery, signal?: AbortSignal) =>
   api.get('/safety/chemicals', {
-    query: { ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.status ? { status: query.status } : {}), ...(query.tile ? { tile: query.tile } : {}), ...(query.use ? { use: query.use } : {}), ...(query.cabinet ? { cabinet: query.cabinet } : {}), ...(query.q ? { q: query.q } : {}) },
+    query: { ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.status ? { status: query.status } : {}), ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}) },
     schema: listAnswer,
     signal,
   })
 
 /** GET /safety/chemicals/counts (safety.view): the tiles. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/chemicals/counts', { query: siteId ? { siteId } : {}, schema: countsAnswer, signal })
+export const readCounts = (api: ApiClient, siteId: string | null, under: { readonly f?: string | undefined; readonly q?: string | undefined } = {}, signal?: AbortSignal) =>
+  api.get('/safety/chemicals/counts', { query: { ...(siteId ? { siteId } : {}), ...(under.f ? { f: under.f } : {}), ...(under.q ? { q: under.q } : {}) }, schema: countsAnswer, signal })
 
 /** GET /safety/chemicals/:id (safety.view): one chemical with every sheet. */
 export const readChemical = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/safety/chemicals/${seg(id)}`, { schema: recordAnswer, signal })

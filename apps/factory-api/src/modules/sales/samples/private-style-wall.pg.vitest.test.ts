@@ -36,6 +36,8 @@ const manager = newId()
 const MANAGER: Permission[] = ['sales.samples.view', 'sales.samples.manage', 'workorders.view']
 const SESSIONS: Record<string, SessionContext> = {
   manager: { audience: 'office', tenantId: T, actorId: manager, grants: [{ permissions: MANAGER, companies: 'all', sites: 'all', parties: 'all' }] },
+  // N33: reaches brand B only.
+  betaOnly: { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['sales.samples.view'], companies: 'all', sites: 'all', parties: [beta] }] },
 }
 
 let h: Harness
@@ -91,3 +93,56 @@ describe("T12: a round for brand B on brand A's private style is refused (B-TH-0
     expect(internal.statusCode, internal.body).toBe(201)
   })
 })
+
+describe('N33: the filter bar of the sample rounds keeps the wall', () => {
+  const get = async (person: string, url: string): Promise<Json> => {
+    const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': person } })
+    expect(response.statusCode, response.body).toBe(200)
+    return response.json()
+  }
+
+  it('the customer, the internal rounds and the owner narrow the rows and every tile; a person of brand B never reads brand A in the choices', async () => {
+    const list = (person: string, f: string) => get(person, `/sales/samples/rounds?f=${f}`)
+    const own = await list('manager', `customer:${alpha};owner:me`)
+    expect(own.rows.length).toBeGreaterThan(0)
+    expect(own.rows.every((row: Json) => row.party.id === alpha && row.createdById === manager)).toBe(true)
+    expect(own.counts.ALL).toBe(own.rows.length)
+    expect((await list('manager', 'internal:yes')).rows.every((row: Json) => row.party === null)).toBe(true)
+    expect((await list('manager', `customer:${alpha};internal:yes`)).rows).toEqual([])
+    const customers = async (person: string) => (await get(person, '/list-filters/products.samples/customer')).choices.map((choice: Json) => choice.value)
+    expect(await customers('manager')).toContain(alpha)
+    expect(await customers('betaOnly')).not.toContain(alpha)
+    expect((await list('betaOnly', `customer:${alpha}`)).rows).toEqual([])
+  })
+})
+
+// ── PR-1c (next round 2026-12-18, the thread wall; P2 hard review claim 1 a) ─────────────────────────────────────────────────
+describe("PR-1c: an internal round on brand A's private style keeps its thread to brand A and the factory", () => {
+  it('a person of brand B reads none of its messages or timeline; a person of brand A and the factory read them', async () => {
+    const reads: Permission[] = ['sales.samples.view', 'threads.read', 'files.read']
+    SESSIONS.wallWriter = { audience: 'office', tenantId: T, actorId: manager, grants: [{ permissions: [...reads, 'threads.post'], companies: 'all', sites: 'all', parties: 'all' }] }
+    SESSIONS.wallAlpha = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [alpha] }] }
+    SESSIONS.wallBeta = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [beta] }] }
+    const internal = await post('/sales/samples/rounds', { styleId: jacket, companyId: companyA, kind: 'FIT', cells: [{ size: '52', quantity: 1 }] })
+    expect(internal.statusCode, internal.body).toBe(201)
+    const roundId = internal.json().round.id as string
+    const note = await app.inject({ method: 'POST', url: `/threads/SampleRound/${roundId}/notes`, headers: { 'x-test-session': 'wallWriter', 'idempotency-key': `pr1c-${newId()}` }, payload: { body: 'MADE-UP-PR1C-ROUND: the leather of the private label.' } })
+    expect(note.statusCode, note.body).toBe(201)
+    const read = (person: string, url: string) => app.inject({ method: 'GET', url, headers: { 'x-test-session': person } })
+    for (const url of [`/threads/SampleRound/${roundId}`, `/threads/SampleRound/${roundId}/timeline?kinds=message`]) {
+      const refused = await read('wallBeta', url)
+      expect(refused.statusCode, url).toBe(404)
+      expect(findMarkers(refused.body, fixtureMarkers(BRAND_ALPHA))).toEqual([])
+      expect(refused.body).not.toContain('MADE-UP-PR1C-ROUND')
+      for (const person of ['wallAlpha', 'wallWriter']) {
+        const answer = await read(person, url)
+        expect(answer.statusCode, `${person} ${url}: ${answer.body}`).toBe(200)
+        expect(answer.body).toContain('MADE-UP-PR1C-ROUND')
+      }
+    }
+    const files = await read('wallBeta', `/files?recordType=SampleRound&recordId=${roundId}`)
+    expect(files.statusCode, files.body).toBe(200)
+    expect(files.json().files).toEqual([])
+  })
+})
+// ── end PR-1c ──

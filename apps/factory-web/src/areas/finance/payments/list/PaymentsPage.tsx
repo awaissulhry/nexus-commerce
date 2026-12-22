@@ -6,23 +6,25 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { depositReceived, findCustomers, getInvoice, listPayments, openItems, recordPayment, type PaymentQuery, type PaymentRow } from '../../_shared/api'
+import { depositReceived, findCustomers, getInvoice, listPayments, openItems, recordPayment, type PaymentRow } from '../../_shared/api'
 import { downloadText, isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { abilitiesOf, allocationsOf, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem } from '../../_shared/model'
 import { cancelRefund, listRefunds, openRefunds as readOpenRefunds, payRefund, recordRefund, voidRefund, type OpenRefunds, type Refund } from '../refunds/api'
-import { refundAbilitiesOf, refundAskOf, refundRowsFrom, refundRowsOf, refundsCsv, refundsTouched, settlesWords, targetOfNote, type RefundMove, type RefundRow, type RefundRows } from '../refunds/model'
-import { PAYMENT_ROWS_VIEWS, paymentsReads, type PaymentRowsView, type PaymentsListModel, type PickedCustomer, type RecordInput } from './list-model'
+import { openRefundsUnder, refundAbilitiesOf, refundAskOf, refundRowsFrom, refundsCsv, refundsTouched, settlesWords, targetOfNote, type RefundMove, type RefundRow } from '../refunds/model'
+import { rowChoices, withoutField } from '../../../../list-frame/filters/model' // N33
+import { paymentsAddressOf, paymentsAddressWith, paymentsReads, type PaymentsAddress, type PaymentsListModel, type PickedCustomer, type RecordInput } from './list-model'
 import { PaymentsListView } from './view/PaymentsListView'
 import { getParty } from '../../../parties/_shared/api' // F-CM-204: `?new=1&party=` names the customer
 // B-W2b-425: what is not placed, what came back unpaid by Ri.Ba., the Ri.Ba. batch.
 import { csvOf, PAY_DEPTH, scoped } from '../riba/depth'
 import { RibaBatch } from '../riba/RibaBatch'
-import { ribaUnpaidTile, useRibaUnpaid } from '../riba/unpaid/use-riba-unpaid'
+import { ribaUnpaidTile, ribaUnpaidUnder, useRibaUnpaid } from '../riba/unpaid/use-riba-unpaid'
 import { notPlacedTile } from '../write-off/model'
 import { useNotPlaced } from '../write-off/use-not-placed'
 
 /**
- * `/w/<company>/finance/payments` (SCR-082): reads the payments (50 a page with "Show more"; `?rows=received|voided`),
+ * `/w/<company>/finance/payments` (SCR-082): reads the payments (50 a page with "Show more"; N33: the filter bar `?f=`, the
+ * older `?rows=received|voided` read into it),
  * the tiles (money in this month and what is not placed yet, from the latest 200), keeps them live (a payment recorded,
  * placed or taken back: rows wait behind "N updates · Show"), and records a payment: the customer (search), then their
  * open items, then ONE write — `POST /payments` with its placements, or, when it pays one deposit request, "deposit
@@ -37,8 +39,6 @@ export function PaymentsPage() {
 }
 
 const TILE_LIMIT = 200
-const rowsOf = (value: string | null): PaymentRowsView => ((PAYMENT_ROWS_VIEWS as readonly string[]).includes(value ?? '') ? (value as PaymentRowsView) : 'all')
-const queryOf = (rows: PaymentRowsView): PaymentQuery => (rows === 'received' ? { status: 'RECEIVED' } : rows === 'voided' ? { status: 'VOIDED' } : {})
 const REFUND_PAGE = 50
 
 function PaymentsContainer() {
@@ -53,7 +53,9 @@ function PaymentsContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/finance\/payments\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
-  const rows = rowsOf(params?.get('rows') ?? null)
+  // N33: the list drawn and its filter bar, in the address.
+  const { rows, refunds: refundRows, f, f2, f3, f4 } = paymentsAddressOf(params)
+  const go = (next: Partial<PaymentsAddress>) => router.replace(`${pathname}${paymentsAddressWith(params?.toString() ?? '', next)}`, { scroll: false })
   const companyId = session.company?.id ?? null
 
   const [list, setList] = useState<PaymentsListModel['list']>({ items: null, more: false, problem: null })
@@ -70,9 +72,8 @@ function PaymentsContainer() {
   const [dialogProblem, setDialogProblem] = useState<PaymentsListModel['dialogProblem']>(null)
   const readId = useRef(0)
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
-  // B-W2a-80: refunds — the tile, the rows view (`?rows=refunds&refunds=open|due|paid|closed|all`), the dialogs.
+  // B-W2a-80: refunds — the tile, the rows view (`?rows=refunds&refunds=all`, N33: its bar `f2`), the dialogs.
   const refundCan = useMemo(() => refundAbilitiesOf(session.permissions), [session.permissions])
-  const refundRows: RefundRows = refundRowsOf(params?.get('refunds'))
   const refundStart = params?.get('refund') ?? null
   const [openRefunds, setOpenRefunds] = useState<OpenRefunds | null>(null)
   const [openProblem, setOpenProblem] = useState<string | null>(null)
@@ -92,16 +93,20 @@ function PaymentsContainer() {
     }
   }, [api, refundCan.view])
 
+  const refundsId = useRef(0) // N33: the answer of an older filter never takes the place of the new one
   const readRefunds = useCallback(async () => {
     if (rows !== 'refunds' || refundRows === 'open') return
+    const id = ++refundsId.current
     setRefundList({ items: null, more: false, problem: null, cursor: null })
     try {
-      const page = await listRefunds(api, { view: refundRows, limit: REFUND_PAGE })
+      const page = await listRefunds(api, { view: 'all', f: f2, limit: REFUND_PAGE })
+      if (id !== refundsId.current) return
       setRefundList({ items: page.refunds, more: page.nextCursor !== null, problem: null, cursor: page.nextCursor })
     } catch (error) {
+      if (id !== refundsId.current) return
       setRefundList({ items: null, more: false, problem: readProblem(error), cursor: null })
     }
-  }, [api, rows, refundRows])
+  }, [api, rows, refundRows, f2])
 
   useEffect(() => {
     void readOpen()
@@ -128,11 +133,11 @@ function PaymentsContainer() {
   const load = useCallback(async () => {
     const id = ++readId.current
     void readTiles()
-    if (rows === 'refunds' || rows === 'notPlaced' || rows === 'ribaUnpaid') return
+    if (rows !== 'all') return
     if (reads === 'held') return setList({ items: null, more: false, problem: 'problem.read.forbidden' })
     setList((current) => ({ ...current, problem: null }))
     try {
-      const page = await listPayments(api, queryOf(rows))
+      const page = await listPayments(api, { f })
       if (id !== readId.current) return
       setList({ items: page.payments, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -142,7 +147,7 @@ function PaymentsContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, rows, readTiles, reads])
+  }, [api, rows, f, readTiles, reads])
 
   useEffect(() => {
     setList({ items: null, more: false, problem: null })
@@ -151,14 +156,17 @@ function PaymentsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of an older filter never joins the new rows
     try {
-      const page = await listPayments(api, { ...queryOf(rows), cursor })
+      const page = await listPayments(api, { f, cursor })
+      if (id !== readId.current) return
       setList((current) => ({ items: [...(current.items ?? []), ...page.payments.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
-  }, [api, cursor, rows])
+  }, [api, cursor, f])
 
   const recount = useCoalesced(() => void readTiles(), 800)
   const rereadRefunds = useCoalesced(() => {
@@ -298,16 +306,19 @@ function PaymentsContainer() {
     [list.items, can.price, t, locale],
   )
 
-  const refundItems: RefundRow[] | null = refundRowsFrom(refundRows, openRefunds, refundList.items)
+  // N33: "To make now" is read whole and filtered here (its tile counts the same rows); every refund is filtered by the API.
+  const openUnder = openRefundsUnder(openRefunds, withoutField(f2, 'state'), romeToday())
+  const refundItems: RefundRow[] | null = refundRowsFrom(refundRows, openUnder, refundList.items)
   const refunds: PaymentsListModel['refunds'] =
     rows === 'refunds'
-      ? { prefix, can: refundCan, rows: refundRows, items: refundItems, problem: refundRows === 'open' ? openProblem : refundList.problem, more: refundRows === 'open' ? false : refundList.more }
+      ? { prefix, can: refundCan, rows: refundRows, filter: f2, ...(refundRows === 'open' ? { customers: rowChoices(refundRowsFrom('open', openRefunds, null), (row) => (row.kind === 'refund' ? { value: row.refund.partyId, label: row.refund.party.legalName } : { value: row.note.partyId, label: row.note.party.legalName })) } : {}), items: refundItems, problem: refundRows === 'open' ? openProblem : refundList.problem, more: refundRows === 'open' ? false : refundList.more }
       : null
 
   // B-W2b-425: the tiles and rows of what is not placed and what came back unpaid; the Ri.Ba. batch (`?riba=new|<batch id>`).
   const held = new Set(session.permissions)
-  const { notPlaced, readNotPlaced, moreNotPlaced } = useNotPlaced(api, companyId, can.viewPayments)
+  const { notPlaced, readNotPlaced, moreNotPlaced } = useNotPlaced(api, companyId, can.viewPayments, f3)
   const { ribaUnpaid, readRibaUnpaid } = useRibaUnpaid(api, companyId, held.has('receivables.view'))
+  const ribaUnder = ribaUnpaidUnder(ribaUnpaid.value, f4, romeToday()) // N33
   const ribaOpen = params?.get('riba') ?? null
   const ribaHeld = !held.has('receivables.view') ? scoped('band.ribaHeld') : !companyId ? 'held.noCompany' : null
   const setRiba = (value: string | null) => {
@@ -325,6 +336,7 @@ function PaymentsContainer() {
     today: romeToday(),
     companyId,
     rows,
+    filter: f,
     list,
     tiles,
     asOf,
@@ -339,12 +351,12 @@ function PaymentsContainer() {
     dialogProblem,
     stepUp,
     refundCan,
-    openRefunds,
+    openRefunds: openUnder,
     refunds,
     refundDialog: refundDialog ? { targets: refundTargets, targetsProblem: openProblem, start: refundDialog.start, can: refundCan, today: romeToday(), busy, problem: refundProblem } : null,
     refundMove: refundMove ? { ...refundMove, busy, problem: refundProblem } : null,
-    notPlaced: { prefix, price: can.price, items: notPlaced.items, more: notPlaced.more, problem: notPlaced.problem, tile: notPlacedTile(notPlaced.answer) },
-    ribaUnpaid: { prefix, price: can.price, items: ribaUnpaid.value?.items ?? null, problem: ribaUnpaid.problem, tile: ribaUnpaidTile(ribaUnpaid.value) },
+    notPlaced: { prefix, price: can.price, filter: f3, items: notPlaced.items, more: notPlaced.more, problem: notPlaced.problem, tile: notPlacedTile(notPlaced.answer) },
+    ribaUnpaid: { prefix, price: can.price, filter: f4, customers: rowChoices(ribaUnpaid.value?.items, (row) => ({ value: row.customer.id, label: row.customer.name })), items: ribaUnder?.items ?? null, problem: ribaUnpaid.problem, tile: ribaUnpaidTile(ribaUnder) },
     ribaHeld,
     workOrders: held.has('workorders.view'),
   }
@@ -383,6 +395,7 @@ function PaymentsContainer() {
       actions={{
         onRiba: () => setRiba('new'),
         notPlaced: {
+          onFilter: (term) => go({ f3: term }), // N33
           onRetry: () => void readNotPlaced(),
           onMore: () => void moreNotPlaced(),
           onOpen: (row) => router.push(`${prefix}/finance/payments/${row.id}`),
@@ -394,6 +407,7 @@ function PaymentsContainer() {
           },
         },
         ribaUnpaid: {
+          onFilter: (term) => go({ f4: term }), // N33
           onRetry: () => void readRibaUnpaid(),
           onOpen: (row) => router.push(`${prefix}/finance/invoices/${row.invoice.id}`),
           onExport: (ids) => {
@@ -403,7 +417,10 @@ function PaymentsContainer() {
             downloadText(`riba-unpaid-${romeToday()}.csv`, csvOf(header, rowsOut))
           },
         },
-        onRows: (next) => router.replace(next === 'all' ? pathname : `${pathname}?rows=${next}`),
+        onRows: (next) => router.replace(`${pathname}${paymentsAddressWith('', { rows: next })}`),
+        // N33
+        onFilter: (term) => go({ f: term }),
+        onRefundFilter: (term) => go({ f2: term }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),
@@ -429,12 +446,15 @@ function PaymentsContainer() {
         onDismissNotice: () => setNotice(null),
         onStepUpSubmit: (code) => void submitStepUp(code),
         onStepUpCancel: cancelStepUp,
-        onRefundRows: (next) => router.replace(next === 'open' ? `${pathname}?rows=refunds` : `${pathname}?rows=refunds&refunds=${next}`),
+        // N33: "To make now" holds no refund by its state: the bar's state goes.
+        onRefundRows: (next) => go({ refunds: next, ...(next === 'open' ? { f2: withoutField(f2, 'state') } : { f2 }) }),
         onRefundMore: () => {
           if (!refundList.cursor || refundRows === 'open') return
+          const id = refundsId.current // N33
           void (async () => {
             try {
-              const page = await listRefunds(api, { view: refundRows, cursor: refundList.cursor, limit: REFUND_PAGE })
+              const page = await listRefunds(api, { view: 'all', f: f2, cursor: refundList.cursor, limit: REFUND_PAGE })
+              if (id !== refundsId.current) return
               setRefundList((current) => ({ items: [...(current.items ?? []), ...page.refunds.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null, cursor: page.nextCursor }))
             } catch (error) {
               setNotice({ tone: 'danger', words: { key: readProblem(error) } })

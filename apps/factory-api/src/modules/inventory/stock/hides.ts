@@ -2,18 +2,22 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { scanSubjectFor } from '../../production/settings/subject'
-import { mayAt, officeContextOf, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, assertWholeWarehouse, assertWholeAnywhere, assertWholeWarehouseList } from '../ledger/access'
 import { viewsOf } from '../reservations/read'
 import { RESERVATION_COLUMNS } from '../reservations/store'
-import { decimalText, fixed, locatedBy, mainPlace, PARTY_SELECT, partyName, perUnit, SCOPE, type Located } from './read-kit'
+import { decimalText, fixed, locatedBy, mainPlace, PARTY_SELECT, partyName, perUnit, pickedColours, SCOPE, type Located } from './read-kit'
 import type { HideRow, HideState } from './reads-contract'
+// N33: the filter bar.
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
 
 /**
  * Warehouse › Hides (design warehouse.hides; SCM-233, SCM-253, SCM-258): every hide one by one — its measured area,
@@ -131,23 +135,50 @@ export interface HideQuery {
   readonly grade?: string | undefined
   readonly shade?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
+}
+
+const sameWord = (value: string) => ({ equals: value, mode: 'insensitive' as const })
+
+/** N33: the filter bar as a where of the hides. The place is told by the ledger (`lying`: the hides whose stock lies at one of the places asked). */
+const hideBar = (asks: ReturnType<typeof asksOf>, lying: readonly string[] | null): Prisma.HideWhereInput =>
+  filterWhere<typeof HIDE_FILTERS, Prisma.HideWhereInput>(HIDE_FILTERS, asks, {
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+    colour: ({ values }) => ({ lot: { itemColour: pickedColours(values) } }),
+    lot: ({ values }) => ({ lotId: { in: [...values] } }),
+    grade: ({ values }) => ({ OR: values.map((grade) => ({ grade: sameWord(grade) })) }),
+    // As the row says it: the hide's own shade, else its lot's.
+    shade: ({ values }) => ({ OR: values.flatMap((shade) => [{ shade: sameWord(shade) }, { shade: null, lot: { shade: sameWord(shade) } }]) }),
+    place: () => ({ id: { in: [...(lying ?? [])] } }),
+    state: ({ values }) => ({ state: { in: [...values] as HideState[] } }),
+    received: (ask) => dayWhere<Prisma.HideWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ lot: { receivedAt } }), zone: BUSINESS_TIME_ZONE }),
+    thickness: (ask) => ({ thicknessMm: numberRange(ask) }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+
+/** The hides whose stock lies at one of these places. */
+async function lyingAt(client: FactoryClient, places: readonly string[]): Promise<string[]> {
+  const here = await locatedBy(client, 'hideId', { OR: [{ toLocationId: { in: [...places] } }, { fromLocationId: { in: [...places] } }] })
+  return [...here].filter(([, located]) => places.some((place) => (located.at.get(place) ?? ZERO).greaterThan(0))).map(([hideId]) => hideId)
 }
 
 /** The hides the caller may see, newest first (UUIDv7 ids: the receiving order), with the tiles and the matching sums. */
 export async function listHides(caller: CommandCaller, query: HideQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const lotScope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
   const scope: Prisma.HideWhereInput = { AND: [{ lot: lotScope }, query.siteId ? { siteId: query.siteId } : {}] }
   const text = query.q?.trim()
+  const asks = asksOf(actorOf(context), HIDE_FILTERS, query.f) // N33
   return caller.withClient(async (client) => {
-    let atLocation: string[] | null = null
-    if (query.locationId) {
-      const here = await locatedBy(client, 'hideId', { OR: [{ toLocationId: query.locationId }, { fromLocationId: query.locationId }] })
-      atLocation = [...here].filter(([, located]) => (located.at.get(query.locationId!) ?? ZERO).greaterThan(0)).map(([hideId]) => hideId)
-    }
+    const atLocation = query.locationId ? await lyingAt(client, [query.locationId]) : null
+    const places = choiceOf(asks, 'place')
+    const lying = places ? await lyingAt(client, places) : null
+    const bar = hideBar(asks, lying)
+    const tiles: Prisma.HideWhereInput = { AND: [scope, hideBar(new Map([...asks].filter(([key]) => key !== 'state')), lying)] }
     // The Reserved view: the hides of the scope an ACTIVE reservation holds whole.
     const reservedIds = query.reserved
       ? [...new Set((await client.reservation.findMany({ where: { status: 'ACTIVE', hideId: { not: null }, ...(query.siteId ? { siteId: query.siteId } : {}) }, select: { hideId: true } })).map((row) => row.hideId!))]
@@ -155,6 +186,7 @@ export async function listHides(caller: CommandCaller, query: HideQuery) {
     const filters: Prisma.HideWhereInput = {
       AND: [
         scope,
+        bar, // N33
         query.lotId ? { lotId: query.lotId } : {},
         query.itemId ? { itemId: query.itemId } : {},
         query.itemColourId ? { lot: { itemColourId: query.itemColourId } } : {},
@@ -172,9 +204,9 @@ export async function listHides(caller: CommandCaller, query: HideQuery) {
     const page = await client.hide.findMany({ where: { AND: [filters, query.cursor ? { id: { lt: query.cursor } } : {}] }, select: HIDE_SELECT, orderBy: { id: 'desc' }, take: query.limit + 1 })
     const shown = page.slice(0, query.limit)
 
-    // Every hide of the scope (the tiles) and of the filters (the matching sums): their state, lot, unit and stock.
+    // Every hide of the scope under the bar (the tiles) and of the filters (the matching sums): their state, lot, unit and stock.
     const [all, matchingIds] = await Promise.all([
-      client.hide.findMany({ where: scope, select: { id: true, state: true, baseArea: true, lot: { select: { qualityStatus: true, item: { select: { baseUom: true } } } } } }),
+      client.hide.findMany({ where: tiles, select: { id: true, state: true, baseArea: true, lot: { select: { qualityStatus: true, item: { select: { baseUom: true } } } } } }),
       client.hide.findMany({ where: filters, select: { id: true } }),
     ])
     const ids = all.map((hide) => hide.id)
@@ -215,9 +247,10 @@ export async function listHides(caller: CommandCaller, query: HideQuery) {
 /** One hide: its facts, its lot's quality, what happened to its area and every cut of it (the cut log, append-only). */
 export async function hideRecord(caller: CommandCaller, hideId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const hide = isUuid(hideId) ? await caller.withClient((client) => client.hide.findUnique({ where: { id: hideId }, select: HIDE_SELECT })) : null
   if (!hide || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: hide.lot.companyId, siteId: hide.siteId })) throw new NotFoundError('Hide not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, { companyId: hide.lot.companyId, siteId: hide.siteId }) // FR-1f: at the hide's site
   return caller.withClient(async (client) => {
     const [located, lot, cuts, subject, cutArea, reservations] = await Promise.all([
       locatedBy(client, 'hideId', { hideId: hide.id }),

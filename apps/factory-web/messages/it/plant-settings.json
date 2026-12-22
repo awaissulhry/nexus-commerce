@@ -356,8 +356,8 @@
         "team": "Nessun avviso: la squadra la trova in coda.",
         "person": "Nessun avviso: la trova in coda."
       },
-      "escalate": "Non presa in carico entro {minutes} min: viene avvisato {person}.",
-      "again": "Ancora non presa in carico dopo {minutes} min: viene avvisato {person}.",
+      "escalate": "Non presa in carico entro {minutes} min: l'avviso va a {person}.",
+      "again": "Ancora non presa in carico dopo {minutes} min: l'avviso va a {person}.",
       "noEscalation": "Nessun sollecito: aspetta finché qualcuno la prende in carico."
     },
     "cardPlace": "Regola {place}"
@@ -415,7 +415,7 @@
     "by": {
       "ANYONE_AT_STATION": "Chiunque alla postazione",
       "ANYONE_AT_STATIONHint": "Il valore predefinito: chi vede il pericolo blocca subito la macchina dal tablet o dall’ufficio.",
-      "LEADS_AND_TECHNICIANS": "Solo capilinea e tecnici"
+      "LEADS_AND_TECHNICIANS": "Solo capi squadra e tecnici"
     },
     "signSafeBy": "Chi firma di nuovo la sicurezza",
     "sign": {

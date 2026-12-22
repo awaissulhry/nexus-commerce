@@ -38,6 +38,7 @@ import { localKeyProvider } from '../../../platform/secrets/local'
  *   take off SEED-SO-0003 off a shared DRAFT in one go; never its first order, never garments in a carton
  *   move     garments onto another DRAFT of the customer (the hold comes along); another address: JOIN_SHIP_TO
  *   merge    the emptied DRAFT CANCELLED "Merged into …", never deleted; the order read says so
+ *   labels   the values typed for the box label go with the garments: split, move, merge (the target's own stay)
  *   walls    the real Sales template is refused every act; a person limited to Brand Beta finds nothing of Alpha's
  */
 
@@ -351,6 +352,48 @@ describe('B-OS-012: merge a DRAFT into another', () => {
   })
 })
 // ---- end B-OS-012
+
+// ---- box labels (2026-12-22): the values typed on a shipment go with its garments ------------------------------------------
+describe('box labels: split, move and merge take the typed label values over', () => {
+  const valuesOf = async (shipmentId: string): Promise<Json> => Object.fromEntries(((await ok('warehouse', 'GET', `/shipping/shipments/${shipmentId}/mark-values`)).values as Json[]).map((row) => [row.rowId, row.value]))
+  const type = (shipmentId: string, values: Record<string, string>) => ok('warehouse', 'PUT', `/shipping/shipments/${shipmentId}/mark-values`, { values: Object.entries(values).map(([rowId, value]) => ({ rowId, value })) })
+  const takeOvers = (shipmentId: string) => admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'shipping.takeOverMarkValues' AND "recordId" = $1`, [shipmentId])
+  let made: string
+
+  it("a move: the target's own value stays, one it does not have comes along and makes its closed box's label due; the source keeps its own", async () => {
+    const row = (id: string, name: string) => ({ id, kind: 'OWN', on: true, name, text: null, perShipment: true, big: false })
+    await admin(`INSERT INTO "ShippingMarkTemplate" (id, "tenantId", "companyId", "partyId", fields, rows, language) VALUES ($1, $2, $3, $4, '{}', $5::jsonb, 'en')`, [newId(), A.tenant, A.companyA, A.alpha, JSON.stringify([row('season', 'Season'), row('drop', 'Drop')])])
+    await type(ids.child1!, { season: 'SS27', drop: 'D1' })
+    await type(ids.child2!, { season: 'AW27' })
+    // A closed box on the target, its label printed (made up past the guards).
+    const parcelId = (await ok('warehouse', 'POST', `/shipping/packing/${ids.child2}/parcels`, {}, 201)).parcelId as string
+    await force(`UPDATE "Parcel" SET "cartonNumber" = 1, "cartonCount" = 1, "marksPrintedAt" = now() WHERE id = $1`, [parcelId])
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${ids.child2}/mark-values`)).due).toEqual([])
+
+    const source = await shipmentOf(ids.child1!)
+    await ok('warehouse', 'POST', `/shipping/shipments/${ids.child1}/move`, { version: source.version, toShipmentId: ids.child2, lines: [{ lineId: lineOf(source, cell('BLK-52')).id, quantity: 1 }], reason: 'OTHER' })
+    expect(await valuesOf(ids.child2!)).toEqual({ season: 'AW27', drop: 'D1' })
+    expect(await valuesOf(ids.child1!)).toEqual({ season: 'SS27', drop: 'D1' })
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${ids.child2}/mark-values`)).due).toEqual([{ parcelId, number: 1 }])
+    expect((await takeOvers(ids.child2!)).map((audit) => audit.after)).toEqual([{ markValues: { season: 'AW27', drop: 'D1' }, taken: ['drop'], fromShipmentId: ids.child1, boxesDue: 1 }])
+  })
+
+  it('a split: every new shipment takes all of them over; the one it came from keeps them', async () => {
+    const parent = await shipmentOf(ids.child2!)
+    const split = await ok('warehouse', 'POST', `/shipping/shipments/${ids.child2}/split`, { version: parent.version, reason: 'OTHER', lines: [{ lineId: lineOf(parent, cell('BLK-52')).id, quantity: 1 }] }, 201)
+    made = split.shipment.id
+    expect(await valuesOf(made)).toEqual({ season: 'AW27', drop: 'D1' })
+    expect(await valuesOf(ids.child2!)).toEqual({ season: 'AW27', drop: 'D1' })
+  })
+
+  it('a merge into a shipment without values: they come along', async () => {
+    expect(await valuesOf(ids.shared!)).toEqual({ season: null, drop: null })
+    await ok('warehouse', 'POST', `/shipping/shipments/${made}/merge`, { intoShipmentId: ids.shared })
+    expect(await valuesOf(ids.shared!)).toEqual({ season: 'AW27', drop: 'D1' })
+    expect(await takeOvers(ids.shared!)).toHaveLength(1)
+  })
+})
+// ---- end box labels
 
 // ---- S2.5 walls (13-backend §4): the real Sales template is refused every act (no shipping.manage) and reads no amount; a person
 // limited to Brand Beta gets, on every act of S2 over Alpha's shipments, the same not-found as for an unknown id ------------------

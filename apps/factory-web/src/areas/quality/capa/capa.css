@@ -37,12 +37,6 @@
   min-width: 0;
 }
 
-/* A row's own buttons stay on one line. */
-.fw-capa-do {
-  flex-wrap: nowrap;
-  gap: var(--nds-space-4);
-}
-
 .fw-capa-hint {
   margin: 0;
   color: var(--nds-text-muted);

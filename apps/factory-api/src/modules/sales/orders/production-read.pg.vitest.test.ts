@@ -1038,14 +1038,15 @@ describe('B-PT-001…003: each work order’s risk and workshop days, sewn and c
     expect({ sewn: sum('sewn'), checked: sum('checked') }).toEqual({ sewn: row.own.sewn, checked: row.own.checked })
   })
 
-  it('made to measure: one row with its three units by number (9, 10, 11), each with its line, none more', async () => {
+  it('made to measure: one row with its three units oldest first (an office number holds random digits since #3240), each with its line, none more', async () => {
     const answer = await ok('office.all', production(mtm.order, 'work'))
     expect(answer.work.mtm).toHaveLength(1)
     const group = answer.work.mtm[0]
     expect(group).toMatchObject({ units: 3, workOrders: 3, unitsMore: 0 })
     expect(group.unitList).toEqual([
-      { id: mtm.workOrders[1], number: 'T-PT003-MTM-9', status: 'DRAFT', lineSeq: 20 },
+      // Made in the order of their ids (one generator: ids rise), whatever their numbers say.
       { id: mtm.workOrders[0], number: 'T-PT003-MTM-10', status: 'DRAFT', lineSeq: 10 },
+      { id: mtm.workOrders[1], number: 'T-PT003-MTM-9', status: 'DRAFT', lineSeq: 20 },
       { id: mtm.workOrders[2], number: 'T-PT003-MTM-11', status: 'DRAFT', lineSeq: 30 },
     ])
     // A unit work order is in the group, never a row of its own; a unit names no rider and no measurement (four keys only).

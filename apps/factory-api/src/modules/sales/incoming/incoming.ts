@@ -1,13 +1,14 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { IncomingListQuery, IncomingRow } from '@nexus/factory-domain/sales/incoming/contracts'
 import {
   changeSummaryOf,
   INCOMING_CHANGE_KINDS,
   INCOMING_KINDS,
   INCOMING_LIMITS,
+  INCOMING_STATES_OF, // N33
   INCOMING_TILES,
   isOpenState,
   KIND_RANK,
@@ -30,7 +31,7 @@ import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' 
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { baseWhere } from '../inquiries/inquiries'
+import { baseWhere, requestWall } from '../inquiries/inquiries'
 import { INQUIRY_COLUMNS, officeOf, type InquiryData, type Reader } from '../inquiries/store'
 import { rowsOf, waitingMinutesOf } from '../inquiries/views'
 import { readLines } from '../portal-ordering/store'
@@ -38,6 +39,10 @@ import { readLines } from '../portal-ordering/store'
 import { waitingRowsOf } from '../../../platform/threads/waiting-list'
 // B-CQ-020 (customer page › Quotes & incoming, C8): the TO_ANSWER and ENDED tiles' request and portal-order arms, from one rule.
 import { PORTAL_GROUP_STATUSES, REQUEST_GROUP_STATUSES } from '@nexus/factory-domain/sales/before-order/groups'
+// N33: the filter bar above the list.
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * Sales › Incoming over every door (B-TH-039; threads plan G2, L2-G07): GET /sales/incoming — requests, catalogue orders and
@@ -121,8 +126,60 @@ async function partiesNamed(db: Reader, q: string | undefined): Promise<string[]
   return rows.map((row) => row.id)
 }
 
-async function filtersOf(db: Reader, context: OfficeContext, query: IncomingListQuery): Promise<Filters> {
+// ---- N33: the filter bar's term, once per model; a field a kind does not have gives no row of that kind ----
+/** What a reader may see of each kind (the filter bar's choices are read through these too). */
+export const incomingWalls = {
+  request: requestWall,
+  // Never a draft: it is the customer's alone.
+  catalogue: (actor: Actor): Prisma.PortalOrderRequestWhereInput => ({ AND: [scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.PortalOrderRequestWhereInput, { status: { not: 'DRAFT' } }] }),
+  // Agreement T3: every other kind is answered in Home › Approvals alone.
+  change: (actor: Actor): Prisma.OrderChangeRequestWhereInput => ({ AND: [scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.OrderChangeRequestWhereInput, { kind: { in: [...INCOMING_CHANGE_KINDS] } }] }),
+} as const
+
+const NO_ROW = { id: { in: [] as string[] } }
+const statesOf = (kind: IncomingKind, values: readonly string[]): string[] => values.filter((state) => INCOMING_STATES_OF[kind].includes(state))
+
+function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters {
+  return {
+    request: filterWhere<typeof INCOMING_FILTERS, Prisma.InquiryWhereInput>(INCOMING_FILTERS, asks, {
+      customer: ({ values }) => ({ partyId: { in: [...values] } }),
+      kind: ({ values }) => (values.includes('REQUEST') ? {} : NO_ROW),
+      state: ({ values }) => ({ status: { in: statesOf('REQUEST', values) as InquiryData['status'][] } }),
+      source: ({ values }) => ({ source: { in: [...values] as InquiryData['source'][] } }),
+      owner: ({ values }) => ({ assigneeId: { in: [...values] } }),
+      received: (ask) => dayWhere<Prisma.InquiryWhereInput>(ask, { today, column: (receivedAt) => (receivedAt ? { receivedAt } : NO_ROW), zone: BUSINESS_TIME_ZONE }),
+      wanted: (ask) => dayWhere<Prisma.InquiryWhereInput>(ask, { today, column: (wantedDate) => ({ wantedDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+      prospect: () => ({ partyId: null }),
+    }),
+    // A portal order comes from the portal; its row names no owner.
+    catalogue: filterWhere<typeof INCOMING_FILTERS, Prisma.PortalOrderRequestWhereInput>(INCOMING_FILTERS, asks, {
+      customer: ({ values }) => ({ partyId: { in: [...values] } }),
+      kind: ({ values }) => (values.includes('CATALOGUE_ORDER') ? {} : NO_ROW),
+      state: ({ values }) => ({ status: { in: statesOf('CATALOGUE_ORDER', values) as CatalogueData['status'][] } }),
+      source: ({ values }) => (values.includes('PORTAL') ? {} : NO_ROW),
+      owner: () => NO_ROW,
+      received: (ask) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today, column: (sentAt) => ({ sentAt }), zone: BUSINESS_TIME_ZONE }),
+      wanted: (ask) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today, column: (requestedDate) => ({ requestedDate }), open: { status: 'SENT' } }),
+      prospect: () => NO_ROW,
+    }),
+    // A change request too.
+    change: filterWhere<typeof INCOMING_FILTERS, Prisma.OrderChangeRequestWhereInput>(INCOMING_FILTERS, asks, {
+      customer: ({ values }) => ({ partyId: { in: [...values] } }),
+      kind: ({ values }) => (values.includes('CHANGE_REQUEST') ? {} : NO_ROW),
+      state: ({ values }) => ({ status: { in: statesOf('CHANGE_REQUEST', values) as ChangeData['status'][] } }),
+      source: ({ values }) => (values.includes('PORTAL') ? {} : NO_ROW),
+      owner: () => NO_ROW,
+      received: (ask) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today, column: (createdAt) => (createdAt ? { createdAt } : NO_ROW), zone: BUSINESS_TIME_ZONE }),
+      wanted: (ask) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today, column: (requestedDate) => ({ requestedDate }), open: { status: 'OPEN' } }),
+      prospect: () => NO_ROW,
+    }),
+  }
+}
+// ---- end N33
+
+async function filtersOf(db: Reader, context: OfficeContext, query: IncomingListQuery, /* N33 */ asks: ReadonlyMap<string, Ask>): Promise<Filters> {
   const actor = actorOf(context)
+  const bar = barWheres(asks, businessDate(serverClock.now())) // N33
   const q = query.q?.trim() || undefined
   const named = await partiesNamed(db, q)
   const from = query.receivedFrom ? businessDayStart(query.receivedFrom) : null
@@ -131,12 +188,11 @@ async function filtersOf(db: Reader, context: OfficeContext, query: IncomingList
   const common = [query.partyId ? { partyId: query.partyId } : {}, query.companyId ? { companyId: query.companyId } : {}]
   return {
     // The requests: the inquiries' own list filter (the same scope, the same words).
-    request: baseWhere(context, { status: query.status, source: query.source, partyId: query.partyId, prospect: query.prospect, companyId: query.companyId, receivedFrom: query.receivedFrom, receivedTo: query.receivedTo, q, outcome: query.outcome /* B-TH-235 */ }),
+    request: { AND: [baseWhere(context, { status: query.status, source: query.source, partyId: query.partyId, prospect: query.prospect, companyId: query.companyId, receivedFrom: query.receivedFrom, receivedTo: query.receivedTo, q, outcome: query.outcome /* B-TH-235 */ }), bar.request /* N33 */] },
     catalogue: {
       AND: [
-        scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.PortalOrderRequestWhereInput,
-        // Never a draft: it is the customer's alone.
-        { status: { not: 'DRAFT' } },
+        incomingWalls.catalogue(actor),
+        bar.catalogue, // N33
         ...common,
         range('sentAt'),
         q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }, { note: { contains: q, mode: 'insensitive' } }, ...(named.length > 0 ? [{ partyId: { in: named } }] : [])] } : {},
@@ -144,9 +200,8 @@ async function filtersOf(db: Reader, context: OfficeContext, query: IncomingList
     },
     change: {
       AND: [
-        scopeWhere(actor, ORDERS_VIEW, PARTY_SCOPE) as Prisma.OrderChangeRequestWhereInput,
-        // Agreement T3: every other kind is answered in Home › Approvals alone.
-        { kind: { in: [...INCOMING_CHANGE_KINDS] } },
+        incomingWalls.change(actor),
+        bar.change, // N33
         ...common,
         range('createdAt'),
         q ? { OR: [{ order: { number: { contains: q, mode: 'insensitive' } } }, { reason: { contains: q, mode: 'insensitive' } }, ...(named.length > 0 ? [{ partyId: { in: named } }] : [])] } : {},
@@ -513,8 +568,9 @@ export async function listIncoming(caller: CommandCaller, query: IncomingListQue
   const descending = !QUEUE_TILES.includes(tile)
   const direction = descending ? ('desc' as const) : ('asc' as const)
   const { sees, listed } = kindsOf(actor, query)
+  const asks = asksOf(actor, INCOMING_FILTERS, query.f) // N33
   return caller.withClient(async (db) => {
-    const filters = await filtersOf(db, context, query)
+    const filters = await filtersOf(db, context, query, asks)
     const waiting = await waitingOf(db, filters, listed, now)
     const owned = listed.includes('CATALOGUE_ORDER') ? (await db.thread.findMany({ where: { recordType: 'PortalOrderRequest', ownerId: context.actorId }, select: { recordId: true }, take: INCOMING_LIMITS.waitingRead })).map((row) => row.recordId) : []
     const facts: TileFacts = { context, today, waiting, owned }
@@ -554,15 +610,18 @@ export async function listIncoming(caller: CommandCaller, query: IncomingListQue
     const counts: Record<string, number | null> = {}
     const kinds: Record<IncomingKind, number | null> = { REQUEST: null, CATALOGUE_ORDER: null, CHANGE_REQUEST: null }
     if (options.counts !== false) {
+      // N33: a tile counts under the bar without its State (pressing a tile takes the State away); the tile on screen counts its rows.
+      const free = asks.has('state') ? await filtersOf(db, context, query, new Map([...asks].filter(([key]) => key !== 'state'))) : filters
+      const freeFacts = asks.has('state') ? { ...facts, waiting: await waitingOf(db, free, listed, now) } : facts
       for (const each of INCOMING_TILES) {
-        const perKind = await countTile(db, filters, listed, each, facts)
+        const perKind = await (each === tile ? countTile(db, filters, listed, each, facts) : countTile(db, free, listed, each, freeFacts))
         counts[each] = listed.length === 0 ? null : Object.values(perKind).reduce((sum, value) => sum + (value ?? 0), 0)
         if (each === tile) for (const kind of INCOMING_KINDS) kinds[kind] = sees.has(kind) && listed.includes(kind) ? (perKind[kind] ?? 0) : null
       }
       // ---- B-TH-047: the "Customer replies" saved row (GET /threads/waiting?side=CUSTOMER lists them): every conversation on the
       // customer's other records (orders, quotes, returns …) whose newest shared message is the customer's, that this reader may
       // open, under the company and customer filters; null when the reader reads no conversation ("—").
-      const replies = await waitingRowsOf(db, context, { side: 'CUSTOMER', companyId: query.companyId, partyId: query.partyId })
+      const replies = await waitingRowsOf(db, context, { side: 'CUSTOMER', companyId: query.companyId, partyId: query.partyId, /* N33 */ partyIds: choiceOf(asks, 'customer') })
       counts.CUSTOMER_REPLIES = grantsFor(actor, THREADS_READ).length === 0 ? null : replies.rows.length
       // ---- end B-TH-047
     }
@@ -594,7 +653,7 @@ export async function waitingCount(caller: CommandCaller): Promise<{ count: numb
   const asOf = toUtcIso(serverClock.now())
   if (listed.length === 0) return { count: null, asOf }
   return caller.withClient(async (db) => {
-    const filters = await filtersOf(db, context, {})
+    const filters = await filtersOf(db, context, {}, new Map())
     const [requests, catalogue, changes] = await Promise.all([
       listed.includes('REQUEST') ? db.inquiry.count({ where: { AND: [filters.request, OURS.request] } }) : 0,
       listed.includes('CATALOGUE_ORDER') ? db.portalOrderRequest.count({ where: { AND: [filters.catalogue, OURS.catalogue] } }) : 0,

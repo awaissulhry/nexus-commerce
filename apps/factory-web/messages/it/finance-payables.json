@@ -68,15 +68,11 @@
     "DUE_THIS_WEEKHint": "In scadenza entro domenica, scadute comprese",
     "dueHint": "In scadenza entro il {date}, scadute comprese"
   },
-  "filter": {
-    "clear": "Togli il filtro {name}"
-  },
   "list": {
     "title": "Fatture fornitori",
     "hint": "Arrivate dallo SDI o digitate da un PDF, con l'esito dell'abbinamento. Gli importi sono costi.",
     "noCost": "Gli importi non sono mostrati: il tuo ruolo non vede i costi d'acquisto.",
     "search": "Cerca numero, fornitore, riga",
-    "clearFilters": "Togli i filtri",
     "failed": "Non è stato possibile caricare le fatture fornitori",
     "slow": "Caricamento in corso…",
     "more": "Mostra altre 50",
@@ -88,8 +84,9 @@
     },
     "noMatch": {
       "title": "Nessuna fattura con questi filtri",
-      "body": "Togli un filtro o la ricerca."
-    }
+      "body": "Nessuna fattura ha insieme questo riquadro, questa ricerca e questi filtri."
+    },
+    "showAll": "Mostra tutte le fatture"
   },
   "col": {
     "supplier": "Fornitore",

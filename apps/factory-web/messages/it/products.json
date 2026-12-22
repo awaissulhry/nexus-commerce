@@ -663,7 +663,7 @@
   },
   "newStyle": {
     "title": "Un nuovo prodotto",
-    "intro": "Nasce come bozza. Il titolare lo rilascia.",
+    "intro": "Nasce come bozza. Lo rilascia il responsabile di produzione o il titolare, o chi ha quel diritto.",
     "everyCompany": "Ogni azienda",
     "create": "Crea la bozza",
     "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
@@ -1277,6 +1277,8 @@
     "notNow": "Non ora",
     "refusedPart": "Rifiutata",
     "always": "Copiati sempre: identità, gamma taglie, DPI, dati doganali, tracciatura dei capi e le varianti attive. Non copiati: SKU (creati su richiesta), nomi per lingua.",
+    "customerColourways_one": "{count} variante fatta per un solo cliente non viene copiata.",
+    "customerColourways_other": "{count} varianti fatte per un solo cliente non vengono copiate.",
     "linked": "La copia parte in bozza collegata all’originale: la sua revisione 1 e la sua cronologia dicono da dove è copiata.",
     "skus": "Crea subito i suoi SKU",
     "skusHint_one": "Uno SKU per taglia della sua {count} variante; altrimenti dopo da Panoramica e varianti.",
@@ -1339,12 +1341,14 @@
       "sizes": "Le taglie {sizes} sono archiviate nella scala: la gamma della copia le lascia fuori.",
       "colourways_one": "{count} variante archiviata non è stata copiata.",
       "colourways_other": "{count} varianti archiviate non sono state copiate.",
+      "customerColourways_one": "{count} variante fatta per un solo cliente non è stata copiata.",
+      "customerColourways_other": "{count} varianti fatte per un solo cliente non sono state copiate.",
       "colour": "Variante {code}: il suo colore di libreria è archiviato o di un’altra azienda, quindi la copia non ne ha.",
-      "lines_one": "{count} riga di distinta di una variante archiviata non è stata copiata.",
-      "lines_other": "{count} righe di distinta di varianti archiviate non sono state copiate.",
+      "lines_one": "{count} riga di distinta di una variante lasciata fuori non è stata copiata.",
+      "lines_other": "{count} righe di distinta di varianti lasciate fuori non sono state copiate.",
       "other": "Qualcos’altro è stato lasciato fuori: lo dice la cronologia della copia.",
-      "pictures_one": "{count} immagine di un’altra revisione o di una variante archiviata non è stata copiata.",
-      "pictures_other": "{count} immagini di altre revisioni o di varianti archiviate non sono state copiate."
+      "pictures_one": "{count} immagine di un’altra revisione o di una variante lasciata fuori non è stata copiata.",
+      "pictures_other": "{count} immagini di altre revisioni o di varianti lasciate fuori non sono state copiate."
     },
     "held": {
       "reading": "Lettura di cosa può prendere la copia.",

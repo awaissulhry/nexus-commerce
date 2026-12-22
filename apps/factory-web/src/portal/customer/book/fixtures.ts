@@ -85,7 +85,12 @@ export const RITA: BookCustomer = {
 
 export const FREE: OrderRef[] = [order('so-0107', 15, 'Race suit 3'), order('rq-0001', null, 'Rain covers', 'SENT')]
 
-export const BOOK: Book = { currency: 'EUR', archived: 0, customers: [MARCO, ALFA, TORINO, RITA], free: FREE, may: { manage: true, money: true } }
+// N33 F2: what the server counts under no bar: two riders, a team, a shop; one paid in part, one in full, one not at all, one with no sale.
+export const COUNTS: Book['counts'] = {
+  kinds: { RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 },
+  pay: { customers: 4, NO_SALE: 1, NOT_PAID: 1, PART_PAID: 1, PAID: 1, sold: 695_000, received: 470_000, owed: 225_000, over: 0, owing: 2 },
+}
+export const BOOK: Book = { currency: 'EUR', archived: 0, customers: [MARCO, ALFA, TORINO, RITA], counts: COUNTS, free: FREE, may: { manage: true, money: true } }
 
 /** The same book as a role without prices reads it: no amount anywhere (the server leaves the fields out). */
 export function withoutMoney(customer: BookCustomer): BookCustomer {

@@ -1,0 +1,113 @@
+/* Owner round 2026-12-17 (Session 3, question 1 = A; pictures 01 and 04) — on a PC the order's design page is SMALL beside the steps, its
+   "Open big" always in sight, so the customer's message comes into sight at once. Only inside a lead card that asks for it by the class
+   `fw-mk-small` (the office's "Where it is now", the portal's "Where your order is"); the face itself (mockup-view.css) stays as it is in
+   every other place. A narrow card (office under 720 px, portal under 900 px) and a phone stay as they were. The page is 300 px wide. With
+   several lines their small pages stand under it, or beside it on a wide card: four in sight, the next ones by a scroll. */
+
+@container fw-so-ov-card (min-width: 720px) {
+  .fw-flow-hero.fw-mk-small {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .fw-flow-hero.fw-mk-small > .fw-mkv,
+  .fw-flow-hero.fw-mk-small > .fw-flow-mock {
+    width: 300px;
+  }
+
+  .fw-flow-hero.fw-mk-small .fw-mk-zoom {
+    opacity: 1;
+  }
+
+  .fw-flow-hero.fw-mk-small .fw-mk-th {
+    width: 64px;
+  }
+
+  /* a row with a button (the scan code's place, "Attach a mockup"): the button under its words */
+  .fw-flow-hero.fw-mk-small .fw-mk-cap:has(> .nds-btn) {
+    flex-wrap: wrap;
+  }
+
+  .fw-flow-hero.fw-mk-small .fw-mk-cap:has(> .nds-btn) > .fw-mk-fn {
+    flex-basis: 200px;
+  }
+}
+
+@container fw-so-ov-card (min-width: 1000px) {
+  .fw-flow-hero.fw-mk-small > .fw-mkv:has(> .fw-mk-strip) {
+    display: grid;
+    grid-template-columns: 300px 68px;
+    column-gap: var(--nds-space-6);
+    width: 374px;
+  }
+
+  .fw-flow-hero.fw-mk-small > .fw-mkv:has(> .fw-mk-strip) > .fw-mk-cap {
+    grid-column: 1 / -1;
+  }
+
+  .fw-flow-hero.fw-mk-small > .fw-mkv:has(> .fw-mk-strip) > .fw-mk-strip {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 0;
+    min-height: 100%;
+    overflow: hidden auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .fw-plk-hero.fw-mk-small {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .fw-plk-hero.fw-mk-small > .fw-plk-mock {
+    width: 300px;
+  }
+
+  .fw-plk-hero.fw-mk-small .fw-mk-zoom {
+    opacity: 1;
+  }
+
+  .fw-plk-hero.fw-mk-small .fw-mk-th {
+    width: 64px;
+  }
+
+  /* a row with a button (the scan code's place, "Attach a mockup"): the button under its words */
+  .fw-plk-hero.fw-mk-small .fw-mk-cap:has(> .nds-btn) {
+    flex-wrap: wrap;
+  }
+
+  .fw-plk-hero.fw-mk-small .fw-mk-cap:has(> .nds-btn) > .fw-mk-fn {
+    flex-basis: 200px;
+  }
+}
+
+@media (min-width: 1180px) {
+  .fw-plk-hero.fw-mk-small > .fw-plk-mock:has(> .fw-mk-strip) {
+    display: grid;
+    grid-template-columns: 300px 68px;
+    column-gap: var(--nds-space-6);
+    width: 374px;
+  }
+
+  .fw-plk-hero.fw-mk-small > .fw-plk-mock:has(> .fw-mk-strip) > .fw-mk-cap {
+    grid-column: 1 / -1;
+  }
+
+  .fw-plk-hero.fw-mk-small > .fw-plk-mock:has(> .fw-mk-strip) > .fw-mk-strip {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 0;
+    min-height: 100%;
+    overflow: hidden auto;
+  }
+}
+
+/* in production: up to seven departments in one row (two rows took the message out of sight); eight and more keep the strip's own rows */
+@container fw-dept-strip (min-width: 800px) {
+  .fw-mk-small .fw-dept-strip:not(:has(> :nth-child(8))) {
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+}

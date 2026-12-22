@@ -189,6 +189,23 @@ describe('the list, its tiles and the safety banner', () => {
     expect(second.complaints.map((row: Json) => row.id)).not.toContain(first.complaints[0].id)
     await refused('viewer', 'GET', '/quality/complaints?cursor=nonsense', undefined, 400)
   })
+
+  it('N33: the filter bar narrows the list and its tiles (never the Triage queue or the safety banner); its choices stop at the same wall', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const ids = async (session: string, term: string) => ((await ok(session, 'GET', `/quality/complaints?view=all&limit=200&${f(term)}`)).complaints as Json[]).map((row) => row.id)
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.complaints/${field}`)).choices as Json[]).map((choice) => choice.value)
+    const seen = (await ok('viewer', 'GET', '/quality/complaints?view=safety')).complaints.find((row: Json) => row.id === seeded.complaintId)
+    expect(await ids('viewer', `customer:${P1};order:${seen.order.id};category:SAFETY`)).toContain(seeded.complaintId)
+    expect(await ids('viewer', 'status:NEW')).not.toContain(seeded.complaintId)
+    const all = await ok('viewer', 'GET', '/quality/complaints/counts')
+    const fit = await ok('viewer', 'GET', `/quality/complaints/counts?${f('category:FIT')}`)
+    expect([fit.tiles.safety, fit.toTriage, fit.safetyAlerts.length]).toEqual([0, all.tiles.new, all.safetyAlerts.length])
+    expect(await choices('viewer', 'customer')).toContain(P1)
+    expect(await choices('viewer', 'order')).toContain(seen.order.id)
+    for (const field of ['customer', 'order', 'product', 'owner']) expect(await choices('companyB', field), field).toEqual([])
+    expect(await ids('companyB', `customer:${P1}`)).toEqual([])
+    await refused('viewer', 'GET', `/quality/complaints?${f('status:OPEN')}`, undefined, 400)
+  })
 })
 
 describe('triage and the safety escalation (QHS-113, QHS-115)', () => {
@@ -284,6 +301,13 @@ describe('the status moves, the facts and the register by hand', () => {
     expect(await events('complaint.changed', complaint.id)).toEqual([expect.objectContaining({ fields: expect.arrayContaining(['customerRef', 'description', 'serial']) })])
     const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Complaint' AND "recordId" = $1 AND after ? 'fields'`, [complaint.id])
     expect(JSON.stringify(audit)).not.toContain('red, not black')
+    // FR-25 (review of #3384): the same facts again change nothing: 200 as it is, no version move, no audit row, no event.
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Complaint' AND "recordId" = $1`, [complaint.id]))[0]!.n
+    const auditsBefore = await audits()
+    const same = await ok('sales', 'PATCH', `/quality/complaints/${complaint.id}`, { version: changed.complaint.version, customerRef: 'P1-77', serial: 'SEED-SN-0001' })
+    expect(same.complaint).toMatchObject({ version: changed.complaint.version, customerRef: 'P1-77', serial: 'SEED-SN-0001' })
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('complaint.changed', complaint.id)).toHaveLength(1)
     const triaged = (await ok('quality', 'POST', `/quality/complaints/${complaint.id}/triage`, { version: changed.complaint.version, category: 'COSMETIC', severity: 'MINOR', ownerId: qualityUserId, answerDueOn: plusDays(7) })).complaint
     await refused('sales', 'PATCH', `/quality/complaints/${complaint.id}`, { version: triaged.version, customerRef: 'P1-78' }, 403)
     const bad = await refused('quality', 'PATCH', `/quality/complaints/${complaint.id}`, { version: triaged.version, shipmentId: newId() }, 400)

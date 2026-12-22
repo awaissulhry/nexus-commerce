@@ -1,20 +1,20 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
 import { useRememberPlace } from '../../../lib/record-frame/place-names'
-import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
+import { Bell, Camera, Eye, EyeOff, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { DetailHeader, DETAIL_HEADER_FOLD, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
+import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, Pill, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -33,8 +33,11 @@ import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE init
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
+import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { personToneClass } from '../../../lib/people-picture/model'
+import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
+import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references; FR-3: nor the foot's PEC address
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -98,6 +101,11 @@ export interface PortalShellViewModel {
   chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null; /** owr-s1-4: the panel's id (aria-controls). */ readonly panelId?: string } | null
   /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
   phonePlaces?: readonly PhonePlace[]
+  /**
+   * N18 (the Owner, 2026-12-17): the eye that hides or shows every amount on the screen (lib/money-privacy), for a person who holds
+   * `money.price` (eye.ts `portalMoneyEye`). Absent or false: no eye.
+   */
+  moneyEye?: boolean
 }
 
 /** The company's first letter for the logo tile (the design's square "S"). */
@@ -136,10 +144,10 @@ const BarLink = forwardRef<HTMLAnchorElement, BottomBarLinkProps>(function BarLi
 export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, onSignOut, onDismissNotice, bellRef, chatPanel, chatPeople }: PortalShellViewProps) {
   const t = useT('portal')
   const ds = useDsWords()
-  // The band folds 48 → 32 px while the page scrolls (anatomy §1.4: the DS's fold).
-  const [folded, setFolded] = useState(false)
-  const onScroll = (event: UIEvent<HTMLDivElement>) => setFolded(event.currentTarget.scrollTop > 8)
+  // N17 (the Owner, 2026-12-17: "not aligned, especially when you scroll"): no fold — the band keeps its height while the page scrolls
+  // (it folded 48 → 32 px around 44 px buttons and jumped near the top); lib/band/band-row.css draws its one row.
   const brand = model.brand ? checkBranding(model.brand) : null
+  const money = useMoneyHidden() // N18
   const nav = useMemo(() => translatePortalNav(model.nav, t), [model.nav, t])
   const phoneBar = useMemo(() => phoneBarOf(nav).bar, [nav])
   const place = portalPlace(nav, model.path)
@@ -276,12 +284,12 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         ) : undefined
       }
       badge={bandPicture ?? face?.badge ?? undefined}
-      title={title}
+      title={keepCodes(title, { hover: true })}
       meta={
         face?.meta || band.refs || band.status || band.chips ? (
           <span className="fw-pband-meta">
             {face?.meta ?? null}
-            {band.refs ? <RefPair theirs={band.refs.theirs ?? null} ours={band.refs.ours ?? null} size="sm" labels={ds.refPair} /> : null}
+            {band.refs ? <RefPair theirs={band.refs.theirs ?? null} ours={band.refs.ours ?? null} size="sm" labels={ds.refPair} className={keepCodeRefs(band.refs)} /> : null}
             {band.status ? band.status.life ? <StateChip life={band.status.life} note={band.status.note ?? null} /> : <Pill tone={band.status.tone}>{band.status.label}</Pill> : null}
             {/* pp-w1 (w1.2) + owb-po-lm3: after the status, Late only (the design's band). */}
             {band.chips?.health ? <HealthPill face="customer" computed={band.chips.health.computed} raised={band.chips.health.raised ?? null} /> : null}
@@ -348,79 +356,94 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <a href="#main-content" className="fw-skip">
         {t('a11y.skip')}
       </a>
-      <header ref={topBar} className="fw-ptop" role="banner">
-        {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
-            the customer's name (the company's own logo, when it has one, stands for tile and name). */}
-        {/* owr-s1-17 (look r1; prototype v2.css:827-829 `.ptop .plogo{flex:1 1 0}` · `.psearch{flex:0 1 560px}` · `.right{flex:1 1 0}`): the
-            logo, the line and the customer are ONE left part as wide as the right part, so the search stands in the middle of the bar. */}
-        <div className="fw-ptop-left">
-          <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
-            {brand?.logoUrl ? (
-              <>
-                <img className={`fw-ptop-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
-                {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? <img className="fw-ptop-logo for-dark" src={brand.logoDarkUrl} alt="" /> : null}
-              </>
-            ) : (
-              <>
-                <span className="fw-ptop-mark" aria-hidden="true">
-                  {initialOf(model.companyName)}
-                </span>
-                <span className="fw-ptop-name">{model.companyName}</span>
-              </>
-            )}
-          </Link>
-          <span className="fw-ptop-sep" aria-hidden="true" />
-          <span className="fw-ptop-party" title={model.partyName}>
-            {model.partyName}
-          </span>
-        </div>
-        {model.canSearch ? (
-          // owr-s1-4 (4.4; design: the phone top bar is Chat · bell · person, no search icon): no compact search button — "/" still opens search.
-          <div className="fw-ptop-search">
-            <SearchTrigger
-              className="fw-ptop-field"
-              placeholder={t('search.placeholder')}
-              ariaLabel={t('search.label')}
-              icon={<Search size={16} />}
-              onOpen={() => onOpen?.('search')}
-              adornment={<Kbd>/</Kbd>}
+      <TooltipPortalProvider>
+        {/* N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS's measured ones — drawn in <body>, below the button when there is no room above, closed by a click, never opened by a tap (DS Tooltip portal mode). */}
+        <header ref={topBar} className="fw-ptop" role="banner">
+          {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
+              the customer's name (the company's own logo, when it has one, stands for tile and name). */}
+          {/* owr-s1-17 (look r1; prototype v2.css:827-829 `.ptop .plogo{flex:1 1 0}` · `.psearch{flex:0 1 560px}` · `.right{flex:1 1 0}`): the
+              logo, the line and the customer are ONE left part as wide as the right part, so the search stands in the middle of the bar. */}
+          <div className="fw-ptop-left">
+            <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
+              {brand?.logoUrl ? (
+                <>
+                  <img className={`fw-ptop-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
+                  {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? <img className="fw-ptop-logo for-dark" src={brand.logoDarkUrl} alt="" /> : null}
+                </>
+              ) : (
+                <>
+                  <span className="fw-ptop-mark" aria-hidden="true">
+                    {initialOf(model.companyName)}
+                  </span>
+                  <span className="fw-ptop-name">{model.companyName}</span>
+                </>
+              )}
+            </Link>
+            <span className="fw-ptop-sep" aria-hidden="true" />
+            <span className="fw-ptop-party" title={model.partyName}>
+              {model.partyName}
+            </span>
+          </div>
+          {model.canSearch ? (
+            // owr-s1-4 (4.4; design: the phone top bar is Chat · bell · person, no search icon): no compact search button — "/" still opens search.
+            <div className="fw-ptop-search">
+              <SearchTrigger
+                className="fw-ptop-field"
+                placeholder={t('search.placeholder')}
+                ariaLabel={t('search.label')}
+                icon={<Search size={16} />}
+                onOpen={() => onOpen?.('search')}
+                adornment={<Kbd>/</Kbd>}
+              />
+            </div>
+          ) : null}
+          <div className="fw-ptop-utility">
+            {/* N18: the eye before Chat — ONE name (a toggle's name never changes), pressed while the amounts are hidden (a phone keeps it in the bar). */}
+            {model.moneyEye ? (
+              <ToolbarButton
+                size="lg"
+                className="fw-ptop-money"
+                icon={money.hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+                label={t('top.money.hide')}
+                description={t('top.money.tip')}
+                active={money.hidden}
+                onClick={money.toggle}
+              />
+            ) : null}
+            {/* owb-po-lm5 (design `chatTopBtn('portal')`): Chat WITH its word and a red count badge (on a phone: the icon and the badge). */}
+            {model.chat ? (
+              <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} {...(model.chat.panelId ? { 'aria-controls': model.chat.panelId } : {})} title={t('chat.open')} onClick={() => onOpen?.('chat')}>
+                <MessageSquare size={16} aria-hidden />
+                <span className="fw-ptop-chat-words">{t('chat.title')}</span>
+                {model.chat.count ? (
+                  <span className="fw-ptop-badge" aria-hidden="true">
+                    {model.chat.count > 99 ? '99+' : model.chat.count}
+                  </span>
+                ) : null}
+              </Button>
+            ) : null}
+            <span ref={bellRef} className="fw-ptop-bell">
+              {/* owr-s1-4 (4.4; design: a PLAIN bell — the red count is Chat's): no badge; its name keeps the unread count in words. */}
+              <ToolbarButton size="lg" icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
+            </span>
+            <Menu
+              className="fw-pmenu"
+              align="right"
+              label={
+                // owb-po-lm5 (design: the person button = the letters avatar + the name; person photos are OUT — letters are the design).
+                <>
+                  <span className="fw-pavatar" aria-hidden="true">
+                    {initialsOf(model.person.displayName)}
+                  </span>
+                  <span className="fw-pmenu-name">{model.person.displayName}</span>
+                </>
+              }
+              triggerProps={{ 'aria-label': t('menu.label', { name: model.person.displayName }) }}
+              items={personItems}
             />
           </div>
-        ) : null}
-        <div className="fw-ptop-utility">
-          {/* owb-po-lm5 (design `chatTopBtn('portal')`): Chat WITH its word and a red count badge (on a phone: the icon and the badge). */}
-          {model.chat ? (
-            <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} {...(model.chat.panelId ? { 'aria-controls': model.chat.panelId } : {})} title={t('chat.open')} onClick={() => onOpen?.('chat')}>
-              <MessageSquare size={16} aria-hidden />
-              <span className="fw-ptop-chat-words">{t('chat.title')}</span>
-              {model.chat.count ? (
-                <span className="fw-ptop-badge" aria-hidden="true">
-                  {model.chat.count > 99 ? '99+' : model.chat.count}
-                </span>
-              ) : null}
-            </Button>
-          ) : null}
-          <span ref={bellRef} className="fw-ptop-bell">
-            {/* owr-s1-4 (4.4; design: a PLAIN bell — the red count is Chat's): no badge; its name keeps the unread count in words. */}
-            <ToolbarButton icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
-          </span>
-          <Menu
-            className="fw-pmenu"
-            align="right"
-            label={
-              // owb-po-lm5 (design: the person button = the letters avatar + the name; person photos are OUT — letters are the design).
-              <>
-                <span className="fw-pavatar" aria-hidden="true">
-                  {initialsOf(model.person.displayName)}
-                </span>
-                <span className="fw-pmenu-name">{model.person.displayName}</span>
-              </>
-            }
-            triggerProps={{ 'aria-label': t('menu.label', { name: model.person.displayName }) }}
-            items={personItems}
-          />
-        </div>
-      </header>
+        </header>
+      </TooltipPortalProvider>
 
       {model.notice ? (
         <Banner
@@ -447,13 +470,13 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           LinkComponent={RailLink}
           labels={ds.appRail}
         />
-        <div className="fw-ppage" onScroll={onScroll}>
+        <div className="fw-ppage">
           {/* owb-po-lm6c (one part, both doors — the office's owb-of-lm23): an area of two or more pages draws the DS WorkspaceSubheader,
               never pinned — its ONE button right before the band's title opens the pages; no column at any size. */}
           {/* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML` + rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is
               never cut: … its buttons go to a second row"): an order's band — the one that opens its chat — is TWO rows: the title row
               (‹ Orders · picture · title · chip) and under it "Chat · n new" · the people · the ONE filled act; every other band keeps one row. */}
-          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : '', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
+          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : ''].filter(Boolean).join(' ')}>
             {area && pages.length >= 2 ? (
               <WorkspaceSubheader
                 chrome={chrome}
@@ -482,7 +505,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <span className="fw-pfoot-name">{model.legal.name}</span>
               {model.legal.lines.map((line) => (
                 <span key={line} className="fw-pfoot-part">
-                  {line}
+                  {keepAddresses(line) /* FR-3 (R1 #4): the PEC address stays in one piece, never broken at its hyphens */}
                 </span>
               ))}
               <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>

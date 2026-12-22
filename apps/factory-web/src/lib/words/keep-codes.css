@@ -1,0 +1,15 @@
+/* PR-5 E3 (R4 item 3): a code (ASN-2026-0014) never breaks at its hyphens — the line breaks before or after it (keep-codes.tsx). Plain
+   `nowrap`, not an inline box: a title cut with "…" (the DS dense band from 720 px) still cuts it letter by letter instead of hiding it
+   whole. A code too long for a phone's line is never wrapped in this span (KEPT_MAX). FR-3 (R1 #4): an e-mail address of the portal's
+   foot uses the same span (keepAddresses, ADDRESS_MAX). */
+.fw-code {
+  white-space: nowrap;
+}
+
+/* L1 (row 3): the DS RefPair's value that is a code (keepCodeRefs) — the same rule on the value's own box (the DS lets it break anywhere):
+   "SEED-SHIP-4410" stays whole; the pair wraps between its two references. */
+.fw-code-theirs > .nds-ref[data-side='theirs'] > .nds-ref-value,
+.fw-code-ours > .nds-ref[data-side='ours'] > .nds-ref-value {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}

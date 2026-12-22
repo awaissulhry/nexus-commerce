@@ -142,8 +142,6 @@
   "chip": {
     "label": "Filters",
     "view": "Rows: {view}",
-    "kind": "Kind: {kind}",
-    "cover": "Cover: {cover}",
     "serial": "Garment: {serial}",
     "q": "Search: {q}",
     "clear": "Remove the filter {what}",
@@ -176,10 +174,6 @@
     "empty": "No service cases yet",
     "emptyBody": "No cases: a call, a mail or a visit about a garment becomes a case with New case.",
     "rows": "Rows",
-    "kindLabel": "Kind",
-    "allKinds": "Every kind",
-    "coverLabel": "Cover",
-    "allCovers": "Every cover",
     "tableLabel": "Service cases",
     "count_one": "{count} case",
     "count_other": "{count} cases",
@@ -292,6 +286,14 @@
     "deliveries": "Deliveries",
     "noDeliveries": "None to this customer",
     "notOurs": "{label} is not a garment or batch of ours.",
+    "hiddenSerial": {
+      "OTHER_CUSTOMER": "Serial {serial} is ours, but its facts are not shown to you. Check the label.",
+      "EVERY_CUSTOMER": "Serial {serial} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
+    },
+    "hiddenBatch": {
+      "OTHER_CUSTOMER": "This batch is ours, but its facts are not shown to you. Check the label.",
+      "EVERY_CUSTOMER": "This batch is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
+    },
     "none": "No garment named: type its serial or batch on the form.",
     "photos": "Photos: post them in the case's thread beside this page."
   },

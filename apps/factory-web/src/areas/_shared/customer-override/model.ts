@@ -3,6 +3,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import type { DecideForAnswer, DecideForBody, OverrideRequest, ReverseAnswer } from './api'
+import { approvalsOpenHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * F-PR-09 — the office's "Decide for <customer>" and "Reverse" on an approval asked of a customer (a sample round, a swatch, the
@@ -116,8 +117,8 @@ export function factsOf(request: Pick<OverrideRequest, 'decidedForParty' | 'reve
   return facts
 }
 
-/** Where a second person grants it: its task in Home › Approvals (with the company prefix). */
-export const taskHref = (prefix: string, taskId: string): string => `${prefix}/home/approvals?open=${encodeURIComponent(taskId)}`
+/** Where a second person grants it: its task in Home › Approvals (with the company prefix). FR-6: asked as a task only. */
+export const taskHref = (prefix: string, taskId: string): string => approvalsOpenHref(prefix, taskId, 'task')
 
 /** What reversing this answer does, before it is done (the API says exactly what it did afterwards). */
 export function reverseWhatKey(request: Pick<OverrideRequest, 'kind' | 'record'>): string {

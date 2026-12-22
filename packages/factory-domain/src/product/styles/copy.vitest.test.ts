@@ -139,12 +139,13 @@ describe('W2b (B-W2b-25): the copy keeps the gender, and says its reasons and no
     expect(OFFER_REASONS).toHaveLength(10)
   })
 
-  it('says each note in the same words as before W2b', () => {
+  it('says each note in words', () => {
     expect(copyNoteWords(leftOutNote('SIZES_ARCHIVED', { sizes: ['54', '56'] }))).toBe("Size(s) 54, 56 are archived in the scale: the copy's range leaves them out.")
     expect(copyNoteWords(leftOutNote('COLOURWAYS_ARCHIVED', { count: 2 }))).toBe('2 archived colourway(s) are not copied.')
+    expect(copyNoteWords(leftOutNote('COLOURWAYS_CUSTOMER', { count: 2 }))).toBe('2 colourway(s) made for one customer are not copied.')
     expect(copyNoteWords(leftOutNote('COLOUR_LEFT_OUT', { colourway: 'BLK' }))).toBe("Colourway BLK: its library colour is archived or another company's; the copy has none.")
-    expect(copyNoteWords(leftOutNote('BOM_LINES_LEFT_OUT', { count: 1 }))).toBe('1 BOM line(s) of archived colourways are not copied.')
-    expect(copyNoteWords(leftOutNote('PICTURES_LEFT_OUT', { count: 2 }))).toBe('2 picture(s) of another revision or of an archived colourway are not copied.')
+    expect(copyNoteWords(leftOutNote('BOM_LINES_LEFT_OUT', { count: 1 }))).toBe('1 BOM line(s) of colourways left out are not copied.')
+    expect(copyNoteWords(leftOutNote('PICTURES_LEFT_OUT', { count: 2 }))).toBe('2 picture(s) of another revision or of a colourway left out are not copied.')
     expect(leftOutNote('BOM_LINES_LEFT_OUT', { count: 1 })).toEqual({ code: 'BOM_LINES_LEFT_OUT', sizes: [], count: 1, colourway: null })
   })
 })

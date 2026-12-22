@@ -175,13 +175,15 @@ export async function duplicateOffer(caller: CommandCaller, styleId: string, fro
   return caller.withClient(async (client) => {
     const revision = chosenRevision(await revisionsOf(client, styleId), fromRevisionId)
     const parts = await partOffers(client, actorOf(context), source, revision)
-    const colourways = await client.colourway.count({ where: { styleId, status: 'ACTIVE' } })
+    const colourways = await client.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: null } })
+    const customerColourways = await client.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: { not: null } } })
     const { dropped } = copiedRange(fieldsOf(source), await readScaleSizes(client, source.sizeScaleId))
     return {
       source: { id: source.id, code: source.code, name: source.name, status: source.status },
       revision: revision ? { id: revision.id, revision: revision.revision, status: revision.status } : null,
       parts,
       colourways,
+      customerColourways,
       droppedSizes: dropped,
     }
   })
@@ -224,7 +226,10 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     const style = outcome.style
     // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
     const reach = brandReachProblems(context, companyId, style.brandPartyId, source.brandPartyId !== null)
-    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId)), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+    // D1 = A (next round PR-12, C1): a copy that stays with its source's own customer (a plain customer's design: a shop, a club,
+    // a person) is that customer's as its source is — any customer role then, as at its making; another brand still needs BRAND.
+    const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
+    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
     if (problems.length > 0) throw invalid(problems)
 
     // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).
@@ -242,10 +247,13 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     })
     tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
 
-    // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them).
-    const colourways = (await tx.colourway.findMany({ where: { styleId }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
+    // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them). s2-lines-tabs (the brand wall, D7): a
+    // colour made for one customer comes along only in that customer's own copy; its pictures and material lines stay behind with it.
+    const colourways = (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
     const archived = await tx.colourway.count({ where: { styleId, status: 'ARCHIVED' } })
     if (archived > 0) notes.push(leftOutNote('COLOURWAYS_ARCHIVED', { count: archived }))
+    const ofCustomers = await tx.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: { not: null }, ...(style.brandPartyId ? { NOT: { brandPartyId: style.brandPartyId } } : {}) } })
+    if (ofCustomers > 0) notes.push(leftOutNote('COLOURWAYS_CUSTOMER', { count: ofCustomers }))
     const colourwayMap = new Map<string, string>()
     const copiedColourways = []
     for (const [index, colourway] of colourways.entries()) {

@@ -4,7 +4,8 @@ import { money } from '../../money/marked'
 import { WORK_CENTRE_KINDS } from '../../product/routing/operations'
 import { UOMS } from '../../product/units/units'
 import { COST_ENTRY_KINDS, COSTING_METHODS } from './entries'
-import { BRIDGE_REASONS, COST_PARTS } from './variance'
+import { filterTerm } from '../../views/filters/term' // N33
+import { BRIDGE_REASONS, COST_PARTS, COSTED_WORK_ORDER_STATUSES } from './variance'
 
 /**
  * The contracts of the work-order cost ledger and of estimated vs actual (B-W2a-21; FIN-026, FIN-027, FIN-033, FIN-038;
@@ -77,6 +78,8 @@ export const ledgerQuery = input({
   to: businessDate().optional(),
   /** B-W2b-22 (Z9:05): the work order's number, the item's code or name, or the entry's reason (words, never a person). */
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar (COST_LEDGER_FILTERS). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
@@ -148,14 +151,14 @@ export type WorkOrderCostRowView = z.infer<typeof workOrderCostRowView>
 const statusList = z
   .string()
   .transform((value) => value.split(',').map((part) => part.trim()).filter((part) => part.length > 0))
-  .pipe(z.array(z.enum(['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CLOSED', 'CANCELLED'])))
+  .pipe(z.array(z.enum([...COSTED_WORK_ORDER_STATUSES, 'CANCELLED'])))
 
 export const workOrderCostsQuery = input({
   companyId: id().optional(),
   siteId: id().optional(),
   /** Comma-separated statuses (default: every one but DRAFT and CANCELLED). */
   status: statusList.optional(),
-  /** Only those over their basis by more than 5 % (the page may then hold fewer rows). */
+  /** Only those over their basis by more than 5 %. */
   over: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   /** The work order's number or batch. */
   q: z.string().trim().min(1).max(100).optional(),
@@ -167,6 +170,8 @@ export const workOrderCostsQuery = input({
   closedFrom: businessDate().optional(),
   closedTo: businessDate().optional(),
   // ---- end B-W2b-GB02
+  /** N33: the filter bar (WORK_ORDER_COST_FILTERS). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })

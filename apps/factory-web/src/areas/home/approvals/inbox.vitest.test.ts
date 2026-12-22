@@ -15,8 +15,10 @@ import { HISTORY_ACTIONS } from '../../../shell/panels/approvals/api'
 import { designScreen as automationScreen } from '../../admin/automation/fixtures'
 import { DEPTH_ROWS, depthModel } from './depth/fixtures'
 import { designScreen } from './fixtures'
+import { everyPage } from './api'
 import {
   amountOf,
+  askerOf,
   bulkHeld,
   controlsOf,
   countsOf,
@@ -27,12 +29,12 @@ import {
   inboxAddress,
   INBOX_VIEWS,
   KNOWN_REFUSALS,
-  kindsOf,
   nextReview,
   openIdOf,
   refusalOf,
   rowsOf,
   selectHeld,
+  termUnder,
   TILE_OF,
   valueText,
   type InboxRow,
@@ -62,21 +64,40 @@ describe('one inbox of every request (PLT-085)', () => {
     expect(overdue.map((row) => row.task!.id)).toEqual([PO.task!.id])
   })
 
-  it('one filter model: a kind, words, the changed ones — and the kinds with their counts', () => {
+  it('N33: one filter model: the bar, words, the changed ones; a tile keeps the bar without what it says itself', () => {
     const text = (row: InboxRow) => `${row.task?.summary ?? ''} ${row.item?.record.label ?? ''} ${row.quote?.number ?? ''}`
-    expect(filterRows(WAITING_ROWS, { kind: 'PRICE_CHANGE', q: '', changed: false }, text)).toHaveLength(4)
-    expect(filterRows(WAITING_ROWS, { kind: null, q: 'eco-demo', changed: false }, text).map((row) => row.kind)).toEqual(['CHANGE_ORDER'])
-    expect(filterRows(WAITING_ROWS, { kind: null, q: '', changed: true }, text).map((row) => row.key)).toEqual([CHANGED.key])
-    expect(kindsOf(WAITING_ROWS).find((entry) => entry.kind === 'PRICE_CHANGE')?.count).toBe(4)
+    const under = (f: string, q = '', changed = false) => filterRows(WAITING_ROWS, { f, q, changed }, text, '2026-11-13')
+    expect(under('kind:PRICE_CHANGE')).toHaveLength(4)
+    expect(under('kind:PRICE_CHANGE,CHANGE_ORDER')).toHaveLength(5)
+    expect(under('', 'eco-demo').map((row) => row.kind)).toEqual(['CHANGE_ORDER'])
+    expect(under('', '', true).map((row) => row.key)).toEqual([CHANGED.key])
+    expect(under('due:late').map((row) => row.key)).toEqual(WAITING_ROWS.filter((row) => row.due !== null && row.due.slice(0, 10) < '2026-11-13').map((row) => row.key))
+    const asker = askerOf(byKey(PO.key))!
+    expect(under(`askedBy:${asker.id}`)).toEqual(WAITING_ROWS.filter((row) => askerOf(row)?.id === asker.id))
+    expect(under('state:APPROVED')).toEqual([])
+    expect(termUnder('overdue', 'kind:PRICE_CHANGE;state:APPROVED;due:today')).toBe('kind:PRICE_CHANGE')
+    expect(termUnder('mine', 'state:APPROVED')).toBe('state:APPROVED')
   })
 
-  it('the address keeps the view, the filters and the review', () => {
+  it('the address keeps the view, the filters and the review; an older `?kind=` is read into the bar', () => {
     const read = controlsOf(params({ view: 'mine', kind: 'PRICE_CHANGE', q: ' giacca ', changed: '1', open: 'x' }))
-    expect(read).toEqual({ view: 'mine', kind: 'PRICE_CHANGE', q: ' giacca ', changed: true, open: 'x' })
-    expect(inboxAddress(read)).toBe('?view=mine&kind=PRICE_CHANGE&q=giacca&changed=1&open=x')
+    expect(read).toEqual({ view: 'mine', f: 'kind:PRICE_CHANGE', q: ' giacca ', changed: true, open: 'x' })
+    expect(inboxAddress(read)).toBe('?view=mine&f=kind%3APRICE_CHANGE&q=giacca&changed=1&open=x')
     expect(controlsOf(params({ view: 'nope' })).view).toBe('waiting')
     expect(inboxAddress(controlsOf(null))).toBe('')
     expect(INBOX_VIEWS.map((view) => TILE_OF[view])).toEqual(['WAITING_FOR_ME', 'OVERDUE', 'ASKED_BY_ME', 'DECIDED_7_DAYS'])
+  })
+
+  it('N33: a source is read page after page to its end, so the bar never filters after a cut', async () => {
+    const asked: (string | null)[] = []
+    const answer = await everyPage<{ rows: number[]; nextCursor: string | null }>(
+      async (cursor) => {
+        asked.push(cursor)
+        return { rows: [asked.length], nextCursor: asked.length < 3 ? `o:${asked.length}` : null }
+      },
+      (first, next) => ({ rows: [...first.rows, ...next.rows], nextCursor: next.nextCursor }),
+    )
+    expect([answer, asked]).toEqual([{ rows: [1, 2, 3], nextCursor: null }, [null, 'o:1', 'o:2']])
   })
 
   it('the tiles add their sources; a source not read yet is "—" (null), never 0; one the person does not read counts 0', () => {
@@ -136,9 +157,14 @@ describe('deciding: four eyes, the re-check, Approve N of one kind', () => {
     expect(amountOf({ facts: PO.task!.facts.filter((fact) => fact.grain === null) })).toBeNull()
     expect(decimalMoney('6120', 'EUR', 'en')).toMatch(/6,120/)
     expect(decimalMoney('16120.5', 'EUR', 'it')).toMatch(/16\.120,50/)
-    expect(valueText(null, { yes: 'Yes', no: 'No' })).toBe('—')
-    expect(valueText(true, { yes: 'Yes', no: 'No' })).toBe('Yes')
-    expect(valueText(['a', 'b'], { yes: 'Yes', no: 'No' })).toBe('a, b')
+    const plain = { yes: 'Yes', no: 'No', notShown: 'A detail not shown here' }
+    expect(valueText(null, plain)).toBe('—')
+    expect(valueText(true, plain)).toBe('Yes')
+    expect(valueText(['a', 'b'], plain)).toBe('a, b')
+    // FR-6 (R4 D): never JSON, an id or a bare code.
+    expect(valueText({ codes: ['X'], reason: 'r' }, plain)).toBe('A detail not shown here')
+    expect(valueText('0190f0e2-7777-7000-8000-000000000001', plain)).toBe('A detail not shown here')
+    expect(valueText('DECIDED_FOR_CUSTOMER', plain)).toBe('A detail not shown here')
   })
 })
 

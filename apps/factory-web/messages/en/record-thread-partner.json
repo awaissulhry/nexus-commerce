@@ -85,7 +85,11 @@
       "personTakenOut": "{who} removed {whom}",
       "promiseChanged": "{who} changed the promised date",
       "ownColumnNamed": "{who} added the column “{column}” to the lines",
-      "fileAskedAgain": "{who} asked again for the file"
+      "fileAskedAgain": "{who} asked again for the file",
+      "fileRenamed": "{who} renamed a file",
+      "fileReplaced": "{who} replaced a file",
+      "fileRemoved": "{who} removed a file",
+      "filePutBack": "{who} put a file back"
     },
     "mine": {
       "pictureSet": "You changed the picture of the order",
@@ -99,7 +103,11 @@
       "personTakenOut": "You removed {whom}",
       "promiseChanged": "You changed the promised date",
       "ownColumnNamed": "You added the column “{column}” to the lines",
-      "fileAskedAgain": "You asked again for the file"
+      "fileAskedAgain": "You asked again for the file",
+      "fileRenamed": "You renamed a file",
+      "fileReplaced": "You replaced a file",
+      "fileRemoved": "You removed a file",
+      "filePutBack": "You put a file back"
     },
     "promiseChanged": {
       "FACTORY": "The factory changed the promised date",
@@ -112,6 +120,22 @@
     "fileAskedAgain": {
       "FACTORY": "The factory asked again for the file",
       "CUSTOMER": "Your team asked again for the file"
+    },
+    "fileRenamed": {
+      "FACTORY": "The factory renamed a file",
+      "CUSTOMER": "Your team renamed a file"
+    },
+    "fileReplaced": {
+      "FACTORY": "The factory replaced a file",
+      "CUSTOMER": "Your team replaced a file"
+    },
+    "fileRemoved": {
+      "FACTORY": "The factory removed a file",
+      "CUSTOMER": "Your team removed a file"
+    },
+    "filePutBack": {
+      "FACTORY": "The factory put a file back",
+      "CUSTOMER": "Your team put a file back"
     }
   }
 }

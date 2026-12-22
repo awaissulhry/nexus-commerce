@@ -1,12 +1,13 @@
 /**
  * owr-s2-36 step 2 (look round 6 "No-subject"; prototype rec.js:80 `${officeNo(o)} · ${o.subject || 'New order'}`, the portal
- * `portalNo(o)`) — the ONE way an order is named in a band and in every window's subtitle, both doors: "<number> · <subject>", and with
- * no subject (none given, or only spaces) "<number> · New order". `name` is the door's own number ("SEED-SO-0002"; the portal "Your
- * order 14", never an office series); `newOrder` the door's word for "New order". Pure; imports nothing.
+ * `portalNo(o)`) — the ONE way an order is named in a band and in every window's subtitle, both doors: "<number> · <subject>".
+ * PR-22 (video helper, 12-21): with no subject (none given, or only spaces) the number ALONE — "Your order 1", "SEED-SO-0002" — never
+ * "<number> · New order": a placeholder in the subject's place read as if it were the subject. `name` is the door's own number
+ * ("SEED-SO-0002"; the portal "Your order 14", never an office series). Pure; imports nothing.
  */
-export function orderTitleWith(name: string, subject: string | null | undefined, newOrder: string): string {
+export function orderTitleWith(name: string, subject: string | null | undefined): string {
   const said = subject?.trim()
-  return `${name} · ${said || newOrder}`
+  return said ? `${name} · ${said}` : name
 }
 
 /**

@@ -43,8 +43,8 @@ describe('SCR-199 Pay online — the link page', () => {
   })
 
   it('names what is paid: the invoice, the deposit of an order (and its quote) or of a quote', () => {
-    expect(titleOf(page())).toEqual({ key: 'title.depositOrder', params: { order: 'SO-2026-0088' } })
-    expect(titleOf(page({ what: { ...page().what, orderNumber: null } }))).toEqual({ key: 'title.depositQuote', params: { quote: 'Q-2026-0188 v2' } })
+    expect(titleOf(page())).toEqual({ key: 'title.depositOrder', params: { order: '#88' } })
+    expect(titleOf(page({ what: { ...page().what, orderNumber: null } }))).toEqual({ key: 'title.depositQuote', params: { quote: '#3' } })
     expect(titleOf(page({ what: { ...page().what, orderNumber: null, quoteDocument: null } }))).toEqual({ key: 'title.deposit' })
     expect(titleOf(page({ what: { ...page().what, target: 'INVOICE', number: 'FT-1' } }))).toEqual({ key: 'title.invoice', params: { number: 'FT-1' } })
     expect(forOf(page())?.key).toBe('what.forOrderQuote')

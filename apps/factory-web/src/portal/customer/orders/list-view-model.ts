@@ -1,5 +1,6 @@
 import { Reply } from 'lucide-react'
 import { groupOf } from '@nexus/factory-domain/sales/portal-orders/status'
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round 2026-12-18 (PR-2's leftover)
 import type { Locale } from '../../../lib/i18n/locales'
 import { customerStateChipOf, type Door, type MarkChipModel, type PromiseCellModel, type ShippedCellModel, type StateChipModel } from '../../../lib/order-cells/model'
 import { CUSTOMER_GROUP_ICON, CUSTOMER_GROUPS, isCustomerGroup, type CustomerGroup } from '../../../lib/order-groups/groups'
@@ -31,14 +32,32 @@ export interface ListWords {
 
 // ── the groups and the address ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** N33: the address with another filter bar term ('' : none); the rest of it (the group, the search, the view) stays. */
+export function termQuery(address: string, f: string): string {
+  const params = new URLSearchParams(address)
+  if (f) params.set('f', f)
+  else params.delete('f')
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+/**
+ * "Show more": the next page's offset is the server's own. The server pages the orders and Sent orders (`count` counts only them); the
+ * drafts come beside its FIRST page and are never counted, so the rows held minus the drafts. The length of every row held skipped as
+ * many orders as page 1 had drafts.
+ */
+// PR-16: nor a withdrawn or refused request (the sheet's `withdrawn=true` rows: never counted by the server, so never an offset).
+export const nextOffsetOf = (rows: readonly Pick<OrderRow, 'kind' | 'life'>[]): number => rows.filter((row) => row.kind !== 'DRAFT' && !(row.kind === 'REQUEST' && row.life === 'WITHDRAWN')).length
+
 /** The group the address names (`?chip=<GROUP>`); anything else (an older address's chip) is everything open. */
 export const groupOfAddress = (value: string | null | undefined): CustomerGroup | null => (isCustomerGroup(value) ? value : null)
 
-/** The list's address: the group shown (none: everything open, the default) and the search. */
-export function groupQuery(group: CustomerGroup | null, q: string): string {
+/** The list's address: the group shown (none: everything open, the default), the search and (N33) the filter bar's term. */
+export function groupQuery(group: CustomerGroup | null, q: string, f = ''): string {
   const params = new URLSearchParams()
   if (group) params.set('chip', group)
   if (q.trim()) params.set('q', q.trim())
+  if (f) params.set('f', f)
   const text = params.toString()
   return text ? `?${text}` : ''
 }
@@ -149,6 +168,12 @@ const stepsOf = (order: Pick<OrderRow, 'departments'>): SheetDepartmentStep[] =>
 
 const dayOf = (value: string | null | undefined, words: ListWords): string | null => (value ? words.day(value.slice(0, 10)) : null)
 
+/**
+ * Next round 2026-12-18 (PR-2's leftover): an order row's PIECES — what stays of its goods, the pieces closed short taken off (the order
+ * page's piecesKept, ONE rule for the list, the Sheet and the overview). A Draft / Sent order has none closed short.
+ */
+export const piecesOfRow = (pieces: Pick<OrderRow['pieces'], 'ordered' | 'closedShort'>): number => piecesKept(pieces.ordered, pieces.closedShort)
+
 /** The next parcel in words, named by the order (D6: never the office's shipment series); null without its order's own number, its place or a day. */
 export function nextParcelOf(order: Pick<OrderRow, 'yourNumber' | 'nextShipment'>, words: ListWords): string | null {
   const next = order.nextShipment
@@ -166,7 +191,7 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
   const name = yours ?? t(kindKey(row))
   if (row.kind === 'request') {
     const request = row.request
-    const href = requestHref(prefix, request.id)
+    const href = requestHref(prefix, request.id, { email: true }) // FR-10 (R2 #3): an e-mail request — the route reads only it
     const door: Door = { href, tip: { key: 'row.openRequest' } }
     const open = request.state.open
     return {
@@ -231,9 +256,9 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
     mark: order.needsYou ? { tone: 'warning', mark: Reply, head: list('customer.mark.needsYou') } : null,
     door,
     promise: promise(door),
-    shipped: { bar: { shipped: order.pieces.shipped, units: order.pieces.ordered, record: name, door: { href: recordHref(prefix, order.id, 'shipments'), tip: { key: 'row.shipments' } }, tip: nextParcelOf(order, words) } },
+    shipped: { bar: { shipped: order.pieces.shipped, units: piecesOfRow(order.pieces), record: name, door: { href: recordHref(prefix, order.id, 'shipments'), tip: { key: 'row.shipments' } }, tip: nextParcelOf(order, words) } },
     messages: { href: threadHref(prefix, row), record: name },
-    pieces: order.pieces.ordered,
+    pieces: piecesOfRow(order.pieces),
     departments: stepsOf(order),
     lastNews: order.lastNews ?? null,
   }

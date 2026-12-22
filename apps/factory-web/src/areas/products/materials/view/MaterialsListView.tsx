@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, Euro, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Archive, Download, Euro, Plus, Search } from 'lucide-react'
+import { Banner, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -15,7 +15,10 @@ import { isPageKey, keepLoaded } from '../../library/model'
 import { Freshness, KeysDialog, LibraryMessages, listState, NoticeBanner, PageHead, showsState } from '../../library/parts'
 import type { MaterialRow } from '../api'
 import type { MaterialsListActions, MaterialsListViewModel } from '../list-model'
-import { archiveHeld, costHeld, costInput, costOf, crViText, isFiltered, ITEM_KINDS, NO_FILTERS, STATUS_TONE, tilesFor, viewsFor } from '../model'
+import { archiveHeld, costHeld, costInput, costOf, crViText, MATERIAL_BAR, menuViews, NO_FILTERS, STATUS_TONE, tilesFor, type MaterialListView } from '../model'
+// N33: the filter bar above the list.
+import { MATERIAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { NewMaterialDialog } from './NewMaterialDialog'
 // B-W2b-238: the Approval and Used in columns and the "Not used in any BOM" tile.
 import { APPROVAL_TONE } from '../approval/depth-model'
@@ -155,26 +158,6 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
           {td('materialsList.usedIn', { count: data.usedInStyles })}
         </Link>
       )
-    const MoreCell = ({ data }: ICellRendererParams<MaterialRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'colours', label: t('materials.list.openColours'), href: `${recordHref(data)}?tab=colours` },
-            {
-              id: 'copy',
-              label: t('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       // owr-gh-s2-s4v-products (visual review V10-P06#3): "Kind · sourcing" and "Standard cost" read whole (130 → 150); the room comes
       // from Default supplier (170 → 160, "No default supplier" fits) and Evidence (150 → 140, the Cr VI chip fits): the
@@ -189,12 +172,34 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
       { colId: 'approval', headerName: td('materialsList.col.approval'), field: 'approval', cellDataType: false, minWidth: 110, flex: 0.8, cellRenderer: ApprovalCell },
       { colId: 'usedIn', headerName: td('materialsList.col.usedIn'), field: 'usedInStyles', cellDataType: false, minWidth: 96, flex: 0.7, cellRenderer: UsedInCell },
       { colId: 'status', headerName: t('materials.col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<MaterialRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'colours', label: t('materials.list.openColours'), href: `${recordHref(data)}?tab=colours` },
+          {
+            id: 'copy',
+            label: t('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, td, locale, recordHref, seesCost])
 
-  const filtered = isFiltered(model.filters)
-  const state = showsState(model.rows.problem, items)
+  const bar = listFilter(MATERIAL_FILTERS, {
+    term: MATERIAL_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...MATERIAL_BAR.change(model.filters, term) }),
+    words: { kind: (value) => t(`kind.${value}`), status: (value) => t(`status.${value}`), approval: (value) => td(`approval.state.${value}`) },
+  })
+  const onView = (view: MaterialListView) => actions?.onFilters?.({ ...model.filters, ...MATERIAL_BAR.view(model.filters, view) })
+
+  const filtered = model.filters.q.trim() !== '' || (model.filters.view !== 'open' && model.filters.view !== 'archived')
+  // N33: only the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.rows.problem, items) && (filtered || !!model.rows.problem || !bar.term)
     ? listState({
         problem: model.rows.problem,
         rows: items,
@@ -214,7 +219,6 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
       })
     : undefined
 
-  const views = viewsFor(model.can)
   const archiveReason = archiveHeld(picked, model.can)
   const costReason = costHeld(picked, model.can)
 
@@ -239,34 +243,11 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
             label: tile === 'unused' ? td('materialsList.tile.unused') : t(`materials.tile.${tile}`),
             value: count === null || count === undefined ? '—' : String(count),
             hint: tile === 'unused' ? td('materialsList.tileHint.unused') : t(`materials.tileHint.${tile}`),
-            onClick: () => actions?.onFilters?.({ ...model.filters, view: model.filters.view === tile ? 'open' : tile }),
+            onClick: () => onView(model.filters.view === tile ? 'open' : tile),
             active: model.filters.view === tile,
           }
         })}
       />
-
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.view !== 'open' && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, view: 'open' })}>
-              {viewWord(model.filters.view)}
-            </TokenChip>
-          )}
-          {model.filters.kind && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, kind: '' })}>
-              {t(`kind.${model.filters.kind}`)}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
-            {t('list.clearAll')}
-          </Button>
-        </div>
-      )}
 
       <ListFrame<MaterialRow>
         label={t('materials.list.tableLabel')}
@@ -289,24 +270,15 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view} onChange={(event) => actions?.onFilters?.({ ...model.filters, view: event.target.value as MaterialsListViewModel['filters']['view'] })}>
-              {views.map((view) => (
-                <option key={view} value={view}>
-                  {viewWord(view)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('materials.list.kindFilter')} value={model.filters.kind} onChange={(event) => actions?.onFilters?.({ ...model.filters, kind: event.target.value as MaterialsListViewModel['filters']['kind'] })}>
-              <option value="">{t('materials.list.allKinds')}</option>
-              {ITEM_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-          </>
+          <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view === 'archived' ? 'all' : model.filters.view} onChange={(event) => onView(event.target.value as MaterialListView)}>
+            {menuViews(model.can).map((view) => (
+              <option key={view} value={view}>
+                {viewWord(view)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         // Every row may be selected: Export applies to any material; Archive and Set standard cost say why they are held.
         selection={{
           selected,

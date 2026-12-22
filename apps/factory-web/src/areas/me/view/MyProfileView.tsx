@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
+import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
-import { PageHeader } from '@nexus/ui/patterns'
-import { Button, Input, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
+import { PageHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
+import { Button, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { checkNewPassword, PASSWORD_RULES } from '../../../lib/auth/password-rules'
+import { PasswordInput, useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber } from '../../../lib/i18n/format'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
@@ -19,6 +21,9 @@ import '../me.css'
  * this device's), password, the authenticator app (set-up with a QR code, the recovery codes shown ONCE, switch-off
  * when the role allows it), and this session; B-W2b-413: Where I'm signed in (every session, End one, Sign out everywhere
  * else) as the `signedIn` slot; B-W2b-414: Download my data in the head (`myData`). Design-system parts only.
+ * ds-look-end 3.3 (2026-12-19): the whole page is a DS phone-touch area, as the office sign-in: on a phone (≤ 760 px) its fields
+ * type at 16 px and are 44 px tall (iPhone Safari zoomed into the 13 px password fields), the eye, the buttons, the segments and
+ * the six code boxes are 44 px targets, and so are the windows it opens; a desktop is unchanged.
  */
 
 export type MeAction =
@@ -54,19 +59,21 @@ type Translate = ReturnType<typeof useT>
 export function MyProfileView({ model, onAction, whereIWork, signedIn, myData }: MyProfileViewProps) {
   const t = useT('me')
   return (
-    <div className="fw-me">
-      <PageHeader title={t('title')} subtitle={t('subtitle', { name: model.person.displayName, email: model.person.email, tenant: model.tenant })} actions={myData} />
-      <div className="fw-me-cards">
-        {/* B-W2b-F58: first while the person's roles wait for two-factor (the navigation's one row opens it). */}
-        {model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
-        <DisplayCard model={model} onAction={onAction} />
-        {whereIWork}
-        {!model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
-        <PasswordCardView model={model} onAction={onAction} />
-        <SessionCard model={model} onAction={onAction} />
-        {signedIn}
+    <PhoneTouchProvider value>
+      <div className={`fw-me ${PHONE_TOUCH_CLASS}`}>
+        <PageHeader title={t('title')} subtitle={t('subtitle', { name: model.person.displayName, email: model.person.email, tenant: model.tenant })} actions={myData} />
+        <div className="fw-me-cards">
+          {/* B-W2b-F58: first while the person's roles wait for two-factor (the navigation's one row opens it). */}
+          {model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
+          <DisplayCard model={model} onAction={onAction} />
+          {whereIWork}
+          {!model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
+          <PasswordCardView model={model} onAction={onAction} />
+          <SessionCard model={model} onAction={onAction} />
+          {signedIn}
+        </div>
       </div>
-    </div>
+    </PhoneTouchProvider>
   )
 }
 
@@ -215,13 +222,13 @@ function PasswordForm({ card, model, onAction }: { card: Extract<MyProfileViewMo
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
       <Field label={t('password.current')} error={fields.text('current')}>
-        <Input ref={fields.bind('current')} name="current-password" type="password" autoComplete="current-password" value={values.current} onChange={(event) => change('current', event.target.value)} />
+        <PasswordInput ref={fields.bind('current')} name="current-password" autoComplete="current-password" value={values.current} onChange={(event) => change('current', event.target.value)} />
       </Field>
       <Field label={t('password.new')} hint={t('password.newHint', { min: PASSWORD_RULES.min })} error={fields.text('password')}>
-        <Input ref={fields.bind('password')} name="new-password" type="password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
+        <PasswordInput ref={fields.bind('password')} name="new-password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <Field label={t('password.repeat')} error={fields.text('confirmation')}>
-        <Input ref={fields.bind('confirmation')} name="repeat-password" type="password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
+        <PasswordInput ref={fields.bind('confirmation')} name="repeat-password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
       </Field>
       <div className="fw-me-actions">
         <Button type="submit" variant="primary" disabled={card.busy}>
@@ -312,16 +319,30 @@ const CODE_FIELDS = ['code'] as const
 
 function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel['authenticator'], { state: 'setup' }> } & MyProfileViewProps) {
   const t = useT('me')
+  const ds = useDsWords()
   const [code, setCode] = useState('')
   const fields = useFields(card.fieldErrors, model.autoFocus ?? false, CODE_FIELDS)
+  // ds-controls 2026-12-19 (PR-B): the code from the app is the DS CodeInput, as at the sign-in — the sixth digit sends it, a
+  // wrong code is said under the boxes and they clear for the next try (until the person types again).
+  const wrongCode = card.problem === 'wrongCode'
+  const [wrongShown, setWrongShown] = useState(wrongCode)
+  useEffect(() => {
+    if (!wrongCode) return
+    setCode('')
+    setWrongShown(true)
+  }, [wrongCode])
+  const send = (value: string) => {
+    if (card.busy || !fields.accept(checkTotpCode(value))) return
+    onAction?.({ type: 'totp-confirm', code: value.trim() })
+  }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (card.busy || !fields.accept(checkTotpCode(code))) return
-    onAction?.({ type: 'totp-confirm', code: code.trim() })
+    send(code)
   }
+  const held = card.busy ? t('busy') : null
   return (
     <form className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
-      <ProblemBanner problem={card.problem} t={t} />
+      <ProblemBanner problem={wrongCode ? null : card.problem} t={t} />
       {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
       <p className="fw-me-step">{t('authenticator.scan')}</p>
       <div className="fw-me-qr">
@@ -334,25 +355,28 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
         />
       </div>
       <p className="fw-me-step">{t('authenticator.enter')}</p>
-      <Field label={t('authenticator.code')} error={fields.text('code')}>
-        <Input
-          ref={fields.bind('code')}
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={8}
+      {/* The DS CodeInput holds ONE real input under its boxes: the form's focus rules reach it through this wrapper. */}
+      <div ref={(node) => fields.bind('code')(node?.querySelector('input') ?? null)}>
+        <CodeInput
           value={code}
-          onChange={(event) => {
-            setCode(event.target.value)
+          onChange={(value) => {
+            setCode(value)
+            setWrongShown(false)
             fields.clear('code')
           }}
+          onComplete={send}
+          name="code"
+          label={t('authenticator.code')}
+          error={fields.text('code') ?? (wrongShown ? t('problem.wrongCode') : null)}
+          busy={card.busy}
+          labels={ds.codeInput}
         />
-      </Field>
+      </div>
       <div className="fw-me-actions">
-        <Button type="submit" variant="primary" disabled={card.busy}>
-          {busyLabel(card.busy, t(card.replace ? 'authenticator.replaceConfirm' : 'authenticator.confirm'))}
+        <Button type="submit" variant="primary" heldReason={held}>
+          {t(card.replace ? 'authenticator.replaceConfirm' : 'authenticator.confirm')}
         </Button>
-        <Button disabled={card.busy} onClick={() => onAction?.({ type: 'totp-cancel' })}>
+        <Button heldReason={held} onClick={() => onAction?.({ type: 'totp-cancel' })}>
           {t('authenticator.cancel')}
         </Button>
       </div>
@@ -414,10 +438,9 @@ function DisableForm({ card, model, onAction }: { card: Extract<MyProfileViewMod
       <p className="fw-me-note">{t('authenticator.disableBody')}</p>
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
       <Field label={t('password.title')} error={fields.text('password')}>
-        <Input
+        <PasswordInput
           ref={fields.bind('password')}
           name="current-password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(event) => {

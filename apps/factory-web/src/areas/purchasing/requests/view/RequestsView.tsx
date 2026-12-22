@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Ban, Download, FilePlus2, MoreHorizontal, Search, Send, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Ban, Download, FilePlus2, Search, Send, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -13,7 +13,10 @@ import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { dayAt, money } from '../../../_shared/buying/model'
-import { KINDS, type BuyRequest } from '../api'
+import type { BuyRequest } from '../api'
+// N33: the filter bar above the queue.
+import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { listFilter } from '../../../../list-frame/filters/model'
 import {
   counted,
   draftHeld,
@@ -23,6 +26,7 @@ import {
   rejectHeld,
   requestedByPhrase,
   requestsAddress,
+  ROW_VIEWS,
   roundingPhrases,
   say,
   selectableWhy,
@@ -33,7 +37,6 @@ import {
   TILES,
   tileValue,
   toneOf,
-  VIEWS,
   type Filters,
   type RequestsActions,
   type RequestsModel,
@@ -45,14 +48,14 @@ import '../requests.css'
 
 export type { RequestsActions, RequestsModel } from '../model'
 
-const NS = ['purchasing-requests', 'lists'] as const
+const NS = ['purchasing-requests', 'lists', /* N33: the kinds of material */ 'buying'] as const
 
 /**
  * SCR-236 — Requests to buy (Purchasing; design purchasing.requests, 00 §2.1 inbox): what the plan and the sites' reorder
  * rules ask to buy, and what people in the office asked (B-W2b-332), in ONE queue. The band (as of, live; "Ask to buy"
  * opens the pop-up of requests/ask; "Draft POs for n" held until requests are picked), the tiles "To handle" (open, need
- * date within 14 days, waiting approval — asked in the office, waiting for a yes —, converted today; each a saved view), the shared list frame (search; Rows ▾, Kind ▾, Group ▾ by supplier or need
- * week, the site; select-all, shift range, x; bulk Draft POs · Reject with reason · Export; a row that may not be picked
+ * date within 14 days, waiting approval — asked in the office, waiting for a yes —, converted today; each a saved view), the shared list frame (search; the filter bar, N33; Rows ▾, Group ▾ by supplier or need
+ * week; select-all, shift range, x; bulk Draft POs · Reject with reason · Export; a row that may not be picked
  * says why), the source, the netting and the rounding in our words, the value with the cost grain only (the column is not
  * drawn without it). Enter opens the request (`?open=`); its source record opens in a new tab.
  */
@@ -67,6 +70,7 @@ export function RequestsView({ model, actions }: { model: RequestsModel; actions
 function Requests({ model, actions }: { model: RequestsModel; actions?: RequestsActions }) {
   const t = useT('purchasing-requests')
   const lists = useT('lists')
+  const buying = useT('buying') // N33
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const base = `${model.prefix}/purchasing/requests`
@@ -89,7 +93,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
 
-  const view = useMemo(() => grouped(items ?? [], model.filters.group), [items, model.filters.group])
+  const view = useMemo(() => grouped(items ?? [], model.filters.group, model.rows.groups), [items, model.filters.group, model.rows.groups])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const pickedOpen = picked.filter((row) => selectableWhy(row) === null)
   const draftWhy = draftHeld(picked, model.can, model.offline)
@@ -202,20 +206,6 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       )
     }
     const ValueCell = ({ data }: ICellRendererParams<BuyRequest>) => (data ? <span className="fw-by-num">{data.currency ? money(data.expectedAmount ?? null, data.currency, locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<BuyRequest>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { material: data.item.code }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: openHref(data) },
-            { id: 'source', label: t('row.source'), href: sourceHref(model.prefix, data), target: '_blank' },
-            ...(data.status === 'OPEN' && !data.hold && model.can.manage ? [{ id: 'draft', label: t('row.draft'), onSelect: () => actions?.onDraft?.([data.id]) }] : []),
-            ...((data.kind === 'PLAN' && data.status === 'OPEN' && model.can.decide) || (data.kind === 'ASKED' && data.status === 'OPEN' && model.can.manage) ? [{ id: 'reject', label: t('row.reject'), onSelect: () => actions?.onReject?.([data.id]) }] : []),
-          ]}
-        />
-      ) : null
     return [
       ...(model.filters.group !== 'none' ? [{ colId: 'group', headerName: t(`col.group.${model.filters.group}`), minWidth: 150, flex: 1, sortable: false, cellRenderer: GroupCell } satisfies ColDef<BuyRequest>] : []),
       // owr-s5-gh-visual-1 (V09-P17, V09-P24): at 1440 the second lines were cut where the meaning is ("order-by day passe…",
@@ -229,7 +219,15 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<BuyRequest>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: openHref(data) },
+          { id: 'source', label: t('row.source'), href: sourceHref(model.prefix, data), target: '_blank' },
+          ...(data.status === 'OPEN' && !data.hold && model.can.manage ? [{ id: 'draft', label: t('row.draft'), onSelect: () => actions?.onDraft?.([data.id]) }] : []),
+          ...((data.kind === 'PLAN' && data.status === 'OPEN' && model.can.decide) || (data.kind === 'ASKED' && data.status === 'OPEN' && model.can.manage) ? [{ id: 'reject', label: t('row.reject'), onSelect: () => actions?.onReject?.([data.id]) }] : []),
+        ],
+        menuLabel: (data) => t('row.menu', { material: data.item.code }),
+      }),
     ]
   }, [t, locale, base, model.view, model.filters, model.prefix, model.can, model.timeZone, view])
 
@@ -244,10 +242,17 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
   }
 
   const tileView = TILES.find((tile) => tile.view === model.view)?.view ?? null
-  const filtered = model.filters.q.trim() !== '' || model.filters.kind !== null || model.view !== 'open'
+  // N33: with only the bar on, the frame says "No rows with these filters" itself.
+  const bar = listFilter(REQUEST_FILTERS, {
+    term: model.filter ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { source: (value) => t(`kind.${value}`), status: (value) => t(`status.${value}`), materialKind: (value) => buying(`kind.${value}`) },
+    hide: model.sites.length === 1 ? ['site'] : [],
+  })
+  const filtered = model.filters.q.trim() !== '' || (model.view !== 'open' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && bar.term && !filtered ? undefined /* N33 */ : items && items.length === 0 ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -257,8 +262,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onFilters?.({ ...model.filters, q: '', kind: null })
-              actions?.onView?.('open')
+              actions?.onClear?.()
             }}
           >
             {t('common.clearFilters')}
@@ -368,17 +372,10 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
         tools={
           <>
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as RequestsModel['view'])}>
-              {VIEWS.map((entry) => (
+              {/* N33: one status is the bar's; the saved row of one status (an old link, a pressed tile) is named here while it is on. */}
+              {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((entry) => (
                 <option key={entry} value={entry}>
                   {t(`view.${entry}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('list.kindLabel')} value={model.filters.kind ?? ''} onChange={(event) => setFilters({ kind: (event.target.value || null) as Filters['kind'] })}>
-              <option value="">{t('kind.all')}</option>
-              {KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
                 </option>
               ))}
             </Select>
@@ -389,18 +386,9 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
                 </option>
               ))}
             </Select>
-            {model.sites.length > 1 && (
-              <Select size="sm" aria-label={t('list.siteLabel')} value={model.filters.site ?? ''} onChange={(event) => setFilters({ site: event.target.value || null })}>
-                <option value="">{t('site.all')}</option>
-                {model.sites.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.code} · {site.name}
-                  </option>
-                ))}
-              </Select>
-            )}
           </>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

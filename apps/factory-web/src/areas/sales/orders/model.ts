@@ -142,6 +142,8 @@ export interface OrderAbilities {
    * the designer, the owner) — a designer's floor ask on the order's waiting list has "Done — tell the worker…". Absent: no door.
    */
   answerFloor?: boolean
+  /** N16 (owner round 2026-12-17, Session 3; D4): Move to a step… (orders.step: the Owner only for now). Absent: not drawn. */
+  step?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -183,6 +185,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
     moveBaskets: held.has('production.baskets.move') || held.has('production.baskets.route') || held.has('production.dispatch.manage'), // owr-ord-fin1
     answerFloor: held.has('production.calls.answer'), // owr-s2-f3 (row 5): Done — tell the worker…
+    step: held.has('orders.step'), // N16: Move to a step…
   }
 }
 
@@ -318,6 +321,8 @@ export interface Narrowing {
   readonly production?: boolean
   /** F-SA-276: the orders waiting on us (`?waiting=us`: the list, the board's counts, the totals and the file alike). */
   readonly waiting?: 'us' | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f?: string
 }
 // ── end B-TH-225 ──
 
@@ -389,7 +394,7 @@ export function urgentRuleOf(customer: string | null, urgencyOff = false): { rea
 // ── end B-TH-201 ──
 
 /** The page's address for a saved rows view, a search and a layout (the defaults leave the address clean). */
-export function listAddress(path: string, next: { rows: RowView; q: string; layout: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null /* B-TH-057 */; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */ }): string {
+export function listAddress(path: string, next: { rows: RowView; q: string; layout: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null /* B-TH-057 */; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */; f?: string /* N33 */ }): string {
   const query = new URLSearchParams()
   if (next.layout === 'board') query.set('view', 'board')
   if (next.layout === 'week') query.set('view', 'week') // B-W2b-323
@@ -409,6 +414,7 @@ export function listAddress(path: string, next: { rows: RowView; q: string; layo
   if (next.profile) query.set('profile', next.profile) // F-SA-222
   if (next.waiting) query.set('waiting', next.waiting) // F-SA-276
   if (next.cf) query.set('cf', next.cf) // B-TH-057
+  if (next.f) query.set('f', next.f) // N33
   if (next.sort) query.set('sort', next.sort) // B-TH-057
   if (next.q.trim()) query.set('q', next.q.trim())
   const qs = query.toString()
@@ -472,6 +478,7 @@ const narrowingOf = (narrow: Narrowing): OrderQuery => ({
   ...(narrow.profile ? { profile: narrow.profile } : {}), // F-SA-222
   ...(narrow.production ? { production: true } : {}), // F-SA-275
   ...(narrow.waiting ? { waiting: narrow.waiting } : {}), // F-SA-276
+  ...(narrow.f ? { f: narrow.f } : {}), // N33
 })
 
 /**
@@ -482,7 +489,7 @@ export function viewCount(board: OrderBoard | null, rows: RowView): number | nul
   if (!board) return null
   const byStatus = (statuses: readonly string[]) => board.byStatus.filter((entry) => statuses.includes(entry.status)).reduce((sum, entry) => sum + entry.count, 0)
   if (rows === 'uninvoiced') return null // B-TH-244: the summary counts it (the board has no such figure)
-  if (rows === 'open') return byStatus(OPEN_ORDER_STATUSES)
+  if (rows === 'open') return board.open ?? byStatus(OPEN_ORDER_STATUSES) // N16 (contract § 9.8): the rows this view lists are the facts' open orders
   if (rows === 'all') return byStatus(board.byStatus.map((entry) => entry.status))
   const tile = TILES.find((entry) => entry.rows === rows)
   if (tile && (rows === 'late' || rows === 'deposit' || rows === 'reaccept')) return tileCount(board, tile.key)
@@ -782,7 +789,7 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
 
 // ---- F-OP-311 (oo-walk #10): the band follows the Owner's rule "Read-only sees no buttons" (order overview plan §1) ----------------
 /** The ⋯ items that change nothing: a door to another page (the quote, the customer's portal, Planning) or the number to the clipboard. */
-export const BAND_LOOK_ITEMS = ['quote', 'portal', 'planning', 'copy'] as const
+export const BAND_LOOK_ITEMS = ['quote', 'portal', 'planning', 'copy', 'mark' /* N15 (Session 3): "Mark as not read" is the reader's own */] as const
 const NO_STEP: NextStep = { kind: null, held: null }
 /**
  * The band as this reader sees it. Read-only on the page (readOnlyOnPage: no right that changes anything here) gets no next step
@@ -1004,7 +1011,7 @@ export function progressFigures(progress: Progress): { ordered: number; inWorkOr
 }
 
 /** Lines no work order covers yet ("2 lines not in production"): a size still asks more than its work orders make. */
-export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => order.lines.filter((line) => line.progress.inWorkOrders < line.progress.ordered).length
+export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => order.lines.filter((line) => !line.takenOut /* s2-lines-tabs (R6) */ && line.progress.inWorkOrders < line.progress.ordered).length
 
 // ---- the deposit card (Q12: an acconto paid by bank transfer) ---------------------------------------------------------------
 
@@ -1185,7 +1192,7 @@ function idsOf(fields: Readonly<Record<string, unknown>>): string[] {
 // ── F-SA-276 (rule 37: values in place, rows never jump): an event that changes what a row SHOWS, not where it sits — the keeper's
 // stage / health / waiting / supervisor / hold, a customer request, a work-order change — reads only the rows on screen it names. ──
 export const valueTouches = (change: { type: string }): boolean =>
-  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('work_order_change.')
+  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.') || change.type.startsWith('work_order_change.')
 
 /** The order ids an event's live fields name (`orderId`, `orderIds`, `salesOrderId`): matched against the rows on screen, never a party. */
 export function orderIdsOfChange(fields: Readonly<Record<string, unknown>>): string[] {
@@ -1384,7 +1391,7 @@ export function doorAddress(path: string, filter: Readonly<Record<string, string
   if (!rowsTerm && filter.open !== 'true') query.set('rows', 'all')
   if (filter.partyId) query.set('party', filter.partyId)
   if (filter.companyId) query.set('company', filter.companyId)
-  for (const name of ['brand', 'cf', 'invoiced', 'atRisk', 'currency', 'customerUrgency', 'kind' /* F-SA-221 */, 'profile' /* F-SA-222 */, 'priceMatch' /* F-CP-141 */, 'q'] as const) if (filter[name] && !(name === 'atRisk' && filter[name] !== 'true')) query.set(name, filter[name]!)
+  for (const name of ['brand', 'cf', 'invoiced', 'atRisk', 'currency', 'customerUrgency', 'kind' /* F-SA-221 */, 'profile' /* F-SA-222 */, 'priceMatch' /* F-CP-141 */, 'waiting', 'phase', 'priority', 'f' /* N33: a total's door keeps every term it was counted under */, 'q'] as const) if (filter[name] && !(name === 'atRisk' && filter[name] !== 'true')) query.set(name, filter[name]!)
   const qs = query.toString()
   return `${path}${qs ? `?${qs}` : ''}`
 }

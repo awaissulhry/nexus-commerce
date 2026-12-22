@@ -1,9 +1,10 @@
 'use client'
 
-import { forwardRef, type ComponentPropsWithoutRef } from 'react'
+import { forwardRef, useMemo, type ComponentPropsWithoutRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
 import { windowIconOf } from '../window-shell/window-icons'
+import { useStoreAddresses } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1)
 import {
   ActionConfirm as DsActionConfirm,
   AsOf as DsAsOf,
@@ -28,7 +29,7 @@ import {
   ReviewChangesPanel as DsReviewChangesPanel,
   StepUpModal as DsStepUpModal,
 } from '@nexus/ui/patterns'
-import { ColorSwatchPicker as DsColorSwatchPicker, IconPicker as DsIconPicker, Textarea as DsTextarea } from '@nexus/ui/primitives'
+import { ColorSwatchPicker as DsColorSwatchPicker, IconPicker as DsIconPicker, PasswordInput as DsPasswordInput, Textarea as DsTextarea } from '@nexus/ui/primitives'
 import { CellSaveMark as DsCellSaveMark, GridDensityToggle as DsGridDensityToggle } from '@nexus/ui/grid'
 // B-W2b-F41: the parts that spoke English only.
 import { Listbox as DsListbox, ListboxPanel as DsListboxPanel, MultiSelect as DsMultiSelect, OrderedList as DsOrderedList } from '@nexus/ui/components'
@@ -200,6 +201,16 @@ export const Textarea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef
   return <DsTextarea ref={ref} {...props} labels={own(useDsWords().textarea, props.labels)} />
 })
 
+/**
+ * ds-controls PR-E (2026-12-19) — the DS PasswordInput (the design's "Password (show/hide)"), its eye named in the page's
+ * language ("Mostra password"). Every Factory password field is this one: sign-in, new password, invitation, My profile,
+ * the approval mail's sign-in, a file link's password, the password an office sets on a link. The ref reaches the
+ * password box (a form's focus rules); `name`, `autoComplete` and the rest pass to it untouched.
+ */
+export const PasswordInput = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<typeof DsPasswordInput>>(function PasswordInput(props, ref) {
+  return <DsPasswordInput ref={ref} {...props} labels={own(useDsWords().passwordInput, props.labels)} />
+})
+
 // B-W2b-F41 — the parts that spoke English only (the Office shell's AppRail and WorkspaceSubheader take their words in
 // the shell itself, which imports nothing from here). Lightbox's dialog and ReplyComposer's text field speak too.
 export const MultiSelect: typeof DsMultiSelect = (props) => <DsMultiSelect {...props} labels={own(useDsWords().multiSelect, props.labels)} />
@@ -207,6 +218,26 @@ export const Listbox: typeof DsListbox = (props) => <DsListbox {...props} labels
 export const ListboxPanel: typeof DsListboxPanel = (props) => <DsListboxPanel {...props} labels={own(useDsWords().listbox, props.labels)} />
 export const OrderedList: typeof DsOrderedList = (props) => <DsOrderedList {...props} labels={own(useDsWords().orderedList, props.labels)} />
 export const TagInput: typeof DsTagInput = (props) => <DsTagInput {...props} labels={own(useDsWords().tagInput, props.labels)} />
-export const Lightbox: typeof DsLightbox = (props) => <DsLightbox {...props} labels={own(useDsWords().lightbox, props.labels)} />
+// PR-14 (OFF-08 fix 1): a photo whose signed address expired before the lightbox drew it is drawn with a fresh one (lib/store-address).
+// PR-19: until the fresh one is read the photo is never drawn with the dead one (the DS loading state, not "could not be previewed"),
+// and a photo that fails anyway asks a fresh address once, like StoreImage; the page's own onError hears only a final failure.
+export const Lightbox: typeof DsLightbox = (props) => {
+  const { onError } = props
+  const { urls, waiting, failed } = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
+  const items = useMemo(
+    () => props.items.map((item, at) => (urls[at] === item.url && !waiting[at] ? item : { ...item, url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) })),
+    [props.items, urls, waiting],
+  )
+  return (
+    <DsLightbox
+      {...props}
+      items={items}
+      onError={(at) => {
+        if (!failed(at)) onError?.(at)
+      }}
+      labels={own(useDsWords().lightbox, props.labels)}
+    />
+  )
+}
 export const ReplyComposer: typeof DsReplyComposer = (props) => <DsReplyComposer {...props} labels={own(useDsWords().replyComposer, props.labels)} />
 export const ChangeValue = (props: ComponentPropsWithoutRef<typeof DsChangeValue>) => <DsChangeValue {...props} labels={own(useDsWords().changeValue, props.labels)} />

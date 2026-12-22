@@ -3,9 +3,11 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import { CircleCheck, Download, FileCode2, FileText, Lock, MessageCircleQuestion } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
+import { PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { bulkDownloadHeld, dueWords, isLive, payHeld, sdiTone, type PayFacts, type PayRow } from '../model'
 // B-TH-276: "Ask about this invoice" opens the invoice's conversation page.
 import { payAskHref } from '../model'
@@ -36,9 +38,13 @@ export interface ToPayModel {
   keysOpen?: boolean
   /** B-TH-276: the portal's address prefix (`/p/<party>`): an invoice row's "Ask about this invoice" link; absent: none drawn. */
   prefix?: string
+  /** N33: the bar's term (the address's `f2`); absent: no bar (a design case). */
+  f?: string
 }
 
 export interface ToPayActions {
+  /** N33: the bar changed ('' : cleared). */
+  onTerm?: (f: string) => void
   onPay?: (row: PayRow) => void
   onTab?: (row: PayRow, fileId: string, contentType: string) => void
   onSelect?: (ids: string[]) => void
@@ -121,18 +127,6 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
         </span>
       )
     }
-    const PayCell = ({ data }: ICellRendererParams<PayRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const live = data.payment && isLive(data.payment.status)
-      const held = payHeld(data, now.facts)
-      return (
-        <Button size="sm" variant={live ? 'secondary' : 'primary'} heldReason={held ? t(held) : null} aria-haspopup="dialog" aria-label={t(live ? 'pay.followOf' : 'pay.payOf', { number: data.number })} onClick={() => latest.current.actions?.onPay?.(data)}>
-          {held ? <Lock size={13} aria-hidden /> : null}
-          {t(live ? 'pay.follow' : 'pay.pay')}
-        </Button>
-      )
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<PayRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<PayRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     // owr-gh-c-visual-p3 (V13-P18; measured in Inter): the invoice cell holds its type and payment state ("Invoice · payment under way",
     // 177 px) beside "Ask a question" (108 px) — 330 px with the gaps and padding; SDI's longest chip ("Not deliverable") and the two file
@@ -144,12 +138,48 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
       { ...column('amount', t('pay.col.amount'), AmountCell, { flex: 0.8, minWidth: 140 }), valueGetter: ({ data }) => (data && data.open !== null ? money(data.open, data.currency) : '—'), cellClass: 'fw-pdoc-numcell', headerClass: 'fw-pdoc-numcell' },
       { ...column('sdi', t('pay.col.sdi'), SdiCell, { flex: 0.7, minWidth: 140 }), valueGetter: ({ data }) => (data?.sdiStatus ? t(`sdi.${sdiKey(data.sdiStatus)}`) : '—') },
       { ...column('files', t('pay.col.files'), FilesCell, { flex: 0.7, minWidth: 180 }), valueGetter: () => '' },
-      { ...column('pay', t('pay.col.pay'), PayCell, { width: 128, minWidth: 128, maxWidth: 128 }), pinned: 'right', suppressHeaderMenuButton: true },
+      // N12: Pay (Follow the payment once one is under way) is the row's verb, in the design system's actionsColumn.
+      actionsColumn<PayRow>({
+        primary: (row) => {
+          const live = !!row.payment && isLive(row.payment.status)
+          const words = t(live ? 'pay.follow' : 'pay.pay')
+          return [
+            {
+              id: 'pay',
+              label: payHeld(row, latest.current.model.facts) ? (
+                <>
+                  <Lock size={13} aria-hidden />
+                  {words}
+                </>
+              ) : (
+                words
+              ),
+              tone: live ? ('default' as const) : ('primary' as const),
+              onClick: (data: PayRow) => latest.current.actions?.onPay?.(data),
+              disabled: (data: PayRow) => {
+                const held = payHeld(data, latest.current.model.facts)
+                return held ? t(held) : null
+              },
+              ariaLabel: (data: PayRow) => t(live ? 'pay.followOf' : 'pay.payOf', { number: data.number }),
+            },
+          ] as const
+        },
+      }),
     ]
   }, [t, day, money])
 
   const rows = model.rows
   const selected = model.selected
+  // N33: the bar (every field has its own values: no choices are asked).
+  const filter =
+    model.f === undefined
+      ? undefined
+      : listFilter(PORTAL_TO_PAY_FILTERS, {
+          term: model.f,
+          onTerm: (f) => actions?.onTerm?.(f),
+          words: { kind: (value) => t(value === 'DEPOSIT' ? 'pay.deposit' : value === 'OTHER' ? 'bar.otherInvoice' : `docType.${value}`), sdi: (value) => t(`sdi.${value}`) },
+          labels: { due: t('pay.col.due'), sdi: t('pay.col.sdi') },
+        })
   const bulkHeld = bulkDownloadHeld(selected.length, model.held)
   const bulk = (
     <Button size="sm" heldReason={bulkHeld ? t(bulkHeld.key, bulkHeld.params) : null} onClick={() => actions?.onDownloadMany?.(selected)} aria-label={t('pay.bulk', { count: selected.length })}>
@@ -159,7 +189,7 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('pay.failed')} description={t('pay.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !(filter && filter.term !== '') /* N33: the frame says "No rows with these filters" */ ? (
       <EmptyState icon={<CircleCheck size={24} aria-hidden />} title={t('pay.empty')} description={t('pay.emptyBody')} />
     ) : undefined
 
@@ -184,6 +214,7 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
         rows={model.state === 'error' ? [] : rows}
         rowId={(row) => row.key}
         columns={columns}
+        filter={filter}
         count={rows && model.state !== 'error' ? (model.overdue > 0 ? t('pay.countOverdue', { count: rows.length, overdue: model.overdue }) : t('pay.count', { count: rows.length })) : ''}
         selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         isRowSelectable={(row) => (row.pdfFileId ? null : t('pay.noPdf'))}

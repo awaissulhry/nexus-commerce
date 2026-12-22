@@ -7,7 +7,7 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { CheckList, type CheckLine } from '../../../../quality/_shared/parts'
 import type { CertificateDetail } from '../../api'
-import { coverageHeld, registerChecks, registerHeld, type CertificateRecordModel } from '../../model'
+import { coverageHeld, coversUnnamed, registerChecks, registerHeld, type CertificateRecordModel } from '../../model'
 import { useProblemWords } from '../../view/parts'
 import type { CertificateRecordActions } from './CertificateRecordView'
 
@@ -101,9 +101,9 @@ export function StatusDialog({ certificate, move, model, actions }: { certificat
     >
       <div className="fw-ce-dialog">
         <p>{t(`move.${move}.what`)}</p>
-        {covered.length > 0 ? (
+        {certificate.coverageCount > 0 ? (
           <div>
-            <p className="fw-q-hint">{t(`move.${move}.impact`, { count: covered.length })}</p>
+            <p className="fw-q-hint">{t(`move.${move}.impact`, { count: certificate.coverageCount })}</p>
             <ul className="fw-q-lines">
               {covered.map((entry) => (
                 <li key={entry.id}>
@@ -111,6 +111,7 @@ export function StatusDialog({ certificate, move, model, actions }: { certificat
                 </li>
               ))}
             </ul>
+            {coversUnnamed(certificate) && <p className="fw-q-hint">{t('coverage.unnamed', { covers: t('list.covers', { count: certificate.coverageCount }) })}</p>}
           </div>
         ) : (
           <p className="fw-q-hint">{t('move.nothingCovered')}</p>

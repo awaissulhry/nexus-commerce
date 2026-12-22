@@ -6,7 +6,7 @@ import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf } from '../_shared/model'
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, refreshSuggestions, reverseMatch, type BankLine, type BankStatement, type LineCounts } from './api'
-import { bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
+import { BANK_BAR, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
 import { MATCH_IDLE, type MatchState } from './view/MatchPanel'
@@ -41,29 +41,35 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   const asked = useRef(address)
   asked.current = address
 
+  // N33: an answer of filters that no longer stand is dropped.
+  const countsId = useRef(0)
+  const readId = useRef(0)
   const loadCounts = useCallback(async () => {
     if (!can.view || !companyId) return
+    const id = ++countsId.current
     try {
-      setCounts({ value: await lineCounts(api, companyId), problem: null })
+      const value = await lineCounts(api, companyId, BANK_BAR.counts(asked.current))
+      if (id === countsId.current) setCounts({ value, problem: null })
     } catch (error) {
-      setCounts((current) => ({ value: current.value, problem: readProblem(error) }))
+      if (id === countsId.current) setCounts((current) => ({ value: current.value, problem: readProblem(error) }))
     }
   }, [api, can.view, companyId])
 
   const loadLines = useCallback(async () => {
     if (!can.view || !companyId) return
     const target = asked.current
+    const id = ++readId.current
     const slow = setTimeout(() => setList((current) => ({ ...current, slow: true })), SLOW_MS)
     try {
       if (target.statement) {
-        const answer = await getStatement(api, target.statement)
-        if (asked.current.statement !== target.statement) return
+        const answer = await getStatement(api, target.statement, BANK_BAR.term(target))
+        if (id !== readId.current) return
         setStatement(answer.statement)
         setRows(answer.lines)
         setCursor(null)
       } else {
-        const page = await listLines(api, { companyId, view: target.view })
-        if (asked.current.view !== target.view || asked.current.statement) return
+        const page = await listLines(api, { companyId, view: target.view, f: target.f })
+        if (id !== readId.current) return
         setStatement(null)
         setRows(page.lines)
         setCursor(page.nextCursor)
@@ -72,6 +78,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       setReadAt(Date.now())
       setUpdates(0)
     } catch (error) {
+      if (id !== readId.current) return
       setRows(null)
       setList({ problem: readProblem(error), slow: false })
     } finally {
@@ -79,15 +86,16 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     }
   }, [api, can.view, companyId])
 
-  const listKey = `${address.view}|${address.statement ?? ''}`
+  const listKey = `${address.view}|${address.f}|${address.statement ?? ''}`
   useEffect(() => {
     setRows(null)
+    setCursor(null) // N33: "Show more" waits for the new filter's own first page
     setList({ problem: null, slow: false })
     void loadLines()
   }, [loadLines, listKey])
   useEffect(() => {
     void loadCounts()
-  }, [loadCounts])
+  }, [loadCounts, BANK_BAR.counts(address)])
 
   // The line open beside the list: from the rows, else read alone (an address from a payment's Bank line card).
   const fromRows = address.line ? (rows?.find((row) => row.id === address.line) ?? null) : null
@@ -117,12 +125,14 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
 
   const more = async () => {
     if (!cursor || !companyId || address.statement) return
+    const id = readId.current
     try {
-      const page = await listLines(api, { companyId, view: address.view, cursor })
+      const page = await listLines(api, { companyId, view: address.view, f: address.f, cursor })
+      if (id !== readId.current) return
       setRows((known) => [...(known ?? []), ...page.lines.filter((line) => !known?.some((seen) => seen.id === line.id))])
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', phrases: writeProblem(error) })
+      if (id === readId.current) setNotice({ tone: 'danger', phrases: writeProblem(error) })
     }
   }
 
@@ -249,9 +259,9 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       setReview({ entries, more: false, phase: 'ready', problems: null })
       return
     }
-    // Every sure match of the company (the SURE view), not only the lines on screen.
+    // Every sure match of the company under the filter bar (the SURE view), not only the lines on screen.
     try {
-      const page = await listLines(api, { companyId, view: 'SURE' })
+      const page = await listLines(api, { companyId, view: 'SURE', f: BANK_BAR.counts(asked.current) })
       const entries = sureOf(page.lines, can)
       setReview({ entries, more: page.nextCursor !== null || page.lines.length > entries.length, phase: 'ready', problems: null })
     } catch (error) {

@@ -37,8 +37,9 @@ const FIELDS: ReadonlyArray<{ field: LengthField; audience: 'office' | 'portal';
 /**
  * Admin › Security › Session lengths (SCR-166 section `sessions`, B-W2b-413; PLT-068): the office's and the portal's idle time
  * and longest session as NumberSteppers within the API's bounds, each said in words; the floor's per site read-only (its home
- * is Admin › Devices); EditModeBar to save. Longer = wider: a fresh code first. A viewer without security.settings.manage
- * reads them as text. Words `admin-security-depth` (in the page's provider). Fetches nothing.
+ * is the site's Calendars tab: each site's name opens it — video PR-2, 2026-12-20; Admin › Devices has no idle setting);
+ * EditModeBar to save. Longer = wider: a fresh code first. A viewer without security.settings.manage reads them as text.
+ * Words `admin-security-depth` (in the page's provider). Fetches nothing.
  */
 export function SessionLengthsCard({ model, actions }: { model: SessionLengthsModel; actions?: SessionLengthsActions }) {
   const t = useT('admin-security-depth')
@@ -129,17 +130,14 @@ function Lengths({ settings, model, actions }: { settings: SecuritySettings; mod
             rows={settings.sessions.floor.map((site) => ({
               id: site.siteId,
               cells: [
-                <span key="site">{`${site.code} · ${site.name}`}</span>,
+                <Link key="site" href={adminHref(model.prefix, `/companies/${site.companyId}/sites/${site.siteId}?tab=calendars`)}>{`${site.code} · ${site.name}`}</Link>,
                 <span key="idle">{durationWords(site.idleMinutes, t)}</span>,
                 <span key="ends">{site.shiftEnds.length > 0 ? t('lengths.floor.shiftEnds', { times: site.shiftEnds.join(', ') }) : t('lengths.floor.noShiftEnd')}</span>,
               ],
             }))}
           />
         )}
-        <p className="fw-adm-hint">
-          {t('lengths.floor.where')}{' '}
-          <Link href={adminHref(model.prefix, '/devices')}>{t('lengths.floor.toDevices')}</Link>
-        </p>
+        <p className="fw-adm-hint">{t('lengths.floor.where')}</p>
       </div>
       {settings.canChange ? (
         changes > 0 ? (

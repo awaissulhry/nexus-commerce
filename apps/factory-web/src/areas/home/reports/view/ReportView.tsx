@@ -7,12 +7,14 @@ import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type TabI
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar' // N33
+import type { ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ReportAbout, ReportColumn, ReportResults, ReportSchedule, ResultGroup, ResultRow } from '../api'
-import { cellText, columnLabel, groupValueText, heldOf, printHref, reportHref, reportWordKey, rightsLines, type ReportAddress, type ReportsAbilities, type ReportTab, type Translate } from '../model'
+import { cellText, columnLabel, groupValueText, heldOf, printHref, reportHref, reportSpec, reportTerm, reportWordKey, rightsLines, type ReportAddress, type ReportsAbilities, type ReportTab, type Translate } from '../model'
 import '../reports.css'
 
 /**
@@ -42,7 +44,8 @@ export interface ReportModel {
 }
 
 export interface ReportActions {
-  onFilter?: (key: string, value: string | null) => void
+  /** N33: the filter bar changed (its whole term). */
+  onFilter?: (term: string) => void
   onGroup?: (group: string | null) => void
   onRetry?: (part: 'about' | 'results' | 'schedule') => void
   onOpenRow?: (row: ResultRow) => void
@@ -183,7 +186,6 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
   const setSelected = actions?.onSelect ?? setOwnSelected
   const columns = results?.columns ?? about.columns
   const grouped = results?.groupBy ? (columns.find((column) => column.key === results.groupBy) ?? null) : null
-  const applied = new Map((results?.applied ?? []).map((entry) => [entry.key, entry]))
 
   const filterValueText = (key: string, value: string | null, kind: string, label: string | null): string => {
     if (value === null) return kind === 'site' ? t('filters.allSites') : t('filters.any')
@@ -232,6 +234,17 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
     ]
   }, [grouped, columns, about.key, t, locale])
 
+  // N33: the report's own filters, one bar above both grids (the rows, or their groups).
+  const term = reportTerm(about, model.address.filters)
+  const bar: ListFilter = {
+    spec: reportSpec(about),
+    term,
+    onTerm: (next) => actions?.onFilter?.(next),
+    words: Object.fromEntries(about.filters.map((filter) => [filter.key, (value: string) => filterValueText(filter.key, value, filter.kind, null)])),
+    labels: Object.fromEntries(about.filters.map((filter) => [filter.key, t(reportWordKey(about.key, `filter.${filter.key}`))])),
+    own: Object.fromEntries(about.filters.filter((filter) => filter.kind === 'site').map((filter) => [filter.key, filter.choices])),
+    drawn: true,
+  }
   const lines = rightsLines(results?.rights ?? null, t)
   const groupable = columns.filter((column) => column.group)
   const reading = model.results.reading
@@ -246,49 +259,35 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
         </Button>
       }
     />
-  ) : results && results.rows.length === 0 ? (
+  ) : results && results.rows.length === 0 && term === '' /* N33: the frame says it */ ? (
     <EmptyState icon={<Table2 size={22} aria-hidden />} title={t('results.empty')} description={t('results.emptyBody')} />
   ) : null
 
   return (
     <div className="fw-rep-stack">
-      <section className="fw-rep-filters" aria-label={t('filters.label')}>
-        {about.filters.map((filter) => {
-          const asked = model.address.filters[filter.key] ?? null
-          const value = asked ?? applied.get(filter.key)?.value ?? filter.default
-          return (
-            <label key={filter.key} className="fw-rep-filter">
-              <span className="fw-rep-filter-label">{t(reportWordKey(about.key, `filter.${filter.key}`))}</span>
-              <Select size="sm" value={value ?? ''} onChange={(event) => actions?.onFilter?.(filter.key, event.target.value || null)} disabled={reading}>
-                {(filter.default === null || filter.kind === 'site') && <option value="">{filter.kind === 'site' ? t('filters.allSites') : t('filters.any')}</option>}
-                {filter.choices.map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {filterValueText(filter.key, choice.value, filter.kind, choice.label)}
+      {about.filters.length > 0 && <ListFilterBar filter={bar} />}
+      {(groupable.length > 0 || reading) && (
+        <section className="fw-rep-filters" aria-label={t('filters.label')}>
+          {groupable.length > 0 && (
+            <label className="fw-rep-filter">
+              <span className="fw-rep-filter-label">{t('filters.groupBy')}</span>
+              <Select size="sm" value={results?.groupBy ?? (model.address.group === 'none' ? 'none' : (model.address.group ?? about.groupBy ?? 'none'))} onChange={(event) => actions?.onGroup?.(event.target.value)} disabled={reading}>
+                <option value="none">{t('filters.notGrouped')}</option>
+                {groupable.map((column) => (
+                  <option key={column.key} value={column.key}>
+                    {columnLabel(about.key, column, t)}
                   </option>
                 ))}
               </Select>
             </label>
-          )
-        })}
-        {groupable.length > 0 && (
-          <label className="fw-rep-filter">
-            <span className="fw-rep-filter-label">{t('filters.groupBy')}</span>
-            <Select size="sm" value={results?.groupBy ?? (model.address.group === 'none' ? 'none' : (model.address.group ?? about.groupBy ?? 'none'))} onChange={(event) => actions?.onGroup?.(event.target.value)} disabled={reading}>
-              <option value="none">{t('filters.notGrouped')}</option>
-              {groupable.map((column) => (
-                <option key={column.key} value={column.key}>
-                  {columnLabel(about.key, column, t)}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-        {reading && (
-          <span className="fw-rep-muted" role="status">
-            <Spinner size={12} /> {t('results.reading')}
-          </span>
-        )}
-      </section>
+          )}
+          {reading && (
+            <span className="fw-rep-muted" role="status">
+              <Spinner size={12} /> {t('results.reading')}
+            </span>
+          )}
+        </section>
+      )}
 
       {results && results.applied.length > 0 && (
         <p className="fw-rep-applied">
@@ -318,8 +317,10 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
         </Banner>
       )}
 
+      {/* vid-8: the groups and the rows each their own grid (gridKey): one grid kept would draw one kind with the other's columns. */}
       {grouped && results?.groups ? (
         <ListFrame<ResultGroup & { id: string }>
+          gridKey="groups"
           label={t('results.groupsLabel', { column: columnLabel(about.key, grouped, t) })}
           rows={results.groups.map((group, index) => ({ ...group, id: `g${index}` }))}
           rowId={(row) => row.id}
@@ -330,11 +331,13 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
               {t('results.showRows')}
             </Button>
           }
+          filter={about.filters.length > 0 ? bar : null}
           listKey={null}
           state={state}
         />
       ) : (
         <ListFrame<ResultRow>
+          gridKey="rows"
           label={t(reportWordKey(about.key, 'title'))}
           rows={results ? results.rows : model.results.problem ? [] : null}
           rowId={(row) => row.id}
@@ -349,6 +352,7 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
               </Button>
             ),
           }}
+          filter={about.filters.length > 0 ? bar : null}
           listKey={null}
           onOpen={(row) => actions?.onOpenRow?.(row)}
           state={state}

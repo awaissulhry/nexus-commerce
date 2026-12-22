@@ -11,9 +11,10 @@ import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
 import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
+import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
-import { endCrew, fetchFloorState, leaveCrew, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
+import { endCrew, fetchFloorState, leaveCrew, pingSession, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
 import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
@@ -33,18 +34,22 @@ import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock
 import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
-import { giveBack, takeBack, undoMove } from './basket/api'
-import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
+import { undoMove } from './basket/api'
+import { undoGroupsOf, undoStore } from './basket/undo/store'
+import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runDoneUndo } from './basket/undo/done'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
+import { forgetAllDepartments } from './frame/all-departments'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
 import { FloorChatHost } from './chat/FloorChatHost'
 import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
+// Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
+import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -58,7 +63,11 @@ import { useFloorChatTab } from './chat/store'
  * B-W2b-67: `/floor/clock` stays open with nobody signed in (a kiosk: a badge clocks, SCR-170); a crew's Add a person and a
  * chip open sign-in on a signed-in tablet (`crewStep`).
  * `/floor/enrol` stays open on an enrolled tablet (it asks "Replace?" first). A 401 from any call means the session
- * ended (idle, shift end, the office revoked it): the app reads the device again and shows sign-in with the reason.
+ * ended (idle, shift end, the office revoked it): the app reads the device again and shows sign-in with the reason
+ * (FR-8, F4: the 401's own reason — `session/IDLE` says the idle words).
+ * FR-8 (R3 #10): while someone is signed in, touches send GET /floor/me at most every half idle step, and "I am here" sends
+ * it at once (session-heartbeat.ts), so the server's idle end never comes before the screen's; a screen that slept through
+ * its own sign-out signs out as it wakes, before any other request.
  *
  * The offline queue (B-W0-30, queue/queue.ts) lives here too, for every screen: actions saved on the tablet first and
  * sent in order when the network is there (back online, back in view, after each action, on a timer), the banner's
@@ -211,7 +220,15 @@ async function storageState(): Promise<{ persisted: boolean | null; freeMb: numb
 }
 
 export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVersion: string; catalogues: Readonly<Record<FloorLocale, LocaleMessages>>; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
-  const api = useMemo(() => browserApi(), [])
+  // Fix round 21 Dec (FR-8, F4): why the server last ended the session (the last 401's own reason), for the sign-in screen's words.
+  const lastEnd = useRef<'idle' | 'ended' | null>(null)
+  const api = useMemo(
+    () =>
+      watchSignedOut(browserApi(), (why) => {
+        lastEnd.current = why
+      }),
+    [],
+  )
   const nextRouter = useRouter()
   const [moveHeld, setMoveHeld] = useState(false)
   const router = useMemo(
@@ -378,12 +395,14 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       setSignedOut(why)
       setSessionLocale(null)
       forgetSessionLocales(sessionMemory) // owr-s5-f4 (N6): never kept after sign-out
+      forgetAllDepartments() // N27: a leader's All departments, never kept after sign-out
       setSwitched(null)
       setArriving(false)
       setCrewStep(null)
     } else {
       setSignedOut(null)
       setCrewLeft(null)
+      lastEnd.current = null // FR-8: a reason of a session before this one never speaks for this one
     }
     setUi({ menu: false, help: false, language: false })
   }, [sessionMemory])
@@ -391,6 +410,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const signOut = useCallback(
     async (why: Exclude<SignedOutWhy, null>) => {
       // B-W2b-67: on a crew only the active one leaves; the others stay signed in, and the sign-in screen shows them.
+      // FR-24 (review B2 of FR-8b): both give up after a few seconds (api.ts SIGN_OUT_GIVE_UP_MS), so a lapsed screen, which stops
+      // every tap until this returns, is never left dead by an API that hangs: it signs out all the same.
       const left = me?.crew ? await leaveCrew(api) : (await apiSignOut(api), null)
       setMe(null, why)
       setCrewLeft(left?.ok ? left.value : null)
@@ -433,8 +454,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     [api, device, me, router, setMe],
   )
 
+  // FR-8 (review N5): whether someone is signed in on this screen now (sessionEnded's own check, without a new callback each time).
+  const signedInNow = useRef(false)
+  signedInNow.current = me !== null
   const sessionEnded = useCallback(async () => {
-    setMe(null, 'ended')
+    // FR-8 (F4, N5): the last 401 that ended it says why (kept until the next sign-in) — idle time gets the idle words, anything
+    // else "shift end, or the office". Already signed out (a second call, a late page's 401): nothing changes, not even the words.
+    if (!signedInNow.current) return
+    signedInNow.current = false
+    setMe(null, lastEnd.current ?? 'ended')
     setPendingSwitch(null)
     await reload()
   }, [reload, setMe])
@@ -543,12 +571,57 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     return () => window.clearTimeout(timer)
   }, [load, reload])
 
+  // FR-8 (review N3): the site's idle minutes as the server last said them for this session (the office may change them while
+  // someone works); until then the sign-in's. FR-8b (R3): the heartbeat reports only fewer minutes; a raise counts from the next
+  // sign-in, so the screen never holds longer than the server.
+  const [minutesSaid, setMinutesSaid] = useState<{ key: string; minutes: number } | null>(null)
+  const idleMinutes = me ? (minutesSaid !== null && minutesSaid.key === sessionKey ? minutesSaid.minutes : me.session.idleMinutes) : null
+  // FR-8 (review S2): one idle sign-out per session, whoever sees it first: the screen's countdown, or a screen that slept through it.
+  const idleOutOf = useRef<string | null>(null)
+  const idleOut = useCallback(() => {
+    if (sessionKey === null || idleOutOf.current === sessionKey) return
+    idleOutOf.current = sessionKey
+    void signOut('idle')
+  }, [sessionKey, signOut])
   const idle = useIdleSignOut({
-    idleMs: idleWarnAfterMs(me?.session.idleMinutes ?? 10),
+    idleMs: idleWarnAfterMs(idleMinutes ?? 10),
     warnMs: IDLE_WARN_MS,
     enabled: me !== null,
-    onSignOut: () => void signOut('idle'),
+    onSignOut: idleOut,
   })
+
+  // Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat (session-heartbeat.ts). Touches while the warning shows do not count (as
+  // for the screen's own timer); "I am here" asks at once (the frame's `stay`). Offline: nothing is sent, nothing queued. A screen
+  // that slept through its own sign-out signs out when it wakes or is touched, before anything else hears that event (S2), and
+  // the tap's click goes nowhere (FR-8b, R2); a wall clock set forward while the page was in view signs nobody out (R1).
+  const warningNow = useRef(false)
+  warningNow.current = idle.warning
+  const endedNow = useRef(sessionEnded)
+  endedNow.current = sessionEnded
+  const lapseNow = useRef(idleOut)
+  lapseNow.current = idleOut
+  const minutesNow = useRef<(minutes: number) => void>(() => undefined)
+  minutesNow.current = (minutes: number) => setMinutesSaid(sessionKey === null ? null : { key: sessionKey, minutes })
+  const heartbeat = useMemo(
+    () =>
+      new SessionHeartbeat({
+        ping: (timeoutMs) => pingSession(api, timeoutMs),
+        online: () => navigator.onLine,
+        ended: () => void endedNow.current(),
+        lapsed: () => lapseNow.current(),
+        minutes: (minutes) => minutesNow.current(minutes),
+      }),
+    [api],
+  )
+  useEffect(() => {
+    if (idleMinutes === null) return
+    heartbeat.start(idleMinutes)
+    const stopListening = listenForTouches(heartbeat, { target: window, warning: () => warningNow.current, hidden: () => document.visibilityState === 'hidden' })
+    return () => {
+      stopListening()
+      heartbeat.stop()
+    }
+  }, [heartbeat, idleMinutes, sessionKey])
 
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -565,6 +638,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         unreachable: online && queueSnapshot.problem === 'unavailable',
         moveHeld,
         pending: shellQueue.pending,
+        // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
+        device: floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null }),
         refused: shellQueue.refused,
         lastSentAt: shellQueue.lastSentAt,
         queueButton: !options.queue,
@@ -582,7 +657,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         idle: me ? { warning: idle.warning, secondsLeft: idle.secondsLeft } : undefined,
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
-        undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null } : null,
+        undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -622,13 +697,23 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           case 'crew-end':
             return void endTheCrew()
           case 'stay':
-            return idle.stay()
+            // FR-8: "I am here" reaches the server (or says at once that it already ended); too late (S2: the screen slept
+            // through its own sign-out), it signs out instead and asks nothing.
+            if (heartbeat.lapsed()) return
+            idle.stay()
+            return heartbeat.stay()
           case 'queue':
             return router.push(SYNC)
           case 'undo':
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          // Video build PR-12: "Do it anyway" of the Undo's held give back — its reason goes with the same Undo, sent again; Cancel leaves it.
+          case 'undo-anyway':
+            undoStore.pass(action.override)
+            return void runUndo(api, queue, online)
+          case 'undo-anyway-close':
+            return undoStore.leaveAsk()
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -637,7 +722,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -719,7 +804,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} />
+          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>
@@ -729,17 +814,21 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
 /**
  * owb-fl6: Undo of this person's last change. A move: each of its groups (`POST /production/baskets/moves/:groupId/undo`; the server
- * takes back only what nobody moved since). A give: today's reassign back to who held it; owr-s5-2 step 2: a give nobody held, this
- * phone's take-back of it (`POST /production/dispatch/assignments/:id/take-back`). The bar then goes, or says why it stays.
+ * takes back only what nobody moved since). S5 N25: a give (one basket or a whole order), a take back and a Start for a person: their own
+ * Undo (./basket/undo/hand.ts). The bar then goes, or says why it stays.
  * owb-fl-f1c: the Undo of a move is online first, kept on the phone with no network (floor-sync `production.baskets.moveUndo`); a move
  * kept on the phone is taken back once the sync recorded it (its group comes with the answer); before that the bar says it waits.
  * owr-s5-10 step 2: a Done, the scans' own undo of its report (./basket/undo/done.ts), the same way online and kept.
+ * Video build PR-12: a give back held by warnings (the person lacks the skill …) asks "Do it anyway" on the bar (the store's `ask`).
  */
 async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Promise<void> {
   const { entry, busy } = undoStore.getSnapshot()
   if (!entry || busy) return
   undoStore.start()
-  if (entry.kind === 'done') return undoStore.finish(await runDoneUndo(api, queue, online, entry).catch(() => 'failed' as const))
+  if (entry.kind === 'done') {
+    const result = await runDoneUndo(api, queue, online, entry).catch(() => 'failed' as const)
+    return undoStore.finish(entry.forPerson ? forPersonSaid(result) : result)
+  }
   if (entry.kind === 'move') {
     let groups = undoGroupsOf(entry, queue.getSnapshot().items)
     if (groups.waiting > 0 && online) {
@@ -759,14 +848,10 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
-  if (!entry.backTo) {
-    // owr-s5-2 step 2: nobody held it before — this phone takes its give back (the server's own rule: its give, the Undo time, unchanged).
-    if (entry.expired) return undoStore.finish('late')
-    const taken = await takeBack(api, entry.assignment)
-    return undoStore.finish(taken.ok ? 'undone' : takeBackSaid(taken.problem))
-  }
-  const answer = await giveBack(api, entry.assignment, entry.backTo)
-  undoStore.finish(answer.ok ? 'undone' : answer.problem.kind === 'conflict' || answer.problem.kind === 'refused' ? 'moved' : 'failed')
+  const hand = entry.kind === 'give' ? runGiveUndo(api, entry) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
+  const result = await hand.catch(() => 'failed' as const)
+  if (typeof result === 'object') return undoStore.ask(result)
+  undoStore.finish(result)
 }
 
 /** Before the device is known: opening, or the server does not answer (with Try again). */

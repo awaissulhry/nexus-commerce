@@ -335,7 +335,7 @@ describe('F-PR-07 — the freeze points: the company’s beside the customer’s
 describe('F-PR-07 — the card on screen', () => {
   it('the defaults in both languages: four levels (Status only chosen), Urgent orders off, the asks, who answers, the second person', () => {
     const en = textOf(card(limitsModel()))
-    for (const words of ['What Moda Demo sees', 'Status only', '+ Progress', '+ Gates & dates', '+ Quality & photos', 'Urgent orders', 'Ask to pause', 'Ask for another sample round', 'Anyone with the Production role', 'One named person', 'PP sample, size set, top of production, fabric and trims', 'Overrides need a second person', 'Production partner', 'Open My production as Moda Demo'])
+    for (const words of ['What Moda Demo sees', 'Status only', '+ Progress', '+ Gates & dates', '+ Quality & photos', 'Urgent orders', 'Ask to pause', 'Ask for another sample round', 'Any of their people who may approve', 'One named person', 'PP sample, size set, top of production, fabric and trims', 'Overrides need a second person', 'Production partner', 'Open My production as Moda Demo'])
       expect(en, words).toContain(words)
     const it = textOf(card(limitsModel(), 'it'))
     for (const words of ['Cosa vede Moda Demo', 'Solo lo stato', 'Ordini urgenti', 'Partner di produzione']) expect(it, words).toContain(words)

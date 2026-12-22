@@ -35,6 +35,7 @@
     "ref": "Vostro numero d'ordine",
     "date": "Desiderata entro",
     "shipTo": "Consegna a",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "shipToWaiting": "in attesa della nostra verifica",
     "received": "Inviata",
     "lines": "Righe",

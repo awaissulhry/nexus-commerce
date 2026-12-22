@@ -19,6 +19,7 @@ import {
   type Words,
 } from '@nexus/factory-domain/quality/queue/rules'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { benchWorkOrders } from '../final/bench'
 import { openInspection } from '../final/inspections'
 import { workOrderPlans } from '../final/sheet'
@@ -27,6 +28,7 @@ import { openCheck } from '../inprocess/checks'
 import { PERMISSIONS, may, viewerOf, type Viewer } from './access'
 import { modelOf } from './models'
 import { mayOnWorkOrder, workOrderReachOf } from '../wall'
+import { incomingLotWalled } from '../incoming/lot-wall'
 
 /**
  * Scan to start (B-W2b-106; QHS-065; design floor.final "Scan the work order (W1) or a lot, bundle, serial or carton (W2b)",
@@ -60,6 +62,8 @@ interface Found {
   readonly bundleId?: string
   readonly workOrderIds?: readonly string[]
   readonly recordStatus?: string
+  /** FR-1g: a lot of a customer's own material (Lot.ownerPartyId; its hides, its inspections): that customer. Never sent. */
+  readonly lotOwnerId?: string | null
 }
 
 interface Ref {
@@ -99,13 +103,13 @@ async function lookUp(db: FactoryClient, code: string, type: ScanType | null): P
   const found: Found[] = []
   const wants = (...types: ScanType[]) => type === null || types.includes(type)
   if (wants('LOT', 'BATCH')) {
-    for (const lot of await db.lot.findMany({ where: { OR: [{ code: is(code) }, { supplierLotRef: is(code) }, { dyeBatch: is(code) }] }, select: { id: true, code: true, companyId: true, siteId: true, item: { select: { name: true } } }, take: MAX })) {
-      found.push({ type: 'LOT', id: lot.id, code: lot.code, label: lot.item.name, companyId: lot.companyId, siteId: lot.siteId, lotId: lot.id })
+    for (const lot of await db.lot.findMany({ where: { OR: [{ code: is(code) }, { supplierLotRef: is(code) }, { dyeBatch: is(code) }] }, select: { id: true, code: true, companyId: true, siteId: true, ownerPartyId: true, item: { select: { name: true } } }, take: MAX })) {
+      found.push({ type: 'LOT', id: lot.id, code: lot.code, label: lot.item.name, companyId: lot.companyId, siteId: lot.siteId, lotId: lot.id, lotOwnerId: lot.ownerPartyId })
     }
   }
   if (wants('HIDE')) {
-    for (const hide of await db.hide.findMany({ where: { OR: [{ code: is(code) }, { supplierCode: is(code) }] }, select: { id: true, code: true, siteId: true, lotId: true, lot: { select: { code: true, companyId: true } } }, take: MAX })) {
-      found.push({ type: 'HIDE', id: hide.id, code: hide.code, label: `Hide of lot ${hide.lot.code}`, companyId: hide.lot.companyId, siteId: hide.siteId, lotId: hide.lotId })
+    for (const hide of await db.hide.findMany({ where: { OR: [{ code: is(code) }, { supplierCode: is(code) }] }, select: { id: true, code: true, siteId: true, lotId: true, lot: { select: { code: true, companyId: true, ownerPartyId: true } } }, take: MAX })) {
+      found.push({ type: 'HIDE', id: hide.id, code: hide.code, label: `Hide of lot ${hide.lot.code}`, companyId: hide.lot.companyId, siteId: hide.siteId, lotId: hide.lotId, lotOwnerId: hide.lot.ownerPartyId })
     }
   }
   if (wants('BUNDLE', 'COUPON')) {
@@ -134,8 +138,9 @@ async function lookUp(db: FactoryClient, code: string, type: ScanType | null): P
     for (const row of await db.inspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, workOrderId: true, status: true }, take: MAX })) {
       found.push({ type: 'INSPECTION', id: row.id, code: row.number ?? code, label: row.status, companyId: row.companyId, siteId: row.siteId, workOrderIds: [row.workOrderId], recordStatus: row.status })
     }
-    for (const row of await db.incomingInspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, lotId: true, status: true }, take: MAX })) {
-      found.push({ type: 'INCOMING_INSPECTION', id: row.id, code: row.number, label: row.status, companyId: row.companyId, siteId: row.siteId, ...(row.lotId ? { lotId: row.lotId } : {}), recordStatus: row.status })
+    for (const row of await db.incomingInspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, lotId: true, workOrderId: true, status: true, lot: { select: { ownerPartyId: true } } }, take: MAX })) {
+      // FR-1g: goods back from a workshop follow their work order (its customer), as the record does.
+      found.push({ type: 'INCOMING_INSPECTION', id: row.id, code: row.number, label: row.status, companyId: row.companyId, siteId: row.siteId, ...(row.lotId ? { lotId: row.lotId } : {}), ...(row.workOrderId ? { workOrderIds: [row.workOrderId] } : {}), recordStatus: row.status, lotOwnerId: row.lot?.ownerPartyId ?? null })
     }
   }
   return found
@@ -155,13 +160,16 @@ async function foundFor(caller: CommandCaller, viewer: Viewer, typed: string): P
   // to who reaches every work order it names (its customer; none: every customer); another customer's is as an unknown code.
   const reach = await caller.withClient((db) => workOrderReachOf(db, all.flatMap((row) => row.workOrderIds ?? [])))
   const reaches = (permission: Permission, row: Found) => (row.workOrderIds ?? []).every((id) => reach.has(id) && mayOnWorkOrder(viewer.context, permission, reach.get(id)!))
+  // FR-1g (the brand wall): a lot of a customer's own material, its hides and its incoming inspections lead only to who reaches
+  // that customer there (incomingFor's rule); another customer's is as an unknown code.
+  const ownLot = (permission: Permission, row: Found) => !incomingLotWalled(actorOf(viewer.context), permission, row.lotOwnerId ? { companyId: row.companyId, siteId: row.siteId, ownerPartyId: row.lotOwnerId } : null)
   const seen = new Set<string>()
   const views = [PERMISSIONS.final.view, PERMISSIONS.incoming.view, PERMISSIONS.inprocess.view]
   const found = all.filter((row) => {
     const key = `${row.type}:${row.id}`
     if (seen.has(key)) return false
     seen.add(key)
-    return views.some((permission) => may(viewer, permission, row) && reaches(permission, row))
+    return views.some((permission) => may(viewer, permission, row) && reaches(permission, row) && ownLot(permission, row))
   })
   return { code, found, problem: null }
 }

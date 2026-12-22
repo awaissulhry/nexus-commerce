@@ -16,6 +16,10 @@ export const withSalesOf = (error: unknown): boolean => isApiError(error) && err
  * assertSeesPage: 403 `order/notOnIt`); the Draft / Sent page asks the SAME way: its band read (GET /sales/orders/requests/:id/band
  * → assertSeesPage) — the server's ONE page answer, existence only, no field of the order. Its 403 `order/notOnIt` draws "This order
  * is with sales."; any other answer keeps "missing". No server change: a customer out of reach still reads 404 on both.
+ *
+ * FR-10 (fix round 2026-12-21, R2 #2): the draft read now answers as the page reads (officeDraftReader `page`: assertSeesPage), so a
+ * designer not on the order gets its 403 `order/notOnIt` at once and the band is never asked. The band read stays for a 404 only (an
+ * older API, a race); a customer out of reach still reads 404 on both (the brand wall).
  */
 export async function draftLoadOf(error: unknown, askPage: () => Promise<unknown>): Promise<'withSales' | 'missing' | 'error'> {
   if (withSalesOf(error)) return 'withSales'

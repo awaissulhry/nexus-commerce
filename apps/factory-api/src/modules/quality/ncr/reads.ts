@@ -9,12 +9,14 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { ncrBar } from './bar' // N33
 import { may, officeOf, recordOf, visibleNcr } from './ncr'
 import { containmentHoursOf } from './settings'
 import { prefillFrom } from './sources'
 import { factsOf, NCR_COLUMNS, ncrSummary, summaryFactsOf, type NcrRow, type Reader } from './store'
 // B-PR-06 (the brand wall): an NCR names the customers of what it is about.
-import { customersOf, ncrListWhere, NO_CUSTOMER, reachesCustomers } from '../wall'
+import { customersAsked, customersOf, ncrListWhere, NO_CUSTOMER, reachesCustomers } from '../wall'
 // B-SA-033: one sales order's NCRs (the order checked with orders.view first, as the issues' filter).
 import { orderFilterOf, type OrderFilter } from '../../production/issues/list'
 
@@ -26,6 +28,7 @@ import { orderFilterOf, type OrderFilter } from '../../production/issues/list'
  *                               source, site, owner (`me`), the containment overdue, waiting for disposition (quantity
  *                               not yet decided), a record's NCRs (raised from it or linked to it, or naming it: its
  *                               work order, lot, style), style, work order, lot, supplier, number or title; at most 200.
+ *                               N33: `f`, the filter bar (./bar.ts), on the list, the board and the tiles.
  *   GET /quality/ncr/counts     the tiles: open, containment overdue, waiting disposition, critical open, closed this
  *                               month (Rome), mine.
  *   GET /quality/ncr/board      the lanes Open → Contained → Decided → Closed (closed in the last 30 days), each card with
@@ -57,6 +60,8 @@ export interface ListQuery {
   readonly partyId?: string | undefined
   /** B-SA-033: one sales order's NCRs. */
   readonly salesOrderId?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
 // ── B-SA-033 ──
@@ -125,6 +130,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.Non
       q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }] } : {},
       query.overdue ? { stage: 'OPEN', OR: [{ containmentDueAt: { lt: now } }, { containment: { some: { status: 'OPEN', dueAt: { lt: now } } } }] } : {},
       query.waiting ? { stage: { in: ['OPEN', 'CONTAINED'] } } : {},
+      ncrBar(actorOf(context), query.f).where,
     ],
   }
 }
@@ -137,9 +143,17 @@ async function waitingIds(db: Reader, rows: readonly Pick<NcrRow, 'id' | 'quanti
   return new Set(rows.filter((row) => (decided.get(row.id) ?? new Dec(0)).lt(row.quantityAffected.toString())).map((row) => row.id))
 }
 
+/** The "waiting disposition" rows of a `where`: their ids first, before the list is cut (the quantity decided is a sum). */
+async function waitingOnly(db: Reader, where: Prisma.NonconformanceWhereInput): Promise<Prisma.NonconformanceWhereInput> {
+  const rows = await db.nonconformance.findMany({ where, select: { id: true, quantityAffected: true } })
+  return { AND: [where, { id: { in: [...(await waitingIds(db, rows))] } }] }
+}
+
 const ORDER: Prisma.NonconformanceOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'desc' }]
 
-export async function listNcrs(caller: CommandCaller, query: ListQuery) {
+/** `file`: an Export reads past the screen's cut. */
+export async function listNcrs(caller: CommandCaller, query: ListQuery, file?: { readonly limit: number }) {
+  const limit = file?.limit ?? NCR_LIMITS.list
   const now = serverClock.now()
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
@@ -147,36 +161,34 @@ export async function listNcrs(caller: CommandCaller, query: ListQuery) {
     const order = await orderOf(client, caller, query)
     const own: Prisma.NonconformanceWhereInput = order ? { AND: [whereOf(caller, query, now), ncrsOfOrderWhere(order)] } : whereOf(caller, query, now)
     // B-PR-06: less the NCRs about a customer the caller does not reach (several customers: every customer only).
-    const where = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, own, query.partyId)
-    let rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: ORDER, take: query.waiting ? 1000 : NCR_LIMITS.list + 1 })
-    if (query.waiting) {
-      const waiting = await waitingIds(client, rows)
-      rows = rows.filter((row) => waiting.has(row.id))
-    }
-    const shown = rows.slice(0, NCR_LIMITS.list)
+    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, own, customersAsked(query.partyId, ncrBar(actorOf(context), query.f).customers))
+    const where = query.waiting ? await waitingOnly(client, walled) : walled
+    const rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: ORDER, take: limit + 1 })
+    const shown = rows.slice(0, limit)
     const facts = await summaryFactsOf(client, shown, context)
     // B-SA-033: on one order's list, each NCR says whether its work order also makes other customers' work (no one named).
     const shared = order ? await sharedWorkOrdersOf(client, shown) : null
-    return { items: shown.map((row) => ({ ...ncrSummary(row, facts, now), ...(shared ? { sharedWorkOrder: row.workOrderId !== null && shared.has(row.workOrderId) } : {}) })), truncated: rows.length > NCR_LIMITS.list }
+    return { items: shown.map((row) => ({ ...ncrSummary(row, facts, now), ...(shared ? { sharedWorkOrder: row.workOrderId !== null && shared.has(row.workOrderId) } : {}) })), truncated: rows.length > limit }
   })
 }
 
-export async function ncrCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
+export async function ncrCounts(caller: CommandCaller, query: Pick<ListQuery, 'siteId' | 'q' | 'f'>) {
   const context = officeOf(caller)
   const now = serverClock.now()
   const monthStart = businessDayStart(`${businessDate(now).slice(0, 7)}-01`)
-  const plain = (extra: ListQuery) => whereOf(caller, { ...(query.siteId ? { siteId: query.siteId } : {}), ...extra }, now)
+  const { f, ...rest } = query
+  const plain = (extra: ListQuery) => whereOf(caller, { ...rest, ...extra }, now)
   return caller.withClient(async (client) => {
     // B-PR-06: every tile counts only the NCRs the caller reaches (the wall once over every stage, then each tile).
-    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, plain({ open: false }))
-    const base = (extra: ListQuery) => ({ AND: [walled, plain(extra)] })
-    const deciding = await client.nonconformance.findMany({ where: base({ waiting: true }), select: { id: true, quantityAffected: true }, take: 5000 })
+    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, plain({ open: false }), ncrBar(actorOf(context), f).customers)
+    const base = (extra: ListQuery) => ({ AND: [walled, plain({ f, ...extra })] })
     return {
       counts: {
         open: await client.nonconformance.count({ where: base({}) }),
         containmentOverdue: await client.nonconformance.count({ where: base({ overdue: true }) }),
-        waitingDisposition: (await waitingIds(client, deciding)).size,
-        criticalOpen: await client.nonconformance.count({ where: base({ severity: 'CRITICAL' }) }),
+        waitingDisposition: await client.nonconformance.count({ where: await waitingOnly(client, base({ waiting: true })) }),
+        // N33: pressed, this tile takes the bar's severity out.
+        criticalOpen: await client.nonconformance.count({ where: base({ severity: 'CRITICAL', ...(f ? { f: withAsk(f, 'severity', null) } : {}) }) }),
         closedThisMonth: await client.nonconformance.count({ where: { AND: [base({ stage: 'CLOSED' }), { closedAt: { gte: monthStart } }] } }),
         mine: await client.nonconformance.count({ where: base({ ownerId: context.actorId }) }),
       },
@@ -194,13 +206,10 @@ export async function ncrBoard(caller: CommandCaller, query: Omit<ListQuery, 'st
     const lanes = []
     for (const stage of BOARD_LANES) {
       // B-PR-06: each lane less the NCRs about a customer the caller does not reach.
-      const where: Prisma.NonconformanceWhereInput = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, { AND: [whereOf(caller, { ...query, stage }, now), stage === 'CLOSED' ? { closedAt: { gte: closedSince } } : {}, order ? ncrsOfOrderWhere(order) : {}] } as Prisma.NonconformanceWhereInput, query.partyId)
-      let rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: stage === 'CLOSED' ? [{ closedAt: 'desc' }, { id: 'desc' }] : ORDER, take: query.waiting ? 1000 : NCR_LIMITS.list + 1 })
-      if (query.waiting) {
-        const waiting = await waitingIds(client, rows)
-        rows = rows.filter((row) => waiting.has(row.id))
-      }
-      const count = query.waiting ? rows.length : await client.nonconformance.count({ where })
+      const walled: Prisma.NonconformanceWhereInput = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, { AND: [whereOf(caller, { ...query, stage }, now), stage === 'CLOSED' ? { closedAt: { gte: closedSince } } : {}, order ? ncrsOfOrderWhere(order) : {}] } as Prisma.NonconformanceWhereInput, customersAsked(query.partyId, ncrBar(actorOf(context), query.f).customers))
+      const where = query.waiting ? await waitingOnly(client, walled) : walled
+      const rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: stage === 'CLOSED' ? [{ closedAt: 'desc' }, { id: 'desc' }] : ORDER, take: NCR_LIMITS.list + 1 })
+      const count = await client.nonconformance.count({ where })
       const shown = rows.slice(0, NCR_LIMITS.list)
       const facts = await summaryFactsOf(client, shown, context)
       const holds = shown.length === 0 ? [] : await client.qualityHold.groupBy({ by: ['ncrId'], where: { ncrId: { in: shown.map((row) => row.id) }, status: 'ACTIVE' }, _count: { _all: true } })

@@ -1,15 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { rolePermissions } from '../../../../shell/design-data'
-import { SentLines, type SentLinesModel } from '../draft/view/SentLines'
 import { printAgainShownOf, PRINT_AGAIN_STATUSES } from './print/model'
 import { SECTION_MARKS, sectionMarkOf } from './marks'
-import { columnsOf } from './lines-table'
 import { ORDER_FLOW_NS } from './flow-words'
 import { ddmmOf } from '../../../../lib/record-thread/files-view/day'
 
@@ -68,44 +63,12 @@ describe('owr-s2-30 step 2: the sheet\'s, the List\'s and the cards\' department
   })
 })
 
-// ---- step 3: F, the SENT order's Lines (prototype rec.js linesTab: secFlow(charges, totals), `lacts` msg icon, Pieces a field) ----------
-describe('owr-s2-30 step 3: the Sent order\'s Lines — Charges | Totals side by side, the notes icon at the row\'s end, Pieces as a field', () => {
-  const base = kindsRecord({ seesPrices: false, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: null } })
-  const first = base.request.lines[0]!
-  const record = { ...base, request: { ...base.request, lines: [{ ...first, note: 'Made-up: logo on the left sleeve' }, ...base.request.lines.slice(1)] } }
-  const model: SentLinesModel = { record, styles: [], writeHeld: null, sentAdds: true, saving: [], sheetHref: null, problem: null, stale: false }
-  const html = (over: Partial<SentLinesModel> = {}) => render(createElement(SentLines, { model: { ...model, ...over }, table: { onAdd: () => undefined, onRemove: () => undefined, onPieces: () => undefined } }), 'en')
-
-  it('Charges | Totals: the pair\'s own two-column rule wins over the kit\'s one column, whatever order the files load in', () => {
-    const css = read('./view/lines/lines.css')
-    expect(css).toContain('@container fw-lt (min-width: 860px) { .fw-pt-pairs.fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }')
-    expect(html()).toContain('class="fw-pt-pairs fw-lt-cards"')
-  })
-
-  it('each line carries its note: the notes icon at the row\'s end; a line with a note opens its row in the office\'s words', () => {
-    const out = html()
-    expect(out).toContain('aria-label="Hide the notes of this line"')
-    expect(textOf(out)).toContain('On the order — the customer sees it')
-    expect(textOf(out)).toContain('Made-up: logo on the left sleeve')
-    expect(textOf(out)).not.toContain('the factory sees it')
-    expect(out).toContain('aria-label="Notes of this line"') // the other lines: closed, the icon still there
-    expect(read('../draft/view/SentLines.tsx')).toContain("note: noteOf.get(row.id) ?? null")
-    for (const locale of LOCALES) expect(CATALOGUE[locale]['order-lines']?.['office.notes.onOrder'], locale).toBeTruthy()
-  })
-
-  it('Pieces counted from the sizes: the design\'s field face (opt-in countedOpensSizes), a press opens the line\'s sizes; never the grey box here', () => {
-    const out = html()
-    expect(out).toContain('class="fw-ol-cell fw-ol-num is-field"')
-    expect(out).toMatch(/<button type="button" class="fw-ol-cellbtn" aria-haspopup="dialog" aria-label="Pieces · Line 1" title="Counted from the sizes or the people: change them there\.">/)
-    expect(out).not.toContain('fw-ol-fieldbox')
-    expect(read('../draft/view/SentLines.tsx')).toContain('countedOpensSizes: true')
-    expect(read('../../../../lib/order-lines/order-lines.css')).toContain('.fw-ol-cell.fw-ol-num.is-field > .fw-ol-cellbtn { justify-content: flex-end; max-width: 7rem; margin-inline-start: auto; }')
-  })
-
+// ---- step 3: the SENT order's lines stand on THE grid now (draft/owr-s2-27b.vitest) -------------------------------------------------
+describe('owr-s2-30 step 3: Make style draft', () => {
   it('"Make style draft…" is drawn only for product.styles.manage: Sales holds no such right (its absence for Sam is right)', () => {
     expect(rolePermissions('sales')).not.toContain('product.styles.manage')
     expect(rolePermissions('production_manager')).toContain('product.styles.manage')
-    expect(read('../draft/OfficeDraftPage.tsx')).toContain("mayStyles: office?.may.styleDraft ?? may('product.styles.manage')")
+    expect(read('../draft/OfficeDraftPage.tsx')).toContain("const mayStyles = office?.may.styleDraft ?? may('product.styles.manage')")
   })
 })
 
@@ -151,37 +114,6 @@ describe('owr-s2-30 step 5: Money › Price check and Margin draw the design\'s 
   })
 })
 
-// ---- step 6: S2-13 the CONFIRMED order's Lines on the design face (prototype rec.js:368-379 linesTab: Line · … · Material select ·
-// "agreed" € price · the notes icon) ---------------------------------------------------------------------------------------------------
-describe('owr-s2-30 step 6: the confirmed Lines — "Line" head, the Material select face, "agreed" before the price, the notes icon', () => {
-  const table = read('./view/lines/StyleTable.tsx')
-  it('the columns: a notes column before the ⋯ only when asked (the design face); the others as before', () => {
-    const reader = { writes: true, prices: true, salesHint: false, moves: true }
-    expect(columnsOf(reader, ['50'], false, true, true, true).map((column) => column.key)).toEqual(['colour', 'sizes', 'pieces', 'material', 'unitPrice', 'lineTotal', 'notes', 'more'])
-    expect(columnsOf(reader, ['50'], false, true, true).map((column) => column.key)).not.toContain('notes')
-    expect(table).toContain("!!model.flow /* owr-s2-30: the notes icon at the row's end */")
-  })
-  it('the head says "Line" on the design face; the notes open from the icon at the row\'s end (owr-s2-37a: closed at first, but a floor note)', () => {
-    expect(table).toContain("{ctx.model.flow ? <LineHead /> : t('lines.col.colour')}")
-    // owr-s2-37a step 2 (pin moved, look round 6 S2-13): the server's default description is no note — only a floor note opens the row.
-    expect(table).toContain("useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).note.trim() !== '')")
-    expect(table).toContain('if (!removed && (hasNotes || ctx.boxes) && !model.flow)')
-    expect(table).toContain('<td className="fw-lt-notecell fw-lt-keep">\n          {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}')
-    // not sticky: the ⋯ alone holds the right edge while a narrow table scrolls (two sticky cells at right: 0 would lie on each other)
-    expect(read('./view/lines/lines.css')).toContain('.fw-lt-table .fw-lt-notecell { text-align: right; }')
-    expect(table).toContain("f(open ? 'owr.lines.notesHide' : 'owr.lines.notesShow', { line: name })")
-  })
-  it('Material: the select face for who may change the line\'s options — a press opens that line\'s Options window; dashed while not decided', () => {
-    expect(table).toContain("ctx.menu.movesOf([row.key]).find((move) => move.id === 'options' && move.held === null)")
-    expect(table).toContain('onClick={() => ctx.actions?.linesTab?.onOptions?.(door.lineId)}')
-    expect(table).toContain("className={material ? 'fw-lt-matbtn' : 'fw-lt-matbtn is-open'}")
-    expect(read('./view/lines/lines.css')).toContain('.fw-lt-matbtn.is-open { border-style: dashed; }')
-  })
-  it('every new word in en and it', () => {
-    for (const locale of LOCALES) for (const key of ['owr.lines.line', 'owr.lines.notes', 'owr.lines.notesShow', 'owr.lines.notesHide', 'owr.lines.materialOpen']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
-  })
-})
-
 // ---- step 7: M-59 the Versions and details window (prototype files.js:64-71: `.paymodal` 520, `.mfoot` Preview · Download · Close, "24/11") --
 describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Download beside Close at the right, the days as dd/mm', () => {
   const view = read('../../../../lib/record-thread/files-view/view/FileDetailsWindow.tsx')
@@ -220,14 +152,14 @@ describe('owr-s2-30 step 8 → owr-s2-33: a designer not on an order reads when 
 })
 
 // ---- step 9: BASE's final look B-4 (prototype rec.js:80 `title: officeNo(o) · (o.subject || 'New order')`, `ref: custOf(o).name`) ------
-describe('owr-s2-30 step 9: the order band — "<number> · New order" with no subject; the customer by its short name', () => {
+describe('owr-s2-30 step 9: the order band — the number alone with no subject (PR-22); the customer by its short name', () => {
   const view = read('./view/OrderRecordView.tsx')
-  it('the title always says the second part: the subject, else "New order" (en and it)', () => {
+  it('the title: "<number> · <subject>", else the number alone — never "· New order" (PR-22, video helper 12-21)', () => {
     // owr-s2-36 step 2 (pin moved, look round 6 B-4): the whole title ONE bold run — no lighter "· New order" span.
-    expect(view).toContain("orderTitleWith(order.number, subject, f('owr.band.newOrder'))")
+    expect(view).toContain('orderTitleWith(order.number, subject)')
     expect(view).not.toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
-    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('New order')
-    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('Nuovo ordine')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBeUndefined()
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBeUndefined()
   })
   it('the ref: the trade name (the server\'s additive party.tradeName), else the legal name', () => {
     // owr-s2-37a (pin moved): the band's ref through the ONE rule (lib/order-cells/customer-name.ts customerNameOf).

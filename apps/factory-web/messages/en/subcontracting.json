@@ -221,8 +221,6 @@
       "lastSent": "Last sent",
       "daysOut": "Days out"
     },
-    "workshopFilter": "Workshop",
-    "allWorkshops": "Every workshop",
     "lines_one": "{count} line",
     "lines_other": "{count} lines",
     "count_one": "{count} stock line",

@@ -285,7 +285,7 @@
     "suspend": {
       "title_one": "Sospendere {name}?",
       "title_other": "Sospendere {count} persone?",
-      "body": "Le sue sessioni finiscono ora e non può accedere finché non viene riattivata. Ruolo e fine dell'accesso restano."
+      "body": "Le sue sessioni finiscono ora e non può accedere finché l'accesso non viene riattivato. Ruolo e fine dell'accesso restano."
     },
     "reactivate": {
       "title_one": "Riattivare {name}?",
@@ -317,7 +317,7 @@
     "resendNotSent_other": "L'e-mail di invito non è partita verso {count} persone. Rimandala più tardi.",
     "changed": "L'accesso di {name} è salvato.",
     "until": "La fine dell'accesso di {name} è salvata.",
-    "removed": "{name} è stato tolto dall'organizzazione.",
+    "removed": "{name} non fa più parte dell'organizzazione.",
     "preview": "Il portale di {name} si è aperto in una nuova scheda, in sola lettura, per un'ora.",
     "asked": "La richiesta è stata mandata a {name}.",
     "cancelled_one": "1 richiesta annullata",
@@ -555,13 +555,13 @@
     },
     "approver": {
       "title": "Chi risponde dalla sua parte",
-      "ANYONE": "Chiunque abbia il ruolo Produzione",
+      "ANYONE": "Ogni sua persona che può approvare",
       "NAMED": "Una persona indicata",
       "person": "Persona che risponde",
       "search": "Cerca tra le sue persone…",
       "pick": "Scegli la persona che risponde.",
-      "inactive": "non più attiva",
-      "inactiveSaved": "{name} non è più attiva: vale come nessuno indicato finché non ne scegli un'altra.",
+      "inactive": "accesso non più attivo",
+      "inactiveSaved": "{name} non ha più un accesso attivo: vale come se non fosse indicato nessuno finché non scegli un'altra persona.",
       "none": "Nessuna sua persona è ancora attiva nel portale: prima invita qualcuno.",
       "covers": "Per le sue approvazioni di produzione: campione PP, size set, primo capo di produzione, tessuto e accessori. La grafica resta ai suoi Designer, le concessioni alla sua Qualità."
     },

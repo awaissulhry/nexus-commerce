@@ -1,12 +1,14 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { CheckCheck, Download, FileText, MoreHorizontal, Scissors } from 'lucide-react'
-import { Banner, EmptyState, Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CheckCheck, Download, FileText, Scissors } from 'lucide-react'
+import { Banner, EmptyState, ProgressBar } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { JOBS_LIST_MAX } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F3
 import type { ListKey } from '../../../../list-frame/model'
 import type { JobChip, JobRow, JobsRead } from '../api'
 import { acceptableOf, cardStepOf, dueOf, jobHref, operationsOf, personHeld, sheetHref, STATE_TONE, type PersonFacts, type Words } from '../model'
@@ -28,6 +30,8 @@ export interface JobsListViewModel {
   /** The chip asked in the address (null: the API's default). */
   chip: JobChip | null
   q: string
+  /** N33 F3: the filter bar above the jobs (absent: none, as in the design cases). */
+  filter?: ListFilter | null
   prefix: string
   today: string
   selected: readonly string[]
@@ -134,24 +138,6 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
       )
     }
     const StepCell = ({ data }: ICellRendererParams<JobRow>) => (data ? <span className="fw-pjob-step">{step(data)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<JobRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const answering = data.nextStep === 'ACCEPT'
-      const acceptHeld = say(personHeld(now.facts, 'accept'))
-      const declineHeld = say(personHeld(now.facts, 'decline'))
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: jobHref(now.prefix, data.id) },
-        ...(answering
-          ? [
-              { id: 'accept', label: t('row.accept'), disabled: acceptHeld !== null, description: acceptHeld ?? undefined, onSelect: () => latest.current.actions?.onAccept?.(data) },
-              { id: 'decline', label: t('row.decline'), disabled: declineHeld !== null, description: declineHeld ?? undefined, onSelect: () => latest.current.actions?.onDecline?.(data) },
-            ]
-          : []),
-        { id: 'sheet', label: t('row.sheet'), href: sheetHref(now.prefix, data.id), target: '_blank', icon: <FileText size={14} aria-hidden /> },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<JobRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<JobRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: the job and what it is.
@@ -164,7 +150,25 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
       { ...column('due', t('col.due'), DueCell, { flex: 0.8, minWidth: 130 }), valueGetter: ({ data }) => (data?.dueBack ? day(data.dueBack) : t('due.none')) },
       { ...column('status', t('col.status'), StatusCell, { flex: 0.8, minWidth: 140 }), valueGetter: ({ data }) => (data ? t(`state.${data.state}`) : '') },
       { ...column('step', t('col.step'), StepCell, { flex: 1, minWidth: 190 }), valueGetter: ({ data }) => (data ? t(`next.${data.nextStep}`) : '') },
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
+      actionsColumn<JobRow>({
+        items: (data) => {
+          const now = latest.current.model
+          const answering = data.nextStep === 'ACCEPT'
+          const acceptHeld = say(personHeld(now.facts, 'accept'))
+          const declineHeld = say(personHeld(now.facts, 'decline'))
+          return [
+            { id: 'open', label: t('row.open'), href: jobHref(now.prefix, data.id) },
+            ...(answering
+              ? [
+                  { id: 'accept', label: t('row.accept'), disabled: acceptHeld !== null, description: acceptHeld ?? undefined, onSelect: () => latest.current.actions?.onAccept?.(data) },
+                  { id: 'decline', label: t('row.decline'), disabled: declineHeld !== null, description: declineHeld ?? undefined, onSelect: () => latest.current.actions?.onDecline?.(data) },
+                ]
+              : []),
+            { id: 'sheet', label: t('row.sheet'), href: sheetHref(now.prefix, data.id), target: '_blank', icon: <FileText size={14} aria-hidden /> },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
   }, [t, day, say])
 
@@ -187,7 +191,7 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('list.failed')} description={t('list.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !model.filter?.term /* N33: under a filter the frame says "No rows with these filters" */ ? (
       searching ? (
         <EmptyState title={t('list.none')} description={t('list.noMatch', { q: model.q.trim() })} action={<Button size="sm" onClick={() => actions?.onSearch?.('')}>{t('list.clear')}</Button>} />
       ) : (read?.chips ?? []).every((entry) => entry.count === 0) ? (
@@ -222,7 +226,8 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
             ))
           : null}
       </div>
-      {read && !read.complete ? <Banner tone="info" title={t('list.capped')} /> : null}
+      {/* N33 F3: the read was cut (the bar's term is already in it): only the newest are here, the filters find older ones. */}
+      {read && !read.complete ? <Banner tone="warning" title={t('list.capped', { count: JOBS_LIST_MAX })} /> : null}
       <ListFrame<JobRow>
         label={t('list.label')}
         title={t('list.title')}
@@ -251,6 +256,7 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
         keys={ownKeys}
         onOpen={(row) => actions?.onOpen?.(row)}
         state={state}
+        filter={model.filter ?? null}
         rowKind="two-line"
         cards={{
           hrefOf: (row) => jobHref(model.prefix, row.id),

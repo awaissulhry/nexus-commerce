@@ -197,7 +197,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                   { label: t('garment.colourway'), value: record.colourway ? `${record.colourway.code} · ${record.colourway.name}` : '—' },
                   { label: t('new.size'), value: record.size ?? '—' },
                   { label: t('garment.madeOn'), value: day(serial.madeOn) },
-                  { label: t('garment.workOrder'), value: serial.workOrderNumber },
+                  { label: t('garment.workOrder'), value: serial.workOrderNumber ?? '—' },
                   { label: t('garment.batch'), value: serial.batchNumber ?? '—' },
                   {
                     label: t('garment.shipment'),
@@ -221,7 +221,16 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                 ]}
               />
             ) : (
-              <p className="fw-svc-hint">{record.serial || record.batchNumber ? t('garment.notOurs', { label: record.serial ?? record.batchNumber ?? '' }) : t('garment.none')}</p>
+              <p className="fw-svc-hint">
+                {/* FR-1: our garment or batch of a customer this person does not work for: no fact, words that name nobody. */}
+                {record.garment.hidden?.serial && record.serial
+                  ? t(`garment.hiddenSerial.${record.garment.hidden.serial}`, { serial: record.serial })
+                  : record.garment.hidden?.batch
+                    ? t(`garment.hiddenBatch.${record.garment.hidden.batch}`)
+                    : record.serial || record.batchNumber
+                      ? t('garment.notOurs', { label: record.serial ?? record.batchNumber ?? '' })
+                      : t('garment.none')}
+              </p>
             )}
             <p className="fw-svc-hint">{t('garment.photos')}</p>
           </section>

@@ -35,6 +35,7 @@
     "ref": "Your PO",
     "date": "Wanted by",
     "shipTo": "Deliver to",
+    "hiddenByAdmin": "Hidden by your Admin",
     "shipToWaiting": "waits for our check",
     "received": "Sent",
     "lines": "Lines",

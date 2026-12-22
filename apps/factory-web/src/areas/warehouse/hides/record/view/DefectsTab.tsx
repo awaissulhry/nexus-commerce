@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { ImageOff, Map as MapIcon, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
@@ -143,7 +144,7 @@ function PhotosCard({ model, photos, actions, timeZone }: { model: GradingModel;
                   {photo.src && !photo.broken ? (
                     <button type="button" className="fw-hr-photo-open" aria-label={t('hd.photos.open', { n: index + 1, place: t(photoPlaceKey(photo)) })} onClick={() => actions?.onOpen?.(index)}>
                       {/* A presigned address of the files API (60 seconds); the Lightbox reads it again when it opens. */}
-                      <img src={photo.src} alt={t('hd.photos.alt', { n: index + 1, count: list.length, code: model.view.value?.hide.code ?? '', place: t(photoPlaceKey(photo)) })} loading="lazy" />
+                      <StoreImage src={photo.src} alt={t('hd.photos.alt', { n: index + 1, count: list.length, code: model.view.value?.hide.code ?? '', place: t(photoPlaceKey(photo)) })} loading="lazy" />
                     </button>
                   ) : (
                     <span className="fw-hr-photo-missing">{photo.broken ? t('hd.photos.unread', { name: photo.originalName }) : <Spinner size={14} />}</span>

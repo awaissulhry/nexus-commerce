@@ -40,7 +40,8 @@ export const listStylesContract = defineContract({
   querystring: listStylesQuery,
   response: { 200: output({ styles: z.array(styleRow), nextCursor: z.string().nullable(), count: z.number().int() }) },
 })
-export const getStyleContract = defineContract({ params: style, response: one })
+// s2-lines-tabs (D7): `forCustomer` as the list's (F-CT-S1) — the style as ONE customer's order may take it: without the colours made for another.
+export const getStyleContract = defineContract({ params: style, querystring: input({ forCustomer: id().optional() }), response: one })
 // owb-pd1 1.1: where the product is used — its open order lines (no money).
 export const styleOrdersContract = defineContract({ params: style, response: { 200: styleOrdersView } })
 export const createStyleContract = defineContract({ body: createStyleBody, response: created })

@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import type { GuestZipBody } from '@nexus/factory-domain/accounting/guest/contracts'
 import { zipNameOf } from '@nexus/factory-domain/accounting/guest/files'
 import type { GuestPeriodKind } from '@nexus/factory-domain/accounting/guest/periods'
+import { PORTAL_ACCOUNTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { listFilter } from '../../../list-frame/filters/model'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame } from '../../shell/frame'
 import { PortalThread } from '../../shell/thread/PortalThread'
@@ -76,6 +78,7 @@ function Container() {
   const router = useRouter()
   const params = useSearchParams()
   const address = addressOf(params)
+  const f = address.f
   const [overview, setOverview] = useState<Async<Overview>>({ state: 'loading', value: null })
   const [period, setPeriod] = useState<{ state: 'loading' | 'error' | 'ready' | 'refused'; value: PeriodRead | null; refusal: string | null }>({ state: 'loading', value: null, refusal: null })
   const [selected, setSelected] = useState<Record<ListSection, string[]>>(NONE)
@@ -104,7 +107,7 @@ function Container() {
       reading.current = control
       setPeriod((current) => ({ state: current.value && current.value.period.key === key ? current.state : 'loading', value: current.value?.period.key === key ? current.value : null, refusal: null }))
       try {
-        const value = await fetchPeriod(api, key, control.signal)
+        const value = await fetchPeriod(api, key, control.signal, f)
         if (control.signal.aborted) return
         setPeriod({ state: 'ready', value, refusal: null })
         setSelected((current) => ({
@@ -119,7 +122,7 @@ function Container() {
         setPeriod((current) => (refused ? { state: 'refused', value: null, refusal: key } : { state: current.value ? 'ready' : 'error', value: current.value, refusal: null }))
       }
     },
-    [api],
+    [api, f],
   )
 
   useEffect(() => {
@@ -152,7 +155,14 @@ function Container() {
     }
   }, [readOverview, readPeriod, shown])
 
-  const go = useCallback((next: string | null) => router.replace(accountingHref(frame.prefix, next), { scroll: false }), [router, frame.prefix])
+  const go = useCallback((next: string | null) => router.replace(accountingHref(frame.prefix, next, f), { scroll: false }), [router, frame.prefix, f])
+  // N33 F4: the bar above the e-invoices (fixed values only); the period stays the page's own, the zips the whole period's.
+  const bar = listFilter(PORTAL_ACCOUNTING_FILTERS, {
+    term: f,
+    onTerm: (next) => router.replace(accountingHref(frame.prefix, address.period, next), { scroll: false }),
+    words: { kind: (value) => t(`kind.${value}`), state: (value) => t(`state.${value}`) },
+    labels: { state: t('col.state'), issued: t('col.date') },
+  })
   const preview = frame.me.preview || overview.value?.access.preview === true
   const facts = { preview, offline, busy: busy !== null }
 
@@ -259,6 +269,9 @@ function Container() {
     lists: {
       state: period.state === 'error' ? 'error' : period.state === 'ready' ? 'ready' : 'loading',
       ...lists,
+      filter: bar,
+      // Under a filter, "All XML of the period" still says the whole period's XML (what its zip holds).
+      xmlTotal: f && period.value ? period.value.counts.xml : null,
       selected,
       busy,
       held: preview ? 'held.preview' : offline ? 'held.offline' : null,

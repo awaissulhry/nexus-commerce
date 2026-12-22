@@ -2,7 +2,7 @@
   "band": {
     "back": "Ordini",
     "send": "Controllate e inviate…",
-    "takeBack": "Ritiratelo"
+    "takeBack": "Riprendetelo"
   },
   "tabs": {
     "label": "Ordine",
@@ -17,9 +17,12 @@
     "failed": "Non siamo riusciti a leggere l'ordine",
     "failedBody": "Non è cambiato nulla. Riprovate tra un momento.",
     "retry": "Riprovate",
+    "noAccess": "Questo ordine non fa parte del vostro accesso",
+    "noAccessAsk": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete al vostro amministratore: {names}.",
+    "noAccessAskAdmin": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete all’amministratore della vostra organizzazione.",
+    "toOrders": "Tornate ai vostri ordini",
     "lines": {
-      "draft": "Modificate le righe qui, oppure aprite l'ordine per taglie, opzioni e colonne.",
-      "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
+      "sent": "L'ordine è inviato: riprendetelo per modificarlo.",
       "open": "Aprite l'ordine"
     },
     "look": {
@@ -36,7 +39,7 @@
       "sentence": {
         "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
         "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso.",
-        "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivi alla fabbrica nella chat.",
+        "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivete alla fabbrica nella chat.",
         "free": "**Sì, liberamente.** Cambiate l’ordine finché la fabbrica non lo conferma."
       },
       "next": {
@@ -89,11 +92,11 @@
     "hide": "Nascondi"
   },
   "takeBack": {
-    "done": "Ritirato: il vostro ordine è di nuovo una bozza. Modificatelo e inviatelo quando è pronto.",
+    "done": "Ripreso: il vostro ordine è di nuovo una bozza. Modificatelo e inviatelo quando è pronto.",
     "started": "La fabbrica ha già iniziato a lavorare su questo ordine: chiedete alla fabbrica.",
     "answered": "La fabbrica ha già risposto a questo ordine.",
     "stale": "L'ordine è cambiato nel frattempo: lo abbiamo riletto. Riprovate.",
-    "failed": "L'ordine non è stato ritirato. Riprovate tra un momento."
+    "failed": "L'ordine non è stato ripreso. Riprovate tra un momento."
   },
   "send": {
     "done": "Il vostro ordine è presso la fabbrica.",
@@ -105,20 +108,25 @@
     "preview": "Un'anteprima dell'ufficio non può inviare nulla.",
     "offline": "Nessuna connessione",
     "busy": "Ci stiamo lavorando…",
-    "takeBack": "Questo ordine non si può più ritirare: chiedete alla fabbrica."
+    "takeBack": "Questo ordine non si può più riprendere: chiedete alla fabbrica."
   },
   "lines": {
-    "asked_one": "{count} modifica non ancora chiesta",
-    "asked_other": "{count} modifiche non ancora chieste",
-    "undo": "Annullate",
-    "review": "Controllate e chiedete…",
-    "askLine": "Riga {seq}: {pieces} pezzi (ora {now})",
-    "askSizes": "Riga {seq}: taglie {sizes} (ora {now})",
-    "askMaterial": "Riga {seq}: colore {material} (ora {now})",
     "unsaved_one": "{count} modifica alle righe non è ancora chiesta.",
     "unsaved_other": "{count} modifiche alle righe non sono ancora chieste.",
     "draftHeld": "Il vostro ruolo legge le bozze: un collega che può modificare le bozze cambia le righe.",
-    "saveFailed": "La riga non è stata salvata. Riprovate tra un momento."
+    "saveFailed": "La riga non è stata salvata. Riprovate tra un momento.",
+    "strip": {
+      "asks": "Confermato. Potete ancora aggiungere righe e cambiarle. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
+      "ownPrice": "Il vostro prezzo si salva subito.",
+      "reads": "Potete leggere queste righe. Prezzi e modifiche sono per i compratori di {customer}.",
+      "readsPrices": "Potete leggere queste righe. Le modifiche sono per i compratori di {customer}.",
+      "shipped": "È uscito dalla fabbrica. Una modifica adesso è un reso.",
+      "ask": "richiesta"
+    },
+    "newFailed": "Non si possono leggere le righe nuove che avete chiesto.",
+    "again": "Riprovate",
+    "notAsked_one": "{count} riga non è stata chiesta: la sua cella dice perché.",
+    "notAsked_other": "{count} righe non sono state chieste: le loro celle dicono perché."
   },
   "money": {
     "totals": "Totali",
@@ -130,10 +138,14 @@
     "addsUp": "Come si compone",
     "addsUpKey": {
       "LINES": "Le righe",
-      "CHARGES": "Spese",
+      "CHARGES": "Costi extra",
       "VAT": "IVA",
+      "NEVER_BILLED": "Pezzi annullati",
+      "CANCELLED_CHARGES": "Costi extra annullati",
       "CREDIT_NOTES": "Note di credito",
-      "PAID": "Pagato"
+      "PAID": "Pagato",
+      "WRITTEN_OFF": "Abbuonato",
+      "PAID_TOO_MUCH": "Pagato in più"
     },
     "plan": "Pagamenti",
     "stepOpen": "{amount} aperto",
@@ -149,6 +161,7 @@
     "noInvoices": "Ancora nessuna fattura. La fattura arriva quando l'ordine parte.",
     "invoice": {
       "INVOICE": "Fattura",
+      "DEPOSIT_INVOICE": "Fattura di acconto",
       "CREDIT_NOTE": "Nota di credito"
     },
     "failed": "Non siamo riusciti a leggere gli importi di questo ordine.",
@@ -193,7 +206,7 @@
       "LATER_INVOICE": "{name} {amount} da pagare alla fattura",
       "LATER": "{name} {amount} non ancora dovuto"
     },
-    "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e le spese di questo ordine.",
+    "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e i costi extra di questo ordine.",
     "totalsAnswer": {
       "noPrice": "Ancora nessun prezzo.",
       "cancelled": "L'ordine è annullato.",
@@ -207,10 +220,11 @@
     "tile": {
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
-      "withCharges": "{pieces} · con le spese",
+      "withCharges": "{pieces} · con i costi extra",
       "invoices_one": "{count} fattura",
       "invoices_other": "{count} fatture",
       "noInvoice": "Ancora nessuna fattura",
+      "depositOnly": "Per ora solo la fattura di acconto",
       "payments_one": "{count} pagamento",
       "payments_other": "{count} pagamenti",
       "nothingYet": "Ancora niente",
@@ -220,10 +234,10 @@
     },
     "paymentsInfo": "Il vostro piano dei pagamenti. La fabbrica registra ogni pagamento che riceve.",
     "planLine": {
-      "split": "UN piano: **{percent} %** con l'ordine, il saldo alla fattura.",
-      "all": "UN piano: tutto con l'ordine.",
-      "invoice": "UN piano: tutto alla fattura. Nessun acconto.",
-      "steps": "UN piano: {count} pagamenti.",
+      "split": "Un piano: **{percent} %** con l'ordine, il saldo alla fattura.",
+      "all": "Un piano: tutto con l'ordine.",
+      "invoice": "Un piano: tutto alla fattura. Nessun acconto.",
+      "steps": "Un piano: {count} pagamenti.",
       "none": "Il piano parte quando il prezzo è fissato."
     },
     "step": {
@@ -340,6 +354,7 @@
       }
     },
     "list": {
+      "boxesOf": "Colli della spedizione {seq}",
       "title": "Spedizioni",
       "info": "Come viaggia il vostro ordine. Ogni pacco ha il suo numero di tracciamento.",
       "none": "Ancora niente spedito. Vi avvisiamo qui quando parte un pacco.",
@@ -405,7 +420,8 @@
       "byName": "chiesto da {name}",
       "noMockup": "ancora nessun mockup",
       "attach": "Allegate un mockup",
-      "sizesLater": "le taglie arrivano dopo"
+      "sizesLater": "le taglie arrivano dopo",
+      "upload": "Caricate per questa richiesta…"
     },
     "files": {
       "title": "File",
@@ -418,7 +434,9 @@
         "ORDER": "Il vostro ordine",
         "LINES": "Righe e mockup",
         "REQUESTS": "Richieste"
-      }
+      },
+      "addFiles": "Aggiungete file",
+      "adding": "Stiamo aggiungendo i file…"
     },
     "add": {
       "title": "Aggiungete un file",
@@ -433,7 +451,13 @@
       "needLine": "Scegliete la riga.",
       "pickLine": "Scegliete una riga…",
       "name": "Il suo nome",
-      "namePh": "Per esempio: logo.svg"
+      "namePh": "Per esempio: logo.svg",
+      "notAdded_one": "{count} file non è stato aggiunto: {names}.",
+      "notAdded_other": "{count} file non sono stati aggiunti: {names}.",
+      "waits_one": "{names} attende il controllo antivirus.",
+      "waits_other": "{names} attendono il controllo antivirus.",
+      "others_one": "L'altro file è sull'ordine.",
+      "others_other": "Gli altri sono sull'ordine."
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
     "zipping": "Stiamo creando il file zip…",
@@ -486,31 +510,25 @@
     "failed": "Non è stato inviato. Riprovate tra un momento."
   },
   "review": {
-    "title": "Controllate e chiedete alla fabbrica",
+    "title": "Controllate e chiedete",
     "changes_one": "{count} modifica",
     "changes_other": "{count} modifiche",
     "colWhat": "Riga · cosa",
     "colBefore": "Prima",
     "colAfter": "Dopo",
     "colKind": "Che cos'è",
-    "what": "{name} {seq} · Pezzi",
-    "whatSizes": "{name} {seq} · Taglie",
-    "whatMaterial": "{name} {seq} · Colore",
-    "line": "Riga {seq}",
+    "what": "{name} · riga {seq} · {column}",
     "anAsk": "una richiesta",
     "why": "Perché (se volete)",
     "whyPh": "Per esempio: il cliente ha aggiunto un pilota",
     "noteLead": "La fabbrica ha confermato questo ordine.",
-    "note": "Pezzi, taglie e materiale cambiano quando la fabbrica dice sì. Il vostro prezzo, le vostre note e le vostre colonne si salvano subito.",
+    "note": "Non cambia niente prima del sì della fabbrica. Il vostro prezzo e le vostre colonne sono già salvati.",
     "send": "Chiedete alla fabbrica",
     "discard": "Annulla le modifiche",
-    "undo": "Annulla l'ultima modifica",
     "busy": "Stiamo chiedendo alla fabbrica…",
-    "reading": "Stiamo ancora leggendo cosa permette questo ordine…",
-    "rulesFailed": "Non si è potuto leggere cosa permette questo ordine. Chiudete e riprovate.",
-    "barLabel": "Modifiche non ancora chieste",
-    "notSaved_one": "{count} modifica non salvata",
-    "notSaved_other": "{count} modifiche non salvate"
+    "newLine": "Riga nuova · {name}",
+    "newLineNone": "Riga nuova",
+    "notePlain": "Non cambia niente prima del sì della fabbrica. Le vostre colonne sono già salvate."
   },
   "askChange": {
     "title": "Chiedete una modifica",

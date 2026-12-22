@@ -1,3 +1,90 @@
+## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
+
+The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy
+thumbnail scrolled to later) failed for good, and a lightbox drew a dead address before a fresh one came ("This file could not be
+previewed"). Each option is opt-in; without it a part renders as before.
+- **Thumbnail `onError`**: told when the picture fails (the box has swapped to the placeholder). The failure now belongs to its
+  `src`: a NEW src is tried again (it stayed the placeholder for good — also in a grid cell drawn again for another row).
+- **MediaPreview `loading`**: the stage holds its place (a skeleton, `aria-busy`) and asks nothing, no "Open original" link.
+  **`onError`**: told when the file fails (the image, the audio or video, or every one of its sources).
+- **Lightbox `onError(index)`** (the stage or a strip thumbnail failed) and **`LightboxItem.loading`** (the stage's loading
+  state; the strip keeps its thumbnail).
+
+## ds-look-end-2 — SegmentedControl `touch` — 2026-12-19
+
+The re-look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END-2.md`, N2).
+- **SegmentedControl `touch`** (opt-in): each option a 44 px tall target, as `Button touch`, `Input touch` and `Tabs touch`.
+  The Factory portal's first visit puts it beside its touch name field (the switch was 25.8 px beside a 46 px field at 1440).
+  Without it the switch renders byte-for-byte as before: Commerce does not change.
+
+## ds-look-end — the code boxes: one height with the main button, 44 px in a phone-touch area — 2026-12-19
+
+The end look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END.md` rows 2.5 and 4.3).
+- **CodeInput**: a box is as tall as the tier's main action (`--nds-density-control-h-primary`), no longer × 1.1: on the
+  comfortable tier (portal, links) the boxes and the 48 px main button under them are one height (they were 52.8 px over 48).
+  The console (30 px tier) keeps its 40 px floor: Commerce's step-up boxes are unchanged.
+- **Phone touch** (`.nds-phone-touch`, ≤ 760 px): the code boxes are at least 44 px tall (width 0.86 of that), as the buttons
+  under them — the Factory office's code page and My profile drew 32 × 40 px boxes on a phone. Outside a phone-touch area,
+  and on a desktop, nothing changes.
+
+## ds-controls PR-D — five opt-in options the Factory composed by hand — 2026-12-19
+
+Owner 2026-12-19: "make sure it is all fixed" (plan `design/ds-controls-2026-12-19/plan.md`; the five OPEN lines PR-C filed in
+`.claude/DS-GAPS.md`). Each option is opt-in: without it a part renders byte-for-byte what it rendered before.
+- **`RadioCard leading` + `markAt="end"`**: an icon tile (or picture) at the card's start and the radio at its end, both on the
+  card's middle — the Factory design's choice card (tile, words, radio on the right). The radio is placed by the markup, not
+  by CSS `order`, so the reading order is the visual one; its size, edge, dot, focus ring and keys are unchanged.
+- **`FilterChip checked`**: a tick drawn as a chip — `role="checkbox"` + `aria-checked` instead of `aria-pressed`, the engaged
+  look keyed on `aria-checked` too (hover included). Still a `<button>`: Space and Enter press it.
+- **`ToolbarButton size="lg"`**: 36 × 36 with the 8 px corner, for a top bar of 36 px buttons (the Factory portal's bell and eye).
+- **`Toggle size="floor"`**: a 56 × 32 track with a 26 px knob, a 48 px target and the density's focus ring — the Factory
+  design's "Toggle (floor size, D1)" for gloved hands. Put its words beside it in a `<label>`.
+- **`IconPicker icons`** (+ `noneIcon`, type `IconPickerIcon`): an app's own icon set (ids, drawings, names in the person's
+  language) instead of the tag glyphs; the value is still the id or null. That set has one Tab stop, the arrows and
+  Home / End move and pick. The tag set keeps its keys as before (DS-GAPS).
+- Catalog: `#control-options-example` (apps/web design-system › controls/ControlOptionsExample).
+
+## ds-controls PR-A — one tick box, the code in six boxes, a password reveal, 16 px fields on a phone — 2026-12-19
+
+Owner 2026-12-19: "the checkbox is still some weird shape and not aligning with the Nexus design system … make sure it is all
+fixed." Measured on the portal first visit, the approval and claim links (research H-A/H-B/H-C, `design/ds-controls-2026-12-19`).
+- **Checkbox, Radio, RadioCard / CheckboxCard** (and the MultiSelect, Preferences and TraceTree boxes): the DS draws the box
+  in EVERY state — unticked, ticked, mixed, disabled — so the shape never jumps on a click (before, ticked was the browser's
+  own square). Ticked: the accent fill with a `--nds-text-inverse` tick or dash (a Checkbox `tone` fills with its tone);
+  a chosen radio: the accent edge and a dot. The box is never squeezed by a label that wraps (`flex: none`; it narrowed to
+  10.7×15 px, radios to 7×15 px), has no browser margin (4 px in, a 12 px gap instead of 9 px), sits on the label's FIRST
+  line (it was centred on two lines), follows the page density (15 px console, 18 px comfortable, 25 px floor; the label at
+  `--nds-density-font-body`, 13 px on the console as before), draws the DS focus ring and a danger edge when
+  `aria-invalid`. Forced colours: the browser's own control. The AG grid's tick is unchanged (its own 16 px token).
+  A page's `accent-color` on a DS box no longer tints it: use the Checkbox `tone`.
+- **Phone touch, SignBlock and the card list's bar**: a tick's 44 px target is padding, so a one-line label stays centred
+  and one that wraps keeps its box on the first line.
+- **StepUpModal** ("Confirm it's you"): the code is the DS `CodeInput` (six boxes, paste fills them, the sixth digit sends
+  the code once); Cancel and Confirm are held (never `disabled`) while the code is checked, Confirm with the code's hint
+  until six digits are in; the API's refusal shows under the boxes. Props and words unchanged.
+- **`PasswordInput`** (new, primitives barrel, `'use client'`): `Input` with a show/hide toggle inside its border
+  (`aria-pressed`, "Show password", `PASSWORD_INPUT_LABELS`), every Input prop and size, 44 px on touch. **`Input trailing`**
+  (new): an action inside the border after the text, unshaded (unlike `suffix`).
+- **Phone field text**: under 760 px, in a phone-touch area or on a comfortable page, Input, Select, Textarea, TagInput and
+  the combobox search type at 16 px (iPhone Safari zoomed into the 13 px fields). Desktop unchanged.
+- Not done, filed in DS-GAPS: Button, Input, Field, Banner, SegmentedControl and ToolbarButton do not read the comfortable
+  tier (their size on portal and link pages).
+
+## Returns sheet — the Lightbox's own words and keys — 2026-12-17
+
+- **`Lightbox keys`**: the host's own place of the key hints (one information icon) instead of the line "← → move · Esc close".
+- **`LightboxItem.fallback` / `MediaPreview fallback`**: the host's own words where a photo cannot be shown, in the person's
+  language; with them no "Open original" link is drawn (a presigned address ends). All left out: nothing changes. Tested.
+
+## Factory N33 — the filter bar speaks the person's language — 2026-12-17
+
+- **`FilterBar labels`** (`layout="panel"` and `"inline"`) and **`FilterPanel labels`**: the bar's own words ("Filters",
+  "Show", "Clear", "All", "3 selected", "Done", the phone button, the days, the names of the date and range boxes) come from
+  the host. English `FILTER_BAR_LABELS` beside it, `mergeLabels`; left out, every word and every byte is as before (tested).
+  `layout="chips"` keeps its own sentences.
+- **`MultiSelect onSearch`** and the bar's multiselect `onSearch`: the host reads a long list itself while the person types;
+  no "Select all" row then. **Range `format` / `inputClassName`**: a bound said as an amount, a class on the two boxes.
+
 ## ISR v2 — Runway labels stay inside the chart — 2026-12-15
 
 - **`RunwayChart`**: at every measured width no words leave the plot (they move in from the left or right edge) and none

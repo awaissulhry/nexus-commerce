@@ -48,19 +48,9 @@
   },
   "col": {
     "actions": "Actions",
-    "credit": "Credit value",
-    "creditHint": "The credit decided for the received goods, net",
-    "creditNoGrain": "Credit values need the price right",
-    "customer": "Customer",
-    "deadline": "Deadline",
-    "disposition": "Disposition",
     "number": "Number",
     "order": "Order / invoice",
-    "owner": "Owner",
-    "reason": "Reason",
-    "received": "Received",
-    "status": "Status",
-    "units": "Units"
+    "status": "Status"
   },
   "credit": {
     "col": {
@@ -100,16 +90,23 @@
     "toCredit_other": "{count} credit notes can be drafted in Finance now."
   },
   "csv": {
-    "credit": "Credit (net)",
-    "customer": "Customer",
-    "deadline": "Deadline",
     "file": "returns-and-repairs-{day}.csv",
-    "number": "Number",
-    "order": "Order / invoice",
+    "case": "Case",
+    "customer": "Customer",
+    "theirRef": "Their ref.",
+    "order": "Order",
+    "item": "Item",
+    "size": "Size",
+    "pieces": "Pieces",
     "received": "Received",
+    "reason": "Reason",
+    "wish": "They want",
     "status": "Status",
-    "type": "Type",
-    "units": "Units"
+    "decision": "Decision",
+    "owner": "Owner",
+    "currency": "Currency",
+    "brand": "Brand amount",
+    "factory": "Factory amount"
   },
   "ddt": {
     "appearance": "Appearance of the goods",
@@ -409,6 +406,10 @@
     "noHistory": "No other repair of this garment.",
     "noPhotos": "No photos yet.",
     "notOurs": "Not one of our serials",
+    "hidden": {
+      "OTHER_CUSTOMER": "Ours, not shown to you",
+      "EVERY_CUSTOMER": "Ours, shown only to people who work for every customer"
+    },
     "photos": "Photos",
     "photosHint": "JPEG, PNG, WebP or HEIC",
     "photosSub": "The garment as it came in.",
@@ -427,16 +428,10 @@
     "when": "When",
     "words": "Customer’s description"
   },
-  "intro": "Customer returns and repairs in one place: from the request to the inspection, then the credit, the replacement or the repair, and the way back.",
-  "keys": {
-    "newRepair": "New repair",
-    "newReturn": "New return",
-    "title": "Keyboard shortcuts"
-  },
   "kind": {
     "ALTERATION": "Alteration",
     "REPAIR": "Repair",
-    "RETURN": "Return"
+    "RETURN": "Return or claim"
   },
   "line": {
     "changeReason": "Change the reason of line {seq}",
@@ -466,32 +461,11 @@
     "activeFilters": "Active filters",
     "bulkCopy_one": "Copy {count} number",
     "bulkCopy_other": "Copy {count} numbers",
-    "bulkExport_one": "Export {count} (CSV)",
-    "bulkExport_other": "Export {count} (CSV)",
-    "clearAll": "Clear all",
-    "countMore_one": "First {count} — narrow the search",
-    "countMore_other": "First {count} — narrow the search",
-    "count_one": "{count} return or repair",
-    "count_other": "{count} returns and repairs",
-    "customerChip": "Customer: {name}",
-    "customerHidden": "A customer you cannot open",
-    "empty": "No returns and repairs yet",
-    "emptyBody": "No returns. A return starts from the customer’s invoiced order; a repair from a garment’s serial.",
-    "exportNothing": "Nothing to export in this view",
-    "exportTitle": "Returns and repairs",
-    "exportView": "This view (CSV)",
-    "exportViewHint_one": "{count} row, no prices without the price right",
-    "exportViewHint_other": "{count} rows, no prices without the price right",
     "failed": "Couldn’t load returns and repairs",
-    "more": "More actions",
-    "noMatch": "No rows match these filters",
     "policy": "Return policy (Sales settings)",
     "policyHint": "Window, freight and reasons",
     "removeFilter": "Remove filter {name}",
-    "rows": "Rows: {view}",
-    "rowsHeading": "Saved rows",
-    "search": "Number, customer, serial",
-    "table": "Returns and repairs"
+    "repairsFailed": "Couldn’t read the repairs: only the returns may be shown."
   },
   "move": {
     "body": {
@@ -518,7 +492,6 @@
     }
   },
   "newRepair": {
-    "action": "New repair",
     "customer": "Customer",
     "ddt": "Customer’s DDT number",
     "ddtDate": "DDT date",
@@ -537,6 +510,10 @@
     "lookUpHeld": "Type or scan a serial first",
     "none": "None",
     "notOurs": "This serial is not one of ours: name the garment in the problem.",
+    "hidden": {
+      "OTHER_CUSTOMER": "Serial {serial} is ours, but its facts are not shown to you. Check the label.",
+      "EVERY_CUSTOMER": "Serial {serial} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
+    },
     "problem": {
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
@@ -550,45 +527,28 @@
     "serialHint": "Scan or type the serial on the label",
     "sub": "A garment the customer sends in: scan its serial, say what is wrong.",
     "submit": "Create repair order",
-    "title": "New repair"
+    "title": "New repair",
+    "customerNoRight": "Picking a customer needs the right to see customers."
   },
   "newReturn": {
-    "action": "New return",
-    "anyOrder": "Any order",
-    "checking": "Checking what may come back…",
-    "customer": "Customer",
-    "customerFirst": "Pick the customer first",
     "customerNoList": "Your role can’t list customers",
-    "customerNoRight": "Picking a customer needs the right to see customers.",
     "customerSearch": "Search a customer",
     "delivered": "delivered",
-    "due": "Deadline for the goods",
-    "dueHint": "Policy: by {date}. Pick another day to change it.",
-    "dueNone": "No return policy: no deadline unless you pick one.",
-    "duePlaceholder": "From the policy",
-    "duePolicy_one": "Policy: {count} day from today",
-    "duePolicy_other": "Policy: {count} days from today",
     "fix": "Fix these first",
     "foot": "The RMA takes its number from the company’s series. ⌘↵ creates it.",
     "invoice": "Invoice {number} line {seq}",
-    "linesHead": "What may come back — type the pieces of each line that comes back",
-    "linesLabel": "Lines that come back",
     "note": "Office note",
     "noteHint": "For the office only",
     "noteOf": "Customer’s words for {line}",
     "nothing": "Nothing of this customer can come back",
     "nothingBody": "Only invoiced or shipped goods come back, and never more than was sold less what is on other returns.",
-    "order": "Order",
-    "orderHint": "Optional: only this order’s lines",
     "orderLine": "Order {number} line {seq}",
     "outsideWindow": "Delivered {days} days ago, outside the {window}-day window (a warning only).",
-    "pickCustomer": "Pick the customer to see what may come back.",
     "pickReason": "Pick a reason",
     "pieces": "Pieces",
     "piecesOf": "Pieces of {line}",
     "ppe": "protective garment",
     "problem": {
-      "customer": "Pick the customer.",
       "lines": "Type the pieces of at least one line.",
       "quantity": "Whole pieces for {line}.",
       "reason": "Pick a reason for {line}.",
@@ -598,11 +558,18 @@
     "reason": "Reason",
     "reasonNote": "Customer’s words",
     "reasonOf": "Reason for {line}",
-    "ref": "Customer’s reference",
-    "soldLeft": "{sold} sold · {left} may come back",
-    "sub": "What comes back is copied from the customer’s invoiced order, never above what was sold.",
-    "submit": "Create RMA",
-    "title": "New return"
+    "soldLeft": "{sold} sold · {left} may come back"
+  },
+  "next": {
+    "AWAITING_GOODS": "Wait for the garment.",
+    "RECEIVED": "Estimate it, or make its work order.",
+    "ESTIMATED": "Wait for the customer’s answer.",
+    "APPROVED": "Make the repair work order.",
+    "START": "Start the repair.",
+    "IN_REPAIR": "Finish the repair.",
+    "CHECK": "Sign the safety check.",
+    "FAILED": "Repair it again, or scrap it.",
+    "SEND": "Send it back."
   },
   "noAccess": {
     "body": "Seeing returns needs the right “See customer returns”. The sales, warehouse, quality, production and finance roles have it; an administrator can give it in Admin › Roles & permissions.",
@@ -618,8 +585,7 @@
     "toDecide_one": "{count} return has graded lines waiting for a decision",
     "toDecide_other": "{count} returns have graded lines waiting for a decision",
     "toShip_one": "{count} repaired garment is ready to go back",
-    "toShip_other": "{count} repaired garments are ready to go back",
-    "truncated": "Only the first 200 of a source are shown: search or pick a narrower view."
+    "toShip_other": "{count} repaired garments are ready to go back"
   },
   "notices": {
     "label": "Notices",
@@ -770,21 +736,15 @@
     "title": "Return to the customer"
   },
   "row": {
-    "close": "Close…",
+    "close": "Close the return…",
     "copy": "Copy number",
-    "late": "Late",
-    "makeRepair": "Make repair order",
+    "makeRepair": "Make a repair",
     "makeRepairHint": "From a line decided Repair (Inspection & decision)",
     "markReceived": "Mark received",
-    "menu": "Actions for {number}",
-    "moreReasons_one": "+{count} other reason",
-    "moreReasons_other": "+{count} other reasons",
-    "open": "Open",
     "openNewTab": "Open in a new tab",
-    "received_one": "{count} received",
-    "received_other": "{count} received",
     "theirRef": "Their ref. {ref}",
-    "you": "You"
+    "you": "You",
+    "garment": "Garment"
   },
   "safety": {
     "answer": {
@@ -904,9 +864,7 @@
     "tracking": "tracking {number}"
   },
   "source": {
-    "COMPLAINT": "From a complaint",
-    "HAND": "Taken in by hand",
-    "RETURN": "From a return"
+    "HAND": "Taken in by hand"
   },
   "stage": {
     "APPROVED": "Approved by the customer",
@@ -946,21 +904,6 @@
     "REPAIRED": "Repaired",
     "SHIPPED": "Shipped"
   },
-  "sub": {
-    "AUTHORISED": "Waiting for the goods",
-    "CANCELLED": "Cancelled",
-    "CLOSED": "Closed",
-    "INSPECTED": "Inspected and decided",
-    "REJECTED": "Rejected",
-    "REQUESTED": "Asked for; waiting for the authorisation",
-    "late": "Goods late: due by {date}",
-    "received": "Received: {received} of {count} pieces",
-    "repairedFailed": "Repaired: the safety check failed",
-    "repairedReady": "Repaired: ready to go back",
-    "repairedToCheck": "Repaired: waiting for its safety check",
-    "waiting": "Waiting for the goods",
-    "waitingBy": "Waiting for the goods by {date}"
-  },
   "tab": {
     "credit": "Replacement & credit",
     "inspection": "Inspection & decision",
@@ -972,18 +915,17 @@
     "work": "Work"
   },
   "tile": {
-    "inRepair": "Repairs in progress",
-    "noRepairs": "Your role doesn’t see repairs",
-    "replacement": "Replacement to send",
     "toInspect": "Received — to inspect",
     "unknown": "Couldn’t count",
-    "waiting": "Waiting for goods"
+    "waiting": "Waiting for goods",
+    "asked": "Asked by the customer — to authorise",
+    "notEqual": "Amounts differ — to agree"
   },
   "tileHint": {
-    "inRepair": "Repairs on their repair work order",
-    "replacement": "Lines decided Replace without the replacement order",
     "toInspect": "Goods arrived and not yet graded",
-    "waiting": "Returns and repairs whose goods have not arrived"
+    "waiting": "Returns and repairs whose goods have not arrived",
+    "asked": "Asked by a customer and not authorised yet",
+    "notEqual": "Cases whose brand amount and factory amount are not the same"
   },
   "track": {
     "AUTHORISED": "Authorised",
@@ -1006,16 +948,8 @@
     }
   },
   "view": {
-    "all": "All",
-    "closed": "Closed",
-    "inRepair": "Repairs in progress",
-    "late": "Goods late",
-    "open": "Open returns and repairs",
-    "openRepairs": "Open repairs",
-    "openReturns": "Open returns",
     "replacement": "Replacement to send",
-    "toInspect": "To inspect",
-    "waiting": "Waiting for goods"
+    "toInspect": "To inspect"
   },
   "woStatus": {
     "CANCELLED": "cancelled",
@@ -1095,5 +1029,14 @@
     "body": "The return closes as rejected. The customer reads your reason.",
     "reason": "Why (the customer reads it)",
     "submit": "Reject the return"
+  },
+  "bar": {
+    "due": "Goods due by",
+    "undecided": "Not decided yet",
+    "source": {
+      "OFFICE": "The office",
+      "PORTAL": "The customer’s portal",
+      "LINK": "A claim link"
+    }
   }
 }

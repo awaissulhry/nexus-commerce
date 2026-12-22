@@ -15,8 +15,10 @@ import type { diffView } from '../../modules/sales/orders/amend'
  *   files      the records whose files the office may send with the request (copied onto the request, shared with the
  *              party: platform/files lets the link and the portal see only those); `autoFiles` the ones that always go
  *              (the DVR version's frozen PDF)
+ *   askedAgain a request taken back whose party is asked again about the same thing (a changed order that changed once more)
  *   content    what the page shows, in the reader's language (facts; a revised order line by line, old → new)
- *   onAsked    in the ask's command (office): the record names its request (a concession's approvalRequestId)
+ *   onAsked    in the ask's command (office), on every path: the record names its request (a concession's approvalRequestId), or keeps
+ *              what its page named (a revised order)
  *   onAnswered in the answer's command, in the PARTNER's scope (the link or the portal person): the record's own answer
  *              where the partner role may write it (a concession: ACCEPTED or REFUSED, recordedById null)
  *   settle     after the answer, in the tenant's system scope (one command, ./settle.ts): what the office's side does
@@ -54,6 +56,8 @@ export interface ReadContext {
 export interface Fact {
   readonly label: string
   readonly value: string
+  /** owr-s3-asks: the value is the office's number of the request's own order: a partner reads its own name of it ("Your order 12"). */
+  readonly ownOrder?: boolean
 }
 
 export type RevisedOrderDiff = ReturnType<typeof diffView>
@@ -72,6 +76,8 @@ export interface RevisedOrderContent {
 
 export interface ApprovalContent {
   readonly facts: readonly Fact[]
+  /** owr-s3-asks (the money wall): the facts that say an amount, apart — sent as price-held money, gone without the price right. */
+  readonly priceFacts?: readonly Fact[]
   readonly revisedOrder: RevisedOrderContent | null
 }
 
@@ -123,6 +129,8 @@ export interface RecordAdapter {
   /** Asking on it and withdrawing (beyond partners.approvals.ask). */
   readonly ask: Permission
   read(client: Client, recordId: string, kind: ApprovalKind, context: ReadContext): Promise<ApprovalRecord | null>
+  /** s2-lines-tabs: a request taken back — is the party asked again now, on a newer version of the same record (its old link says so)? */
+  askedAgain?(client: Client, request: RequestRef): Promise<boolean>
   /** The records whose files may go with the request (the record itself, its order, its NCR …). */
   fileRecords(client: Client, recordId: string): Promise<ReadonlyArray<{ readonly type: string; readonly id: string }>>
   autoFiles?(client: Client, recordId: string): Promise<string[]>
@@ -134,7 +142,8 @@ export interface RecordAdapter {
    * role with the price grain (the Buyer, the Admin), and only in the portal. Read in the tenant's system scope.
    */
   answererHeld?(client: Client, request: RequestRef, who: AnswererFacts, locale: ApprovalLocale): Promise<string | null>
-  onAsked?(tools: CommandTools, request: RequestRef): Promise<void>
+  /** `putBack`: the version this same command put back (AskToWrite.putBack). */
+  onAsked?(tools: CommandTools, request: RequestRef, putBack?: number): Promise<void>
   onAnswered?(tools: CommandTools, request: RequestRef): Promise<void>
   /** Returns what it did (audit), or null when nothing was left to do. */
   settle?(tools: CommandTools, request: RequestRef): Promise<Prisma.InputJsonObject | null>
@@ -146,6 +155,15 @@ export interface RecordAdapter {
 
 /** The office's (or the system's) answer-time reads: the record's party language for the mails. */
 export const words = (locale: ApprovalLocale, it: string, en: string): string => (locale === 'it' ? it : en)
+
+/** owr-s3-asks (N14 item 6): an order that ended takes no answer any more, in the customer's words; null: it goes on. */
+export function orderEndedWords(status: string | null | undefined, locale: ApprovalLocale): string | null {
+  if (status === 'CANCELLED') return words(locale, 'Questo ordine è stato annullato: la risposta non serve più.', 'This order was cancelled: no answer is needed any more.')
+  if (status === 'CLOSED') return words(locale, 'Questo ordine è chiuso: la risposta non serve più.', 'This order is closed: no answer is needed any more.')
+  if (status === 'REFUSED') return words(locale, 'Questo ordine non è stato accettato: la risposta non serve più.', 'This order was not accepted: no answer is needed any more.')
+  if (status === 'WITHDRAWN') return words(locale, 'Questo ordine è stato ritirato: la risposta non serve più.', 'This order was withdrawn: no answer is needed any more.')
+  return null
+}
 
 /** A label with no words in it (a number, a code and a name): the same in both languages. */
 export const sameWords = (text: string): Words => ({ it: text, en: text })

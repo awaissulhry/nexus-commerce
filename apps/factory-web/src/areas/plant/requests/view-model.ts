@@ -95,7 +95,7 @@ export type RequestDialog =
 export interface RequestsListModel {
   prefix: string
   can: PlantCan
-  address: Pick<RequestsAddress, 'view' | 'tile' | 'siteId'>
+  address: RequestsAddress
   sites: SiteChoice[]
   rows: RequestRows
   /** The machines locked as unsafe now (B-W2b-140: always first on the page). */
@@ -120,9 +120,10 @@ export interface RequestsListModel {
 }
 
 export interface RequestsListActions {
+  /** N33: the filter bar changed the address. */
+  onAddress?: (change: Partial<RequestsAddress>) => void
   onView?: (view: RequestsAddress['view']) => void
   onTile?: (tile: RequestsAddress['tile']) => void
-  onSite?: (siteId: string | null) => void
   onRetry?: () => void
   onMore?: () => void
   onShowUpdates?: () => void

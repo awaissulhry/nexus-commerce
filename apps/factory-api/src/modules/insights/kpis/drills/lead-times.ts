@@ -5,7 +5,9 @@ import { leadSummary, type LeadKind } from '@nexus/factory-domain/insights/kpis/
 import { PRODUCT_TYPES, type ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { LEAD_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
+import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readLeadOrders } from '../../facts/sources/lead-times'
 import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanOf } from './access'
 
@@ -17,6 +19,8 @@ import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanO
  */
 
 export interface LeadDrillQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly kind?: LeadKind | undefined
@@ -39,16 +43,26 @@ export async function leadDrill(caller: CommandCaller, query: LeadDrillQuery) {
   const kpiKey = KPI_OF_LEAD[kind]
   const actor = drillActor(caller, [kpiKey])
   const span = spanOf(kpiKey, query)
+  const asks = asksOf(actor, LEAD_RECORD_FILTERS, query.f)
+  const families = choiceOf(asks, 'family')
   return caller.withClient(async (db) => {
     const companies = await companiesFor(db, actor, ORDERS_VIEW, query.companyId)
     const zone = new Map(companies.map((company) => [company.id, company.timezone]))
+    const bar = filterWhere<typeof LEAD_RECORD_FILTERS, Prisma.SalesOrderWhereInput>(LEAD_RECORD_FILTERS, asks, {
+      customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+      product: (ask) => ({ lines: { some: { styleId: { in: [...ask.values] } } } }),
+      season: (ask) => ({ seasonId: { in: [...ask.values] } }),
+      priority: (ask) => ({ priorityLevel: { in: [...ask.values] as SalesOrderPriorityLevel[] } }),
+      family: () => ({}), // the order's own family is worked out with the read; kept below, before the rows are counted or cut
+    })
     const extra: Prisma.SalesOrderWhereInput = {
+      AND: [bar],
       ...(query.partyId ? { partyId: query.partyId } : {}),
       ...(query.seasonId ? { seasonId: query.seasonId } : {}),
       ...(query.priority ? { priorityLevel: query.priority } : {}),
       ...(query.styleId ? { lines: { some: { styleId: query.styleId } } } : {}),
     }
-    const orders = (await readLeadOrders(db, { kind, companyIds: companies.map((company) => company.id), from: span.from, to: span.to, timeZoneOf: (companyId) => zone.get(companyId)!, where: scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }), extra })).filter((order) => !query.family || order.family === query.family)
+    const orders = (await readLeadOrders(db, { kind, companyIds: companies.map((company) => company.id), from: span.from, to: span.to, timeZoneOf: (companyId) => zone.get(companyId)!, where: scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }), extra })).filter((order) => (!query.family || order.family === query.family) && (!families || (order.family !== null && families.includes(order.family))))
     const names = await namesOf(db, { parties: orders.map((order) => order.partyId), seasons: orders.map((order) => order.seasonId) })
     const rank = (family: string | null) => (family === null ? PRODUCT_TYPES.length : PRODUCT_TYPES.indexOf(family as ProductType))
     const { rows, more } = limited(orders)

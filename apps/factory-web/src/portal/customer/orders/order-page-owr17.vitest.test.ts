@@ -8,7 +8,7 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
 import { ClaimWindowBody, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
 import { ReaderProvider } from '../../../lib/i18n/provider'
-import { WrittenLook } from './view/overview/LookCards'
+import { MessageLook } from './view/MessageLook' // N32 (owner round 2026-12-17, Session 3)
 import { textCardOf } from '../../../lib/order-draft/written'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
 import { changeKindOf, CHANGE_KINDS } from '../../../lib/change-log/model'
@@ -106,16 +106,17 @@ describe('C-P7 — "Report a complaint or a return": the design’s choice cards
   // owr-s2-33: the portal reads the window as a reader outside (its words: "Report…", "Tell the factory")
   const draw = (over: Partial<ClaimWindowModel> = {}) => render(createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) }))
 
+  // ds-controls PR-C (2026-12-19, the Owner: "not aligning with the Nexus design system"; pin moved): the card is the DS RadioCard with
+  // the DS's own radio (was a hand-drawn one). PR-D: the design's order is the markup's — the icon tile (the RadioCard's `leading`)
+  // first, the words, the DS radio last at the RIGHT (`markAt="end"`); the picked card (the RadioCard's `on`) filled; no CSS `order`.
   it('each card: the icon tile first, then the words, then the radio at the RIGHT; the picked card is filled', () => {
     const html = draw()
-    const card = html.slice(html.indexOf('data-kind="COMPLAINT"'), html.indexOf('data-kind="RETURN"'))
-    expect(card.indexOf('fw-pord-choice-i')).toBeLessThan(card.indexOf('fw-pord-choice-t'))
-    expect(card.indexOf('fw-pord-choice-t')).toBeLessThan(card.indexOf('type="radio"'))
-    expect(html).toContain('class="fw-pord-choice is-on" data-kind="COMPLAINT"')
-    expect(html).toContain('class="fw-pord-choice" data-kind="RETURN"')
-    expect(html).not.toContain('nds-radiocard')
+    expect(html).toMatch(/class="nds-radiocard on mark-end lead fw-pord-choice"><span class="rc-lead"><span class="fw-pord-choice-i" aria-hidden="true"><svg[\s\S]*?<\/span><\/span><span class="rc-body">[\s\S]*?<\/span><\/span><input type="radio" name="claim-kind" checked="" value="COMPLAINT"\/><\/label>/)
+    expect(html).toMatch(/class="nds-radiocard mark-end lead fw-pord-choice"><span class="rc-lead">[\s\S]*?<input type="radio" name="claim-kind" value="RETURN"\/><\/label>/)
+    expect(html).not.toContain('fw-pord-choice-r')
     const css = read('../../../lib/order-claim/claim-window.css') // owr-s2-33: the cards' rules live with the ONE window
-    expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
+    expect(css).not.toMatch(/\border:/)
+    expect(css).toContain('.fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
   })
 
   it('"Tell the factory" is filled at once: what is still to fill is said on the press, never a pale button', () => {
@@ -140,15 +141,13 @@ describe('M-53 — "I paid": no proof block', () => {
 
 // ── M-49 / M-109 (walks 49, 109; P/rec.js linesTab `totals` + head): Totals = Pieces · Lines · Charges · Total (no VAT line); the head's
 // total is the same sum; no "N pieces in all" under a card ───────────────────────────────────────────────────────────────────────────
-describe('M-49 / M-109 — the Lines tab’s Totals and head total as the design', () => {
-  it('Pieces · Lines · Charges · Total — no VAT row; the Total and the head say the sum of the lines and the charges', () => {
+describe('M-49 / M-109 — the Lines tab’s Totals as the design', () => {
+  it('Pieces · Lines · Charges · Total — no VAT row; the Total says the sum of the lines and the charges', () => {
     const tab = read('./view/LinesTab.tsx')
     expect(tab).not.toContain("t('look.totals.vat')")
     expect(tab).toContain('linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null')
     expect(CATALOGUE.en['portal-orders']!['look.totals.vat']).toBeUndefined()
     expect(CATALOGUE.it['portal-orders']!['look.totals.vat']).toBeUndefined()
-    const look = read('./overview/look.ts')
-    expect(look).toContain('const gross = record.seesPrices ? words.money(sum, record.order.currency) : null')
   })
 })
 
@@ -164,12 +163,13 @@ describe('C-P3 — "The order as it was written": files alone make the card, "No
   it('a Sent order with only its files and a subject has the card, saying it has no text', () => {
     const card = textCardOf({ subject: 'Made-up: race suits', note: null, customLines: [], files: { references: [{ id: 'f-1', originalName: 'sketch.pdf' }] } } as never)
     expect(card).toEqual({ subject: 'Made-up: race suits', text: null, lines: [], files: [{ id: 'f-1', name: 'sketch.pdf' }] })
-    const text = textOf(render(createElement(WrittenLook, { card: card! })))
-    expect(text).toContain('The order as it was written')
-    expect(text).toContain('No text. Only a subject.')
-    expect(text).toContain('sketch.pdf')
-    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // nothing written, no file: no card (as before)
-    expect(CATALOGUE.it['portal-orders']!['look.written.noText']).toBe('Nessun testo. Solo un oggetto.')
+    // N32 (pin moved): the ONE message card says it, from the server's `message`.
+    const message = { subject: 'Made-up: race suits', text: null, lines: [], sentAt: null, sentBy: null, files: [] }
+    const text = (locale: 'en' | 'it') => textOf(render(createElement(MessageLook, { page: { message: { model: { door: 'portal', customer: null, factory: null, message, files: [], previews: {}, viewer: null, problem: false }, actions: {} } } }), locale))
+    expect(text('en')).toContain('The order as it was written')
+    expect(text('en')).toContain('No text. Only a subject.')
+    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // nothing written, no file: not "sent as text" (as before)
+    expect(text('it')).toContain('Nessun testo. Solo un oggetto.')
   })
 })
 

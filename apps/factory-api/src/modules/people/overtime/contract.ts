@@ -4,6 +4,7 @@ import { ABSENCE_CATEGORIES } from '@nexus/factory-domain/people/attendance/abse
 import { DAY_STATUSES } from '@nexus/factory-domain/people/attendance/rules'
 import { CHECKED_LIMITS, LIMIT_STATES } from '@nexus/factory-domain/people/limits/checks'
 import { RULE_ACTIONS } from '@nexus/factory-domain/people/limits/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { ENTRY_HOLDS, ENTRY_STATUSES, OVERTIME_CLASSES, OVERTIME_RULES } from '@nexus/factory-domain/people/overtime/rules'
 import { TIMESHEET_HOLDS, TIMESHEET_RULES, TIMESHEET_STAGES, TIMESHEET_STATUSES } from '@nexus/factory-domain/people/overtime/timesheets'
 import { OVERTIME_STATUSES } from '@nexus/factory-domain/people/shifts/rules'
@@ -45,6 +46,8 @@ export const entriesContract = defineContract({
     status: z.enum(ENTRY_STATUSES).optional(),
     class: z.enum(OVERTIME_CLASSES).optional(),
     planned: z.enum(['true', 'false']).optional(),
+    /** N33: the filter bar (OVERTIME_ENTRY_FILTERS). */
+    f: filterTerm(),
     /** Refused when it names a person (a list never filters or groups by person, Owner answer W1). */
     employeeId: z.string().max(64).optional(),
     groupBy: z.enum(['date', 'team', 'line', 'employeeId', 'workerId', 'personId']).optional(),
@@ -56,7 +59,7 @@ export const entriesContract = defineContract({
 
 const tile = z.number().int().min(0).nullable()
 export const entryCountsContract = defineContract({
-  querystring: input({ siteId: id(), from: businessDate().optional(), to: businessDate().optional(), teamId: id().optional(), lineId: id().optional() }),
+  querystring: input({ siteId: id(), from: businessDate().optional(), to: businessDate().optional(), teamId: id().optional(), lineId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       siteId: id(),
@@ -113,6 +116,8 @@ export const timesheetsContract = defineContract({
     teamId: id().optional(),
     lineId: id().optional(),
     status: z.enum(TIMESHEET_STATUSES).optional(),
+    /** N33: the filter bar (TIMESHEET_FILTERS). */
+    f: filterTerm(),
     /** Refused when it names a person (Owner answer W1). */
     employeeId: z.string().max(64).optional(),
     cursor: id().optional(),

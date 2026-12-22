@@ -1,10 +1,13 @@
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { shares } from '@nexus/factory-domain/production-brand/levels'
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round B11
 import { holdView, mostSerious, type PiecesColourway } from '../../../../lib/production/model'
 import { wordsFor } from '../../../../lib/production/words'
 import type { OrderRecord } from '../api'
+import { askPartsOf } from '../ask-parts'
 import { APPROVAL_STATE_TONE, GATE_STATE_TONE, gatesEmpty, holdsOf, piecesOf, productionOwnsProgress, stageNoteOf } from '../../production/model'
 import type { ProductionOrder } from '../../production/api'
-import { milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
+import { cancelledPartsOf, milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
 import type { OrderWords } from '../words'
 import type { OrderRecordViewModel } from '../view/OrderRecordView'
 
@@ -20,7 +23,7 @@ import type { OrderRecordViewModel } from '../view/OrderRecordView'
  */
 
 /** What the Overview reads of the page: its record view model (OrderPage fills it; a design case too) and its words. */
-export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' | 'reconfirmHeld' | 'requests' | 'withdrawHeld' | 'pay' | 'production' | 'problem' | 'waitingHref' | 'offlineSince'> & {
+export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' | 'reconfirmHeld' | 'mayApprove' | 'requests' | 'withdrawHeld' | 'pay' | 'production' | 'problem' | 'waitingHref' | 'offlineSince'> & {
   readonly record: OrderRecord
   readonly words: OrderWords
 }
@@ -98,7 +101,8 @@ export function whereOf(input: OverviewInput): WhereModel {
     const revision = input.revision
     const page = revision.page
     if (revision.state === 'error') strips.push({ id: 'reconfirm', tone: 'danger', title: t('reconfirm.failed'), lines: [], door: { kind: 'retryRevision' } })
-    else if (revision.state === 'noAccess') strips.push({ id: 'reconfirm', tone: 'warning', title: t('reconfirm.bannerNoAccess'), lines: [t('reconfirm.askColleague')], door: null })
+    // End check (walk T5/T17): a person who may not answer it reads the revision as information: the same words as no access, no button.
+    else if (revision.state === 'noAccess' || (revision.state === 'ready' && input.mayApprove === false)) strips.push({ id: 'reconfirm', tone: 'warning', title: t('reconfirm.bannerNoAccess'), lines: [t('reconfirm.askColleague')], door: null })
     else if (revision.state === 'ready' && page?.content.revisedOrder) {
       const revised = page.content.revisedOrder
       strips.push({
@@ -348,12 +352,41 @@ function whatOf(request: OverviewInput['requests']['items'][number], words: Orde
     if (files > 0) parts.push(t('ask.design.review.files', { count: files }))
     if (request.impact?.appliesTo) parts.push(t(`ask.design.appliesTo.${request.impact.appliesTo}`))
   } else {
-    for (const cell of request.cells) parts.push(t('requests.cell', { seq: cell.seq, size: cell.size ?? '—', old: cell.before, new: cell.asked }))
+    for (const part of askPartsOf(request))
+      parts.push(
+        part.kind === 'PIECES'
+          ? t('requests.cell', { seq: part.seq, size: part.size ?? '—', old: part.from, new: part.to })
+          : t(`requests.part.${part.kind}`, { seq: part.seq, old: part.from ?? (part.kind === 'DELIVER' ? t('requests.part.asOrder') : '—'), new: part.to ?? (part.kind === 'DELIVER' ? t('requests.part.asOrder') : '—') }),
+      )
     if (request.requestedDate) parts.push(t('requests.date', { date: day(request.requestedDate) }))
     if (request.shipTo) parts.push(t('requests.shipTo', { address: request.shipTo.label }))
   }
   return parts.join(' · ')
 }
+
+/**
+ * Next round 2026-12-18 (A4): what the customer paid on the order — the read's own figure (the server's ONE money rule, the Money tab's
+ * "Paid"); null: not read (no price grain, an older answer). Never the total less still to pay. The Overview's card and sentence read it.
+ */
+export const paidOfOrder = (order: Pick<OrderRecord['order'], 'paid'>): number | null => (typeof order.paid === 'number' ? order.paid : null)
+
+/**
+ * Next round 2026-12-18 (Owner Q1 = A): what was cancelled of the agreed total, each part in its own words — the read's own figure (the
+ * server's ONE rule, the Money tab's NEVER_BILLED row) of which the credited charges are the lines' own (`feeCredited`, the same rule) and
+ * the rest is pieces. A part of 0: null (no words for it). null: nothing cancelled, or not read (no price grain, an older answer) — no line.
+ */
+export function cancelledOfOrder(record: Pick<OrderRecord, 'order' | 'lines'>): { readonly pieces: number | null; readonly charges: number | null } | null {
+  const total = record.order.neverBilled
+  if (typeof total !== 'number' || total <= 0) return null
+  const charges = Math.min(total, cancelledPartsOf(record.lines, 'gross').charges)
+  return { pieces: total - charges > 0 ? total - charges : null, charges: charges > 0 ? charges : null }
+}
+
+/**
+ * Next round 2026-12-18 (B11): the order's PIECES — ordered less closed short (a cancel closes a line short; its quantity stays), the ONE
+ * rule of both doors (factory-domain piecesKept; the office's Order facts and its list say the same).
+ */
+export const piecesOfOrder = (record: Pick<OrderRecord, 'pieces'>): number => piecesKept(record.pieces.ordered, record.pieces.closedShort)
 
 /** Card 5 — What you pay (5.4): price holders only (the money grain); facts only, the ONE Pay door is the deposit strip. */
 export interface PayModel {
@@ -384,9 +417,10 @@ export function payOf(input: OverviewInput): PayModel | null {
   const fromDeposits = record.deposits.length > 0 ? record.deposits.filter((deposit) => deposit.status !== 'CANCELLED').reduce((sum, deposit) => sum + (typeof deposit.paidAmount === 'number' ? deposit.paidAmount : deposit.status === 'PAID' ? (deposit.amount ?? 0) : 0), 0) : null
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = cancelled ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
-  // pp-fx4 (walk W-10): Paid is what the read says was paid — the total less what is still to pay (deposits AND invoices paid: a
-  // shipped order's €200 had no row); only the deposits' when the read has no still-to-pay figure. A figure the read lacks is said so.
-  const paid = gross !== null && still !== null ? Math.max(0, gross - still) : fromDeposits
+  // pp-fx4 (walk W-10): Paid is what the read says was paid (deposits AND invoices paid: a shipped order's €200 had no row); only the
+  // deposits' when the read has no figure. A figure the read lacks is said so. Next round 2026-12-18 (A4): the read's own `paid`, never
+  // the total less still to pay (that counted cancelled pieces, credit notes and write-offs as paid).
+  const paid = paidOfOrder(order) ?? fromDeposits
   const figure = (value: number | null): Pick<OverviewRow, 'value' | 'hint'> => (value === null ? { value: '—', hint: t('overview.notRead') } : { value: money(value) })
   // pp-fx4 (walk W-16): one fact, one word — the total and what is left to pay say what Lines › Totals says.
   const rows: OverviewRow[] = cancelled
@@ -416,7 +450,7 @@ export function factsOf(input: OverviewInput): FactsModel {
     facts: [
       { id: 'po', label: t('ref.yours'), value: order.customerRef ?? '—' },
       { id: 'ordered', label: t('facts.orderedOn'), value: day(order.orderDate) },
-      { id: 'shipTo', label: t('facts.shipTo'), value: shipTo.length > 0 ? shipTo.join(', ') : '—', lines: shipTo },
+      { id: 'shipTo', label: t('facts.shipTo'), value: isHiddenAddress(order.shipTo) ? t('look.facts.hiddenByAdmin') /* N22 */ : shipTo.length > 0 ? shipTo.join(', ') : '—', lines: shipTo },
       { id: 'terms', label: t('facts.paymentTerms'), value: order.paymentTerms ?? '—' },
       { id: 'currency', label: t('facts.currency'), value: order.currency },
       ...(order.noWithdrawal ? [{ id: 'withdrawal', label: t('facts.withdrawal'), value: t('facts.noWithdrawal') }] : []),

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { ArrowLeftRight, Check, Pencil, Send, UserCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
@@ -46,7 +47,8 @@ export function FloorAskRows({ model, actions }: { readonly model: FloorAsksMode
                 f('owr.floorAsk.floorAsks', { to: f(`owr.floorAsk.to.${ask.to}`), what: f(`owr.floorAsk.what.${ask.typeCode}`) })
               )}
             </span>
-            <OfficeFlag tone={FLOOR_ASK_TONE[ask.state]}>{f(`owr.floorAsk.state.${ask.state}`)}</OfficeFlag>
+            {/* owr-s3-asks (N14 item 3): the customer replied: the row says so, the window shows the reply. */}
+            <OfficeFlag tone={ask.customerReply ? 'yellow' : FLOOR_ASK_TONE[ask.state]}>{f(ask.customerReply ? 'owr.floorAsk.replied' : `owr.floorAsk.state.${ask.state}`)}</OfficeFlag>
             {door === 'ask' ? (
               <Button size="sm" variant="secondary" heldReason={model.busy ? f('owr.floorAsk.busy') : null} onClick={() => actions?.onAskCustomer(ask.callId)}>
                 <Send size={14} aria-hidden /> {f('owr.floorAsk.askCustomer')}
@@ -104,7 +106,7 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
         {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
         <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
           {/* owr-s2-16 (owr-s2-9c's picture; prototype fplus.js:177 basketPic(b, 56)): the piece's picture before the ask's words. */}
-          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          {ask.picture?.small ? <StoreImage className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
           <span className="fw-fa-card-said">
             <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
             <span className="fw-fa-card-s">
@@ -117,6 +119,7 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
             </span>
           </span>
         </div>
+        {ask.customerReply ? <p className="fw-so-hint">{f('owr.floorAsk.reply', { at: formatTime(ask.customerReply.at, { locale }), words: ask.customerReply.text })}</p> : null}
         <Field label={f('owr.floorAsk.field')}>
           <Input value={open.text} maxLength={ANSWER_MAX} autoFocus placeholder={f('owr.floorAsk.placeholder')} onChange={(event) => actions?.onAnswerText(event.target.value)} />
         </Field>
@@ -180,7 +183,7 @@ function FloorDone({ open, actions }: { readonly open: NonNullable<FloorAsksMode
       >
         {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
         <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
-          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          {ask.picture?.small ? <StoreImage className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
           <span className="fw-fa-card-said">
             <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
             <span className="fw-fa-card-s">{sub.join(' · ')}</span>

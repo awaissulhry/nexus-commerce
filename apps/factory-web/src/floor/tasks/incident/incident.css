@@ -104,6 +104,21 @@
   min-width: 0;
 }
 
+/* ── "Send without my name": the DS Toggle at its floor size and its words; the whole row is the target (ds-controls PR-D) ── */
+.fw-in-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-density-gap);
+  min-height: var(--nds-density-control-h);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+.fw-in-switch > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ── the people of an incident: who, hurt or only there, remove ────────────────────────────────────────────────────── */
 .fw-in-people {
   display: flex;

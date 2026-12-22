@@ -10,6 +10,7 @@ import {
   orderActions,
   orderFromVersion,
   orderProgress,
+  piecesKept, // next round B11
   PROMISE_DAY_PAST, // owr-s4-f7
   promiseDayChecksAt, // owr-s4-f7b
   promiseDayChecks, // owr-s4-f7
@@ -223,6 +224,18 @@ describe('per line × size progress (the design: Ordered · Made · Shipped · L
     expect([closed.shipped, closed.released, closed.totals.toShip, closed.totals.closedShort]).toEqual(['ALL', true, 0, 3])
     // Every line closed and nothing shipped is not "shipped".
     expect(orderProgress({ lines: [lines[1]!], inWorkOrders: [], released: [], shipped: [], invoiced: [], closedShort: new Set(['L1']) }).shipped).toBe('NONE')
+  })
+
+  it('s2-lines-tabs (R6): a line a change took out is in no total and no state, as the line deleted; its own row stays', () => {
+    const rest = { inWorkOrders: [{ lineId: 'L2', size: null, quantity: 1 }], released: [{ lineId: 'L2', size: null, quantity: 1 }], shipped: [{ lineId: 'L2', size: null, quantity: 1 }], invoiced: [] }
+    const deleted = orderProgress({ lines: lines.filter((line) => line.id !== 'L1'), ...rest })
+    // What its work orders made of it before counts nowhere either.
+    const taken = orderProgress({ lines, ...rest, inWorkOrders: [...rest.inWorkOrders, { lineId: 'L1', size: '50', quantity: 2 }], closedShort: new Set(['L1']), takenOut: new Set(['L1']) })
+    expect(taken.totals).toEqual(deleted.totals)
+    expect([taken.shipped, taken.released]).toEqual([deleted.shipped, deleted.released])
+    expect(taken.lines.find((entry) => entry.lineId === 'L1')).toMatchObject({ ordered: 5, toShip: 0, closedShort: 5 })
+    // Closed by "Close line" it stays counted, as closed.
+    expect(orderProgress({ lines, ...rest, closedShort: new Set(['L1']) }).totals).toMatchObject({ ordered: 6, closedShort: 5 })
   })
 })
 
@@ -447,3 +460,15 @@ describe('owr-s4-f7b: promiseDayChecksAt — the promise command\'s own rule, on
   })
 })
 
+
+// Next round 2026-12-18 (B11, walk T13): a customer's cancel of 4 of 17 pieces closes the line short (its quantity stays 17).
+describe('piecesKept: the PIECES of an order or a line', () => {
+  it('ordered less closed short; an open line keeps its pieces; never below 0', () => {
+    expect(piecesKept(17, 4)).toBe(13)
+    expect(piecesKept(17, null)).toBe(17)
+    expect(piecesKept(17, undefined)).toBe(17)
+    expect(piecesKept(17, 0)).toBe(17)
+    expect(piecesKept(3, 5)).toBe(0)
+    expect(piecesKept(3, -1)).toBe(3)
+  })
+})

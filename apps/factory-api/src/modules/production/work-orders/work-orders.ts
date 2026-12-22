@@ -70,6 +70,10 @@ import { recordSupervisorOf, type RecordSupervisor, type WorkOrderOrders } from 
 import { supervisorMarksOf } from '../supervisor/resolver' // B-SA-070: moved there
 // B-PR-33 (Production › Overview, "blocked by a gate"): planning's gate hold of a work order not started.
 import { gateHoldsOf } from '../../planning/schedule/gates'
+// N33 (the filter bar above the grid): its one term `f`, read against the list's description; the departments a work order is in.
+import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { workDepartmentsOf } from './departments'
 
 /**
  * The office's work orders (B-W1-38; MES-001, MES-002, MES-007, MES-305; A2 SCR-069, SCR-070): the list, the record,
@@ -140,6 +144,8 @@ export interface ListQuery {
   // ── end B-PR-33 ──
   /** F-PR-04: the work of no customer (the Overview's "No customer" row: no customer and no cell of a customer). */
   readonly noCustomer?: boolean | undefined
+  /** N33: the filter bar's term (factory-domain views/filters, WORK_ORDER_FILTERS): several values per field, beside every term above. */
+  readonly f?: string | undefined
   /** `newest`: the last row's id; a computed sort: its position token (./risk decodeCursor). */
   readonly cursor?: string | undefined
   readonly limit: number
@@ -188,6 +194,60 @@ function listWhere(context: ReturnType<typeof officeContextOf>, query: Omit<List
     ],
   }
 }
+
+// ── N33 ──
+/** The bar's fields computed in code (the stored risk facts, the customer's urgency, where the baskets are). */
+const COMPUTED_FIELDS = ['waitingOn', 'risk', 'blockedBy', 'urgency', 'department'] as const
+
+/**
+ * The filter bar's where, INSIDE `base` (the list's own where, its wall first): its plain fields as columns; its computed fields read
+ * the rows those leave, light, and name the ones that pass. The list, its counts and its file ask through here, so they agree.
+ */
+async function barWhere(client: Reader, context: ReturnType<typeof officeContextOf>, term: string | undefined, base: Prisma.WorkOrderWhereInput, today: BusinessDate, /* a field left out */ without?: 'risk' | 'waitingOn'): Promise<Prisma.WorkOrderWhereInput> {
+  const asks = new Map([...asksOf(actorOf(context), WORK_ORDER_FILTERS, term)].filter(([key]) => key !== without))
+  if (asks.size === 0) return base
+  const where: Prisma.WorkOrderWhereInput = {
+    AND: [
+      base,
+      filterWhere<typeof WORK_ORDER_FILTERS, Prisma.WorkOrderWhereInput>(WORK_ORDER_FILTERS, asks, {
+        customer: ({ values }) => ({ partyId: { in: [...values] } }),
+        order: ({ values }) => ({ sizes: { some: { salesOrderLine: { is: { orderId: { in: [...values] } } } } } }),
+        status: ({ values }) => ({ status: { in: [...values] as WorkOrderStatus[] } }),
+        line: ({ values }) => ({ lineId: { in: [...values] } }),
+        product: ({ values }) => ({ styleId: { in: [...values] } }),
+        due: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today, column: (dueDate) => ({ dueDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+        rush: () => ({ rush: true }),
+        waitingOn: null,
+        risk: null,
+        blockedBy: null,
+        urgency: null,
+        department: null,
+      }),
+    ],
+  }
+  if (!COMPUTED_FIELDS.some((key) => asks.has(key))) return where
+  let rows = await client.workOrder.findMany({ where, select: { id: true, companyId: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } } } })
+  const keep = (key: string, valuesOf: (id: string) => Iterable<string | null | undefined>) => {
+    const asked = choiceOf(asks, key)
+    if (asked) rows = rows.filter((row) => [...valuesOf(row.id)].some((value) => typeof value === 'string' && asked.includes(value)))
+  }
+  if (asks.has('waitingOn') || asks.has('risk') || asks.has('blockedBy')) {
+    const facts = await riskFactsOf(client, rows.map(riskRowOf), today)
+    keep('waitingOn', (id) => [facts.get(id)?.waiting?.on])
+    keep('risk', (id) => [facts.get(id)?.risk?.state])
+    keep('blockedBy', (id) => [facts.get(id)?.risk?.blockedBy])
+  }
+  if (asks.has('urgency')) {
+    const urgency = await workOrderCustomerUrgency(client, rows.map((row) => row.id))
+    keep('urgency', (id) => [urgency.get(id)?.state])
+  }
+  if (asks.has('department')) {
+    const places = await workDepartmentsOf(client, rows, serverClock.now())
+    keep('department', (id) => places.get(id) ?? [])
+  }
+  return { AND: [where, { id: { in: rows.map((row) => row.id) } }] }
+}
+// ── end N33 ──
 
 // ── B-PR-34 ──
 /** What a list row reads (the list and the risk sort's page read the same). */
@@ -265,8 +325,9 @@ export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
   const after = decodeCursor(sort, query.cursor)
   if (sort !== 'newest' || hasComputedFilter(query) || /* B-PR-42a */ query.supervisor !== undefined || /* B-PR-33 */ query.gate === true) return listComputed(caller, context, query, sort, after, today)
   // ── end B-PR-34 ──
-  const where: Prisma.WorkOrderWhereInput = { AND: [listWhere(context, query, today), after ? { id: { lt: after.id } } : {}] }
-  const rows = await caller.withClient((client) => client.workOrder.findMany({ where, orderBy: { id: 'desc' }, take: query.limit + 1, select: LIST_SELECT }))
+  const rows = await caller.withClient(async (client) =>
+    client.workOrder.findMany({ where: { AND: [await barWhere(client, context, query.f, listWhere(context, query, today), today) /* N33 */, after ? { id: { lt: after.id } } : {}] }, orderBy: { id: 'desc' }, take: query.limit + 1, select: LIST_SELECT }),
+  )
   const page = rows.slice(0, query.limit)
   return {
     // B-PR-34: risk facts; B-PR-42a: the supervisor marks of the page; B-PR-22b: its customer urgency.
@@ -283,8 +344,8 @@ export async function listWorkOrders(caller: CommandCaller, query: ListQuery) {
  * their risk facts, the computed filters, the sort, the page after the cursor; then the page's full rows, in the sort's order.
  */
 async function listComputed(caller: CommandCaller, context: ReturnType<typeof officeContextOf>, query: ListQuery, sort: ListSort, after: SortKey | null, today: BusinessDate) {
-  const where = listWhere(context, query, today)
   return caller.withClient(async (client) => {
+    const where = await barWhere(client, context, query.f, listWhere(context, query, today), today) // N33
     const light = await client.workOrder.findMany({ where, select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } } } })
     const facts = await riskFactsOf(client, light.map(riskRowOf), today)
     // B-PR-42a: "Mine" — only the work orders whose supervisor (its order's own, else the customer's default) is the caller.
@@ -384,20 +445,29 @@ async function listRowsOf(
  * tiles, SCR-073): draft, released not started, in progress, completed, and late (open past its due date). The same
  * scope as the list (its companies, sites and customers; one site, one customer when asked).
  */
-export async function countWorkOrders(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
+export async function countWorkOrders(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; /* N33: the search's and the filter bar's */ readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const today = todayNow()
   // B-PR-03: the customer filter, as the list's.
-  const filter = { siteId: query.siteId, partyId: query.partyId }
+  const filter = { siteId: query.siteId, partyId: query.partyId, q: query.q }
   return caller.withClient(async (client) => {
-    const byStatus = await client.workOrder.groupBy({ by: ['status'], where: listWhere(context, filter, today), _count: { _all: true } })
+    // N33: the tiles count the rows under the filter bar (its where read once, beside each tile's own terms).
+    const barOf = async (without?: 'risk' | 'waitingOn') => (query.f ? barWhere(client, context, query.f, listWhere(context, filter, today), today, without) : {})
+    const bar = await barOf()
+    const counted = (terms: Omit<ListQuery, 'cursor' | 'limit'>, under: Prisma.WorkOrderWhereInput = bar): Prisma.WorkOrderWhereInput => ({ AND: [listWhere(context, terms, today), under] })
+    const byStatus = await client.workOrder.groupBy({ by: ['status'], where: counted(filter), _count: { _all: true } })
     const of = (status: WorkOrderStatus) => byStatus.find((row) => row.status === status)?._count._all ?? 0
-    const late = await client.workOrder.count({ where: listWhere(context, { ...filter, late: true }, today) })
+    const late = await client.workOrder.count({ where: counted({ ...filter, late: true }) })
     // B-PR-34 (06-tree A.3 O-WOL-tiles "At risk", "Waiting on the customer"): over the open work orders, from the stored facts.
-    const open = await client.workOrder.findMany({ where: listWhere(context, { ...filter, open: true }, today), select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } }, /* B-PR-42a */ partyId: true, sizes: SUPERVISOR_SELECT.sizes } })
-    const facts = [...(await riskFactsOf(client, open.map(riskRowOf), today)).values()]
-    const atRisk = facts.filter((fact) => fact.risk?.state === 'AT_RISK').length
-    const waitingOnCustomer = facts.filter((fact) => fact.waiting?.on === 'BRAND').length
+    const openUnder = (under?: Prisma.WorkOrderWhereInput) => client.workOrder.findMany({ where: counted({ ...filter, open: true }, under), select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } }, /* B-PR-42a */ partyId: true, sizes: SUPERVISOR_SELECT.sizes } })
+    const open = await openUnder()
+    const factsOf = async (rows: typeof open) => [...(await riskFactsOf(client, rows.map(riskRowOf), today)).values()]
+    const facts = await factsOf(open)
+    // N33: these two are values of the bar's own fields: their press puts the value in the field's place, so they count without it.
+    const asks = asksOf(actorOf(context), WORK_ORDER_FILTERS, query.f)
+    const beside = async (key: 'risk' | 'waitingOn') => (asks.has(key) ? factsOf(await openUnder(await barOf(key))) : facts)
+    const atRisk = (await beside('risk')).filter((fact) => fact.risk?.state === 'AT_RISK').length
+    const waitingOnCustomer = (await beside('waitingOn')).filter((fact) => fact.waiting?.on === 'BRAND').length
     // B-PR-42a (the "Mine" tile): the open work orders whose production supervisor is the caller.
     const marks = await supervisorMarksOf(client, open.map(ordersOfRow), context.actorId)
     const mine = [...marks.values()].filter((mark) => mark === 'ME').length
@@ -412,7 +482,7 @@ export async function openLines(caller: CommandCaller, salesOrderId: string) {
     const order = isUuid(salesOrderId) ? await client.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true } }) : null
     // B-PR-03: an order of a customer the caller does not reach is not found.
     if (!order || !can(actorOf(context), WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })) throw new NotFoundError('Sales order not found.')
-    const ids = (await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id)
+    const ids = (await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id)
     const lines = await readOrderLines(client, ids)
     // F-OP-306 (walk #8): + the style's size range (its scale's order), so the dialog shows the sizes as the style reads them.
     const styles = await client.style.findMany({ where: { id: { in: [...new Set([...lines.values()].map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, sizes: true } })
@@ -463,6 +533,12 @@ export async function numberPreview(db: Reader, companyId: string): Promise<stri
 async function linesFor(caller: CommandCaller, lineIds: readonly string[]): Promise<Map<string, LineRow>> {
   const context = officeContextOf(caller)
   return reachedLines(context, await caller.withClient((client) => readOrderLines(client, lineIds)), lineIds)
+}
+
+/** s2-lines-tabs (R6): a line a change of the order took out is made by no new work order: as unknown as the line deleted before R6. */
+function stillOrdered(lines: Map<string, LineRow>): Map<string, LineRow> {
+  if ([...lines.values()].some((line) => line.takenOut)) throw new NotFoundError('Sales order line not found.')
+  return lines
 }
 
 /**
@@ -598,7 +674,7 @@ async function revisionOf(db: Reader, styleId: string, revisionId: string, path:
 export async function createWorkOrder(caller: CommandCaller, body: CreateInput, idempotencyKey?: string, sample?: SampleWorkOrder, planned?: PlannedWorkOrderSource): Promise<{ workOrder: WorkOrderView }> {
   const context = officeContextOf(caller)
   const lineIds = namedLines(body)
-  const lines = await linesFor(caller, lineIds)
+  const lines = stillOrdered(await linesFor(caller, lineIds))
   const plan = await caller.withClient((client) => draftPlanOf(client, context, body, lines, lineIds, sample))
   const spec: CommandSpec = sample
     ? { name: 'workorders.createSample', idempotencyKey, input: { ...body, sampleRoundId: sample.roundId }, record: { type: 'SampleRound', id: sample.roundId, expectedVersion: sample.version } }
@@ -618,7 +694,7 @@ export async function createWorkOrder(caller: CommandCaller, body: CreateInput, 
  */
 export async function createWorkOrderInCommand(tools: CommandTools, context: ReturnType<typeof officeContextOf>, body: CreateInput, change: ChangeWorkOrderSource, /* B-OP-012 */ right: DraftRight = 'WORK_ORDER'): Promise<{ workOrder: WorkOrderView }> {
   const lineIds = namedLines(body)
-  const lines = reachedLines(context, await readOrderLines(tools.tx, lineIds), lineIds, right)
+  const lines = stillOrdered(reachedLines(context, await readOrderLines(tools.tx, lineIds), lineIds, right))
   const plan = await draftPlanOf(tools.tx, context, body, lines, lineIds, undefined, right)
   return writeDraftInCommand(tools, context, body, plan, { change })
 }
@@ -696,7 +772,9 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
   const dueDate = body.dueDate ?? (dues.length > 0 ? [...dues].sort()[0]! : null)
   const priority = body.priority ?? Math.max(0, ...[...lines.values()].map((line) => line.priority ?? orderOf.get(line.orderId)?.priority ?? 0))
   // B-PR-01: one customer per work order, the lines' (B-PR-02's lineProblems refuses a line of another customer).
-  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId }
+  // vid PR-17 (the override kit's B14): the print makes a size out of the style's range all the same — its release warns SIZE_RANGE,
+  // which the press passes only with a reason; every other way of making work orders refuses it, as before.
+  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId, ...(right === 'PRINT' ? { anySize: true } : {}) }
   return { lineIds, first, kind, style, site, revisionId, dueDate, priority, target }
 }
 

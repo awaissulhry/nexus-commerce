@@ -25,7 +25,7 @@
   },
   "band": {
     "updated": "Updated {time}",
-    "urgentOrder": "Urgent order",
+    "urgentOrder": "Urgent orders, in order",
     "orderFew": "Mark two orders urgent to put them in order.",
     "export": "Export",
     "exporting": "Exporting…",
@@ -35,6 +35,23 @@
   "keys": {
     "search": "Search",
     "open": "Open the order"
+  },
+  "board": {
+    "switch": "Show your orders as",
+    "asList": "List",
+    "asBoard": "Board",
+    "label": "Where your pieces are now",
+    "lanes": "Where your pieces are now",
+    "loading": "Reading where your pieces are…",
+    "here": "{count} of {of} pcs here",
+    "none": "No order here",
+    "searching": "Orders that match “{q}”",
+    "statusOnly": "The factory shares the status of your orders: each order is in one of the five stages.",
+    "notStarted_one": "{count} order not started yet:",
+    "notStarted_other": "{count} orders not started yet:",
+    "elsewhere_one": "{count} order in work, with no department to show now:",
+    "elsewhere_other": "{count} orders in work, with no department to show now:",
+    "more": "Some pieces of very large orders are not shown here. Open the order to see them."
   },
   "use": {
     "hint": "Urgent orders go first among your orders when we next plan."
@@ -119,7 +136,7 @@
     "undoNothing": "Nothing was undone: every order changed since."
   },
   "dialog": {
-    "title": "Urgent order",
+    "title": "Urgent orders, in order",
     "how": "Drag, or use ↑ ↓ on the grip.",
     "list": "Your urgent orders, the first at the top",
     "top": "Move to top",
@@ -323,7 +340,7 @@
       "action_one": "Approve {count}",
       "action_other": "Approve {count}",
       "actionNone": "Approve",
-      "heldRole": "Your role reads approvals; answering them needs the Buyer or Production role.",
+      "heldRole": "Your access lets you read approvals, not answer them: ask your admin for the right to approve.",
       "heldNone": "Tick at least one approval first.",
       "heldOther": "Open it to answer: it is answered on its own page.",
       "notFound": "Not found among what waits for your answer.",
@@ -413,6 +430,13 @@
       "save_other": "Ask for {count}",
       "forbidden": "Your role may not ask us: ask a colleague with the Buyer or Production role.",
       "invalid": "The request is not complete: check the fields and send again."
+    }
+  },
+  "bar": {
+    "problem": {
+      "WAITING_ON_US": "Waiting for our answer",
+      "ANSWERED": "Answered",
+      "NONE": "No problem reported"
     }
   }
 }

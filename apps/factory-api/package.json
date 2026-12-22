@@ -12,6 +12,7 @@
     "start:worker": "node dist/background.js worker",
     "start:scheduler": "node dist/background.js scheduler",
     "seed:files": "tsx src/platform/files/seed-bytes/cli.ts",
+    "seed:finish": "tsx src/platform/files/seed-bytes/finish-cli.ts",
     "seed:proto-files": "tsx src/platform/files/seed-bytes/proto-cli.ts",
     "seed:proto-keep": "tsx src/modules/production/brand/proto-keep-cli.ts",
     "first-company": "tsx src/platform/admin/first-company/cli.ts",
@@ -40,6 +41,7 @@
     "pdfkit": "^0.18.0",
     "postal-mime": "^3.0.1",
     "qrcode": "^1.5.4",
+    "sharp": "0.34.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {

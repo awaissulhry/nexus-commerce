@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
 import { REMINDER_BULK_ACTIONS, REMINDER_KINDS, REMINDER_LIMITS, REMINDER_STATES, REMINDER_VIEWS } from '@nexus/factory-domain/reminders/rules'
@@ -41,8 +42,9 @@ const when = {
 
 export const listRemindersContract = defineContract({
   querystring: input({
-    /** OPEN (waiting or back; default), WAITING, CAME_BACK or DONE. */
-    view: z.enum(REMINDER_VIEWS).default('OPEN'),
+    /** OPEN (waiting or back; default), WAITING, CAME_BACK, DONE; N33: ALL, when the bar asks for several states. */
+    view: z.enum([...REMINDER_VIEWS, 'ALL']).default('OPEN'),
+    f: filterTerm(),
     /** One record's reminders (the record panels' "Reminders I set"): its type and id together. */
     recordType: z.string().regex(RECORD_TYPE).optional(),
     recordId: id().optional(),
@@ -50,7 +52,8 @@ export const listRemindersContract = defineContract({
   response: {
     200: output({
       asOf: instant(),
-      view: z.enum(REMINDER_VIEWS),
+      view: z.enum([...REMINDER_VIEWS, 'ALL']),
+      /** Under the bar, without the state it asks: each number is its list's. */
       counts: output({ waiting: z.number().int(), cameBack: z.number().int(), done: z.number().int() }),
       items: z.array(reminderView),
       /** False: the list stopped at its limit. */

@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { BandDoorsRow } from '../../band/view/BandDoors' // owb-of-lm20
 import { FileText, Lock } from 'lucide-react' // owb-of-lm2; owr-s2-16: the restricted mark
 import { Skeleton, Tag } from '@nexus/ui/primitives'
@@ -90,7 +91,18 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
         />
         <Fact
           label={t('edit.shipTo')}
-          value={typeof shipFact === 'string' ? shipFact : t(shipFact.key, shipFact.params) /* owr-s2-ov3 (BLOCKS A18): "To follow" */}
+          value={
+            isHiddenAddress(order.shipTo) ? (
+              // N22 (session 6): the lock and "Hidden by the customer"
+              <span className="fw-flow-hidden">
+                <Lock size={14} aria-hidden /> {t('facts.hiddenByBrand')}
+              </span>
+            ) : typeof shipFact === 'string' ? (
+              shipFact
+            ) : (
+              t(shipFact.key, shipFact.params) /* owr-s2-ov3 (BLOCKS A18): "To follow" */
+            )
+          }
           door={doors ? (describedBy) => <Door label={t('doors.change')} held={say(doors.shipTo)} describedBy={describedBy} onClick={() => actions?.onChangeShipTo?.()} /> : null}
         />
         <Fact

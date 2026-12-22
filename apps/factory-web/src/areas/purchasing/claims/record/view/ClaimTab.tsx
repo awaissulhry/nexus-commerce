@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Camera, ExternalLink, FileText, Trash2 } from 'lucide-react'
@@ -413,7 +414,7 @@ function PhotoGrid({ photos, addresses, label, canSee, remove, removeHeld, capti
                 <span className="fw-cl-photo-wait">{t('evidence.photoPending')}</span>
               ) : address ? (
                 <a href={address} target="_blank" rel="noopener" aria-label={t('evidence.openPhoto', { n: index + 1 })}>
-                  <img src={address} alt={alt} loading="lazy" />
+                  <StoreImage src={address} alt={alt} loading="lazy" />
                 </a>
               ) : address === null ? (
                 <span className="fw-cl-photo-wait">{t('evidence.photoFailed')}</span>

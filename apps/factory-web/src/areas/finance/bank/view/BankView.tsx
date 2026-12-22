@@ -9,12 +9,14 @@ import { Button, FilterChip, Pill, Tag } from '@nexus/ui/primitives'
 import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { dayInstant, money } from '../../_shared/model'
-import { LINE_VIEWS, type BankLine, type BankStatement, type LineCounts, type LineView } from '../api'
-import { BANK_NAMESPACES, bankHref, bestOf, CONFIDENCE_TONE, maskIban, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
+import type { BankLine, BankStatement, LineCounts } from '../api'
+import { BANK_BAR, BANK_NAMESPACES, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
 import { AcceptAllReview, type ReviewModel } from './AcceptAllReview'
 import { ChooseDialog, type ChooseActions, type ChooseModel } from './ChooseDialog'
 import { FiguresSection, type FiguresActions, type FiguresModel } from './FiguresSection'
@@ -83,7 +85,7 @@ export interface BankActions {
  * SCR-152 — Finance › Payables & bank › Bank (design finance.bank; FIN-130, FIN-132, FIN-135): the band (the last
  * statement's day as AsOf, when it was read, live; Import statement; ⋯ Look again for matches · Export the lines in view ·
  * Keyboard shortcuts), the tiles (saved filters: Lines to match, Sure matches to accept, Unmatched over 7 days — a tile
- * filters the lines), Match bank lines (the lines on the ONE list frame on the left — select with the header box,
+ * filters the lines, beside the filter bar — N33), Match bank lines (the lines on the ONE list frame on the left — select with the header box,
  * shift-click, x; Accept N sure matches, Export N — and the MatchPanel on the right: the open line, its suggested invoices
  * with High · Medium · Low and the reasons in words; J / K, Enter accepts, s splits), Their figures vs ours (a B2B customer's
  * stated figures with every difference), and the pop-ups (Import a bank statement, Choose another / Split, Accept all High,
@@ -217,18 +219,18 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
     label: t(`tile.${tile.id}`),
     value: tile.count === null ? '—' : String(tile.count),
     hint: tile.id === 'OLD' ? t('tile.OLDHint', { days: model.counts.value?.oldAfterDays ?? 7 }) : t(`tile.${tile.id}Hint`),
-    onClick: () => actions?.onAddress?.({ view: model.address.view === tile.id && !model.address.statement ? 'TO_MATCH' : tile.id, statement: null }),
+    onClick: () => actions?.onAddress?.({ ...BANK_BAR.view(model.address, model.address.view === tile.id && !model.address.statement ? 'TO_MATCH' : tile.id), statement: null }),
     active: !model.address.statement && model.address.view === tile.id,
   }))
   const viewMenu = (
     <Menu
       label={
         <span className="fw-bank-inline">
-          <ListFilter size={13} aria-hidden /> {t('lines.viewMenu', { view: t(`view.${model.address.view}`) })}
+          <ListFilter size={13} aria-hidden /> {t('lines.viewMenu', { view: t(`view.${model.address.view === 'MATCHED' ? 'ALL' /* N33: the bar says Matched */ : model.address.view}`) })}
         </span>
       }
       triggerProps={{ 'aria-label': t('lines.viewMenuLabel') }}
-      items={LINE_VIEWS.map((view: LineView) => ({ id: view, label: t(`view.${view}`), onSelect: () => actions?.onAddress?.({ view, statement: null }) }))}
+      items={MENU_VIEWS.map((view) => ({ id: view, label: t(`view.${view}`), onSelect: () => actions?.onAddress?.({ ...BANK_BAR.view(model.address, view), statement: null }) }))}
     />
   )
   const statementChip = model.address.statement ? (
@@ -246,7 +248,7 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
         </Button>
       }
     />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !BANK_BAR.term(model.address) /* N33: the frame says that no row has these filters */ ? (
     model.address.view === 'TO_MATCH' && !model.address.statement ? (
       <EmptyState title={t('lines.empty.title')} description={t('lines.empty.body')} />
     ) : (
@@ -338,6 +340,11 @@ function BankPage({ model, actions }: { model: BankModel; actions?: BankActions 
                   {statementChip}
                 </>
               }
+              filter={listFilter(BANK_LINE_FILTERS, {
+                term: BANK_BAR.term(model.address),
+                onTerm: (term) => actions?.onAddress?.(BANK_BAR.change(model.address, term)),
+                words: { state: (value) => t(`view.${value}`), direction: (value) => t(`lines.direction.${value}`) },
+              })}
               right={
                 <Button size="sm" variant="tonal" heldReason={reviewHeld(sureInView.length)} onClick={() => actions?.onReview?.(null)}>
                   <CheckCheck size={13} aria-hidden /> {t('review.open', { count: sureInView.length })}

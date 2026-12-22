@@ -68,6 +68,7 @@ const packModel = (over: Partial<PackDialogModel> = {}): PackDialogModel => ({
   startedAt: null,
   online: true,
   held: null,
+  authorityPack: true,
   ...over,
 })
 
@@ -80,7 +81,7 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
     { id: 'normal', label: 'Owner: tiles and the grid of five files', model: list('owner'), note: 'The Annex III bar, risk, tests, production control (2 of 4 batches) and the row verbs.' },
     { id: 'tile-items', label: 'Tile "Items missing" pressed (a saved filter)', model: list('owner', { address: { ...EMPTY_ADDRESS, tile: 'ITEMS_MISSING' } }, ready({ ...LIST, files: [FILES[0]!, FILES[2]!, FILES[4]!] })) },
     { id: 'tile-batches', label: 'Tile "Batches without evidence" pressed', model: list('owner', { address: { ...EMPTY_ADDRESS, tile: 'BATCHES_WITHOUT_EVIDENCE' } }, ready({ ...LIST, files: [FILES[0]!] })) },
-    { id: 'filtered-none', label: 'Filters that match nothing: Clear filters', model: list('owner', { address: { ...EMPTY_ADDRESS, q: 'XYZ', status: 'ARCHIVED' } }, ready({ ...LIST, files: [] })) },
+    { id: 'filtered-none', label: 'Filters that match nothing: Clear filters', model: list('owner', { address: { ...EMPTY_ADDRESS, q: 'XYZ', f: 'status:ARCHIVED' } }, ready({ ...LIST, files: [] })) },
     { id: 'empty', label: 'No technical file yet: New technical file', model: list('owner', {}, ready({ ...LIST, files: [], tiles: { complete: 0, withItemsMissing: 0, itemsMissing: 0, batchesWithoutEvidence: 0, retentionEndingInYear: 0, onLegalHold: 0, authorityPacksSentThisYear: 0 } })) },
     { id: 'loading', label: 'Loading: skeletons, "Still loading" after a second', model: list('owner', {}, LOADING) },
     { id: 'error', label: 'The read failed: the tiles and the grid say so, Try again', model: list('owner', {}, failed('problem.unavailable')) },
@@ -105,6 +106,11 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
       model: list('owner', { notice: { tone: 'warning', key: 'done.archivedSome', params: { count: 1, refused: 1 }, detail: ['TF-DEMO-0003: The file is being changed by someone else.'] } }),
     },
     { id: 'pack', label: 'Build evidence pack: for whom, language, scope, contents (all on)', model: list('owner', { pack: packModel() }) },
+    {
+      id: 'pack-authority-held',
+      label: 'Build evidence pack, a keeper limited to some customers: it starts on a customer’s pack; an authority’s is shown, not available, with why',
+      model: list('owner', { pack: packModel({ authorityPack: false, draft: emptyPack('it', 'LOT-DEMO-0044', false) }) }),
+    },
     { id: 'pack-held', label: 'Build evidence pack held: no recipient yet (the reason on the button)', model: list('owner', { pack: packModel({ draft: { ...emptyPack('de'), recipient: '' } }) }) },
     {
       id: 'pack-refused',
@@ -116,7 +122,7 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
     { id: 'keys', label: 'The keys (?)', model: list('owner', { keysOpen: true }) },
     { id: 'inspector', label: 'Quality inspector (keeps the files)', model: list('inspector') },
     { id: 'production', label: 'Production manager: reads, changes nothing (held with the reason)', model: list('production') },
-    { id: 'read-only', label: 'Read only: New technical file held', model: list('readOnly', {}, ready({ ...LIST, mayCreate: false, files: LIST.files.map((row) => ({ ...row, may: { manage: false, sign: false, share: false } })) })) },
+    { id: 'read-only', label: 'Read only: New technical file held', model: list('readOnly', {}, ready({ ...LIST, mayCreate: false, files: LIST.files.map((row) => ({ ...row, may: { manage: false, sign: false, share: false, authorityPack: false } })) })) },
     { id: 'sales', label: 'Sales: no right (says which and who grants it)', model: list('sales') },
   ],
 })

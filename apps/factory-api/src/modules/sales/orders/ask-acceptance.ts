@@ -11,6 +11,8 @@ import { mayOn, officeContextOf } from './access'
 import { officeOrder } from './moves'
 import type { OrderRow } from './store'
 import { ACCEPTANCE_HELD, acceptanceFactsOf } from './acceptance-state'
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth' // owr-s3-asks
+import { revisedQuestion } from './ask-revised' // owr-s3-asks
 
 /**
  * owr-s2-9 G2 (walks 44, 50; prototype rec.js:89, 354, 510 "Ask <customer> to accept"; LF2/plan/PL-walks.md § B): a change saved
@@ -27,14 +29,10 @@ import { ACCEPTANCE_HELD, acceptanceFactsOf } from './acceptance-state'
  * Either both happen or neither: a refusal of the ask (the buyer's address bounced, the recipient rule, the order moved) writes nothing.
  *
  * Refused in words (InvalidStateError, the same words `askAcceptanceStateOf` gives the Changes tab): a closed or cancelled order, no
- * change saved, the latest change accepted already, a request waiting already, no buyer with an e-mail. orders.manage over the order
+ * change saved, the latest change accepted already, a request waiting already, nobody to ask (no portal person who may answer, no buyer with
+ * an e-mail: owr-s3-asks). orders.manage over the order
  * (officeOrder: out of reach is not found). Same party only: the buyer is a contact of the order's own customer.
  */
-
-/** The question the customer reads, in its language (the buyer's, else the customer's). */
-function questionOf(revision: number, language: string | null): string {
-  return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
-}
 
 export const NEEDS_ASK_RIGHT = "Asking the customer to accept needs the right to send requests to customers (partners.approvals.ask)."
 
@@ -44,8 +42,8 @@ export async function askAcceptance(request: FastifyRequest, orderId: string, bo
   // approvals-out's own ask needs partners.approvals.ask over the customer: checked BEFORE any write (never an order left waiting
   // without its request because the second step was refused).
   if (!can(actorOf(officeContextOf(request)), PARTNERS_APPROVALS_ASK, { companyId: order.companyId, partyId: order.partyId })) throw new ForbiddenError(NEEDS_ASK_RIGHT)
-  const facts = await request.withClient((db) => acceptanceFactsOf(db, order))
-  if (facts.held || !facts.amendment || !facts.buyer) throw new InvalidStateError(facts.held ?? ACCEPTANCE_HELD.nothingSaved)
+  const facts = await request.withClient((db) => acceptanceFactsOf(db, officeContextOf(request).tenantId, order, officeAuthOf(request.server).clock.now()))
+  if (facts.held || !facts.amendment) throw new InvalidStateError(facts.held ?? ACCEPTANCE_HELD.nothingSaved)
   if (order.version !== body.version) throw new ConflictError(`The order changed since you read it (now version ${order.version}). Read it again.`)
   const amendment = facts.amendment
   // 1. The order waits for the customer (the tick's own mark), unless it waits already (a ticked change never asked) — written first in
@@ -58,14 +56,15 @@ export async function askAcceptance(request: FastifyRequest, orderId: string, bo
           if (done.count === 0) throw new ConflictError('The order changed since you read it. Read it again.')
           tools.audit({ action: 'orders.askAcceptance', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { reapprovalNeededAt: null }, after: { reapprovalNeededAt: toUtcIso(tools.now), amendmentId: amendment.id, revision: amendment.revision } })
         }
-  // 2. The same request the tick's path asks: REVISED_ORDER on the latest amendment, its link e-mailed to the buyer only.
+  // 2. The same request the tick's path asks: REVISED_ORDER on the latest amendment, its link e-mailed to the buyer only. owr-s3-asks
+  // (N14 item 12): no buyer with an e-mail → no link is mailed; the customer's portal people who may answer get the task and its notice.
   const asked = await askApproval(
     request,
-    { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amendment.id, partyId: order.partyId, contactId: facts.buyer.id, question: body.question ?? questionOf(amendment.revision, facts.buyer.language ?? facts.partyLanguage), send: true },
+    { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amendment.id, partyId: order.partyId, ...(facts.buyer ? { contactId: facts.buyer.id } : {}), question: body.question ?? revisedQuestion(amendment.revision, facts.buyer?.language ?? facts.partyLanguage), send: facts.buyer !== null },
     idempotencyKey ? `${idempotencyKey}:revised-order` : undefined,
     waits,
   )
-  return { orderId: order.id, version: waits ? order.version + 1 : order.version, amendment: { id: amendment.id, revision: amendment.revision }, approvalRequestId: asked.request.id, sentTo: facts.buyer.email }
+  return { orderId: order.id, version: waits ? order.version + 1 : order.version, amendment: { id: amendment.id, revision: amendment.revision }, approvalRequestId: asked.request.id, sentTo: facts.buyer?.email ?? null }
 }
 
 /** May the person ask (orders.manage over the order) — the Changes tab's `may` before the facts. */

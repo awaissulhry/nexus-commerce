@@ -361,8 +361,8 @@ describe('crew mode on one station tablet (PLT-059)', { timeout: 60_000 }, () =>
     const mias = await admin('SELECT "idleExpiresAt" FROM "FloorSession" WHERE id = $1::uuid', [members[0]!.sessionId])
     expect(new Date(mias[0]!.idleExpiresAt).getTime()).toBeGreaterThan(h.clock.now().getTime())
     expect((await station.browser.post('/floor/crew/switch', { workerId: mia.id, pin: PIN })).status).toBe(200)
-    // Then nobody touches the tablet for 11 minutes: the crew is gone; the next sign-in finds no crew.
-    h.clock.advance(11 * 60_000)
+    // Then nobody touches the tablet for 11 minutes (idle + one step) and 1 s: the crew is gone; the next sign-in finds no crew.
+    h.clock.advance(11 * 60_000 + 1_000)
     expect((await me(station)).status).toBe(401)
     expect((await signIn(station, noa)).status).toBe(200)
     const after = await crewRows(station.deviceId)

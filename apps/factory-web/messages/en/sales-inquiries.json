@@ -27,7 +27,6 @@
     "search": "Search number, customer, request…",
     "rows": "Rows",
     "sourceLabel": "How it came",
-    "allSources": "Every source",
     "fromLabel": "From",
     "allFrom": "Every customer and prospect",
     "prospectsOnly": "Prospects only (no customer yet)",
@@ -49,6 +48,7 @@
     "moreReading": "Reading more…",
     "showMore": "Show {count} more",
     "kindNotHere": "Change requests: not here",
+    "kindNeedsOrders": "{kind}: needs the right to see orders",
     "countPortal_one": "{count} portal order",
     "countPortal_other": "{count} portal orders",
     "countChange_one": "{count} change request",
@@ -57,7 +57,6 @@
     "countMixed_other": "{count} requests and portal orders",
     "countAny_one": "{count} row",
     "countAny_other": "{count} rows",
-    "kindNotHereHint": "Change requests are not on this tab: they change a confirmed order (answered on the order and in Home › Approvals).",
     "searchHost": "Search number, request…",
     "moreTools": "More: kind and how it came"
   },
@@ -141,20 +140,11 @@
   "chip": {
     "label": "Filters",
     "tile": "Rows: {tile}",
-    "source": "Source: {source}",
-    "prospect": "From: prospects only",
-    "party": "From: {name}",
-    "partyUnknown": "From: one customer",
     "q": "Search: “{q}”",
     "clear": "Remove the filter {what}",
     "clearAll": "Clear all",
-    "status": "State: {status}",
     "company": "Company: {name}",
     "companyUnknown": "Company: one company",
-    "received": "Came in: {from} – {to}",
-    "receivedOn": "Came in: {day}",
-    "receivedFrom": "Came in from {from}",
-    "receivedTo": "Came in until {to}",
     "outcome": {
       "ORDERED": "Became: an order (straight or from its quote)",
       "DECLINED": "Became: declined (not “Not an order”)",
@@ -800,6 +790,7 @@
       "quantity": "Quantity",
       "po": "Their PO",
       "shipTo": "Ship to",
+      "hiddenByBrand": "Hidden by the customer",
       "shipToWaiting": "Added in the portal: not checked yet",
       "target": "Target price",
       "contact": "Contact",
@@ -958,7 +949,12 @@
     "empty": "No customer waits on a reply",
     "emptyBody": "A conversation on an order, a quote, a return or another record of a customer lands here when the customer wrote last; your reply takes it off.",
     "noRight": "Customer replies need the right to read conversations",
-    "noRightBody": "Ask an administrator for \"Read conversations\" (threads): the list shows only the conversations of records you may open."
+    "noRightBody": "Ask an administrator for \"Read conversations\" (threads): the list shows only the conversations of records you may open.",
+    "floorQuestion": "Question from the floor",
+    "asked": "Asked {since}; an answer from the office takes it off",
+    "askedHours": "{n} h",
+    "askedDays": "{n} d",
+    "question": "Question"
   },
   "recordType": {
     "SalesOrder": "Order",
@@ -979,7 +975,11 @@
     "MeasurementProfile": "Measurements",
     "Party": "Customer",
     "ChangeRequest": "Product change",
-    "ApprovalRequest": "Approval"
+    "ApprovalRequest": "Approval",
+    "ChatGroup": "Chat",
+    "FloorRoom": "Floor",
+    "TeamRoom": "Team",
+    "WorkOrder": "Basket"
   },
   "catalogue": {
     "reading": "Reading the portal order…",

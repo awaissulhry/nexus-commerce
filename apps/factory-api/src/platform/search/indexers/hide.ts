@@ -4,7 +4,8 @@ import { CASCADE_MAX, defineIndexer, idWhere, type RecordsOf } from '../indexer'
  * Hides (modules/inventory; inventory.stock.view; opens in Warehouse › Hides): by the hide's tag (the scanned label
  * `HD-…`, so a scan in the palette opens it) and the tannery's own code, the item and the lot. Scope as the hides list:
  * the lot's company and the hide's site. Made with their lot (a receipt, the opening stock); their state is not kept
- * here (it changes with every cut: the record shows it).
+ * here (it changes with every cut: the record shows it). FR-1j (the brand wall): a hide of a customer's own lot carries that
+ * customer (Lot.ownerPartyId); our own hides carry none, as before.
  */
 const hidesOfLots =
   (key: 'lotIds' | 'lotId'): RecordsOf =>
@@ -25,13 +26,13 @@ export default defineIndexer({
       where: idWhere(filter),
       orderBy: { id: 'asc' },
       take,
-      select: { id: true, siteId: true, code: true, supplierCode: true, lot: { select: { code: true, companyId: true, item: { select: { code: true, name: true } } } } },
+      select: { id: true, siteId: true, code: true, supplierCode: true, lot: { select: { code: true, companyId: true, ownerPartyId: true, item: { select: { code: true, name: true } } } } },
     })
     return rows.map((row) => ({
       recordId: row.id,
       companyId: row.lot.companyId,
       siteId: row.siteId,
-      partyId: null,
+      partyId: row.lot.ownerPartyId, // FR-1j: a customer's own hide is that customer's
       number: row.code,
       title: row.lot.item.name,
       subtitle: row.lot.code,

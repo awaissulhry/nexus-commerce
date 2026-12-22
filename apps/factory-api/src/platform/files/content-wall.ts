@@ -1,7 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { floorPaperWaits, sentByTheFloor } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
 import type { CommandCaller, CommandTx } from '../../core/command'
-import type { RequestContext } from '../../core/context'
+import { actorOf, type RequestContext } from '../../core/context'
+import { shippingPapersHeld } from '../../modules/brand-privacy/papers' // N22 (session 6)
 import { systemContext } from '../outbox/system'
 import { wallPartyOf } from '../threads/records'
 import { fileRecordScope, type FileRecordScope } from './record-scope'
@@ -119,7 +122,7 @@ export function outsidePartyOf(context: RequestContext | null): string | null {
 }
 
 /** The request as its tenant's system context (as files.ts systemCallerOf), or null for a caller that is no request. */
-function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller | null {
+export function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller | null {
   if (!('server' in (caller as object))) return null
   const view = Object.create(caller) as CommandCaller & { factoryContext: RequestContext | null }
   view.factoryContext = systemContext(tenantId, String((caller as { id?: unknown }).id ?? 'content-wall'))
@@ -127,9 +130,59 @@ function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller 
 }
 
 /**
+ * Session 5 N23 (Owner round 2026-12-17): the ids among `fileIds` that are a floor person's PAPER in a chat with the brand the office has
+ * not let out yet (factory-domain threads/chat/floor-bridge floorPaperWaits). Nobody has checked whose goods it shows: for the brand it is
+ * not there — never in a count of a message's files (a pin, the conversation list), as it is in no list and no download (its row names no
+ * party: row-level security).
+ */
+export async function waitingFloorPapers(client: Reader, fileIds: Iterable<string>): Promise<Set<string>> {
+  const wanted = [...new Set([...fileIds].filter((id) => isUuid(id)))]
+  if (wanted.length === 0) return new Set()
+  const rows = await client.storedFile.findMany({ where: { id: { in: wanted }, recordType: 'ChatGroup', visibility: { has: 'FLOOR' } }, select: { id: true, recordType: true, kind: true, visibility: true } })
+  return new Set(rows.filter((row) => floorPaperWaits(row)).map((row) => row.id))
+}
+
+/** What plainFloorNames needs of a file. */
+export interface NamedFile {
+  readonly id: string
+  readonly recordType: string
+  readonly recordId: string
+  readonly contentType: string
+  readonly visibility: readonly string[]
+  readonly originalName: string
+  /** The first version of the file (null: the file is the first one); left out: not read. */
+  readonly seriesId?: string | null | undefined
+}
+
+/**
+ * Session 5 N23 (lead's review, the brand wall): the files as the BRAND reads them — a file a floor person sent in a chat with it has a
+ * plain name ("document.pdf", "photo.jpg", "voice-message.webm": factory-domain floor-chat floorFileName), never the uploaded one: a
+ * paper's own name can hold another customer, and the office lets the paper out, not its name. THE one rule of every portal read that
+ * names a file: the thread, its quotes, the search and the media (threads/partner/service.ts visibleAttachments), the list's last line
+ * (threads/chat/conversations.ts), a file by id, its download, preview, list and versions (files.ts, versions.ts), the Documents page
+ * and its download (modules/sales/portal-documents/store.ts). The office reads the own name; the floor reads no name at all.
+ *
+ * Who sent it is the message's word (the partner role reads no creator): a message of the chat by a floor person carries the file, or the
+ * first version of it (sentByTheFloor). `client`: the portal person's own scope or the tenant's. Nothing is read when no file is a chat
+ * group's. The order of `files` stays.
+ */
+export async function plainFloorNames<T extends NamedFile>(client: Pick<Reader, 'message'>, files: readonly T[]): Promise<T[]> {
+  const ofGroups = files.filter((file) => file.recordType === 'ChatGroup')
+  if (ofGroups.length === 0) return [...files]
+  const ids = [...new Set(ofGroups.flatMap((file) => (file.seriesId ? [file.id, file.seriesId] : [file.id])))]
+  const carriers = await client.message.findMany({
+    where: { thread: { is: { recordType: 'ChatGroup', recordId: { in: [...new Set(ofGroups.map((file) => file.recordId))] } } }, attachmentFileIds: { hasSome: ids } },
+    select: { authorKind: true, attachmentFileIds: true },
+  })
+  const ridersOf = (file: T): string[] => carriers.filter((row) => row.attachmentFileIds.some((id) => id === file.id || id === file.seriesId)).map((row) => row.authorKind)
+  return files.map((file) => (sentByTheFloor(file, ridersOf(file)) ? { ...file, originalName: floorFileName(file.contentType) } : file))
+}
+
+/**
  * The ids among `fileIds` the caller must not be shown: for a portal or a link reader, every file whose content is not its own
- * customer's or of none (read as the tenant's system, outside the caller's own transaction); for the office, the floor and the
- * system, none. A caller that cannot be read as its tenant's system (no request) is shown none of them (fail closed).
+ * customer's or of none, every floor paper that waits for the office (waitingFloorPapers) and, for the brand's designer, a shipment's
+ * papers unless the addresses are shared (N22, modules/brand-privacy/papers.ts); read as the tenant's system, outside
+ * the caller's own transaction; for the office, the floor and the system, none. A caller that cannot be read as its tenant's system (no request) is shown none of them (fail closed).
  */
 export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<string>): Promise<Set<string>> {
   const context = caller.factoryContext
@@ -138,5 +191,5 @@ export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<
   if (partyId === null || ids.length === 0 || !context || context.audience === 'platform') return new Set()
   const system = tenantSystemOf(caller, context.tenantId)
   if (!system) return new Set(ids)
-  return system.withClient((client) => contentWalledFor(client, partyId, ids))
+  return system.withClient(async (client) => new Set([...(await contentWalledFor(client, partyId, ids)), ...(await waitingFloorPapers(client, ids)), ...(await shippingPapersHeld(client, { actor: actorOf(context), partyId }, ids))]))
 }

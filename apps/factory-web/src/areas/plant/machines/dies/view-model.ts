@@ -47,8 +47,6 @@ export interface DiesModel {
   can: DieCan
   address: DiesAddress
   sites: PlantSite[]
-  /** The page's site (null: every site the person reaches). */
-  siteId: string | null
   rows: DieRowsState
   /** Still reading after about a second: the note says so. */
   slow?: boolean
@@ -63,6 +61,8 @@ export interface DiesModel {
 }
 
 export interface DiesActions {
+  /** N33: the filter bar changed the address. */
+  onAddress?: (change: Partial<DiesAddress>) => void
   onSearch?: (q: string) => void
   onRows?: (rows: DiesAddress['rows']) => void
   onClearFilters?: () => void

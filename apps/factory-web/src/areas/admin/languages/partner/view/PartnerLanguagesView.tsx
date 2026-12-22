@@ -7,6 +7,8 @@ import { Banner, Card } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { CONTACT_LANGUAGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useKeysHelp, useLatest, useSelection } from '../../../kit/list'
@@ -28,6 +30,8 @@ import { useTplWords } from '../../../documents/template-editor/view/words'
 
 export interface PartnerActions {
   onQuery?: (query: string) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onSelect?: (ids: string[]) => void
   onRetry?: () => void
   onMore?: () => void
@@ -181,7 +185,7 @@ function Partners({ model, actions }: { model: PartnerModel; actions?: PartnerAc
   const state: ReactNode =
     read.status === 'failed' ? (
       <FrameState problem={read.problem} onRetry={actions?.onRetry} />
-    ) : read.status === 'ready' && rows.length === 0 ? (
+    ) : read.status === 'ready' && rows.length === 0 && !model.f /* N33: else the frame says it */ ? (
       model.query.trim() ? <FrameState noMatch={{ onClear: () => actions?.onQuery?.(''), clearLabel: t('tpl.partner.clear') }} /> : <FrameState empty={{ icon: <Languages size={24} aria-hidden />, title: t('tpl.partner.emptyTitle'), body: t('tpl.partner.empty') }} />
     ) : undefined
 
@@ -216,6 +220,12 @@ function Partners({ model, actions }: { model: PartnerModel; actions?: PartnerAc
         columns={columns}
         count={read.status === 'ready' ? t(read.more ? 'tpl.partner.countMore' : 'tpl.partner.count', { count: rows.length }) : '—'}
         search={<ListSearch label={t('tpl.partner.search')} value={model.query} onChange={actions?.onQuery} />}
+        filter={listFilter(CONTACT_LANGUAGE_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { out: (value) => t(`tpl.language.${value}`), from: (value) => t(`tpl.source.${value}`) },
+          labels: { out: t('tpl.partner.col.out'), reads: t('tpl.partner.filter.reads'), from: t('tpl.partner.filter.from'), organisation: t('tpl.partner.col.party'), email: t('tpl.partner.filter.email') },
+        })}
         selection={{
           selected,
           onChange,

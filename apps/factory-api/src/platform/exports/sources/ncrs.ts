@@ -1,17 +1,17 @@
 import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
 import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { NcrSource } from '@nexus/factory-domain/quality/ncr/rules'
-import { decimalText } from '@nexus/factory-domain/views/exports'
+import { decimalText, EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
 import { listNcrs, type ListQuery } from '../../../modules/quality/ncr/reads'
-import { defineExportSource, /* B-PR-09 */ partyTerm } from '../source'
+import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { barTermWith, defineExportSource, /* B-PR-09 */ partyTerm } from '../source'
 
 /**
  * Quality › Nonconformances (`/quality/ncr`, the list mode; the board mode has no list frame): the export of the list
  * as the screen shows it. The address is the list's own (apps/factory-web areas/quality/ncr model.ts ncrAddressOf and
  * ncrQueryOf): `?view=open|mine|critical|supplier|waiting|overdue|closed|all` (nothing: open), `?q=` (number or title,
- * at most 80 characters), `?site=<uuid>`. Read through the module's listNcrs (quality.ncr.view, its companies and
- * sites). The module answers at most its list limit (200, newest first, with `truncated`) and has no cursor: the file
- * holds those rows. No money. The owner is named as the screen names them (an office person, inside the NCR list). B-PR-09
+ * at most 80 characters), `?site=<uuid>`, N33 `?f=` (the filter bar). Read through the module's listNcrs (quality.ncr.view, its
+ * companies and sites), newest first, past the 200 rows the screen shows. No money. The owner is named as the screen names them (an office person, inside the NCR list). B-PR-09
  * (the brand wall): the list's own wall (B-PR-06: an NCR only when every customer it names is reached) and the screen's customer
  * filter (`?party=`, or the API's `partyId`; a malformed one is refused).
  */
@@ -46,8 +46,8 @@ export const ncrs = defineExportSource<Query, Row>({
     const view = (VIEWS as readonly string[]).includes(asked) ? (asked as (typeof VIEWS)[number]) : 'open'
     const q = (address.get('q') ?? '').slice(0, 80).trim() || undefined
     const site = address.get('site') ?? ''
-    const partyId = partyTerm(address) // B-PR-09
-    const base: Query = { ...(q ? { q } : {}), ...(UUID.test(site) ? { siteId: site } : {}), ...(partyId ? { partyId } : {}) }
+    const f = barTermWith(address, NCR_FILTERS, { customer: partyTerm(address) /* B-PR-09 */, site: UUID.test(site) ? site : undefined })
+    const base: Query = { ...(q ? { q } : {}), ...(f ? { f } : {}) }
     if (view === 'mine') return { ...base, ownerId: 'me' }
     if (view === 'critical') return { ...base, severity: 'CRITICAL' as DefectClass }
     if (view === 'supplier') return { ...base, source: 'SUPPLIER' as NcrSource }
@@ -58,7 +58,7 @@ export const ncrs = defineExportSource<Query, Row>({
     return base
   },
   async read(caller, query) {
-    const page = await listNcrs(caller, query)
+    const page = await listNcrs(caller, query, { limit: EXPORT_LIMITS.maxRows + 1 })
     const siteIds = [...new Set(page.items.map((row) => row.siteId))]
     const ownerIds = [...new Set(page.items.flatMap((row) => (row.ownerId ? [row.ownerId] : [])))]
     const { sites, owners } = await caller.withClient(async (client) => ({

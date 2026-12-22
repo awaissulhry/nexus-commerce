@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ServerCrash } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
+import { PhoneTouchProvider } from '@nexus/ui/patterns'
 import type { OfficeMe } from '../../lib/api/office'
 import { writeCookie } from '../../lib/cookies'
 import { LOCALE_COOKIE, type Locale } from '../../lib/i18n/locales'
@@ -159,6 +160,8 @@ function Profile({ me }: { me: OfficeMe }) {
   return (
     <>
       <MyProfileView model={model} onAction={(action) => void onAction(action)} whereIWork={<StartPageCard />} signedIn={<MySessions />} myData={<MyData />} />
+      {/* ds-look-end-2 N3: the window reads the page's phone touch (DS Modal usePhoneTouch), as the page itself (MyProfileView). */}
+      <PhoneTouchProvider value>
       <StepUpModal
         open={stepUp.open}
         title={stepT('stepUp.title')}
@@ -169,6 +172,7 @@ function Profile({ me }: { me: OfficeMe }) {
         onClose={cancelStepUp}
         confirmLabel={stepT('stepUp.confirm')}
       />
+      </PhoneTouchProvider>
     </>
   )
 }

@@ -1,0 +1,425 @@
+/* Shipping › Box labels (design 2, 2026-12-22). Layout, and the live label: paper, so black on white in dark mode too. */
+
+.fw-bxl-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+
+.fw-bxl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.fw-bxl-bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
+  margin-left: auto;
+}
+
+.fw-bxl-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-bxl-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-26);
+  background: var(--nds-surface-sunken);
+}
+
+.fw-bxl-note,
+.fw-bxl-hint {
+  margin: 0;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.45;
+}
+
+.fw-bxl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-22);
+  min-width: 0;
+  padding: var(--nds-space-18);
+  border-left: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+}
+
+.fw-bxl-panel h2 {
+  margin: 0 0 var(--nds-space-8);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-md-minus);
+}
+
+.fw-bxl-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.fw-bxl-fixed {
+  padding: var(--nds-space-6);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-sm);
+  color: var(--nds-text);
+}
+
+.fw-bxl-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  width: 100%;
+  text-align: left;
+}
+
+.fw-bxl-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-bxl-row > em {
+  flex: none;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  font-style: normal;
+}
+
+.fw-bxl-row[data-open] > :first-child {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-bxl-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-10) var(--nds-space-10);
+}
+
+.fw-bxl-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* ---- the label: 330 × 495 units of its own width (the printer's), whatever that width is ---- */
+
+.fw-bxl-paper {
+  container-type: inline-size;
+  width: min(100%, 330px);
+}
+
+@media (min-width: 1440px) {
+  .fw-bxl-paper {
+    width: min(100%, 420px);
+  }
+}
+
+.fw-bxl-sheet {
+  --fw-bxl-u: calc(100cqw / 330);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(7 * var(--fw-bxl-u));
+  aspect-ratio: 330 / 495;
+  padding: calc(13 * var(--fw-bxl-u)) calc(17 * var(--fw-bxl-u));
+  overflow: hidden;
+  border: 1px solid #000;
+  border-radius: calc(6 * var(--fw-bxl-u));
+  background: #fff;
+  color: #000;
+  color-scheme: light;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  line-height: 1.3;
+}
+
+.fw-bxl-sheet i {
+  font-size: calc(11 * var(--fw-bxl-p, var(--fw-bxl-u)));
+  font-style: normal;
+  font-weight: 600;
+}
+
+.fw-bxl-part {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(3 * var(--fw-bxl-u));
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The chosen part and the focused one, on white paper in both themes. */
+.fw-bxl-part[data-chosen]:not(.fw-bxl-cells),
+.fw-bxl-tables[data-chosen] {
+  outline: 2px solid #134da3;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.fw-bxl-part:hover:not([data-chosen]) {
+  outline: 1px dashed #134da3;
+  outline-offset: 3px;
+}
+
+.fw-bxl-part:focus-visible {
+  outline: 3px solid #134da3;
+  outline-offset: 2px;
+}
+
+.fw-bxl-logos {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: calc(14 * var(--fw-bxl-u));
+}
+
+.fw-bxl-logos img {
+  display: block;
+  max-width: 100%;
+  height: calc(28 * var(--fw-bxl-u));
+  object-fit: contain;
+}
+
+/* Room for the 2px line around a chosen part, which the body would cut. */
+.fw-bxl-body {
+  --fw-bxl-p: calc(var(--fw-bxl-k) * var(--fw-bxl-u));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(7 * var(--fw-bxl-p));
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 5px 6px;
+  overflow: hidden;
+}
+
+.fw-bxl-body > * {
+  flex: none;
+}
+
+.fw-bxl-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(7 * var(--fw-bxl-p)) calc(14 * var(--fw-bxl-p));
+}
+
+.fw-bxl-tile {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--fw-bxl-p));
+  padding: calc(5 * var(--fw-bxl-p)) calc(14 * var(--fw-bxl-p));
+  border-radius: calc(4 * var(--fw-bxl-p));
+  background: #000;
+  color: #fff;
+}
+
+.fw-bxl-tile i {
+  font-size: calc(17 * var(--fw-bxl-p));
+}
+
+.fw-bxl-tile b {
+  font-size: calc(44 * var(--fw-bxl-p));
+  font-weight: 800;
+  line-height: 1;
+}
+
+.fw-bxl-pieces {
+  font-size: calc(16 * var(--fw-bxl-p));
+  font-weight: 600;
+}
+
+.fw-bxl-pieces b {
+  font-size: calc(32 * var(--fw-bxl-p));
+  font-weight: 800;
+}
+
+.fw-bxl-big > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.fw-bxl-big b {
+  font-size: calc(20 * var(--fw-bxl-p));
+  line-height: 1.2;
+}
+
+.fw-bxl-big span,
+.fw-bxl-facts {
+  font-size: calc(13 * var(--fw-bxl-p));
+}
+
+.fw-bxl-tables {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7 * var(--fw-bxl-p));
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.fw-bxl-head {
+  margin-bottom: calc(3 * var(--fw-bxl-p));
+  font-size: calc(13 * var(--fw-bxl-p));
+  font-weight: 700;
+}
+
+.fw-bxl-head[data-big] {
+  font-size: calc(18 * var(--fw-bxl-p));
+}
+
+.fw-bxl-cells {
+  display: flex;
+  flex-wrap: wrap;
+  width: max-content;
+  border: calc(1.5 * var(--fw-bxl-p)) solid #000;
+  border-radius: calc(4 * var(--fw-bxl-p));
+}
+
+.fw-bxl-cells > span {
+  --fw-bxl-c: var(--fw-bxl-p);
+  min-width: calc(46 * var(--fw-bxl-c));
+  padding: calc(1 * var(--fw-bxl-c)) calc(8 * var(--fw-bxl-c)) calc(2 * var(--fw-bxl-c));
+  border-left: calc(1 * var(--fw-bxl-p)) solid #000;
+  text-align: center;
+}
+
+.fw-bxl-cells > span[data-big] {
+  --fw-bxl-c: calc(1.4 * var(--fw-bxl-p));
+}
+
+.fw-bxl-cells > span:first-child {
+  border-left: 0;
+}
+
+.fw-bxl-cells i,
+.fw-bxl-cells b {
+  display: block;
+}
+
+.fw-bxl-cells i {
+  font-size: calc(11 * var(--fw-bxl-c));
+  line-height: 1.35;
+}
+
+.fw-bxl-cells b {
+  font-size: calc(17 * var(--fw-bxl-c));
+  line-height: 1.15;
+}
+
+.fw-bxl-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(4 * var(--fw-bxl-p)) calc(14 * var(--fw-bxl-p));
+}
+
+.fw-bxl-facts[data-one] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fw-bxl-fact > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.fw-bxl-framed {
+  width: 100%;
+  padding: calc(5 * var(--fw-bxl-p));
+  border: calc(2 * var(--fw-bxl-p)) solid #000;
+  border-radius: calc(4 * var(--fw-bxl-p));
+  font-size: calc(14 * var(--fw-bxl-p));
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.fw-bxl-framed-big {
+  font-size: calc(20 * var(--fw-bxl-p));
+}
+
+.fw-bxl-foot {
+  flex: none;
+  margin-top: auto;
+}
+
+.fw-bxl-foot > .fw-bxl-part {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--fw-bxl-u));
+}
+
+.fw-bxl-qr {
+  flex: none;
+  width: calc(112 * var(--fw-bxl-u));
+  height: calc(112 * var(--fw-bxl-u));
+  fill: #000;
+}
+
+.fw-bxl-foot b {
+  display: block;
+  font-size: calc(21 * var(--fw-bxl-u));
+  white-space: nowrap;
+}
+
+.fw-bxl-foot span span {
+  display: block;
+  font-size: calc(12 * var(--fw-bxl-u));
+  line-height: 1.35;
+}
+
+/* No row at all: the box's number fills the label, and the QR is larger. */
+.fw-bxl-sheet[data-alone] .fw-bxl-hero {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fw-bxl-sheet[data-alone] .fw-bxl-tile b {
+  font-size: calc(104 * var(--fw-bxl-p));
+}
+
+.fw-bxl-sheet[data-alone] .fw-bxl-tile i {
+  font-size: calc(30 * var(--fw-bxl-p));
+}
+
+.fw-bxl-sheet[data-alone] .fw-bxl-qr {
+  width: calc(150 * var(--fw-bxl-u));
+  height: calc(150 * var(--fw-bxl-u));
+}
+
+.fw-bxl-sheet[data-alone] .fw-bxl-foot b {
+  font-size: calc(18 * var(--fw-bxl-u));
+}
+
+/* A narrow window: the label first, the panel under it. */
+@media (max-width: 900px) {
+  .fw-bxl-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-bxl-stage {
+    padding: var(--nds-space-16);
+  }
+
+  .fw-bxl-panel {
+    border-top: 1px solid var(--nds-border);
+    border-left: 0;
+  }
+}

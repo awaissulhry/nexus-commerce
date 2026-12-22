@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FilePlus2, MoreHorizontal } from 'lucide-react'
-import { Banner, EmptyState, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, EmptyState, KeyValue, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Pill, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -15,7 +15,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { hasRecordPage, recordAddress } from '../../../../../lib/records/record-links'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
-import type { InvoiceRow, QueueCustomer, QueueDdt } from '../../../_shared/api'
+import type { InvoiceRow } from '../../../_shared/api'
 import {
   countText,
   dayInstant,
@@ -26,21 +26,24 @@ import {
   money,
   PAY_TONE,
   payStateOf,
-  ROW_VIEWS,
   SDI_TONE,
   sdiCodeOf,
   selectionHeld,
   suggestedType,
+  tileOf,
   TILES,
-  type RowView,
+  tileTerm,
 } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
-import { bulkWords, ddtDeadline, deferredDdtIds, deferredHeld, deferredTile, freightWords, groupOf, monthWords, SHIPPED_VIEWS, xmlHref, type ShippedView } from '../../daily/model'
+import { bulkWords, ddtDeadline, deferredDdtIds, deferredHeld, deferredTile, deferredUnder, freightWords, groupOf, monthWords, SHIPPED_VIEWS, xmlHref, type ShippedView } from '../../daily/model'
 import { DeferredDialog, ReturnCreditDialog } from '../../daily/view/DailyDialogs'
-import type { InvoicesDepthSlots, InvoicesListActions, InvoicesListModel } from '../list-model'
+import { ddtRowsOf, shipmentRowsOf, shippedUnder, type InvoicesDepthSlots, type InvoicesListActions, type InvoicesListModel, type ShippedRow } from '../list-model'
 import { DEPTH } from '../../test-mode/depth'
 // B-W2b-GB02 (G148): the shipments that left without a DDT, not invoiced.
-import { ShippedWithoutDdt, shipmentRowsOf } from './ShippedWithoutDdt'
+import { ShippedWithoutDdt } from './ShippedWithoutDdt'
+// N33: the filter bars.
+import { INVOICE_FILTERS, SHIPPED_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import '../../../_shared/finance.css'
 
 /** owr-gh-s2-held-reads: the role's refusal (readProblem of a 403): no Retry. */
@@ -48,14 +51,8 @@ const NOT_YOURS = 'problem.read.forbidden'
 
 export type { InvoicesDepthSlots, InvoicesListActions, InvoicesListModel } from '../list-model'
 
-/** One DDT row of "Shipped, not invoiced", with its customer (the rows are grouped by customer: sorted, named). */
-interface ShippedRow extends QueueDdt {
-  customer: QueueCustomer
-  monthDeadline: QueueCustomer['months'][number]['deadline']
-}
-
 /**
- * SCR-080 — Invoices (Finance; design finance.invoices): where invoices stand (tiles = saved views; Rejected and
+ * SCR-080 — Invoices (Finance; design finance.invoices): where invoices stand (tiles = one status of the filter bar, N33; Rejected and
  * Shipped, not invoiced first), the rejected notice with SDI's deadline (Fix now opens the record's SDI tab), "Shipped,
  * not invoiced" — every DDT not yet invoiced, by customer, with its value, the deposit paid on its orders, the type the
  * rule suggests and the legal deadline (TD01: the DDT's date + 12 days; TD24: the 15th of the next month); choosing DDTs
@@ -71,17 +68,6 @@ export function InvoicesListView({ model, actions, depth }: { model: InvoicesLis
   )
 }
 
-const shippedRowsOf = (model: InvoicesListModel): ShippedRow[] | null => {
-  if (!model.queue.value) return null
-  const rows = model.queue.value.customers.flatMap((customer) =>
-    customer.ddts.map((ddt) => ({ ...ddt, customer, monthDeadline: customer.months.find((month) => month.ddtIds.includes(ddt.ddtId))?.deadline ?? null })),
-  )
-  // B-W2a-80: the tile's saved filter — the DDTs a deferred invoice due by the 15th takes.
-  if (model.shippedView !== 'deferred') return rows
-  const ids = deferredDdtIds(model.deferred ?? null)
-  return rows.filter((row) => ids.has(row.ddtId))
-}
-
 function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; actions?: InvoicesListActions; depth?: InvoicesDepthSlots }) {
   const t = useT('finance')
   const d = useT('finance-daily')
@@ -92,7 +78,16 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const [shippedSelected, setShippedSelected] = useState<readonly string[]>(model.shippedSelected ?? [])
   const [help, setHelp] = useState(!!model.helpOpen)
   const items = model.list.items
-  const shipped = useMemo(() => shippedRowsOf(model), [model])
+  // N33: the shipped goods whole (the dialogs work with every DDT), under their bar (the tiles count these), and in the saved view beside it.
+  const shippedTerm = model.shippedFilter ?? ''
+  const allShipped = useMemo(() => ddtRowsOf(model.queue.value), [model.queue.value])
+  const under = useMemo(() => shippedUnder(model.queue.value, shippedTerm, model.today), [model.queue.value, shippedTerm, model.today])
+  const shipped = useMemo(() => {
+    // B-W2a-80: the tile's saved filter — the DDTs a deferred invoice due by the 15th takes.
+    if (!under.ddts || model.shippedView !== 'deferred') return under.ddts
+    const ids = deferredDdtIds(model.deferred ?? null)
+    return under.ddts.filter((row) => ids.has(row.ddtId))
+  }, [under, model.shippedView, model.deferred])
   const rowsKey = items?.map((row) => row.id).join(',') ?? ''
   const shippedKey = shipped?.map((row) => row.ddtId).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -121,42 +116,30 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   // B-W2a-80: a DDT's verbs — invoice it alone, the month's deferred invoice of its customer, its draft. The cell reads the
   // page's latest state through a ref, so the grid's columns stay the same object between renders.
   const deferredState = model.deferred ?? null
-  const latest = useRef({ deferred: deferredState, rows: shipped ?? [], can: model.can, actions, prefix: model.prefix })
-  latest.current = { deferred: deferredState, rows: shipped ?? [], can: model.can, actions, prefix: model.prefix }
-  const ShippedMoreCell = useMemo(
-    () =>
-      function ShippedMore({ data }: ICellRendererParams<ShippedRow>) {
-        if (!data) return null
-        const now = latest.current
-        const group = groupOf(now.deferred, data.ddtId)
-        const groupWait = group ? deferredHeld(group, now.rows, now.can) : null
-        const ddtWait = ddtHeld(data)
-        return (
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': d('deferred.rowMenu', { number: data.number }) }}
-            items={[
-              { id: 'one', label: d('deferred.invoiceOne'), disabled: !now.can.manageInvoices || !!ddtWait, description: !now.can.manageInvoices ? t('held.noManage') : ddtWait ? t(ddtWait.key) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [data.ddtId], partyId: data.partyId }) },
-              ...(group
-                ? [
-                    {
-                      id: 'month',
-                      label: d('deferred.monthVerb', { month: monthWords(group.month, locale), count: group.ddts.length }),
-                      disabled: !!groupWait,
-                      description: groupWait ? d(groupWait.key, groupWait.params) : undefined,
-                      onSelect: () => latest.current.actions?.onDialog?.({ kind: 'deferred', group }),
-                    },
-                  ]
-                : []),
-              ...data.drafts.map((id, index) => ({ id: `draft-${index}`, label: t('shipped.openDraft'), href: `${now.prefix}/finance/invoices/${id}` })),
-            ]}
-          />
-        )
-      },
-    [locale, t, d],
-  )
+  const latest = useRef({ deferred: deferredState, rows: allShipped ?? [], can: model.can, actions, prefix: model.prefix })
+  latest.current = { deferred: deferredState, rows: allShipped ?? [], can: model.can, actions, prefix: model.prefix }
   const shippedColumns = useMemo<ColDef<ShippedRow>[]>(() => {
+    const shippedMenu = (data: ShippedRow): MenuItemDef[] => {
+      const now = latest.current
+      const group = groupOf(now.deferred, data.ddtId)
+      const groupWait = group ? deferredHeld(group, now.rows, now.can) : null
+      const ddtWait = ddtHeld(data)
+      return [
+        { id: 'one', label: d('deferred.invoiceOne'), disabled: !now.can.manageInvoices || !!ddtWait, description: !now.can.manageInvoices ? t('held.noManage') : ddtWait ? t(ddtWait.key) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [data.ddtId], partyId: data.partyId }) },
+        ...(group
+          ? [
+              {
+                id: 'month',
+                label: d('deferred.monthVerb', { month: monthWords(group.month, locale), count: group.ddts.length }),
+                disabled: !!groupWait,
+                description: groupWait ? d(groupWait.key, groupWait.params) : undefined,
+                onSelect: () => latest.current.actions?.onDialog?.({ kind: 'deferred', group }),
+              },
+            ]
+          : []),
+        ...data.drafts.map((id, index) => ({ id: `draft-${index}`, label: t('shipped.openDraft'), href: `${now.prefix}/finance/invoices/${id}` })),
+      ]
+    }
     const CustomerCell = ({ data }: ICellRendererParams<ShippedRow>) =>
       data ? (
         <span className="fw-fin-cell">
@@ -268,9 +251,9 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       { colId: 'type', headerName: t('col.suggested'), minWidth: 178, flex: 1, cellRenderer: TypeCell },
       { colId: 'deadline', headerName: t('col.deadline'), minWidth: 136, flex: 1, cellRenderer: DeadlineCell },
       { colId: 'draft', headerName: t('col.draft'), minWidth: 124, flex: 0.7, cellRenderer: DraftCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: ShippedMoreCell },
+      actionsColumn<ShippedRow>({ items: shippedMenu, menuLabel: (data) => d('deferred.rowMenu', { number: data.number }) }),
     ]
-  }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders, ShippedMoreCell])
+  }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders])
 
   const pickedShipped = (shipped ?? []).filter((row) => shippedSelected.includes(row.ddtId))
   const shippedWait = selectionHeld(pickedShipped)
@@ -279,10 +262,10 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const shippedState = model.queue.problem ? (
     // owr-gh-s2-held-reads: a refusal of the role is not tried again (the page asks nothing without invoices.view).
     <EmptyState title={t('shipped.failed')} description={t(model.queue.problem)} action={model.queue.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetryQueue?.()}>{t('common.retry')}</Button>} />
-  ) : shipped && shipped.length === 0 ? (
+  ) : shipped && shipped.length === 0 && !shippedTerm /* N33: the frame says that no row has these filters */ ? (
     model.shippedView === 'deferred' ? (
       <EmptyState title={d('deferred.empty.title')} description={d('deferred.empty.body')} action={<Button size="sm" onClick={() => actions?.onShippedView?.('all')}>{d('deferred.showAll')}</Button>} />
-    ) : shipmentRowsOf(model).length > 0 ? (
+    ) : under.shipments.length > 0 ? (
       // B-W2b-GB02 (G148): no DDT waits, but a shipment without a DDT does (its list follows).
       <EmptyState title={t('shipped.noDdt.emptyDdts.title')} description={t('shipped.noDdt.emptyDdts.body')} />
     ) : (
@@ -298,7 +281,18 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       ))}
     </Select>
   )
-  const deferredMetric = deferredTile(deferredState)
+  const deferredMetric = deferredTile(deferredUnder(deferredState, shippedTerm && under.ddts ? new Set(under.ddts.map((row) => row.ddtId)) : null))
+  // N33: the bar above the shipped goods (with a DDT and without one); the page has every row, so they say the choices.
+  const shippedFilter = listFilter(SHIPPED_FILTERS, {
+    term: shippedTerm,
+    onTerm: (term) => actions?.onShippedFilter?.(term),
+    words: { type: (value) => t(`shipType.${value}`) },
+    labels: { type: t('col.suggested'), due: t('col.deadline') },
+    own: {
+      customer: rowChoices(allShipped && [...allShipped, ...shipmentRowsOf(model.queue.value)], (row) => ({ value: row.partyId, label: row.customer.legalName })),
+      order: rowChoices(allShipped && [...allShipped, ...shipmentRowsOf(model.queue.value)], (row) => row.orders.map((order) => ({ value: order.id, label: order.number }))),
+    },
+  })
 
   // ---- All invoices -----------------------------------------------------------------------------------------------------------
   const columns = useMemo<ColDef<InvoiceRow>[]>(() => {
@@ -340,23 +334,6 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         return data ? <span className="fw-fin-num">{money(data[field], data.currency, locale)}</span> : null
       }
     const DueCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <span>{data.dueDate && (data.docType === 'TD01' || data.docType === 'TD24') ? day(data.dueDate) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<InvoiceRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number ?? t('list.draft') }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: invoiceHref(data.id) },
-            { id: 'tab', label: t('list.openNewTab'), href: invoiceHref(data.id), target: '_blank' },
-            ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
-            ...(model.can.recordPayments && (data.openAmount ?? 0) > 0 ? [{ id: 'pay', label: t('step.recordPayment'), href: `${model.prefix}/finance/payments?new=1&invoice=${data.id}` }] : []),
-            // B-W2a-80: the row verbs Credit note and the readable XML (a new tab).
-            ...(data.status !== 'DRAFT' && data.docType !== 'TD04' && model.can.manageInvoices ? [{ id: 'credit', label: t('action.creditNote'), href: `${invoiceHref(data.id)}?tab=lines&do=credit` }] : []),
-            ...(data.status !== 'DRAFT' && !data.filesPending ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 140, flex: 1, cellRenderer: NumberCell },
       { colId: 'type', headerName: t('col.type'), field: 'docType', minWidth: 140, flex: 0.9, cellRenderer: TypeCell },
@@ -371,41 +348,44 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       { colId: 'sdi', headerName: t('col.sdi'), field: 'status', minWidth: 150, flex: 1, cellRenderer: SdiCell },
       ...(model.can.price ? [{ colId: 'pay', headerName: t('col.payment'), minWidth: 150, flex: 1, cellRenderer: PayCell }] : []),
       { colId: 'due', headerName: t('col.due'), field: 'dueDate', minWidth: 100, flex: 0.7, cellRenderer: DueCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<InvoiceRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: invoiceHref(data.id) },
+          { id: 'tab', label: t('list.openNewTab'), href: invoiceHref(data.id), target: '_blank' },
+          ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
+          ...(model.can.recordPayments && (data.openAmount ?? 0) > 0 ? [{ id: 'pay', label: t('step.recordPayment'), href: `${model.prefix}/finance/payments?new=1&invoice=${data.id}` }] : []),
+          // B-W2a-80: the row verbs Credit note and the readable XML (a new tab).
+          ...(data.status !== 'DRAFT' && data.docType !== 'TD04' && model.can.manageInvoices ? [{ id: 'credit', label: t('action.creditNote'), href: `${invoiceHref(data.id)}?tab=lines&do=credit` }] : []),
+          ...(data.status !== 'DRAFT' && !data.filesPending ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number ?? t('list.draft') }),
+      }),
     ]
   }, [t, d, locale, model.prefix, model.today, model.can.price, model.can.recordPayments, model.can.manageInvoices])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
-  const narrowed = model.rows !== 'all'
+  const term = model.filter ?? ''
+  // N33: the bar above every invoice.
+  const invoiceFilter = listFilter(INVOICE_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onFilter?.(next),
+    words: { type: (value) => t(`docType.${value}`), status: (value) => t(`invoiceStatus.${value}`), payment: (value) => t(value === 'OVERDUE' ? 'pay.overdueAny' : `pay.${value}`) },
+  })
   const state = model.list.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={model.list.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
-    narrowed ? (
-      <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onRows?.('all')}>{t('list.clearFilters')}</Button>} />
-    ) : (
-      <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
-    )
+  ) : items && items.length === 0 && !term /* N33: the frame says that no row has these filters */ ? (
+    <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
   ) : undefined
 
-  const rowsSelect = (
-    <Select size="sm" aria-label={t('list.rowsLabel')} value={model.rows === 'custom' ? 'custom' : model.rows} onChange={(event) => actions?.onRows?.(event.target.value as RowView)}>
-      {model.rows === 'custom' && <option value="custom">{t('rows.custom')}</option>}
-      {ROW_VIEWS.map((view) => (
-        <option key={view} value={view}>
-          {t(`rows.${view}`)}
-        </option>
-      ))}
-    </Select>
-  )
-
   // B-W2b-GB02 (G148): the tile counts the shipments that left without a DDT too (the "Shipped, not invoiced" view's rows).
-  const noDdt = shipmentRowsOf(model)
-  const oldest = (shipped && shipped.length > 0) || noDdt.length > 0 ? [...(shipped ?? []).map((row) => row.date), ...noDdt.map((row) => row.shippedOn)].sort()[0]! : null
+  // N33: it counts what the bar leaves, not its own saved view.
+  const noDdt = under.shipments
+  const oldest = (under.ddts && under.ddts.length > 0) || noDdt.length > 0 ? [...(under.ddts ?? []).map((row) => row.date), ...noDdt.map((row) => row.shippedOn)].sort()[0]! : null
   const tileValue = (key: (typeof TILES)[number]['key']): string => {
-    if (key === 'shipped') return shipped ? String(shipped.length + noDdt.length) : '—'
+    if (key === 'shipped') return under.ddts ? String(under.ddts.length + noDdt.length) : '—'
     return model.tiles ? countText(model.tiles[key]) : '—'
   }
-  const pressed = TILES.find((tile) => tile.rows !== null && tile.rows === model.rows)?.key ?? null
+  const pressed = tileOf(term)
 
   // gh-b-34 (glitch hunt V03-P09#4, VS9): without invoices.view every read here is refused (the container asks nothing): the page says
   // so ONCE — no tiles of "—", no New ▾ / Invoice shipped goods, no two "Couldn't load …" with their Columns and Export.
@@ -428,7 +408,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         <span className="fw-fin-actions">
           {/* B-W2b-417: New ▾ (credit note · debit note · deposit invoice). */}
           {depth?.newMenu}
-          <Button size="sm" variant="primary" heldReason={!model.can.manageInvoices ? t('held.noManage') : shipped && shipped.length === 0 ? t('held.nothingShipped') : null} onClick={() => actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [], partyId: null })} aria-keyshortcuts="c">
+          <Button size="sm" variant="primary" heldReason={!model.can.manageInvoices ? t('held.noManage') : allShipped && allShipped.length === 0 ? t('held.nothingShipped') : null} onClick={() => actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [], partyId: null })} aria-keyshortcuts="c">
             <FilePlus2 size={14} aria-hidden /> {t('step.invoiceShipped')}
           </Button>
           {/* B-W2b-417: the band's ⋯ (design page.h more: Monthly invoice run, Stamp duty this quarter, Finance settings, Keyboard shortcuts). */}
@@ -481,12 +461,12 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
             value: tileValue(tile.key),
             hint: tile.key === 'shipped' && oldest ? t('tile.oldest', { count: Math.max(0, Math.round((Date.parse(`${model.today}T00:00:00Z`) - Date.parse(`${oldest}T00:00:00Z`)) / 86_400_000)) }) : tile.key === 'rejected' && (model.tiles?.rejected ?? 0) > 0 ? t('tile.fixIn5') : undefined,
             onClick:
-              tile.rows === null
+              tile.status === null
                 ? () => {
                     if (model.shippedView === 'deferred') actions?.onShippedView?.('all')
                     document.getElementById('fw-fin-shipped')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
                   }
-                : () => actions?.onRows?.(model.rows === tile.rows ? 'all' : tile.rows),
+                : () => actions?.onFilter?.(tileTerm(term, tile)),
             active: pressed === tile.key,
           })),
           // B-W2a-80 (design sec:tiles "Deferred invoices due by the 15th"): a saved filter on Shipped, not invoiced.
@@ -517,6 +497,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
           columns={shippedColumns}
           count={shipped ? t('shipped.count', { count: shipped.length }) : '—'}
           tools={shippedTools}
+          filter={shippedFilter}
           selection={{
             selected: shippedSelected,
             onChange: setShippedSelected,
@@ -538,7 +519,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       </section>
 
       {/* B-W2b-GB02 (G148) */}
-      <ShippedWithoutDdt model={model} actions={actions} />
+      <ShippedWithoutDdt model={model} rows={under.shipments} actions={actions} />
 
       <section className="fw-fin-section" aria-labelledby="fw-fin-all-title">
         <div className="fw-fin-section-head">
@@ -552,7 +533,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
           rowId={(row) => row.id}
           columns={columns}
           count={items ? t(model.list.more ? 'list.countMore' : 'list.count', { count: items.length }) : '—'}
-          tools={rowsSelect}
+          filter={invoiceFilter}
           selection={{
             selected,
             onChange: setSelected,
@@ -572,14 +553,14 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         />
       </section>
 
-      {model.dialog?.kind === 'fromDdts' && <FromDdtsDialog model={model} actions={actions} shipped={shipped ?? []} />}
+      {model.dialog?.kind === 'fromDdts' && <FromDdtsDialog model={model} actions={actions} shipped={allShipped ?? []} />}
       {model.dialog?.kind === 'deferred' && (
         <DeferredDialog
           group={model.dialog.group}
           busy={model.busy}
           problem={model.dialogProblem}
           can={model.can}
-          held={deferredHeld(model.dialog.group, shippedRowsOf({ ...model, shippedView: 'all' }) ?? [], model.can)}
+          held={deferredHeld(model.dialog.group, allShipped ?? [], model.can)}
           onCreate={() => model.dialog?.kind === 'deferred' && actions?.onCreateDeferred?.(model.dialog.group)}
           onClose={() => actions?.onDialog?.(null)}
         />

@@ -53,9 +53,6 @@
       "body": "Remove a filter or clear them all."
     },
     "clearAll": "Clear all",
-    "activeFilters": "Filters in use",
-    "removeFilter": "Remove filter",
-    "chipSearch": "Search: {q}",
     "viewFilter": "Saved view",
     "more": "Show 50 more",
     "open": "Open",
@@ -717,8 +714,6 @@
       "keyNew": "New operation",
       "search": "Search code, name, machine or skill",
       "tableLabel": "Operations",
-      "departmentFilter": "Department",
-      "allDepartments": "Every department",
       "skill": "skill: {skill}",
       "noSkill": "No skill given",
       "minutes": "{minutes} min",
@@ -729,7 +724,8 @@
       "allSame": "Same minutes everywhere",
       "unused": "In no routing yet",
       "openUsed": "Where used",
-      "import": "Import"
+      "import": "Import",
+      "usedFilter": "In a routing"
     },
     "col": {
       "operation": "Operation",
@@ -888,7 +884,8 @@
       "styles_other": "{count} styles",
       "orderFixed": "Order fixed by its styles",
       "orderFree": "Order may change",
-      "openUsed": "Where used"
+      "openUsed": "Where used",
+      "usedFilter": "Used by products"
     },
     "col": {
       "scale": "Size scale",
@@ -898,7 +895,6 @@
     },
     "view": {
       "open": "Active scales",
-      "archived": "Archived",
       "all": "All"
     },
     "forbidden": {

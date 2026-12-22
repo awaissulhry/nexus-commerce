@@ -11,7 +11,7 @@ import { linkState, linkTerms } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { depositLinkMail } from '@nexus/factory-domain/payments/deposit-link'
+import { depositLinkMail, depositOrderWords, depositQuoteWords } from '@nexus/factory-domain/payments/deposit-link'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -43,6 +43,10 @@ import { assertMay, officeContextOf } from './store'
  *          (read in the link's own scope: another party's request is behind the wall) and the instructions (amount, due
  *          date, reference, the company's bank account: read through the tenant's system scope, which the partner role
  *          cannot). Reading uses nothing; `POST /link/open` counts an open.
+ *
+ * Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): the mail and the page name the quote by the customer's own
+ * number and version ("#3 v1") and the order by its PO, else its own number ("#12"); the bank's reference (causale) alone KEEPS
+ * the office's number, so the factory's bank can tell every payment apart.
  */
 
 export interface DepositLinkAnswer {
@@ -55,10 +59,13 @@ export interface DepositLinkAnswer {
 
 interface Facts {
   readonly request: DepositRow
-  /** The accepted quote version it was asked for; null for a request made on an order (a typed order, a balance). */
-  readonly quote: { readonly id: string; readonly number: string; readonly revision: number; readonly language: string } | null
-  /** B-W2b-16: the order a request without a quote version belongs to (its thread carries the mail). */
-  readonly order: { readonly id: string; readonly number: string; readonly language: string } | null
+  /**
+   * The accepted quote version it was asked for; null for a request made on an order (a typed order, a balance). Q2 = A (next round
+   * PR-12, D6): its customerSeq names it in the mail ("#3 v1"), never its office number.
+   */
+  readonly quote: { readonly id: string; readonly customerSeq: number | null; readonly revision: number; readonly language: string } | null
+  /** B-W2b-16: the order a request without a quote version belongs to (its thread carries the mail); Q2 = A: named by its PO, else "#12". */
+  readonly order: { readonly id: string; readonly customerRef: string | null; readonly customerSeq: number | null; readonly language: string } | null
   readonly contact: { readonly email: string; readonly name: string }
 }
 
@@ -77,21 +84,21 @@ async function factsOf(caller: CommandCaller, depositRequestId: string, contactI
     assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, found ? { companyId: found.companyId, partyId: found.partyId } : null, 'Deposit request')
     const request = found!
     if (request.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${request.status}: there is nothing to pay, so no deposit page is sent.`)
-    const orderRow = request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { id: true, number: true, language: true } }) : null
+    const orderRow = request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { id: true, customerRef: true, customerSeq: true, language: true } }) : null
     if (!request.quoteVersionId) {
       if (!orderRow) throw new InvalidStateError('The deposit request names neither a quote nor an order: there is no page to send.')
       const contact = await orderContactOf(client, request.partyId, contactId)
       return { request, quote: null, order: orderRow, contact }
     }
     const version = await client.quoteVersion.findUniqueOrThrow({ where: { id: request.quoteVersionId }, select: { revision: true, language: true, quoteId: true } })
-    const quote = await client.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, number: true, contactId: true } })
+    const quote = await client.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, customerSeq: true, contactId: true } })
     const contact = contactId ? await orderContactOf(client, request.partyId, contactId) : quote.contactId ? await client.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, email: true, status: true } }) : null
     if (!contact || ('status' in contact && contact.status !== 'ACTIVE') || !contact.email) {
       throw new InvalidStateError("The quote's contact has no e-mail address (or is not active): give the quote an active contact with an address, then send the deposit page.")
     }
     return {
       request,
-      quote: { id: quote.id, number: quote.number, revision: version.revision, language: version.language },
+      quote: { id: quote.id, customerSeq: quote.customerSeq, revision: version.revision, language: version.language },
       order: orderRow,
       contact: { email: contact.email.trim().toLowerCase(), name: contact.name },
     }
@@ -118,11 +125,11 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
   const context = officeContextOf(request)
   const facts = await factsOf(request, depositRequestId, body.contactId)
   const locale = localeOf(languageOf(facts))
-  const quoteDocument = facts.quote ? quoteDocumentNumber(facts.quote.number, facts.quote.revision) : null
   // Minted here, outside the command: only its hash enters the transaction.
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: facts.request.partyId, linkId }).value
-  const mailFor = (expiresAt: Date, url: string | null) => depositLinkMail({ locale, quoteDocument, orderNumber: facts.order?.number ?? null, expiresAt, message: body.message ?? null }, url)
+  // Q2 = A (next round PR-12, D6): the mail names the quote and the order by the customer's own numbers (the domain formats them).
+  const mailFor = (expiresAt: Date, url: string | null) => depositLinkMail({ locale, quote: facts.quote, order: facts.order, expiresAt, message: body.message ?? null }, url)
 
   const { result, replayed } = await command(
     request,
@@ -287,11 +294,13 @@ export async function depositLinkView(request: FastifyRequest) {
       // B-W2b-16: a request made on an order (no quote version) shows its order; one with neither has no page.
       if (!row.quoteVersionId && !row.orderId) throw linkUnavailable()
       const version = row.quoteVersionId ? await tenant.quoteVersion.findUniqueOrThrow({ where: { id: row.quoteVersionId }, select: { revision: true, language: true, quoteId: true } }) : null
-      const quote = version ? await tenant.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { number: true } }) : null
-      const order = row.orderId ? await tenant.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, language: true } }) : null
+      const quote = version ? await tenant.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { number: true, customerSeq: true } }) : null
+      const order = row.orderId ? await tenant.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, customerRef: true, customerSeq: true, language: true } }) : null
       if (!quote && !order) throw linkUnavailable()
       const company = await tenant.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
       const language = (version?.language ?? order?.language) === 'it' ? 'it' : 'en'
+      // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); the page
+      // names the quote and the order by the customer's own numbers below.
       const document = version && quote ? quoteDocumentNumber(quote.number, version.revision) : order!.number
       const instructions = await instructionsFor(tenant, row, document, language, version && quote ? 'QUOTE' : 'ORDER') // B-OM-009: an order's request names the order
       return {
@@ -305,8 +314,8 @@ export async function depositLinkView(request: FastifyRequest) {
           status: row.status,
           paid: row.status === 'PAID',
         },
-        quote: version && quote ? { document: quoteDocumentNumber(quote.number, version.revision) } : null,
-        order: order ? { number: order.number } : null,
+        quote: version && quote ? { document: depositQuoteWords({ customerSeq: quote.customerSeq, revision: version.revision })! } : null,
+        order: order ? { number: depositOrderWords(order)! } : null,
         from: { legalName: company?.legalName ?? '', tradeName: company?.tradeName ?? null },
         instructions: { ...instructions, amount: asMoney('price', instructions.amount) },
         expiresAt: toUtcIso(link.expiresAt),

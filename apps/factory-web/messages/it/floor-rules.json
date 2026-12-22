@@ -192,7 +192,7 @@
         },
         "STRICT": {
           "label": "Rigida",
-          "body": "Un'operazione obbligatoria saltata ferma la scansione finché il caposquadra non la lascia passare."
+          "body": "Un'operazione obbligatoria saltata ferma la scansione finché il capo squadra non la lascia passare."
         }
       },
       "quantity": {
@@ -207,19 +207,19 @@
         },
         "STRICT": {
           "label": "Rigido",
-          "body": "Più pezzi dell'operazione precedente fermano la scansione finché il caposquadra non la lascia passare."
+          "body": "Più pezzi dell'operazione precedente fermano la scansione finché il capo squadra non la lascia passare."
         }
       },
       "scrap": {
         "title": "Approvazione degli scarti",
-        "toggle": "Gli scarti oltre un limite attendono il caposquadra",
+        "toggle": "Gli scarti oltre un limite attendono il capo squadra",
         "on": "Oltre",
         "off": "Non attende mai",
         "suffix": "pezzi",
         "less": "Uno in meno",
         "more": "Uno in più",
-        "onHint_one": "Più di {count} pezzo di scarto in una scansione attende l'approvazione del caposquadra prima di essere registrato; la scansione conta subito.",
-        "onHint_other": "Più di {count} pezzi di scarto in una scansione attendono l'approvazione del caposquadra prima di essere registrati; la scansione conta subito.",
+        "onHint_one": "Più di {count} pezzo di scarto in una scansione attende l'approvazione del capo squadra prima di essere registrato; la scansione conta subito.",
+        "onHint_other": "Più di {count} pezzi di scarto in una scansione attendono l'approvazione del capo squadra prima di essere registrati; la scansione conta subito.",
         "offHint": "Gli scarti vengono registrati subito, qualunque sia la quantità.",
         "noValue": "Un limite per valore (costo) non è ancora gestito: il limite è in pezzi."
       },
@@ -231,11 +231,11 @@
         },
         "WARN": {
           "label": "Avvisa",
-          "body": "Una competenza mancante viene mostrata e il caposquadra è avvisato; il lavoro prosegue. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
+          "body": "Una competenza mancante viene mostrata e il capo squadra è avvisato; il lavoro prosegue. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         },
         "STRICT": {
           "label": "Rigido",
-          "body": "Una competenza mancante ferma l'avvio finché il caposquadra non lo lascia passare con il suo PIN e un motivo. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
+          "body": "Una competenza mancante ferma l'avvio finché il capo squadra non lo lascia passare con il suo PIN e un motivo. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         }
       },
       "reason": "Perché (facoltativo)",
@@ -246,8 +246,8 @@
         "sequence": "Sequenza delle operazioni: {mode}",
         "quantity": "Controllo delle quantità: {mode}",
         "noLimit": "Gli scarti non attendono mai l'approvazione.",
-        "limit_one": "Gli scarti oltre {count} pezzo in una scansione attendono il caposquadra.",
-        "limit_other": "Gli scarti oltre {count} pezzi in una scansione attendono il caposquadra.",
+        "limit_one": "Gli scarti oltre {count} pezzo in una scansione attendono il capo squadra.",
+        "limit_other": "Gli scarti oltre {count} pezzi in una scansione attendono il capo squadra.",
         "qualification": "Competenza mancante: {mode}"
       },
       "same": {
@@ -257,7 +257,7 @@
         "clock": "Un orologio del tablet sfasato di oltre {minutes} minuti viene mostrato; oltre {hours} ore viene segnalato sulla registrazione.",
         "offlineNone": "Offline: un tablet conserva ogni azione finché torna la rete; ricevimenti, controlli, rilasci ed etichette dei capi richiedono la rete. Ancora nessun limite in ore o azioni.",
         "offline": "Offline: al massimo {hours} ore o {actions} azioni attendono su un tablet.",
-        "where": "L'uscita per inattività si cambia con i tablet del sito (Sistema › Dispositivi e stampanti); le altre regole per sito arrivano con una versione successiva."
+        "where": "L'uscita per inattività si cambia nella scheda Calendari del sito (Sistema › Società e stabilimenti); le altre regole per sito arrivano con una versione successiva."
       }
     },
     "coupons": {
@@ -310,7 +310,7 @@
       "BOOKED_BY_CALLS": "Un tipo di chiamata registra la sua attesa su questo codice: cambia prima l'instradamento di quel tipo.",
       "CODE_TAKEN": "Questo codice esiste già.",
       "CODE_NOT_LISTED": "Questo non è un codice attivo dei motivi di chiamata: aggiungilo prima in Codici causale.",
-      "TEAM_NOT_ACTIVE": "Questa squadra è archiviata o lavora in un altro sito: scegli una squadra attiva del sito, o i capisquadra.",
+      "TEAM_NOT_ACTIVE": "Questa squadra è archiviata o lavora in un altro sito: scegli una squadra attiva del sito, o i capi squadra.",
       "WAITING_CODE": "L'attesa va su un codice fuori standard attivo dell'azienda."
     },
     "cells": {
@@ -368,7 +368,7 @@
       "col": {
         "code": "Codice",
         "payRule": "Regola di paga",
-        "needsApproval": "Approva il caposquadra",
+        "needsApproval": "Approva il capo squadra",
         "active": "Attivo",
         "used": "Usato"
       },
@@ -386,7 +386,7 @@
       "needsApproval": {
         "on": "Approva",
         "off": "Conta alla fine",
-        "label": "Il caposquadra approva {code}"
+        "label": "Il capo squadra approva {code}"
       },
       "active": {
         "on": "Attivo",
@@ -411,7 +411,7 @@
         "intro": "Un codice si disattiva, non si cancella; il suo genere non cambia.",
         "codeHint": "Lettere maiuscole, cifre e trattini bassi (WAIT_MATERIAL).",
         "kind": "Genere",
-        "approvalHint": "Acceso: il caposquadra approva il tempo prima che la paga lo usi.",
+        "approvalHint": "Acceso: il capo squadra approva il tempo prima che la paga lo usi.",
         "add": "Aggiungi codice",
         "codeShape": "Usa da 2 a 40 lettere maiuscole, cifre e trattini bassi, iniziando con una lettera.",
         "codeTaken": "Questo codice esiste già.",
@@ -454,7 +454,7 @@
         "used": "Chiamate"
       },
       "groupFor": "Gruppo chiamato per {type}",
-      "leaders": "I capisquadra del sito",
+      "leaders": "I capi squadra del sito",
       "archivedTeam": "{name} (archiviata)",
       "teamOption": "{name} · {line}",
       "archived": "Archiviata",
@@ -498,7 +498,7 @@
         "pickCode": "Scegli un motivo",
         "pickKind": "Scegli il genere.",
         "kindHint": "Macchina, materiale, qualità, capo reparto, manutenzione o altro: decide come la chiamata è mostrata e contata.",
-        "groupHint": "Una squadra del sito, o i capisquadra del sito.",
+        "groupHint": "Una squadra del sito, o i capi squadra del sito.",
         "escalateHint": "{min}–{max} minuti; vuoto: mai.",
         "add": "Aggiungi tipo",
         "done": "{code} è aggiunto all'instradamento."

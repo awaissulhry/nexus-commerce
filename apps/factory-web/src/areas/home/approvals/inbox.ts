@@ -1,3 +1,7 @@
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, withoutField, withOlder } from '../../../list-frame/filters/model'
 import type { ApprovalRow } from '../../sales/quotes/api'
 import type { TodayItem } from '../today/model'
 import type { TaskRow } from './api'
@@ -5,7 +9,9 @@ import type { TaskRow } from './api'
 import { leadOf, namesGroup, REQUEST_INBOX_KIND, type RequestGroup } from './requests/model'
 // F-SA-245: a work-order change waiting (B-SA-044's Today row) opens its decide window here.
 import { changeIdOfRow } from './work-order-changes/model'
-import { formatMoney } from '../../../lib/i18n/format'
+import { formatBareMoney, formatMoney } from '../../../lib/i18n/format'
+// FR-6 (R2 #11): what an opened id is, said by its door (`&as=`).
+import { OPEN_KIND_PARAM, openKindOf, type OpenKind } from '../../../lib/approvals/open-kind'
 
 /**
  * Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs a yes, in
@@ -21,8 +27,8 @@ import { formatMoney } from '../../../lib/i18n/format'
  *               window here (`?open=<request id>`; a customer's batch is one row, `?open=<batch id>`); Today's rows of that kind
  *               give way to them once read
  *
- * The tiles: Waiting for me · Overdue (past its time) · Asked by me · Decided in the last 7 days. The filters: kind and
- * words, kept in the address (`?view=&kind=&q=&changed=1&open=`). Pure, so the tests hold it.
+ * The tiles: Waiting for me · Overdue (past its time) · Asked by me · Decided in the last 7 days. The filters: the bar (N33) and
+ * words, kept in the address (`?view=&f=&q=&changed=1&open=`; an older `?kind=` is read into the bar). Pure, so the tests hold it.
  */
 
 export const INBOX_VIEWS = ['waiting', 'overdue', 'mine', 'decided'] as const
@@ -116,25 +122,44 @@ export function rowsOf(view: InboxView, sources: { readonly tasks: readonly Task
 }
 
 export interface InboxFilter {
-  /** One kind, or null for every kind. */
-  readonly kind: string | null
+  /** N33: the filter bar. */
+  readonly f: string
   /** Words in the request, its record or who asked. */
   readonly q: string
   /** Only the requests that changed since they were asked (the notice's link). */
   readonly changed: boolean
 }
 
-/** The rows under the filter. `text` is the row's words as the screen says them (the sentence, the record, who asked). */
-export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string): InboxRow[] {
-  const needle = filter.q.trim().toLocaleLowerCase()
-  return rows.filter((row) => (filter.kind === null || row.kind === filter.kind) && (!filter.changed || row.task?.recheck === 'CHANGED') && (needle === '' || text(row).toLocaleLowerCase().includes(needle)))
+// ---- N33: the filter bar ------------------------------------------------------------------------------------------------------
+/** Who asked, as one choice of the bar: a person, every floor worker as one (their names are not shown here), a customer for its requests. */
+export function askerOf(row: InboxRow): { readonly id: string; readonly name: string | null; readonly me: boolean; readonly worker: boolean } | null {
+  if (row.task) return row.task.requester.kind === 'WORKER' ? { id: 'WORKER', name: null, me: false, worker: true } : { id: row.task.requester.id, name: row.task.requester.name, me: row.task.requester.me, worker: false }
+  if (row.quote?.askedBy?.id) return { id: row.quote.askedBy.id, name: row.quote.askedBy.name, me: row.quote.askedBy.you, worker: false }
+  if (row.request) return { id: leadOf(row.request).party.id, name: leadOf(row.request).party.name, me: false, worker: false }
+  return null
 }
+export const stateOf = (row: InboxRow): string => row.task?.status ?? row.quote?.status ?? 'PENDING'
 
-/** Every kind among the rows with its count, in the order first met (the kind filter's options). */
-export function kindsOf(rows: readonly InboxRow[]): { readonly kind: string; readonly count: number }[] {
-  const counts = new Map<string, number>()
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
-  return [...counts].map(([kind, count]) => ({ kind, count }))
+const INBOX_VALUES: RowValues<typeof APPROVAL_FILTERS, InboxRow> = {
+  kind: (row) => row.kind,
+  state: stateOf,
+  askedBy: (row) => askerOf(row)?.id,
+  since: (row) => dayOf(row.since),
+  due: (row) => ({ day: row.due === null ? null : dayOf(row.due), open: stateOf(row) === 'PENDING' }),
+  company: (row) => row.companyId,
+}
+const dayOf = (at: string): string => (at.length === 10 ? at : businessDate(new Date(at)))
+
+/** What a view says itself is not asked in its bar: the waiting ones are all waiting, the overdue ones past their time. */
+export const VIEW_SAYS: Readonly<Record<InboxView, readonly string[]>> = Object.freeze({ waiting: ['state'], overdue: ['state', 'due'], mine: [], decided: [] })
+/** The bar's term under another tile: what that tile says itself goes out. */
+export const termUnder = (view: InboxView, f: string): string => VIEW_SAYS[view].reduce(withoutField, f)
+
+/** The rows under the filter. `text` is the row's words as the screen says them (the sentence, the record, who asked). */
+export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string, today: string = businessDate(new Date())): InboxRow[] {
+  const needle = filter.q.trim().toLocaleLowerCase()
+  const passes = filter.f ? rowTest<typeof APPROVAL_FILTERS, InboxRow>(APPROVAL_FILTERS, readTerm(APPROVAL_FILTERS, filter.f, () => true).asks, INBOX_VALUES, today) : () => true
+  return rows.filter((row) => passes(row) && (!filter.changed || row.task?.recheck === 'CHANGED') && (needle === '' || text(row).toLocaleLowerCase().includes(needle)))
 }
 
 // ---- deciding --------------------------------------------------------------------------------------------------------------
@@ -248,39 +273,98 @@ export function countsOf(sources: {
 export interface InboxControls extends InboxFilter {
   readonly view: InboxView
   readonly open: string | null
+  /** FR-6 (R2 #11): what the opened id is, when its door said it (`&as=`); kept only with that id. */
+  readonly opens?: OpenKind | null
 }
 
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): InboxControls {
+  const open = params?.get('open') || null
+  const opens = open ? openKindOf(params?.get(OPEN_KIND_PARAM)) : null
   return {
     view: inboxViewOf(params?.get('view')),
-    kind: params?.get('kind') || null,
+    f: withOlder(APPROVAL_FILTERS, termOfAddress(params), { kind: params?.get('kind') }),
     q: params?.get('q') ?? '',
     changed: params?.get('changed') === '1',
-    open: params?.get('open') || null,
+    open,
+    ...(opens ? { opens } : {}),
   }
 }
 
 export function inboxAddress(controls: InboxControls): string {
   const query = new URLSearchParams()
   if (controls.view !== 'waiting') query.set('view', controls.view)
-  if (controls.kind) query.set('kind', controls.kind)
+  if (controls.f) query.set('f', controls.f)
   if (controls.q.trim()) query.set('q', controls.q.trim())
   if (controls.changed) query.set('changed', '1')
   if (controls.open) query.set('open', controls.open)
+  if (controls.open && controls.opens) query.set(OPEN_KIND_PARAM, controls.opens)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
+/** FR-6: the controls after a change — another id opened (or the review closed) drops what the old id was. */
+export const nextControls = (current: InboxControls, next: Partial<InboxControls>): InboxControls => ({ ...current, ...(next.open !== undefined && next.open !== current.open ? { opens: null } : {}), ...next })
+
+// ---- FR-6 (fix round 21 Dec, R2 #11): an opened id is asked once, as what it is ---------------------------------------------
+
+/**
+ * Whether the page asks the API what an opened id is now, and as what (null: it does not ask). Never while the inbox reads —
+ * not loaded yet, or the address's view not read yet: a tile pressed draws the new view from the old view's rows for one render,
+ * where the open id is not listed —, never for a listed row, an id asked already, or a window kept open (a customer request after
+ * Accept). Then: the kind its door said (`as=`); else the kind it was listed as before it left the list (one read: a task decided
+ * here, by someone else, or a view where it is not); a quote that left the list is not asked at all (it has no read by its id: its
+ * next opens, or its window closes); else `kind: null`, the old order (an old or typed address).
+ */
+export function probePlan(state: {
+  readonly openId: string | null
+  /** The rows are there (`rows !== null`). */
+  readonly loaded: boolean
+  /** The view the address asks, and the view the rows were read for (null: none read yet). */
+  readonly view: InboxView
+  readonly readView: InboxView | null
+  readonly listed: string | null
+  /** The id was asked already (`probed?.id === openId`). */
+  readonly asked: boolean
+  readonly target: string | null
+  /** What the door said (`as=`). */
+  readonly hint: OpenKind | null
+  /** What the id was listed as, the last time it was listed. */
+  readonly remembered: OpenKind | null
+}): { readonly kind: OpenKind | null } | null {
+  if (!state.openId || !state.loaded || state.readView !== state.view || state.listed !== null || state.asked || state.target !== null) return null
+  if (state.hint) return { kind: state.hint }
+  if (state.remembered === 'quote') return null
+  return { kind: state.remembered }
+}
+
 // ---- values in words --------------------------------------------------------------------------------------------------------
 
-/** A fact's or a change's value as text: a number or a word as it came, yes / no, a list joined; nothing: "—". */
-export function valueText(value: unknown, yesNo: { readonly yes: string; readonly no: string }): string {
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** An enum's code ("DRAFT", "CREDIT_ONLY"): the API words it; never shown as it is. */
+const CODE_TEXT = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/
+
+/**
+ * A fact's or a change's value as text when the API sent no words for it (an older answer): yes / no, a number or typed words as
+ * they came, a list joined; nothing: "—". FR-6 (fix round 21 Dec, R4 D): never JSON, an id or a bare code — those read
+ * `words.notShown` ("A detail not shown here" / "Un dato non mostrato qui"); the API's words (`toWords`, `words` …) come first.
+ */
+export function valueText(value: unknown, words: { readonly yes: string; readonly no: string; readonly notShown: string }): string {
   if (value === null || value === undefined || value === '') return '—'
-  if (typeof value === 'boolean') return value ? yesNo.yes : yesNo.no
-  if (Array.isArray(value)) return value.map((entry) => valueText(entry, yesNo)).join(', ')
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  if (typeof value === 'boolean') return value ? words.yes : words.no
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : words.notShown
+  if (Array.isArray(value)) {
+    const parts = value.map((entry) => valueText(entry, words))
+    return parts.includes(words.notShown) ? words.notShown : parts.join(', ')
+  }
+  if (typeof value !== 'string') return words.notShown
+  const text = value.trim()
+  if (UUID_TEXT.test(text) || CODE_TEXT.test(text) || /^[[{]/.test(text)) return words.notShown
+  return text
 }
+
+/** FR-6: a value as the reader reads it — the API's words in the reader's language, else valueText's safe text. */
+export const shownValue = (said: { readonly en: string; readonly it: string } | null | undefined, value: unknown, locale: string, words: Parameters<typeof valueText>[1]): string =>
+  said ? (locale === 'it' ? said.it : said.en) : valueText(value, words)
 
 /** A request's money fact for the Amount column: the first fact with a grain the reader was given, with the currency fact. */
 export function amountOf(task: Pick<TaskRow, 'facts'>): { readonly value: string; readonly currency: string | null } | null {
@@ -294,8 +378,7 @@ export function amountOf(task: Pick<TaskRow, 'facts'>): { readonly value: string
 export function decimalMoney(value: string, currency: string | null, locale: 'it' | 'en'): string {
   const number = Number(value)
   if (!Number.isFinite(number)) return value
-  const tag = locale === 'it' ? 'it-IT' : 'en-GB'
-  return currency ? formatMoney(number, currency, locale) : new Intl.NumberFormat(tag).format(number)
+  return currency ? formatMoney(number, currency, locale) : formatBareMoney(number, locale, { maximumFractionDigits: 4 }) // N18: noted, so the eye hides it
 }
 
 // ---- refusals -------------------------------------------------------------------------------------------------------------

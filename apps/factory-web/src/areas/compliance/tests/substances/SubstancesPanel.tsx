@@ -12,7 +12,7 @@ import { listProfiles } from '../profiles/api'
 import { createPlan, createVersion, editPlan, listPlans, listRules, listSubstances, listVersions, loadStarter, switchPlan, switchRule, type PlansAnswer, type RulesAnswer, type SubstancesAnswer, type TestPlan, type VersionsAnswer } from './api'
 import { DEPTH_NAMESPACE } from './frame/parts'
 import type { PageFrame } from './frame/views'
-import { blankPlan, blankVersion, planBodyOf, planChanges, planDraftOf, substancesAddressOf, substancesAddressText, substancesCan, substancesCsv, type PlanDraft, type SubstancesAddress, type SubstancesPart, type VersionDraft } from './model'
+import { blankPlan, blankVersion, planBodyOf, planChanges, planDraftOf, shownPlans, shownRules, shownSubstances, substancesAddressOf, substancesAddressText, substancesCan, substancesCsv, type PlanDraft, type SubstancesAddress, type SubstancesPart, type VersionDraft } from './model'
 import type { MaterialChoice, PlanDialog, SwitchDialog } from './view-model'
 import { SubstancesView } from './view/SubstancesView'
 
@@ -20,7 +20,7 @@ const EVENTS = ['compliance_substances.', 'compliance_material_tests.test_plan_c
 
 /**
  * `?view=substances` of Compliance › Tests & substances (B-W2b-267 on B-W2b-250's and B-W2b-256's API): one part at a time
- * (`part=substances|rules|plans`), each its own read with the address's filters; the Candidate List versions beside the
+ * (`part=substances|rules|plans`), each read whole (N33: the bar, the search and "Show archived" work in the page); the Candidate List versions beside the
  * substances; the dialogs open from the address (`switch=<id>`, `plan=<id>|new`, `version=new`) and write ONE command each
  * with its own Idempotency-Key, at the version read (a refusal is said in our words and the part is read again). Live:
  * `compliance_substances.*` and the plan rules' changes count as "N updates · Show".
@@ -69,8 +69,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   }, [])
 
   const go = useCallback((change: Partial<SubstancesAddress>) => router.replace(`${pathname}${substancesAddressText({ ...address, ...change })}`, { scroll: false }), [router, pathname, address])
-  const { part, list, q, all } = address
-  const status = all ? ('ALL' as const) : null
+  const { part, f, q, all } = address
 
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
@@ -78,7 +77,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const read = useCallback(async () => {
     if (!can.view) return
     const mine = ++turn.current
-    const asked = JSON.stringify({ part, list, status, q })
+    const asked = part
     const done = (at: string) => {
       if (mine !== turn.current) return false
       shownAsk.current = asked
@@ -89,33 +88,30 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
     if (part === 'substances') {
       listVersions(api).then((value) => mine === turn.current && setVersions(ready(value)), (error: unknown) => mine === turn.current && setVersions(failedAgain(problemKey(error))))
       try {
-        const value = await listSubstances(api, { list, status, q })
+        const value = await listSubstances(api, { status: 'ALL' })
         if (done(value.asOf)) setSubstances(ready(value))
       } catch (error) {
         if (mine === turn.current) setSubstances(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     } else if (part === 'rules') {
       try {
-        const value = await listRules(api, { q, status })
+        const value = await listRules(api, { status: 'ALL' })
         if (done(value.asOf)) setRules(ready(value))
       } catch (error) {
         if (mine === turn.current) setRules(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     } else {
-      listRules(api, {}).then((value) => setRules(ready(value)), () => undefined)
+      listRules(api, { status: 'ALL' }).then((value) => setRules(ready(value)), () => undefined)
       try {
-        const value = await listPlans(api, { status })
+        const value = await listPlans(api, { status: 'ALL' })
         if (done(value.asOf)) setPlans(ready(value))
       } catch (error) {
         if (mine === turn.current) setPlans(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
       }
     }
-  }, [api, can.view, part, list, status, q])
-  useEffect(() => {
-    setSelected([])
-    const timer = setTimeout(() => void read(), q ? 250 : 0)
-    return () => clearTimeout(timer)
-  }, [read, q])
+  }, [api, can.view, part])
+  useEffect(() => void read(), [read])
+  useEffect(() => setSelected([]), [part, f, q, all])
   const readRef = useRef(read)
   readRef.current = read
   const live = useLive(
@@ -223,16 +219,16 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const exportRows = (which: SubstancesPart, ids: readonly string[] | null) => {
     const pick = <T extends { id: string }>(rows: readonly T[]) => (ids ? rows.filter((row) => ids.includes(row.id)) : rows)
     let table: string[][]
-    if (which === 'substances') table = substancesCsv(pick(substances.value?.substances ?? []), t, locale)
+    if (which === 'substances') table = substancesCsv(pick(shownSubstances(substances.value?.substances ?? [], address)), t, locale)
     else if (which === 'rules')
       table = [
         ['csv.key', 'csv.rule', 'csv.limit', 'csv.law', 'csv.switch', 'csv.offReason'].map((key) => t(key)),
-        ...pick(rules.value?.rules ?? []).map((rule) => [rule.key, t(`ruleCode.${rule.code}`), rule.limitValue ?? '', rule.legalReference, t(rule.switchedOn ? 'switch.on' : 'switch.off'), rule.offReason ?? '']),
+        ...pick(shownRules(rules.value?.rules ?? [], address)).map((rule) => [rule.key, t(`ruleCode.${rule.code}`), rule.limitValue ?? '', rule.legalReference, t(rule.switchedOn ? 'switch.on' : 'switch.off'), rule.offReason ?? '']),
       ]
     else
       table = [
         ['csv.test', 'csv.what', 'csv.frequency', 'csv.market', 'csv.key', 'csv.switch', 'csv.offReason'].map((key) => t(key)),
-        ...pick(plans.value?.plans ?? []).map((plan) => [t(`test.${plan.test}`), plan.item ? `${plan.item.code} · ${plan.item.name}` : t(`materialKind.${plan.itemKind ?? 'LEATHER'}`), t(`frequency.${plan.frequency}`), plan.marketCode ?? '', plan.substanceRule?.key ?? '', t(plan.switchedOn ? 'switch.on' : 'switch.off'), plan.offReason ?? '']),
+        ...pick(shownPlans(plans.value?.plans ?? [], address)).map((plan) => [t(`test.${plan.test}`), plan.item ? `${plan.item.code} · ${plan.item.name}` : t(`materialKind.${plan.itemKind ?? 'LEATHER'}`), t(`frequency.${plan.frequency}`), plan.marketCode ?? '', plan.substanceRule?.key ?? '', t(plan.switchedOn ? 'switch.on' : 'switch.off'), plan.offReason ?? '']),
       ]
     downloadText(`${which}-${today}.csv`, table.map(csvLine).join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: table.length - 1 }, tone: 'success' })

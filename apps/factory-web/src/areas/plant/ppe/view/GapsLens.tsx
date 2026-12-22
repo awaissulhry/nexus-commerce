@@ -4,18 +4,20 @@ import { useEffect, useMemo } from 'react'
 import { HandHelping, IdCard, ShieldCheck } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ISSUE_LAW } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_GAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { GapLine, GapRow } from '../api'
-import { GAP_SHOWS, gapRowsFor, itemName, missingText, type GapShow } from '../model'
+import { GAP_SHOWS, GAPS_BAR, itemName, missingText, type GapShow } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
-import { cardHref, PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, useDay, useWords } from './parts'
+import { cardHref, failedIn, PAGE_KEYS, SectionHead, useDay, useWords } from './parts'
 
 /**
  * Gaps per person (design sec gaps; QHS-260; D.Lgs. 81/2008 art. 18 c.1 d): each person of the top bar's site (with "All sites"
@@ -31,12 +33,11 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
   const locale = useLocale()
   const { address, scope } = model
   const answer = model.gaps.status === 'ready' ? model.gaps.value : null
-  const rows = useMemo(() => (answer ? gapRowsFor(answer.people, address.show) : null), [answer, address.show])
+  const rows = answer?.people ?? null
   const selected = model.selected ?? []
   useEffect(() => {
     if (rows && selected.some((id) => !rows.some((row) => row.employee.id === id))) actions?.onSelected?.(selected.filter((id) => rows.some((row) => row.employee.id === id)))
   }, [rows, selected, actions])
-  const roles = model.kits.status === 'ready' ? model.kits.value.roles : []
 
   const columns = useMemo<ColDef<GapRow>[]>(() => {
     const name = (line: GapLine) => itemName(line.item, locale)
@@ -53,17 +54,6 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
       if (!data.role) return <span className="fw-ppe-muted">{t('gaps.noRole')}</span>
       return <span className="fw-ppe-cell">{shown || <span className="fw-ppe-muted">{t('gaps.complete')}</span>}</span>
     }
-    const ActionsCell = ({ data }: ICellRendererParams<GapRow>) =>
-      data ? (
-        <span className="fw-ppe-row">
-          <Button size="sm" heldReason={!model.can.issue ? t('held.issue') : !data.canIssue ? t('held.personSite') : null} onClick={() => actions?.onAddress?.({ issue: data.employee.id })}>
-            <HandHelping size={13} aria-hidden /> {t('gaps.issueNow')}
-          </Button>
-          <a className="fw-ppe-link" href={cardHref(model.prefix, [data.employee.id])} target="_blank" rel="noopener noreferrer" aria-label={t('gaps.cardOf', { name: data.employee.name })}>
-            <IdCard size={13} aria-hidden /> {t('gaps.card')}
-          </a>
-        </span>
-      ) : null
     const site = siteColumn<GapRow>(scope, (row) => row.siteId, t('col.site'))
     return [
       { colId: 'person', headerName: t('gaps.col.person'), minWidth: 200, flex: 1.2, valueGetter: (params) => params.data?.employee.name ?? '', cellRenderer: PersonCell },
@@ -79,7 +69,31 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
       },
       { colId: 'lastIssue', headerName: t('gaps.col.lastIssue'), minWidth: 130, flex: 0.7, valueGetter: (params) => (params.data ? params.data.lastIssueAt ?? '' : ''), valueFormatter: (params) => (params.data ? (params.data.lastIssueAt ? day(params.data.lastIssueAt) : t('gaps.never')) : '') },
       ...(site ? [site] : []),
-      { colId: 'actions', headerName: t('col.actions'), minWidth: 230, flex: 1, sortable: false, pinned: 'right', cellRenderer: ActionsCell },
+      actionsColumn<GapRow>({
+        primary: [
+          {
+            id: 'issue',
+            label: (
+              <>
+                <HandHelping size={13} aria-hidden /> {t('gaps.issueNow')}
+              </>
+            ),
+            onClick: (data: GapRow) => actions?.onAddress?.({ issue: data.employee.id }),
+            disabled: (data: GapRow) => (!model.can.issue ? t('held.issue') : !data.canIssue ? t('held.personSite') : null),
+          },
+          {
+            id: 'card',
+            label: (
+              <>
+                <IdCard size={13} aria-hidden /> {t('gaps.card')}
+              </>
+            ),
+            // The person's PPE card opens in a new tab, as the link did.
+            onClick: (data: GapRow) => window.open(cardHref(model.prefix, [data.employee.id]), '_blank', 'noopener'),
+            ariaLabel: (data: GapRow) => t('gaps.cardOf', { name: data.employee.name }),
+          },
+        ],
+      }),
     ]
   }, [t, day, scope, address.show, locale, model.can.issue, model.prefix, actions])
 
@@ -93,16 +107,16 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
           </option>
         ))}
       </Select>
-      <Select size="sm" value={address.role ?? ''} aria-label={t('gaps.role')} onChange={(event) => actions?.onAddress?.({ role: event.target.value || null })}>
-        <option value="">{t('gaps.allRoles')}</option>
-        {roles.map((role) => (
-          <option key={role.id} value={role.id}>
-            {scope.allSites ? `${role.name} · ${role.site.code}` : role.name}
-          </option>
-        ))}
-      </Select>
     </span>
   )
+  // N33. Never a person: the search finds one by name.
+  const bar = listFilter(PPE_GAP_FILTERS, {
+    term: GAPS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(GAPS_BAR.change(address, term)),
+    labels: { date: t('gaps.col.lastIssue'), ppe: t('issues.col.item') },
+    words: {},
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const head = (
     <SectionHead id="fw-ppe-gaps" title={t('gaps.title')} note={<LawRef law={answer?.law.issue ?? ISSUE_LAW} plain={t('law.issue')} labels={ds.lawRef} />}>
@@ -111,25 +125,9 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
     </SectionHead>
   )
 
-  if (model.gaps.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('gaps.failed')} problem={model.gaps.problem} onRetry={() => actions?.onRetry?.('gaps')} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={6} />
-      </>
-    )
-  }
-
-  const filtered = address.q !== '' || address.role !== null
-  const picked = rows.filter((row) => selected.includes(row.employee.id))
+  const failed = failedIn(model.gaps, t('gaps.failed'), () => actions?.onRetry?.('gaps'))
+  const filtered = address.q !== ''
+  const picked = (rows ?? []).filter((row) => selected.includes(row.employee.id))
   return (
     <>
       {head}
@@ -140,8 +138,9 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
         rows={rows}
         rowId={(row) => row.employee.id}
         columns={columns}
-        count={t('gaps.count', { count: rows.length })}
+        count={rows ? t('gaps.count', { count: rows.length }) : '—'}
         search={filters}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.(ids),
@@ -154,15 +153,16 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => (model.can.issue && row.canIssue ? actions?.onAddress?.({ issue: row.employee.id }) : actions?.onPrintCards?.([row.employee.id]))}
-        more={answer.complete ? null : { label: t('gaps.more'), onMore: () => undefined, held: t('gaps.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('gaps.more'), onMore: () => undefined, held: t('gaps.moreHeld') }}
         state={
-          rows.length === 0 ? (
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
             filtered ? (
               <EmptyState icon={<ShieldCheck size={22} aria-hidden />} title={t('gaps.noneFiltered')} description={t('common.noneFilteredHint')} />
             ) : (
               <EmptyState icon={<ShieldCheck size={22} aria-hidden />} title={t(`gaps.empty.${address.show}`)} description={t(`gaps.emptyHint.${address.show}`)} />
             )
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { person: { role: 'title' }, role: { role: 'subtitle' } } }}
       />

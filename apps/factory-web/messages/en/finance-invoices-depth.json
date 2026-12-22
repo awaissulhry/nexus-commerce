@@ -384,8 +384,6 @@
     "rowsLabel": "Which self-invoices",
     "rows": {
       "open": "To do",
-      "issued": "Issued",
-      "cancelled": "Cancelled",
       "all": "All"
     },
     "col": {
@@ -443,9 +441,6 @@
       "title": "No foreign purchases need a self-invoice",
       "body": "A supplier invoice from abroad shows here once it is recorded in Payables."
     },
-    "emptyRows": {
-      "title": "None here"
-    },
     "noRight": {
       "title": "Self-invoices need the right to see invoices",
       "body": "Ask an admin for it; the supplier invoices above stay as they are."
@@ -493,7 +488,8 @@
     "cancelProblem": {
       "short": "Say why, in a few words.",
       "long": "At most 500 characters."
-    }
+    },
+    "cut": "Only the first {count} self-invoices are read, soonest deadline first. Filter to see the others."
   },
   "tax": {
     "title": "Tax set-up",

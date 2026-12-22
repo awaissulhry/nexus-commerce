@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import {
@@ -120,6 +121,8 @@ export const visitListContract = defineContract({
     type: z.enum(VISIT_TYPES).optional(),
     from: businessDate().optional(),
     to: businessDate().optional(),
+    /** N33: the filter bar. In the body, like every term of this recorded read. */
+    f: filterTerm(),
     offset: z.number().int().min(0).max(100_000).optional(),
     limit: z.number().int().min(1).max(L.list).optional(),
   }),
@@ -207,7 +210,7 @@ export const judgementRowOut = output({
 })
 
 export const judgementListContract = defineContract({
-  querystring: input({ ...scopeQuery, employeeId: id().optional(), state: z.enum([...JUDGEMENT_STATES, 'current', 'all']).optional(), offset: z.coerce.number().int().min(0).max(100_000).optional(), limit: z.coerce.number().int().min(1).max(L.list).optional() }),
+  querystring: input({ ...scopeQuery, employeeId: id().optional(), state: z.enum([...JUDGEMENT_STATES, 'current', 'all']).optional(), f: filterTerm(), offset: z.coerce.number().int().min(0).max(100_000).optional(), limit: z.coerce.number().int().min(1).max(L.list).optional() }),
   response: { 200: output({ today: businessDate(), judgements: z.array(judgementRowOut), more: z.boolean() }) },
 })
 

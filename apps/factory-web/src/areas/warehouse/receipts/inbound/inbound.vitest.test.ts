@@ -1,5 +1,7 @@
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
+import { render } from '../../../../lib/record-thread/parts/testing'
 import { EXPECTED } from '../demo/fixtures'
 import { receiptBody } from '../model'
 import type { InboundCard, NoticePrefill } from './api'
@@ -92,5 +94,24 @@ describe('the receipt filled from a ship notice (SCM-106)', () => {
 
   it('writes a decimal as a person types it', () => {
     expect([trimZeros('21.0000'), trimZeros('10.5000'), trimZeros('100'), trimZeros('0.2500')]).toEqual(['21', '10.5', '100', '0.25'])
+  })
+})
+
+// PR-5 E1 (next round 2026-12-18, R4 item 1): the card's footer leaves about 208 px; the Italian "Modifica la nota per la banchina" needs
+// about 245 px on one line and ran out of its card (every width from 720 px). Both footer buttons take the DS `wrap`.
+describe('PR-5 E1 — the card buttons stay in their card', () => {
+  it('Receive and the dock note button carry the DS wrap, in Italian and English', () => {
+    const board = designScreen.cases.find((entry) => entry.id === 'board')!
+    for (const locale of ['it', 'en'] as const) {
+      const words = createTranslator(locale, messagesFor(locale, [INBOUND_NAMESPACE])[INBOUND_NAMESPACE]!)
+      const html = render(createElement(designScreen.view, { model: board.model }), locale)
+      const tags = html.match(/<button [^>]*>/g) ?? []
+      const receive = tags.filter((tag) => tag.includes(`aria-label="${words('receiveCard', { label: '' })}`))
+      const note = tags.filter((tag) => tag.includes(`aria-label="${words('noteCard', { label: '' })}`))
+      expect(receive.length, locale).toBeGreaterThan(0)
+      expect(note.length, locale).toBeGreaterThan(0)
+      for (const tag of [...receive, ...note]) expect(tag, locale).toMatch(/class="nds-btn [^"]*\bwrap\b/)
+      expect(html, locale).toContain(words('noteEdit'))
+    }
   })
 })

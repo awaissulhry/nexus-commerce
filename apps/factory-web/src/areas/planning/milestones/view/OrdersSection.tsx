@@ -1,16 +1,16 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
+import { EmptyState } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import type { ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { Order } from '../api'
-import { dayText, gateName, milestoneName, trackerSteps, visibleOrders, type Words } from '../model'
+import { dayText, gateName, milestoneName, trackerSteps, type Words } from '../model'
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 
 /**
@@ -20,11 +20,11 @@ import type { MilestonesActions, MilestonesModel } from '../view-model'
  * reader with its date or its target), the gates it waits on, how many milestones are late, the next one. Enter opens the
  * next milestone; ⋯ Add a gate to it, open the order in a new tab.
  */
-export function OrdersSection({ model, actions, words }: { model: MilestonesModel; actions?: MilestonesActions; words: Words }) {
+export function OrdersSection({ model, actions, words, bar }: { model: MilestonesModel; actions?: MilestonesActions; words: Words; bar: ListFilter }) {
   const { t, locale } = words
   const ds = useDsWords()
   const world = model.world.status === 'ready' ? model.world.value : null
-  const orders = useMemo(() => (world ? visibleOrders(world, model.controls) : null), [world, model.controls])
+  const orders = world?.orders ?? null // N33: the API left out the orders the search, the bar or a pressed tile does not ask for
   const labels = useMemo(() => ({ ...ds.milestoneTracker, usually: (date: string) => t('tracker.target', { date }), states: { ...ds.milestoneTracker.states, skipped: t('state.STARTED_BEFORE') } }), [ds, t])
   const day = (iso: string) => dayText(iso, locale)
 
@@ -89,18 +89,6 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
       <span className="fw-tna-sub">{t('orders.allDone')}</span>
     )
   }
-  const MoreCell = ({ data }: ICellRendererParams<Order>) =>
-    data ? (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('orders.menu', { order: data.number }) }}
-        items={[
-          { id: 'add', label: t('orders.add'), disabled: !data.mayAddGate.allowed, onSelect: () => actions?.onAdd?.(data.id) },
-          { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.id, true) },
-        ]}
-      />
-    ) : null
 
   const columns: ColDef<Order>[] = [
     { colId: 'order', headerName: t('col.order'), minWidth: 170, flex: 1, cellRenderer: OrderCell },
@@ -109,7 +97,13 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
     { colId: 'waiting', headerName: t('col.waiting'), minWidth: 200, flex: 1.2, cellRenderer: WaitingCell, sortable: false },
     { colId: 'late', headerName: t('col.lateCount'), minWidth: 110, flex: 0.5, valueGetter: ({ data }) => (data ? (data.late === 0 ? '—' : t('orders.late', { count: data.late })) : '') },
     { colId: 'next', headerName: t('col.next'), minWidth: 190, flex: 1, cellRenderer: NextCell, sortable: false },
-    { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+    actionsColumn<Order>({
+      items: (data: Order) => [
+        { id: 'add', label: t('orders.add'), disabled: !data.mayAddGate.allowed, onSelect: () => actions?.onAdd?.(data.id) },
+        { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.id, true) },
+      ],
+      menuLabel: (data: Order) => t('orders.menu', { order: data.number }),
+    }),
   ]
 
   let state: ReactNode = undefined
@@ -120,18 +114,12 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
           title={t('empty.noMatch.title')}
           description={t('empty.noMatch.body')}
           action={
-            <Button
-              size="sm"
-              onClick={() => {
-                actions?.onSearch?.('')
-                actions?.onTile?.(null)
-              }}
-            >
+            <Button size="sm" onClick={() => actions?.onClear?.()}>
               {t('common.clearFilters')}
             </Button>
           }
         />
-      ) : (
+      ) : bar.term ? undefined : (
         <EmptyState title={t('orders.empty')} description={t('empty.body')} />
       )
   }
@@ -152,6 +140,7 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
         else actions?.onOpenOrder?.(row.id, false)
       }}
       state={state}
+      filter={bar /* N33: drawn above the tiles */}
       focusRow={model.focusRow}
       keysOpen={model.keysOpen}
     />

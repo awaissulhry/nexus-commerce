@@ -47,7 +47,7 @@ const params = (text: string) => new URLSearchParams(text)
 describe('chemicals: the address and the tiles', () => {
   it('keeps the filters and every dialog in the address, the API’s own terms', () => {
     const address = addressOf(params('tile=withoutSds&status=all&use=GLUE&cabinet=CAB-1&q=colla&open=abc&do=replace&sheet=s1&qr=1'))
-    expect(address).toMatchObject({ tile: 'withoutSds', status: 'all', use: 'GLUE', cabinet: 'CAB-1', q: 'colla', open: 'abc', mode: 'replace', sheet: 's1', add: false, qr: true })
+    expect(address).toMatchObject({ status: 'all', f: 'sheet:MISSING;use:GLUE;cabinet:CAB-1', f2: '', q: 'colla', open: 'abc', mode: 'replace', sheet: 's1', add: false, qr: true })
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
     expect(addressOf(params('tile=x&status=y&use=GLITTER&do=delete'))).toEqual(EMPTY_ADDRESS)
     // Another chemical starts on its facts; closing the window clears its mode and sheet.

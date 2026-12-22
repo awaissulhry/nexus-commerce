@@ -54,6 +54,8 @@
 /* owr-s2-4 step 2 (O8; prototype rec.js peopleRow .ppl): the name, and its role under it (Supervisor · Backup · Answers the customer). */
 .fw-flow-ppl-said { display: inline-flex; flex-direction: column; line-height: 1.2; }
 .fw-flow-ppl-said small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+/* FR-12 (R2 seen 4): People's doors are ONE rule, a wrapping flex row (the second, `inline-flex` copy lower down is gone); in a narrow
+   card people.css puts the row under the head, the card's width — on the confirmed order's page and the request's page alike. */
 .fw-flow-peopledoors {
   display: flex;
   flex-wrap: wrap;
@@ -61,24 +63,7 @@
   padding-top: var(--nds-space-8);
 }
 
-/* "The order as it was written": the text keeps its lines; the lists wrap. */
-.fw-flow-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.fw-flow-text p {
-  margin: 0;
-}
-.fw-flow-text-subject {
-  font-weight: 600;
-}
-.fw-flow-text-body {
-  white-space: pre-wrap;
-}
-.fw-flow-text-lines,
+/* a Draft / Sent order's files by name (the Files tab of the draft page) */
 .fw-flow-text-files {
   margin: 0;
   padding: 0;
@@ -92,12 +77,11 @@
   align-items: center;
   gap: var(--nds-space-4);
 }
-/* owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype ui.js:240 `flag t-violet flagbtn`, v2.css `.flagbtn`): "Remake of …" in the written card's
-   head — the DS Tag in a link: no underline, a soft hover, the focus ring. Tokens only. */
-.fw-flow-flaglink { display: inline-flex; border-radius: var(--nds-radius-pill); text-decoration: none; }
-.fw-flow-flaglink:hover .nds-tag { filter: brightness(0.96); }
-.fw-flow-flaglink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 
+/* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
+.fw-flow-text-files li > svg {
+  flex: none;
+}
 /* owb-of7 step 2 — Send the design for approval: the door, the state beside it, a refusal under it; they wrap at 375 px. */
 .fw-flow-design {
   display: flex;
@@ -120,9 +104,11 @@
 
 /* owr-s2-16 (look round 2 S2-12; prototype v2.css:150-160 .lifeline, q-order.css:35): the five steps — a 34 px round dot each (done green
    with a tick, now filled blue with a soft ring, to come an outlined dot with the step's icon), a 3 px line to the next step (green after
-   a done one), the word bold on one line and its state under it; stacked in a narrow card. Tokens only (light and dark). */
+   a done one), the word bold (on two lines only when it must: PR-5 E2) and its state under it; stacked in a narrow card. Tokens only (light and dark). */
 .fw-flow-lifeline { display: flex; margin: 0; padding: 0; list-style: none; min-width: 0; }
-.fw-flow-lifeline > li { position: relative; flex: 1; min-width: 0; padding: 40px var(--nds-space-12) 0 0; }
+/* PR-5 E2 (R4 item 2): a step is never narrower than its longest word ("In produzione" ran into "Spedito" at 900 px): min-content, not
+   0 — the word may wrap between words (below), never inside one. */
+.fw-flow-lifeline > li { position: relative; flex: 1; min-width: min-content; padding: 40px var(--nds-space-12) 0 0; }
 .fw-flow-lifeline > li::before { content: ''; position: absolute; top: 16px; left: 34px; right: 0; height: 3px; border-radius: 2px; background: var(--nds-border); }
 .fw-flow-lifeline > li:last-child::before { display: none; }
 .fw-flow-lifeline > li.is-done::before { background: var(--nds-success); }
@@ -133,12 +119,43 @@
 .fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { animation: fw-flow-nowpulse 2.4s ease-in-out infinite; }
 @keyframes fw-flow-nowpulse { 0%, 100% { box-shadow: 0 0 0 4px var(--nds-primary-soft); } 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--nds-primary-soft) 55%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { animation: none; } }
-.fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: nowrap; }
+.fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: normal; overflow-wrap: normal; }
 .fw-flow-lifeline-sub { display: block; color: var(--nds-text-2); font-size: 0.85em; overflow-wrap: anywhere; }
 @container fw-so-ov-card (max-width: 479px) {
   .fw-flow-lifeline { flex-direction: column; gap: var(--nds-space-10); }
   .fw-flow-lifeline > li { min-height: 38px; padding: var(--nds-space-4) 0 var(--nds-space-4) 46px; }
   .fw-flow-lifeline > li::before { top: 36px; left: 16px; right: auto; width: 3px; height: calc(100% - 22px); }
+}
+
+/* N16 (owner round 2026-12-17, Session 3; pictures 01–03) — a step set by hand. Over the steps, beside the picture (in one column: it and
+   the steps first, as picture 03, then the picture): "Shipped · set by hand. The facts say: …" (step/step.css). In the strip: the hand step's dot is white with a dashed
+   blue ring and a hand, "Now · set by hand" in blue; the pill "facts: …" stands on the line after the step the facts stand in — it is laid
+   in the step's own room, so its step takes the width its words need and the line never runs under the next dot. */
+.fw-flow-hero.has-said { row-gap: var(--nds-space-16); grid-template-rows: auto 1fr; }
+.fw-flow-hero.has-said > * { grid-column: 1; grid-row: 1 / span 2; }
+.fw-flow-hero.has-said > .fw-flow-hero-said { grid-column: 2; grid-row: 1; min-width: 0; }
+.fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 2; grid-row: 2; }
+@container fw-so-ov-card (max-width: 719px) {
+  .fw-flow-hero.has-said { grid-template-rows: none; }
+  .fw-flow-hero.has-said > * { grid-row: 3; }
+  .fw-flow-hero.has-said > .fw-flow-hero-said, .fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 1; }
+}
+.fw-flow-lifeline > li.is-hand .fw-flow-lifeline-dot { border: 2px dashed var(--nds-text-link); background: var(--nds-surface); color: var(--nds-text-link); box-shadow: 0 0 0 4px var(--nds-primary-soft); }
+.fw-flow-lifeline > li.is-hand .fw-flow-lifeline-sub { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }
+.fw-flow-lifeline.has-hand > li.has-facts { min-width: max-content; }
+.fw-flow-lifeline-facts { position: relative; z-index: 1; display: block; width: max-content; box-sizing: border-box; height: 20px; margin: -33px 0 13px 42px; padding: 0 var(--nds-space-7); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-full); background: var(--nds-surface); color: var(--nds-text-2); font-size: 11px; font-weight: var(--nds-font-weight-semibold); line-height: 18px; white-space: nowrap; }
+.fw-flow-narrow { display: none; }
+@container fw-so-ov-card (max-width: 599px) {
+  .fw-flow-wide { display: none; }
+  .fw-flow-narrow { display: inline; }
+  .fw-flow-lifeline.has-hand { flex-direction: row; gap: 0; }
+  .fw-flow-lifeline.has-hand > li, .fw-flow-lifeline.has-hand > li.has-facts { min-width: 0; min-height: 0; padding: 30px var(--nds-space-4) 0 0; }
+  .fw-flow-lifeline.has-hand > li::before { top: 12px; left: 26px; right: 0; width: auto; height: 2px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-dot { width: 26px; height: 26px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-dot > svg { width: 13px; height: 13px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-lab { font-size: 11px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-sub { font-size: 10.5px; }
+  .fw-flow-lifeline-facts { display: none; }
 }
 
 /* owr-s2-where (prototype v2.css:896 `.nextbox`): 14 px inside a 12 px corner on the raised ground, 12 px between its parts; the arrow
@@ -176,7 +193,6 @@
 /* owb-of-lm2 (prototype v2.css .pplrow .ppl): the order's people as face chips */
 .fw-flow-ppl { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .fw-flow-ppl-chip { display: inline-flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4); border-radius: var(--nds-radius-pill); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
-.fw-flow-peopledoors { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
 /* owr-s2-4 step 2 (O9; prototype rec.js "Order facts"): the customer's code beside its name, and ONE "More facts" fold under the six. */
 .fw-flow-code { font-family: var(--nds-font-mono); }
@@ -210,6 +226,9 @@
 @container fw-so-ov-card (max-width: 380px) { .fw-flow-steps2 { grid-template-columns: repeat(2, max-content); } }
 .fw-flow-cardinfo { display: inline-flex; }
 .fw-flow-restricted { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-danger-text); }
+/* N22 (session 6): the words in the place of a value the brand does not share with the designers ("Hidden by the customer"). */
+.fw-flow-hidden { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); }
+.fw-flow-hidden svg { flex: none; }
 
 /* owr-s2-42 (item 5; prototype v2.css:891 `.mkrow`, :731-732 `.mk-th` / `.mk-thb`): Production's "What we make it to" — each line's design
    page in a row, 112 px wide, a 2 px clear edge, corner 8, padding 3, on the sunken surface; the page tile at 297 / 210. */

@@ -17,7 +17,9 @@
   "refused": {
     "title_one": "Un file non è stato aggiunto",
     "title_other": "{count} file non sono stati aggiunti",
-    "dismiss": "Chiudi"
+    "dismiss": "Chiudi",
+    "others_one": "L'altro file è sull'ordine.",
+    "others_other": "Gli altri sono sull'ordine."
   },
   "forbidden": {
     "title": "Non puoi vedere i file di questo record",
@@ -334,7 +336,6 @@
   "add": {
     "title": "Aggiungi un file",
     "titleAsk": "Carica per questa richiesta",
-    "newOrder": "Nuovo ordine",
     "file": "Il file",
     "pick": "Scegli un file",
     "name": "Il suo nome",
@@ -383,6 +384,77 @@
     "floor": {
       "sheet": "Una scheda misure non va mai in reparto.",
       "noSite": "Il reparto riceve i file dell'ordine quando i suoi ordini di lavoro sono fatti, in un solo stabilimento."
+    }
+  },
+  "tiles": {
+    "label": "File",
+    "add": "Aggiungi file",
+    "downloadAll": "Scarica tutto",
+    "drop": "Trascina qui i file, incolla, o",
+    "dropPhone": "Trascina o incolla i file, o",
+    "choose": "scegli",
+    "dropLabel": "Aggiungi file: trascina, incolla o scegli",
+    "open": "Apri {name}",
+    "bodyData": "Dati corporei",
+    "changedAfterPrint": "Cambiato dopo la stampa",
+    "more_one": "+ {count} altro file",
+    "more_other": "+ altri {count} file",
+    "bulkRemove": "Rimuovi {count}",
+    "removedToast_one": "File rimosso",
+    "removedToast_other": "{count} file rimossi",
+    "undo": "Annulla",
+    "putBack": "Rimetti",
+    "putBackOf": "Rimetti {name}",
+    "from": {
+      "factory": "dalla fabbrica",
+      "you": "da te",
+      "name": "da {name}",
+      "customer": "dal cliente"
+    },
+    "menu": {
+      "rename": "Rinomina…",
+      "replace": "Sostituisci…",
+      "versions": "Versioni…",
+      "send": "Invia al cliente",
+      "prices": "Ha prezzi",
+      "chat": "Mostra nella chat",
+      "remove": "Rimuovi"
+    },
+    "removed": {
+      "title": "Rimossi",
+      "hint": "Un file rimosso resta qui e può tornare",
+      "byName": "Rimosso da {name}",
+      "byYou": "Rimosso da te",
+      "byFactory": "Rimosso dalla fabbrica",
+      "byCustomer": "Rimosso dal cliente",
+      "failed": "Non è stato possibile leggere i file rimossi."
+    },
+    "after": {
+      "replaced": "{who} ha sostituito {file} dopo la stampa.",
+      "replacedSome": "{who} ha sostituito un file dopo la stampa.",
+      "removed": "{who} ha rimosso {file} dopo la stampa.",
+      "removedSome": "{who} ha rimosso un file dopo la stampa.",
+      "putBack": "{who} ha rimesso {file} dopo la stampa.",
+      "putBackSome": "{who} ha rimesso un file dopo la stampa.",
+      "changed": "{who} ha cambiato {file} dopo la stampa.",
+      "changedSome": "{who} ha cambiato un file dopo la stampa.",
+      "check": "Controlla i fogli.",
+      "printAgain": "Stampa di nuovo…",
+      "seen": "Visto",
+      "seenFailed": "Non è stato possibile segnarlo come visto. Riprova.",
+      "label": "Un file è cambiato dopo la stampa",
+      "customer": "Il cliente"
+    },
+    "failed": {
+      "remove": "Non è stato possibile rimuovere il file. Riprova.",
+      "putBack": "Non è stato possibile rimettere il file. Riprova.",
+      "add": "Non è stato possibile aggiungere i file. Riprova."
+    },
+    "refused": {
+      "remove": "Non è stato possibile rimuovere il file. {detail}",
+      "removePlain": "Non è stato possibile rimuovere il file.",
+      "putBack": "Non è stato possibile rimettere il file. {detail}",
+      "putBackPlain": "Non è stato possibile rimettere il file."
     }
   }
 }

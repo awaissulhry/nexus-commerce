@@ -33,26 +33,9 @@
       "none": "Nessuna voce mostrata contiene queste parole. La ricerca guarda solo le voci già sulla pagina: mostra quelle più vecchie per cercare oltre."
     },
     "filter": {
-      "label": "Filtri",
       "who": "Chi",
-      "anyone": "Chiunque",
       "surface": "Da dove",
-      "anySurface": "Ovunque",
-      "type": "Record",
-      "anyType": "Qualsiasi record",
-      "area": "Area",
-      "anyArea": "Qualsiasi area",
-      "company": "Società",
-      "anyCompany": "Tutte le società",
-      "period": "Quando"
-    },
-    "period": {
-      "any": "Sempre",
-      "24h": "Ultime 24 ore",
-      "7d": "Ultimi 7 giorni",
-      "30d": "Ultimi 30 giorni",
-      "90d": "Ultimi 90 giorni",
-      "range": "Tra due giorni"
+      "area": "Area"
     },
     "surface": {
       "OFFICE": "Ufficio",

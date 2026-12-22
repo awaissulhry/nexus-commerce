@@ -22,8 +22,8 @@ import { startsWith, words } from './_harness/words'
  *       ALPHA-PO-0042"), never the office's SO- series; no Messages tab and no docked conversation — owb-po-f4b (owb-po6.4, design
  *       § 5d): the band's Chat opens the order's ONE conversation in the top bar's Chat panel, named as A knows the order, at 1440 px
  *       and at 1024 px alike; A writes there;
- *   2   the same buyer reports a quality problem on the order (Returns & claims' start, the claim's type): the case page docks its
- *       conversation the same way and A writes there;
+ *   2   the same buyer sends a return or claim from the order (s4, N29: the one window, a FREE row in its own words): the case page docks
+ *       its conversation and A writes there;
  *   3   the office (sales) opens the order on the record frame: the thread in the ONE chat panel (owr-s1-4), A's message in it; the reply to
  *       Brand Alpha goes through the send check, which lists A's contact only; a message "In the portal only" follows; the Head's ⋯
  *       holds Activity's doors (R-ACT): "Ask a partner to approve" opens the Ask dialog to Brand Alpha only (cancelled: every kind an
@@ -37,12 +37,12 @@ import { startsWith, words } from './_harness/words'
  *       "Record not found"), which never names another customer.
  * Writes outside the screens (no screen of this stage does them; set-up only): the brands' set-up (two-brands.ts), A's order (POST
  * /sales/orders/manual) and quote (POST /sales/quotes) as sales, the supplier portal and its order desk's invitation as the buyer with
- * their step-ups. A return (RMA) needs delivered goods (a shipment): the case of this stage is the claim, the other case kind of the
- * same Returns & claims pages (CaseRecordView, the same docked frame).
+ * their step-ups. The case of this stage is a return whose one row is a FREE row (s4): nothing of the order is delivered.
  */
 
 const PO = words('portal-orders')
 const RET = words('portal-returns')
+const GRID = words('returns-grid') // s4 (N28, N29): the returns sheet and its window
 const PORTAL = words('portal')
 const SUPPLIER = words('portal-supplier-orders')
 const BOX = words('record-thread-composer')
@@ -72,12 +72,14 @@ type Made = { id: string; number: string }
 
 /**
  * How customer A's portal names its order (B-TH-275, plan §0.5): "Your order <its own number>" when the order has the customer's own
- * count, else "Your order <its own reference>" — never the office's series. owr-s1-27: the band and the chat say it as
- * "<that name> · <subject>" (owr-s2-36 `orderTitleWith`, both doors); this world's order has no subject: "· New order".
+ * count, else "Your order <its own reference>" — never the office's series. owr-s1-27: the band says it as "<that name> · <subject>"
+ * (owr-s2-36 `orderTitleWith`, both doors); this world's order has no subject: PR-22 (#3344) — the band says the name alone, never
+ * "<name> · New order" (`portal-orders record.noSubject` is gone). FR-12 (R2 #8): the Chat panel's head names the chat by the same ONE
+ * rule (lib/chat-panel `titleOf` → `orderTitleWith`): the name alone too, never "<name> · New order".
  */
 function ownOrderName(): RegExp {
   const [before, after] = PO('record.titleRef', { ref: '§' }).split('§')
-  return new RegExp(`^${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')} · ${escape(PO('record.noSubject'))}$`)
+  return new RegExp(`^${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')}$`)
 }
 
 /** The page shows nothing of `brand` nor the run's own words of it; a screenshot for the record. */
@@ -115,6 +117,15 @@ async function writeIn(thread: Locator, text: string): Promise<void> {
   await portalBox(thread).fill(text) // owr-s1-26: the claim's dock a textbox, the order's panel the @ box
   await thread.getByRole('button', { name: RTP('send'), exact: true }).click()
   await seen(thread.getByText(text), 60_000)
+}
+
+/** Types in a cell of the first row of the lines grid in `window` (s4, N29): a double click opens it, Enter keeps what was typed. */
+async function typeInRow(window: Locator, column: string, text: string): Promise<void> {
+  const cell = window.locator(`.ag-row[row-index="0"] .ag-cell[col-id="${column}"]`).first()
+  await (await seen(cell, 60_000)).dblclick()
+  await window.page().keyboard.type(text)
+  await window.page().keyboard.press('Enter')
+  await expect(cell).toContainText(text.slice(0, 12), { timeout: 30_000 })
 }
 
 /** owr-s1-4 (moved): the office record's conversation in the ONE chat panel (the frame portals the page's thread into its record host). */
@@ -213,34 +224,34 @@ export default defineStage({
       await flow.shot(page, 'alpha-order-wrote')
     })
 
-    run.claim = await flow.step('customer A reports a quality problem on the order: the claim’s page docks its conversation; A writes there', async () => {
+    run.claim = await flow.step('customer A sends a return or claim from the order: the case’s page docks its conversation; A writes there', async () => {
       const { page } = alpha
-      // Returns & claims' start, opened on the claim's type for this order (`?start=COMPLAINT&order=`: an order line links here).
+      // s4 (N29): the ONE window "New return or claim"; an older link (`?start=COMPLAINT&order=`) opens it too. Nothing of this order is
+      // delivered yet, so the row is a FREE row in A's own words.
       await alpha.go(`/returns?start=COMPLAINT&order=${run.order.id}`)
-      const start = page.getByRole('dialog', { name: RET('start.title') })
+      const start = page.getByRole('dialog', { name: GRID('new.window.title') })
       await seen(start, 60_000)
-      await start.getByRole('textbox', { name: RET('start.description'), exact: true }).fill(CASE_TEXT)
-      await press(start.getByRole('button', { name: RET('start.next'), exact: true }))
-      await seen(start.getByText(RET('start.review.complaint')))
-      await press(start.getByRole('button', { name: RET('start.sendComplaint'), exact: true }))
-      // The end state says the case's number ("Complaint <number> opened": a case has no customer series of its own).
-      const [sentBefore, sentAfter] = RET('start.sent.complaint', { number: '§' }).split('§')
-      const sentLine = await seen(page.getByText(shaped(RET('start.sent.complaint'))), 60_000)
-      const number = new RegExp(`${escape(sentBefore!)}(.+?)${escape(sentAfter ?? '')}`).exec((await sentLine.textContent()) ?? '')?.[1]?.trim()
-      expect(number, 'the end state names the case').toBeTruthy()
-      const href = await page.getByRole('link', { name: RET('start.sent.openComplaint') }).first().getAttribute('href')
-      const id = /\/returns\/complaints\/([0-9a-f-]{36})/.exec(href ?? '')?.[1]
-      expect(id, `the end state opens the claim (${href})`).toBeTruthy()
-      await page.getByRole('link', { name: RET('start.sent.openComplaint') }).first().click()
-      await page.waitForURL(new RegExp(`/returns/complaints/${id}`), { timeout: 60_000 })
-      await seen(page.locator('.fw-pband').getByText(RET('record.titleComplaint', { number: number! })), 60_000)
+      const { reasons } = (await flow.read(page, '/portal/returns/returnable')) as { reasons: { words: { en: string }; needsNote: boolean }[] }
+      const reason = reasons.find((entry) => !entry.needsNote) ?? reasons[0]!
+      await typeInRow(start, 'item', CASE_TEXT)
+      await typeInRow(start, 'reason', reason.words.en)
+      if (reason.needsNote) await typeInRow(start, 'note', CASE_TEXT)
+      await typeInRow(start, 'pieces', '1')
+      const made = page.waitForResponse((answer) => answer.request().method() === 'POST' && new URL(answer.url()).pathname.endsWith('/portal/returns'), { timeout: 60_000 })
+      await press(start.getByRole('button', { name: GRID('new.window.send.portal_one', { count: 1 }), exact: true }))
+      const { return: sent } = (await (await made).json()) as { return: { id: string; number: string } }
+      await expect(start).toHaveCount(0, { timeout: 60_000 })
+      // The sheet holds the new case; its number opens the case's own page.
+      await (await seen(page.locator(`a[data-case="RETURN:${sent.id}"]`).first(), 60_000)).click()
+      await page.waitForURL(new RegExp(`/returns/${sent.id}`), { timeout: 60_000 })
+      await seen(page.locator('.fw-pband').getByText(RET('record.titleReturn', { number: sent.number })), 60_000)
       const dock = portalDock(page)
       await seen(dock, 60_000)
-      await expect(dock).toHaveAttribute('aria-label', RET('messages.labelComplaint', { number: number! }))
+      await expect(dock).toHaveAttribute('aria-label', RET('messages.labelReturn', { number: sent.number }))
       await writeIn(dock, CASE_MORE)
       await flow.settle()
       await flow.shot(page, 'alpha-claim-docked')
-      return { id: id!, number: number! }
+      return { id: sent.id, number: sent.number }
     })
 
     await flow.step('the office opens the order on the record frame: A’s message docked; the reply (A’s contact only), a portal message, Ask and Share to Brand Alpha only', async () => {
@@ -251,7 +262,9 @@ export default defineStage({
       const dock = officeDock(page)
       await seen(dock, 60_000)
       // owr-s1-27: the panel's ONE head names the chat "<number> · <subject>" (owr-s1-4 PanelHead; owr-s2-36) — this order's own.
-      await seen(dock.getByRole('group', { name: new RegExp(`^${escape(run.order.number)} · `) }), 60_000)
+      // FR-EC-3: this world's order has no subject, so by FR-12's ONE rule (`titleOf` → `orderTitleWith`) the head is the number
+      // alone, never "<number> · New order" (FR-12 moved the portal's names above; this office one was left at "<number> · ").
+      await seen(dock.getByRole('group', { name: run.order.number, exact: true }), 60_000)
       await seen(dock.getByText(FROM_ALPHA).first(), 60_000)
       // The thread holds this order's customer only: nothing of customer B anywhere on the page.
       expect(brandMarkersIn(await pageWords(page), BRAND_BETA), 'A’s order page shows customer B').toEqual([])
@@ -418,10 +431,10 @@ export default defineStage({
       // owb-po-f4b: nor a Chat door to it (the band's Chat is the order's only way to its conversation now).
       await expect(bandChatButton(beta.page), 'no Chat for an order that is not theirs').toHaveCount(0)
       await expect(chatPanel(beta.page).locator('.fw-cp-chat')).toHaveCount(0) // owr-s1-4: the panel's one chat
-      await refused(beta, `/returns/complaints/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta address of A claim')
+      await refused(beta, `/returns/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta address of A claim')
       await expect(portalDock(beta.page)).toHaveCount(0)
       await refused(beta, `/open/SalesOrder/${run.order.id}`, PO('record.missing'), PO('record.missingBody'), 'beta open A order')
-      await refused(beta, `/open/Complaint/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta open A claim')
+      await refused(beta, `/open/ReturnAuthorisation/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta open A claim')
       await refused(beta, `/open/Quote/${run.quote.id}`, PORTAL('record.missingTitle'), PORTAL('record.missing'), 'beta open A quote')
 
       // The supplier's order desk: its Home, then the generic page of each of A's records (no page of theirs: the summary refuses).
@@ -430,7 +443,7 @@ export default defineStage({
       await scanned(flow, desk.page, BRAND_ALPHA, ofAlpha, 'supplier home')
       await refused(desk, `/open/SalesOrder/${run.order.id}`, PORTAL('record.missingTitle'), PORTAL('record.missing'), 'supplier open A order')
       await refused(desk, `/open/Quote/${run.quote.id}`, PORTAL('record.missingTitle'), PORTAL('record.missing'), 'supplier open A quote')
-      await refused(desk, `/open/Complaint/${run.claim.id}`, PORTAL('record.missingTitle'), PORTAL('record.missing'), 'supplier open A claim')
+      await refused(desk, `/open/ReturnAuthorisation/${run.claim.id}`, PORTAL('record.missingTitle'), PORTAL('record.missing'), 'supplier open A claim')
     })
   },
 })

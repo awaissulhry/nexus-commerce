@@ -16,13 +16,15 @@ import {
   inviteAccountantBody,
   invitedAccountantAnswer,
 } from '@nexus/factory-domain/accounting/guest/contracts'
-import { defineContract, id, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { presignedView } from '../../../platform/files/contract'
 
 /** The route contracts of accountant access (B-W2b-201): the shapes are factory-domain's accounting/guest/contracts. */
 
 export const guestOverviewContract = defineContract({ response: { 200: guestOverviewAnswer } })
-export const guestPeriodContract = defineContract({ params: guestPeriodParams, response: { 200: guestPeriodAnswer } })
+/** N33 F4: `f` the filter bar's term over the period's e-invoices (./bar.ts); the files, the counts and the zips stay the whole period's. */
+export const guestPeriodContract = defineContract({ params: guestPeriodParams, querystring: input({ f: filterTerm() }), response: { 200: guestPeriodAnswer } })
 export const guestDownloadContract = defineContract({
   params: guestFileParams,
   body: guestDownloadBody,

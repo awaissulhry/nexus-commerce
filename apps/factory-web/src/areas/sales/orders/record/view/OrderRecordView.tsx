@@ -6,7 +6,7 @@ import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the ba
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, ToastProvider, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -22,7 +22,7 @@ import { ChangesTab } from '../changes/view/ChangesTab'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 import { OrderDialogs } from './Dialogs'
 import { LinesTab } from './LinesTab'
-import { LeaveConfirm } from './lines/SaveBar' // F-OL-07
+import { LeaveConfirm } from './lines/LeaveConfirm' // F-OL-07
 import { MoneyTab } from '../money/view/MoneyTab' // F-OM-101: the Money tab's layout (moved; one file per section)
 import { MoneyDialogs } from '../money/view/MoneyDialogs' // F-OM-101: the payment plan's windows, mounted once
 import { TakingOut } from '../money/view/FlowMoney' // owr-s2-4 step 4 (O15); gh-s1-money-tab (C9): on every tab
@@ -52,6 +52,9 @@ import { planningHref } from '../../../../../lib/production/work-order-acts/mode
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-210
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // F-OP-210
+import { StepChip } from '../../step/StepChip' // N16 (Session 3): the step set by hand — the header chip and its Undo
+import { StepWindow } from '../../step/StepWindow' // N16: Move to a step…
+import { stepOffered } from '../../step/model' // N16
 // ---- B-TH-256: what points at the order (its complaints and returns, planning's re-promises, the gates' refusals) ----
 import { DeclineDialog, GateNotices, LinksSaid, RePromiseNotices } from '../links/view/OrderLinks'
 import '../../orders.css'
@@ -72,7 +75,7 @@ import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 1
 import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
 import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait count in the Files tab's tone
 import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
-import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
+import { changesDotOf, orderNumberOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
 import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
@@ -103,8 +106,14 @@ import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files ta
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
 import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
+import { useMessageWords } from '../../../../../lib/order-message/words' // N15 (owner round 2026-12-17, Session 3)
+import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9
+import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton' // N14
+import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
+import { waitCountsOf } from '../../../../../lib/order-waits/model'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
+import { FloorChatDoor } from '../../../../_shared/chat-panel/FloorChatDoor' // session 5 N23
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a (S2's yes): the band's ref, the ONE rule of the customer's short name
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 // ---- end owb-of5
@@ -137,10 +146,14 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
 export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+  // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) are its own provider's, over every state of the page,
+  // so what was said stays while the order is read again (the DS fallback logged "no <ToastProvider> above it").
   return (
-    <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-      <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
-    </WithMessages>
+    <ToastProvider>
+      <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
+        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
+      </WithMessages>
+    </ToastProvider>
   )
 }
 
@@ -211,7 +224,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
   const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
+  const m = useMessageWords() // N15 (Session 3)
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
+  const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
   // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
@@ -311,8 +326,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // F-OP-301 (walk #1): the same call Overview's card and the Changes tab make (orderWaitingOf), so the three agree.
   const waiting = orderWaitingOf(order, model, locale)
   const waitingCard = production?.headline && waiting.status === 'ready' ? waiting.card : null
-  const changesCount = waitingCard ? changesBadgeOf(waitingCard) : null
-  const changesDot = waitingCard ? changesDotOf(waitingCard) : false
+  // N14 (Session 3): the Changes tab counts the order's own waiting rows — the ones for this reader (yellow), else the ones that wait on
+  // the customer (grey) — the same rows as the band's button, its window and the list's chip. An older answer without them: as before.
+  const waitRows = model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null
+  const changesCount = orderNumberOf(waitRows, waitingCard)
+  const changesDot = waitRows ? waitRows.forYou > 0 : waitingCard ? changesDotOf(waitingCard) : false
   // ---- end F-OP-117
   // ---- owr-s2-27 (look round 3 r3b; prototype rec.js:54 orderTabsOf + :22 recTabs): on the real page a count that NEEDS you is a chip
   // of the design's tone after the words — the customer tabs' own part (NeedTabLabel, owr-s2-29), one way for both pages: Changes yellow
@@ -439,6 +457,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
         // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
         ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
+        // N16 (owner round 2026-12-17, Session 3; D4): Move to a step… — orders.step (the Owner only for now), an order that may move.
+        ...(stepOffered(!!model.can.step, order.status) ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => setStepOpen(true) }] : []),
     ],
     edit: [
         ...(!isFinal(order) && model.can.manage
@@ -475,6 +495,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(firstWorkOrder && model.workOrderActs?.can.planning && !isFinal(order) ? [{ id: 'planning', label: t('wo.link.planning'), href: planningHref(model.prefix, firstWorkOrder.id) }] : []),
     ],
     copy: [
+        // N15 (owner round 2026-12-17, Session 3): the reader's own mark — the order's row is bold again until they open it.
+        ...(model.page?.mark ? [{ id: 'mark', label: m(model.page.unread ? 'mark.read' : 'mark.unread'), onSelect: () => model.page?.mark?.(!model.page.unread) }] : []),
         {
           id: 'copy',
           label: t('action.copyNumber'),
@@ -527,7 +549,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.flow ? (
                 // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order".
                 // owr-s2-36 step 2 (look round 6 B-4): the whole title is ONE bold run, as the design's band title (no lighter "· New order").
-                orderTitleWith(order.number, subject, f('owr.band.newOrder'))
+                orderTitleWith(order.number, subject)
               ) : (
                 <>
                   {order.number} <span className="fw-so-title-sub">· {subject ?? order.party?.legalName ?? '—'}</span>
@@ -536,7 +558,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             </span>
           ),
           // owb-of5 (L9): ONE state chip — the order's life in the nine words (the base's StateChip), never a second word map.
-          status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
+          // N16 (Session 3; pictures 01–03): while a step set by hand stands, ONE chip says it in that place — "Shipped · set by hand",
+          // Undo, "The facts say: …"; never a second chip beside the facts' own.
+          status: order.stepByHand ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} /> : <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
           ...(model.flow
             ? {
                 picture: (
@@ -552,6 +576,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
                     choices={model.flow.picture.choices}
                     upload={model.flow.picture.upload ?? null /* owr-s2-13 (step 3) */}
                     onSaved={actions?.flow?.onPictureSaved}
+                    changed={pictureChangeOf(order) /* N9 (Session 3) */}
                   />
                 ),
               }
@@ -605,7 +630,17 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {isMadeToMeasure(order) && <Tag tone="neutral">{t('record.madeToMeasure')}</Tag>}
             </>
           ),
-          primary,
+          // N14 (Session 3): first among the acts — "2 things wait for you", then "3 wait on <customer>"; both open the ONE window.
+          ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
+          // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
+          primary: model.flow ? (
+            <>
+              <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
+              {primary}
+            </>
+          ) : (
+            primary
+          ),
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
@@ -760,7 +795,29 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
           desk's "Done — tell the worker", mounted once for the page. */}
       <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
+      {/* N16 (Session 3): Move to a step… — the ONE window (the ⋯ opens it), mounted once for the page. */}
+      {stepOpen && (
+        <StepWindow
+          open
+          onClose={() => setStepOpen(false)}
+          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null, subject }]}
+          customers={order.party ? [customerNameOf(order.party)] : []}
+          prefix={model.prefix}
+          onDone={(words) => {
+            setStepOpen(false)
+            toast(words, 'success')
+            actions?.onReload?.()
+          }}
+        />
+      )}
       <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
+      {/* N14 (owner round 2026-12-17, Session 3): "Things that wait" — the ONE window, mounted once for the page. */}
+      {model.page ? (
+        <WaitsWindow
+          model={{ open: model.page.waits.open, side: 'office', order: order.number, subject, other: model.page.waits.other, waits: model.page.waits.rows }}
+          actions={{ onClose: model.page.waits.onClose, doors: model.page.waits.doors, ...(model.page.waits.onAllChanges ? { onAllChanges: model.page.waits.onAllChanges } : {}) }}
+        />
+      ) : null}
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}
       <MoneyDialogs order={order} model={model} actions={actions} />
@@ -770,7 +827,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       {/* F-OL-04: a line's options window (the line ⋯ of Lines and of Overview open it), mounted once for the page. */}
       {model.linesTab?.options}
       {/* F-OL-07: leaving the order by an in-app link with changes not saved asks first — on every tab, once for the page. */}
-      <LeaveConfirm order={order} tab={model.linesTab} actions={actions?.linesTab} />
+      <LeaveConfirm tab={model.linesTab} actions={actions?.linesTab} />
       {/* F-OP-101: Refuse… of an open yes (the page's one dialog slot). */}
       {model.dialog?.kind === 'refuseYes' && <RefuseYesDialog order={order} model={model} actions={{ onDialog: () => actions?.onDialog?.(null), yes: actions?.yes }} />}
       {/* F-SA-243: the ONE review window (Home › Approvals' own) opened on this page from its doors; Esc returns to the same tab. */}

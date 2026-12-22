@@ -1,12 +1,12 @@
-import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
+import { createElement, Fragment, type ReactNode } from 'react' // owb-po-lm3: the tab's dot and tinted count
 import { ArrowLeftRight, Plus } from 'lucide-react' // owb-po-lm5: the primary's icon · owb-po-lm2d: New order's plus
-import type { TabItem } from '@nexus/ui/components'
+import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
-import { openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
+import { countedLinesOf, depositsDueNow, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
 import { orderNameOf, orderTitleOf } from './model'
 import type { OrderWords } from './words'
@@ -97,11 +97,12 @@ export function orderTabsOf(input: {
   const href = (tab: RecordTab) => recordHref(input.prefix, input.record.order.id, tab)
   // owb-po-lm3 (LOOK MATCH, design `recTabs()` / `orderTabsOf('portal')`): the DS tab row as it is; a tab that needs you tints its count,
   // a tab with no count gets a small dot (Overview: the factory changed your order — yellow; late — red); a zero is no count.
-  const due = input.money ? openDeposits(input.record.deposits).length : 0
+  // End check (walk T4): only a payment asked now tints the count (a deposit whose day is ahead is later).
+  const due = input.money ? depositsDueNow(input.record.deposits, input.record.asOf).length : 0
   const overviewMark = input.toConfirm ? dot('yellow', t('tabs.toConfirmTip')) : input.record.order.design === 'WAITING_YOU' ? dot('pink', t('tabs.designTip')) : input.late ? dot('red', t('tabs.lateTip')) : null
   return [
     { id: 'overview', label: overviewMark ? createElement(Fragment, null, t('tabs.overview'), overviewMark) : t('tabs.overview'), href: href('overview') },
-    { id: 'lines', label: t('tabs.lines'), count: shownLinesOf(input.record.lines).length || null, href: href('lines') }, // w1.4: a charge line is not counted
+    { id: 'lines', label: t('tabs.lines'), count: countedLinesOf(input.record.lines).length || null, href: href('lines') }, // w1.4: a charge line is not counted
     // owb-po5.2: Money for a person who sees prices only (the customer's Designer has no tab); an open payment tints its count.
     ...(input.money ? [{ id: 'money', label: due > 0 ? createElement(Fragment, null, t('tabs.money'), tinted(due, 'yellow', t('tabs.payOpenTip'))) : t('tabs.money'), href: href('money') }] : []),
     { id: 'shipments', label: t('tabs.shipments'), count: input.record.shipments.shown || null, href: href('shipments') },
@@ -134,6 +135,10 @@ export function orderBandOf(input: {
   onAsk?: () => void
   /** owb-po5.1: the picture button (null: none); its `onOpen` null = a plain picture. */
   picture?: Omit<PortalBandPicture, 'recordId' | 'number'> | null
+  /** N14 (owner round 2026-12-17, Session 3; pictures 04–06): "⏳ N things wait for you" and "N wait on the factory", before Chat. */
+  lead?: ReactNode
+  /** N15: "Mark as not read" of an order with no message card (the card holds it otherwise: the design's band has no ⋯). */
+  more?: readonly MenuItemDef[]
 }): PortalBand {
   const { t, locale } = input.words
   const { record, facts } = input
@@ -167,7 +172,8 @@ export function orderBandOf(input: {
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
-    more: [],
+    more: input.more ?? [],
+    ...(input.lead ? { face: { lead: input.lead } } : {}),
     ask: { type: 'SalesOrder', id: order.id, label: name },
     // owb-po6.4: no docked conversation on the order page — the band's Chat opens the panel at this order's chat.
     chat: { type: 'SalesOrder', id: order.id, label: name },

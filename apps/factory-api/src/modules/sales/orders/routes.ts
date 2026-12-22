@@ -1,4 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
+import { orderLineLayoutContract } from '../portal-ordering/contract' // s2-grid (D4)
+import { setOrderLineLayout } from './line-layout' // s2-grid (D4)
 import { defineRoutes } from '../../../core/manifest'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -72,14 +74,21 @@ import { ordersReader } from './access'
 // owb-of1: the sheet, the band, Restrict, the notices, Download all, Give to the designer.
 import { orderSheetContract, requestBandContract } from './sheet-contract'
 import { orderSheet } from './sheet'
+import { markManyContract, markOrderContract, markRequestContract } from './seen-contract' // N15
+import { officeMark, officeMarkOne } from './seen' // N15
 import { requestBand } from './band'
 import { restrictOrder, restrictOrderContract } from './restrict'
+// N16 (owner round 2026-12-17, Session 3 PR 3): the step by hand — one order, many, and their Undo.
+import { setOrderStep, setOrderSteps, setStepContract, setStepManyContract, undoOrderStep, undoStepContract, undoStepGroup, undoStepGroupContract } from './step-set'
 import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, paymentNoticesContract } from './notices'
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
 import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerContract } from './designer'
 // owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
 import { addChargeContract, askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
 import { addCharge } from './add-charge' // owr-s2-9b G3
+import { askAgainStep } from './ask-again'
+import { askMailerOf } from './ask-revised'
+import { appClock } from '../../../platform/portal/tasks/clock'
 import { askAcceptance } from './ask-acceptance'
 import { askCustomer, customerAnswer, orderFloorAsks } from './floor-asks'
 // owr-s2-9c (O9): what waits on one customer, per open order.
@@ -113,6 +122,14 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   // owr-s2-24 (look W-14c): who "Give to the designer" lists — the designers only.
   app.get('/sales/orders/designer/people', { schema: designerPeopleContract }, async (request) => designerPeople(request, officeAuthOf(app).clock.now()))
   // ---- end owb-of1
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): not read — the person's own marks, of many rows (before /:orderId) and of one
+  app.post('/sales/orders/seen-many', { schema: markManyContract }, async (request) => officeMark(ordersReader(request), request.body.ids, 'SEEN'))
+  app.post('/sales/orders/unread-many', { schema: markManyContract }, async (request) => officeMark(ordersReader(request), request.body.ids, 'UNREAD'))
+  app.post('/sales/orders/:orderId/seen', { schema: markOrderContract }, async (request) => officeMarkOne(ordersReader(request), request.params.orderId, 'SEEN', 'Sales order'))
+  app.post('/sales/orders/:orderId/unread', { schema: markOrderContract }, async (request) => officeMarkOne(ordersReader(request), request.params.orderId, 'UNREAD', 'Sales order'))
+  app.post('/sales/order-requests/:requestId/seen', { schema: markRequestContract }, async (request) => officeMarkOne(ordersReader(request), request.params.requestId, 'SEEN', 'Order request'))
+  app.post('/sales/order-requests/:requestId/unread', { schema: markRequestContract }, async (request) => officeMarkOne(ordersReader(request), request.params.requestId, 'UNREAD', 'Order request'))
+  // ---- end N15
   // owr-s2-1 O5b (registered before /sales/orders/:orderId): the newest order-log lines across the orders the reader sees.
   app.get('/sales/orders/latest-changes', { schema: latestChangesContract }, async (request) => latestChanges(ordersReader(request), request.query))
 
@@ -137,7 +154,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" a change saved without the tick.
   app.post('/sales/orders/:orderId/ask-acceptance', { schema: askAcceptanceContract }, async (request) => askAcceptance(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   // owr-s2-9b G3 (walk 42): "Add a charge" — a charge line through the ONE amendment path (orders.manage + the price grain).
-  app.post('/sales/orders/:orderId/charges', { schema: addChargeContract }, async (request) => addCharge(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/:orderId/charges', { schema: addChargeContract }, async (request) => addCharge(request, request.params.orderId, request.body, idempotencyKeyFrom(request), appClock(app), askMailerOf(app, request)))
   // owr-s2-9 G1 (walk 88): the order's floor asks, "Ask the customer", "Give the answer to the floor".
   app.get('/sales/orders/:orderId/floor-asks', { schema: floorAsksContract }, async (request) => orderFloorAsks(ordersReader(request), request.params.orderId))
   app.get('/sales/customers/:partyId/customer-waits', { schema: customerWaitsContract }, async (request) => customerWaits(ordersReader(request), request.params.partyId)) // owr-s2-9c
@@ -169,7 +186,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
 
   app.post('/sales/orders/:orderId/amendments/preview', { schema: previewAmendmentContract }, async (request) => previewAmendment(request, request.params.orderId, request.body))
 
-  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request))))
+  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request), { asks: (context, order) => askAgainStep(request, context, order, 'WINDOW') })))
 
   app.post('/sales/orders/:orderId/close-lines', { schema: closeLinesContract }, async (request) => closeLines(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
@@ -219,7 +236,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/:orderId/milestones', { schema: orderMilestonesContract }, async (request) => orderMilestones(ordersReader(request), request.params.orderId))
 
   // B-SA-036 (Sales page plan N9, P14): the order's files by source group, and the walled opening of one.
-  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId))
+  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId, request.query)) // s3-files: + ?removed=true
   app.post('/sales/orders/:orderId/files/:fileId/open', { schema: openOrderFileContract }, async (request) => openOrderFile(ordersReader(request), request.params.orderId, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   // B-OP-050 (order page plan N7, R-14): the small previews and PDF links of the cards in view (≤ 24 ids, ≤ 8 addresses a call).
   app.post('/sales/orders/:orderId/files/previews', { schema: orderFilePreviewsContract }, async (request) => orderFilePreviews(ordersReader(request), request.params.orderId, request.body))
@@ -235,6 +252,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/:orderId/log', { schema: officeOrderLogContract }, async (request) => officeOrderLog(ordersReader(request), request.params.orderId, request.query))
   app.get('/sales/order-requests/:requestId/log', { schema: officeRequestLogContract }, async (request) => officeRequestLog(ordersReader(request), request.params.requestId, request.query))
   app.post('/sales/orders/:orderId/picture', { schema: orderPictureContract }, async (request) => setOrderPicture(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.put('/sales/orders/:orderId/line-layout', { schema: orderLineLayoutContract }, async (request) => setOrderLineLayout(request, request.params.orderId, request.body, idempotencyKeyFrom(request))) // s2-grid (D4)
   app.post('/sales/order-requests/:requestId/picture', { schema: requestPictureContract }, async (request) => {
     const { writer } = await officeDraftWriter(app, request, request.params.requestId, ORDERS_MANAGE)
     return setRequestPicture(writer, request.params.requestId, request.body, idempotencyKeyFrom(request))
@@ -247,4 +265,11 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.post('/sales/orders/:orderId/payment-notices/:noticeId/answer', { schema: answerNoticeContract }, async (request) => answerPaymentNotice(request, request.params.orderId, request.params.noticeId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/files/zip', { schema: orderFilesZipContract }, async (request, reply) => orderFilesZip(ordersReader(request), reply, request.params.orderId, idempotencyKeyFrom(request)))
   // ---- end owb-of1
+
+  // ---- N16 (owner round 2026-12-17, Session 3 PR 3; D1, D4): the step shown, set by hand (orders.step), and its Undo
+  app.post('/sales/orders/:orderId/step', { schema: setStepContract }, async (request) => setOrderStep(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/:orderId/step/undo', { schema: undoStepContract }, async (request) => undoOrderStep(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/step-many', { schema: setStepManyContract }, async (request) => setOrderSteps(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/step-many/:groupId/undo', { schema: undoStepGroupContract }, async (request) => undoStepGroup(request, request.params.groupId, idempotencyKeyFrom(request)))
+  // ---- end N16
 })

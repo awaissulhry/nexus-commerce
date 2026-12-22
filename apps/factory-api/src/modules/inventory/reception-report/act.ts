@@ -2,6 +2,7 @@ import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { demandOfKey, demandWords, receptionNoteText, REPORT_LIMITS, type NoteLine } from '@nexus/factory-domain/inventory/reception-report/rules'
+import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_RESERVE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -10,7 +11,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
 import { reserveInCommand } from '../reservations/reserve'
 import { RECEIPT_COLUMNS } from '../receipts/store'
-import { readReport, reportCan, visibleReceipt, type ReceptionReport } from './report'
+import { demandPlacesOf, demandsWalled, limitedReader, readReport, reportCan, visibleReceipt, type ReceptionReport, type ReportReader } from './report'
 
 /**
  * The reception report's two acts (B-W2b-300; SCM-119 "shown on the receipt and sent to the buyer"; design pop:rc-reception
@@ -34,22 +35,47 @@ export interface ReserveBody {
   readonly note?: string | null | undefined
 }
 
-/** The note's lines: what came, whom it serves (and what was reserved now), what is left to stock. */
-function noteLinesOf(report: ReceptionReport, reserved: ReadonlyMap<string, string>, locale: string): NoteLine[] {
+/**
+ * The note's lines: what came, whom it serves (and what was reserved now), what is left to stock. FR-1f (the brand wall): the
+ * note lies on the purchase order's thread, which people limited to some customers may read (those who reach the supplier), so
+ * it is written from the whole report (every customer's demands, whoever sends it) and names a work order or order only when
+ * `named` says every reader of that thread reaches it. The others are one neutral phrase per line — no number, no count, no
+ * quantity — and that line gives no figure to stock (it would tell, by difference, what they took). The reception report
+ * itself shows each reader the customers they reach.
+ */
+function noteLinesOf(report: ReceptionReport, reserved: ReadonlyMap<string, string>, locale: string, named: (key: string) => boolean): NoteLine[] {
   const en = locale.startsWith('en')
-  return report.lines.map((line) => ({
-    label: `${en ? 'Line' : 'Riga'} ${line.seq} ${line.item.code}${line.colour ? ` ${line.colour.code}` : ''}`,
-    received: line.received,
-    uom: line.item.baseUom,
-    serves: line.serves
-      .filter((serve) => new Dec(serve.open).gt(0) || new Dec(reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0').gt(0))
-      .map((serve) => ({
-        label: serve.workOrder ? demandWords(locale, { kind: 'WORK_ORDER', number: serve.workOrder.number }) : demandWords(locale, { kind: 'ORDER_LINE', number: serve.orderLine!.number, seq: serve.orderLine!.seq }),
-        open: serve.open,
-        reservedNow: reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0',
-      })),
-    left: Dec.max(0, new Dec(line.received).minus(line.serves.reduce((sum, serve) => sum.plus(new Dec(reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0')).plus(new Dec(serve.reservedHere)), new Dec(0)))).toFixed(4),
-  }))
+  return report.lines.map((line) => {
+    const waiting = line.serves.filter((serve) => new Dec(serve.open).gt(0) || new Dec(reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0').gt(0))
+    const others = waiting.some((serve) => !named(serve.key)) || line.serves.some((serve) => !named(serve.key) && new Dec(serve.reservedHere).gt(0))
+    return {
+      label: `${en ? 'Line' : 'Riga'} ${line.seq} ${line.item.code}${line.colour ? ` ${line.colour.code}` : ''}`,
+      received: line.received,
+      uom: line.item.baseUom,
+      serves: waiting
+        .filter((serve) => named(serve.key))
+        .map((serve) => ({
+          label: serve.workOrder ? demandWords(locale, { kind: 'WORK_ORDER', number: serve.workOrder.number }) : demandWords(locale, { kind: 'ORDER_LINE', number: serve.orderLine!.number, seq: serve.orderLine!.seq }),
+          open: serve.open,
+          reservedNow: reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0',
+        })),
+      left: Dec.max(0, new Dec(line.received).minus(line.serves.reduce((sum, serve) => sum.plus(new Dec(reserved.get(`${line.receiptLineId}|${serve.key}`) ?? '0')).plus(new Dec(serve.reservedHere)), new Dec(0)))).toFixed(4),
+      others,
+    }
+  })
+}
+
+/**
+ * FR-1f: the demands the note may name on the purchase order's thread: those of the thread's own party (the supplier, when it is
+ * also the customer) at the thread's company and site — every person who reads that thread reaches them. A work order of no
+ * customer is named to every-customer people only (B-PR-03), so not here either.
+ */
+async function threadNames(tools: CommandTools, report: ReceptionReport, thread: { readonly companyId: string | null; readonly siteId: string | null; readonly partyId: string | null }): Promise<(key: string) => boolean> {
+  const places = await demandPlacesOf(tools.tx, [...new Set(report.lines.flatMap((line) => line.serves.map((serve) => serve.key)))])
+  return (key) => {
+    const place = places.get(key)
+    return !!place && place.partyId !== null && place.partyId === thread.partyId && (thread.companyId === null || place.companyId === thread.companyId) && (thread.siteId === null || (place.siteId ?? report.receipt.siteId) === thread.siteId)
+  }
 }
 
 /** Inside a command: the note on the order's thread, naming the buyer when they may read it. */
@@ -65,7 +91,7 @@ async function sendInCommand(tools: CommandTools, context: OfficeContext, report
     direction: 'INTERNAL_NOTE',
     channel: 'APP',
     author: { kind: 'USER', id: context.actorId, name: author?.displayName ?? null },
-    bodyText: cleanBody(receptionNoteText(locale, { receipt: report.receipt.number, order: order.number, lines: noteLinesOf(report, reserved, locale), note })),
+    bodyText: cleanBody(receptionNoteText(locale, { receipt: report.receipt.number, order: order.number, lines: noteLinesOf(report, reserved, locale, await threadNames(tools, report, thread)), note })),
     mentions: buyer ? [buyer.id] : [],
   })
   return { messageId: message.id, told: buyer !== null }
@@ -78,8 +104,16 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
   if (body.demands.length === 0 || body.demands.length > REPORT_LIMITS.demands) throw new ValidationError(`Choose 1 to ${REPORT_LIMITS.demands} work orders or orders.`, [{ path: 'body/demands', message: `1 to ${REPORT_LIMITS.demands}.` }])
   const { result } = await command(caller, { name: 'inventory.reserveFromReception', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
-    const report = await readReport(tools.tx, receipt)
+    // FR-1f: the report as this person reads it (the demands of the customers they reach), proposed as they saw it.
+    const reader: ReportReader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
+    const report = await readReport(tools.tx, receipt, reader)
     if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no reception report.`)
+    // The whole report (every customer's demands), read before anything is reserved: what the note to the buyer is written from.
+    const whole = body.tellBuyer ? (limitedReader(reader) === null ? report : await readReport(tools.tx, receipt)) : null
+    // FR-1f, the wall stop: a demand of a customer the person does not reach — to read, or to reserve for — is refused before
+    // anything about it is read, in the words of a demand these goods do not serve (it never says the record exists).
+    const keys = body.demands.map((chosen) => chosen.key)
+    const walledOff = new Set([...(await demandsWalled(tools.tx, reader, receipt.siteId, keys)), ...(await demandsWalled(tools.tx, { actor: reader.actor, permission: INVENTORY_RESERVE }, receipt.siteId, keys))])
     const problems: Issue[] = []
     const reservationIds: string[] = []
     const reserved = new Map<string, string>()
@@ -88,7 +122,7 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
       const line = report.lines.find((entry) => entry.receiptLineId === chosen.receiptLineId)
       const serve = line?.serves.find((entry) => entry.key === chosen.key)
       const demand = demandOfKey(chosen.key)
-      if (!line || !serve || !demand) {
+      if (walledOff.has(chosen.key) || !line || !serve || !demand) {
         problems.push({ path: `body/demands/${index}`, message: 'Not a work order or order these goods serve.' })
         continue
       }
@@ -108,7 +142,8 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
     }
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cannot be reserved from this receipt.', problems)
     if (reservationIds.length === 0 && !body.tellBuyer) throw new ConflictError('Nothing of these goods is free for the chosen work orders or orders now: read the report again.')
-    const sent = body.tellBuyer && report.receipt.purchaseOrder ? await sendInCommand(tools, context, report, reserved, body.note) : null
+    // FR-1f: the note is written from the whole report as it stood before this reserve (see noteLinesOf).
+    const sent = body.tellBuyer && whole?.receipt.purchaseOrder ? await sendInCommand(tools, context, whole, reserved, body.note) : null
     tools.audit({ action: 'inventory.receptionReported', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { reservationIds, reserved: Object.fromEntries(reserved), skipped, messageId: sent?.messageId ?? null, buyerTold: sent?.told ?? false } })
     tools.emit({ type: 'inventory.reception_reported', subject: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, payload: { receiptId: receipt.id, purchaseOrderId: report.receipt.purchaseOrder!.id, reservationIds, messageId: sent?.messageId ?? null } })
     return { reservationIds, skipped, sent: sent ? { messageId: sent.messageId, buyerTold: sent.told } : null }
@@ -121,6 +156,7 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
   const { context, receipt: seen } = await visibleReceipt(caller, receiptId)
   const { result } = await command(caller, { name: 'inventory.sendReceptionReport', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
+    // FR-1f: the note is written from the whole report and names only what every reader of the thread reaches (noteLinesOf).
     const report = await readReport(tools.tx, receipt)
     if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no buyer to tell.`)
     if (!reportCan(context, report).send) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.")

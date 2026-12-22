@@ -1,15 +1,18 @@
 'use client'
 
-import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, ShieldCheck, ShoppingBag, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, ShieldCheck, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
+import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import type { HandPersonRow } from '../../../lib/team-hand/model'
 import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from '../../basket/home/view/DepartmentPick'
 import { ForYouList, handoverTimeOf, type ForYouPending } from '../../basket/home/view/ForYouList'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
+import { floorTime } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import type { HomeChain } from '../../chains/model'
@@ -18,7 +21,7 @@ import type { TeamCardModel } from '../team-card'
 import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
 import { basketNameOf } from '../../basket/model'
-import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
+import { FloorEmpty, LeadRow, PersonChips, SectionHead, ToneChip, type RowLook } from './parts'
 // owr-s5-6 (F3; P/fplus.js handCard): the note's topic chips (each its icon and the window's word) and its Voice chip.
 import { HAND_ICON, HAND_NS, handTopicsOf, type HandIcon } from '../handover'
 import '../handover.css'
@@ -31,28 +34,25 @@ import { ChainStepName } from '../../chains/view/ChainStepName' // owr-s5-f2: th
  * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
  * ordGroups; P/fplus.js leaderToday, whoHas, handCard; P/teams.js leaderTeamCard) — ONE heading, about 1.8 screens:
  *   the parts   a grey track with the open part as a white pill: Baskets (its count) · Team
- *   Baskets     the four numbers of the TEAM in ONE row, each tinted by its meaning (a tap = those baskets; never a number of one
+ *   Baskets     the five numbers of the TEAM in ONE row, each tinted by its meaning (a tap = those baskets; never a number of one
  *               person) · For you · the team's baskets BY ORDER (the order's picture and code on top, "Late" there): a row opens the
- *               basket, its step on the right is a button (→ the Steps window); "Change all" on an order of more than one basket
- *   Team        the team card (its picture, name, orders · baskets, its people's letters, people missing today) · Done today · Asks ·
- *               Who has what (a person → a basket → given) · the chain · the handover note
+ *               basket, its step on the right is a button (→ the Steps window); under each order's head "Change all 3" and "Give the
+ *               order…" (S5 N27: on every order with a basket; the number is every basket the act changes)
+ *   Team        S5 N25 (owner round 2026-12-17; picture floor-team): the team card (its picture, name, orders · baskets · people) · Who
+ *               has what (each person: the baskets they work on, the ones given to them today, Free, Not signed in today — codes, never
+ *               a count; a tap opens the person window) · people missing today and Ask the office · Done today · Asks · the chain · the
+ *               handover note
  * owb-fl-lm4 (P/teams.js leaderTeamCard): the team card's writes — "People missing today" with − (held at 0) · the number · + (held
  * at 9), square buttons, and ONE purple "Ask the office for help" (→ the window of three asks); while the team has an open ask, a
  * yellow "The office is told" in its place; the ticks of the last tap under it.
- * owb-fl-lm7 (P/fsteps.js leaderHome, P/fplus.js handCard; v2.css .fsegs, .ftoday.c4): "Baskets" on one line; the four numbers 26 px over
- * 13 px words; the empty Baskets part says only "No basket here now"; a handover note new for this leader stands in For you, purple,
+ * owb-fl-lm7 (P/fsteps.js leaderHome, P/fplus.js handCard; v2.css .fsegs, .ftoday.c4): "Baskets" on one line; the numbers over their
+ * words; the empty Baskets part says only "No basket here now"; a handover note new for this leader stands in For you, purple,
  * with "✓ Seen"; the Team part's note ends with "✓ Seen" (a button, then a chip once seen — on THIS device only, settle 12).
  * No scan box here (the phone's Scan is in the bottom bar) and no old tablet links. View only.
  */
 
-export interface LeaderPerson {
-  readonly key: string
-  readonly label: string
-  /** The basket the person holds now, with the tone of its department; null: free. */
-  readonly holds: { readonly code: string; readonly tone: DepartmentTone } | null
-  /** owr-s5-f3 (look18 N2): holds none of this team's but works another team's basket now (never named). */
-  readonly elsewhere?: boolean
-}
+/** S5 N25: a person of Who has what, as the shared part reads them (lib/team-hand/model handPeopleOf). */
+export type LeaderPerson = HandPersonRow
 
 export interface LeaderGroup {
   readonly group: OrderGroup
@@ -71,12 +71,18 @@ export interface LeaderHomeViewModel {
   readonly forYou: readonly ForYouItem[]
   readonly groups: readonly LeaderGroup[]
   readonly total: number
+  /** N27: the name of the department the Baskets part shows (the phone's head); null or absent: All departments. */
+  readonly department?: string | null
   readonly readAt: number
   readonly people: readonly LeaderPerson[]
   /** The site names no workers: Who has what says so (no give to a person there). */
   readonly noNames?: boolean
-  /** The team's orders and baskets (the team card). */
-  readonly load: { readonly orders: number; readonly baskets: number }
+  /** The team's orders, baskets and people (the team card). */
+  readonly load: { readonly orders: number; readonly baskets: number; readonly people?: number }
+  /** S5 N25: no network — the team as this phone read it last, at this time (ms); null or absent: read just now. */
+  readonly keptAt?: number | null
+  /** S5 N27: the team has more baskets than one read carries: said in words. */
+  readonly more?: boolean
   /** The asks that wait for the leader. */
   readonly asks: number
   /** The chain this phone belongs to (its name), or null: no chain part. */
@@ -106,6 +112,8 @@ export type LeaderHomeAction =
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   | { readonly type: 'step'; readonly code: string }
   | { readonly type: 'changeAll'; readonly key: string }
+  // S5 N27: Give the order… (every open basket of it to one person).
+  | { readonly type: 'giveOrder'; readonly key: string }
   | { readonly type: 'person'; readonly key: string }
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
@@ -127,7 +135,7 @@ export type LeaderHomeAction =
 const HAND_ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: ShieldCheck, more: Ellipsis }
 
 /** The tone of a number with something in it (P/fplus.js leaderToday K); a zero is slate. */
-const NUMBER_TONE: Readonly<Record<TeamFilter, DepartmentTone>> = { working: 'cyan', waiting: 'slate', late: 'red', problem: 'red' }
+const NUMBER_TONE: Readonly<Record<TeamFilter, DepartmentTone>> = { working: 'cyan', given: 'violet', waiting: 'slate', late: 'red', problem: 'red' }
 
 export function LeaderHomeView({ model, onAction, onFrame }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -152,6 +160,14 @@ export function LeaderHomeView({ model, onAction, onFrame }: { readonly model: L
               {tb('homePage.retry')}
             </FloorButton>
           </FloorState>
+        ) : null}
+        {model.state === 'ready' && model.team && model.keptAt ? (
+          <p role="status" className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <CloudOff />
+            </span>
+            {tb('leader.keptRead', { time: floorTime(model.keptAt, { locale: model.locale }) })}
+          </p>
         ) : null}
         {model.state === 'ready' && model.team ? model.part === 'baskets' ? <BasketsPart model={model} onAction={onAction} /> : <TeamPart model={model} team={model.team} onAction={onAction} /> : null}
       </div>
@@ -205,7 +221,16 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : null}
       {model.groups.length === 0 ? (
         model.team?.team ? (
-          <FloorEmpty title={tl('leader.empty')} />
+          model.department && !model.filter ? (
+            // N27: none of the team's baskets is in the department picked — say so, and offer All departments (one tap, no network).
+            <FloorEmpty title={tl('leader.emptyDept', { dept: model.department })}>
+              <FloorButton size="md" variant="secondary" icon={<Layers />} onClick={() => onAction({ type: 'pickAll' })}>
+                {tb('dept.all')}
+              </FloorButton>
+            </FloorEmpty>
+          ) : (
+            <FloorEmpty title={tl('leader.empty')} />
+          )
         ) : (
           <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
         )
@@ -233,11 +258,17 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
                       ))}
                   </span>
                 </span>
-                {group.rows.length > 1 ? (
-                  <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>
-                    {tb('leader.changeAll')}
+                {/* S5 N27 (picture floor-baskets): two equal buttons on every order; the number is every basket Change all changes. */}
+                <span className="fw-ld-group-acts">
+                  <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Layers />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>
+                    {tb('leader.changeAll', { count: group.order.baskets.length })}
                   </FloorButton>
-                ) : null}
+                  {group.order.salesOrderId ? (
+                    <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Users />} onClick={() => onAction({ type: 'giveOrder', key: group.key })}>
+                      {tb('leader.giveOrder')}
+                    </FloorButton>
+                  ) : null}
+                </span>
               </div>
               {rows.map((look) => (
                 <LeadRow key={look.key} look={look} now={model.readAt} stepLabel={tb('stepBar.changeLabel', { code: basketNameOf(look.code) })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: look.code })} onStep={() => onAction({ type: 'step', code: look.code })} />
@@ -246,6 +277,14 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
           ))}
         </div>
       )}
+      {model.more ? (
+        <p role="status" className="fw-floor-notice" data-tone="warning">
+          <span className="fw-floor-inline-icon" aria-hidden="true">
+            <CircleAlert />
+          </span>
+          {tb('leader.more')}
+        </p>
+      ) : null}
     </>
   )
 }
@@ -262,18 +301,40 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
             <PeoplePicture source={{ name: team.team.name, who: 'team', ...teamPictureOf(team.team) }} size="md" nameBeside />
             <span className="fw-ld-team-name">
               <span className="fw-ld-team-title">{team.team.name}</span>
-              <span className="fw-ld-team-load" aria-label={tl('leader.load', { orders: model.load.orders, baskets: model.load.baskets })}>
-                <ShoppingBag aria-hidden="true" /> {model.load.orders} · <Package aria-hidden="true" /> {model.load.baskets}
+              <span className="fw-ld-team-load">
+                {[tb('leader.teamOrders', { count: model.load.orders }), tb('leader.orderBaskets', { count: model.load.baskets }), ...(model.load.people ? [tb('leader.teamPeople', { count: model.load.people })] : [])].join(' · ')}
               </span>
             </span>
-            {model.people.length > 0 ? (
-              <span className="fw-ld-faces" aria-hidden="true">
-                {model.people.slice(0, 6).map((person) => (
-                  <PeoplePicture key={person.key} source={{ name: person.label }} size="md" nameBeside />
-                ))}
-              </span>
-            ) : null}
           </div>
+        </div>
+      ) : (
+        <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
+      )}
+      {model.people.length > 0 ? (
+        <>
+          <h2 className="fw-ld-sect">{tb('leader.whoHas')}</h2>
+          <div className="fw-ld-card-box fw-ld-who">
+            {model.people.map((person) => (
+              <FloorButton key={person.key} className="fw-ld-who-row is-team" aria-label={personSaid(person, tb)} onClick={() => onAction({ type: 'person', key: person.key })}>
+                <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
+                <bdi className="fw-ld-who-name">{person.mine ? tb('leader.you') : person.label}</bdi>
+                <span className="fw-ld-who-holds">
+                  <PersonChips person={person} />
+                </span>
+                <ChevronRight aria-hidden="true" className="fw-ld-who-go" />
+              </FloorButton>
+            ))}
+          </div>
+          <p className="fw-ld-who-hint">{tb('leader.tapPerson')}</p>
+        </>
+      ) : team.team ? (
+        <>
+          <h2 className="fw-ld-sect">{tb('leader.whoHas')}</h2>
+          <FloorEmpty icon={<Users />} title={model.noNames ? tb('give.noNames') : tb('give.nobody')} next={model.noNames ? null : tl('leader.nobodyNext')} />
+        </>
+      ) : null}
+      {team.team ? (
+        <div className="fw-ld-card-box fw-ld-team">
           {model.teamCard ? (
             <TeamCardWrites card={model.teamCard} onAction={onAction} />
           ) : (
@@ -285,9 +346,7 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
             </div>
           )}
         </div>
-      ) : (
-        <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
-      )}
+      ) : null}
       <div className="fw-ld-line">
         <ToneChip tone="emerald" icon={<CircleCheck />}>
           {tl('leader.doneToday')} <b>{team.doneToday}</b>
@@ -296,38 +355,6 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
           {tl('leader.asks')} <b>{model.asks}</b>
         </ToneChip>
       </div>
-      {model.people.length > 0 ? (
-        <>
-          <h2 className="fw-ld-h2">{tb('leader.whoHas')}</h2>
-          <div className="fw-ld-card-box fw-ld-who">
-            {model.people.map((person) => (
-              <FloorButton key={person.key} className="fw-ld-who-row" onClick={() => onAction({ type: 'person', key: person.key })}>
-                <PeoplePicture source={{ name: person.label }} size="md" nameBeside />
-                <bdi className="fw-ld-who-name">{person.label}</bdi>
-                <span className="fw-ld-who-holds">
-                  {person.holds ? (
-                    <ToneChip tone={person.holds.tone}>
-                      <bdi>{basketNameOf(person.holds.code)}</bdi>
-                    </ToneChip>
-                  ) : person.elsewhere ? (
-                    <ToneChip tone="slate">{tb('give.elsewhere')}</ToneChip>
-                  ) : (
-                    <ToneChip tone="emerald" icon={<Check />}>
-                      {tb('give.free')}
-                    </ToneChip>
-                  )}
-                </span>
-                <ChevronRight aria-hidden="true" className="fw-ld-who-go" />
-              </FloorButton>
-            ))}
-          </div>
-        </>
-      ) : team.team ? (
-        <>
-          <h2 className="fw-ld-h2">{tb('leader.whoHas')}</h2>
-          <FloorEmpty icon={<Users />} title={model.noNames ? tb('give.noNames') : tb('give.nobody')} next={model.noNames ? null : tl('leader.nobodyNext')} />
-        </>
-      ) : null}
       {model.chain ? (
         <>
           <span className="fw-ld-cap">
@@ -394,6 +421,21 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
       ) : null}
     </>
   )
+}
+
+/** S5 N25: what a person's row says to a screen reader: the name, then the codes with the word the icon stands for. */
+function personSaid(person: LeaderPerson, tb: Translate): string {
+  const codes = (list: readonly string[]): string => list.map(basketNameOf).join(', ')
+  const running = person.working.filter((one) => !one.paused).map((one) => one.code)
+  const paused = person.working.filter((one) => one.paused).map((one) => one.code)
+  return [
+    person.mine ? tb('leader.you') : person.label,
+    ...(running.length > 0 ? [tb('leader.hasWorking', { codes: codes(running) })] : []),
+    ...(paused.length > 0 ? [tb('leader.hasPaused', { codes: codes(paused) })] : []),
+    ...(person.given.length > 0 ? [tb('leader.hasGiven', { codes: codes(person.given) })] : []),
+    ...(person.elsewhere ? [tb('give.elsewhere')] : []),
+    ...(person.away ? [tb('leader.away')] : person.free ? [tb('give.free')] : []),
+  ].join(' · ')
 }
 
 /**

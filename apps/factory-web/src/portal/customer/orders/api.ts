@@ -1,10 +1,13 @@
+import { boxesSchema } from '../../../lib/box-receipt/api' // box labels with a QR
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owb-po6.1
 import { z } from 'zod'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // session 2 PR 2 (N13): a line's kind
 import { CUSTOMER_SHIPMENT_STATUSES, SHIPMENT_MILESTONES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // F-OC fx4: the party's own order number
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317
+import { putToStore, sha256Hex } from '../../../record-panels/store' // s3-files: Replace… (a new version's bytes)
 // F-PR-13: the production asks (B-PR-25), the freeze states and the sample kinds, as the API names them.
 import { ASK_SAMPLE_KINDS, ASK_VERDICT_CODES } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-SA-046b: which pieces a design change is for.
@@ -17,7 +20,12 @@ import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/
 // owb-po7: the life word of a sheet row and the own columns of its lines.
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { ownColumnSchema, ownValueSchema } from '../../../lib/order-lines/schema'
+import { gridLineShape } from '../../../lib/lines-grid/order/schema'
+import type { FileRoutes } from '../../../lib/lines-grid/draft/use-draft-files'
+import { lineLayoutSchema, lineShipToSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 import { SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // pp-w1 (w1.4, O3-B1): + FEE, a charge line
+import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
+import { waitCountsField, waitsField } from '../../../lib/order-waits/schema' // N14
 
 /**
  * Every call of the customer's Orders & tracking (B-W2b-191, SCR-184; design portal.customer.orders), each answer checked
@@ -86,6 +94,8 @@ const sheetLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
   model: z.object({ kind: z.enum(['OWN', 'RANGE', 'NEW', 'TEXT']), words: z.string().nullable(), garmentType: z.string().nullable() }),
+  /** Session 2 PR 2 (N13): the product the line names, its name and kind apart; null: the customer's own words; absent: an older answer. */
+  product: z.object({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES).nullable().catch(null) }).nullable().optional().catch(undefined),
   material: z.string().nullable(),
   sizes: z.string().nullable(),
   pieces: z.number(),
@@ -139,6 +149,14 @@ const sheetFacts = {
   lastNews: z.object({ action: z.string(), at: z.string() }).nullable().optional().catch(undefined),
   /** owr-s2-40 (D3 a): the pair the row's picture place draws — its first product line's, while no picture of its own is chosen. */
   pictures: sheetPair,
+  // ---- N15 · N32 · N14 (owner round 2026-12-17, Session 3 PR 2; contract § 9.2): the factory did something since this person last opened it
+  // (the row is bold) and what — it confirmed the order, new files, new messages; the first words of the message; what waits for the
+  // customer and on the factory. Absent: an older answer.
+  unread: z.boolean().optional().catch(undefined),
+  news: z.object({ newOrder: z.boolean().default(false), newFiles: z.number().default(0), newMessages: z.number().default(0) }).optional().catch(undefined),
+  snippet: z.string().nullable().optional().catch(undefined),
+  ...waitCountsField,
+  // ---- end N15
 }
 // ---- end owb-po7
 export const orderRowSchema = z.object({
@@ -159,7 +177,8 @@ export const orderRowSchema = z.object({
   promiseMoved: z.boolean(),
   movedLately: z.boolean(),
   requestedDate: z.string().nullable(),
-  pieces,
+  // Next round 2026-12-18 (PR-2's leftover): + the pieces closed short (goods only); absent from an older answer (none).
+  pieces: pieces.extend({ closedShort: z.number().optional().catch(undefined) }),
   netAmount: price,
   currency: z.string(),
   // pg-w2 (D6): a parcel is named by its order ("Your order 12 · parcel 2"), never the office's shipment series: `number` is null
@@ -213,9 +232,11 @@ export const fetchOrders = (api: ApiClient, query: { chip?: OrderChip | null; q?
 // ── B-TH-246: the customer's own sheet (GET /portal/sales-orders/sheet: the list's rows with the portal columns) ──
 // pg-w2: the chip is the server's own word for a group (sheetChipOf: OPEN, REQUESTED, CONFIRMED …): text, the server checks it.
 /** owb-po7: `drafts` asks the party's DRAFT rows too (owb-po1's opt-in flag; they come on the first page of OPEN and ALL only). */
-export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: string | null; offset?: number; limit?: number; drafts?: boolean }, signal?: AbortSignal): Promise<OrdersRead> =>
+/** N33: `f` the filter bar's term (the server keeps the rows by it before the search and the page). */
+// PR-16: `withdrawn` — the party's withdrawn and refused requests as rows too (life WITHDRAWN: the ‹Withdrawn n› chip shows them; never counted).
+export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: string | null; f?: string; offset?: number; limit?: number; drafts?: boolean; withdrawn?: boolean }, signal?: AbortSignal): Promise<OrdersRead> =>
   api.get('/portal/sales-orders/sheet', {
-    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, limit: query.limit ?? PAGE_SIZE, offset: query.offset ?? 0, drafts: query.drafts ? 'true' : undefined },
+    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, limit: query.limit ?? PAGE_SIZE, offset: query.offset ?? 0, drafts: query.drafts ? 'true' : undefined, withdrawn: query.withdrawn ? 'true' : undefined },
     schema: ordersSchema,
     signal,
   })
@@ -224,11 +245,11 @@ export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: st
  * "Download (Excel)": the server writes the file in the customer's own scope (its rows and its columns only; never the office's
  * export job, Owner decision 13) — the group shown and the search, every row (Z8: under Requests the order requests only).
  */
-export async function downloadSheet(api: ApiClient, query: { chip: string | null; q: string | null; format: 'XLSX' | 'CSV'; locale: 'it' | 'en' }): Promise<{ bytes: Uint8Array; fileName: string | null; contentType: string }> {
+export async function downloadSheet(api: ApiClient, query: { chip: string | null; q: string | null; f?: string; format: 'XLSX' | 'CSV'; locale: 'it' | 'en' }): Promise<{ bytes: Uint8Array; fileName: string | null; contentType: string }> {
   let disposition: string | null = null
   let contentType = query.format === 'XLSX' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv;charset=utf-8'
   const bytes = await api.bytes('/portal/sales-orders/sheet/download', {
-    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, format: query.format, locale: query.locale },
+    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, format: query.format, locale: query.locale },
     onHeaders: (headers) => {
       disposition = headers.get('content-disposition')
       contentType = headers.get('content-type') ?? contentType
@@ -266,12 +287,14 @@ const sizeRow = z.object({ size: z.string().nullable(), ordered: z.number(), shi
 const linePicture = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() })
 
 export const orderLineSchema = z.object({
+  ...gridLineShape, // session 2 PR 4: what the Lines grid reads (the line's state, its own note, material, size and address in words)
   id: z.string(),
   seq: z.number(),
   // pp-w1 (w1.4, O3-B1): every kind the API sends — a charge line (FEE) no longer fails the whole page; Lines and the tab strip skip
   // it (shownLinesOf), the order's totals count it, the change rules never list it.
   kind: z.enum(SALES_LINE_KINDS),
-  style: named.nullable(),
+  // session 2 PR 4: + the product's id (absent from an older answer: the grid then offers no list for the line).
+  style: named.extend({ id: z.string().optional() }).nullable(),
   colourway: named.nullable(),
   // owr-b-83 (F16, S6): the line's LEATHER by name (the ONE reader the office's order page reads); null: not decided yet; absent from an
   // older answer (the page then says "Not decided yet").
@@ -286,12 +309,17 @@ export const orderLineSchema = z.object({
   requestedDate: z.string().nullable(),
   promiseDate: z.string().nullable(),
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count. */
+  takenOut: z.boolean().optional(),
   sizes: z.array(sizeRow),
   pieces,
   // owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later; absent from an older answer (none).
   piecesToFollow: z.number().int().optional().catch(undefined),
   // owr-s1-ordwait (S4's A19 "Price to follow"): the factory still sets this line's price — only for a reader who sees prices; absent otherwise.
   priceToFollow: z.boolean().optional().catch(undefined),
+  // Next round 2026-12-18 (Owner Q1 = A): a charge the factory credited ("Cancelled charges", never "Cancelled pieces") — only for a reader who
+  // sees prices; absent otherwise (and from an older answer: not credited).
+  feeCredited: z.boolean().optional().catch(undefined),
   // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
   // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
@@ -351,6 +379,13 @@ export const orderRecordSchema = z.object({
     version: z.number(),
     // F-OM-204 (B-OM-005): what is still to pay on the order, by the office's own rule (a cancelled order owes 0; the price grain).
     stillToPay: price,
+    // Next round 2026-12-18 (A4): what was paid on the order — the server's own figure (the Money tab's `paid`), never the total less still
+    // to pay (that counted cancelled pieces, credit notes and write-offs as paid). Without the price grain, or from an older answer: absent.
+    paid: price,
+    // Next round 2026-12-18 (Owner Q1 = A): what the order will never bill — pieces closed short and credited charges (the server's ONE rule,
+    // the Money tab's NEVER_BILLED row, positive here). The total stays the agreed one; the Overview names its parts after it (the credited
+    // charges by the lines' `feeCredited`). Absent: no price grain, or an older answer (no line).
+    neverBilled: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
@@ -368,6 +403,8 @@ export const orderRecordSchema = z.object({
     // complaints by kind (only for who reads them). Absent (an older answer): no row.
     labelWaits: z.number().int().min(0).optional().catch(undefined),
     openClaims: z.array(z.enum(['RETURN', 'COMPLAINT'])).optional().catch(undefined),
+    /** Session 2 PR 4: the Lines grid's columns on this order (both doors read it). */
+    lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),
@@ -380,7 +417,13 @@ export const orderRecordSchema = z.object({
   pieces: pieces.extend({ closedShort: z.number() }),
   /** B-PR-40: the customer's own share level (C1); …/progress answers when shares(level, 'progress'). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS),
+  // Next round 2026-12-18 (D3): the order has a production part (GET /portal/production/:orderId answers it); false: the page asks nothing.
+  // Absent from an older answer: the page asks, as before.
+  hasProduction: z.boolean().optional().catch(undefined),
   shipments: z.object({ shown: z.number(), onTheWay: z.number() }),
+  // N32 · N9 · N14 (contract § 9.1): your message (null: no card), who chose the picture ("The factory" for our side), what waits. Absent: older.
+  ...messageFields,
+  ...waitsField,
   live,
 })
 export type OrderRecord = z.infer<typeof orderRecordSchema>
@@ -430,6 +473,8 @@ export const shipmentSchema = z.object({
   // not on the warehouse way (or the server not there yet) — no label card. `version`: the shipment as read (the label sends it back).
   atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional().catch(undefined),
   version: z.number().optional(),
+  // Box labels with a QR: what is in each box and which arrived; null: no boxes (absent: a server before it).
+  boxes: boxesSchema.nullable().optional(),
 })
 export type ShipmentRead = z.infer<typeof shipmentSchema>
 
@@ -491,6 +536,10 @@ export const rulesSchema = z.object({
       sizes: z.array(z.object({ size: z.string(), quantity: z.number(), offered: z.boolean() })),
       change: verdict,
       cancel: verdict,
+      /** Session 2 PR 4: may the line's note, material and own address be asked to change (an older answer: as `change`). */
+      note: verdict.optional().catch(undefined),
+      material: verdict.optional().catch(undefined),
+      address: verdict.optional().catch(undefined),
       cancelFee: price,
       // F-PR-13 (B-PR-25): per size what the freeze rules hold now; whether the line may ship first and take each kind of sample.
       frozen: z.array(z.object({ size: z.string(), freeze })).optional(),
@@ -503,11 +552,14 @@ export const rulesSchema = z.object({
       picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional(),
     }),
   ),
-  cancelFee: z.object({ pct: z.string().nullable(), words, currency: z.string(), wholeOrderFee: price }).optional(),
+  // owr-s3-asks: the percent and its words are prices too (absent without the price right).
+  cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), wholeOrderFee: price }).optional(),
   reasons: z.array(z.object({ code: z.string(), words, needsNote: z.boolean() })),
   addresses: z.array(address),
   noWithdrawal: words.nullable(),
   openRequestId: z.string().nullable(),
+  /** Session 2 PR 4: a change waits — one asked now is ADDED to it (the words before Send); null: it is asked alone. */
+  addsTo: z.object({ requestId: z.string(), words }).nullable().optional().catch(undefined),
   // F-PR-13 (B-PR-25): the production asks — each open or not by the customer's limits (RUSH only while its urgency switch is on),
   // what the rules say of it now and the one that waits; what the freeze rules hold of the order's date and delivery address.
   asks: z.array(z.object({ kind: z.enum(PRODUCTION_REQUEST_KINDS), words, open: z.boolean(), verdict: askVerdict, waitingRequestId: z.string().nullable() })).optional(),
@@ -539,7 +591,12 @@ export const changeRequestSchema = z.object({
   status: z.enum(REQUEST_STATUSES),
   words,
   askedAt: z.string(),
-  cells: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), before: z.number(), asked: z.number() })),
+  cells: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), before: z.number(), asked: z.number(), /** The other colour a change asks the line in. */ askedColourway: named.nullable().optional() })),
+  /** Session 2 PR 4: what a change asks of a line as a whole, each with what the line says now (null: not asked). */
+  lineFields: z
+    .array(z.object({ lineId: z.string(), seq: z.number(), note: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), materialText: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), shipTo: z.object({ now: lineShipToSchema.nullable(), asked: lineShipToSchema.nullable(), addressId: z.string().nullable() }).nullable() }))
+    .optional()
+    .catch(undefined),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
   shipTo: address.nullable(),
@@ -549,7 +606,7 @@ export const changeRequestSchema = z.object({
   answer: z.string().nullable(),
   answeredAt: z.string().nullable(),
   withdrawnAt: z.string().nullable(),
-  cancelFee: z.object({ pct: z.string().nullable(), words, currency: z.string(), totalFee: price }).nullable().optional(),
+  cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), totalFee: price }).nullable().optional(),
   // F-PR-13 (B-PR-26): our counter-offer on it (answered in Waiting for you; never the amount without the price grain).
   counter: z.object({ approvalRequestId: z.string(), state: z.enum(['WAITING', 'AGREED', 'REFUSED', 'LAPSED']).catch('WAITING'), priced: z.boolean(), date: z.string().nullable(), words }).nullable().optional(),
   // F-SA-246 (B-SA-046): the files a design change sent (none on any other kind).
@@ -575,7 +632,9 @@ export interface ChangeBody {
   readonly shipToAddressId?: string | null
   readonly note?: string | null
   /** F-PR-23b (B-PR-27a): a line in another colourway of its style (its sizes as the cells ask, else as they are). */
-  readonly colourways?: readonly { lineId: string; colourwayId: string }[]
+  readonly colourways?: readonly { lineId: string; /** null: its own colour again, where the change that waits asks another. */ colourwayId: string | null }[]
+  /** Session 2 PR 4: what a line should say as a whole (an absent key is not asked). */
+  readonly lineFields?: readonly { lineId: string; note?: string | null; materialText?: string; shipToAddressId?: string | null; shipTo?: LineShipTo }[]
 }
 export interface CancelBody {
   readonly kind: 'CANCEL'
@@ -820,10 +879,29 @@ export const orderFilesSchema = z.object({
           sizeBytes: z.number(),
           versionNo: z.number(),
           at: z.string(),
-          from: z.object({ type: z.string(), id: z.string(), label: z.string().nullable() }),
+          from: z.object({
+            type: z.string(),
+            id: z.string(),
+            label: z.string().nullable(),
+            // s3-files (contract § 4; § 9: read INSIDE `from`): who sent it — you, or "The factory" (never a floor name); absent: not said.
+            side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined),
+            name: z.string().nullable().optional().catch(undefined),
+          }),
           line: z.object({ id: z.string(), seq: z.number() }).nullable(),
           /** owr-s2-c6: the chat message this file came with (the customer reads it); null / absent: none. */
           inThread: z.object({ messageId: z.string() }).nullable().optional(),
+          // ---- s3-files (contract § 4): what you may change on it (only your own files; absent: nothing), and on `?removed=true` the
+          // removed file: when, by whom (you or the factory), whether you may put it back.
+          canChange: z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional().catch(undefined),
+          status: z.string().nullable().optional().catch(undefined),
+          removedAt: z.string().nullable().optional().catch(undefined),
+          removedBy: z
+            .union([z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional() }), z.string()])
+            .nullable()
+            .optional()
+            .catch(undefined),
+          canPutBack: z.boolean().optional().catch(undefined),
+          // ---- end s3-files
         }),
       ),
     }),
@@ -881,6 +959,39 @@ export const askFileAgain = (api: ApiClient, askId: string, body: { version: num
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })
 // ---- end F-SA-238
+
+// ---- s3-files (N11, N31; contract § 3, § 4): the ONE list on the portal — "Removed (n)", Remove / Put back, Rename…, Replace…, previews ----
+/** GET /portal/sales-orders/:orderId/files?removed=true — the order's REMOVED files only (the same walls). */
+export const fetchRemovedOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> =>
+  api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { query: { removed: true }, schema: orderFilesSchema, signal })
+const changedFile = z.object({ file: z.object({}).passthrough() }).passthrough()
+const enc = encodeURIComponent
+/** POST /portal/files/:fileId/remove { reason? } — your own file (and its copies) leaves the lists; it can come back. */
+export const removePortalFile = (api: ApiClient, fileId: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/remove`, { body: {}, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/put-back — a removed file of yours back in the lists. */
+export const putBackPortalFile = (api: ApiClient, fileId: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/put-back`, { body: {}, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/rename { name } — your own file's new name (a new version; the old name stays in the old one). */
+export const renamePortalFile = (api: ApiClient, fileId: string, name: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/rename`, { body: { name }, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/versions (the office's body), the bytes to the store, POST /portal/files/:newFileId/complete: Replace…. */
+export async function replacePortalFile(api: ApiClient, fileId: string, file: File, name: string): Promise<{ readonly id: string; readonly status: string }> {
+  const bytes = await file.arrayBuffer()
+  const contentType = file.type || 'application/octet-stream'
+  const made = await api.post(`/portal/files/${enc(fileId)}/versions`, { body: { originalName: name, contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: z.object({ file: z.object({ id: z.string() }).passthrough(), upload: presigned }), idempotencyKey: newIdempotencyKey() })
+  await putToStore(made.upload, new Blob([bytes], { type: contentType }))
+  const done = await api.post(`/portal/files/${enc(made.file.id)}/complete`, { body: {}, schema: z.object({ file: addedFile }), idempotencyKey: newIdempotencyKey() })
+  return { id: done.file.id, status: done.file.status }
+}
+/** The four acts for the files of a lines grid (lib/lines-grid/draft/use-draft-files.ts). */
+export const portalFileRoutes = (api: ApiClient): FileRoutes => ({
+  rename: (file, name) => renamePortalFile(api, file.id, name),
+  replace: (file, next) => replacePortalFile(api, file.id, next, next.name),
+  remove: (file) => removePortalFile(api, file.id),
+  putBack: (fileId) => putBackPortalFile(api, fileId),
+})
+/** GET /files/:fileId/preview — a file's inline address for its tile (the generic preview serves a partner its own shared files). */
+export const previewPortalFile = (api: ApiClient, fileId: string) =>
+  api.get(`/files/${enc(fileId)}/preview`, { schema: z.object({ preview: z.object({ url: z.string(), headers: z.record(z.string(), z.string()).optional(), expiresAt: z.string() }).passthrough() }) }).then((answer) => answer.preview)
+// ---- end s3-files
 
 // ---- owb-po-lm4 (S1 server owb-po-lms1 #2142, items 2 and 3): "Download all" (ONE zip of the files the read lists, a folder per group,
 // logged) and "Add a file…" (announced on the order or one of its lines — LINES needs its line —, its bytes PUT to the store, completed;

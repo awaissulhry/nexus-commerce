@@ -1,3 +1,4 @@
+import { BRANDING_RECORD_TYPE, LOGO_CONTENT_TYPES, LOGO_MAX_BYTES } from '../../branding/rules'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
@@ -12,7 +13,9 @@ import { parseDecimal } from '../../tax/decimal'
  *                         unit with its currency (both or neither; a cost); switched off, never deleted
  *   PackagingDefault      which type a style, or a run of sizes of a size scale, takes by default: one live default per
  *                         company, kind and scope; the most precise one wins (bestDefault)
- *   ShippingMarkTemplate  what a carton's marks show, in order (1 to 16 fields, each once), and their language
+ *   ShippingMarkTemplate  what a box label shows, in order: rows (0 or more: the mark fields, each at most once, and own
+ *                         rows), up to 2 logos, the QR code on or off, and the language. A template kept before the rows
+ *                         existed has only its fields (1 to 16, each once): it reads as those rows
  */
 
 export const PACKAGING_KINDS = ['CARTON', 'PALLET', 'POLYBAG', 'HANGER', 'BOX'] as const
@@ -171,15 +174,176 @@ export type ShippingMarkField = (typeof SHIPPING_MARK_FIELDS)[number]
 
 export const MARK_LANGUAGE = /^[a-z]{2}$/
 
-/** The fields (1 to 16, each once) and the language (ISO 639-1) of a template. */
-export function markTemplateProblems(template: { readonly fields: readonly string[]; readonly language: string }, at = 'body'): Issue[] {
+/** One of the 16 mark fields on a template. */
+export interface MarkFieldRow {
+  readonly id: string
+  readonly kind: 'FIELD'
+  readonly field: ShippingMarkField
+  readonly on: boolean
+  /** The Owner's own words; null: the default words in the template's language. */
+  readonly name: string | null
+  readonly big: boolean
+}
+
+/** A row of the Owner's own: the same text on every box, or a value typed on each shipment (kept there under this id). */
+export interface MarkOwnRow {
+  readonly id: string
+  readonly kind: 'OWN'
+  readonly on: boolean
+  /** May be empty only beside a fixed text (the label then shows the text alone). */
+  readonly name: string
+  /** The fixed text; null exactly when `perShipment`. */
+  readonly text: string | null
+  readonly perShipment: boolean
+  readonly big: boolean
+}
+export type MarkTemplateRow = MarkFieldRow | MarkOwnRow
+
+/** What prints a box label (ShippingMarkTemplate, its rows read by `markRowsOf`). */
+export interface MarkTemplate {
+  readonly rows: readonly MarkTemplateRow[]
+  /** 0 to 2, the left one first. */
+  readonly logos: readonly { readonly fileId: string }[]
+  /** The QR code and the box code at the foot. */
+  readonly showCode: boolean
+  readonly language: string
+}
+
+export const MARK_ROW_NAME_MAX = 40
+export const MARK_ROW_TEXT_MAX = 120
+/** The value typed on a shipment for an own row. */
+export const MARK_VALUE_MAX = 120
+export const MARK_LOGOS_MAX = 2
+/** Far more than a 100 × 150 mm label holds. */
+export const MARK_OWN_ROWS_MAX = 20
+export const MARK_ROWS_MAX = SHIPPING_MARK_FIELDS.length + MARK_OWN_ROWS_MAX
+/** A row's id: made by the screen or the API, never changed (the shipments' values are kept under it). */
+export const MARK_ROW_ID = /^[A-Za-z0-9_-]{1,40}$/
+
+/** The rows a list of fields stands for: all on, in that order, default words, not big; each row's id its field. */
+export const rowsOfFields = (fields: readonly ShippingMarkField[]): MarkFieldRow[] => fields.map((field) => ({ id: field, kind: 'FIELD', field, on: true, name: null, big: false }))
+
+/** The fields that print, in order: what `ShippingMarkTemplate.fields` keeps beside the rows. */
+export const fieldsOfRows = (rows: readonly MarkTemplateRow[]): ShippingMarkField[] => rows.flatMap((row) => (row.kind === 'FIELD' && row.on ? [row.field] : []))
+
+/** A stored template's rows: its own (written through `markTemplateProblems`), else (kept before the rows existed) its fields'. */
+export const markRowsOf = (stored: { readonly rows: unknown; readonly fields: readonly ShippingMarkField[] }): MarkTemplateRow[] => (Array.isArray(stored.rows) ? (stored.rows as MarkTemplateRow[]) : rowsOfFields(stored.fields))
+
+/** The own rows whose value the office types on each shipment, in label order (a row switched off asks for nothing). */
+export const perShipmentRowsOf = (rows: readonly MarkTemplateRow[]): MarkOwnRow[] => rows.filter((row): row is MarkOwnRow => row.kind === 'OWN' && row.on && row.perShipment)
+
+/** A row as it is kept: text without spaces around it, an empty name of a field null, a typed row without a fixed text. */
+export function cleanMarkRow(row: MarkTemplateRow): MarkTemplateRow {
+  if (row.kind === 'FIELD') return { id: row.id, kind: 'FIELD', field: row.field, on: row.on, name: row.name?.trim() || null, big: row.big }
+  return { id: row.id, kind: 'OWN', on: row.on, name: row.name.trim(), text: row.perShipment ? null : row.text?.trim() || null, perShipment: row.perShipment, big: row.big }
+}
+
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
+/** One line of at most `max` characters. */
+const oneLineOf = (value: string, max: number): boolean => [...value].length <= max && !CONTROL.test(value)
+
+/** Every reason the rows (as `cleanMarkRow` gives them) cannot be kept (path `<at>/<index>/<key>`; none at all is fine). */
+export function markRowsProblems(rows: readonly MarkTemplateRow[], at = 'body/rows'): Issue[] {
   const problems: Issue[] = []
-  const known = template.fields.every((field) => (SHIPPING_MARK_FIELDS as readonly string[]).includes(field))
-  if (template.fields.length < 1 || template.fields.length > SHIPPING_MARK_FIELDS.length || !known || new Set(template.fields).size !== template.fields.length) {
-    problems.push({ path: `${at}/fields`, message: `Choose 1 to ${SHIPPING_MARK_FIELDS.length} of the mark fields, each once.` })
-  }
+  const ids = new Set<string>()
+  const fields = new Set<string>()
+  if (rows.filter((row) => row.kind === 'OWN').length > MARK_OWN_ROWS_MAX) problems.push({ path: at, message: `A label takes at most ${MARK_OWN_ROWS_MAX} rows of your own.` })
+  rows.forEach((row, index) => {
+    const here = `${at}/${index}`
+    if (!MARK_ROW_ID.test(row.id) || ids.has(row.id)) problems.push({ path: `${here}/id`, message: 'Each row has an id of its own: 1 to 40 letters, digits, - or _.' })
+    ids.add(row.id)
+    if (row.kind === 'FIELD') {
+      if (!(SHIPPING_MARK_FIELDS as readonly string[]).includes(row.field)) problems.push({ path: `${here}/field`, message: 'Choose one of the label fields.' })
+      else if (fields.has(row.field)) problems.push({ path: `${here}/field`, message: 'This field is on the label already: each one goes on it once.' })
+      fields.add(row.field)
+      if (row.name !== null && !oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, message: `A name of 1 to ${MARK_ROW_NAME_MAX} characters on one line.` })
+      return
+    }
+    if ((SHIPPING_MARK_FIELDS as readonly string[]).includes(row.id)) problems.push({ path: `${here}/id`, message: "A row of your own does not take a label field's id." })
+    if (!oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, message: `A name of at most ${MARK_ROW_NAME_MAX} characters on one line.` })
+    if (row.perShipment) {
+      if (row.name === '') problems.push({ path: `${here}/name`, message: 'A row typed on each shipment needs a name.' })
+    } else if (row.text === null) {
+      problems.push({ path: `${here}/text`, message: 'Write the text it prints on every box, or choose "Typed on each shipment".' })
+    } else if (!oneLineOf(row.text, MARK_ROW_TEXT_MAX)) {
+      problems.push({ path: `${here}/text`, message: `A text of 1 to ${MARK_ROW_TEXT_MAX} characters on one line.` })
+    }
+  })
+  return problems
+}
+
+/** Every reason the template cannot be kept: its rows, its logos (their files: `markLogoUsable`), its language (ISO 639-1). */
+export function markTemplateProblems(template: { readonly rows: readonly MarkTemplateRow[]; readonly logos: readonly { readonly fileId: string }[]; readonly language: string }, at = 'body'): Issue[] {
+  const problems = markRowsProblems(template.rows, `${at}/rows`)
+  if (template.logos.length > MARK_LOGOS_MAX) problems.push({ path: `${at}/logos`, message: `A label takes at most ${MARK_LOGOS_MAX} logos.` })
   if (!MARK_LANGUAGE.test(template.language)) problems.push({ path: `${at}/language`, message: 'Expected a language of two lower-case letters (ISO 639-1), such as it or en.' })
   return problems
+}
+
+/** What decides whether a stored file may be a label's logo. */
+export interface MarkLogoFile {
+  readonly status: string
+  readonly contentType: string
+  readonly sizeBytes: number
+  readonly companyId: string | null
+  readonly recordType: string
+  readonly recordId: string
+  /** The party it is shared with, when it is. */
+  readonly partyId: string | null
+}
+
+export const MARK_LOGO_WORDS = "Choose a PNG or JPEG picture of at most 1 MiB: the company's own, or this customer's on its own label."
+
+/**
+ * A file may be the logo of this company's label for this customer (null: the company's default): a stored PNG or JPEG of at
+ * most 1 MiB, the company's own (a file of the Company, or its branding's logo) or, only on that customer's label, a file of
+ * the customer (record Party). The brand wall: another customer's picture never is.
+ */
+export function markLogoUsable(file: MarkLogoFile, companyId: string, partyId: string | null): boolean {
+  if (file.status !== 'AVAILABLE' || !(LOGO_CONTENT_TYPES as readonly string[]).includes(file.contentType) || file.sizeBytes > LOGO_MAX_BYTES) return false
+  if (file.companyId !== null && file.companyId !== companyId) return false
+  if (file.partyId !== null && file.partyId !== partyId) return false
+  if (file.recordType === 'Company' || file.recordType === BRANDING_RECORD_TYPE) return file.recordId === companyId
+  return file.recordType === 'Party' && partyId !== null && file.recordId === partyId
+}
+
+// ---- the values typed on a shipment (its template's own rows "Typed on each shipment") ------------------------------
+
+/** Shipment.markValues as stored: own-row id → typed value. */
+export const markValuesOf = (stored: unknown): Readonly<Record<string, string>> =>
+  stored && typeof stored === 'object' && !Array.isArray(stored) ? Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {}
+
+export interface MarkValueInput {
+  readonly rowId: string
+  readonly value: string | null
+}
+
+/** Every reason the values cannot be kept: each for a per-shipment row of the template, once, on one line. */
+export function markValueProblems(rows: readonly MarkTemplateRow[], values: readonly MarkValueInput[], at = 'body/values'): Issue[] {
+  const known = new Set(perShipmentRowsOf(rows).map((row) => row.id))
+  const seen = new Set<string>()
+  return values.flatMap((entry, index): Issue[] => {
+    const again = seen.has(entry.rowId)
+    seen.add(entry.rowId)
+    if (!known.has(entry.rowId) || again) return [{ path: `${at}/${index}/rowId`, message: again ? 'This row is given twice.' : "Not a row of this shipment's label that is typed on each shipment: load the label again." }]
+    return entry.value !== null && !oneLineOf(entry.value.trim(), MARK_VALUE_MAX) ? [{ path: `${at}/${index}/value`, message: `At most ${MARK_VALUE_MAX} characters on one line.` }] : []
+  })
+}
+
+/** The values of a shipment that takes garments over from another: its own stay, and one it does not have comes along. */
+export function takenOverMarkValues(own: Readonly<Record<string, string>>, from: Readonly<Record<string, string>>): { readonly values: Record<string, string>; readonly taken: string[] } {
+  return { values: { ...from, ...own }, taken: Object.keys(from).filter((id) => !Object.hasOwn(own, id)) }
+}
+
+/** The stored values with the typed ones over them (an empty one is taken away), and the rows whose value changed. */
+export function mergedMarkValues(before: Readonly<Record<string, string>>, typed: readonly MarkValueInput[]): { readonly values: Record<string, string>; readonly changed: string[] } {
+  const values = { ...before }
+  for (const entry of typed) {
+    const value = entry.value?.trim() ?? ''
+    if (value === '') delete values[entry.rowId]
+    else values[entry.rowId] = value
+  }
+  return { values, changed: typed.map((entry) => entry.rowId).filter((id) => (before[id] ?? '') !== (values[id] ?? '')) }
 }
 
 /** The template that prints a carton's marks: the customer's own live one, else the company's live default, else none. */

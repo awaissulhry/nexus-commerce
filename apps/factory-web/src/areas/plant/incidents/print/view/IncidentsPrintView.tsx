@@ -47,9 +47,8 @@ function Print({ model }: { model: IncidentsPrintModel }) {
   const rows = model.list.rows
   const waiting = model.canView && !rows && !model.list.problem
   const filters = [
-    ...(model.address.rows ? [{ label: t('list.rows'), value: t(`rows.${model.address.rows}`) }] : []),
-    { label: t('list.status'), value: t(model.address.status ? `statusFilter.${model.address.status}` : 'statusFilter.default') },
-    ...(model.address.from || model.address.to ? [{ label: t('print.window'), value: `${when.day(model.address.from)} – ${when.day(model.address.to)}` }] : []),
+    { label: t('list.rows'), value: t(`rows.${model.address.view}`) },
+    ...(model.address.f ? [{ label: t('print.filters'), value: t('print.filtered') }] : []),
     ...(model.address.q ? [{ label: t('print.number'), value: model.address.q }] : []),
   ]
   if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />

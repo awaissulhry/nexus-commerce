@@ -14,7 +14,11 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
   label?: ReactNode
 }
 
-/** Native checkbox tinted with the H10 accent (`accent-color`), 15px, with label. */
+/**
+ * A tick box with its label. The box is drawn by the DS in every state (unticked, ticked, mixed via the input's
+ * `indeterminate`, disabled, `aria-invalid`), so its shape never changes on a click: 15 px on the console, larger with the
+ * page density (18 px on comfortable pages), never squeezed by a label that wraps, and on the label's first line.
+ */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
   { label, tone, disabled, className, ...rest },
   ref,

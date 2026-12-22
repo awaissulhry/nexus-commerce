@@ -1,12 +1,15 @@
+import type { Prisma } from '@nexus/factory-db'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { ageBucketOf, ageDays, waitingSince, WIP_AGE_BUCKETS, type WipAgeBucket } from '@nexus/factory-domain/insights/kpis/wip'
 import { periodOf } from '@nexus/factory-domain/insights/periods/periods'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_REPORTS_VIEW } from '@nexus/factory-domain/production/reports/permissions'
+import { WIP_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { wipFor } from '../../../production/scans/progress'
 import { asOf, drillActor, holdsGrain, limited, namesOf, refOf, sitesFor } from './access'
 import { reachesWorkOrder, workOrderWhere } from '../../../production/work-orders/scope' // B-PR-37
@@ -22,6 +25,8 @@ import { reachesWorkOrder, workOrderWhere } from '../../../production/work-order
  */
 
 export interface WipDrillQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly siteId?: string | undefined
   readonly lineId?: string | undefined
   readonly week?: string | undefined
@@ -35,8 +40,17 @@ export async function wipDrill(caller: CommandCaller, query: WipDrillQuery) {
   const kpiKey = 'production.wip_pieces'
   const actor = drillActor(caller, [kpiKey])
   const now = serverClock.now()
+  const asks = asksOf(actor, WIP_RECORD_FILTERS, query.f)
+  const picked = choiceOf(asks, 'site')
+  const waited = asks.get('waited')
+  const bar = filterWhere<typeof WIP_RECORD_FILTERS, Prisma.WorkOrderWhereInput>(WIP_RECORD_FILTERS, asks, {
+    site: () => ({}), // the sites read below
+    line: (ask) => ({ OR: [{ lineId: { in: ask.values.filter((value) => value !== 'NONE') } }, ...(ask.values.includes('NONE') ? [{ lineId: null }] : [])] }),
+    released: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today: businessDate(now), column: (releasedAt) => ({ releasedAt: releasedAt as never }), zone: BUSINESS_TIME_ZONE }),
+    waited: () => ({}), // worked out below, before the rows are counted or cut
+  })
   return caller.withClient(async (db) => {
-    const sites = await sitesFor(db, actor, PRODUCTION_REPORTS_VIEW, { siteId: query.siteId })
+    const sites = (await sitesFor(db, actor, PRODUCTION_REPORTS_VIEW, { siteId: query.siteId })).filter((site) => !picked || picked.includes(site.id))
     const zone = new Map(sites.map((site) => [site.id, site.timezone]))
     const orders = await db.workOrder.findMany({
       where: {
@@ -46,6 +60,7 @@ export async function wipDrill(caller: CommandCaller, query: WipDrillQuery) {
           workOrderWhere(actor, PRODUCTION_REPORTS_VIEW),
           { siteId: { in: sites.map((site) => site.id) }, status: { in: [...OPEN] }, releasedAt: { not: null } },
           query.lineId === 'none' ? { lineId: null } : query.lineId ? { lineId: query.lineId } : {},
+          bar,
         ],
       },
       select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, lineId: true, styleId: true, releasedAt: true, startedAt: true, sizes: { select: { quantity: true } } },
@@ -69,6 +84,7 @@ export async function wipDrill(caller: CommandCaller, query: WipDrillQuery) {
       const since = waitingSince({ releasedAt: order.releasedAt, startedAt: order.startedAt, lastReportAt: lastReport.get(order.id) ?? null })!
       const waitedDays = ageDays(since, today, timeZone)
       if (query.minWaitDays !== undefined && waitedDays < query.minWaitDays) continue
+      if (waited?.kind === 'number' && ((waited.min !== null && waitedDays < waited.min) || (waited.max !== null && waitedDays > waited.max))) continue
       const wip = await wipFor(db, order)
       const mayValue = valued && can(actor, COSTING_VIEW, { companyId: order.companyId, siteId: order.siteId }) && reachesWorkOrder(actor, COSTING_VIEW, order) // B-PR-37
       rowsAll.push({

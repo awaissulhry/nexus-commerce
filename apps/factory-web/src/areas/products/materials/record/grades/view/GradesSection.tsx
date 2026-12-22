@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { MoreHorizontal, RotateCcw, Undo2, WifiOff } from 'lucide-react'
-import { Banner, Card, Disclosure, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { RotateCcw, Undo2, WifiOff } from 'lucide-react'
+import { Banner, Card, Disclosure, EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -127,38 +127,39 @@ function Grades({ view, model, actions, libraryManage }: { view: GradesView; mod
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<GradeRuleRow>) => {
-      if (!data) return null
-      const toDefault = defaultHeld(rows, [data.grade.id], held, model.busy)
-      const earlier = historyOf(data)
-      const items: MenuItemDef[] = [
-        {
-          id: 'default',
-          label: t('material.grades.row.default'),
-          disabled: toDefault !== null,
-          description: toDefault ? t(toDefault) : t('material.grades.row.defaultHint', { share: shareText(data.grade.defaultShare, locale) }),
-          onSelect: () => latest.current.actions?.onDefault?.([data.grade.id]),
-        },
-        ...earlier.slice(0, 3).map((rule): MenuItemDef => {
-          const why = useAgainHeld(data, held)
-          return {
-            id: `again-${rule.id}`,
-            label: t('material.grades.row.useAgain', { share: shareText(rule.usableShare, locale), date: formatDate(rule.updatedAt, { locale }) }),
-            disabled: why !== null,
-            description: why ? t(why) : undefined,
-            onSelect: () => latest.current.actions?.onUseAgain?.(data, rule.id),
-          }
-        }),
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('material.grades.row.menu', { grade: data.grade.code }) }} items={items} />
-    }
     const plain = { sortable: false, suppressHeaderMenuButton: true } as const
     return [
       { colId: 'grade', headerName: t('material.grades.col.grade'), minWidth: 170, flex: 1, cellRenderer: GradeCellView, valueGetter: (params) => (params.data ? `${params.data.grade.code} · ${gradeLabel(params.data.grade, locale)}` : ''), ...plain },
       { colId: 'share', headerName: t('material.grades.col.share'), minWidth: 230, flex: 1.1, cellRenderer: ShareCell, valueGetter: (params) => (params.data ? `${shareText(params.data.share, locale)} % · ${t(sourceKey(params.data))}` : ''), ...plain },
       { colId: 'panels', headerName: t('material.grades.col.panels'), minWidth: 260, flex: 2, cellRenderer: PanelsCell, valueGetter: (params) => (params.data ? (params.data.panels.length ? panelsText(params.data.panels) : t('material.grades.panels.every')) : ''), ...plain },
       { colId: 'hides', headerName: t('material.grades.col.hides'), minWidth: 130, flex: 0.6, type: 'rightAligned', valueGetter: (params) => params.data?.hidesInStock ?? 0, ...plain },
-      { colId: 'more', headerName: t('material.grades.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<GradeRuleRow>({
+        items: (data) => {
+          const toDefault = defaultHeld(rows, [data.grade.id], held, model.busy)
+          const earlier = historyOf(data)
+          const items: MenuItemDef[] = [
+            {
+              id: 'default',
+              label: t('material.grades.row.default'),
+              disabled: toDefault !== null,
+              description: toDefault ? t(toDefault) : t('material.grades.row.defaultHint', { share: shareText(data.grade.defaultShare, locale) }),
+              onSelect: () => latest.current.actions?.onDefault?.([data.grade.id]),
+            },
+            ...earlier.slice(0, 3).map((rule): MenuItemDef => {
+              const why = useAgainHeld(data, held)
+              return {
+                id: `again-${rule.id}`,
+                label: t('material.grades.row.useAgain', { share: shareText(rule.usableShare, locale), date: formatDate(rule.updatedAt, { locale }) }),
+                disabled: why !== null,
+                description: why ? t(why) : undefined,
+                onSelect: () => latest.current.actions?.onUseAgain?.(data, rule.id),
+              }
+            }),
+          ]
+          return items
+        },
+        menuLabel: (data) => t('material.grades.row.menu', { grade: data.grade.code }),
+      }),
     ]
     // The cells read the marks through `latest`; a change of them redraws the cells.
   }, [t, locale, editable, held, rows, marksKey, model.busy])

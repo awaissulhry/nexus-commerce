@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import type { Clock } from '../../../core/time'
 import { localeOf } from '../../../platform/approvals-out/store'
 import { answerableIn, counterInCommand, counterStateIn } from '../../sales/change-requests/counter'
+import { agreedCounterToPutBack, noStepUp, putBackAgreedInCommand } from '../../sales/change-requests/refuse-agreed' // owr-s3-asks
 import type { OfficeRequestRow } from '../../sales/change-requests/store'
 import { officeContextOf } from '../work-orders/access'
 import { brandRequestViews, brandRequestWhere, readableBatch /* B-PR-46a */, readableRequest } from './read'
@@ -26,7 +27,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
  * kind's own route (Sales' accept for a change, a cancel, ship what is ready; B-PR-27a/b's for the production asks); here:
  *
  *   refuse   POST /production/brand-requests/:requestId/refuse {version, answer}: an OPEN request — or a COUNTERED one whose
- *            counter lapsed — REFUSED with the words the customer reads; audit rows on the request and the order;
+ *            counter lapsed, or (owr-s3-asks) whose yes is put back in the same step (../../sales/change-requests/refuse-agreed) — REFUSED with the words the customer reads; audit rows on the request and the order;
  *            order_change_request.answered (REFUSED)
  *   counter  POST …/:requestId/counter {version, date?, fee?, note?}: an OPEN request of a kind we counter (every kind but a
  *            resume) answered with what we offer instead — a date from today on, a fee (a price: only by a person with the price
@@ -65,7 +66,7 @@ export interface RefuseBody {
   readonly answer: string
 }
 
-export async function refuseBrandRequest(caller: CommandCaller, requestId: string, body: RefuseBody, idempotencyKey: string | undefined, clock: Clock) {
+export async function refuseBrandRequest(caller: CommandCaller, requestId: string, body: RefuseBody, idempotencyKey: string | undefined, clock: Clock, stepUp: () => void = noStepUp /* owr-s3-asks */) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if (!brandRequestWhere(actor)) throw new ForbiddenError()
@@ -73,11 +74,13 @@ export async function refuseBrandRequest(caller: CommandCaller, requestId: strin
   assertAnswers(actor, found)
   const problems = answerProblems('REFUSED', body.answer)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  const agreed = await agreedCounterToPutBack(caller, actor, found, stepUp) // owr-s3-asks (N14 item 10)
   await runCommand(caller, { name: 'orders.refuseCustomerRequest', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { row } = await answerableIn(tools, requestId, body.version, 'REFUSED')
     const answer = body.answer.trim()
+    const putBack = await putBackAgreedInCommand(tools, row, agreed, context.actorId, answer) // owr-s3-asks: one step
     await tools.tx.orderChangeRequest.update({ where: { id: requestId }, data: { status: 'REFUSED', answer, answeredAt: tools.now, answeredById: context.actorId, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: 'orders.refuseChangeRequest', recordType: 'OrderChangeRequest', recordId: requestId, companyId: row.companyId, before: { status: row.status }, after: { status: 'REFUSED', answer } })
+    tools.audit({ action: 'orders.refuseChangeRequest', recordType: 'OrderChangeRequest', recordId: requestId, companyId: row.companyId, before: { status: row.status }, after: { status: 'REFUSED', answer, ...(putBack ? { counterPutBack: true } : {}) } })
     tools.audit({ action: 'orders.changeRequestRefused', recordType: 'SalesOrder', recordId: row.orderId, companyId: row.companyId, after: { requestId, kind: row.kind } })
     tools.emit({ type: 'order_change_request.answered', subject: requestId, companyId: row.companyId, payload: { requestId, orderId: row.orderId, partyId: row.partyId, kind: row.kind as OrderRequestKind, answer: 'REFUSED', amendmentId: null, orderCancelled: false } })
     return null
@@ -221,14 +224,14 @@ export interface BatchRefuseBody {
 }
 
 /** POST /production/brand-requests/batches/:batchId/refuse — every request named refused with the same words (each its own path). */
-export async function refuseBatch(caller: CommandCaller, batchId: string, body: BatchRefuseBody, idempotencyKey: string | undefined, clock: Clock) {
+export async function refuseBatch(caller: CommandCaller, batchId: string, body: BatchRefuseBody, idempotencyKey: string | undefined, clock: Clock, stepUp: () => void = noStepUp /* owr-s3-asks */) {
   const actor = actorOf(officeContextOf(caller))
   if (!brandRequestWhere(actor)) throw new ForbiddenError()
   const rows = await caller.withClient((client) => readableBatch(client, actor, batchId))
   const problems = answerProblems('REFUSED', body.answer)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return answerEach(caller, { batchId, rows, items: body.items, keyName: 'batch-refuse' }, idempotencyKey, async (row, version, key) => {
-    await refuseBrandRequest(caller, row.id, { version, answer: body.answer }, key, clock)
+    await refuseBrandRequest(caller, row.id, { version, answer: body.answer }, key, clock, stepUp)
     return BATCH_ANSWER_WORDS.REFUSED
   })
 }

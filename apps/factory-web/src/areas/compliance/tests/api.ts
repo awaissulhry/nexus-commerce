@@ -5,6 +5,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { lotSchema, type Lot } from '../../quality/_shared/lots'
+import { LOTS_BAR, type LotFilters, type LotTileCounts } from './model' // N33
 
 /**
  * Every call Tests & substances makes (SCR-054; apps/factory-api modules/quality/lab, B-W1-34): the lot with its results,
@@ -102,7 +103,8 @@ export const recordAnswerSchema = z.object({
   effect: z.string(),
   lot: lotSchema,
   checklist: checklistSchema,
-  trace: z.object({ law: z.string(), workOrders: z.array(workOrderUseSchema), register: registerAnswerSchema.nullable() }).nullable(),
+  // FR-1f: `otherCustomers` — it also went to work orders of customers the person does not reach (never named). Optional: an older API.
+  trace: z.object({ law: z.string(), workOrders: z.array(workOrderUseSchema), register: registerAnswerSchema.nullable(), otherCustomers: z.boolean().optional() }).nullable(),
 })
 export type RecordAnswer = z.infer<typeof recordAnswerSchema>
 
@@ -121,7 +123,7 @@ export const settingsSchema = z.object({
 export type LabSettings = z.infer<typeof settingsSchema>
 
 const decidedSchema = z.object({ lot: lotSchema, checklist: checklistSchema })
-export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[] } }
+export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[]; otherCustomers?: boolean | undefined /* FR-1f */ } }
 
 const enc = encodeURIComponent
 const lotPath = (lotId: string) => `/quality/lots/${enc(lotId)}`
@@ -247,7 +249,7 @@ export async function decideLot(api: ApiClient, lotId: string, decision: LotDeci
         : { version: body.version, reason: body.reason ?? '', ...passed }
   return api.post(`${lotPath(lotId)}/${DECISION_PATH[decision]}`, {
     body: payload,
-    schema: decidedSchema.extend({ trace: z.object({ workOrders: z.array(workOrderUseSchema) }).optional() }),
+    schema: decidedSchema.extend({ trace: z.object({ workOrders: z.array(workOrderUseSchema), otherCustomers: z.boolean().optional() /* FR-1f */ }).optional() }),
     idempotencyKey: newIdempotencyKey(),
   })
 }
@@ -260,3 +262,22 @@ export async function downloadAddress(api: ApiClient, fileId: string): Promise<s
 }
 
 export { CR_VI_METHODS, type Lot }
+
+// ---- N33: the lots list, page by page, and its tiles ----------------------------------------------------------------------------
+
+const lotPage = z.object({ lots: z.array(lotSchema), nextCursor: z.string().nullable() })
+const BESIDE = ['onHold', 'waiting', 'failed'] as const
+const words = (q: string) => (q.trim() ? { q: q.trim().slice(0, 60) } : {})
+
+/** GET /quality/lots: the rows of a view under the filter bar and the search, newest received first. */
+export const listLotTests = (api: ApiClient, filters: LotFilters, cursor: string | null = null, limit = 50, signal?: AbortSignal) => {
+  const f = LOTS_BAR.term(filters)
+  const beside = BESIDE.find((view) => view === filters.view)
+  return api.get('/quality/lots', { query: { ...(beside ? { view: beside } : {}), ...(f ? { f } : {}), ...words(filters.q), ...(cursor ? { cursor } : {}), limit }, schema: lotPage, signal })
+}
+
+/** GET /quality/lots/counts: the tiles, under the bar (but for its status: each tile picks its own) and the search. */
+export const countLotTests = (api: ApiClient, filters: LotFilters, signal?: AbortSignal): Promise<LotTileCounts> => {
+  const f = LOTS_BAR.counts(filters)
+  return api.get('/quality/lots/counts', { query: { ...(f ? { f } : {}), ...words(filters.q) }, schema: z.object({ onHold: z.number(), waiting: z.number(), failed: z.number(), released: z.number() }), signal })
+}

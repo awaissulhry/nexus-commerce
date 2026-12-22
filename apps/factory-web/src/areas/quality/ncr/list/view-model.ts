@@ -96,7 +96,7 @@ export type ListDialog =
 export interface NcrListModel {
   readonly prefix: string
   readonly can: NcrCan
-  readonly address: Pick<NcrAddress, 'view' | 'q' | 'siteId' | 'mode'>
+  readonly address: Pick<NcrAddress, 'view' | 'q' | 'siteId' | 'f' | 'mode'>
   /** The company's sites (null: not read; [] none listed). */
   readonly sites: readonly SiteChoice[] | null
   readonly rows: { readonly items: readonly NcrSummary[] | null; readonly truncated: boolean; readonly problem: string | null }
@@ -132,7 +132,8 @@ export interface NcrListModel {
 export interface NcrListActions {
   onView?: (view: NcrAddress['view']) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
+  /** N33: the filter bar's term changed. */
+  onFilter?: (term: string) => void
   onMode?: (mode: NcrAddress['mode']) => void
   onClearFilters?: () => void
   onRetry?: () => void

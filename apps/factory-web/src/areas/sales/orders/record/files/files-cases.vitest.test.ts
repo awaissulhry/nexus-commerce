@@ -32,15 +32,21 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
     for (const id of ids) for (const locale of LOCALES) expect(leftKeys(draw(id, locale), KEYS), `${id} ${locale}`).toEqual([])
   })
 
-  it('a working order: every group, a DDT inside its shipment (the annulled one folded), the replaced XML folded, a held upload, 3 asks', () => {
+  it('a working order: one list of tiles, the annulled DDT and the replaced XML say so and are never chosen, a held upload, 3 asks', () => {
     for (const locale of LOCALES) {
       const t = words(locale, 'record-thread-files-view')
-      const text = textOf(draw('of-full', locale))
+      const html = draw('of-full', locale)
+      const text = textOf(html)
       for (const shown of ['Size spec SEED-JKT-02.pdf', 'Logo embroidery.pdf', 'Tech pack SEED-JKT-02.pdf', 'Collar seam front.jpg', 'Inspection report QC-0007.pdf', 'DDT 12-2026.pdf', 'Proof of delivery SH-2026-0012.pdf', 'Return label RA-0002.pdf', 'Pattern size 54.pdf']) expect(text, `${locale} ${shown}`).toContain(shown)
-      // The annulled DDT and the replaced XML fold under their block ("Show 1 older"): not drawn until opened.
-      expect(text).not.toContain('DDT 11-2026.pdf')
-      expect(text).not.toContain('IT01234567890_FT45_old.xml')
-      expect(text).toContain(t('order.older.show', { count: 1 }))
+      // s3-files, pin moved (contract § 7: no groups, so no "Show 1 older" under a block): a paper kept by law is a tile that says so, with
+      // no box to choose it.
+      const tiles = html.split('<li ').filter((part) => part.includes('data-card-id='))
+      for (const [name, state] of [['DDT 11-2026.pdf', 'ANNULLED'], ['IT01234567890_FT45_old.xml', 'REPLACED']] as const) {
+        const tile = tiles.filter((part) => part.includes(`title="${name}"`))
+        expect(tile.length, `${locale} ${name}`).toBe(1)
+        expect(textOf(`<li ${tile[0]}`), `${locale} ${name}`).toContain(t(`order.state.${state}`))
+        expect(tile[0], `${locale} ${name}`).not.toContain('type="checkbox"')
+      }
       expect(text).toContain(words(locale, 'file-asks')('band.title'))
     }
   })
@@ -57,13 +63,14 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
     expect(textOf(draw('of-full'))).toContain('Order confirmation v2.pdf')
   })
 
-  it('the Owner’s choice: Download 3 · Who can see 3… · the bar’s ⋯ (Delete 3…) · one Clear', () => {
+  it('the Owner’s choice: Download 3 · one Clear; no "Who can see 3…", no ⋯ on the bar', () => {
     for (const locale of LOCALES) {
       const t = words(locale, 'record-thread-files-view')
       const html = draw('of-chosen-owner', locale)
       expect(textOf(html)).toContain(t('bulk.download', { count: 3 }))
-      expect(textOf(html)).toContain(t('acts.bulk.who', { count: 3 }))
-      expect(html).toContain(`aria-label="${t('acts.bulk.more')}"`)
+      // s3-files, pin moved (contract § 7): the bar is "Download N · Remove N" (Remove only with its door: files-tab.vitest.test.ts).
+      expect(textOf(html)).not.toContain(t('acts.bulk.who', { count: 3 }))
+      expect(html).not.toContain(`aria-label="${t('acts.bulk.more')}"`)
       expect(html.split(`>${t('bulk.clear')}<`).length - 1).toBe(1)
     }
   })
@@ -115,13 +122,13 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
 
 // ---- T.2 (order FILES tab): th9's step 16 walks the tab at the end, after the Shipments tab's 15; step 7 (the viewer walk) unchanged ----
 describe('F-OF T.2 — th9 walks the Files tab at the end (step 16)', () => {
-  it('step 16 follows step 15 and walks Add files…, the ask (upload, ask again, accept and share), Rename…, Versions… (Restore v1), Delete…, Sales and Read-only', async () => {
+  it('step 16 follows step 15 and walks Add files…, the ask (upload, ask again, accept and share), Rename…, Versions… (Restore v1), Remove and Put back, Sales and Read-only', async () => {
     const { readFileSync } = await import('node:fs')
     const flow = readFileSync(new URL('../../../../../../tests/golden-flow/th9-order-page.ts', import.meta.url), 'utf8')
     const at = (text: string) => flow.indexOf(text)
     expect(at("await flow.step('16 · the Files tab")).toBeGreaterThan(at("await flow.step('15 · the Shipments tab"))
     expect(flow).toContain("await flow.step('7 · the files viewer walk by keys")
-    for (const path of ['/^\\/files\\/[^/]+\\/complete$/', '/^\\/sales\\/orders\\/[^/]+\\/file-asks$/', '/answer$/', '/ask-again$/', '/accept$/', '/^\\/files\\/[^/]+\\/rename$/', '/^\\/files\\/[^/]+\\/restore$/', '/^\\/files\\/[^/]+\\/delete-document$/']) expect(flow, path).toContain(path)
+    for (const path of ['/^\\/files\\/[^/]+\\/complete$/', '/^\\/sales\\/orders\\/[^/]+\\/file-asks$/', '/answer$/', '/ask-again$/', '/accept$/', '/^\\/files\\/[^/]+\\/rename$/', '/^\\/files\\/[^/]+\\/restore$/', '/^\\/files\\/[^/]+\\/remove$/', '/^\\/files\\/[^/]+\\/put-back$/']) expect(flow, path).toContain(path) // N11 (#3251, #3291): a removed file can come back
     expect(flow).toContain("alpha.go(`/orders/${world.so2.id}?tab=files`)") // pp-t: the portal order's Files tab by its own name
     expect(flow).toContain("FA('band.counted.priced', { count: 1 })")
     expect(flow).toContain("roles.some((role) => role.key === 'designer' && !role.archivedAt)")

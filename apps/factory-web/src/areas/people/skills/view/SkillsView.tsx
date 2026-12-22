@@ -6,10 +6,12 @@ import { GraduationCap, MoreHorizontal, Printer, ShieldCheck, Users } from 'luci
 import { Banner, DetailPopover, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { SKILL_MATRIX_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { CellSaveMark, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { siteColumn } from '../../../../shell/scope/scope-context'
@@ -29,12 +31,11 @@ import {
   levelOf,
   levelOfKey,
   matrixColumns,
-  placesOf,
   printAddress,
-  rowsShown,
   SHOWS,
   skillName,
   SKILL_TILES,
+  SKILLS_BAR,
   SKILLS_NAMESPACES,
   SORTS,
   type CellRef,
@@ -339,8 +340,15 @@ function Page({ model, actions }: { model: SkillsModel; actions?: SkillsActions 
 
   const matrix = model.matrix.status === 'ready' ? model.matrix.value : null
   const address = model.address
-  const shown = useMemo(() => (matrix ? rowsShown(matrix.rows, address) : []), [matrix, address])
-  const places = useMemo(() => placesOf(matrix?.rows ?? []), [matrix])
+  const shown = useMemo(() => matrix?.rows ?? [], [matrix])
+  // N33: the matrix's filter bar.
+  const bar = listFilter(SKILL_MATRIX_FILTERS, {
+    term: SKILLS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(SKILLS_BAR.change(address, term)),
+    words: {},
+    labels: { line: t('list.line'), machine: t('column.machine') },
+    hide: scope.allSites ? [] : ['site'],
+  })
   const firsts = useMemo(() => new Set(shown.filter((row, index) => index === 0 || groupOf(row) !== groupOf(shown[index - 1]!)).map((row) => row.employeeId)), [shown])
   const firstsRef = useRef(firsts)
   firstsRef.current = firsts
@@ -410,11 +418,11 @@ function Page({ model, actions }: { model: SkillsModel; actions?: SkillsActions 
           </Button>
         }
       />
-    ) : empty && isNarrowed(address) ? (
+    ) : empty && bar.term ? null : empty && isNarrowed(address) ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onAddress?.({ tile: null, lineId: null, teamId: null, q: '' })}>
+          <Button size="sm" onClick={() => actions?.onAddress?.({ tile: null, q: '' })}>
             {t('list.clear')}
           </Button>
         }
@@ -529,8 +537,8 @@ function Page({ model, actions }: { model: SkillsModel; actions?: SkillsActions 
         )}
         {lensHead}
         {lens === 'courses' && training && <CoursesLens section={training.courses} can={training.can} address={training.address} actions={{ ...actions?.training, onHelp: () => setHelp(true) }} />}
-        {lens === 'needs' && training && <NeedsLens section={training.requirements} actions={{ ...actions?.training, onHelp: () => setHelp(true) }} />}
-        {lens === 'instruction' && training && <InstructionLens section={training.instruction} can={training.can} address={training.address} today={training.today} actions={{ ...actions?.training, onHelp: () => setHelp(true) }} />}
+        {lens === 'needs' && training && <NeedsLens section={training.requirements} address={training.address} actions={{ ...actions?.training, onHelp: () => setHelp(true) }} />}
+        {lens === 'instruction' && training && <InstructionLens section={training.instruction} can={training.can} address={training.address} today={training.today} allSites={scope.allSites} actions={{ ...actions?.training, onHelp: () => setHelp(true) }} />}
         {lens === 'matrix' && (
           <>
             {matrix && !matrix.complete && <Banner tone="info" title={t('list.cut')} />}
@@ -555,28 +563,13 @@ function Page({ model, actions }: { model: SkillsModel; actions?: SkillsActions 
               rowId={(row) => row.employeeId}
               columns={columns}
               rowKind="text"
+              filter={bar}
               count={matrix ? t('list.count', { count: shown.length }) : '—'}
               search={<Input key={address.q} type="search" size="sm" aria-label={t('list.search')} placeholder={t('list.search')} defaultValue={address.q} onKeyDown={(event) => event.key === 'Enter' && onSearch(event.currentTarget.value)} onBlur={(event) => event.currentTarget.value !== address.q && onSearch(event.currentTarget.value)} />}
               tools={
                 <>
                   <SegmentedControl ariaLabel={t('list.show')} value={address.show} onChange={(show) => actions?.onAddress?.({ show: show as Show })} options={SHOWS.map((show) => ({ value: show, label: t(`show.${show}`) }))} size="sm" />
                   <SegmentedControl ariaLabel={t('list.sort')} value={address.sort} onChange={(sort) => actions?.onAddress?.({ sort: sort as Sort })} options={SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))} size="sm" />
-                  <Select size="sm" aria-label={t('list.line')} value={address.lineId ?? ''} onChange={(event) => actions?.onAddress?.({ lineId: event.target.value || null })}>
-                    <option value="">{t('list.allLines')}</option>
-                    {places.lines.map((line) => (
-                      <option key={line.id} value={line.id}>
-                        {line.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select size="sm" aria-label={t('list.team')} value={address.teamId ?? ''} onChange={(event) => actions?.onAddress?.({ teamId: event.target.value || null })}>
-                    <option value="">{t('list.allTeams')}</option>
-                    {places.teams.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.label}
-                      </option>
-                    ))}
-                  </Select>
                   <ScopeSiteChip model={scope} />
                 </>
               }

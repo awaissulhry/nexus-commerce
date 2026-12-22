@@ -28,6 +28,7 @@ import {
   TRACKING_STEPS,
 } from '@nexus/factory-domain/sales/returns/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { garmentHiddenSchema } from '../service/api' // FR-1
 import { completeUpload, requestUpload } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 
@@ -137,28 +138,29 @@ export const returnRowSchema = z.object({
   requestedAt: z.string(),
   updatedAt: z.string(),
 })
-export type ReturnRow = z.infer<typeof returnRowSchema>
 
 const returnListSchema = z.object({ returns: z.array(returnRowSchema), truncated: z.boolean() })
 export type ReturnList = z.infer<typeof returnListSchema>
 
 export interface ReturnQuery {
   view?: ReturnListView | null
-  partyId?: string | null
   salesOrderId?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
 }
 
 export const listReturns = (api: ApiClient, query: ReturnQuery, signal?: AbortSignal): Promise<ReturnList> =>
-  api.get('/sales/returns', { query: clean({ view: query.view, partyId: query.partyId, salesOrderId: query.salesOrderId, q: query.q?.trim() }), schema: returnListSchema, signal })
+  api.get('/sales/returns', { query: clean({ view: query.view, salesOrderId: query.salesOrderId, q: query.q?.trim(), f: query.f || undefined }), schema: returnListSchema, signal })
 
 const returnCountsSchema = z.object({
-  counts: z.object({ waiting: z.number(), late: z.number(), toInspect: z.number(), toDecide: z.number(), replacement: z.number(), open: z.number() }),
+  counts: z.object({ waiting: z.number(), late: z.number(), toInspect: z.number(), toDecide: z.number(), replacement: z.number(), open: z.number(), asked: z.number() /* s4 (N28): asked by the customer, not authorised yet */ }),
   asOf: z.string(),
 })
 export type ReturnCounts = z.infer<typeof returnCountsSchema>['counts']
 
-export const returnCounts = (api: ApiClient, signal?: AbortSignal, partyId?: string | null) => api.get('/sales/returns/counts', { query: clean({ partyId: partyId ?? undefined }) /* B-TH-201 */, schema: returnCountsSchema, signal })
+/** `f`: the filter bar's term, without its states (N33; its one customer is B-TH-201's). */
+export const returnCounts = (api: ApiClient, signal?: AbortSignal, f?: string) => api.get('/sales/returns/counts', { query: clean({ f: f || undefined }), schema: returnCountsSchema, signal })
 
 // ---- returns: the record ------------------------------------------------------------------------------------------------
 
@@ -332,19 +334,6 @@ export interface NewReturnBody {
   lines: NewReturnLine[]
 }
 
-const returnPreviewSchema = z.object({
-  ok: z.boolean(),
-  problems: z.array(issue),
-  warnings: z.array(issue),
-  goodsDueBy: z.string().nullable(),
-  siteId: z.string().nullable(),
-  salesOrderId: z.string().nullable(),
-  lines: z.array(z.object({ invoiceLineId: z.string().nullable(), salesOrderLineId: z.string().nullable(), size: z.string().nullable(), quantity: z.number(), left: z.number(), description: z.string(), batchNumber: z.string().nullable(), ppe: z.boolean() })),
-})
-export type ReturnPreview = z.infer<typeof returnPreviewSchema>
-
-export const previewReturn = (api: ApiClient, body: NewReturnBody, signal?: AbortSignal): Promise<ReturnPreview> => api.post('/sales/returns/preview', { body, schema: returnPreviewSchema, signal })
-
 export const createReturn = (api: ApiClient, body: NewReturnBody, idempotencyKey: string) =>
   api.post('/sales/returns', {
     body,
@@ -516,12 +505,13 @@ export type RepairList = z.infer<typeof repairListSchema>
 export interface RepairQuery {
   view?: RepairListView | null
   returnId?: string | null
-  partyId?: string | null
   q?: string | null
+  /** N33: the filter bar of Sales › Returns. */
+  f?: string | null
 }
 
 export const listRepairs = (api: ApiClient, query: RepairQuery, signal?: AbortSignal): Promise<RepairList> =>
-  api.get('/sales/repairs', { query: clean({ view: query.view, returnId: query.returnId, partyId: query.partyId, q: query.q?.trim() }), schema: repairListSchema, signal })
+  api.get('/sales/repairs', { query: clean({ view: query.view, returnId: query.returnId, q: query.q?.trim(), f: query.f || undefined }), schema: repairListSchema, signal })
 
 const repairCountsSchema = z.object({
   counts: z.object({ awaiting: z.number(), received: z.number(), inRepair: z.number(), toCheck: z.number(), toShip: z.number(), open: z.number() }),
@@ -529,7 +519,8 @@ const repairCountsSchema = z.object({
 })
 export type RepairCounts = z.infer<typeof repairCountsSchema>['counts']
 
-export const repairCounts = (api: ApiClient, signal?: AbortSignal, partyId?: string | null) => api.get('/sales/repairs/counts', { query: clean({ partyId: partyId ?? undefined }) /* B-TH-201 */, schema: repairCountsSchema, signal })
+/** `f`: the filter bar's term, without its states (N33). */
+export const repairCounts = (api: ApiClient, signal?: AbortSignal, f?: string) => api.get('/sales/repairs/counts', { query: clean({ f: f || undefined }), schema: repairCountsSchema, signal })
 
 // ---- repairs: the record ------------------------------------------------------------------------------------------------
 
@@ -556,7 +547,9 @@ export const repairSchema = z.object({
     style: z.object({ id: z.string(), code: z.string(), name: z.string(), ppeCategory: z.string() }).nullable(),
     colourway: ref.nullable(),
     size: z.string().nullable(),
-    found: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    found: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** FR-1: a serial of ours whose facts this reader may not see (made for a customer they do not work for). */
+    hidden: garmentHiddenSchema.optional(),
   }),
   source: z.object({
     returnLine: z.object({ id: z.string(), seq: z.number(), returnId: z.string(), returnNumber: z.string() }).nullable(),
@@ -632,7 +625,9 @@ const repairPreviewSchema = z.object({
       safetyCheckRequired: z.boolean(),
     })
     .nullable(),
-  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+  /** FR-1: the serial is ours but its facts are not shown to this person. */
+  garmentHidden: garmentHiddenSchema.optional(),
   history: z.array(z.object({ id: z.string(), number: z.string(), stage: z.enum(REPAIR_STAGES), createdAt: z.string() })),
 })
 export type RepairPreview = z.infer<typeof repairPreviewSchema>

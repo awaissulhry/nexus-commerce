@@ -14,7 +14,7 @@
     "helpCall": "Chiama aiuto: {call}",
     "callName": {
       "SAFETY": "Sicurezza",
-      "TEAM_LEADER": "Capo reparto"
+      "TEAM_LEADER": "Capo squadra"
     },
     "helpOneTap": "Un tocco manda la chiamata. Funziona anche senza rete.",
     "helpCalled": "Aiuto chiamato: {call}",
@@ -66,7 +66,7 @@
     "list_other": "{count} persone in questa segnalazione",
     "me": "Io ({name})",
     "outsideName": "{name} (esterno)",
-    "how": "{name} si è fatto male?",
+    "how": "{name} ha avuto un infortunio?",
     "INJURED": "Ferito",
     "INVOLVED": "C’era",
     "remove": "Togli {name} dalla segnalazione",
@@ -183,7 +183,7 @@
     "WHERE_MISSING": "Di’ dove è successo: qui, un reparto, una macchina o poche parole.",
     "WHERE_OTHER_SITE": "Quel posto non è in questo stabilimento: scegline uno di questo.",
     "OCCURRED_IN_FUTURE": "L’orologio del tablet è avanti: avvisa il tuo capo squadra.",
-    "INJURED_NOT_INJURY": "Chi si è fatto male va in un infortunio: scegli Infortunio, o segnalalo come presente.",
+    "INJURED_NOT_INJURY": "Chi si è fatto male va in un infortunio: scegli Infortunio, o segna la persona come presente.",
     "PERSON_TWICE": "Una persona è due volte nella segnalazione: togline una.",
     "PHOTOS_FULL": "Al massimo quattro foto dal tablet; altre le aggiunge l’ufficio.",
     "PHOTO_WINDOW": "Più di 30 minuti dalla segnalazione: ora le foto le aggiunge l’ufficio.",

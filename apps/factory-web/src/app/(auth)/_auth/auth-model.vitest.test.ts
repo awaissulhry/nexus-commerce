@@ -145,6 +145,8 @@ describe('gh-b-9 B25 — the sign-in returns to the office page that sent the pe
     expect(officeNext('/w/DEMO/sales/orders/SO-1?tab=lines')).toBe('/w/DEMO/sales/orders/SO-1?tab=lines')
     expect(officeNext('/w/DEMO/me#authenticator')).toBe('/w/DEMO/me#authenticator')
     expect(officeNext('/tech-pack/ST-0001')).toBe('/tech-pack/ST-0001')
+    // the box a label's QR names
+    expect(officeNext('/box/SH-48213-2')).toBe('/box/SH-48213-2')
     // dot segments are resolved first: what is left must still be an office address
     expect(officeNext('/w/DEMO/../ACME/home')).toBe('/w/ACME/home')
   })

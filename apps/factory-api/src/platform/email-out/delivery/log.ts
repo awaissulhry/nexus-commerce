@@ -3,7 +3,7 @@ import { EMAIL_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { EMAIL_DELIVERY_UNBLOCK, EMAIL_DELIVERY_VIEW } from '@nexus/factory-domain/email-delivery/permissions'
 import { events as deliveryEvents } from '@nexus/factory-domain/email-delivery/events'
 import {
@@ -21,9 +21,11 @@ import {
 } from '@nexus/factory-domain/email-delivery/rules'
 import type { OutboundStatus, SuppressionReason } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller } from '../../../core/command'
-import { actorOf, SYSTEM_ACTOR_ID, type RequestContext } from '../../../core/context'
+import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
+import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/where'
 import { recordLabelOf } from '../../threads/labels'
 import type { BlockedView, DeliveryView } from './contract'
 
@@ -110,7 +112,9 @@ async function recordRefOf(client: Client, cache: Map<string, string | null>, re
 /** The mail's state time filter: a mail counts at the time of its latest state, read from the status's own column. */
 function atBetween(from: Date | undefined, to: Date | undefined): Prisma.EmailOutboundWhereInput {
   if (!from && !to) return {}
-  const range = { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) }
+  return atRange({ ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) })
+}
+function atRange(range: { gte?: Date; lte?: Date; lt?: Date }): Prisma.EmailOutboundWhereInput {
   return {
     OR: [
       { status: { in: ['QUEUED', 'SENDING'] }, queuedAt: range },
@@ -124,7 +128,68 @@ function atBetween(from: Date | undefined, to: Date | undefined): Prisma.EmailOu
   }
 }
 
+// ── N33: the filter bar of the log ──
+/** The door of the log and of the blocked addresses, for the choices of their bars too: only the grants that reach every customer. */
+export const deliveryDoor = (caller: CommandCaller): OfficeContext => {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  const wide = { ...context, grants: everyCustomerActor(caller).grants }
+  if (!holds(actorOf(wide), EMAIL_DELIVERY_VIEW)) throw new ForbiddenError()
+  return wide
+}
+/** The mails the reader may see, and the companies that sent them. */
+export const deliveryWall = (actor: Actor): Prisma.EmailOutboundWhereInput => scopeWhere(actor, EMAIL_DELIVERY_VIEW, SCOPE) as Prisma.EmailOutboundWhereInput
+export const deliveryCompanies = (actor: Actor): Prisma.CompanyWhereInput => scopeWhere(actor, EMAIL_DELIVERY_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput
+
+const DIGEST = 'notifications.digest'
+const KIND_WHERE: Readonly<Record<string, Prisma.EmailOutboundWhereInput>> = {
+  SIGN_IN: { templateKey: { startsWith: 'auth.' } },
+  DIGEST: { templateKey: DIGEST },
+  RECORD: { NOT: { OR: [{ templateKey: { startsWith: 'auth.' } }, { templateKey: DIGEST }] } },
+}
+
+/** The mails that carried a one-off link, as the list's own mark says it: a link on the mail's record, to one of its addresses. */
+async function carriedALink(client: Client): Promise<Prisma.EmailOutboundWhereInput> {
+  const links = await client.oneOffLink.findMany({ where: { email: { not: null }, recordType: { not: 'User' } }, select: { recordType: true, recordId: true, email: true }, distinct: ['recordType', 'recordId', 'email'], orderBy: { createdAt: 'desc' }, take: 5000 })
+  const byRecord = new Map<string, { recordType: string; recordId: string; emails: string[] }>()
+  for (const link of links) {
+    const key = `${link.recordType}:${link.recordId}`
+    const entry = byRecord.get(key) ?? { recordType: link.recordType, recordId: link.recordId, emails: [] }
+    entry.emails.push(link.email!.toLowerCase())
+    byRecord.set(key, entry)
+  }
+  if (byRecord.size === 0) return { id: { in: [] } }
+  return { recordId: { not: null }, recordType: { not: null }, OR: [...byRecord.values()].map(({ recordType, recordId, emails }) => ({ recordType, recordId, OR: [{ to: { hasSome: emails } }, { cc: { hasSome: emails } }] })) }
+}
+
+/** The bar's where, beside the scope; `but`: a field the tiles leave out (their own). */
+async function logBarWhere(client: Client, actor: Actor, f: string | undefined, now: Date, but?: 'state'): Promise<Prisma.EmailOutboundWhereInput> {
+  const asks = new Map(asksOf(actor, MAIL_LOG_FILTERS, f))
+  if (but) asks.delete(but)
+  const link = choiceOf(asks, 'link')
+  const carried = link?.length === 1 ? await carriedALink(client) : null
+  return filterWhere<typeof MAIL_LOG_FILTERS, Prisma.EmailOutboundWhereInput>(MAIL_LOG_FILTERS, asks, {
+    state: (ask) => ({ status: { in: ask.values.flatMap((state) => STATUSES_OF[state as DeliveryState]) } }),
+    kind: (ask) => ({ OR: ask.values.map((kind) => KIND_WHERE[kind]!) }),
+    recordType: (ask) => ({ recordType: { in: [...ask.values] } }),
+    // A mail without a record carried none: asked by its own name, since "not this record" leaves out a row that has no record at all.
+    link: () => (carried === null ? {} : link![0] === 'yes' ? carried : { OR: [{ recordId: null }, { NOT: carried }] }),
+    company: (ask) => ({ companyId: { in: [...ask.values] } }),
+    when: (ask) => dayWhere<Prisma.EmailOutboundWhereInput>(ask, { today: businessDate(now), column: (range) => atRange(range ?? {}), zone: BUSINESS_TIME_ZONE }),
+  })
+}
+
+/** The bar's where of the blocked addresses. */
+const blockedBarWhere = (actor: Actor, f: string | undefined): Prisma.SuppressionWhereInput =>
+  filterWhere<typeof BLOCKED_ADDRESS_FILTERS, Prisma.SuppressionWhereInput>(BLOCKED_ADDRESS_FILTERS, asksOf(actor, BLOCKED_ADDRESS_FILTERS, f), {
+    reason: (ask) => ({ reason: { in: [...ask.values] as SuppressionReason[] } }),
+    since: (ask) => dayWhere<Prisma.SuppressionWhereInput>(ask, { today: businessDate(new Date()), column: (at) => ({ at: at as never }), zone: BUSINESS_TIME_ZONE }),
+  })
+// ── end N33 ──
+
 export interface DeliveryQuery {
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly state?: DeliveryState | undefined
   readonly recordType?: string | undefined
   readonly recordId?: string | undefined
@@ -169,6 +234,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
       query.recordId ? { recordId: query.recordId } : {},
       query.about === 'INVOICES' ? { recordType: 'Invoice' } : {},
       linkWhere,
+      await logBarWhere(client, actor, query.f, now), // N33
       atBetween(query.from ? new Date(query.from) : undefined, query.to ? new Date(query.to) : undefined),
     ]
     if (query.before) {
@@ -209,7 +275,9 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
       })
     }
     const since = new Date(now.getTime() - 30 * DAY_MS)
-    const grouped = await client.emailOutbound.groupBy({ by: ['status'], where: { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, { queuedAt: { gte: since } }] }, _count: { _all: true } })
+    // N33: the tiles count under the bar but their own state; the last 30 days, unless the bar asks other days.
+    const days = asksOf(actor, MAIL_LOG_FILTERS, query.f).has('when') ? {} : { queuedAt: { gte: since } }
+    const grouped = await client.emailOutbound.groupBy({ by: ['status'], where: { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, await logBarWhere(client, actor, query.f, now, 'state'), days] }, _count: { _all: true } })
     const counts = Object.fromEntries(DELIVERY_STATES.map((state) => [state, 0])) as Record<DeliveryState, number>
     for (const row of grouped) counts[deliveryStateOf(row.status as OutboundStatus)] += row._count._all
     const blocked = await client.suppression.count({ where: IN_FORCE })
@@ -284,7 +352,7 @@ async function blockedViews(client: Client, actor: Actor, rows: readonly Suppres
 /** GET /email/blocked. */
 export async function listBlocked(
   caller: CommandCaller,
-  query: { state?: 'BLOCKED' | 'UNBLOCKED' | undefined; reason?: SuppressionReason | undefined; before?: string | undefined; limit?: number | undefined },
+  query: { state?: 'BLOCKED' | 'UNBLOCKED' | undefined; reason?: SuppressionReason | undefined; f?: string | undefined; before?: string | undefined; limit?: number | undefined },
 ): Promise<{ addresses: BlockedView[]; nextBefore: string | null; canUnblock: boolean }> {
   const actor = everyCustomerActor(caller) // fix-pr-7
   mayReadBlocked(actor)
@@ -293,6 +361,7 @@ export async function listBlocked(
     const filters: Prisma.SuppressionWhereInput[] = [
       query.state === 'UNBLOCKED' ? LIFTED : IN_FORCE,
       query.reason ? { reason: query.reason } : {},
+      blockedBarWhere(actor, query.f), // N33
     ]
     if (query.before) {
       const anchor = await client.suppression.findFirst({ where: { id: query.before }, select: { id: true, at: true } })

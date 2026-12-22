@@ -4,7 +4,7 @@ import type { Loaded } from '../../sales/quotes/record/record-model'
 import type { ReviewState } from '@nexus/ui/patterns'
 import type { ApprovalHistoryActions, ApprovalHistoryModel } from '../../../shell/panels/approvals/model'
 import type { RejectReason, TaskDetail } from './api'
-import type { InboxControls, InboxCounts, InboxRow } from './inbox'
+import type { InboxControls, InboxCounts, InboxRow, InboxView } from './inbox'
 import type { RequestFacts } from './words/request-words'
 // F-PR-08: a customer's request, its review window and the follow-up after an accept.
 import type { Words } from './requests/api'
@@ -140,6 +140,8 @@ export interface InboxViewModel {
   /** The view's rows from every source (the view filters them); null while the first read runs. */
   rows: { items: readonly InboxRow[] | null; problem: string | null }
   counts: InboxCounts
+  /** N33: the rows of the other views, read while the bar or the search asks (each tile counts under them); a view that failed: null. */
+  elsewhere?: Readonly<Partial<Record<InboxView, readonly InboxRow[] | null>>> | null
   /** Requests on this view that changed since they were asked (design notice). */
   changedSinceAsked: number
   /** A source stopped at its limit: the list says so. */

@@ -9,6 +9,7 @@ import {
   GridCard,
   GridFooterSpacer,
   GridFooterStrip,
+  GridSearchSlot,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
@@ -27,6 +28,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { BOOK_KINDS, type BookCustomer, type BookKind } from '../api'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { addressLine, customerHref, deliveryAddress, isPhoneRoom, mainContact, orderHref, type KindFilter } from '../model'
 import { BookInput } from './BookInput'
 import { CustomerBlocks } from './CustomerBlocks'
@@ -199,17 +201,20 @@ export function CustomersGrid(props: CustomersGridProps) {
           right={<span className="fw-bk-autosave">{props.saveWords}</span>}
         >
             <>
-              <Input
-                size="sm"
-                type="search"
-                leadingIcon={<Search size={14} aria-hidden />}
-                value={props.query}
-                onChange={(event) => props.onQuery(event.target.value)}
-                placeholder={t('grid.search')}
-                aria-label={t('grid.searchLabel')}
-                maxLength={60}
-                fieldClassName="fw-bk-search"
-              />
+              {/* L1 (look row 8): the DS search slot — its field fills it, and book.css asks the DS's 340 px (the box was 230 px and cut
+                  "Cercate un nome, un telefono, una città…" after "telefono" at 1280 and 1440) */}
+              <GridSearchSlot>
+                <Input
+                  size="sm"
+                  type="search"
+                  leadingIcon={<Search size={14} aria-hidden />}
+                  value={props.query}
+                  onChange={(event) => props.onQuery(event.target.value)}
+                  placeholder={t('grid.search')}
+                  aria-label={t('grid.searchLabel')}
+                  maxLength={60}
+                />
+              </GridSearchSlot>
               <span className="fw-bk-chips" role="group" aria-label={t('grid.filters')}>
                 {(['ALL', ...BOOK_KINDS] as const).map((kind) => (
                   <FilterChip key={kind} pressed={props.filter === kind} count={props.counts[kind]} onClick={() => props.onFilter(kind)}>
@@ -352,7 +357,9 @@ const TypedCell = memo(function TypedCell(params: Params & { cell: 'contact' | '
   const contact = mainContact(customer)
   const value = (params.cell === 'contact' ? contact?.name : params.cell === 'phone' ? contact?.phone : contact?.email) ?? ''
   const label = t(`field.${params.cell}`)
-  if (!ctx.mayManage) return <span className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>{value || label}</span>
+  // N22 (session 6): the name stays; the phone and the e-mail say that they are hidden, and none of the three is typed.
+  if (customer.detailsHidden && params.cell !== 'contact') return <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
+  if (!ctx.mayManage || customer.detailsHidden) return <span className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>{value || label}</span>
   return (
     <BookInput
       value={value}
@@ -370,6 +377,7 @@ const AddressCell = memo(function AddressCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx || row.kind !== 'P') return null
   const { t } = ctx
+  if (row.customer.detailsHidden) return <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> // N22 (session 6)
   const address = deliveryAddress(row.customer)
   if (!address) {
     return (

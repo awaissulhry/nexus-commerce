@@ -1,10 +1,11 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Download, Image as ImageIcon, MoreHorizontal, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
-import { Banner, DetailPopover, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Archive, Download, Image as ImageIcon, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
+import { Banner, DetailPopover, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -13,17 +14,17 @@ import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import type { PomRow, PomView } from '../api'
 import {
   blankPom,
-  depthFiltered,
   markKey,
+  MENU_STATUS,
   NO_DEPTH_FILTERS,
   numberText,
+  POM_BAR,
   POM_KINDS,
   POM_UOMS,
   POM_ZONES,
   pomDraftOf,
   pomDraftProblems,
   statusHeld,
-  STATUS_VIEWS,
   unitText,
   type CellMark,
   type DepthCan,
@@ -32,6 +33,9 @@ import {
   type PomCell,
   type PomDraft,
 } from '../model'
+// N33: the filter bar above the list.
+import { POM_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { DepthHead, isTypingKey, KeysDialog, ProblemBanner } from './parts'
 
 export type PomDialog = { kind: 'new' } | { kind: 'edit'; id: string } | { kind: 'status'; to: 'ACTIVE' | 'ARCHIVED'; ids: string[] } | { kind: 'help' }
@@ -194,24 +198,6 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
     const BodyCell = ({ data }: ICellRendererParams<PomRow>) =>
       data ? data.bodyPoint ? <span title={data.bodyPoint.name}>{data.bodyPoint.code}</span> : <span className="fw-szd-sub">{data.kind === 'BODY' ? t('poms.isBody') : '—'}</span> : null
     const StatusCell = ({ data }: ICellRendererParams<PomRow>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PomRow>) => {
-      if (!data) return null
-      const held = latest.current.model.can.manage ? undefined : t('held.noManage')
-      const items: MenuItemDef[] = [
-        { id: 'edit', label: t(held ? 'poms.menu.view' : 'poms.menu.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'edit', id: data.id }) },
-        data.status === 'ACTIVE'
-          ? { id: 'archive', label: t('poms.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
-          : { id: 'restore', label: t('poms.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
-        {
-          id: 'copy',
-          label: t('poms.menu.copyCode'),
-          onSelect: () => {
-            void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-          },
-        },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('poms.menu.more', { code: data.code }) }} items={items} />
-    }
     return [
       { colId: 'code', headerName: t('poms.col.code'), field: 'code', minWidth: 170, flex: 1, pinned: 'left', cellRenderer: CodeCell, ...plain, sortable: true },
       { colId: 'name', headerName: t('poms.col.name'), field: 'name', minWidth: 200, flex: 1.4, cellRenderer: NameCell, ...plain },
@@ -221,7 +207,26 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
       { colId: 'tolerance', headerName: t('poms.col.tolerance'), field: 'defaultTolerance', minWidth: 180, flex: 0.9, cellRenderer: ToleranceCell, ...plain },
       { colId: 'body', headerName: t('poms.col.body'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.bodyPoint?.code ?? '', cellRenderer: BodyCell, ...plain },
       { colId: 'status', headerName: t('poms.col.status'), field: 'status', minWidth: 110, maxWidth: 130, cellRenderer: StatusCell, ...plain },
-      { colId: 'more', headerName: t('poms.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<PomRow>({
+        items: (data) => {
+          const held = latest.current.model.can.manage ? undefined : t('held.noManage')
+          const items: MenuItemDef[] = [
+            { id: 'edit', label: t(held ? 'poms.menu.view' : 'poms.menu.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'edit', id: data.id }) },
+            data.status === 'ACTIVE'
+              ? { id: 'archive', label: t('poms.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
+              : { id: 'restore', label: t('poms.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
+            {
+              id: 'copy',
+              label: t('poms.menu.copyCode'),
+              onSelect: () => {
+                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+              },
+            },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('poms.menu.more', { code: data.code }),
+      }),
     ]
   }, [t, locale, manage, marksKey, looksKey])
 
@@ -232,7 +237,12 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
     { keys: ['c'], does: t('poms.keys.new') },
     { keys: ['↵'], does: t('poms.keys.open') },
   ]
-  const filtered = depthFiltered(model.filters)
+  const bar = listFilter(POM_FILTERS, {
+    term: POM_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...POM_BAR.change(model.filters, term) }),
+    words: { kind: (value) => t(`kind.${value}`), zone: (value) => t(`zone.${value}`), status: (value) => t(`status.${value}`) },
+  })
+  const filtered = model.filters.q.trim() !== ''
   const waiting = Object.values(model.marks).filter((entry) => entry.state === 'waiting').length
   const [help, setHelp] = useState(false)
   // Enter typed into a cell's own control (a text, a select, a button) is that control's, never "open the row".
@@ -251,7 +261,7 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
           )
         }
       />
-    ) : items && items.length === 0 ? (
+    ) : items && items.length === 0 && (filtered || !bar.term) /* N33: only the bar is on: the list frame says it */ ? (
       filtered ? (
         <EmptyState
           title={t('poms.filteredEmpty.title')}
@@ -318,28 +328,6 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
           }
         />
       )}
-      {filtered && (
-        <div className="fw-szd-chips" aria-label={t('common.activeFilters')}>
-          {model.filters.status !== 'open' && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, status: 'open' })}>
-              {t(`statusView.${model.filters.status}`)}
-            </TokenChip>
-          )}
-          {model.filters.kind && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, kind: null })}>
-              {t(`kind.${model.filters.kind}`)}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('common.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_DEPTH_FILTERS)}>
-            {t('common.clearAll')}
-          </Button>
-        </div>
-      )}
       <ListFrame<PomRow>
         label={t('poms.table')}
         listKey="products.sizes.2"
@@ -362,24 +350,15 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('poms.kindFilter')} value={model.filters.kind ?? ''} onChange={(event) => actions?.onFilters?.({ ...model.filters, kind: (event.target.value || null) as DepthFilters['kind'] })}>
-              <option value="">{t('poms.kindAll')}</option>
-              {POM_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('common.statusFilter')} value={model.filters.status} onChange={(event) => actions?.onFilters?.({ ...model.filters, status: event.target.value as DepthFilters['status'] })}>
-              {STATUS_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`statusView.${view}`)}
-                </option>
-              ))}
-            </Select>
-          </>
+          <Select size="sm" aria-label={t('common.statusFilter')} value={model.filters.status === 'open' ? 'open' : 'all'} onChange={(event) => actions?.onFilters?.({ ...model.filters, ...POM_BAR.view(model.filters, event.target.value as DepthFilters['status']) })}>
+            {MENU_STATUS.map((view) => (
+              <option key={view} value={view}>
+                {t(`statusView.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,
@@ -484,7 +463,7 @@ export function PictureCard({ point, look, onLook }: { point: Pick<PomRow, 'code
           {point.code} · {point.name}
         </b>
         {look?.state === 'ready' && look.url ? (
-          <img className="fw-szd-howto-img" src={look.url} alt={t('poms.picture.alt', { code: point.code })} />
+          <StoreImage className="fw-szd-howto-img" src={look.url} alt={t('poms.picture.alt', { code: point.code })} />
         ) : look?.state === 'error' ? (
           <span className="fw-szd-sub">{t('poms.picture.failed')}</span>
         ) : (

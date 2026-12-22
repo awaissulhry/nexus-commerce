@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { drawn, failedRecently, keepSmall, recordOf, smallOf, staleOf, want, type ReadPictures } from './cache'
+import { drawn, failedRecently, keepSmall, recordOf, smallOf, staleOf, want, watchRecord, type ReadPictures } from './cache'
 import { rowPictureOf, wantsSmall, type PictureSource, type RowPicture } from './model'
 
 /**
@@ -67,6 +67,9 @@ export function useRecordPicture(input: RecordPictureInput): RecordPictureState 
   const [src, setSrc] = useState<string | null | undefined>(first)
   const readRef = useRef(read)
   readRef.current = read
+  // N9 (Session 3 PR 2): somebody chose another picture of this record (the live channel, or the window here): read it again in place.
+  const [turn, setTurn] = useState(0)
+  useEffect(() => watchRecord(source, recordId, () => setTurn((count) => count + 1)), [source, recordId])
 
   // A caller that holds the address gives it to the cache (the same file elsewhere finds it).
   useEffect(() => {
@@ -149,7 +152,7 @@ export function useRecordPicture(input: RecordPictureInput): RecordPictureState 
       stop()
     }
     // The record, its file and whether it has a preview decide; `read` is read through its ref.
-  }, [source, recordId, own === undefined, fileId, own?.small, demo, held?.url, read === null || read === undefined])
+  }, [source, recordId, own === undefined, fileId, own?.small, demo, held?.url, read === null || read === undefined, turn])
 
   return { picture, styleCount, src }
 }

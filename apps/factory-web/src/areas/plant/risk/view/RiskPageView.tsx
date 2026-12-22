@@ -8,7 +8,7 @@ import { DetailModal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
-import { localName, planPrintHref, roleSheetsHref, sheetsOf, tileAction, tilesOf, type TileId } from '../model'
+import { localName, planPrintHref, roleSheetsHref, tileActive, tileChange, tileList, tilesOf, type TileId } from '../model'
 import type { RiskPageActions, RiskPageModel } from '../view-model'
 import '../risk.css'
 import { MeasureDialog, MoveDialog } from './MeasureParts'
@@ -84,28 +84,21 @@ function Page({ model, actions }: { model: RiskPageModel; actions?: RiskPageActi
 
   const counts = model.counts.status === 'ready' ? model.counts.value : null
   const tileClick = (id: TileId) => {
-    const action = tileAction(id)
-    if ('view' in action) {
-      actions?.onAddress?.({ view: model.address.view === action.view ? 'open' : action.view })
-      goTo(measuresRef)
-    } else {
-      actions?.onAddress?.({ tile: model.address.tile === action.tile ? null : action.tile })
-      goTo(action.tile === 'roles' ? rolesRef : dvrsRef)
-    }
+    actions?.onAddress?.(tileChange(id, model.address))
+    goTo({ measures: measuresRef, assessments: dvrsRef, roles: rolesRef }[tileList(id)])
   }
   const metrics: Metric[] = tilesOf(counts).map((tile): Metric => {
-    const action = tileAction(tile.id)
     return {
       label: t(`tile.${tile.id}.label`),
       value: tile.value === null ? model.counts.status === 'loading' ? <Skeleton width={40} height={24} /> : '—' : String(tile.value),
       hint: t(`tile.${tile.id}.hint`),
       onClick: () => tileClick(tile.id),
-      active: 'view' in action ? address.view === action.view : address.tile === action.tile,
+      active: tileActive(tile.id, address),
       ...(tile.tone ? { accent: tile.tone === 'danger' ? 'var(--nds-danger)' : 'var(--nds-warning)' } : {}),
     }
   })
   const siteAssessment = model.scope.site && assessments ? (assessments.find((row) => row.siteId === model.scope.site!.id) ?? null) : null
-  const sheetIds = model.sheets.status === 'ready' ? sheetsOf(model.sheets.value.roleSheets, null).map((row) => row.id) : []
+  const sheetIds = model.sheets.status === 'ready' ? model.sheets.value.roleSheets.map((row) => row.id) : []
   const notice = model.notice
 
   return (
@@ -128,7 +121,7 @@ function Page({ model, actions }: { model: RiskPageModel; actions?: RiskPageActi
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
               { id: 'sheets', label: t('band.printSheets'), description: t('band.printSheetsHint'), disabled: sheetIds.length === 0, onSelect: () => window.open(roleSheetsHref(model.prefix, sheetIds), '_blank', 'noopener') },
-              { id: 'plan', label: t('band.printPlan'), description: t('band.printPlanHint'), onSelect: () => window.open(planPrintHref(model.prefix, { assessments: (assessments ?? []).map((row) => row.id) }), '_blank', 'noopener') },
+              { id: 'plan', label: t('band.printPlan'), description: t('band.printPlanHint'), onSelect: () => window.open(planPrintHref(model.prefix, { assessments: (assessments ?? []).map((row) => row.id), view: address.view, f: address.f2 }), '_blank', 'noopener') },
               { id: 'pack', label: t('band.inspectorPack'), description: t('band.inspectorPackLater'), disabled: true },
               { id: 'export', label: t('band.export'), description: t('band.exportHint'), disabled: true },
               { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
@@ -206,7 +199,7 @@ function SheetWindow({ model, actions }: { model: RiskPageModel; actions?: RiskP
   const t = useWords()
   const locale = useLocale()
   const state = model.sheet!
-  const rows = model.sheets.status === 'ready' ? sheetsOf(model.sheets.value.roleSheets, model.address.tile) : null
+  const rows = model.sheets.status === 'ready' ? model.sheets.value.roleSheets : null
   const ids = useMemo(() => (rows ? rows.map((row) => row.id) : []), [rows])
   const sheet = state.read.status === 'ready' ? state.read.value.roleSheet : null
   return (

@@ -11,7 +11,7 @@ import { whatYouSee } from '../_shared/api'
 import { readProblem } from '../_shared/model'
 import type { SightState } from '../_shared/parts'
 import { getCell, getMatrix, setLevel, type MatrixRow, type SkillLevel } from './api'
-import { cellKey, className, dialogPerson, levelChange, levelOf, skillsAddressOf, skillsAddressText, skillsCan, skillsProblem, type CellRef, type SkillsAddress } from './model'
+import { cellKey, className, dialogPerson, isNarrowed, levelChange, levelOf, SKILLS_BAR, skillsAddressOf, skillsAddressText, skillsCan, skillsProblem, type CellRef, type SkillsAddress } from './model'
 import { useSkillDialogs } from './use-skill-dialogs'
 import type { CellState } from './view/CellPopover'
 import { SkillsView, type MatrixState, type SkillNotice, type SkillsActions } from './view/SkillsView'
@@ -24,9 +24,9 @@ const LIVE = ['employee_skill.changed', 'machine_authorisation.changed', 'skill.
 const OWN_MS = 5000
 
 /**
- * `/w/<company>/people/skills?tile=&show=&sort=&line=&team=&q=` (SCR-160): the privacy rules first, then the matrix of the
+ * `/w/<company>/people/skills?tile=&show=&sort=&q=&f=` (SCR-160; an older `?line=&team=` shows in the filter bar): the privacy rules first, then the matrix of the
  * top bar's site (GET /people/skills/matrix, people.skills.view) with every column, so the tiles stay true whatever Show
- * says; line and team narrow the rows read, as each row shows them. A level (1–4 or the cell) is one command with the
+ * says; the filter bar (N33) narrows the rows and the tiles alike, and the dialogs still name everybody (`everyone`). A level (1–4 or the cell) is one command with the
  * cell's version; dialogs through `use-skill-dialogs.ts`. Live changes of others wait behind "N updates · Show": rows never
  * move under the cursor.
  */
@@ -72,16 +72,21 @@ export function SkillsPage() {
     }
   }, [api, can.view, siteId])
 
+  const term = SKILLS_BAR.term(address)
+  const narrowed = isNarrowed(address)
+  const reads = useRef(0)
   const read = useCallback(async () => {
+    const id = ++reads.current
     try {
-      const answer = await getMatrix(api, { siteId, tile: address.tile, sort: address.sort, q: address.q })
+      const answer = await getMatrix(api, { siteId, tile: address.tile, sort: address.sort, q: address.q, f: term })
+      if (id !== reads.current) return
       setMatrix({ status: 'ready', value: answer })
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
-      setMatrix({ status: 'error', problem: readProblem(error) })
+      if (id === reads.current) setMatrix({ status: 'error', problem: readProblem(error) })
     }
-  }, [api, siteId, address.tile, address.sort, address.q])
+  }, [api, siteId, address.tile, address.sort, address.q, term])
 
   useEffect(() => {
     if (can.view && sight.status !== 'loading') void read()
@@ -117,12 +122,15 @@ export function SkillsPage() {
     void read()
   })
 
-  const go = (change: Partial<SkillsAddress>) => router.replace(`${pathname}${skillsAddressText({ ...address, ...change }, params ? new URLSearchParams(params.toString()) : null)}`)
+  // N33: a dialog names people and trainers of every line, whatever filters the matrix: read once more, without the filters, when one opens.
+  const [everyone, setEveryone] = useState<readonly MatrixRow[] | null>(null)
+  const go = (change: Partial<SkillsAddress>) => router.replace(`${pathname}${skillsAddressText({ ...address, ...change }, params ? new URLSearchParams(params.toString()) : null)}`, { scroll: false })
   const goTraining = useCallback(
     (change: Partial<TrainingAddress>) => router.replace(`${pathname}${trainingAddressText({ ...trainingAddress, ...change }, params ? new URLSearchParams(params.toString()) : null, lenses[0] ?? 'matrix')}`, { scroll: false }),
     [router, pathname, trainingAddress, params, lenses],
   )
-  const people = useMemo<PersonOption[]>(() => (value ? value.rows.map((row) => ({ employeeId: row.employeeId, name: row.name, companyId: row.companyId, siteId: row.siteId })) : duePeople), [value, duePeople])
+  const named = (narrowed ? everyone : null) ?? value?.rows ?? null
+  const people = useMemo<PersonOption[]>(() => (named ? named.map((row) => ({ employeeId: row.employeeId, name: row.name, companyId: row.companyId, siteId: row.siteId })) : duePeople), [named, duePeople])
   const localToday = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date()), [])
   const trainingToday = value?.today ?? localToday
   const training = useTraining(api, trainingRights, trainingAddress, { companyId: session.company?.id ?? null, siteId, today: trainingToday, people }, goTraining, (key, words) => {
@@ -130,6 +138,18 @@ export function SkillsPage() {
     setNotice({ tone: key.startsWith('refusal.') || key.startsWith('problem.') ? 'danger' : key.endsWith('Some') || key === 'done.recordedNoCertificate' ? 'warning' : 'success', ns: 'training', key, ...(words ? { params: words } : {}) })
     if (onMatrix && can.view) void read()
   })
+  const asking = narrowed && (dialogs.dialog !== null || training.dialog !== null)
+  useEffect(() => {
+    if (!asking || !can.view) return setEveryone(null)
+    let alive = true
+    getMatrix(api, { siteId, sort: address.sort }).then(
+      (answer) => alive && setEveryone(answer.rows),
+      () => undefined, // the rows on screen stay the ones it names
+    )
+    return () => {
+      alive = false
+    }
+  }, [api, asking, can.view, siteId, address.sort])
   const requirementsValue = training.requirements.status === 'ready' ? training.requirements.value : null
   const coursesValue = training.courses.status === 'ready' ? training.courses.value : null
 
@@ -227,7 +247,7 @@ export function SkillsPage() {
     },
     dialog: dialogs.actions,
     training: {
-      onLens: (lens) => goTraining({ lens, course: null, need: null, q: '' }),
+      onLens: (lens) => goTraining({ lens, course: null, need: null, q: '', f2: '' }),
       onAddress: goTraining,
       onRetry: () => (trainingAddress.lens === 'courses' ? training.retry.courses() : trainingAddress.lens === 'needs' ? training.retry.needs() : training.retry.instruction()),
       onCourse: training.open.course,
@@ -258,7 +278,7 @@ export function SkillsPage() {
         notice,
         cell,
         saving,
-        dialogs: { dialog: dialogs.dialog, rows: value?.rows ?? [], classes: value?.machineClasses ?? [], skills: value?.skills ?? [], sites: value?.sites ?? [], today: value?.today ?? '', signer: session.user.displayName, stepUp: dialogs.stepUp },
+        dialogs: { dialog: dialogs.dialog, rows: named ?? [], classes: value?.machineClasses ?? [], skills: value?.skills ?? [], sites: value?.sites ?? [], today: value?.today ?? '', signer: session.user.displayName, stepUp: dialogs.stepUp },
         training: trainingRights.view
           ? {
               can: trainingRights,

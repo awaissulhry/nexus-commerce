@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { MoreHorizontal, Plus, ShieldCheck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Plus, ShieldCheck } from 'lucide-react'
+import { Banner, Card, EmptyState, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -102,29 +102,20 @@ function Tab({ model, actions }: { model: EmployeeSkillsModel; actions?: Employe
       { colId: 'since', headerName: t('tab.since'), width: 120, valueGetter: (params) => (!params.data ? '' : params.data.kind === 'level' ? day(params.data.level.since) : day(params.data.authorisation.authorisedOn)) },
       { colId: 'until', headerName: t('tab.until'), width: 130, valueGetter: (params) => (params.data?.kind === 'machine' ? day(params.data.authorisation.validUntil) : '') },
       { colId: 'by', headerName: t('tab.by'), width: 160, valueGetter: (params) => (!params.data ? '' : params.data.kind === 'level' ? (params.data.level.assessedBy ?? '') : (params.data.authorisation.authorisedBy ?? '')) },
-      {
-        colId: 'actions',
-        headerName: '',
-        width: 56,
-        pinned: 'right',
-        sortable: false,
-        cellRenderer: (params: ICellRendererParams<Row>) => {
-          const row = params.data
-          if (!row) return null
-          const items =
-            row.kind === 'level'
-              ? [
-                  ...(isTrainee(row.level.trainee) ? [{ id: 'signoff', label: t('cell.signOff'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onSignOff?.(row.level) }] : []),
-                  ...(!row.level.signedOffOn ? [{ id: 'trainee', label: t(row.level.traineeUntil ? 'cell.moveTrainee' : 'cell.makeTrainee'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onTrainee?.(row.level) }] : []),
-                  { id: 'remove', label: t('cell.remove'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onRemove?.(row.level) },
-                ]
-              : [
-                  { id: 'until', label: t('cell.changeUntil'), disabled: Boolean(heldMachines), description: heldMachines ?? undefined, onSelect: () => actions?.onValidUntil?.(row.authorisation) },
-                  { id: 'revoke', label: t('cell.revoke'), disabled: Boolean(heldMachines), description: heldMachines ?? undefined, onSelect: () => actions?.onRevoke?.(row.authorisation) },
-                ]
-          return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('tab.rowMenu') }} items={items} />
-        },
-      },
+      actionsColumn<Row>({
+        items: (row: Row): MenuItemDef[] =>
+          row.kind === 'level'
+            ? [
+                ...(isTrainee(row.level.trainee) ? [{ id: 'signoff', label: t('cell.signOff'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onSignOff?.(row.level) }] : []),
+                ...(!row.level.signedOffOn ? [{ id: 'trainee', label: t(row.level.traineeUntil ? 'cell.moveTrainee' : 'cell.makeTrainee'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onTrainee?.(row.level) }] : []),
+                { id: 'remove', label: t('cell.remove'), disabled: Boolean(heldLevels), description: heldLevels ?? undefined, onSelect: () => actions?.onRemove?.(row.level) },
+              ]
+            : [
+                { id: 'until', label: t('cell.changeUntil'), disabled: Boolean(heldMachines), description: heldMachines ?? undefined, onSelect: () => actions?.onValidUntil?.(row.authorisation) },
+                { id: 'revoke', label: t('cell.revoke'), disabled: Boolean(heldMachines), description: heldMachines ?? undefined, onSelect: () => actions?.onRevoke?.(row.authorisation) },
+              ],
+        menuLabel: () => t('tab.rowMenu'),
+      }),
     ],
     // `day` follows the locale; the held words and the actions come from the same read.
     // eslint-disable-next-line react-hooks/exhaustive-deps

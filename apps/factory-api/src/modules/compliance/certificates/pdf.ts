@@ -82,5 +82,5 @@ export async function completePdf(caller: CommandCaller, certificateId: string, 
     })
   }
   // The file as it is now (its retention may have moved).
-  return { certificate: await caller.withClient((client) => certificateDetail(client, certificateId)), file: await getFile(caller, fileId) }
+  return { certificate: await caller.withClient((client) => certificateDetail(client, actorOf(officeOf(caller)), certificateId)), file: await getFile(caller, fileId) }
 }

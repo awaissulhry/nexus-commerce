@@ -1,15 +1,15 @@
 import type { DesignCase } from '../../../../lib/design/design-screen'
-import type { StartDraft } from '../model'
-import type { ReturnsListViewModel } from '../view/ReturnsListView'
+import { PREFIX, returnableRead } from '../design-data'
+import type { ListCases } from '../list-cases'
 import type { ReturnsCaseBuilder } from '../view/ReturnsCase'
-import type { StartDialogModel } from '../view/StartDialog'
 import type { RepairItem, RepairsRead } from './api'
-import { OTHER_GARMENT } from './model'
+import { EMPTY_REPAIR_DRAFT, OTHER_GARMENT, repairStartProblems, type RepairDraft } from './model'
+import type { RepairAskModel } from './RepairAsk'
 
 /**
- * SCR-187's cases of B-W2b-342 (made-up data only): "Start a return or claim" with the third card, Repair or alteration
- * (the garment from what we delivered or by its serial, a repair or an alteration, what is wrong, the work wanted, check and
- * send, sent), and the page's "Your repairs" section (rows, a failed read, loading). B-W2b-197's fixtures spread them in.
+ * SCR-187's cases of B-W2b-342 (made-up data only): the page's "Your repairs" section (rows, a failed read, loading) and, behind
+ * the band's ⋯, "Ask for a repair or alteration" (s4 N28: the garment from what we delivered or by its serial, a repair or an
+ * alteration, what is wrong, the work wanted; its problems, refused, closing with typed work, sent). ../fixtures spreads them in.
  */
 
 const id = (n: number) => `0190f0e2-1970-7000-8000-${String(n).padStart(12, '0')}`
@@ -43,34 +43,36 @@ export function repairsRead(items?: RepairItem[]): RepairsRead {
   }
 }
 
-export interface RepairCaseMakers {
-  listCase: (build?: (locale: 'it' | 'en') => Partial<ReturnsListViewModel>) => ReturnsCaseBuilder
-  startCase: (draft: Partial<StartDraft>, over?: Partial<StartDialogModel>) => ReturnsCaseBuilder
-  prefix: string
+/** "Ask for a repair or alteration" over the page. */
+const askCaseOf = (list: ListCases) => (draft: Partial<RepairDraft>, over: Partial<RepairAskModel> = {}, tried = false): ReturnsCaseBuilder => {
+  const read = over.read === undefined ? returnableRead() : over.read
+  const full: RepairDraft = { ...EMPTY_REPAIR_DRAFT, ...draft }
+  return list.page(undefined, undefined, undefined, { state: 'ready', draft: full, problems: tried ? repairStartProblems(full, read) : {}, held: null, busy: false, problem: null, discard: false, sent: null, ...over, read })
 }
 
-const repairDraft: Partial<StartDraft> = {
-  step: 'details',
-  type: 'REPAIR',
+const REPAIR: Partial<RepairDraft> = {
   repairKind: 'REPAIR',
   repairItem: 'line-1|52',
   repairSerial: 'SN-DEMO-000123',
   problem: 'Dopo una scivolata la cucitura della spalla sinistra si è aperta e la protezione si sposta.',
   workWanted: 'Ricucire la spalla e controllare la protezione.',
 }
-const alterationDraft: Partial<StartDraft> = { step: 'details', type: 'REPAIR', repairKind: 'ALTERATION', repairItem: OTHER_GARMENT, repairSerial: 'SN-DEMO-000456', problem: '', workWanted: 'Allungare le maniche di 2 cm.' }
+const ALTERATION: Partial<RepairDraft> = { repairKind: 'ALTERATION', repairItem: OTHER_GARMENT, repairSerial: 'SN-DEMO-000456', workWanted: 'Allungare le maniche di 2 cm.' }
 
-export function repairListCases(make: RepairCaseMakers): DesignCase<ReturnsCaseBuilder>[] {
+export function repairListCases(list: ListCases): DesignCase<ReturnsCaseBuilder>[] {
+  const askCase = askCaseOf(list)
   return [
-    { id: 'w2b-342-repairs', label: 'B-W2b-342 · Your repairs (under the cases)', model: make.listCase(() => ({ repairs: { state: 'ready', read: repairsRead() } })), note: 'The customer’s repair and alteration requests, newest first: number, where it stands, the next step (“Your move:” when it is theirs), the garment, the day it was asked; a row opens the repair (SCR-358).' },
-    { id: 'w2b-342-repairs-loading', label: 'B-W2b-342 · Your repairs · loading', model: make.listCase(() => ({ repairs: { state: 'loading', read: null } })) },
-    { id: 'w2b-342-repairs-failed', label: 'B-W2b-342 · Your repairs · not read', model: make.listCase(() => ({ repairs: { state: 'error', read: null } })), note: 'A failed read says so with Try again (never drawn as none).' },
-    { id: 'w2b-342-start-type', label: 'B-W2b-342 · Start › the third card: Repair or alteration', model: make.startCase({ type: 'REPAIR' }), note: 'Return items · Report a quality problem · Repair or alteration (RR1:02).' },
-    { id: 'w2b-342-start-repair', label: 'B-W2b-342 · Start › a repair’s details', model: make.startCase(repairDraft), note: 'The garment from what we delivered (or another one by its serial), a repair or an alteration, what is wrong (needed for a repair), the work wanted; no payment data: an estimate comes first.' },
-    { id: 'w2b-342-start-alteration', label: 'B-W2b-342 · Start › an alteration of another garment', model: make.startCase(alterationDraft), note: 'Another garment needs its serial; an alteration needs the work wanted.' },
-    { id: 'w2b-342-start-problems', label: 'B-W2b-342 · Start › a repair with problems', model: make.startCase({ step: 'details', type: 'REPAIR', repairKind: 'REPAIR', repairItem: OTHER_GARMENT, tried: true }), note: 'Next with problems: each at its field (the serial of another garment, what is wrong).' },
-    { id: 'w2b-342-start-review', label: 'B-W2b-342 · Start › check and send (a repair)', model: make.startCase({ ...repairDraft, step: 'review' }), note: 'One screen; at least two photos of the damage are added on the repair’s page once it is sent.' },
-    { id: 'w2b-342-start-refused', label: 'B-W2b-342 · Start › refused (the garment is with us already)', model: make.startCase({ ...repairDraft, step: 'review' }, { problem: 'returns-repair:refusal.open' }) },
-    { id: 'w2b-342-start-sent', label: 'B-W2b-342 · Start › sent (a repair)', model: make.startCase({ ...repairDraft, step: 'review' }, { sent: { type: 'REPAIR', number: 'REP-2026-0045', answerBy: '2026-11-14', href: `${make.prefix}/returns/repairs/x?tab=request` } }), note: 'The number (copy), when we answer, add photos of the damage, send the garment with a DDT, Open the repair.' },
+    { id: 'w2b-342-repairs', label: 'B-W2b-342 · Your repairs (under the sheet)', model: list.page(() => ({ repairs: { state: 'ready', read: repairsRead() } })), note: 'The customer’s repair and alteration requests, newest first: number, where it stands, the next step (“Your move:” when it is theirs), the garment, the day it was asked; a row opens the repair (SCR-358).' },
+    { id: 'w2b-342-repairs-loading', label: 'B-W2b-342 · Your repairs · loading', model: list.page(() => ({ repairs: { state: 'loading', read: null } })) },
+    { id: 'w2b-342-repairs-failed', label: 'B-W2b-342 · Your repairs · not read', model: list.page(() => ({ repairs: { state: 'error', read: null } })), note: 'A failed read says so with Try again (never drawn as none).' },
+    { id: 'repair-ask', label: 'Ask for a repair or alteration (the band’s ⋯): a repair', model: askCase(REPAIR), note: 'ONE small window: the garment from what we delivered (or another one by its serial), a repair or an alteration, what is wrong (needed for a repair), the work wanted; no payment data: an estimate comes first. At least two photos of the damage are added on the repair’s page once it is sent.' },
+    { id: 'repair-ask-alteration', label: 'Ask for a repair › an alteration of another garment', model: askCase(ALTERATION), note: 'Another garment needs its serial; an alteration needs the work wanted.' },
+    { id: 'repair-ask-problems', label: 'Ask for a repair › Send with problems', model: askCase({ repairItem: OTHER_GARMENT }, {}, true), note: 'Each at its field (the serial of another garment, what is wrong).' },
+    { id: 'repair-ask-loading', label: 'Ask for a repair › reading what we delivered', model: askCase({}, { state: 'loading', read: null, held: 'held.reading' }), note: 'Send is held and says so.' },
+    { id: 'repair-ask-error', label: 'Ask for a repair › what we delivered could not be read', model: askCase({}, { state: 'error', read: null, held: 'start.readFailed' }) },
+    { id: 'repair-ask-sending', label: 'Ask for a repair › sending', model: askCase(REPAIR, { busy: true, held: 'held.busy' }) },
+    { id: 'repair-ask-refused', label: 'Ask for a repair › refused (the garment is with us already)', model: askCase(REPAIR, { problem: 'refusal.open' }) },
+    { id: 'repair-ask-discard', label: 'Ask for a repair › close with typed work', model: askCase(REPAIR, { discard: true }), note: '“Discard what you typed?” — Stay / Discard.' },
+    { id: 'repair-ask-sent', label: 'Ask for a repair › sent', model: askCase(REPAIR, { sent: { number: 'REP-2026-0045', answerBy: '2026-11-14', href: `${PREFIX}/returns/repairs/x?tab=request` } }), note: 'The number (copy), when we answer, add photos of the damage, send the garment with a DDT, Open the repair.' },
   ]
 }

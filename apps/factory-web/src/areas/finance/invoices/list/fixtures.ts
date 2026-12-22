@@ -9,7 +9,7 @@ import { InvoicesListView } from './view/InvoicesListView'
  * SCR-080 — Invoices (design finance.invoices) with made-up data only: the tiles, the rejected notice with SDI's deadline,
  * "Shipped, not invoiced" by customer with the suggested type and the legal deadline (in time, due soon, late), a DDT
  * already in a draft (its box held with the reason), choosing DDTs → "Invoice N DDTs", the dialog (TD01 or TD24 by the
- * rule), every invoice with its SDI and payment state, saved views from the address, Export N, the states (loading,
+ * rule), every invoice with its SDI and payment state, the filter bar from the address (N33), Export N, the states (loading,
  * error, empty, nothing shipped, a filter that matches nothing) and the roles: Owner, Finance, Sales (read-only, prices
  * but no actions).
  */
@@ -27,8 +27,6 @@ const base = (role: Role, over: Partial<InvoicesListModel> = {}): ListCase => {
       prefix: PREFIX,
       can,
       today: TODAY,
-      rows: 'all',
-      query: {},
       list: { items: can.price ? LIST_ROWS : withoutPrices(LIST_ROWS), more: false, problem: null },
       tiles: TILE_COUNTS,
       queue: { value: can.price ? QUEUE : withoutPrices(QUEUE), problem: null },
@@ -87,10 +85,11 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'dialog-pick', label: 'Finance · Invoice shipped goods from the band: pick the customer', model: base('finance', { dialog: { kind: 'fromDdts', ddtIds: [], partyId: null } }) },
     { id: 'dialog-refused', label: 'Finance · Refused: someone invoiced the DDT meanwhile (read again)', model: base('finance', { dialog: { kind: 'fromDdts', ddtIds: [DDT.id], partyId: CUSTOMER.id }, dialogProblem: { key: 'problem.write.ddts' } }) },
     { id: 'all-selected', label: 'Finance · Rows chosen: Export N (CSV)', model: base('finance', { selected: LIST_ROWS.slice(1, 4).map((row) => row.id) }) },
-    { id: 'rows-rejected', label: 'Finance · Saved view Rejected (from Home › Today: ?status=REJECTED)', model: base('finance', { rows: 'rejected', query: { status: 'REJECTED' }, list: { items: LIST_ROWS.filter((row) => row.status === 'REJECTED'), more: false, problem: null } }) },
-    { id: 'rows-drafts', label: 'Finance · Saved view Drafts', model: base('finance', { rows: 'drafts', query: { status: 'DRAFT' }, list: { items: LIST_ROWS.filter((row) => row.status === 'DRAFT'), more: false, problem: null } }) },
-    { id: 'rows-credit', label: 'Finance · Saved view Credit notes', model: base('finance', { rows: 'creditNotes', query: { docType: 'TD04' }, list: { items: LIST_ROWS.filter((row) => row.docType === 'TD04'), more: false, problem: null } }) },
-    { id: 'no-match', label: 'Finance · A saved view with nothing in it', model: base('finance', { rows: 'notDelivered', query: { status: 'NOT_DELIVERABLE' }, list: { items: [], more: false, problem: null } }) },
+    { id: 'rows-rejected', label: 'Finance · The bar: Rejected (from Home › Today: ?status=REJECTED; the tile is pressed)', model: base('finance', { filter: 'status:REJECTED', list: { items: LIST_ROWS.filter((row) => row.status === 'REJECTED'), more: false, problem: null } }) },
+    { id: 'rows-drafts', label: 'Finance · The bar: Drafts', model: base('finance', { filter: 'status:DRAFT', list: { items: LIST_ROWS.filter((row) => row.status === 'DRAFT'), more: false, problem: null } }) },
+    { id: 'rows-credit', label: 'Finance · The bar: Credit notes', model: base('finance', { filter: 'type:TD04', list: { items: LIST_ROWS.filter((row) => row.docType === 'TD04'), more: false, problem: null } }) },
+    { id: 'no-match', label: 'Finance · No invoice with these filters (the frame says so)', model: base('finance', { filter: 'status:NOT_DELIVERABLE', list: { items: [], more: false, problem: null } }) },
+    { id: 'shipped-filter', label: 'Finance · Shipped, not invoiced: the bar on one customer (the tiles count its goods)', model: base('finance', { shippedFilter: `customer:${CUSTOMER.id}` }) },
     { id: 'updates', label: 'Finance · Live: 2 updates wait behind Show', model: base('finance', { updates: 2 }) },
     { id: 'more', label: 'Finance · More than one page: Show more', model: base('finance', { list: { items: LIST_ROWS, more: true, problem: null } }) },
     { id: 'notice', label: 'Finance · After a write: a notice', model: base('finance', { notice: { tone: 'success', words: { key: 'notice.created' } } }) },

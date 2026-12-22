@@ -107,7 +107,7 @@
     "title": "Colleghi",
     "subtitle": "Le persone della vostra azienda in questo portale.",
     "subtitleAdmin": "Invitate e rimuovete i vostri colleghi, nei limiti concordati con la vostra azienda.",
-    "yourAdmin": "Il vostro amministratore è {names}: chiedete a lui di invitare un collega o cambiare un ruolo.",
+    "yourAdmin": "Chiedete al vostro amministratore ({names}) di invitare un collega o cambiare un ruolo.",
     "tableLabel": "Colleghi",
     "count_one": "1 persona",
     "count_other": "{count} persone",
@@ -167,7 +167,7 @@
   },
   "invite": {
     "title": "Invita un collega",
-    "subtitle": "Gli inviamo per e-mail un link per accedere. Vale 7 giorni.",
+    "subtitle": "Alla persona invitata inviamo per e-mail un link per accedere. Vale 7 giorni.",
     "name": "Nome",
     "email": "E-mail di lavoro",
     "emailHint": "Accede con questo indirizzo: ogni volta riceve lì un codice.",
@@ -182,7 +182,7 @@
     },
     "failed": {
       "address": "Questa persona è già nel vostro portale (o è sospesa): cambiate il suo ruolo invece di invitarla.",
-      "seats": "Non siamo riusciti a invitarlo ora: i posti del vostro portale potrebbero essere esauriti, o il ruolo non è pronto. Chiedeteci.",
+      "seats": "Non siamo riusciti a inviare l'invito ora: i posti del vostro portale potrebbero essere esauriti, o il ruolo non è pronto. Chiedeteci.",
       "invalid": "Questo ruolo non è aperto alla vostra azienda, o un campo non è stato accettato. Controllate e riprovate."
     }
   },
@@ -205,15 +205,15 @@
     "titleN": "Disattivare {count} colleghi?",
     "noSignIn": "Da adesso {name} non può più accedere.",
     "noSignInN": "Da adesso {names} non possono più accedere.",
-    "moveTo_one": "1 richiesta assegnata a lui passa a:",
-    "moveTo_other": "{count} richieste assegnate a lui passano a:",
+    "moveTo_one": "1 richiesta assegnata a questa persona passa a:",
+    "moveTo_other": "{count} richieste assegnate a questa persona passano a:",
     "moveHint": "Le altre richieste aperte restano alla vostra azienda: le vede chi può rispondere.",
     "everyone": "Tutti quelli che possono rispondere",
     "stay_one": "La sua richiesta aperta resta alla vostra azienda: la vede chi può rispondere.",
     "stay_other": "Le sue {count} richieste aperte restano alla vostra azienda: le vede chi può rispondere.",
-    "nothingOpen": "Nessuna richiesta aperta lo aspetta.",
-    "aloneTitle_one": "Solo lui poteva rispondere a 1 richiesta",
-    "aloneTitle_other": "Solo lui poteva rispondere a {count} richieste",
+    "nothingOpen": "Nessuna richiesta aperta aspetta questa persona.",
+    "aloneTitle_one": "Solo questa persona poteva rispondere a 1 richiesta",
+    "aloneTitle_other": "Solo questa persona poteva rispondere a {count} richieste",
     "aloneHint": "Date prima a un collega il ruolo necessario, o chiedeteci.",
     "handoverFailed": "Non siamo riusciti a leggere le sue richieste aperte.",
     "confirm": "Disattiva",
@@ -256,6 +256,7 @@
     "removeN_other": "Rimuovi {count}",
     "rowMenu": "Altro per {name}",
     "empty": "Ancora nessun indirizzo di consegna.",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "emptyHint": "Aggiungete i luoghi dove deve arrivare la merce.",
     "failed": "Non siamo riusciti a leggere i vostri indirizzi di consegna."
   },
@@ -310,6 +311,7 @@
     "pec": "PEC",
     "invoiceAddress": "Indirizzo di fatturazione",
     "registeredOffice": "Sede legale",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "paymentTerms": "Condizioni di pagamento",
     "currency": "Valuta",
     "wrong": "Qualcosa non va?",
@@ -444,8 +446,8 @@
       "pause_other": "{names} non possono più accedere finché non riattivate l'accesso.",
       "giveBack_one": "{names} può accedere di nuovo.",
       "giveBack_other": "{names} possono accedere di nuovo.",
-      "addToProject_one": "Aggiunto a «{project}»: {names}. Lo sa dal suo portale.",
-      "addToProject_other": "Aggiunti a «{project}»: {names}. Ognuno lo sa dal suo portale."
+      "addToProject_one": "Nel progetto «{project}» ora c'è {names}: lo sa dal suo portale.",
+      "addToProject_other": "Nel progetto «{project}» ora ci sono {names}: ogni persona lo sa dal suo portale."
     },
     "project": {
       "title": "Aggiungi {name} a un progetto",

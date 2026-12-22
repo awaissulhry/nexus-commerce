@@ -10,13 +10,15 @@ import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ArrangeDialog } from '../../../quality/reports/view/ArrangeDialog'
 import { isPageKey } from '../../../quality/_shared/hooks'
-import { boardCsvRows, printAddress, rowsShown } from '../model'
+import { STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
+import { boardCsvRows, printAddress } from '../model'
 import { CellModal } from './CellModal'
 import { AllActionsDialog, EvidenceFinder, KeysDialog } from './dialogs'
 import { OverrideModal } from './OverrideModal'
 import { ActionsPanel, cellWord, ExpiryPanel, GatesPanel, KpiPanel, MatrixPanel } from './Panels'
 import { STATUS_SECTIONS, type StatusActions, type StatusModel, type StatusSection } from './types'
-import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 import '../status.css'
 
 export type { Read, StatusActions, StatusModel } from './types'
@@ -24,7 +26,8 @@ export type { Read, StatusActions, StatusModel } from './types'
 /**
  * SCR-119 — Compliance › Status board (design compliance.status; PRD-271, PRD-272, PRD-277; B-W2b-266): the band (as of, live,
  * "Show evidence for…" as the primary, Arrange, ⋯ Export board (CSV), Print board in a new tab (SCR-314), Keyboard shortcuts),
- * the scope (markets, brand, rows by styles — orders and lots held with the reason —, a gap filter as a chip), then the panels
+ * the scope (rows by styles — orders and lots held with the reason) and the filter bar (N33: markets, brands, products, gaps,
+ * the rows' state), then the panels
  * in the person's order and widths: Readiness tiles (a tile filters the matrix or opens its list), Needs action (the top five
  * blockers with who can clear them and the Fix button; See all), Style × market (the list frame; a cell opens its checklist,
  * cs-cell), Gate refusals of the last 7 days (the list frame; Override… for the roles the requirement names, cs-override, after
@@ -77,7 +80,7 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
   const exportBoard = () => {
     if (!board) return
     const codes = board.markets.map((market) => market.code)
-    actions?.onExport?.('board', [t('csv.style'), t('csv.name'), t('csv.brand'), ...codes], boardCsvRows(rowsShown(board.rows, model.address.status), codes, (state, missing) => cellWord(t, state, missing)))
+    actions?.onExport?.('board', [t('csv.style'), t('csv.name'), t('csv.brand'), ...codes], boardCsvRows(board.rows, codes, (state, missing) => cellWord(t, state, missing)))
   }
   const panels: Record<StatusSection, ReactNode> = {
     kpi: <KpiPanel model={model} actions={actions} />,
@@ -86,7 +89,6 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
     gates: <GatesPanel model={model} actions={actions} />,
     expiry: <ExpiryPanel model={model} actions={actions} />,
   }
-  const brandName = model.address.brandId ? (model.brands.find((brand) => brand.id === model.address.brandId)?.name ?? t('scope.thisBrand')) : null
 
   return (
     <div className="fw-cs">
@@ -122,22 +124,6 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
       {model.notice ? <Banner tone="success" title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onDismissNotice?.()} /> : null}
 
       <div className="fw-cs-scope" role="group" aria-label={t('scope.label')}>
-        <MultiSelect
-          size="sm"
-          options={model.knownMarkets.map((market) => ({ value: market.code, label: `${market.code} · ${market.name}` }))}
-          value={model.address.markets}
-          onChange={(next) => actions?.onAddress?.({ markets: next })}
-          ariaLabel={t('scope.markets')}
-          placeholder={t('scope.marketsAll')}
-          formatLabel={(value) => (value.length === 0 ? t('scope.marketsAll') : t('scope.marketsChosen', { count: value.length, codes: value.join(', ') }))}
-        />
-        <Select size="sm" aria-label={t('scope.brand')} value={model.address.brandId ?? ''} onChange={(event) => actions?.onAddress?.({ brandId: event.target.value || null })}>
-          <option value="">{t('scope.allBrands')}</option>
-          {model.address.brandId && !model.brands.some((brand) => brand.id === model.address.brandId) ? <option value={model.address.brandId}>{brandName}</option> : null}
-          {model.brands.map((brand) => (
-            <option key={brand.id} value={brand.id}>{`${brand.code} · ${brand.name}`}</option>
-          ))}
-        </Select>
         <Select size="sm" aria-label={t('scope.rows')} value="styles" onChange={() => undefined}>
           <option value="styles">{t('scope.rowsStyles')}</option>
           <option value="orders" disabled>
@@ -147,17 +133,18 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
             {t('scope.rowsLots')}
           </option>
         </Select>
-        {model.address.gap ? (
+        {model.address.crVi ? (
           <span className="fw-cs-chip-filter">
-            <Tag tone="info">{t('scope.gapChip', { gap: t(`gap.${model.address.gap}`) })}</Tag>
-            <Button size="sm" variant="quiet" aria-label={t('scope.gapClear')} onClick={() => actions?.onAddress?.({ gap: null })}>
+            <Tag tone="info">{t('scope.gapChip', { gap: t('gap.crVi') })}</Tag>
+            <Button size="sm" variant="quiet" aria-label={t('scope.gapClear')} onClick={() => actions?.onAddress?.({ crVi: false })}>
               <X size={13} aria-hidden />
             </Button>
           </span>
         ) : null}
         <span className="fw-cs-hint">{t('scope.every')}</span>
-        {brandName ? <span className="fw-cs-hint">{t('scope.brandOnly', { brand: brandName })}</span> : null}
       </div>
+      {/* N33: one bar for the tiles, Needs action and the matrix: above them all, so it stands here and not in the matrix's frame. */}
+      <ListFilterBar filter={boardFilter(model, actions, t)} />
 
       <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-cs-sections">
         {Object.fromEntries(STATUS_SECTIONS.map((id) => [id, panels[id]]))}
@@ -172,3 +159,7 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
     </div>
   )
 }
+
+/** The board's filter bar (`drawn`: the matrix's frame knows it and does not draw it again). */
+export const boardFilter = (model: StatusModel, actions: StatusActions | undefined, t: ReturnType<typeof useT>) =>
+  listFilter(STATUS_BOARD_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { gap: (value) => t(`gap.${value}`), status: (value) => t(`matrix.status.${value}`) }, labels: { gap: t('print.gap') }, drawn: true })

@@ -183,7 +183,7 @@
       "vatNumber": "Partita IVA",
       "fiscalCode": "Codice fiscale",
       "website": "Sito web",
-      "websiteHint": "Inizia con https://",
+      "websiteHint": "L’indirizzo inizia con https://",
       "websiteWaiting": "Una modifica del vostro sito web attende la nostra verifica.",
       "taxHint": "Una nuova ragione sociale o partita IVA la registriamo noi: scriveteci.",
       "ask": "Scrivici"

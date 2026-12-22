@@ -1,4 +1,6 @@
 import { lockPhrases, monthLabel, phraseMatches } from '@nexus/factory-domain/accounting/periods'
+import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
@@ -13,7 +15,6 @@ import {
   type CreateExportBody,
   type ExportFile,
   type ExportRow,
-  type ExportStatus,
   type LockLevel,
   type MonthView,
   type PackageContent,
@@ -97,9 +98,8 @@ export interface AccountingAddress {
   readonly wizard: boolean
   readonly month: string | null
   readonly step: WizardStep
-  /** The history's filters (the API's own). */
-  readonly status: ExportStatus | null
-  readonly year: number | null
+  /** N33: the history's filter bar (ACCOUNTING_EXPORT_FILTERS). The older links' `status` and `year` are read into it. */
+  readonly f: string
   /** The lock dialog on a month (`?lock=YYYY-MM`, or `?lock=1` to choose one). */
   readonly lock: string | null
 }
@@ -115,8 +115,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     wizard,
     month: isMonth(month) ? month : null,
     step: (WIZARD_STEPS as readonly string[]).includes(step ?? '') ? (step as WizardStep) : isMonth(month) ? 'checks' : 'period',
-    status: (EXPORT_STATUSES as readonly string[]).includes(status ?? '') ? (status as ExportStatus) : null,
-    year: Number.isInteger(year) && year >= 2000 && year <= 2999 ? year : null,
+    f: withOlder(ACCOUNTING_EXPORT_FILTERS, termOfAddress(params), { status: (EXPORT_STATUSES as readonly string[]).includes(status ?? '') ? status : null, year: Number.isInteger(year) && year >= 2000 && year <= 2999 ? String(year) : null }),
     lock: lock === '1' || isMonth(lock) ? lock : null,
   }
 }

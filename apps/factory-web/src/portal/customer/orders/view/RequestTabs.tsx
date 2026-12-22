@@ -5,8 +5,10 @@ import NextLink from 'next/link'
 import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, Plus, RotateCcw, Tag as TagIcon, Truck } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView'
-import type { TextCard } from '../../../../lib/order-draft/written'
-import type { OrderFilesRead } from '../../../../lib/record-thread/files-view/model'
+import { openWaitsOf, waitsOf } from '../asks-count' // N14
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
+import { MessageLook } from './MessageLook' // N32
+import type { OrderFilesModel, OrderFilesRead } from '../../../../lib/record-thread/files-view/model'
 import type { OrderViewerModel } from '../../../../lib/record-thread/files-view/use-order-file-viewer'
 import { OrderFilesBody, type FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView'
 import { todayIn } from '../../../../lib/order-draft/model'
@@ -20,9 +22,10 @@ import { usePageWords } from '../page-words'
 import { requestWhereOf } from '../request-look'
 import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact'
-import { AddFileWindow, AskAgainWindow, AskFileWindow, Waiting } from './DocumentsTab'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, WrittenLook, type WaitRow } from './overview/LookCards'
+import { AddFileWindow, AskAgainWindow, AskFileWindow, FilesSaid, Waiting } from './DocumentsTab'
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type OpenBig, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, rich, Section } from './sections'
 import { WhereEvery } from './ShipmentsTab'
@@ -73,6 +76,10 @@ export interface RequestLook {
   readonly sheets?: MockupSheets
   /** "For your customer": the brand's own book for this order (never in the office's preview); absent: none. */
   readonly book?: OrderBookModel | null
+  /** N22 (session 6): the order fact "Designers see", for a person who sees private details; absent: none. */
+  readonly designersSee?: ReactNode
+  /** N22: the delivery address is hidden from this person: the fact says so, never "Not chosen yet". */
+  readonly deliveryHidden?: boolean
   /** Why a door waits (a preview, offline), or null. */
   readonly held: string | null
   readonly files: RequestFilesModel
@@ -86,6 +93,8 @@ export interface RequestFilesModel {
   readonly viewer: OrderViewerModel | null
   /** "The picture of the order…" (who may change it). */
   readonly picture: boolean
+  /** s3-files (Session 3 PR 1): the ONE list's own state — chosen tiles, previews, the act windows, Remove's Undo, "Removed (n)" (the request read's `removedFiles`). */
+  readonly tiles?: Partial<OrderFilesModel>
 }
 
 export interface RequestTabActions extends Partial<FilesActs> {
@@ -108,11 +117,12 @@ export interface RequestTabActions extends Partial<FilesActs> {
 }
 
 /** Overview (H7): the design's order body for a Draft / Sent order. */
-export function RequestOverview({ frame, look, href, prefix, written, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; written: TextCard | null; actions?: RequestTabActions }): ReactNode {
+export function RequestOverview({ frame, look, href, prefix, page: own, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; /** N32: the message card; null: none. */ page: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null; actions?: RequestTabActions }): ReactNode {
   const { t, day } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
-  const open = look.waiting.you.length + look.waiting.factory.length
+  const waits = waitsOf(own) // N14: the header's own list
+  const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`
   const where: WhereLookModel = {
@@ -135,7 +145,6 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
     sheets: look.sheets ?? null,
     tiles: null,
   }
-  const card: TextCard | null = written ?? (look.remake ? { subject: null, text: null, lines: [], files: [] } : null)
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
       {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The designer waits for your approval of the design." with
@@ -154,10 +163,11 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
         </AnswerLine>
       ) : null}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
+      <MessageLook page={own} />
       {/* P/rec.js:120 `secFlow(reqs, dates, pay, photos, facts, linked)`: LEFT Asks & changes → Next dates → What you pay; RIGHT Order facts → Linked records. */}
       <Flow>
         <div className="fw-plk-col">
-          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
+          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
           <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />
         </div>
@@ -168,14 +178,18 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
               ...(frame.customerRef ? [[t('look.facts.yourRef'), frame.customerRef] as const] : []),
               [t('look.facts.pieces'), String(frame.pieces)],
               [t('look.facts.material'), look.materials.join(' · ') || t('look.facts.notDecided')],
-              [t('look.facts.delivery'), look.delivery ?? t('look.facts.notChosen')],
+              [t('look.facts.delivery'), look.deliveryHidden ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (look.delivery ?? t('look.facts.notChosen'))],
             ]}
-            after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={look.currency} /> : null}
+            after={
+              <>
+                {book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={look.currency} /> : null}
+                {look.designersSee /* N22 (session 6): as on the confirmed order */}
+              </>
+            }
           />
           <LinkedLook remake={look.remake} customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null} deliver={book?.deliver ?? null} agreed={frame.seesPrices && look.agreedHref ? { href: look.agreedHref, year: todayIn().slice(0, 4) } : null} />
         </div>
       </Flow>
-      {card ? <WrittenLook card={card} remake={look.remake} /> : null}
       {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state. owr-s1-p2 (FINISH PORTAL
           H9; P core.js designHelp): one press asks; then the request reads "The factory designer helps you…" (P/rec.js:131). */}
       {look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}
@@ -259,7 +273,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
     )
   const doors = [
     files.picture && actions?.onPicture ? (
-      <Button key="picture" size="sm" variant="secondary" onClick={() => actions.onPicture?.()}>
+      <Button key="picture" size="sm" variant="secondary" className="fw-ft-wide" onClick={() => actions.onPicture?.()}>
         <ImageIcon size={14} aria-hidden /> {page('filesTab.files.picture')}
       </Button>
     ) : null,
@@ -275,18 +289,14 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
     ) : null,
   ].filter((door) => door !== null)
   return (
-    <div className="fw-pord-tab is-lm">
+    <div className="fw-pord-tab is-lm fw-ft-heads">
       <AnswerLine icon={<FileText aria-hidden />} tone={answer.tone}>
         {sentence}
       </AnswerLine>
       <Waiting asks={files.asks} lines={waiting} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
-        {total > 0 ? <OrderFilesBody model={{ read: files.read, problem: null, selected: [], canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
-        {acts?.said ? (
-          <p className="fw-pord-hint" role="status">
-            {page(`filesTab.${acts.said}`)}
-          </p>
-        ) : null}
+        {total > 0 || (files.tiles?.removed?.files?.length ?? 0) > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
+        <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={title} lines={[...lines]} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={title} actions={actions} /> : null}

@@ -68,7 +68,7 @@
     "clearFilters": "Clear filters",
     "noMatch": {
       "title": "No rows match these filters",
-      "body": "Change the search or the rows view."
+      "body": "Change the search or the site."
     },
     "empty": {
       "title": "No work orders in this period",
@@ -76,10 +76,7 @@
     }
   },
   "rows": {
-    "label": "Rows",
-    "all": "Every costed work order",
-    "over": "Over standard",
-    "closed": "Closed in {month}"
+    "all": "Every costed work order"
   },
   "bulk": {
     "export_one": "Export {count} (CSV)",
@@ -267,7 +264,8 @@
       "subcontract": "Subcontract",
       "overhead": "Overhead",
       "total": "Total per unit"
-    }
+    },
+    "source": "Made from"
   },
   "itemKind": {
     "FINISHED": "Finished garment",
@@ -289,8 +287,6 @@
       "title": "No cost entries in this period",
       "body": "Nothing was costed in {month}."
     },
-    "kindLabel": "Kind",
-    "allKinds": "Every kind",
     "provisional": "Provisional",
     "noDocument": "No document",
     "isReversal": "Reversal",
@@ -371,7 +367,8 @@
     "total_one": "Total of {count} work order",
     "total_other": "Total of {count} work orders",
     "more_one": "Only the first {count} work order is printed: narrow the scope to print the rest.",
-    "more_other": "Only the first {count} work orders are printed: narrow the scope to print the rest."
+    "more_other": "Only the first {count} work orders are printed: narrow the scope to print the rest.",
+    "filtered": "Filtered by: {fields}"
   },
   "labourTab": {
     "title": "Labour & cost",

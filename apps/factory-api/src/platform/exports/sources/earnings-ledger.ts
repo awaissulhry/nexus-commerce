@@ -1,17 +1,19 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { PEOPLE_EARNINGS_RECORDS } from '@nexus/factory-domain/people/earnings/permissions'
-import { EARNINGS_KINDS, type EarningsKind } from '@nexus/factory-domain/people/earnings/rules'
+import { EARNINGS_KINDS } from '@nexus/factory-domain/people/earnings/rules'
 import { ledger } from '../../../modules/people/earnings/entries'
 import type { LedgerQuery } from '../../../modules/people/earnings/contract'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * People › Piece rates › Earnings ledger (SCR-158; B-W2b-62, design header "Export earnings"): the list as the screen shows
  * it, through its own read (people.earnings.records over its sites): date, bundle, operation, pieces, minutes, rate, amount
  * (`pay` grain: a column of a grain the person does not hold is never read into the file), source, what it reverses or
  * corrects, why. Never a worker's name or key: the file carries what the list shows (Owner answer W1). The address is the
- * list's own (web areas/people/piecerates model.ts): `?ledgerPeriod=`, `?ledgerLine=`, `?ledgerKind=`, `?site=`.
+ * list's own (web areas/people/piecerates model.ts): the top bar's `?site=` and the ledger's filter bar `?f2=` (N33), with the older
+ * `?ledgerPeriod=`, `?ledgerLine=`, `?ledgerKind=` read into it.
  */
 
 type Row = Awaited<ReturnType<typeof ledger>>['entries'][number]
@@ -29,7 +31,8 @@ export const earningsLedger = defineExportSource<Query, Row>({
   page: '/people/piecerates',
   query(address) {
     const kind = address.get('ledgerKind') ?? ''
-    return { periodId: idOf(address, 'ledgerPeriod'), lineId: idOf(address, 'ledgerLine'), siteId: idOf(address, 'site'), kind: (EARNINGS_KINDS as readonly string[]).includes(kind) ? (kind as EarningsKind) : undefined }
+    const older = { period: idOf(address, 'ledgerPeriod'), line: idOf(address, 'ledgerLine'), kind: (EARNINGS_KINDS as readonly string[]).includes(kind) ? kind : undefined }
+    return { siteId: idOf(address, 'site'), f: barTermWith(address, LEDGER_FILTERS, older, 'f2') }
   },
   async read(caller, query, cursor, limit) {
     const page = await ledger(caller, { ...query, limit: Math.min(limit, 200), ...(cursor ? { cursor } : {}) })

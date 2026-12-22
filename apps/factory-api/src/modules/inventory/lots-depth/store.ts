@@ -6,7 +6,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { ledgerFacts, type LedgerFacts, type LedgerMove } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { mayAt, officeContextOf } from '../ledger/access'
+import { assertWholeWarehouse, mayAt, wholeAnywhereContextOf } from '../ledger/access'
 
 /**
  * What the lots-in-depth module reads of a lot (B-W2b-313): the lot with its item, colour and family links, the caller's
@@ -59,10 +59,12 @@ export async function readLot(db: Pick<FactoryClient, 'lot'> | Pick<CommandTx, '
 
 /** The lot as the office caller may see it (404 otherwise); with `permission`, the caller must also hold it there (403). */
 export async function lotFor(caller: CommandCaller, lotId: string, permission?: Permission): Promise<{ lot: LotData; context: OfficeContext }> {
-  const context = officeContextOf(caller)
+  const context = wholeAnywhereContextOf(caller, INVENTORY_STOCK_VIEW) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403
   const lot = await caller.withClient((client) => readLot(client, lotId))
   if (!lot || !mayAt(context, INVENTORY_STOCK_VIEW, lot)) throw new NotFoundError('Lot not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, lot) // FR-1f: at the lot's site
   if (permission && !mayAt(context, permission, lot)) throw new ForbiddenError()
+  if (permission) assertWholeWarehouse(context, permission, lot) // FR-1f: the act's own right reaches every customer there too
   return { lot, context }
 }
 

@@ -161,7 +161,8 @@ describe('the incidents export (anonymised)', () => {
   })
 
   it('the address is the list’s own: Rows ▾, status, the window, the number', async () => {
-    expect(incidentsExport.query(new URLSearchParams('rows=INAIL_DUE&status=OPEN&from=2026-01-01&to=2026-12-31&q=INC-2026&siteId=nope&extra=1'))).toEqual({ rows: 'INAIL_DUE', status: 'OPEN', from: '2026-01-01', to: '2026-12-31', q: 'INC-2026' })
+    // N33: the window reaches the export as the bar's day term (the same business days, Rome time).
+    expect(incidentsExport.query(new URLSearchParams('rows=INAIL_DUE&status=OPEN&from=2026-01-01&to=2026-12-31&q=INC-2026&siteId=nope&extra=1'))).toEqual({ rows: 'INAIL_DUE', status: 'OPEN', f: 'date>=2026-01-01;date<=2026-12-31', q: 'INC-2026' })
     expect(incidentsExport.query(new URLSearchParams('rows=PEOPLE&status=MAYBE&from=yesterday'))).toEqual({})
     const caller = callerFor(h.database, { ...SESSIONS.viewer!, requestId: 'w2b149-export-rows' } as never)
     const due = await incidentsExport.read(caller, incidentsExport.query(new URLSearchParams('rows=INAIL_DUE')), null, 200)

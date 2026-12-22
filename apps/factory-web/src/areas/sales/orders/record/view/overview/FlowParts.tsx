@@ -1,10 +1,12 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type ReactNode } from 'react'
-import Link from 'next/link' // owr-buildc-f5f6s (row 13): the written card's "Remake of …" flag is a door
-import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Check, CheckCheck, Clock, Factory, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
 import { ChevronRight, Tag as PriceTag, type LucideIcon } from 'lucide-react' // owr-buildc-lk1: the ONE Linked records row (LinkRow)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { HandStep, LifeHand } from '../../../step/model' // N16 (Session 3): the step set by hand, in the strip
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useRecordPicture } from '../../../../../../lib/record-picture/use-record-picture'
@@ -22,22 +24,22 @@ import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
 import { MockCap } from '../../../../../../lib/mockup-view/MockupView' // owr-buildc-f5f6s (row 21): the ONE file row, for "No mockup yet"
+import { LINES_IN_LEAD } from '../../../../../../lib/mockup-view/where-lines'
+import '../../../../../../lib/mockup-view/small.css' // Owner round 2026-12-17: the design page small in the lead card
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-buildc-f5f6s (row 13): "Remake of {number}" cut at its number
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
-import type { DesignState, TextCard } from '../../band/model'
+import type { DesignState } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './flow-parts.css'
-import '../../band/view/band.css' // owr-buildc-f5f6s (row 13): the band's violet tag class (the written card's Remake flag)
 
 /**
  * owb-of5 step 2 (design plan § 5i, § 5g; prototype rec.js orderBody overview, mockViewer, nextBox, orderTextCard) — the Overview's new
  * parts, drawn in today's cards (the section kit): "Where it is now" gets the mockup (the order's picture as a whole A4 page, never
  * cut), the next box (the next step in plain words) and the departments strip (S5's baskets per department); Order facts gets "On the
  * floor" with Restrict on the floor / Open it to the department (orders.manage: sales and the owner, never the designer); People gets
- * Add people and "Give the graphics to the designer" (the conversation's followers door); a text order gets "The order as it was
- * written". Draws its model; fetches nothing (the picture's read is the container's port).
+ * Add people and "Give the graphics to the designer" (the conversation's followers door). Draws its model; fetches nothing (the picture's read is the container's port).
  */
 
 /**
@@ -59,7 +61,7 @@ export function MockupViewer({ orderId, number, read, source = 'order', attach =
       <MockStage plain={!src}>
         {src ? (
           <MockSheet width={297} height={210}>
-            <img className="fw-flow-mock-img" src={src} alt={f('mockup.alt', { number })} loading="lazy" />
+            <StoreImage className="fw-flow-mock-img" src={src} alt={f('mockup.alt', { number })} loading="lazy" />
           </MockSheet>
         ) : (
           <span className="fw-flow-mock-none">
@@ -175,11 +177,75 @@ export function lifeStepsOf(life: OrderLife): { readonly id: (typeof LIFE_STEPS)
 // green when done, filled blue when now, the line between them green after a done step; the word, then Done · Now · To come (in
 // production: the department; ready: Ready to ship; at our warehouse: its words). Not the DS MilestoneTracker: it draws no step icon.
 const LIFE_STEP_ICON = { SENT: Mail, CONFIRMED: Check, IN_PRODUCTION: Factory, SHIPPED: Truck, DELIVERED: CheckCheck } as const
-export function LifeSteps({ life, stage }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null }) {
+
+// ---- N16 (owner round 2026-12-17, Session 3; pictures 01–03): the strip while a step set by hand stands (its words: step/model lifeHandOf)
+const HAND_STEP_AT: Readonly<Record<HandStep, number>> = Object.freeze({ CONFIRMED: 1, IN_PRODUCTION: 2, READY: 2, SHIPPED: 3, DELIVERED: 4 })
+/** The facts finished this step: the order left it, or nothing is left to do in it (ready to ship: the work is done). */
+const FACTS_DONE: ReadonlySet<OrderLife> = new Set<OrderLife>(['SENT', 'CONFIRMED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED'])
+/**
+ * The strip while a hand step stands: the hand step is "now", every other step says what the FACTS say — a tick only on a step the facts
+ * finished, "work" on the one they stand in, to come after it. `pill`: on the line after the facts' step (Delivered has no line: before it).
+ */
+export function handLifeStepsOf(life: OrderLife, hand: Pick<LifeHand, 'step' | 'partly'>): { readonly id: (typeof LIFE_STEPS)[number]; readonly state: 'hand' | 'done' | 'work' | 'todo'; readonly pill: boolean }[] {
+  const at = LIFE_STEP_AT[life]
+  if (at < -1) return []
+  const now = HAND_STEP_AT[hand.step]
+  const pillAt = Math.min(Math.max(at, 0), LIFE_STEPS.length - 2)
+  const factsDone = FACTS_DONE.has(life) && !hand.partly
+  return LIFE_STEPS.map((id, index) => ({ id, state: index === now ? 'hand' : index < at || (index === at && factsDone) ? 'done' : index === at ? 'work' : 'todo', pill: index === pillAt }))
+}
+
+function HandLifeSteps({ life, stage, hand }: { readonly life: OrderLife; readonly stage: string | null; readonly hand: LifeHand }) {
+  const f = useFlowWords()
+  const words = useCellWords()
+  const steps = handLifeStepsOf(life, hand)
+  if (steps.length === 0) return null
+  return (
+    <ol className="fw-flow-lifeline has-hand" aria-label={f('lm.steps.list')}>
+      {steps.map((step) => {
+        const Icon = step.state === 'hand' ? Hand : step.state === 'done' ? Check : LIFE_STEP_ICON[step.id]
+        const sub = step.state === 'done' ? f('lm.steps.done') : step.state === 'work' ? (life === 'IN_PRODUCTION' && stage ? stage : words.life(`life.${life}`)) : f('lm.steps.todo')
+        return (
+          <li key={step.id} className={[step.state === 'hand' ? 'is-hand' : step.state === 'done' ? 'is-done' : '', step.pill ? 'has-facts' : ''].filter(Boolean).join(' ') || undefined} aria-current={step.state === 'hand' ? 'step' : undefined}>
+            <span className="fw-flow-lifeline-dot" aria-hidden="true">
+              <Icon size={16} />
+            </span>
+            {step.pill ? <span className="fw-flow-lifeline-facts">{hand.facts}</span> : null}
+            <span className="fw-flow-lifeline-lab">
+              {step.id === 'IN_PRODUCTION' ? (
+                <>
+                  <span className="fw-flow-wide">{words.life('life.IN_PRODUCTION')}</span>
+                  <span className="fw-flow-narrow">{hand.makingShort}</span>
+                </>
+              ) : (
+                words.life(`life.${step.id}`)
+              )}
+            </span>
+            <span className="fw-flow-lifeline-sub">
+              {step.state === 'hand' ? (
+                <>
+                  <span className="fw-flow-wide">{hand.now}</span>
+                  <span className="fw-flow-narrow">{hand.nowShort}</span>
+                </>
+              ) : (
+                sub
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ---- end N16
+
+export function LifeSteps({ life, stage, hand = null }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null; /** N16: the step set by hand while it stands; absent: the facts, as before. */ readonly hand?: LifeHand | null }) {
   const f = useFlowWords()
   const words = useCellWords()
   const shown = lifeStepsOf(life)
   if (shown.length === 0) return null
+  if (hand) return <HandLifeSteps life={life} stage={stage ?? null} hand={hand} />
   const sub = (step: (typeof shown)[number]): string => {
     if (step.state === 'done') return f('lm.steps.done')
     if (!step.current) return f('lm.steps.todo')
@@ -259,6 +325,8 @@ export function CardInfo({ title, children }: { readonly title: string; readonly
  * owr-s2-where (prototype rec.js:61 `qline('slate', 'hourglass', …)`, v2.css:73 `.chip.line`): a waiting place is the design's line chip.
  * owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere): each line its own place when the page gives one (`where`, lines-progress whereNowOf:
  * "2 of 3 shipped", Shipped, its department, Ready, In production); none, or the life (`kind: 'life'`): the order's life chip as before.
+ * Owner round 2026-12-17 (question 1 = A): the first LINES_IN_LEAD lines, so the customer's message under the card is in sight; the count stays
+ * the whole order's and the host's button says it ("All 12 lines"). No place in this table is a warning or a wait: those are the card's strips.
  */
 export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null; /** owr-buildc-f6 (row 25): this line's own place; absent: the order's life. */ readonly where?: LineWhere | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
   const f = useFlowWords()
@@ -283,7 +351,7 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
         <span className="fw-flow-lw-grow" />
         {onAll}
       </div>
-      <LinesTable rows={lines.map((line) => ({ ...line, where: line.where && line.where.kind !== 'life' ? <LineWhereChip where={line.where} life={life} /> : where }))} />
+      <LinesTable rows={lines.slice(0, LINES_IN_LEAD).map((line) => ({ ...line, where: line.where && line.where.kind !== 'life' ? <LineWhereChip where={line.where} life={life} /> : where }))} />
     </div>
   )
 }
@@ -351,7 +419,7 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
       <tbody>
         {rows.map((line) => (
           <tr key={line.id}>
-            <td className="fw-flow-lw-pic">{line.picture ? <img src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
+            <td className="fw-flow-lw-pic">{line.picture ? <StoreImage src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
             <td className="fw-flow-lw-name">
               {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
             </td>
@@ -383,12 +451,13 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null }: { /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null, said = null, hand = null }: { /** N16 (Session 3; picture 01): the head line over the steps ("Shipped · set by hand. The facts say: …") and the strip's hand step; absent: as before. */ readonly said?: ReactNode; readonly hand?: LifeHand | null; /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
-    <div className="fw-flow-hero">
+    <div className={said ? 'fw-flow-hero fw-mk-small has-said' : 'fw-flow-hero fw-mk-small'}>
+      {said ? <div className="fw-flow-hero-said">{said}</div> : null}
       {mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}
       <div className="fw-flow-hero-side">
-        <LifeSteps life={life} stage={stage ?? null} />
+        <LifeSteps life={life} stage={stage ?? null} hand={hand} />
         <NextBox life={life} facts={facts} tone={tone} printsNot={printsNot} {...(next ? { next } : {})} />
         {life === 'AT_OUR_WAREHOUSE' && warehouse ? <WarehouseNote label={warehouse.label} place={warehouse.place} /> : null}
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
@@ -537,55 +606,6 @@ export function AgreedPricesLinkRow({ prefix }: { prefix: string }): ReactNode {
     <LinkRow icon={PriceTag} href={`${prefix}/finance/agreed-prices`}>
       {f('linked.agreed', { year: todayIn().slice(0, 4) })}
     </LinkRow>
-  )
-}
-
-/**
- * "The order as it was written" (design § 5g): the customer's subject and text, its lines in its own words, its files.
- * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-241 orderTextCard): no text (and no line in the customer's words) — "No text. Only a
- * subject." (the portal's card says the same, owr-s2-17); a remake — its head carries the violet flag "Remake of <number>", a door to that
- * order (P's `flag t-violet flagbtn`, its title "Open the order it is a remake of").
- */
-export function OrderTextCard({ card, remake = null }: { readonly card: TextCard; /** owr-buildc-f5f6s (row 13): the order it remakes; null or absent: none, or no office number to name it (no door). */ readonly remake?: RemakeLink | null }) {
-  const f = useFlowWords()
-  return (
-    <OverviewCard
-      title={f('text.title')}
-      {...(remake
-        ? {
-            aside: (
-              <Link className="fw-flow-flaglink" href={remake.href} title={f('text.remakeTip')}>
-                <Tag tone="neutral" className="fw-band-tag-violet">
-                  <Undo2 size={12} aria-hidden /> {f('linked.remakeOf', { number: remake.number })}
-                </Tag>
-              </Link>
-            ),
-          }
-        : {})}
-    >
-      <div className="fw-flow-text">
-        {card.subject ? <p className="fw-flow-text-subject">{card.subject}</p> : null}
-        {card.text ? <p className="fw-flow-text-body">{card.text}</p> : card.lines.length === 0 ? <p className="fw-so-hint">{f('text.none')}</p> : null}
-        {card.lines.length > 0 ? (
-          <ul className="fw-flow-text-lines" aria-label={f('text.lines')}>
-            {card.lines.map((line) => (
-              <li key={line.seq}>
-                <span className="fw-so-hint">{f('text.line', { seq: line.seq })}</span> {line.words}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {card.files.length > 0 ? (
-          <ul className="fw-flow-text-files" aria-label={f('text.files')}>
-            {card.files.map((file) => (
-              <li key={file.id}>
-                <FileText size={14} aria-hidden /> {file.name}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </OverviewCard>
   )
 }
 

@@ -3,6 +3,8 @@
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '../primitives'
+import { mergeLabels } from '../lib/labels'
+import { FILTER_PANEL_LABELS, type FilterPanelLabels } from './FilterBarLabels'
 
 export interface FilterPanelProps {
   title?: ReactNode
@@ -33,6 +35,8 @@ export interface FilterPanelProps {
   summary?: ReactNode
   /** The summary on a phone, where a line of names ends in "…" after two letters: "2 on". Optional. */
   summaryShort?: ReactNode
+  /** The toggle's words in the person's language; a word left out stays English. */
+  labels?: Partial<FilterPanelLabels>
 }
 
 /**
@@ -42,7 +46,8 @@ export interface FilterPanelProps {
  * Keyboard (2026-10-12): the Show / Hide toggle is named for the panel ("Show filters"), says whether it is open
  * (`aria-expanded`) and which region it opens (`aria-controls`).
  */
-export function FilterPanel({ title = 'Filters', presets, children, onReset, onApply, resetLabel = 'Reset', resetDisabled, footerExtra, defaultOpen = true, open: openProp, onOpenChange, summary, summaryShort }: FilterPanelProps) {
+export function FilterPanel({ title = 'Filters', presets, children, onReset, onApply, resetLabel = 'Reset', resetDisabled, footerExtra, defaultOpen = true, open: openProp, onOpenChange, summary, summaryShort, labels }: FilterPanelProps) {
+  const words = mergeLabels(FILTER_PANEL_LABELS, labels)
   const [own, setOwn] = useState(defaultOpen)
   const open = openProp ?? own
   const setOpen = (next: boolean) => { if (openProp === undefined) setOwn(next); onOpenChange?.(next) }
@@ -60,8 +65,8 @@ export function FilterPanel({ title = 'Filters', presets, children, onReset, onA
             <Button size="sm" variant="link" onClick={onReset}>{resetLabel}</Button>
           )}
           <button type="button" className={['nds-fpanel-toggle', open ? 'open' : ''].filter(Boolean).join(' ')} onClick={() => setOpen(!open)}
-            aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={`${open ? 'Hide' : 'Show'} ${named}`}>
-            {open ? 'Hide' : 'Show'}
+            aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={words.toggleName(open, named)}>
+            {open ? words.hide : words.show}
             <ChevronDown size={15} aria-hidden />
           </button>
         </span>

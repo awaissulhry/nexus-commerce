@@ -1,0 +1,799 @@
+/* s4 (N28) — THE RETURNS SHEET (lib/returns-grid): what the Prices sheet's look (prices-sheet.css, imported, root `.fw-prs`) does not
+   already draw — the extra band tones, the P row's main photo, the photos cell, the free row's tag, the two-line cells, Same?, the ✓, the
+   foot fold "Taken out (n)", the two amounts' window (reason, history), the phone cards (one per row, session 2's rule), the window
+   "New return or claim" (its rows are lib/lines-grid's), and the photos' big view. Design-system tokens only (no raw colour). */
+
+.fw-rgr {
+  gap: var(--nds-space-12);
+}
+
+/* the strip's 2 px line in the band's solid tone, for the tones the Prices sheet does not set */
+.fw-rgr-band-blue {
+  --fw-prs-band-solid: var(--nds-grid-tone-blue-solid);
+}
+.fw-rgr-band-cyan {
+  --fw-prs-band-solid: var(--nds-grid-tone-cyan-solid);
+}
+.fw-rgr-band-indigo {
+  --fw-prs-band-solid: var(--nds-grid-tone-indigo-solid);
+}
+
+/* fix 3: the tabs scroll inside their own strip (the design system's fade and arrows), one hairline under the row as in the design */
+.fw-rgr-tabrow > .nds-tabs-scroller {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-rgr-tabrow .nds-tabs.scrollable.scrollable {
+  padding-block: 0;
+  padding-inline: 0;
+  border-bottom: 0;
+  background-image: none;
+}
+.fw-prs-phonecard .fw-prs-tabrow.fw-rgr-tabrow {
+  overflow: visible;
+}
+
+/* N33: the page's filter bar over the sheet; empty, it takes no room */
+.fw-rgr-filterslot:empty {
+  display: none;
+}
+
+/* ---- the case column: the P row's main photo at the C row's size (42 x 30, the photo whole) ---- */
+.fw-rgr-id > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty) {
+  width: 42px !important;
+  height: 30px !important;
+}
+.fw-rgr-id > .nds-thumb > .nds-thumb-img {
+  object-fit: contain;
+}
+
+/* a number longer than its column ends in …, its tip says it whole */
+.fw-rgr-id > .fw-prs-door {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* no chevron where there is nothing to open: the number stays in line with the others */
+.fw-rgr-nochev {
+  flex: none;
+  width: 22px;
+  visibility: hidden;
+}
+
+/* a read-only group (a complaint on the portal, a repair in the office): its words muted, it opens its own page */
+.fw-prs .ag-row.fw-prs-row.is-readonly .fw-prs-cell {
+  color: var(--nds-text-2);
+}
+
+/* ---- two lines in a 40 px row (Next step, Reason, You want, a free row's words): never cut mid-word, the rest in the tip ---- */
+.fw-rgr-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  font-size: var(--nds-font-size-sm);
+  white-space: normal;
+}
+.fw-rgr-two {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.25;
+}
+.fw-rgr-two > .fw-prs-code {
+  font-size: var(--nds-font-size-xs);
+}
+/* the second line of a two-line cell: small, muted, one line */
+.fw-rgr-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+.fw-rgr-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-style: italic;
+}
+.fw-rgr-note > svg {
+  flex: none;
+}
+.fw-rgr-yours {
+  color: var(--nds-warning-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-rgr-status {
+  max-width: 100%;
+}
+.fw-rgr-statusline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-rgr-late {
+  flex: none;
+  color: var(--nds-danger);
+}
+
+/* ---- a free row: its tag, then the words ---- */
+.fw-rgr-free {
+  display: inline-block;
+  flex: none;
+  margin-right: var(--nds-space-4);
+  padding: 0 var(--nds-space-6);
+  border: 1px dashed var(--nds-warning);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-size: var(--nds-font-size-micro);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+/* in a two-line cell the tag stands on the words' own line and makes it no taller */
+.fw-rgr-clamp > .fw-rgr-free {
+  line-height: 13px;
+  vertical-align: text-bottom;
+}
+
+/* ---- the photos cell: DS MediaStrip (first = main) and the camera that adds ---- */
+.fw-rgr-photos {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+/* the strip as one button that opens the big view */
+.fw-rgr-photobtn {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.fw-rgr-photobtn:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+/* a row's photos in their order, above the list of "All photos" */
+.fw-rgr-order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+.fw-rgr-order .nds-media-strip {
+  flex-wrap: wrap;
+}
+
+/* ---- the money: amounts, Same? (session 2's pills), the toolbar's count ---- */
+.fw-rgr-above {
+  flex: none;
+  color: var(--nds-warning-text);
+}
+.fw-rgr-same {
+  white-space: nowrap;
+}
+.fw-rgr-same-btn {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-round);
+  background: none;
+  cursor: pointer;
+}
+.fw-rgr-same-btn:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+.fw-rgr-differ {
+  margin-left: var(--nds-space-8);
+}
+
+/* ---- the ✓ of the act column (the design system's actionsColumn): the design's soft blue square, not a full blue button per row ---- */
+.fw-rgr .nds-cell-actions .nds-btn:has(> .fw-rgr-take) {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-color: var(--nds-tonal-border);
+  background: var(--nds-tonal-bg);
+  color: var(--nds-tonal-fg);
+}
+.fw-rgr-take {
+  display: inline-flex;
+}
+
+/* ---- the foot's fold: "Taken out (n) · Put it back" (session 2's "nothing deleted") ---- */
+.fw-rgr-fold {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+}
+/* the fold opened: every row taken out, one under the other, over the foot */
+.fw-rgr-outs {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 176px;
+  margin: 0;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  overflow-y: auto;
+  border-top: 1px solid var(--nds-border-subtle);
+  list-style: none;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-outs > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-2) var(--nds-space-12);
+  min-height: 32px;
+}
+.fw-rgr-out-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* what the focused cell says about itself stands in the lock's place: its words in full, on as many lines as they need */
+.fw-rgr-says {
+  color: var(--nds-text);
+  white-space: pre-line;
+}
+/* an empty tab or search: one line, with "Clear the search" */
+.fw-rgr-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-rgr-phonefoot {
+  padding: var(--nds-space-4) var(--nds-space-12) 0;
+}
+
+/* ---- the office's head line (words + freshness, the two buttons) ---- */
+.fw-rgr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+.fw-rgr-head-words {
+  display: inline-flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-rgr-head-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* ---- the two amounts' window (the Prices sheet's ≠ window) and the small windows that ask for words ---- */
+.fw-prs-cmp-tile.fw-rgr-cmp-ok {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+  text-align: center;
+}
+.fw-prs-cmp-tile.fw-rgr-cmp-open {
+  border-color: var(--nds-border);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  text-align: center;
+}
+.fw-rgr-abovenote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+  margin: 0;
+  color: var(--nds-warning-text);
+}
+.fw-rgr-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-rgr-why-hint {
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-refusal {
+  margin: 0;
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-rgr-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-rgr-history-title {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-rgr-history p {
+  margin: 0;
+}
+.fw-rgr-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-rgr-steps > li {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--nds-space-10);
+  border-left: 2px solid var(--nds-border);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-steps > li.is-now {
+  border-left-color: var(--nds-success);
+}
+.fw-rgr-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-2) var(--nds-space-8);
+  color: var(--nds-text);
+}
+
+/* ---- the phone: a slim heading per case, then ONE card per row (session 2's card: tile, words, ⋯, fields two by two) ---- */
+.fw-rgr-phonecard {
+  padding-bottom: var(--nds-space-12);
+}
+.fw-rgr-phonebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: 0 var(--nds-space-12);
+}
+/* PR-5 E4: the DS search slot (GridSearchSlot) takes the rest of the line, never capped at the toolbar's 340 px. */
+.fw-rgr-phonebar > .nds-grid-search {
+  flex: 1 1 12rem;
+  max-width: none;
+}
+.fw-rgr-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  padding: 0 var(--nds-space-12);
+}
+.fw-rgr-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  padding: 0 var(--nds-space-2);
+}
+.fw-rgr-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-card-title {
+  color: var(--nds-text-link);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-bold);
+  text-decoration: none;
+}
+.fw-rgr-card-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.fw-rgr-card-next {
+  font-size: var(--nds-font-size-base);
+  line-height: 1.4;
+}
+.fw-rgr-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.fw-rgr-card.is-readonly {
+  background: var(--nds-surface-raised);
+}
+.fw-rgr-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-rgr-card-head > .nds-thumb {
+  flex: none;
+}
+.fw-rgr-card-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-rgr-card-row-title {
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.fw-rgr-card-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  margin: 0;
+}
+.fw-rgr-card-fields > div {
+  min-width: 0;
+}
+.fw-rgr-card-fields dt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-card-fields dd {
+  margin: 0;
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+/* the words of a reason, under it and its lock */
+.fw-rgr-card-fields dd > .fw-rgr-card-sub {
+  display: block;
+  font-weight: var(--nds-font-weight-normal);
+}
+.fw-rgr-card-same {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-6);
+}
+.fw-rgr-card-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-card-photos .nds-media-strip-thumbnail {
+  width: 44px;
+  height: 44px;
+}
+/* a field that may change is a button (44 px tall); a held one keeps its value and a lock that says why */
+.fw-rgr-edit,
+.fw-rgr-held {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 100%;
+  min-height: 44px;
+  border-radius: var(--nds-radius-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fw-rgr-edit {
+  padding: 0 var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  cursor: pointer;
+}
+.fw-rgr-edit > svg,
+.fw-rgr-held > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-rgr-edit:focus-visible,
+.fw-rgr-held:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+.fw-rgr-card .fw-prs-fprice {
+  justify-content: flex-start;
+  width: auto;
+  height: auto;
+}
+/* Same? as a button: a finger's height, the pill at its own size */
+.fw-rgr-card .fw-rgr-same-btn {
+  align-items: center;
+  min-height: 44px;
+}
+.fw-rgr-card-take.nds-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* ---- "New return or claim" (new/NewReturnFrame.tsx) on the window shell: the fields, what is kept, the rows, a phone's foot ---- */
+.fw-rgr-new-fields {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(16rem, 3fr);
+  gap: var(--nds-space-10) var(--nds-space-12);
+}
+.fw-rgr-field-customer {
+  grid-column: 1 / -1;
+  max-width: 28rem;
+}
+.fw-rgr-field-customer .nds-combo {
+  width: 100%;
+}
+.fw-rgr-field-k {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-rgr-new-attach {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-new-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-pcell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-rgr-pcell > .nds-thumb {
+  flex: none;
+}
+.fw-rgr-newbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-rgr-newbody.is-drop {
+  outline: 2px dashed var(--nds-primary);
+  outline-offset: 6px;
+  border-radius: var(--nds-radius-lg);
+}
+.fw-rgr-field-say {
+  margin-top: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-new-chip-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.fw-rgr-new-chip-x:hover {
+  color: var(--nds-text-strong);
+}
+.fw-rgr-new-chip-x:focus-visible,
+.fw-rgr-small-open:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-rgr-new-rest {
+  margin: 0;
+  padding-left: var(--nds-space-16);
+}
+.fw-rgr-new-lines {
+  min-width: 0;
+}
+.fw-rgr-new-photos {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.fw-rgr-new-photos.is-drop {
+  outline: 2px dashed var(--nds-primary);
+  outline-offset: -2px;
+  border-radius: var(--nds-radius-sm);
+}
+.fw-rgr-new-addrows.nds-btn,
+.fw-rgr-new-phoneend {
+  display: none;
+}
+/* Made small: a bar at the bottom right, as the New order window's */
+.fw-rgr-small {
+  position: fixed;
+  right: var(--nds-space-24);
+  bottom: var(--nds-space-24);
+  z-index: var(--nds-z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: min(380px, calc(100vw - 2 * var(--nds-space-16)));
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-modal);
+}
+.fw-rgr-small-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nds-text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fw-rgr-small-open > small {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 719px) {
+  .fw-rgr-new-smallbtn.nds-btn {
+    display: none;
+  }
+  .fw-rgr-newbody > .fw-rgr-new-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-rgr-newbody .fw-rgr-new-attach {
+    grid-column: auto;
+  }
+  .fw-rgr-new-chip-x {
+    width: 44px;
+    height: 44px;
+  }
+  .fw-rgr-new-phoneend {
+    display: flex;
+    justify-content: center;
+    padding-bottom: var(--nds-space-12);
+  }
+  /* the foot: "Add rows" and Send side by side; the question "Discard it?" keeps the shell's own stacked foot */
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f {
+    flex-direction: row;
+    align-items: center;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > :not(.fw-rgr-new-addrows):not(:last-child) {
+    display: none;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > .fw-rgr-new-addrows {
+    display: inline-flex;
+    flex: 1 1 0;
+    width: auto;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > :last-child {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+
+/* ---- the photos' big view: ★ Main and the order buttons under the photo ---- */
+.fw-rgr-big-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  padding: 0 var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 20px;
+}
+.fw-rgr-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-big-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+}
+.fw-rgr-big-hint {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+}
+
+/* "Add from orders…" (new/AddFromOrdersWindow.tsx): one fieldset per order, one line per delivered item. */
+.fw-rgr-from {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-rgr-from-say {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+}
+.fw-rgr-from-order {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fw-rgr-from-order > legend {
+  width: 100%;
+  padding: var(--nds-space-4) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-rgr-from-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-2) var(--nds-space-12);
+  min-height: 36px;
+  padding-left: var(--nds-space-16);
+}
+.fw-rgr-from-item.is-held {
+  color: var(--nds-text-3);
+}
+.fw-rgr-from-facts {
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-from-warn {
+  display: block;
+  color: var(--nds-warning-text);
+}

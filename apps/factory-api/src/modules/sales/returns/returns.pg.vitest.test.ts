@@ -218,7 +218,7 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     expect(changed.return.lines[0]).toMatchObject({ reasonCode: 'WRONG_SIZE', serial: 'S-0042' })
     expect(changed.return.version).toBe(rma2.version + 1)
     expect((await refused('sales', 'PATCH', `/sales/returns/${rma2.id}/lines/${line.id}`, { version: rma2.version, reasonCode: 'DEFECT' }, 409)).code).toBe('conflict')
-    expect((await refused('sales', 'DELETE', `/sales/returns/${rma2.id}/lines/${line.id}?version=${changed.return.version}`, undefined, 409)).message).toBe("Line 10 is the return's only line: cancel the return instead.")
+    expect((await refused('sales', 'DELETE', `/sales/returns/${rma2.id}/lines/${line.id}?version=${changed.return.version}`, undefined, 409)).message).toBe('The last row of a return is never taken out: cancel the return instead.') // s4 (C1): LAST_LIVE_ROW_WORDS
     rma2 = changed.return
   })
 })
@@ -400,7 +400,7 @@ describe('status, cancel, close and the list (SAL-362)', () => {
     expect(counts.counts).toMatchObject({ waiting: 0, toInspect: 1, toDecide: 1, replacement: 0 })
     expect(counts.counts.open).toBeGreaterThanOrEqual(3)
     // B-TH-201: one customer's tiles (Sales › Returns with `?party=`): another customer's are none of these.
-    expect((await ok('viewer', 'GET', `/sales/returns/counts?partyId=${randomUUID()}`)).counts).toEqual({ waiting: 0, late: 0, toInspect: 0, toDecide: 0, replacement: 0, open: 0 })
+    expect((await ok('viewer', 'GET', `/sales/returns/counts?partyId=${randomUUID()}`)).counts).toEqual({ waiting: 0, late: 0, toInspect: 0, toDecide: 0, replacement: 0, open: 0, asked: 0 })
     const own = await admin<{ partyId: string }>(`SELECT DISTINCT "partyId" FROM "ReturnAuthorisation" WHERE number = $1`, [rma2.number])
     expect((await ok('viewer', 'GET', `/sales/returns/counts?partyId=${own[0]!.partyId}`)).counts.open).toBeGreaterThanOrEqual(1)
     expect((await ok('viewer', 'GET', `/sales/returns?q=${encodeURIComponent('P1-RET-9')}&view=all`)).returns.map((row: Json) => row.number)).toEqual([rma1.number])

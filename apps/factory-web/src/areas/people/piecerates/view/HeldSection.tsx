@@ -4,15 +4,17 @@ import { useMemo } from 'react'
 import { CircleCheck, CircleSlash } from 'lucide-react'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SelectionLabel } from '@nexus/ui/grid'
-import { EmptyState } from '@nexus/ui/components'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { HELD_SCAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { TIME_ZONE } from '../../_shared/model'
 import type { HeldRow } from '../api'
-import { heldSelectable, HOLD_TONE } from '../model'
+import { HELD_BAR, heldSelectable, HOLD_TONE } from '../model'
 import type { PieceActions, PieceModel } from '../view-model'
 import { said, Section, usePieceWords } from './parts'
 
@@ -25,7 +27,15 @@ export function HeldSection({ model, actions }: { model: PieceModel; actions?: P
   const t = usePieceWords()
   const locale = useLocale()
   const read = model.held!
-  const rows = read.status === 'ready' ? read.value : null
+  const rows = read.status === 'ready' ? read.value.held : null
+  // N33: the list's filter bar: no person in it, as in the list.
+  const bar = listFilter(HELD_SCAN_FILTERS, {
+    term: HELD_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(HELD_BAR.change(model.address, term)),
+    words: { reason: (value) => t(`hold.${value}`) },
+    labels: { operation: t('rates.operation'), reason: t('held.why') },
+    hide: model.scope.allSites ? [] : ['site'],
+  })
   const columns = useMemo<ColDef<HeldRow>[]>(() => {
     const site = siteColumn<HeldRow>(model.scope, (row) => row.siteId, t('sites.site'))
     return [
@@ -71,7 +81,9 @@ export function HeldSection({ model, actions }: { model: PieceModel; actions?: P
   const can = model.can.managePay
   return (
     <Section id="held" title={t('held.title')} hint={t('held.hint')}>
+      {read.status === 'ready' && !read.value.complete && <Banner tone="warning" title={t('held.cut')} />}
       <ListFrame<HeldRow>
+        filter={bar}
         listKey="people.piecerates.held"
         label={t('held.title')}
         rows={rows}
@@ -111,7 +123,7 @@ export function HeldSection({ model, actions }: { model: PieceModel; actions?: P
                 </Button>
               }
             />
-          ) : rows?.length === 0 ? (
+          ) : rows?.length === 0 && !bar.term ? (
             <EmptyState title={t('held.empty')} description={t('held.emptyBody')} />
           ) : undefined
         }

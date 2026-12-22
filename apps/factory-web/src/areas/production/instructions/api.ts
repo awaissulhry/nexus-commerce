@@ -60,19 +60,21 @@ export const listRow = z.object({
 })
 export type InstructionRow = z.infer<typeof listRow>
 
-const listAnswer = z.object({ instructions: z.array(listRow), truncated: z.boolean(), counts: z.object({ active: z.number().int(), archived: z.number().int(), drafts: z.number().int() }), canManage: z.boolean() })
+const listAnswer = z.object({ instructions: z.array(listRow), truncated: z.boolean(), counts: z.object({ active: z.number().int(), archived: z.number().int(), drafts: z.number().int(), /* N33 */ missing: z.number().int(), unpublished: z.number().int() }), canManage: z.boolean() })
 export type InstructionList = z.infer<typeof listAnswer>
 
 export interface ListQuery {
   companyId: string | null
-  status: 'ACTIVE' | 'ARCHIVED'
+  /** Absent: every status (N33: the bar asks one itself). */
+  status?: 'ACTIVE' | undefined
   q?: string
-  /** F-PR-02: the customer filter (`?party=`): that customer's private-label instructions. */
-  partyId?: string | undefined
+  /** N33: the filter bar's term (the customer too) and a tile's rows. */
+  f?: string | undefined
+  view?: 'missing' | 'unpublished' | undefined
 }
 
 export function listInstructions(api: ApiClient, query: ListQuery, signal?: AbortSignal): Promise<InstructionList> {
-  return api.get(base, { query: { companyId: query.companyId ?? undefined, status: query.status, q: query.q?.trim() || undefined, partyId: query.partyId }, schema: listAnswer, signal })
+  return api.get(base, { query: { companyId: query.companyId ?? undefined, status: query.status, q: query.q?.trim() || undefined, f: query.f, view: query.view }, schema: listAnswer, signal })
 }
 
 // ---- the record ------------------------------------------------------------------------------------------------------------

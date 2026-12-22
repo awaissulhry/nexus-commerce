@@ -2,7 +2,6 @@
   "empty": {
     "customers": {
       "search": "Nessun cliente corrisponde a «{q}».",
-      "filters": "Nessun cliente corrisponde a questi filtri.",
       "archived": "Nessun cliente archiviato.",
       "blocked": "Nessun cliente bloccato.",
       "vies": "Nessun cliente ha problemi VIES.",
@@ -11,7 +10,6 @@
     },
     "suppliers": {
       "search": "Nessun fornitore corrisponde a «{q}».",
-      "filters": "Nessun fornitore corrisponde a questi filtri.",
       "blocked": "Nessun fornitore bloccato.",
       "archived": "Nessun fornitore archiviato.",
       "other": "Nessun fornitore in «{view}»."
@@ -193,6 +191,9 @@
   "customise": {
     "truth": "Queste sono le colonne dell’elenco — è spuntato ciò che è sullo schermo. Le colonne d’identità sono nascoste all’inizio e restano qui (sono sempre nel file esportato).",
     "noOverdue": "Scaduto non è offerto: serve il permesso di vedere i prezzi."
+  },
+  "filter": {
+    "overdue": "Pagamenti in ritardo"
   },
   "lean": {
     "info": "Ogni cliente, con ciò che aspetta te e dove sono i suoi ordini. Un riquadro mostra i clienti con un ordine in quel gruppo.",

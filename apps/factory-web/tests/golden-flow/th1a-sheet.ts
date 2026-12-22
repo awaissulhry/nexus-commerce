@@ -22,6 +22,7 @@ import { words } from './_harness/words'
  */
 
 const S = words('orders-sheet')
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 async function limitedDesk(flow: Flow, from: Desk, party: string): Promise<Desk> {
   // The limited person: a sales role over Brand Beta only (its all-companies assignment ended).
@@ -67,7 +68,8 @@ export default defineStage({
     })
 
     // owb-of-f1d: the ONE orders sheet (owb-of3) — the order's number is a button that opens the order; the read is GET /sales/orders/sheet.
-    const door = (desk: Desk, number: string) => desk.page.getByRole('button', { name: number, exact: true })
+    // N15 (#3260): an unread row says "Something new: not read yet" to a screen reader inside that button, before the number.
+    const door = (desk: Desk, number: string) => desk.page.getByRole('button', { name: new RegExp(`^(${escape(S('part.unread'))}\\s*)?${escape(number)}$`) })
     // owr-a-th1a (END RUN 13): the sheet's answer FOR THIS ADDRESS — the read whose `partyId` is the customer the address names (none:
     // none), and whose body reads. A read the page dropped (aborted by the next one: its body is gone) or one of the page before is
     // passed over; the walls below read the right answer. A 2xx only, a 403 passed over (as answerOf).

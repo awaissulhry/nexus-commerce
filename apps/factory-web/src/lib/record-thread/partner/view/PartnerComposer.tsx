@@ -3,7 +3,7 @@
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AtSign, Check, Lock, Paperclip, Plus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Textarea, Tooltip } from '@nexus/ui/primitives'
+import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from '../../composer/view/ComposerRow'
 import { dayOf, shortDateOf } from '../../parts/time'
@@ -99,7 +99,9 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   useBoxGrow(boxRef, { body: model.value })
   const voice = useComposerVoice(actions?.onVoice, 'portal') // owr-s1-5 (5.2): the ONE recorder, 120 s
   // owr-s1-7b (7.2): the panel draws the thread of the chat it shows, so its box names that chat's people.
-  const inPanel = usePanelPlace() !== null
+  const place = usePanelPlace()
+  const inPanel = place !== null
+  const empty = box(place?.bridge ? 'placeholderBridgePortal' : 'placeholder') // session 5 N23 (picture portal-bridge): "Write…"
   const hostChat = useChatMentions()
   const chat = inPanel ? hostChat : null
   const mentionBox = useRef<MentionInputHandle>(null)
@@ -233,7 +235,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
             chat={chat}
             onListOpen={setListOpen}
             label={words('box')}
-            placeholder={box('placeholder')}
+            placeholder={empty}
             onKeyDown={onKeyDown}
           />
         ) : (
@@ -243,7 +245,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
               rows={1}
               value={model.value}
               aria-label={words('box')}
-              placeholder={box('placeholder')}
+              placeholder={empty}
               onChange={(event: ChangeEvent<HTMLTextAreaElement>) => actions?.onChange?.(event.target.value)}
               onKeyDown={onKeyDown}
             />
@@ -270,7 +272,13 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   )
 }
 
-/** The designer chip: a checkbox (Space toggles it), the rule in its tooltip; held: a lock, `aria-disabled`, why in the tooltip. */
+/**
+ * The designer chip: a checkbox (Space toggles it), the rule in its tooltip; held: a lock, `aria-disabled`, why in the tooltip.
+ * ds-controls 2026-12-19 (PR-C): the DS FilterChip (its capsule, size, words and focus ring) — it was a hand-made chip. It keeps the
+ * checkbox's role and `aria-checked` (a golden finds it by role and reads it checked; the DS chip's `pressed` would make it a toggle
+ * button). PR-D: the DS chip's own checkbox mode (`checked`: the role, `aria-checked` and the engaged look keyed on it), so partner.css
+ * no longer restates that look.
+ */
 function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner; hintId: string; actions?: PartnerComposerActions | undefined }): ReactNode {
   const held = designer.held
   const on = designer.on && held === null
@@ -278,13 +286,11 @@ function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner
   return (
     <>
       <Tooltip label={held ?? designer.hint} portal>
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={on}
+        <FilterChip
+          checked={on}
           aria-disabled={held !== null ? true : undefined}
           aria-describedby={hintId}
-          className={`fw-rt-cx-chip fw-rtm-followup fw-rtp-designer${on ? ' is-on' : ''}${held !== null ? ' is-held' : ''}`}
+          className={`fw-rtp-designer${held !== null ? ' is-held' : ''}`}
           onClick={() => {
             if (held !== null) return
             if (designer.completes && !on) actions?.onDesignerChip?.()
@@ -293,7 +299,7 @@ function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner
         >
           {held !== null ? <Lock size={13} aria-hidden /> : on ? <Check size={13} aria-hidden /> : <AtSign size={13} aria-hidden />}
           {designer.ask}
-        </button>
+        </FilterChip>
       </Tooltip>
       <span id={hintId} className="nds-vh">
         {held ?? designer.hint}

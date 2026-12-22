@@ -15,13 +15,14 @@ import '../../record/view/overview/flow-parts.css' // the file list's look
  * factory price yet. …", Shipments "Not shipped yet. No piece is ready.", Files the request's files, or "No files yet, and nothing is
  * asked." Draws its props; fetches nothing.
  */
-export function DraftTab({ tab, open, files }: { readonly tab: Exclude<RecordTab, 'overview' | 'lines'>; /** The request's open details (the band's count). */ readonly open: number; /** The request's own files the reader may name. */ readonly files: readonly { readonly id: string; readonly name: string }[] }): ReactElement {
+export function DraftTab({ tab, open, files, own = null }: { readonly tab: Exclude<RecordTab, 'overview' | 'lines'>; /** The request's open details (the band's count). */ readonly open: number; /** The request's own files the reader may name. */ readonly files: readonly { readonly id: string; readonly name: string }[]; /** A draft: the order's own files with add, take out and Logo (`files` then names its lines' files). */ readonly own?: { readonly count: number; readonly box: ReactNode } | null }): ReactElement {
   const f = useFlowWords()
   const one = (id: string, title: string, icon: ReactNode, tone: SectionTone, answer: ReactNode, body: ReactNode = null) => (
     <Section id={id} title={title} icon={icon} tone={tone} answer={answer}>
       {body}
     </Section>
   )
+  const count = files.length + (own?.count ?? 0)
   switch (tab) {
     case 'production':
       return <div className="fw-pt">{one('now', f('owr.draftTabs.now'), <Factory aria-hidden />, 'slate', f('owr.now.before'))}</div>
@@ -43,17 +44,20 @@ export function DraftTab({ tab, open, files }: { readonly tab: Exclude<RecordTab
             'files',
             f('owr.draftTabs.files'),
             <FileText aria-hidden />,
-            files.length > 0 ? 'blue' : 'slate',
-            files.length > 0 ? f('owr.draftTabs.filesCount', { count: files.length }) : <b>{f('owr.draftTabs.noFiles')}</b>,
-            files.length > 0 ? (
-              <ul className="fw-flow-text-files">
-                {files.map((file) => (
-                  <li key={file.id}>
-                    <FileText size={14} aria-hidden /> {file.name}
-                  </li>
-                ))}
-              </ul>
-            ) : null,
+            count > 0 ? 'blue' : 'slate',
+            count > 0 ? f('owr.draftTabs.filesCount', { count }) : <b>{f('owr.draftTabs.noFiles')}</b>,
+            <>
+              {own?.box}
+              {files.length > 0 ? (
+                <ul className="fw-flow-text-files">
+                  {files.map((file) => (
+                    <li key={file.id}>
+                      <FileText size={14} aria-hidden /> {file.name}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>,
           )}
         </div>
       )

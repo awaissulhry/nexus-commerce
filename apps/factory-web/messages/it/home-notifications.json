@@ -21,7 +21,8 @@
     "offline": "Offline: aspetta finché torni in linea.",
     "busy": "Si sta inviando una modifica.",
     "unknown": "Il numero non è ancora noto.",
-    "nothingUnread": "Qui non c’è niente da leggere."
+    "nothingUnread": "Qui non c’è niente da leggere.",
+    "filtered": "Segna come lette tutte le notifiche di “{tab}”, anche quelle nascoste dal filtro: togli prima il filtro."
   },
   "tabs": {
     "title": "Quali"
@@ -369,6 +370,29 @@
         "workOrderChangeProposed": "{actor} propone una modifica dell’ordine di lavoro su {record}",
         "workOrderChangeApplied": "{actor} ha applicato la modifica dell’ordine di lavoro su {record}",
         "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}"
+      },
+      "orders": {
+        "customerApprovedDesign": "{customer} ha approvato il design di {record}",
+        "customerApprovedDesignChanges": "{customer} ha approvato il design di {record} con modifiche: leggile nella sua conversazione",
+        "customerRefusedDesign": "{customer} ha rifiutato il design di {record}: ora tocca a noi",
+        "customerAcceptedChange": "{customer} ha accettato l’ordine modificato {record}",
+        "customerRefusedChange": "{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi",
+        "customerApprovedSample": "{customer} ha approvato il campione di {record}",
+        "customerApprovedSampleChanges": "{customer} ha approvato il campione di {record} con modifiche: leggile nella sua conversazione",
+        "customerRefusedSample": "{customer} ha rifiutato il campione di {record}: ora tocca a noi",
+        "customerApprovedColour": "{customer} ha approvato il colore di {record}",
+        "customerApprovedColourChanges": "{customer} ha approvato il colore di {record} con modifiche: leggile nella sua conversazione",
+        "customerRefusedColour": "{customer} ha rifiutato il colore di {record}: ora tocca a noi",
+        "customerApprovedLeather": "{customer} ha approvato il pellame di {record}",
+        "customerApprovedLeatherChanges": "{customer} ha approvato il pellame di {record} con modifiche: leggile nella sua conversazione",
+        "customerRefusedLeather": "{customer} ha rifiutato il pellame di {record}: ora tocca a noi",
+        "customerPaid": "{customer} dice di aver pagato per l’ordine {record}: registra il pagamento o rispondi che non è arrivato",
+        "customerAskedFile": "{customer} chiede un file su {record}: invialo dalla sua conversazione",
+        "customerAskedFileAgain": "{customer} chiede di nuovo un file su {record}: inviane un altro dalla sua conversazione",
+        "customerSentDocument": "{customer} ha segnato come inviato il documento richiesto su {record}",
+        "customerSentMeasurements": "{customer} ha segnato come inviate le misure richieste su {record}",
+        "customerAnsweredMessage": "{customer} ha segnato come risposto il nostro messaggio su {record}",
+        "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}"
       }
     },
     "fallback": "Novità su {record}",

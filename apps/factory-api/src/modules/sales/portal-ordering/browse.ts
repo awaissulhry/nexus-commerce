@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -9,6 +8,7 @@ import { PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from '@nexus/fact
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { isDraftKeeper, portalReader } from '../portal-orders/access'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
+import { ownDesignsOf, type OwnDesign } from './own-designs' // owr-s4-f8: the customer's own designs its catalogue does not offer
 // owb-pd-lm18s: the cards' pictures, colours' hex and own orders; the Design sheet's pictures.
 import { cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddresses, type CardExtras } from './catalogue-pictures'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -69,21 +69,6 @@ function withTexts<Card extends { nameI18n: CatalogueStyle['nameI18n'] }>(card: 
   return { ...card, nameI18n: { ...(card.nameI18n ?? {}), ...texts.nameI18n } }
 }
 
-/**
- * owr-s4-f8 (PRODUCTS row 3 / PORTAL L32, PORTAL H10; prototype prod.js:43 `prodSees`, :64, :147-151): the customer's OWN designs that its
- * catalogue does not offer (a draft — "A new design" makes one — or one not priced yet), not archived: in "Your designs" with "The factory
- * works on it", no Order button; their page opens. WALL: only Style.brandPartyId = the session's own party, of this portal's company or
- * every company (the catalogue's own rule, mayOffer), never our range's drafts, never another customer's.
- */
-const OWN_DESIGN_SELECT = { id: true, code: true, name: true, nameI18n: true, productType: true, season: true, ppeCategory: true, ppeStandard: true, ppeClass: true, description: true, baseSize: true } as const
-export async function ownDesignsOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly offered: readonly string[]; readonly styleId?: string }) {
-  return db.style.findMany({
-    where: { brandPartyId: input.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: input.companyId }], id: input.styleId ? { equals: input.styleId, notIn: [...input.offered] } : { notIn: [...input.offered] } },
-    select: OWN_DESIGN_SELECT,
-    orderBy: [{ code: 'asc' }, { id: 'asc' }],
-  })
-}
-type OwnDesign = Awaited<ReturnType<typeof ownDesignsOf>>[number]
 function ownDesignCardOf(style: OwnDesign) {
   return {
     id: style.id,
@@ -103,6 +88,9 @@ function ownDesignCardOf(style: OwnDesign) {
     worksOnIt: true,
   }
 }
+
+/** Session 2 PR 4: in the list it says its own size range too, so the lines grid offers it ("offered" stays the catalogue's word: no colour, no Order). */
+export const ownDesignInListOf = (style: OwnDesign) => ({ ...ownDesignCardOf(style), sizes: [...style.sizes] })
 
 export interface CatalogueQuery {
   readonly q?: string | undefined
@@ -145,7 +133,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     return query.range !== 'OPEN_RANGE'
   })
   return {
-    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignCardOf)],
+    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignInListOf)],
     count: matches.length + own.length,
     total: all.length,
     facets: {

@@ -10,7 +10,7 @@ import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { hoursText } from '../../_shared/model'
 import { KeysModal, LiveLine } from '../../_shared/parts'
 import type { DayRow } from '../api'
-import { monthWords, movedMonth, seesThePage } from '../model'
+import { monthWords, movedMonth, seesThePage, tileOf } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
 import { ClosePanel } from './ClosePanel'
 import { DayDetail } from './DayDetail'
@@ -213,7 +213,8 @@ function Scope({ model, actions }: { model: AttendanceModel; actions?: Attendanc
 function Tiles({ model, actions }: { model: AttendanceModel; actions?: AttendanceActions | undefined }) {
   const t = useAttendanceWords()
   const locale = useLocale()
-  const { tiles, address } = model
+  const { tiles } = model
+  const pressed = tileOf(model.address)
   if (tiles.problem) {
     return (
       <p className="fw-pp-hint fw-pp-row" role="status">
@@ -240,8 +241,8 @@ function Tiles({ model, actions }: { model: AttendanceModel; actions?: Attendanc
     label: t(`tile.${id}.label`),
     value: value(figure),
     ...(hint ? { hint } : {}),
-    active: address.tile === id,
-    onClick: () => actions?.onTile(address.tile === id ? null : id),
+    active: pressed === id,
+    onClick: () => actions?.onTile(pressed === id ? null : id),
   })
   return (
     <MetricStrip

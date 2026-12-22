@@ -5,6 +5,7 @@ import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ACCIDENT_OUTCOMES, HELD_CODES, REPORT_STATUSES, REPORT_VIEWS, revisionProblems, SAFETY_SOURCES } from '@nexus/factory-domain/sales/safety-reports/rules'
+import type { ApiClient } from '../../../../lib/api/client'
 import { ApiError } from '../../../../lib/api/errors'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -12,20 +13,23 @@ import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { asReadOnly, CLOSED_REPORT, LOG, NEW_REPORT, REPORT, ROWS } from './demo/fixtures'
+import { accidentLog, listReports, reportCounts } from './api'
+import { asReadOnly, CLOSED_REPORT, NEW_REPORT, REPORT, ROWS } from './demo/fixtures'
 import { designScreen as logScreen } from './log/fixtures'
-import { periodFrom } from './log/view/AccidentLogView'
 import {
   actionHeld,
+  LOG_BAR,
+  LOG_PAGE,
   logAddressOf,
   logApiQuery,
   logQuery,
-  logRows,
   NS,
   primaryOf,
   refusalOf,
   reportHref,
+  REPORTS_BAR,
   reportsAddressOf,
+  reportsApiQuery,
   reportsCsv,
   reportsQuery,
   reviseBodyOf,
@@ -53,26 +57,39 @@ const params = (query: string) => new URLSearchParams(query)
 const params2 = (query: string) => ({ get: (name: string) => params(query).get(name) })
 
 describe('addresses', () => {
-  it('the reports’ terms round-trip; unknown ones fall back', () => {
+  it('N33: the reports’ terms round-trip; an older source goes into the bar; unknown ones fall back', () => {
     const address = reportsAddressOf(params2('view=closed&source=MAIL&q=L-1&new=1'))
-    expect(address).toEqual({ view: 'closed', source: 'MAIL', q: 'L-1', isNew: true })
-    expect(reportsQuery(address)).toBe('?view=closed&source=MAIL&q=L-1')
-    expect(reportsAddressOf(params2('view=bogus&source=x'))).toEqual({ view: 'open', source: null, q: '', isNew: false })
+    expect(address).toEqual({ view: 'closed', f: 'source:MAIL', q: 'L-1', isNew: true })
+    expect(reportsQuery(address)).toBe('?view=closed&f=source%3AMAIL&q=L-1')
+    expect(reportsAddressOf(params2('view=bogus&source=x'))).toEqual({ view: 'open', f: '', q: '', isNew: false })
   })
 
-  it('the log’s terms round-trip; "to tell" asks the API for the rows not told', () => {
+  it('N33: the reports and their tiles are asked with the bar; a status of the bar looks in every row, "Not seen" stays beside it', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: object }) => (asked.push([path, options.query]), {}) } as unknown as ApiClient
+    const closed = reportsApiQuery(reportsAddressOf(params2('view=closed&f=filed:no&q=L-1')))
+    expect(closed).toEqual({ view: 'all', f: 'filed:no;status:CLOSED', q: 'L-1' })
+    await listReports(api, closed)
+    await reportCounts(api, closed)
+    expect(asked).toEqual([
+      ['/sales/safety-reports', { view: 'all', f: 'filed:no;status:CLOSED', q: 'L-1', cursor: undefined, limit: 50 }],
+      ['/sales/safety-reports/counts', { f: 'filed:no;status:CLOSED', q: 'L-1' }],
+    ])
+    expect(reportsApiQuery(reportsAddressOf(params2('view=notSeen')))).toEqual({ view: 'notSeen', f: null, q: '' })
+    expect(REPORTS_BAR.change(reportsAddressOf(params2('view=notSeen')), 'status:CLOSED')).toMatchObject({ view: 'closed', f: '' })
+    expect(REPORTS_BAR.change(reportsAddressOf(params2('view=closed')), '')).toMatchObject({ view: 'open', f: '' })
+  })
+
+  it('N33: the log’s older terms go into the bar; "to tell" is asked of the API, with the bar beside it', async () => {
     const address = logAddressOf(params2('view=toTell&outcome=DEATH&from=2026-01-01&to=bad'))
-    expect(address).toEqual({ from: '2026-01-01', to: null, outcome: 'DEATH', told: null, toTell: true })
-    expect(logQuery(address)).toBe('?view=toTell&outcome=DEATH&from=2026-01-01')
-    expect(logApiQuery(address).told).toBe('no')
-    expect(periodFrom('year', '2026-11-12')).toBe('2026-01-01')
-    expect(periodFrom('thirty', '2026-11-12')).toBe('2026-10-13')
-    expect(periodFrom('all', '2026-11-12')).toBeNull()
-  })
-
-  it('the accidents to tell come first; "to tell" keeps only them', () => {
-    expect(logRows([LOG[1]!, LOG[0]!, LOG[2]!], { toTell: false })[0]!.mustTell).toBe(true)
-    expect(logRows(LOG, { toTell: true }).every((entry) => entry.mustTell)).toBe(true)
+    expect(address).toEqual({ view: 'toTell', f: 'outcome:DEATH;date>=2026-01-01' })
+    expect(logAddressOf(params2(logQuery(address).slice(1)))).toEqual(address)
+    expect(logAddressOf(params2('told=no'))).toEqual({ view: 'notTold', f: '' })
+    const asked: unknown[] = []
+    await accidentLog({ get: async (path: string, options: { query: object }) => (asked.push([path, options.query]), {}) } as unknown as ApiClient, logApiQuery(address, LOG_PAGE))
+    expect(asked).toEqual([['/sales/safety-reports/accident-log', { view: 'toTell', f: 'outcome:DEATH;date>=2026-01-01', limit: 200 }]])
+    expect(logApiQuery({ view: 'told', f: '' }, 200)).toEqual({ view: null, f: 'told:yes', limit: 200 })
+    expect(LOG_BAR.change(address, 'told:yes')).toMatchObject({ view: 'told', f: '' })
   })
 
   it('a report opens on its own page, in the map (RECORD_PAGES.ProductSafetyReport)', () => {
@@ -161,7 +178,6 @@ describe('words', () => {
     for (const kind of ['close', 'eraseReporter', 'eraseInjury', 'recordInjury', 'facts', 'file']) for (const part of ['title', 'confirm']) keys.add(`dialog.${kind}.${part}`)
     for (const id of ['notSeen', 'assessing', 'accidentsToTell']) for (const part of ['', 'Hint']) keys.add(`list.tile.${id}${part}`)
     for (const id of ['entries', 'toTell', 'told']) for (const part of ['', 'Hint']) keys.add(`log.tile.${id}${part}`)
-    for (const period of ['all', 'year', 'twelve', 'thirty']) keys.add(`log.periodValue.${period}`)
     for (const locale of LOCALES) {
       const words = CATALOGUE[locale][NS] ?? {}
       const missing = [...keys].filter((key) => !(key in words) && !(`${key}_one` in words) && !key.startsWith('problem.forbidden') && !key.startsWith('problem.notFound') && !key.startsWith('problem.unavailable'))

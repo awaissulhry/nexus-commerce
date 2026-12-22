@@ -61,6 +61,9 @@ describe('SCR-198 Approve — the link page', () => {
     expect(answerRefusal(new ApiError('invalid', 400, 'validation', 'x', null, [{ path: 'body/typedName' }])).key).toBe('problem.name')
     expect(answerRefusal(new Error('boom')).key).toBe('problem.internal')
     expect(readRefusal(new ApiError('not_found', 404, 'not_found', 'x'))).toBe('unavailable')
+    // The order changed again while the page was open (or after its e-mail): the newest e-mail asks, whatever the page was doing.
+    const askedAgain = new ApiError('not_found', 404, 'not_found', 'x', null, [{ path: 'askedAgain', message: 'x' }])
+    expect([readRefusal(askedAgain), answerRefusal(askedAgain).link]).toEqual(['asked_again', 'asked_again'])
     expect(readRefusal(new ApiError('unavailable', 503, 'x', 'x'))).toBe('error')
   })
 
@@ -135,7 +138,7 @@ describe('SCR-198-office — an office approval opened from its e-mail (PLT-089)
       { id: 'c1', code: 'DEMO' },
       { id: 'c2', code: 'ALTRA' },
     ]
-    expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c2', anchor: 'approval:a1' }, companies, companies[0]!)).toBe('/w/ALTRA/home/approvals?open=a1')
+    expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c2', anchor: 'approval:a1' }, companies, companies[0]!)).toBe('/w/ALTRA/home/approvals?open=a1&as=quote') // FR-6
     expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c1', anchor: null }, companies, null)).toBe('/w/DEMO/sales/quotes/q')
     expect(officeAddress({ record: { type: 'Task', id: 't', label: 'T' }, companyId: null, anchor: 'task:t' }, [], { code: 'DEMO' })).toBe('/w/DEMO/home/tasks?open=t')
     expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q' }, companyId: null, anchor: null }, [], null)).toBeNull()

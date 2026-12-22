@@ -24,6 +24,18 @@ import { contextOf, filesCaller } from './store'
 const CACHE_BYTES = 64 * 1024 * 1024
 const cache = new Map<string, { bytes: Buffer; contentType: string }>()
 let cachedBytes = 0
+/** PR-13: the reads on their way, by picture: the same picture asked again meanwhile waits for the same read (one store call). */
+const reading = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>()
+
+/**
+ * PR-13: how long a picture's read may wait for its turn in the store account's rate limit. A browser asks a page's pictures all at
+ * once; out of tokens, each read waits for its own turn (the gateway's queue) and is drawn when it comes, where a job's read waits
+ * the gateway's 2 s and retries later. PR-18: a wait this long queues in the account's WAIT LANE (gateway/limits.ts: ⅔ of the
+ * account's burst and rate, so every other call on the store account keeps the rest), so on the default bucket a page of new
+ * pictures is read 6 at once, then one every 1.5 s: 75 s holds a page of 50 (the last at ~65 s), and stays inside the proxies'
+ * patience (Cloudflare's 100 s). A turn further away is still a 503 in words.
+ */
+export const PICTURE_TURN_WAIT_MS = 75_000
 
 function remember(key: string, entry: { bytes: Buffer; contentType: string }) {
   const before = cache.get(key)
@@ -45,6 +57,7 @@ function remember(key: string, entry: { bytes: Buffer; contentType: string }) {
 /** Forget every kept picture (tests). */
 export function forgetPictureBytes(): void {
   cache.clear()
+  reading.clear()
   cachedBytes = 0
 }
 
@@ -83,8 +96,16 @@ export async function storedPictureBytes(request: FastifyRequest, found: StoredP
   const key = `${'tenantId' in context ? context.tenantId : ''}:${fileId}`
   const kept = cache.get(key)
   if (kept) return { ...remember(key, kept), name: found.file.originalName }
-  // B-W2b-F56: through the files platform's one reader: no object under the key is 404 "missing from the store" (the screen
-  // shows its placeholder), the store not answering stays 503 in words (try again).
-  const bytes = await readStoredFile(processFiles(), filesCaller(request, found.companyId, [FILES_READ]), found.file, Math.max(found.file.sizeBytes, KIND_RULES.PHOTO.maxBytes))
-  return { ...remember(key, { bytes, contentType: found.file.contentType }), name: found.file.originalName }
+  let read = reading.get(key)
+  if (!read) {
+    // B-W2b-F56: through the files platform's one reader: no object under the key is 404 "missing from the store" (the screen
+    // shows its placeholder), the store not answering stays 503 in words (try again). PR-13: it waits for its turn (above).
+    read = readStoredFile(processFiles(), filesCaller(request, found.companyId, [FILES_READ]), found.file, Math.max(found.file.sizeBytes, KIND_RULES.PHOTO.maxBytes), {
+      maxRateWaitMs: PICTURE_TURN_WAIT_MS,
+    })
+      .then((bytes) => remember(key, { bytes, contentType: found.file.contentType }))
+      .finally(() => reading.delete(key))
+    reading.set(key, read)
+  }
+  return { ...(await read), name: found.file.originalName }
 }

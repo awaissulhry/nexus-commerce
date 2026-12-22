@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MoreHorizontal, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -303,24 +303,16 @@ function RatesTable({ model, value, actions }: { model: CurrenciesSectionModel; 
           <Pill tone={data.source === 'MANUAL' ? 'info' : 'neutral'}>{t(`source.${data.source}`)}</Pill>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<RateDay>) => {
-      if (!data) return null
+    const rowMenu = (data: RateDay): MenuItemDef[] => {
       const now = latest.current
       const wait = ratesHeld(now.can, now.busy)
       const reason = wait ? t(wait.key, wait.params) : undefined
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('rates.rowMenu', { pair: `${data.base}/${data.quote}`, day: data.day }) }}
-          items={[
-            data.manual
-              ? { id: 'correct', label: t('rates.correct'), disabled: !!wait, description: reason, onSelect: () => now.actions?.onDialog?.({ mode: 'correct', row: data }) }
-              : { id: 'set', label: t('rates.setForDay'), disabled: !!wait, description: reason, onSelect: () => now.actions?.onDialog?.({ mode: 'set', quote: data.quote, day: data.day }) },
-            ...(data.manual ? [{ id: 'remove', label: t('rates.remove'), tone: 'danger' as const, disabled: !!wait, description: reason, onSelect: () => now.actions?.onRemove?.([data]) }] : []),
-          ]}
-        />
-      )
+      return [
+        data.manual
+          ? { id: 'correct', label: t('rates.correct'), disabled: !!wait, description: reason, onSelect: () => now.actions?.onDialog?.({ mode: 'correct', row: data }) }
+          : { id: 'set', label: t('rates.setForDay'), disabled: !!wait, description: reason, onSelect: () => now.actions?.onDialog?.({ mode: 'set', quote: data.quote, day: data.day }) },
+        ...(data.manual ? [{ id: 'remove', label: t('rates.remove'), tone: 'danger' as const, disabled: !!wait, description: reason, onSelect: () => now.actions?.onRemove?.([data]) }] : []),
+      ]
     }
     return [
       { colId: 'day', headerName: t('rates.col.day'), minWidth: 120, flex: 0.8, cellRenderer: DayCell },
@@ -328,9 +320,9 @@ function RatesTable({ model, value, actions }: { model: CurrenciesSectionModel; 
       { colId: 'ecb', headerName: t('rates.col.ecb'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: EcbCell },
       { colId: 'manual', headerName: t('rates.col.manual'), minWidth: 170, flex: 1, type: 'rightAligned', cellRenderer: ManualCell },
       { colId: 'used', headerName: t('rates.col.used'), minWidth: 240, flex: 1.6, cellRenderer: UsedCell },
-      { colId: 'more', headerName: f('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<RateDay>({ items: rowMenu, menuLabel: (data) => t('rates.rowMenu', { pair: `${data.base}/${data.quote}`, day: data.day }) }),
     ]
-  }, [t, f, locale])
+  }, [t, locale])
 
   const picked = (rows ?? []).filter((row) => selected.includes(row.key) && row.manual)
   const ownKeys: ListKey[] = [{ keys: ['n'], does: t('rates.keySet') }]

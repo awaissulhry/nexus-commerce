@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Clock, CloudOff, House, Languages, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { FLOOR_LOCALE_NAMES, LOCALES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -13,7 +14,7 @@ import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
 import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
-import { FloorOfflineLine } from '../../../lib/floor-offline/FloorOfflineLine'
+import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
 import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
@@ -59,6 +60,11 @@ export interface FrameModel {
   unreachable?: boolean
   /** The person's actions saved on this tablet and not yet recorded by the office (floor/shell/banner.ts). */
   pending: number
+  /**
+   * Fix round 21 Dec (FR-4, R3 #11): what this device is, from its own mode and kind (floorDeviceOf) — the no-network line says "this
+   * phone", "this tablet" or "this device". Left out: "this device" (true anywhere). Never `phone` below: a station's tablet draws it too.
+   */
+  device?: FloorDeviceWord
   /** The person's actions the office refused. */
   refused?: number
   /** B-W2b-F6: a move this tablet could not make without the network: the screen stays, and says so. */
@@ -104,6 +110,9 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
+  | { type: 'undo-anyway'; override: OverrideInput }
+  | { type: 'undo-anyway-close' }
   /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
   | { type: 'nav'; page: PhonePage }
   | { type: 'back' }
@@ -131,9 +140,13 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owb-fl-lm1: the phone's head knows this person's department and team on every page (frame/phone-head.ts).
   const phone = frame.phone && frame.operator ? frame.phone : null
   const head = usePhoneHead(phone?.person ?? null)
-  const department = phone ? headDepartmentOf(head, locale) : null
+  // N27: a team leader's All departments — the pill says so and the bar takes no department's colour.
+  const all = phone ? head.allDepartments : false
+  const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const undoBar = frame.undo ? <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} /> : null
+  const undoBar = frame.undo ? (
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+  ) : null
   const dock = undoBar || actions ? (
     <>
       {undoBar}
@@ -143,7 +156,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owr-s5-25 step 7 (P floor.js:122 `fl-foot`: fNet() first): no network → ONE line first in the foot, the queue's count in its chip.
   // owr-a-gh5 (A10): the office out of reach counts as no network here too.
   const reachable = frame.online && !frame.unreachable
-  const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} /> : null
+  const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} /> : null
   // owb-fl-lm1: on a phone the bottom bar stands under the dock (the screen's actions), in the same sticky foot.
   const foot = phone ? (
     <>
@@ -235,6 +248,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           <PhoneHead
             nav={phone.nav}
             department={department}
+            all={all}
             person={frame.operator!.name}
             team={head.team}
             locale={locale}

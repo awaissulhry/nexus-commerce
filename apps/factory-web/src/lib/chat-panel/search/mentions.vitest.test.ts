@@ -282,7 +282,8 @@ describe('the send bodies and the hosts (source pins)', () => {
   })
   it('the hosts put MentionPicker around the panel with the shown chat and the re-read count; it reads THE people read', () => {
     const office = source('../../../areas/_shared/chat-panel/OfficeChatPanel.tsx')
-    expect(office).toContain('const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null')
+    // PR-23 (#3345): the host is drawn for every person; only one with threads.read (`reads`) gets the shown chat's @.
+    expect(office).toContain('const mentionChat = reads && core.isOpen && core.shown ? chatKeyOf(core.shown) : null')
     expect(office).toContain('<MentionPicker door="office" api={api} {...(mentionChat ? { chat: mentionChat } : {})} refresh={core.refreshSeq}>')
     const portal = source('../../../portal/shell/chat/PortalChatPanel.tsx')
     expect(portal).toContain('<MentionPicker door="portal" api={api} {...(mentionChat ? { chat: mentionChat } : {})} refresh={core.refreshSeq}>')

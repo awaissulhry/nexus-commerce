@@ -4,15 +4,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BadgeCheck, Download, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
+import { CERTIFICATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import { useT } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { isPageKey } from '../../../quality/_shared/hooks'
 import { dash, Freshness, NoAccess, NoticeBanner, PageHead } from '../../../quality/_shared/parts'
-import { REGISTER_MAX, type Certificate, type StyleOption } from '../api'
-import { CERT_TILES, CERT_VIEWS, CERTIFICATE_KINDS, filterRows, holderOf, isFiltered, kindOf, NO_FILTERS, noticesOf, tileCounts, type CertFilters, type CertificateDraft, type CertificatesListModel, type CheckModel, type DraftField, type ListDialog } from '../model'
+import type { Certificate, StyleOption } from '../api'
+import { CERT_BAR, CERT_TILES, CERT_VIEWS, certificateChoices, filterRows, holderOf, isFiltered, kindOf, NO_FILTERS, noticesOf, tileCounts, type CertFilters, type CertView, type CertificateDraft, type CertificatesListModel, type CheckModel, type DraftField, type ListDialog } from '../model'
 import { AddCertificateDialog, CheckGarmentDialog } from './dialogs'
 import type { NotifiedBody } from '../depth/api'
 import { DEPTH_NS } from '../depth/model'
@@ -75,7 +77,9 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
   const dialog = model.dialog
   const all = useMemo(() => model.rows.value ?? [], [model.rows.value])
   const waiting = useMemo(() => model.waiting?.value ?? {}, [model.waiting?.value])
-  const rows = useMemo(() => filterRows(all, model.filters, waiting), [all, model.filters, waiting])
+  const rows = useMemo(() => filterRows(all, model.filters, waiting, model.today ?? undefined), [all, model.filters, waiting, model.today])
+  // N33: the bar's choices are the register's own rows (read whole).
+  const choices = useMemo(() => certificateChoices(model.rows.value, (row) => holderOf(row, model.companies, model.brands).name), [model.rows.value, model.companies, model.brands])
   const selectedRows = rows.filter((row) => model.selected.includes(row.id))
   const [query, setQuery] = useState(model.filters.q)
   useEffect(() => setQuery(model.filters.q), [model.filters.q])
@@ -116,7 +120,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
           <Link className="fw-q-name fw-q-code" href={certificateHref(model.prefix, data.id)} tabIndex={-1}>
             {data.number}
           </Link>
-          <span className="fw-q-hint">{data.modelReference ?? '—'}</span>
+          <span className="fw-q-hint">{data.modelHidden ? t('field.modelHidden') : (data.modelReference ?? '—')}</span>
         </span>
       ) : null
     const StandardCell = ({ data }: ICellRendererParams<Certificate>) =>
@@ -162,8 +166,6 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         </Link>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<Certificate>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={rowItems(data)} /> : null
     const rowItems = (certificate: Certificate): MenuItemDef[] => {
       const href = certificateHref(model.prefix, certificate.id)
       return [
@@ -181,7 +183,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(certificate.number) },
       ]
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<Certificate>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Certificate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<Certificate>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Certificate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('list.col.number'), NumberCell, { flex: 1.4, minWidth: 180 }),
       // owr-gh-s2-nl-compliance (V04-P02): 212 fits "EN 17092 garment · class AAA" (≈181 px of words + 2 × 14 px padding): at 190
@@ -193,7 +195,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
       column('valid', t('list.col.valid'), ValidCell, { flex: 1.6, minWidth: 210 }),
       column('status', t('list.col.status'), StatusCell, { flex: 0.9, minWidth: 120 }),
       column('changes', t('list.col.changes'), ChangesCell, { flex: 1, minWidth: 150 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Certificate>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
     // The cells close over the words, the people's names and today: a change of these rebuilds them.
   }, [t, day, model.prefix, model.companies, model.brands, model.today, model.waiting, model.can.manage])
@@ -201,9 +203,11 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
   if (!can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
   const filtered = isFiltered(model.filters)
-  const counts = model.rows.value ? tileCounts(model.rows.value) : null
+  const term = CERT_BAR.term(model.filters)
+  const counts = model.rows.value ? tileCounts(model.rows.value, model.filters, model.today ?? undefined) : null
   const notices = model.rows.value ? noticesOf(model.rows.value) : []
   const setFilters = (patch: Partial<CertFilters>) => actions?.onFilters?.({ ...model.filters, ...patch })
+  const setView = (view: CertView) => setFilters(CERT_BAR.view(model.filters, view))
 
   const tile = (id: (typeof CERT_TILES)[number]) => {
     const active = model.filters.view === id
@@ -212,11 +216,11 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
       value: model.rows.problem ? '—' : counts ? String(counts[id]) : <Skeleton width={36} height={22} />,
       hint: model.rows.problem ? t('tile.unknown') : id === 'expiring' && counts ? t('tile.expiringHint', { within90: counts.within90, within30: counts.within30 }) : t(`tileHint.${id}`),
       active,
-      onClick: () => setFilters({ view: active ? 'all' : id }),
+      onClick: () => setView(active ? 'all' : id),
     }
   }
 
-  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...CERT_VIEWS.map((view) => ({ id: view, label: t(`view.${view}`), checked: model.filters.view === view, onSelect: () => setFilters({ view }) }))]
+  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...CERT_VIEWS.map((view) => ({ id: view, label: t(`view.${view}`), checked: model.filters.view === view, onSelect: () => setView(view) }))]
   const moreItems: MenuItemDef[] = [
     { id: 'export', label: t('list.exportView'), onSelect: () => actions?.onExport?.(rows), disabled: rows.length === 0, description: rows.length === 0 ? t('list.exportNothing') : t('list.exportViewHint', { count: rows.length }) },
     // W2b (B-W2b-255; design page.h "Notified bodies"): the directory pop-up.
@@ -233,18 +237,9 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
   const tools = (
     <>
       <Menu label={t('list.rows', { view: t(`view.${model.filters.view}`) })} items={viewItems} />
-      <Select size="sm" aria-label={t('list.kindFilter')} value={model.filters.kind} onChange={(event) => setFilters({ kind: event.target.value as CertFilters['kind'] })}>
-        <option value="all">{t('list.allKinds')}</option>
-        {CERTIFICATE_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
       {filtered && (
         <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.view !== 'all' && chip('view', t(`view.${model.filters.view}`), () => setFilters({ view: 'all' }))}
-          {model.filters.kind !== 'all' && chip('kind', t(`kind.${model.filters.kind}`), () => setFilters({ kind: 'all' }))}
+          {model.filters.view !== 'all' && chip('view', t(`view.${model.filters.view}`), () => setView('all'))}
           {model.filters.q.trim() !== '' && chip('q', `“${model.filters.q.trim()}”`, () => setFilters({ q: '' }))}
           <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
             {t('list.clearAll')}
@@ -270,8 +265,8 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         </Button>
       }
     />
-  ) : model.rows.value !== null && rows.length === 0 ? (
-    filtered && all.length > 0 ? (
+  ) : model.rows.value !== null && rows.length === 0 && (all.length === 0 || filtered) ? (
+    all.length > 0 ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
@@ -300,7 +295,6 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
     { keys: ['c'], does: t('keys.add') },
     { keys: ['k'], does: t('keys.check') },
   ]
-  const capped = (model.rows.value?.length ?? 0) >= REGISTER_MAX
   const notice = notices[0] ?? null
 
   return (
@@ -359,7 +353,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         rows={model.rows.problem ? [] : model.rows.value === null ? null : rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={model.rows.value ? t(filtered ? 'list.countOf' : 'list.count', { count: rows.length, total: all.length }) : '—'}
+        count={model.rows.value ? t(filtered || term !== '' ? 'list.countOf' : 'list.count', { count: rows.length, total: all.length }) : '—'}
         search={
           <Input
             size="sm"
@@ -375,10 +369,16 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
           />
         }
         tools={tools}
+        filter={listFilter(CERTIFICATE_FILTERS, {
+          term,
+          onTerm: (next) => setFilters(CERT_BAR.change(model.filters, next)),
+          words: { kind: (value) => t(`kind.${value}`), status: (value) => t(`status.${value}`) },
+          labels: { body: t('list.col.body') },
+          own: choices,
+        })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={capped ? { label: t('list.moreCapped'), onMore: () => undefined, held: t('held.registerMax', { max: REGISTER_MAX }) } : null}
         keys={ownKeys}
         onHelp={() => actions?.onDialog?.({ kind: 'shortcuts' })}
         onOpen={(row) => actions?.onOpen?.(row)}

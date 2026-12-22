@@ -42,8 +42,24 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
+    // N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS portal ones
+    // (measured, below the bell at the top edge), so no inline hint sits above the bar.
+    const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(bar).not.toContain('role="tooltip"')
+    expect(bar).toContain('fw-ptop-bell')
     expect(initialsOf('Bianca Brand')).toBe('BB')
     expect(initialsOf('  dario  ')).toBe('D')
+  })
+
+  it('N18 (the Owner, 2026-12-17): the eye that hides every amount, before Chat, for a person who sees prices only; the phone keeps it', () => {
+    const html = draw('customer')
+    const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn lg fw-ptop-money">/)
+    expect(bar.indexOf('fw-ptop-money')).toBeLessThan(bar.indexOf('fw-ptop-chat'))
+    expect(bar.indexOf('fw-ptop-chat')).toBeLessThan(bar.indexOf('fw-ptop-bell'))
+    expect(draw('customer', 'it')).toContain('aria-label="Nascondi gli importi"')
+    expect(draw('supplier')).not.toContain('fw-ptop-money')
+    expect(css).not.toContain('fw-ptop-money') // no phone rule hides it: logo · customer · eye · Chat · bell · letters fits 390
   })
 
   it('the search says "Search your orders… (your PO number works)" (it: voi)', () => {
@@ -92,6 +108,23 @@ describe('owb-po-lm5 — the legal foot on one line (kept on purpose: law)', () 
     expect(html).toMatch(/<footer class="fw-pfoot"><p class="fw-pfoot-line"><span class="fw-pfoot-name">/)
     expect(html.indexOf('fw-pfoot-links')).toBeGreaterThan(html.indexOf('fw-pfoot-part'))
     expect(css).toMatch(/\.fw-pfoot-part::before \{\s*content: ' · ';/)
+  })
+
+  // L1 (the look of the next round 2026-12-18, found on the way): at 360 and 390 px in Italian "Condizioni del portale" ran past the
+  // screen on every portal page — the two links were one unbreakable line after the company block.
+  it('L1: on a phone the two links take a line of their own from its start and wrap between them, in Italian and English', () => {
+    const phone = css.slice(css.indexOf('@media (max-width: 719px) {'))
+    const links = phone.slice(phone.indexOf('  .fw-pfoot-links {'), phone.indexOf('}', phone.indexOf('  .fw-pfoot-links {')))
+    expect(links).toMatch(/display: flex;\s*flex-wrap: wrap;\s*column-gap: var\(--nds-space-16\);\s*margin-left: 0;\s*white-space: normal;/)
+    expect(phone).toMatch(/\.fw-pfoot-links a \+ a \{\s*margin-left: 0;\s*\}/)
+    // a PC keeps today's line: the links at the company block's end, 16 px apart
+    const pc = css.slice(0, css.indexOf('@media (max-width: 719px) {'))
+    expect(pc).toMatch(/\.fw-pfoot-links \{\s*margin-left: var\(--nds-space-16\);\s*white-space: nowrap;\s*\}/)
+    // the words the rule is for, and the markup it reads: the two links are the span's own children
+    for (const [locale, terms] of [['it', 'Condizioni del portale'], ['en', 'Portal terms']] as const) {
+      const html = draw('customer', locale)
+      expect(html, locale).toMatch(new RegExp(`<span class="fw-pfoot-links" role="navigation"[^>]*><a [^>]*>[^<]+</a><a [^>]*>${terms}</a></span>`))
+    }
   })
 })
 

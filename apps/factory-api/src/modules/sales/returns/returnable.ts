@@ -7,7 +7,8 @@ import { leftOf, valueOf, windowWarning, type ReturnPolicy } from '@nexus/factor
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { mayOn, officeOf } from './access'
+import { hiddenFor, OWNER_WORK_ORDER, workOrderOwners, type Sight } from '../service/store'
+import { mayOn, officeOf, returnSight } from './access'
 import { policyOf } from './policy'
 import { dayOrNull, type Reader } from './store'
 
@@ -60,7 +61,12 @@ export interface ReturnableRow extends SoldKey {
   readonly pieceValue: number | null
   /** When the goods reached the customer (the last shipment's delivery or shipping day; the invoice's day). */
   readonly deliveredOn: BusinessDate | null
-  /** The work orders' batch numbers the shipped pieces came from. */
+  /**
+   * The lot a new line of this order line and size may be filled with: the batch numbers of the work orders its shipped pieces came
+   * from. FR-1h (the brand wall): none when one of them is of a work order the reader does not reach (a part would read untrue).
+   * FR-1i (review N-H3, (b)): the reader's sight only; what goes to the customer (the return's papers, its DDT) prints a lot only
+   * when the customer reaches it.
+   */
   readonly batchNumbers: readonly string[]
   readonly siteId: string | null
   readonly warning: string | null
@@ -96,8 +102,11 @@ export interface ReturnableQuery {
   readonly exceptLineIds?: readonly string[] | undefined
 }
 
-/** Every line of the customer that may come back (or that came back in full), invoiced first. */
-export async function returnableRows(db: Reader, query: ReturnableQuery, policy: ReturnPolicy, now: Date): Promise<ReturnableRow[]> {
+/**
+ * Every line of the customer that may come back (or that came back in full), invoiced first. `sight`: FR-1h, whom the batches are read
+ * for (SYSTEM_SIGHT where no batch leaves: the pieces alone are counted).
+ */
+export async function returnableRows(db: Reader, query: ReturnableQuery, policy: ReturnPolicy, now: Date, sight: Sight): Promise<ReturnableRow[]> {
   const today = businessDate(now)
   const except = new Set(query.exceptLineIds ?? [])
   const invoiceLines = await db.invoiceLine.findMany({
@@ -116,7 +125,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
     select: { shipmentId: true, salesOrderLineId: true, size: true, quantity: true, workOrderId: true },
   })
   const shipments = shipmentLines.length ? await db.shipment.findMany({ where: { id: { in: [...new Set(shipmentLines.map((line) => line.shipmentId))] } }, select: { id: true, siteId: true, shippedAt: true, deliveredAt: true } }) : []
-  const workOrders = shipmentLines.length ? await db.workOrder.findMany({ where: { id: { in: [...new Set(shipmentLines.map((line) => line.workOrderId))] } }, select: { id: true, batchNumber: true } }) : []
+  const workOrders = shipmentLines.length ? await db.workOrder.findMany({ where: { id: { in: [...new Set(shipmentLines.map((line) => line.workOrderId))] } }, select: { id: true, batchNumber: true, ...OWNER_WORK_ORDER } }) : []
   const orderLineIds = [...new Set([...invoiceLines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), ...shipmentLines.map((line) => line.salesOrderLineId)])]
   const orderLines = orderLineIds.length ? await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, orderId: true, seq: true, styleId: true, colourwayId: true, description: true, quantity: true, netAmount: true, unitPrice: true } }) : []
   const sizes = orderLineIds.length ? await db.salesOrderLineSize.findMany({ where: { lineId: { in: orderLineIds } }, select: { lineId: true, size: true, unitPrice: true } }) : []
@@ -124,7 +133,8 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   const styles = orderLines.length ? await db.style.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const taken = await db.returnLine.findMany({
-    where: { partyId: query.partyId, rma: { status: { notIn: ['REJECTED', 'CANCELLED'] } } },
+    // s4 (N28): a taken-out row takes nothing back (the guard's sums leave it out too).
+    where: { partyId: query.partyId, removedAt: null, rma: { status: { notIn: ['REJECTED', 'CANCELLED'] } } },
     select: { id: true, invoiceLineId: true, salesOrderLineId: true, size: true, quantity: true, receivedQuantity: true, returnId: true },
   })
   const closed = new Set(taken.length ? (await db.returnAuthorisation.findMany({ where: { id: { in: [...new Set(taken.map((line) => line.returnId))] }, status: 'CLOSED' }, select: { id: true } })).map((row) => row.id) : [])
@@ -135,20 +145,21 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   const styleOf = new Map(styles.map((row) => [row.id, row]))
   const colourwayOf = new Map(colourways.map((row) => [row.id, row]))
   const shipmentOf = new Map(shipments.map((row) => [row.id, row]))
-  const batchOf = new Map(workOrders.map((row) => [row.id, row.batchNumber]))
+  const batchOf = new Map(workOrders.map((row) => [row.id, { batchNumber: row.batchNumber, hidden: hiddenFor(sight, workOrderOwners(row)) !== null }]))
   const sizePrice = new Map(sizes.map((row) => [`${row.lineId}|${row.size}`, row.unitPrice]))
   const cell = (line: string, size: string | null) => `${line}|${size ?? ''}`
 
   // What shipped per order line and size, when it last left, from which batches and site.
-  const shipped = new Map<string, { quantity: number; deliveredOn: BusinessDate | null; batches: Set<string>; siteId: string | null }>()
+  const shipped = new Map<string, { quantity: number; deliveredOn: BusinessDate | null; batches: Set<string>; batchHidden: boolean; siteId: string | null }>()
   for (const line of shipmentLines) {
-    const entry = shipped.get(cell(line.salesOrderLineId, line.size)) ?? { quantity: 0, deliveredOn: null, batches: new Set<string>(), siteId: null }
+    const entry = shipped.get(cell(line.salesOrderLineId, line.size)) ?? { quantity: 0, deliveredOn: null, batches: new Set<string>(), batchHidden: false, siteId: null }
     const shipment = shipmentOf.get(line.shipmentId)
     const day = dayOrNull(shipment?.deliveredAt ?? shipment?.shippedAt ?? null)
     entry.quantity += line.quantity
     if (day && (!entry.deliveredOn || day > entry.deliveredOn)) entry.deliveredOn = day
     const batch = batchOf.get(line.workOrderId)
-    if (batch) entry.batches.add(batch)
+    if (batch?.batchNumber && batch.hidden) entry.batchHidden = true
+    else if (batch?.batchNumber) entry.batches.add(batch.batchNumber)
     entry.siteId ??= shipment?.siteId ?? null
     shipped.set(cell(line.salesOrderLineId, line.size), entry)
   }
@@ -209,7 +220,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
       discountPct: line.discountPct === null ? null : line.discountPct.toString(),
       pieceValue: valueOf({ netAmount: line.netAmount, quantity: line.quantity.toString() }, 1, invoice.currency),
       deliveredOn,
-      batchNumbers: [...(ship?.batches ?? [])].sort(),
+      batchNumbers: ship && !ship.batchHidden ? [...ship.batches].sort() : [],
       siteId: ship?.siteId ?? null,
       warning: windowWarning(deliveredOn, today, policy),
     })
@@ -242,7 +253,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
         discountPct: null,
         pieceValue: valueOf({ netAmount: facts.orderLine.netAmount, quantity: facts.orderLine.quantity }, 1, facts.currency),
         deliveredOn: ship.deliveredOn,
-        batchNumbers: [...ship.batches].sort(),
+        batchNumbers: ship.batchHidden ? [] : [...ship.batches].sort(),
         siteId: ship.siteId,
         warning: windowWarning(ship.deliveredOn, today, policy),
       })
@@ -261,7 +272,7 @@ export async function listReturnable(caller: CommandCaller, query: ReturnableQue
   if (!mayOn(context, SALES_RETURNS_MANAGE, { companyId: query.companyId, partyId: query.partyId })) throw new NotFoundError('Customer not found.')
   return caller.withClient(async (client) => {
     const policy = await policyOf(client, query.companyId)
-    const rows = await returnableRows(client, query, policy, serverClock.now())
+    const rows = await returnableRows(client, query, policy, serverClock.now(), returnSight(context))
     // ── B-OS-005: the lines of one shipment of this customer and company (another's: as an unknown one) ──
     if (query.shipmentId) {
       const carried = await carriedBy(client, query.shipmentId, { companyId: query.companyId, partyId: query.partyId })

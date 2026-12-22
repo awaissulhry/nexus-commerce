@@ -26,7 +26,11 @@
     "auditRoom": "Audit room"
   },
   "top": {
-    "home": "{name} portal: Home"
+    "home": "{name} portal: Home",
+    "money": {
+      "hide": "Hide amounts",
+      "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
+    }
   },
   "search": {
     "label": "Search orders, documents and more",
@@ -133,6 +137,57 @@
     "askedBySystem": "Asked by the system",
     "done": "Done. We are told.",
     "undoing": "Undoing…",
+    "upload": {
+      "title": "Upload the document",
+      "file": "The file",
+      "needFile": "Pick the file first.",
+      "note": "A note for us (optional)",
+      "notePh": "What the file is, if it helps",
+      "where": "The file reaches us with your note, in the conversation where we asked. The request is then done.",
+      "act": "Upload",
+      "markDone": "Mark as done",
+      "sending": "Uploading…",
+      "failed": "The file was not sent. Try again.",
+      "notDone": "The file reached us, but the request is not marked done yet. Try again: the file is not sent twice."
+    },
+    "measurements": {
+      "title": "Send the measurements",
+      "file": "The measurement sheet",
+      "needFile": "Pick the measurement sheet first.",
+      "note": "A note for us (optional)",
+      "notePh": "Whose measurements they are, if it helps",
+      "where": "The sheet reaches us as a measurement sheet, with your note, in the conversation where we asked. Only the people who work with measurements open it. The request is then done.",
+      "act": "Send",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The measurements were not sent. Try again.",
+      "notDone": "The measurements reached us, but the request is not marked done yet. Try again: they are not sent twice."
+    },
+    "answer": {
+      "title": "Answer our message",
+      "words": "Your answer",
+      "wordsPh": "Write your answer here",
+      "needWords": "Write your answer first.",
+      "where": "Your answer reaches us in the conversation where we asked. The request is then done.",
+      "act": "Send the answer",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The answer was not sent. Try again.",
+      "notDone": "The answer reached us, but the request is not marked done yet. Try again: it is not sent twice."
+    },
+    "progress": {
+      "title": "Report the progress",
+      "words": "How far it is",
+      "wordsPh": "For example: the cutting is done, the sewing starts on Monday",
+      "needWords": "Write how far it is first.",
+      "photo": "A photo (optional)",
+      "where": "Your note, and the photo if you add one, reach us in the conversation where we asked. The request is then done.",
+      "act": "Send",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The progress was not sent. Try again.",
+      "notDone": "The progress reached us, but the request is not marked done yet. Try again: it is not sent twice."
+    },
     "kind": {
       "CONFIRM_PO": "Orders to confirm",
       "ACCEPT_QUOTE": "Quotes to accept",
@@ -193,6 +248,9 @@
     },
     "mention": {
       "notInChat": "Not in the list? Add the person first. Your message was not sent; your text is still here."
+    },
+    "bridge": {
+      "price": "People of the factory floor read this chat: prices go in your order chat. Your message was not sent; your text is still here."
     }
   },
   "record": {
@@ -322,6 +380,12 @@
     "allowsNone": "Nothing yet: accept the portal terms first.",
     "admins": "Your admin: {names}. Ask them to change your access.",
     "noAdmin": "Your organisation has no admin in the portal: ask us to change your access.",
+    "youAdmin": "You are an admin: you change your colleagues' access on {page}. For your own, ask {names} or us.",
+    "youOnlyAdmin": "You are your organisation's admin: you change your colleagues' access on {page}. For your own, ask us.",
+    "adminPage": {
+      "people": "Your people",
+      "profile": "Profile, under Portal users"
+    },
     "capability": {
       "comment": "comment",
       "upload": "send files",
@@ -356,6 +420,9 @@
       "portal_orderPeople_manage": "Add people to your orders and order requests",
       "portal_brandCustomers_view": "See your own customers (amounts only for roles that show prices)",
       "portal_brandCustomers_manage": "Keep your own customers and their payments",
+      "portal_designerShares_manage": "Decide what the designers see",
+      "portal_privateDetails_view": "See addresses and your customers' contact details",
+      "portal_boxes_receive": "Mark your boxes as received",
       "portal_accounting_view": "See the periods finance handed over: exports, e-invoices and registers (files only)",
       "portal_jobs_view": "See our jobs for your workshop",
       "portal_shipNotices_view": "See and announce your deliveries",

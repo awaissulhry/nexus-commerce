@@ -11,6 +11,9 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
+// FR-1c (the brand wall): a cutting-table photo names only a work order the reader reaches.
+import { lotWalled, workOrderReach } from '../trace/wall'
+import { seesEveryCustomer } from '../../quality/wall'
 import { fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import { areaUom } from './facts'
 
@@ -139,9 +142,16 @@ const byArticle = (a: { item: { code: string }; colour: { code: string } | null 
 /** GET /inventory/leather/dashboard. */
 export async function readLeatherDashboard(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeContextOf(caller)
-  const lotScope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
-  const lotFilter: Prisma.LotWhereInput = { AND: [lotScope, query.siteId ? { siteId: query.siteId } : {}, { item: { tracking: 'HIDE' } }] }
+  const actor = actorOf(context)
+  const lotScope = scopeWhere(actor, INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
+  const scoped: Prisma.LotWhereInput = { AND: [lotScope, query.siteId ? { siteId: query.siteId } : {}, { item: { tracking: 'HIDE' } }] }
   return caller.withClient(async (client) => {
+    // FR-1f (the brand wall): the hides of a lot of another customer's own material (Lot.ownerPartyId) are left out of every
+    // panel and sum, as the photos below leave them out. People who reach every customer read nothing more.
+    const walled = seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)
+      ? []
+      : (await client.lot.findMany({ where: { AND: [scoped, { ownerPartyId: { not: null } }] }, select: { id: true, companyId: true, siteId: true, ownerPartyId: true } })).filter((lot) => lotWalled(actor, INVENTORY_STOCK_VIEW, lot)).map((lot) => lot.id)
+    const lotFilter: Prisma.LotWhereInput = walled.length > 0 ? { AND: [scoped, { id: { notIn: walled } }] } : scoped
     const hides = await client.hide.findMany({ where: { AND: [{ lot: lotFilter }, { state: { in: [...IN_STOCK] } }] }, select: HIDE_SELECT, orderBy: { id: 'asc' } })
     const ids = hides.map((hide) => hide.id)
     const located = ids.length > 0 ? await locatedBy(client, 'hideId', { hideId: { in: ids } }) : new Map<string, { onHand: Decimal; at: ReadonlyMap<string, Decimal> }>()
@@ -241,13 +251,17 @@ export async function readLeatherDashboard(caller: CommandCaller, query: { reado
   })
 }
 
-/** GET /inventory/leather/photos. */
+/**
+ * GET /inventory/leather/photos. FR-1c (the brand wall): a photo taken at the cutting table names its work order only when the
+ * reader's inventory.stock.view reaches it (trace/wall workOrderReach; every-customer readers: always, as before); else the photo
+ * stays, at the cutting table, with no work order. A hide of another customer's own material (its lot's ownerPartyId) is left out.
+ */
 export async function readHidePhotos(caller: CommandCaller, query: { readonly hideIds: readonly string[] }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const lotScope = scopeWhere(actor, INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
   return caller.withClient(async (client) => {
-    const hides = await client.hide.findMany({ where: { id: { in: [...query.hideIds] }, lot: lotScope }, select: { id: true, lot: { select: { companyId: true, siteId: true } } } })
+    const hides = (await client.hide.findMany({ where: { id: { in: [...query.hideIds] }, lot: lotScope }, select: { id: true, lot: { select: { companyId: true, siteId: true, ownerPartyId: true } } } })).filter((hide) => !lotWalled(actor, INVENTORY_STOCK_VIEW, hide.lot))
     const readable = hides.filter((hide) => can(actor, FILES_READ, { companyId: hide.lot.companyId, siteId: hide.lot.siteId }))
     const files =
       readable.length > 0
@@ -265,8 +279,8 @@ export async function readHidePhotos(caller: CommandCaller, query: { readonly hi
             client.hideMark.findMany({ where: { photoFileId: { in: fileIds } }, select: { photoFileId: true } }),
           ])
         : [[], []]
-    const orders = cuts.length > 0 ? await client.workOrder.findMany({ where: { id: { in: [...new Set(cuts.map((cut) => cut.workOrderId))] } }, select: { id: true, number: true } }) : []
-    const numberOf = new Map(orders.map((order) => [order.id, order.number]))
+    const orders = cuts.length > 0 ? await client.workOrder.findMany({ where: { id: { in: [...new Set(cuts.map((cut) => cut.workOrderId))] } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } }) : []
+    const numberOf = new Map(orders.filter((order) => workOrderReach(actor, INVENTORY_STOCK_VIEW, order) === 'SEEN').map((order) => [order.id, order.number]))
     const cutOf = new Map<string, string>()
     for (const cut of cuts) if (cut.photoFileId && !cutOf.has(cut.photoFileId)) cutOf.set(cut.photoFileId, cut.workOrderId)
     const marked = new Set(marks.flatMap((mark) => (mark.photoFileId ? [mark.photoFileId] : [])))
@@ -285,7 +299,7 @@ export async function readHidePhotos(caller: CommandCaller, query: { readonly hi
             createdAt: toUtcIso(file.createdAt),
             place: workOrderId ? ('CUTTING_TABLE' as const) : marked.has(file.id) ? ('INSPECTION' as const) : null,
             floor: file.visibility.includes('FLOOR'),
-            workOrder: workOrderId ? { id: workOrderId, number: numberOf.get(workOrderId) ?? '' } : null,
+            workOrder: workOrderId && numberOf.has(workOrderId) ? { id: workOrderId, number: numberOf.get(workOrderId)! } : null,
           }
         }),
       })),

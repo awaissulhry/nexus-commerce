@@ -13,15 +13,14 @@ import { ORDER_FLOW_NS } from '../record/flow-words'
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('owb-of-lm10: the Confirm window as the prototype', () => {
-  it('THE window frame: blue check tile, "Confirm the order", the act with its check icon; the stops stay (A-5, the promised day)', () => {
+  it('THE window frame: blue check tile, "Confirm the order", the act with its check icon; the stop of the promised day stays', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('<WindowShell')
     expect(view).toContain('icon={Check}')
     expect(view).toContain('tone="blue"')
     expect(view).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
     expect(view).toContain("act={{ words: quote ? t('cf.goQuote') : f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}")
-    expect(view).toContain("(product ? f('cf.pickProduct', { seq: product.seq }) : null)")
-    expect(view).toContain('(promise ? f(promise) : null)')
+    expect(view).toContain('(promiseSaid ? f(promiseSaid) : null)') // pin moved (PR-3, B8): said once touched; the stop stays
     expect(view).not.toContain('<Modal')
     // owr-s2-4 step 5 (M-2, pin moved): the design's window is 560 wide (the frame's md), never 660 (lg)
     expect(view).toContain('size="md" /* owr-s2-4 step 5 (M-2)')
@@ -30,7 +29,7 @@ describe('owb-of-lm10: the Confirm window as the prototype', () => {
   it('the order of the parts: the order card, the open details (words only), the two days, the blue promise note, the rows', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
     // owr-s2-4 step 5 (M-2, pin moved): the blue note says its sentence ONCE — the design's words as its one line, no bold title over a repeat.
-    const at = ['className="fw-od-cfcard"', '<YellowLine>', "label={f('cf.promised')}", "<b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}" /* owr-s2-30: the pin moved — ONE paragraph, the bold sentence inline */, '{rows.map((row) => {'].map((part) => view.indexOf(part))
+    const at = ['className="fw-od-cfcard"', '<YellowLine>', "label={f('cf.promised')}", "<b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}" /* owr-s2-30: the pin moved — ONE paragraph, the bold sentence inline */, '<ConfirmLines'].map((part) => view.indexOf(part))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(view).not.toContain('onGoOn')

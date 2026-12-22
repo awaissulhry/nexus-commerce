@@ -38,14 +38,14 @@ import {
   type SiteChoice,
 } from '../api'
 import { useCloseFlow } from '../close'
-import { assignRefusals, checkSay, containmentDraftOf, containmentHoursOf, csvText, factsOfSummary, nameOf, ncrAddressOf, ncrAddressText, ncrCan, ncrQueryOf, quantityText, readProblem, refusalOf, type NcrAddress } from '../model'
+import { assignRefusals, checkSay, containmentDraftOf, containmentHoursOf, csvText, factsOfSummary, nameOf, NCR_BAR, ncrAddressOf, ncrAddressText, ncrCan, ncrCountsQuery, ncrQueryOf, quantityText, readProblem, refusalOf, type NcrAddress } from '../model'
 import { NCR_NAMESPACE, NcrMessages, sayWith, type NcrNotice } from '../parts'
 import { useEscalate } from '../escalate'
 import { costCsv, draftOf, EMPTY_DRAFT, type ListDialog, type NcrListModel } from './view-model'
 import { NcrListView } from './view/NcrListView'
 
 /**
- * `/w/<company>/quality/ncr` (SCR-144): the saved row (`?view=`), the search (`?q=`), the site (`?site=`), list or board
+ * `/w/<company>/quality/ncr` (SCR-144): the saved row (`?view=`), the search (`?q=`), the filters (`?f=`, one site `?site=`), list or board
  * (`?mode=board`), New NCR (`?new=1`, raised from a record with `&from=<type>&id=<id>`); the tiles; live NCR changes
  * behind "N updates · Show" on the list (the tiles follow at once; the board reads its lanes again). A board move is the
  * NCR's own stage command with the version read; a drop on Closed opens the closing signature (the close flow).
@@ -71,7 +71,7 @@ function Container() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => ncrCan(session.permissions), [session.permissions])
   const address = useMemo(() => ncrAddressOf(params), [params])
-  const { view, q, siteId, mode } = address
+  const { view, q, siteId, f, mode } = address
   const go = useCallback((next: Partial<NcrAddress>) => router.replace(`${pathname}${ncrAddressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const [sites, setSites] = useState<SiteChoice[] | null>(null)
@@ -103,13 +103,15 @@ function Container() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<NcrNotice | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => ncrQueryOf({ view, q, siteId }), [view, q, siteId])
+  const countsId = useRef(0)
+  const query = useMemo(() => ncrQueryOf({ view, q, siteId, f }), [view, q, siteId, f])
 
   const readCounts = useCallback(() => {
-    ncrCounts(api, siteId)
-      .then(setCounts)
-      .catch(() => setCounts(null))
-  }, [api, siteId])
+    const id = ++countsId.current
+    ncrCounts(api, ncrCountsQuery({ view, q, siteId, f }))
+      .then((answer) => id === countsId.current && setCounts(answer))
+      .catch(() => id === countsId.current && setCounts(null))
+  }, [api, view, q, siteId, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -381,7 +383,7 @@ function Container() {
   const model: NcrListModel = {
     prefix,
     can,
-    address: { view, q, siteId, mode },
+    address: { view, q, siteId, f, mode },
     sites,
     rows,
     lanes: lanes as { items: NcrLane[] | null; problem: string | null },
@@ -403,11 +405,11 @@ function Container() {
     <NcrListView
       model={model}
       actions={{
-        onView: (next) => go({ view: next }),
+        onView: (next) => go(NCR_BAR.view(address, next) as Partial<NcrAddress>),
         onSearch: (next) => go({ q: next }),
-        onSite: (next) => go({ siteId: next }),
+        onFilter: (term) => go(NCR_BAR.change(address, term) as Partial<NcrAddress>),
         onMode: (next) => go({ mode: next }),
-        onClearFilters: () => go({ view: 'open', q: '', siteId: null }),
+        onClearFilters: () => go({ view: 'open', q: '', siteId: null, f: '' }),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),
         onOpen: (id) => router.push(`${prefix}/quality/ncr/${encodeURIComponent(id)}`),

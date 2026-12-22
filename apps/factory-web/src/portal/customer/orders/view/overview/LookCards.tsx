@@ -1,14 +1,16 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, List, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
 import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
-import type { TextCard } from '../../../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
 import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
 import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
 import type { ChangeRequest } from '../../api'
+import { oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
+import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton'
+import { asksCountOf, type AsksWaits, type CountedAsk } from '../../asks-count'
 import type { OverviewRow, ProgressModel, RequestRowModel, RequestsModel, WhereModel, WhereStrip } from '../../overview/model'
 import { useOrderWords } from '../../words'
 import type { OrderRecordActions } from '../OrderRecordView'
@@ -64,6 +66,9 @@ const MARK: Readonly<Record<WaitRow['mark'], ReactNode>> = {
   file: <FileText size={16} aria-hidden />,
   sent: <Check size={16} aria-hidden />,
 }
+
+/** N14: the icon of a wait drawn from the header's own list (the card has no row of its own for it). */
+const FACE_MARK: Readonly<Record<string, WaitRow['mark']>> = { image: 'approval', swap: 'reconfirm', file: 'file', truck: 'file', money: 'deposit', alert: 'problem', check: 'reconfirm' }
 
 function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRecordActions }): ReactNode {
   const { t } = useOrderWords()
@@ -147,16 +152,22 @@ function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; req
  * owr-s2-6 (walk 7 + 119; P/rec.js changesWindow › "Waiting"): `inWindow` — the same rows as the "Asks & changes" window's first section:
  * "Waiting" (an hourglass), its answer "N things wait for you." / "Nothing waits for you. The factory works on the rest." / "Nothing
  * waits.", the two groups only (no Answered, no All changes: the window IS all changes).
+ * N14 (Session 3): with `waits` the two groups are the header's own list, so the header, this card and its window say ONE number; what
+ * the header does not count is under "Also open", with its door, without a number and without "your turn" (../asks-count.ts).
  */
-export function AsksLook({ requests, items, you, factory, actions, inWindow = false }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; actions?: OrderRecordActions; inWindow?: boolean }): ReactNode {
-  const { t } = useOrderWords()
+export function AsksLook({ requests, items, you, factory, waits = null, actions, inWindow = false }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; /** N14; null: an older read, the card counts its own rows. */ waits?: AsksWaits | null; actions?: OrderRecordActions; inWindow?: boolean }): ReactNode {
+  const { t, locale } = useOrderWords()
   if (requests && requests.state !== 'ready') return <CardState part={t('look.asks.title')} problem={requests.failed} onRetry={actions?.onRetryRequests} />
   const group = (id: 'you' | 'us' | 'answered') => requests?.groups.find((entry) => entry.id === id)?.rows ?? []
   const youRequests = group('you')
   const usRequests = group('us')
   const answered = inWindow ? [] : group('answered')
-  const mine = you.length + youRequests.length
-  const all = mine + factory.length + usRequests.length
+  const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
+  const also = count?.also ?? []
+  const mine = count ? count.you.length : you.length + youRequests.length
+  // Next round 2026-12-18 (B1, Owner Q3 = A): the card's count is the order's ONE number (yours, else the factory's: oneNumberOf), as the
+  // header, "Open" and the office's card; each group keeps its own count. An older read without the waits: the card's own rows, as before.
+  const all = count ? oneNumberOf({ forYou: mine, onOther: count.factory.length }) : mine + factory.length + usRequests.length
   const request = (id: string) => items.find((item) => item.id === id) ?? null
   const wait = (row: WaitRow, isMine: boolean) => (
     <Row
@@ -176,6 +187,28 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
       ))}
     </Row>
   )
+  // N14: a counted row — the card's own where it has one, else the header's words and door (in the window no door to the window itself; the
+  // new lines asked have the grid's).
+  const counted = ({ wait: one, ask }: CountedAsk, isMine: boolean) =>
+    ask?.is === 'request' ? (
+      <RequestRow key={ask.row.id} row={ask.row} request={request(ask.row.id)} mine={isMine} actions={actions} />
+    ) : ask ? (
+      wait(ask.row, isMine)
+    ) : (
+      <Row
+        key={`${one.kind}:${one.door.id}`}
+        icon={MARK[FACE_MARK[waitFaceOf(one.kind).icon] ?? 'waiting']}
+        mine={isMine}
+        end={
+          <>
+            {isMine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
+            {waits && (isMine || !inWindow || one.door.to === 'LINES') ? <WaitDoorButton wait={one} side="portal" doors={waits.doors} {...(waits.onGo ? { onGo: waits.onGo } : {})} /> : null}
+          </>
+        }
+      >
+        {one.label[locale]}
+      </Row>
+    )
   return (
     <Section
       id={inWindow ? 'changes-waiting' : 'asks'}
@@ -198,23 +231,43 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
         inWindow ? (
           mine ? (
             <strong>{t('look.asks.waitYou', { count: mine })}</strong>
-          ) : all ? (
+          ) : all || also.length ? (
             <>
-              <strong>{t('look.asks.waitNoneYou')}</strong> {t('look.asks.waitFactory')}
+              <strong>{t('look.asks.waitNoneYou')}</strong> {all ? t('look.asks.waitFactory') : null}
             </>
           ) : (
             <strong>{t('look.asks.nothing')}</strong>
           )
-        ) : all ? (
-          mine ? <strong>{t('look.asks.yourTurnCount', { count: mine })}</strong> : undefined
+        ) : all || also.length ? (
+          // N14: the header's own words for the same number.
+          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t('look.asks.waitNoneYou') : undefined
         ) : (
           t('look.asks.nothing')
         )
       }
     >
-      {all || answered.length ? (
+      {all || also.length || answered.length ? (
         <>
-          {mine ? (
+          {count ? (
+            <>
+              {mine ? (
+                <RowGroup title={t('look.asks.onYou')} count={mine}>
+                  {count.you.map((row) => counted(row, true))}
+                </RowGroup>
+              ) : null}
+              {count.factory.length ? (
+                <RowGroup title={t('look.asks.onFactory')} count={count.factory.length}>
+                  {count.factory.map((row) => counted(row, false))}
+                </RowGroup>
+              ) : null}
+              {also.length ? (
+                <RowGroup title={t('look.asks.also')}>
+                  {also.map((ask) => (ask.is === 'request' ? <RequestRow key={ask.row.id} row={ask.row} request={request(ask.row.id)} mine={false} actions={actions} /> : wait(ask.row, false)))}
+                </RowGroup>
+              ) : null}
+            </>
+          ) : null}
+          {!count && mine ? (
             <RowGroup title={t('look.asks.onYou')} count={mine}>
               {you.map((row) => wait(row, true))}
               {youRequests.map((row) => (
@@ -222,7 +275,7 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
               ))}
             </RowGroup>
           ) : null}
-          {factory.length + usRequests.length ? (
+          {!count && factory.length + usRequests.length ? (
             <RowGroup title={t('look.asks.onFactory')} count={factory.length + usRequests.length}>
               {factory.map((row) => wait(row, false))}
               {usRequests.map((row) => (
@@ -355,7 +408,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref, match = null, waits = false }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null, waits = false }: { /** Next round Q1 = A: + what was cancelled of the total, by part (pieces, credited charges; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelledPieces?: string | null; readonly cancelledCharges?: string | null; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const chip =
     sentence && match === 'NOT_EQUAL' ? (
@@ -390,7 +443,12 @@ export function PayLook({ sentence, moneyHref, match = null, waits = false }: { 
       answer={
         sentence ? (
           <>
-            {t('look.pay.total')} <strong>{sentence.total}</strong> · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')} <strong>{sentence.still}</strong>.
+            {t('look.pay.total')} <strong>{sentence.total}</strong>
+            {/* Next round 2026-12-18 (Owner Q1 = A): the agreed total, then what was cancelled of it, each part in its own words — the sum
+                comes to still to pay. */}
+            {sentence.cancelledPieces ? <> · {t('look.pay.cancelled', { amount: sentence.cancelledPieces })}</> : null}
+            {sentence.cancelledCharges ? <> · {t('look.pay.cancelledCharges', { amount: sentence.cancelledCharges })}</> : null} · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')}{' '}
+            <strong>{sentence.still}</strong>.
           </>
         ) : (
           t(waits ? 'look.pay.answers' : 'look.pay.noPrices')
@@ -543,54 +601,5 @@ export function DesignHelpLook({ onChat, held }: { onChat?: () => void; held: st
     >
       <p>{t('look.help.helpsLine')}</p>
     </Banner>
-  )
-}
-
-/**
- * owr-s2-6 (P3, coverage 2026-11-30; P/ui.js `orderTextCard`, both doors): "The order as it was written" — the text the customer sent,
- * its lines in its own words and its files (names only), with "Remake of Your order 13" in the head when the order remakes one. The
- * model is the office's ONE (`lib/order-draft/written.ts textCardOf`); null there: no card.
- */
-export function WrittenLook({ card, remake = null }: { card: TextCard; remake?: { readonly href: string; readonly name: string } | null }): ReactNode {
-  const { t } = useOrderWords()
-  return (
-    <Section
-      id="written"
-      title={t('look.written.title')}
-      icon={<Mail size={16} aria-hidden />}
-      tone="slate"
-      info={t('look.written.info')}
-      buttons={
-        remake
-          ? [
-              <Button key="remake" asChild size="sm" variant="secondary">
-                <a href={remake.href} title={t('look.written.remakeTip')}>
-                  <Undo2 size={14} aria-hidden /> {t('look.linked.remake')} {remake.name}
-                </a>
-              </Button>,
-            ]
-          : []
-      }
-    >
-      {card.text ? <p className="fw-plk-written">{card.text}</p> : card.lines.length === 0 ? <p className="fw-plk-sub">{t('look.written.noText') /* owr-s2-17 (C-P3; P/ui.js orderTextCard) */}</p> : null}
-      {card.lines.length > 0 ? (
-        <ul className="fw-plk-written-lines" aria-label={t('look.written.lines')}>
-          {card.lines.map((line) => (
-            <li key={line.seq}>
-              <span className="fw-plk-sub">{t('look.written.line', { seq: line.seq })}</span> {line.words}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {card.files.length > 0 ? (
-        <ul className="fw-plk-written-files" aria-label={t('look.written.files')}>
-          {card.files.map((file) => (
-            <li key={file.id}>
-              <FileText size={14} aria-hidden /> <span>{file.name}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </Section>
   )
 }

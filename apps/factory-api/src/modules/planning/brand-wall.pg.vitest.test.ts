@@ -120,6 +120,8 @@ const MIXED: readonly string[] = [
   `/planning/runs/latest?siteId=${site}`,
   `/planning/runs`,
   `/planning/action-messages?siteId=${site}`,
+  `/planning/exceptions?siteId=${site}`,
+  `/list-filters/planning.exceptions/order`, // N33: the choices of its filter bar
   `/planning/pegging?siteId=${site}&salesOrderLineId=${newId()}`, // gh-s4 (PL-1): the site's latest plan, as runs/latest
   `/planning/schedule/publish?siteId=${site}`,
   `/planning/schedule/versions?siteId=${site}`,
@@ -214,6 +216,13 @@ describe('PW-06: a view that mixes customers needs every customer', { timeout: 1
     expect(mine.length).toBeGreaterThan(0)
     expect(mine.every((row) => lineOf(row).length > 0 && lineOf(row).every((orderLine) => orderLine === w.b.salesOrderLineId))).toBe(true)
     expect(b.counts.make + b.counts.subcontract).toBe(mine.length)
+    // N33: the choices of the filter bar and what it finds stop at brand B too; the material plan mixes customers, so its field is refused.
+    expect((b.choices.customer as Json[]).map((choice) => choice.value)).toEqual([w.b.partyId])
+    expect((b.choices.order as Json[]).map((choice) => choice.value).sort()).toEqual([...new Set(mine.flatMap((row) => (row.demand as Json[]).map((entry) => entry.orderId as string)))].sort())
+    const asked = async (term: string) => (await ok('office.p2', `/planning/planned-orders?siteId=${site}&f=${encodeURIComponent(term)}`)) as Json
+    expect(await asked(`customer:${w.a.partyId}`)).toMatchObject({ plannedOrders: [], counts: { make: 0, subcontract: 0, firm: 0 } })
+    expect(((await asked(`customer:${w.b.partyId}`)).plannedOrders as Json[]).map((row) => row.id)).toEqual(mine.map((row) => row.id))
+    expect((await call('office.p2', `/planning/planned-orders?siteId=${site}&f=materialLate:yes`)).status).toBe(403)
     expect((await call('office.p2', `/planning/planned-orders/${ofA!.id}`)).status).toBe(404)
     expect((await ok('office.p2', `/planning/planned-orders/${ofB!.id}`)).plannedOrder.id).toBe(ofB!.id)
   })

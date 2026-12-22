@@ -48,19 +48,9 @@
   },
   "col": {
     "actions": "Azioni",
-    "credit": "Valore accredito",
-    "creditHint": "L’accredito deciso per la merce ricevuta, netto",
-    "creditNoGrain": "I valori di accredito richiedono il permesso prezzi",
-    "customer": "Cliente",
-    "deadline": "Scadenza",
-    "disposition": "Esito",
     "number": "Numero",
     "order": "Ordine / fattura",
-    "owner": "Responsabile",
-    "reason": "Motivo",
-    "received": "Ricevuto",
-    "status": "Stato",
-    "units": "Pezzi"
+    "status": "Stato"
   },
   "credit": {
     "col": {
@@ -100,16 +90,23 @@
     "toCredit_other": "In Amministrazione si possono preparare {count} note di credito ora."
   },
   "csv": {
-    "credit": "Accredito (netto)",
-    "customer": "Cliente",
-    "deadline": "Scadenza",
     "file": "resi-e-riparazioni-{day}.csv",
-    "number": "Numero",
-    "order": "Ordine / fattura",
-    "received": "Ricevuto",
+    "case": "Pratica",
+    "customer": "Cliente",
+    "theirRef": "Loro rif.",
+    "order": "Ordine",
+    "item": "Articolo",
+    "size": "Taglia",
+    "pieces": "Pezzi",
+    "received": "Ricevuti",
+    "reason": "Motivo",
+    "wish": "Che cosa vogliono",
     "status": "Stato",
-    "type": "Tipo",
-    "units": "Pezzi"
+    "decision": "Decisione",
+    "owner": "Responsabile",
+    "currency": "Valuta",
+    "brand": "Importo del marchio",
+    "factory": "Importo della fabbrica"
   },
   "ddt": {
     "appearance": "Aspetto esteriore dei beni",
@@ -409,6 +406,10 @@
     "noHistory": "Nessun’altra riparazione di questo capo.",
     "noPhotos": "Ancora nessuna foto.",
     "notOurs": "Non è una nostra matricola",
+    "hidden": {
+      "OTHER_CUSTOMER": "Nostro, non ti viene mostrato",
+      "EVERY_CUSTOMER": "Nostro, visibile solo a chi lavora per tutti i clienti"
+    },
     "photos": "Foto",
     "photosHint": "JPEG, PNG, WebP o HEIC",
     "photosSub": "Il capo come è arrivato.",
@@ -427,16 +428,10 @@
     "when": "Quando",
     "words": "Descrizione del cliente"
   },
-  "intro": "Resi dei clienti e riparazioni in un unico posto: dalla richiesta al controllo, poi l’accredito, la sostituzione o la riparazione, e il ritorno.",
-  "keys": {
-    "newRepair": "Nuova riparazione",
-    "newReturn": "Nuovo reso",
-    "title": "Scorciatoie da tastiera"
-  },
   "kind": {
     "ALTERATION": "Modifica",
     "REPAIR": "Riparazione",
-    "RETURN": "Reso"
+    "RETURN": "Reso o reclamo"
   },
   "line": {
     "changeReason": "Cambia il motivo della riga {seq}",
@@ -466,32 +461,11 @@
     "activeFilters": "Filtri attivi",
     "bulkCopy_one": "Copia {count} numero",
     "bulkCopy_other": "Copia {count} numeri",
-    "bulkExport_one": "Esporta {count} (CSV)",
-    "bulkExport_other": "Esporta {count} (CSV)",
-    "clearAll": "Togli tutti",
-    "countMore_one": "Primo {count} — restringi la ricerca",
-    "countMore_other": "Primi {count} — restringi la ricerca",
-    "count_one": "{count} reso o riparazione",
-    "count_other": "{count} resi e riparazioni",
-    "customerChip": "Cliente: {name}",
-    "customerHidden": "Un cliente che non puoi aprire",
-    "empty": "Ancora nessun reso o riparazione",
-    "emptyBody": "Nessun reso. Un reso parte dall’ordine fatturato del cliente; una riparazione dalla matricola del capo.",
-    "exportNothing": "Niente da esportare in questa vista",
-    "exportTitle": "Resi e riparazioni",
-    "exportView": "Questa vista (CSV)",
-    "exportViewHint_one": "{count} riga, senza prezzi senza il permesso prezzi",
-    "exportViewHint_other": "{count} righe, senza prezzi senza il permesso prezzi",
     "failed": "Impossibile caricare resi e riparazioni",
-    "more": "Altre azioni",
-    "noMatch": "Nessuna riga corrisponde a questi filtri",
     "policy": "Politica dei resi (Impostazioni vendite)",
     "policyHint": "Finestra, trasporto e motivi",
     "removeFilter": "Togli il filtro {name}",
-    "rows": "Righe: {view}",
-    "rowsHeading": "Righe salvate",
-    "search": "Numero, cliente, matricola",
-    "table": "Resi e riparazioni"
+    "repairsFailed": "Impossibile leggere le riparazioni: potrebbero essere mostrati solo i resi."
   },
   "move": {
     "body": {
@@ -518,7 +492,6 @@
     }
   },
   "newRepair": {
-    "action": "Nuova riparazione",
     "customer": "Cliente",
     "ddt": "Numero DDT del cliente",
     "ddtDate": "Data DDT",
@@ -537,6 +510,10 @@
     "lookUpHeld": "Prima scrivi o leggi una matricola",
     "none": "Nessuna",
     "notOurs": "Questa matricola non è nostra: descrivi il capo nel problema.",
+    "hidden": {
+      "OTHER_CUSTOMER": "La matricola {serial} è nostra, ma i suoi dati non ti vengono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "La matricola {serial} è nostra, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
     "problem": {
       "customer": "Scegli il cliente.",
       "problem": "Scrivi cosa non va."
@@ -550,45 +527,28 @@
     "serialHint": "Leggi o scrivi la matricola sull’etichetta",
     "sub": "Un capo che il cliente manda: leggi la matricola, scrivi cosa non va.",
     "submit": "Crea ordine di riparazione",
-    "title": "Nuova riparazione"
+    "title": "Nuova riparazione",
+    "customerNoRight": "Per scegliere un cliente serve il permesso di vedere i clienti."
   },
   "newReturn": {
-    "action": "Nuovo reso",
-    "anyOrder": "Qualsiasi ordine",
-    "checking": "Verifica di cosa può tornare…",
-    "customer": "Cliente",
-    "customerFirst": "Prima scegli il cliente",
     "customerNoList": "Il tuo ruolo non può elencare i clienti",
-    "customerNoRight": "Per scegliere un cliente serve il permesso di vedere i clienti.",
     "customerSearch": "Cerca un cliente",
     "delivered": "consegnato il",
-    "due": "Scadenza per la merce",
-    "dueHint": "Politica: entro il {date}. Scegli un altro giorno per cambiarla.",
-    "dueNone": "Nessuna politica dei resi: nessuna scadenza se non ne scegli una.",
-    "duePlaceholder": "Dalla politica",
-    "duePolicy_one": "Politica: {count} giorno da oggi",
-    "duePolicy_other": "Politica: {count} giorni da oggi",
     "fix": "Prima sistema questi",
     "foot": "L’RMA prende il numero dalla serie della società. ⌘↵ lo crea.",
     "invoice": "Fattura {number} riga {seq}",
-    "linesHead": "Cosa può tornare — scrivi i pezzi di ogni riga che torna",
-    "linesLabel": "Righe che tornano",
     "note": "Nota d'ufficio",
     "noteHint": "Solo per l’ufficio",
     "noteOf": "Parole del cliente per {line}",
     "nothing": "Niente di questo cliente può tornare",
     "nothingBody": "Tornano solo merci fatturate o spedite, e mai più del venduto meno quanto è su altri resi.",
-    "order": "Ordine",
-    "orderHint": "Facoltativo: solo le righe di questo ordine",
     "orderLine": "Ordine {number} riga {seq}",
     "outsideWindow": "Consegnato {days} giorni fa, oltre la finestra di {window} giorni (solo un avviso).",
-    "pickCustomer": "Scegli il cliente per vedere cosa può tornare.",
     "pickReason": "Scegli un motivo",
     "pieces": "Pezzi",
     "piecesOf": "Pezzi di {line}",
     "ppe": "DPI",
     "problem": {
-      "customer": "Scegli il cliente.",
       "lines": "Scrivi i pezzi di almeno una riga.",
       "quantity": "Pezzi interi per {line}.",
       "reason": "Scegli un motivo per {line}.",
@@ -598,11 +558,18 @@
     "reason": "Motivo",
     "reasonNote": "Parole del cliente",
     "reasonOf": "Motivo per {line}",
-    "ref": "Riferimento del cliente",
-    "soldLeft": "{sold} venduti · {left} possono tornare",
-    "sub": "Cosa torna è copiato dall’ordine fatturato del cliente, mai oltre il venduto.",
-    "submit": "Crea RMA",
-    "title": "Nuovo reso"
+    "soldLeft": "{sold} venduti · {left} possono tornare"
+  },
+  "next": {
+    "AWAITING_GOODS": "Attendere il capo.",
+    "RECEIVED": "Preventivare o creare l’ordine di lavoro.",
+    "ESTIMATED": "Attendere la risposta del cliente.",
+    "APPROVED": "Creare l’ordine di lavoro.",
+    "START": "Iniziare la riparazione.",
+    "IN_REPAIR": "Concludere la riparazione.",
+    "CHECK": "Firmare il controllo di sicurezza.",
+    "FAILED": "Riparare di nuovo, o rottamare.",
+    "SEND": "Rispedire il capo."
   },
   "noAccess": {
     "body": "Per vedere i resi serve il permesso “Vedere i resi dei clienti”. Lo hanno i ruoli vendite, magazzino, qualità, produzione e amministrazione; un amministratore può darlo in Sistema › Ruoli e permessi.",
@@ -618,8 +585,7 @@
     "toDecide_one": "{count} reso ha righe valutate in attesa di decisione",
     "toDecide_other": "{count} resi hanno righe valutate in attesa di decisione",
     "toShip_one": "{count} capo riparato è pronto per tornare",
-    "toShip_other": "{count} capi riparati sono pronti per tornare",
-    "truncated": "Sono mostrati solo i primi 200 di una fonte: cerca o scegli una vista più stretta."
+    "toShip_other": "{count} capi riparati sono pronti per tornare"
   },
   "notices": {
     "label": "Avvisi",
@@ -770,21 +736,15 @@
     "title": "Ritorno al cliente"
   },
   "row": {
-    "close": "Chiudi…",
+    "close": "Chiudi il reso…",
     "copy": "Copia il numero",
-    "late": "In ritardo",
-    "makeRepair": "Crea ordine di riparazione",
+    "makeRepair": "Crea una riparazione",
     "makeRepairHint": "Da una riga decisa Riparazione (Controllo e decisione)",
     "markReceived": "Segna ricevuto",
-    "menu": "Azioni per {number}",
-    "moreReasons_one": "+{count} altro motivo",
-    "moreReasons_other": "+{count} altri motivi",
-    "open": "Apri",
     "openNewTab": "Apri in una nuova scheda",
-    "received_one": "{count} ricevuto",
-    "received_other": "{count} ricevuti",
     "theirRef": "Loro rif. {ref}",
-    "you": "Tu"
+    "you": "Tu",
+    "garment": "Capo"
   },
   "safety": {
     "answer": {
@@ -904,9 +864,7 @@
     "tracking": "tracciamento {number}"
   },
   "source": {
-    "COMPLAINT": "Da un reclamo",
-    "HAND": "Ricevuta a mano",
-    "RETURN": "Da un reso"
+    "HAND": "Ricevuta a mano"
   },
   "stage": {
     "APPROVED": "Approvata dal cliente",
@@ -946,21 +904,6 @@
     "REPAIRED": "Riparata",
     "SHIPPED": "Spedita"
   },
-  "sub": {
-    "AUTHORISED": "In attesa della merce",
-    "CANCELLED": "Annullato",
-    "CLOSED": "Chiuso",
-    "INSPECTED": "Controllato e deciso",
-    "REJECTED": "Rifiutato",
-    "REQUESTED": "Richiesto; in attesa dell’autorizzazione",
-    "late": "Merce in ritardo: attesa entro il {date}",
-    "received": "Ricevuto: {received} di {count} pezzi",
-    "repairedFailed": "Riparata: il controllo di sicurezza non è passato",
-    "repairedReady": "Riparata: pronta per tornare",
-    "repairedToCheck": "Riparata: in attesa del controllo di sicurezza",
-    "waiting": "In attesa della merce",
-    "waitingBy": "Merce attesa entro il {date}"
-  },
   "tab": {
     "credit": "Sostituzione e accredito",
     "inspection": "Controllo e decisione",
@@ -972,18 +915,17 @@
     "work": "Lavoro"
   },
   "tile": {
-    "inRepair": "Riparazioni in corso",
-    "noRepairs": "Il tuo ruolo non vede le riparazioni",
-    "replacement": "Sostituzione da spedire",
     "toInspect": "Ricevuti — da controllare",
     "unknown": "Conteggio non riuscito",
-    "waiting": "In attesa della merce"
+    "waiting": "In attesa della merce",
+    "asked": "Chiesti dal cliente — da autorizzare",
+    "notEqual": "Importi diversi — da concordare"
   },
   "tileHint": {
-    "inRepair": "Riparazioni sul loro ordine di lavoro",
-    "replacement": "Righe decise Sostituisci senza ordine di sostituzione",
     "toInspect": "Merce arrivata e non ancora valutata",
-    "waiting": "Resi e riparazioni la cui merce non è ancora arrivata"
+    "waiting": "Resi e riparazioni la cui merce non è ancora arrivata",
+    "asked": "Chiesti da un cliente e non ancora autorizzati",
+    "notEqual": "Pratiche in cui l’importo del marchio e quello della fabbrica non coincidono"
   },
   "track": {
     "AUTHORISED": "Autorizzato",
@@ -1006,16 +948,8 @@
     }
   },
   "view": {
-    "all": "Tutti",
-    "closed": "Chiusi",
-    "inRepair": "Riparazioni in corso",
-    "late": "Merce in ritardo",
-    "open": "Resi e riparazioni aperti",
-    "openRepairs": "Riparazioni aperte",
-    "openReturns": "Resi aperti",
     "replacement": "Sostituzione da spedire",
-    "toInspect": "Da controllare",
-    "waiting": "In attesa della merce"
+    "toInspect": "Da controllare"
   },
   "woStatus": {
     "CANCELLED": "annullato",
@@ -1095,5 +1029,14 @@
     "body": "Il reso si chiude come rifiutato. Il cliente legge il tuo motivo.",
     "reason": "Perché (il cliente lo legge)",
     "submit": "Rifiuta il reso"
+  },
+  "bar": {
+    "due": "Merce attesa entro",
+    "undecided": "Non ancora deciso",
+    "source": {
+      "OFFICE": "L’ufficio",
+      "PORTAL": "Il portale del cliente",
+      "LINK": "Un link di reclamo"
+    }
   }
 }

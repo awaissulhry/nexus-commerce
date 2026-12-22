@@ -45,7 +45,7 @@ const contrast = (a: string, b: string): number => {
 
 describe('owr-b-17 17.1 — the office’s pressed chip: a pale fill and the design’s navy ring', () => {
   it('why: the DS chip, pressed, reads --nds-fchip-on-* — the tonal trio, whose ring hardly shows (light AND dark)', () => {
-    expect(ds('styles/primitives.css')).toMatch(/\.nds-fchip\[aria-pressed='true'\] \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);/)
+    expect(ds('styles/primitives.css')).toMatch(/\.nds-fchip:is\(\[aria-pressed='true'\], \[aria-checked='true'\]\) \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);/)
     expect(ds('styles/components.css')).toMatch(/\.nds-btn\.nds-toolbar-fold-trigger\.is-active \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);/)
     const tokens = ds('styles/tokens.css')
     expect(tokens).toContain('--nds-tonal-bg: var(--nds-blue-50);')

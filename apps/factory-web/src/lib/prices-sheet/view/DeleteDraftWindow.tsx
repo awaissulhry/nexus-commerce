@@ -15,6 +15,8 @@ import type { PriceOrder } from '../schema'
  * "Delete the draft". Drawn by THE window frame (lib/window-shell WindowShell: Cancel, ⌘ Enter, Escape / × / backdrop = Cancel, a bottom
  * sheet on a phone; while the delete runs its act holds and says "Working on it…"). It deletes nothing itself: "Delete the draft" hands the
  * draft to the sheet, which asks the door for its EXISTING delete (`PricesAct` 'deleteDraft'). Fetches nothing.
+ * Video PR-2 (2026-12-20): the prototype's "The factory has no record of it" was untrue (a delete is audited): the sentence now says
+ * "work never started on it" (prices-sheet.json del.body).
  */
 export interface DeleteDraftWindowProps {
   readonly door: PricesDoor

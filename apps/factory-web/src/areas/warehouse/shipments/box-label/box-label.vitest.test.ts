@@ -1,0 +1,145 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { createApiClient } from '../../../../lib/api/client'
+import { ApiError } from '../../../../lib/api/errors'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel } from './api'
+import { designScreen, DUE, seedLabel, seedPanel } from './fixtures'
+import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
+import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
+
+/** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b). Made-up data only (Seed …). */
+
+describe('the values typed on the shipment', () => {
+  it('no panel when the label asks for nothing, or was not read', () => {
+    expect(hasPanel(null)).toBe(false)
+    expect(hasPanel(seedLabel({ values: [] }))).toBe(false)
+    expect(hasPanel(seedLabel())).toBe(true)
+  })
+
+  it('hidden only without the right or without such rows; a failed read is said, and never takes read rows away', () => {
+    const unread = { key: 'problem.read.unavailable' }
+    expect(panelOf({ manage: true, label: null, unread: null })).toBe('hidden')
+    expect(panelOf({ manage: true, label: seedLabel({ values: [] }), unread: null })).toBe('hidden')
+    expect(panelOf({ manage: false, label: null, unread })).toBe('hidden')
+    expect(panelOf({ manage: true, label: null, unread })).toBe('unread')
+    expect(panelOf({ manage: true, label: seedLabel(), unread })).toBe('rows')
+    expect(unreadWords(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBeNull()
+    expect(unreadWords(new ApiError('unavailable', 503, 'unavailable', 'x'))).toMatchObject({ key: 'problem.read.unavailable' })
+    expect(unreadWords(new Error('x'))).not.toBeNull()
+  })
+
+  it('only what changed is sent; an emptied value goes as null, spaces are no change', () => {
+    const label = seedLabel()
+    expect(changedValues(label, {})).toEqual([])
+    expect(changedValues(label, { season: ' SS27 ', pallet: ' ' })).toEqual([])
+    expect(changedValues(label, { season: '', pallet: 'P-7' })).toEqual([
+      { rowId: 'season', value: null },
+      { rowId: 'pallet', value: 'P-7' },
+    ])
+    expect(shownValue(seedPanel({ typed: { season: '' } }), 'season')).toBe('')
+    expect(shownValue(seedPanel(), 'season')).toBe('SS27')
+  })
+
+  it('Save waits for a change; once the goods left nothing changes', () => {
+    expect(saveHeld(seedPanel())?.key).toBe('held.nothing')
+    expect(saveHeld(seedPanel({ typed: { pallet: 'P-7' } }))).toBeNull()
+    expect(saveHeld(seedPanel({ typed: { pallet: 'P-7' }, label: seedLabel({ editable: false }) }))?.key).toBe('held.left')
+  })
+})
+
+describe('print their labels again', () => {
+  it('a box due only since the save was printed before it; one due already may never have been', () => {
+    const before = seedLabel({ due: [DUE[1]!] })
+    const after = seedLabel({ due: DUE })
+    expect(madeOutdated(before, after, [])).toEqual([1])
+    expect(madeOutdated(before, after, [2])).toEqual([1, 2])
+    expect(allOutdated({ label: after, outdated: [1] })).toBe(false)
+    expect(allOutdated({ label: after, outdated: [1, 2] })).toBe(true)
+  })
+
+  it('what is typed is saved first; printing needs its rights, the PDF only the right to pack', () => {
+    const label = seedLabel({ due: DUE })
+    expect(printHeld(seedPanel({ label }))).toBeNull()
+    expect(printHeld(seedPanel({ label, typed: { pallet: 'P-7' } }))?.key).toBe('held.saveFirst')
+    expect(printHeld(seedPanel({ label, can: { manage: true, pack: false, printLabels: true } }))?.key).toBe('held.noPack')
+    const noPrinting = seedPanel({ label, can: { manage: true, pack: true, printLabels: false } })
+    expect(printHeld(noPrinting)?.key).toBe('held.noPrint')
+    expect(pdfHeld(noPrinting)).toBeNull()
+  })
+
+  it('a site without a label printer is told apart from any other refusal', () => {
+    expect(needsPrinter(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/printerId', message: 'x' }]))).toBe(true)
+    expect(needsPrinter(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/parcelIds', message: 'x' }]))).toBe(false)
+  })
+})
+
+describe('the API', () => {
+  it('reads and saves the values, prints the due boxes on the bench\'s own routes', async () => {
+    const calls: { url: string; method: string; body: unknown }[] = []
+    let answer: unknown = seedLabel()
+    const fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined })
+      return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const api = createApiClient({ baseUrl: '/api', fetch, company: 'DEMO', csrfToken: () => 'csrf-demo' })
+    expect(await readBoxLabel(api, 'seed-1')).toEqual(seedLabel())
+    await saveBoxLabel(api, 'seed-1', [{ rowId: 'pallet', value: null }], 'k')
+    answer = { jobs: [{ jobId: 'j1', parcelId: 'p1' }] }
+    expect(await printLabels(api, 'seed-1', ['p1'])).toBe(1)
+    await labelsPdf(api, 'seed-1', ['p1'])
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'GET /api/shipping/shipments/seed-1/mark-values',
+      'PUT /api/shipping/shipments/seed-1/mark-values',
+      'POST /api/shipping/packing/seed-1/cartons/marks/print',
+      'POST /api/shipping/packing/seed-1/cartons/marks/pdf',
+    ])
+    expect(calls[1]!.body).toEqual({ values: [{ rowId: 'pallet', value: null }] })
+    answer = { ...seedLabel(), due: 'none' }
+    await expect(readBoxLabel(api, 'seed-1')).rejects.toMatchObject({ kind: 'contract' })
+  })
+})
+
+describe('the panel', () => {
+  const draw = (id: string, locale: (typeof LOCALES)[number] = 'en') =>
+    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelView, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+
+  it('a box of text per row, empty = left off the label; no Print again while nothing is due', () => {
+    const html = draw('normal')
+    expect(html).toContain('value="SS27"')
+    expect(html).toContain('Empty · left off the label')
+    expect(html).not.toContain('Print again')
+  })
+
+  it('names the boxes to print again, in both languages', () => {
+    expect(draw('due')).toContain('Boxes 1 and 2 were printed before this change: print their labels again.')
+    expect(draw('due')).toContain('Print again')
+    expect(draw('due', 'it')).toContain('I colli 1 e 2 sono stati stampati prima di questa modifica')
+    expect(draw('due-other')).toContain('are not printed yet, or are out of date')
+    expect(draw('no-printer')).toContain('Open as PDF')
+  })
+
+  it('says that the rows could not be read, with Try again, in both languages', () => {
+    const say = (locale: (typeof LOCALES)[number]) =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelUnread, { why: { key: 'problem.read.unavailable' } })))
+    expect(say('en')).toContain('What is typed for this shipment’s box label could not be read.')
+    expect(say('en')).toContain('Try again')
+    expect(say('it')).toContain('Riprova')
+    expect(draw('unread')).toContain('Try again')
+    expect(draw('unread')).toContain('value="SS27"')
+  })
+
+  it('no key left on screen', () => {
+    for (const locale of LOCALES) for (const item of designScreen.cases) expect(draw(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(?:due|held|sent|problem)\.[a-zA-Z.]+</)
+  })
+
+  it('is mounted once on the shipment\'s record, under its cartons', () => {
+    const record = readFileSync(new URL('../queue/record-depth.tsx', import.meta.url), 'utf8')
+    expect(record.match(/<BoxLabelPanel /g)).toHaveLength(1)
+    expect(record.indexOf('<BoxLabelPanel ')).toBeGreaterThan(record.indexOf('<CartonsCard'))
+  })
+})

@@ -172,7 +172,7 @@
     "title": "Ordine {number}",
     "missing": "Ordine non trovato",
     "missingBody": "Questo ordine non è tra i vostri, o non esiste più.",
-    "toList": "Torna ai vostri ordini",
+    "toList": "Tornate ai vostri ordini",
     "failed": "Non siamo riusciti a leggere questo ordine.",
     "beingChanged": "Stiamo modificando questo ordine: voi avete ancora {number}. La nuova versione vi arriva da confermare."
   },
@@ -238,7 +238,7 @@
       "DECLINED": "Non potete consegnare nessuna riga: inviando rifiutate l'ordine."
     },
     "confirmAll": "Conferma tutto come richiesto",
-    "sendChanges": "Invia la vostra risposta",
+    "sendChanges": "Inviate la vostra risposta",
     "sendDecline": "Invia: non posso consegnare",
     "decline": "Rifiuta l'ordine…",
     "noPrices": "Qui niente prezzi: questa pagina dice cosa e quando. Dei prezzi si parla nei Messaggi dell'ordine."
@@ -305,7 +305,7 @@
       "body": "{buyer} lo vede ora.",
       "next": "Vi contatteremo."
     },
-    "toList": "Torna ai vostri ordini",
+    "toList": "Tornate ai vostri ordini",
     "toLines": "Vedi le righe"
   },
   "problem": {

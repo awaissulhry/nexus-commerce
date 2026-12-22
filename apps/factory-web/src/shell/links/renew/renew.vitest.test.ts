@@ -20,8 +20,8 @@ const flat = (tree: Record<string, unknown>, prefix = ''): Record<string, string
 const NOW = new Date('2026-11-09T09:45:00.000Z')
 
 describe('Ask for a new link (links.frame sec:ask-new-link)', () => {
-  it('is offered on a used, expired or unavailable link only', () => {
-    expect([...ASKS_FOR_NEW_LINK].sort()).toEqual(['expired', 'unavailable', 'used'])
+  it('is offered on a used, expired or unavailable link, and one whose order changed again (the newest e-mail may not arrive); no other', () => {
+    expect([...ASKS_FOR_NEW_LINK].sort()).toEqual(['asked_again', 'expired', 'unavailable', 'used'])
   })
 
   it('pressed once → held "Asked — we passed it on"; a wait says when; a failure asks again', () => {

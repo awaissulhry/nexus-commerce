@@ -111,6 +111,15 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     expect(cellProblems(line(), target, '50', 0, 'c')).toEqual([])
   })
 
+  it('vid PR-17: the print (anySize) makes a size out of the style range all the same; the line\'s grid and what is open still hold', () => {
+    const print = { ...target, anySize: true }
+    const outside = line({ sizes: [{ size: '58', quantity: 2 }], onWorkOrders: {} })
+    expect(cellProblems(outside, print, '58', 2, 'c')).toEqual([])
+    expect(cellProblems(outside, target, '58', 2, 'c')).toEqual([{ path: 'c/size', message: "Size 58 is not in the style's size range." }])
+    expect(cellProblems(outside, print, '60', 1, 'c')).toEqual([{ path: 'c/size', message: 'SO-1 line 10 orders no size 60.' }])
+    expect(cellProblems(outside, print, '58', 3, 'c')[0]!.path).toBe('c/quantity')
+  })
+
   it('keeps one cell per colourway and size, and one request per line and size', () => {
     const held = [{ salesOrderLineId: id(1), colourwayId: id(6), size: '50' }]
     expect(clashProblems([{ salesOrderLineId: id(1), colourwayId: id(6), size: '50', quantity: 1 }], held, 'b')).toEqual([])

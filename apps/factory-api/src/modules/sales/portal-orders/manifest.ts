@@ -11,6 +11,14 @@ export const manifest = defineManifest({
   'GET /portal/sales-orders/sheet/download': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   // pg-s2 S2.1 (portal grid D4, Z12): the small pictures of the party's own orders (a read POST; product/images portalLinePictureFiles).
   'POST /portal/sales-orders/pictures': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  // N15 (owner round 2026-12-17, Session 3 PR 2): not read — a person marks what THEY have opened, of the party's own orders (a draft: who
+  // keeps drafts, the handler); the mark is theirs alone, nobody else reads it. A preview of the portal by the office marks nothing.
+  'POST /portal/sales-orders/seen-many': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/unread-many': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/seen': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/unread': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/order-requests/:requestId/seen': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/order-requests/:requestId/unread': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId/progress': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId/shipments': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
@@ -36,8 +44,10 @@ export const manifest = defineManifest({
   // written in the tenant's office scope as the person after the party check (the partner holds SELECT only on SalesOrder).
   'POST /portal/order-requests/:requestId/picture': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/sales-orders/:orderId/picture': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-grid (D4): the order's lines grid layout — the right that keeps the customer's drafts and the order's picture.
+  'PUT /portal/sales-orders/:orderId/line-layout': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   // owb- po2.2 (order workflow): the Money tab (who reads orders; the price grain: the handler, 403 without) and "I paid" (the Buyer,
-  // the Admin: portal.payments.notify; the price grain too).
+  // Finance — video fix PR-1, P10 —, the Admin: portal.payments.notify; the price grain too).
   'GET /portal/sales-orders/:orderId/money': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'POST /portal/sales-orders/:orderId/payment-notices': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
   // owb- po2.4 (order workflow): factory people for your brand (Your people: every customer person who sees its colleagues).

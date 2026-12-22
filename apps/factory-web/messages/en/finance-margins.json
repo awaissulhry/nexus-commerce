@@ -11,15 +11,6 @@
     "export": "Export this view (CSV)",
     "exportHeld": "Nothing to export in this view."
   },
-  "scope": {
-    "from": "Orders from",
-    "fromLabel": "Order date from",
-    "to": "to",
-    "toLabel": "Order date to",
-    "every": "Every date",
-    "any": "any day",
-    "clear": "Clear"
-  },
   "live": {
     "connecting": "Refreshes every 30 s",
     "live": "Live",
@@ -37,7 +28,7 @@
     "lost": "Margin lost since quote",
     "lostHint": "Quoted margin less the margin now (gains offset losses)",
     "orders": "Orders",
-    "ordersHint": "In scope (not cancelled)",
+    "ordersHint": "With these filters (not cancelled)",
     "provisional": "Costs are provisional until the accountant chooses the costing method.",
     "currencies": "The orders in view are in more than one currency: choose one company to see the totals."
   },
@@ -51,13 +42,13 @@
     "more": "Show more",
     "slow": "Still loading…",
     "failed": "Couldn't load order margin, quote to actual",
-    "clearFilters": "Clear filters",
+    "clearFilters": "Clear the search",
     "noMatch": {
       "title": "No rows match these filters",
-      "body": "Change the dates, the customer, the style or the search."
+      "body": "Change the search."
     },
     "empty": {
-      "title": "No orders in this period",
+      "title": "No orders yet",
       "body": "An order appears here once it is confirmed, with its margin as quoted."
     }
   },
@@ -97,11 +88,6 @@
     "PENDING_APPROVAL": "Waiting for a yes",
     "DELIVERED": "Delivered"
   },
-  "filter": {
-    "customer": "Customer",
-    "style": "Style",
-    "clear": "Clear the filter {name}"
-  },
   "by": {
     "title": "By customer and style",
     "hint": "Profitability per customer and per style, as estimated now. A bar filters the orders.",
@@ -110,7 +96,7 @@
     "loading": "Reading the margins by customer and style…",
     "customer": "By customer",
     "style": "By style",
-    "empty": "No orders in this period.",
+    "empty": "No orders.",
     "orders_one": "{count} order",
     "orders_other": "{count} orders"
   },

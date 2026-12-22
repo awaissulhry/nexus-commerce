@@ -50,8 +50,10 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     expect(page).toContain("if (parts.includes('work') || parts.includes('lines') || parts.includes('quality')) flow.actions.onBaskets?.()")
     expect(page).toContain("if (parts.includes('shipments') || parts.includes('order')) flow.rereadLegs()")
     const flow = read('./band/use-order-flow.ts')
-    expect(flow).toContain('}, [api, orderId, status, locale, basketsRead])')
-    expect(flow).toContain('if (basketsFor.current === orderId) return // owr-gh-s2-order-reads: keep what is shown')
+    expect(flow).toContain('}, [api, orderId, status, locale, basketsRead, reads.baskets])') // nr-file-acts (D2): + reads.baskets
+    // FR-10 (pin moved, R2 #10): the same rule through basketsFailureOf — a failed re-read keeps the board shown for this order.
+    expect(flow).toContain('const failure = basketsFailureOf({ shownFor: basketsFor.current, orderId, problem: readProblem(error) })')
+    expect(flow).toContain('if (failure.keep) return // owr-gh-s2-order-reads: keep what is shown')
   })
 
   it('T5: the poll / a reconnect reads the order, Production, legs, baskets, asks, files, requests, changes and readiness', () => {

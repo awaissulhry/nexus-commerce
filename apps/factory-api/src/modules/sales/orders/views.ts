@@ -1,4 +1,7 @@
+import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
+import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -51,14 +54,18 @@ import { openTaskRows, type ViewContext } from '../../../platform/approvals/view
 import { fromByLineOf, promiseMoveKindOf } from '@nexus/factory-domain/sales/orders/promise-moves'
 // B-OM-002 (order money tab M1-B3): the order's still to pay by the ONE rule the list and the settlement read.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { neverBilledPartsOf, orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
 import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
+import { askedColourwaysOf, lineStateView, readLineStates } from './line-states' // s2-lines-tabs (plan item 11)
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
+import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
+import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
+import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -194,7 +201,8 @@ const LIVE_RULES: readonly { readonly match: (type: string) => boolean; readonly
   // ── end B-OM-008 ──
   // ── B-OF-004 (order files tab; 13-backend §3): a file deleted (a whole document), shared or taken back, marked priced, and an ask for a
   // file made, answered, decided or changed re-read the Files tab (the order's and its lines' files: their ids are watched below).
-  { match: (type) => type === 'file.removed' || type === 'file.visibility_changed' || type === 'file.priced_changed' || type.startsWith('file_ask.'), parts: ['files'] },
+  // s3-files (N11): + a file put back (file.put_back).
+  { match: (type) => type === 'file.removed' || type === 'file.put_back' || type === 'file.visibility_changed' || type === 'file.priced_changed' || type.startsWith('file_ask.'), parts: ['files'] },
   // ── end B-OF-004 ──
 ]
 
@@ -343,6 +351,15 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
     }
     out.set(entry.lineId, files)
   }
+  return out
+}
+
+/** s2-lines-tabs: per line, how many files its list shows this office person (files.read; a locked sheet is listed, so it is counted). */
+async function lineFilesCountOf(db: Reader, order: OrderRow, lineIds: readonly string[], viewer: Actor | null): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (!viewer || lineIds.length === 0) return out
+  for (const row of await db.storedFile.groupBy({ by: ['recordId', 'companyId'], where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, status: 'AVAILABLE', supersededAt: null }, _count: { _all: true } }))
+    if (can(viewer, FILES_READ, { companyId: row.companyId, partyId: order.partyId })) out.set(row.recordId, (out.get(row.recordId) ?? 0) + row._count._all)
   return out
 }
 
@@ -502,8 +519,11 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   if (!viewer || !heldGrains(viewer).has('price')) return null
   const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(db, [order.id], lines)
-  const parts = orderMoneyPartsOf(facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status }))
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
+  const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status })
+  const parts = orderMoneyPartsOf(orderFacts)
+  // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
+  // so "How it adds up" names pieces and charges each in its own row.
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
 }
 // ── end B-OM-002 ──
 
@@ -641,9 +661,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
   const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } }) // owr-s2-30: + tradeName
+  const states = await readLineStates(db, order.id, facts.lines) // s2-lines-tabs: the Status column
+  const filesOn = await lineFilesCountOf(db, order, facts.lines.map((line) => line.id), viewer) // s2-lines-tabs
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
   const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true } }) : []).map((row) => [row.id, row]))
-  const colourwayIds = [...new Set(facts.lines.map((line) => line.colourwayId))]
+  const colourwayIds = [...new Set([...facts.lines.map((line) => line.colourwayId), ...askedColourwaysOf(states)])]
   const colourways = new Map((colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const revisionIds = [...new Set(facts.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
   const revisions = new Map((revisionIds.length > 0 ? await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true, status: true } }) : []).map((row) => [row.id, row]))
@@ -729,6 +751,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     cancelReason: order.cancelReason,
     closedAt: instantOrNull(order.closedAt),
     internalNote: order.internalNote,
+    lineLayout: layoutView(order.lineLayout), // s2-grid (D4): the lines grid's layout of the order
     version: order.version,
     createdAt: toUtcIso(order.createdAt),
     updatedAt: toUtcIso(order.updatedAt),
@@ -742,6 +765,16 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
       const colourway = colourways.get(line.colourwayId)
       const totals = facts.progress.lines.find((entry) => entry.lineId === line.id)!
       return {
+        // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). N22: the page's
+        // answer leaves both out for a designer who does not see addresses (moves.ts recordAfter); never on a print paper or the floor.
+        shipTo: (line.shipTo ?? null) as LineShipTo | null,
+        shipToAddressId: line.shipToAddressId,
+        // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.
+        status: lineStateView(states.get(line.id), 'office', colourways),
+        customerNote: line.customerNote,
+        materialText: line.materialText,
+        sizeText: line.sizeText,
+        filesCount: filesOn.get(line.id) ?? 0,
         id: line.id,
         seq: line.seq,
         kind: line.kind,
@@ -775,6 +808,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
           line.closedShortQuantity === null
             ? null
             : { quantity: line.closedShortQuantity, at: instantOrNull(line.closedShortAt), byId: line.closedShortById, reason: line.closeShortReason, reasonCode: line.closedShortReasonCode },
+        takenOut: line.takenOut, // s2-lines-tabs (R6)
         version: line.version,
         sizes:
           sizes.length > 0
@@ -841,6 +875,16 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     ownColumns: (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS,
     remakeOf: await remakeOfOrder(db, order, office), // owr-buildc-f5f6s (OFFICE-ORDERS row 13)
     confirmedAt: await confirmedAtOf(db, order), // owr-buildc-f5f6s (walk W15 "since dd/mm", the lead's A)
+    // s3-files (N31; contract § 5): the customer changed a file after the print, not seen yet (the office's read only).
+    customerFileChangedAfterPrint: office ? await fileChangeAfterPrintOf(db, order, viewer) : null,
+    // N16 (owner round 2026-12-17, Session 3 PR 3): the step shown, set by hand while it stands (the header chip, its Undo and "The facts
+    // say: …"); null: the order shows its facts (`status`). The office's own read: who, when, why, shown to the customer or not, the group.
+    stepByHand: await officeStepOf(db, order),
+    // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9), what the customer wrote (N32), what waits and for
+    // whom (N14: the window, the tab's number) — the office's own read only.
+    ...(await pictureSetOf(db, 'office', { type: 'SalesOrder', id: order.id, partyId: order.partyId })),
+    message: office ? await messageOf(db, { door: 'office', preview: false, actor: actorOf(office) }, { orderId: order.id, partyId: order.partyId }) : null,
+    waits: waitsView(office ? (await orderWaitsOf(db, officeWaitsReader(office), { orderIds: [order.id] })).get(order.id) : undefined),
   }
 }
 

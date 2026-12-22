@@ -7,6 +7,7 @@ import { OPEN_CUT_ISSUE_STATUSES } from '@nexus/factory-domain/production/cutiss
 import type { RecutLot, RecutMaterial } from '@nexus/factory-domain/production/rework/recut'
 import type { CommandTx } from '../../../core/command'
 import { BUNDLE_COLUMNS, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
+import { cellCustomerOf } from '../../inventory/trace/wall' // FR-1j: every cell's customer, as the database
 
 /**
  * The reads after the cut (B-W2b-117): the work orders, cells and bundles the recut tickets, secondary processes and trolleys
@@ -153,9 +154,12 @@ export async function shadeLotsOf(db: Reader, bundle: Pick<BundleRow, 'cutLogIds
  * colour when both name one), at the work order's site and company, released with stock left (lifecycle RELEASED or IN_USE), never
  * a lot another customer owns (customer-owned stock is never used for another party's order), and not one of the bundle's own lots
  * (`own`). At most 20, by code. None when the cell's materials are not known (then a lot is named by its own shade lots or end bits).
+ * FR-1j (review d): a customer's own lot only when every cell of the work order names that customer, as the database issues it
+ * (factory_work_order_only_for_party; inventory/trace/wall.ts cellCustomerOf): a SAMPLE of a customer's round is offered none.
  */
-export async function otherLotsOf(db: Reader, order: Pick<OrderRow, 'companyId' | 'siteId' | 'partyId'>, materials: readonly RecutMaterial[], own: readonly RecutLot[]): Promise<RecutLot[]> {
+export async function otherLotsOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'siteId'>, materials: readonly RecutMaterial[], own: readonly RecutLot[]): Promise<RecutLot[]> {
   if (materials.length === 0) return []
+  const customer = await cellCustomerOf(db, order)
   return db.lot.findMany({
     where: {
       companyId: order.companyId,
@@ -165,7 +169,7 @@ export async function otherLotsOf(db: Reader, order: Pick<OrderRow, 'companyId' 
       ...(own.length > 0 ? { id: { notIn: own.map((lot) => lot.id) } } : {}),
       AND: [
         { OR: materials.map((material) => ({ itemId: material.itemId, ...(material.itemColourId ? { OR: [{ itemColourId: material.itemColourId }, { itemColourId: null }] } : {}) })) },
-        { OR: [{ ownerPartyId: null }, ...(order.partyId ? [{ ownerPartyId: order.partyId }] : [])] },
+        { OR: [{ ownerPartyId: null }, ...(customer ? [{ ownerPartyId: customer }] : [])] },
       ],
     },
     select: LOT_COLUMNS,

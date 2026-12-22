@@ -2,7 +2,9 @@ import type { Prisma } from '@nexus/factory-db'
 import { businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addAreas, yieldOfAreas } from '@nexus/factory-domain/insights/kpis/leather-yield'
 import { PRODUCTION_REPORTS_VIEW } from '@nexus/factory-domain/production/reports/permissions'
+import { LEATHER_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
+import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readLeatherCuts, type LeatherCut } from '../../facts/sources/leather'
 import { asOf, drillActor, groupBy, limited, namesOf, refOf, sitesFor, spanOf } from './access'
 import { everyPartySites } from '../../../production/work-orders/scope' // B-PR-07
@@ -15,6 +17,8 @@ import { everyPartySites } from '../../../production/work-orders/scope' // B-PR-
  */
 
 export interface LeatherDrillQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly siteId?: string | undefined
@@ -30,13 +34,24 @@ export async function leatherDrill(caller: CommandCaller, query: LeatherDrillQue
   const kpiKey = 'production.leather_yield'
   const actor = drillActor(caller, [kpiKey])
   const span = spanOf(kpiKey, query)
+  const asks = asksOf(actor, LEATHER_RECORD_FILTERS, query.f)
+  const picked = choiceOf(asks, 'site')
   return caller.withClient(async (db) => {
     // B-PR-07: a hide's yield counts every customer's cuts: only the sites where the caller reaches every customer (none: 403).
     const sites = everyPartySites(actor, PRODUCTION_REPORTS_VIEW, await sitesFor(db, actor, PRODUCTION_REPORTS_VIEW, { siteId: query.siteId }))
+    const bar = filterWhere<typeof LEATHER_RECORD_FILTERS, Prisma.CutLogWhereInput>(LEATHER_RECORD_FILTERS, asks, {
+      site: (ask) => ({ siteId: { in: [...ask.values] } }),
+      grade: (ask) => ({ hide: { grade: { in: [...ask.values] } } }),
+      supplier: (ask) => ({ hide: { lot: { supplierId: { in: [...ask.values] } } } }),
+      lot: (ask) => ({ lotId: { in: [...ask.values] } }),
+      product: (ask) => ({ workOrder: { styleId: { in: [...ask.values] } } }),
+    })
     const zone = new Map(sites.map((site) => [site.id, site.timezone]))
     const cutsAll: LeatherCut[] = []
     for (const site of sites) {
+      if (picked && !picked.includes(site.id)) continue
       const where: Prisma.CutLogWhereInput = {
+        AND: [bar],
         siteId: site.id,
         serverTime: { gte: businessDayRange(span.from, site.timezone).start, lt: businessDayRange(span.to, site.timezone).end },
         ...(query.lotId ? { lotId: query.lotId } : {}),

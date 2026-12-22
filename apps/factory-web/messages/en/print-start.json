@@ -65,7 +65,7 @@
       "HOLDS": "It is on hold: quality releases the hold before the release.",
       "MATERIAL": "Material is short at the site: go on with a reason, or wait for stock.",
       "CREDIT_WARN": "The customer's credit needs a look: you can go on.",
-      "WORK_ORDERS": "The print cannot make its work orders yet: a making site or a number series is missing.",
+      "WORK_ORDERS": "The work order of {style} cannot be made: {cause}",
       "BASKETS": "This print would make {count} baskets; one print makes at most {max}. Turn baskets at print off for this site, or move some lines to another order.",
       "PRODUCT_RELEASE": "The style's revision cannot be released as it is: open it in Products.",
       "SIZES_TO_FOLLOW_one": "Line {line}: {count} piece still follows.",
@@ -77,7 +77,14 @@
       "NO_LABEL": "The revision names no garment label: go on with a reason.",
       "REVISION_DRAFT": "The style's revision is a draft: the print releases it first, with your reason.",
       "LABEL_RETIRED": "The garment label is retired: go on with a reason.",
-      "NO_WORK_CENTRE": "The site lacks a work centre for some operations: go on with a reason."
+      "NO_WORK_CENTRE": "The site lacks a work centre for some operations: go on with a reason.",
+      "SIZE_RANGE_LINE": "Line {line}: size {size} is not in the style's size range ({range}). Go on with a reason, or add the size to the range on the product's Overview & variants.",
+      "SIZE_RANGE_NONE": "Line {line}: size {size} — the style has no size range yet. Go on with a reason, or set its sizes on the product's Overview & variants.",
+      "MAKING_SITE": "Choose the making site of {style} in Make work orders… first: its lines name no site and the company has several plants.",
+      "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
+      "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
+      "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
+      "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to."
     }
   },
   "held": {

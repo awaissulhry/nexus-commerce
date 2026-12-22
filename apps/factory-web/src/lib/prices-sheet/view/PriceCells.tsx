@@ -1,11 +1,12 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
-import type { ICellRendererParams } from '@nexus/ui/grid'
+
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -209,10 +210,10 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
       <span className="fw-prs-badge is-line">C</span>
       {line.mockup && ctx.onOpenMockup ? (
         <button type="button" className="fw-prs-mockup" aria-label={t('id.openMockup', { seq: no })} title={t('id.openMockup', { seq: no })} onClick={(event) => ctx.onOpenMockup?.(line.mockup!, event.currentTarget)}>
-          <Thumbnail src={line.picture?.url ?? null} alt="" hoverPreview={false} />
+          <StoreThumbnail src={line.picture?.url ?? null} alt="" hoverPreview={false} />
         </button>
       ) : (
-        <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
+        <StoreThumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
       )}
       {muted(t('id.piece', { seq: no, count: order.lines.length }))}
     </span>
@@ -262,59 +263,58 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
       if (state.kind === 'equal') return <EqualMark state={state} t={t} locale={locale} />
       return <span className="fw-prs-neq is-static">{t('eq.someOf', { unequal: state.unequal, compared: state.compared })}</span>
     }
-    case 'act':
-      return <RowActs order={order} ctx={ctx} />
     default:
       return null
   }
 }
 
+/** What the act column reads when a row draws: the door, its words, who may do which act, its addresses and its in-place acts. */
+export type ActsContext = Pick<PricesContext, 't' | 'door' | 'acts' | 'hrefOf' | 'onRowAct'>
+
 /**
- * The act column (prototype sheetCell 'act'): "Send…" on the customer's draft, "Confirm" on the office's draft or sent order (primary),
- * else "Open ›"; the customer's icon "Withdraw this order…" / "Ask the factory to cancel this order". owr-s4-f7 (PORTAL H11; prototype
- * sheet.js:91-92): where the page acts in place (`onRowAct`, the portal), Send…, Withdraw and Ask to cancel are buttons that act here, as S2's
- * Orders sheet; else (Confirm, Open, the office) the button is the order page's door, worded as the design words it.
+ * N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design system's
+ * actionsColumn — last, pinned right, as wide as its widest row's buttons (was a data column of 84 px, not pinned, that cut "Apri ›",
+ * "✓ Conferma" and "✈ Invia… ✕"). An order's P row offers the verbs its cell drew (prototype sheetCell 'act'): "Send…" on the customer's
+ * draft, "Confirm" on the office's draft or sent order (blue), else "Open ›"; then the customer's "x" (Withdraw / Ask to cancel), named by
+ * its words. owr-s4-f7 (PORTAL H11; prototype sheet.js:91-92): where the page acts in place (`onRowAct`, the portal), Send… and the "x" act
+ * here, as S2's Orders sheet; else (Confirm, Open, the office) each is the order page's door. A piece and the totals: none. `actsOf` is read
+ * when a row draws, so the sheet's columns do not rebuild for a new right or a new in-place act.
  */
-function RowActs({ order, ctx }: { order: PriceOrder; ctx: PricesContext }) {
-  const { t, door, acts } = ctx
-  const main = mainActOf(order, door, acts)
-  const side = sideActOf(order, door, acts)
-  const inPlace = ctx.onRowAct
-  return (
-    <span className="fw-prs-acts">
-      {main === 'send' && inPlace ? (
-        <Button size="sm" variant="primary" onClick={() => inPlace(order, 'send')}>
-          <Send size={14} aria-hidden />
-          {t('act.send')}
-        </Button>
-      ) : main === 'open' ? (
-        <Button asChild size="sm" variant="ghost">
-          <Link href={ctx.hrefOf(order, 'open')}>
-            {t('act.open')}
-            <ChevronRight size={14} aria-hidden />
-          </Link>
-        </Button>
-      ) : (
-        <Button asChild size="sm" variant="primary">
-          <Link href={ctx.hrefOf(order, main)}>
-            {main === 'send' ? <Send size={14} aria-hidden /> : <Check size={14} aria-hidden />}
-            {t(`act.${main}`)}
-          </Link>
-        </Button>
-      )}
-      {side && inPlace ? (
-        <Button size="sm" variant="ghost" onClick={() => inPlace(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
-          <X size={14} aria-hidden />
-        </Button>
-      ) : side ? (
-        <Button asChild size="sm" variant="ghost">
-          <Link href={ctx.hrefOf(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
-            <X size={14} aria-hidden />
-          </Link>
-        </Button>
-      ) : null}
-    </span>
-  )
+export function actColumnOf(actsOf: () => ActsContext): ColDef<GridRow> {
+  return actionsColumn<GridRow>({
+    primary: (row): RowVerbs<GridRow> => {
+      if (row.kind !== 'P') return []
+      const { order } = row
+      const { t, door, acts, hrefOf, onRowAct } = actsOf()
+      const main = mainActOf(order, door, acts)
+      const side = sideActOf(order, door, acts)
+      const first: RowVerb<GridRow> =
+        main === 'open'
+          ? {
+              id: 'open',
+              label: (
+                <>
+                  {t('act.open')}
+                  <ChevronRight size={14} aria-hidden />
+                </>
+              ),
+              href: () => hrefOf(order, 'open'),
+            }
+          : {
+              id: main,
+              label: (
+                <>
+                  {main === 'send' ? <Send size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+                  {t(`act.${main}`)}
+                </>
+              ),
+              tone: 'primary',
+              ...(main === 'send' && onRowAct ? { onClick: () => onRowAct(order, 'send') } : { href: () => hrefOf(order, main) }),
+            }
+      if (!side) return [first]
+      return [first, { id: side, label: <X size={14} aria-hidden />, ariaLabel: () => t(`act.${side}`), ...(onRowAct ? { onClick: () => onRowAct(order, side) } : { href: () => hrefOf(order, side) }) }]
+    },
+  })
 }
 
 function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: PriceOrder; line: PriceLine; ctx: PricesContext }) {

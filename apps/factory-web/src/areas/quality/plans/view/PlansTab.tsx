@@ -2,16 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Printer } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Printer } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input } from '@nexus/ui/primitives'
+import { PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { PlanRow } from '../api'
-import { PLAN_STAGES, VERSION_STATUSES, type PlanStage, type VersionStatus } from '../constants'
 import { chipsOf, filtered, planHref, printHref, versionWords } from '../model'
 import { ChipsLine, PlanStatePill, useSay } from './parts'
 import type { PlansModel } from './PlansView'
@@ -19,8 +20,8 @@ import type { PlansModel } from './PlansView'
 export interface PlansTabActions {
   onNewPlan?: () => void
   onStarter?: () => void
-  onStage?: (stage: PlanStage | '') => void
-  onStatus?: (status: VersionStatus | '') => void
+  /** N33: the filter bar changed; `term` is all it asks now. */
+  onFilter?: (term: string) => void
   onSearch?: (q: string) => void
   onClearFilters?: () => void
   onSelect?: (ids: readonly string[]) => void
@@ -60,29 +61,6 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
     const OwnerCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? data.owner ? <span>{data.owner.name}</span> : <span className="fw-q-hint">{t('plans.noOwner')}</span> : null)
     const UsedCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? <span className="fw-q-num">{t('plans.usedBy', { count: data.usedBy, n: formatNumber(data.usedBy, locale) })}</span> : null)
     const ChangeCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? <time className="fw-q-num" dateTime={data.lastChangeAt}>{formatDate(data.lastChangeAt, { locale })}</time> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PlanRow>) => {
-      if (!data) return null
-      const copyFrom = data.approved?.id ?? data.draft?.id ?? null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('plans.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('plans.open'), href: planHref(model.prefix, data.id) },
-            { id: 'versions', label: t('plans.versions'), href: planHref(model.prefix, data.id, 'versions') },
-            { id: 'print', label: t('plans.print'), href: printHref(model.prefix, { plans: [data.id] }), target: '_blank' },
-            {
-              id: 'copy',
-              label: t('plans.copy'),
-              disabled: !model.can.manage || !copyFrom,
-              description: !model.can.manage ? t('held.noManage') : !copyFrom ? t('plans.copyNone') : undefined,
-              onSelect: () => copyFrom && act.current?.onCopyPlan?.(copyFrom),
-            },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'code', headerName: t('col.plan'), minWidth: 130, flex: 0.6, cellRenderer: PlanCell },
       { colId: 'name', headerName: t('col.name'), minWidth: 180, flex: 1, cellRenderer: NameCell },
@@ -93,7 +71,24 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
       { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.6, cellRenderer: OwnerCell },
       { colId: 'usedBy', headerName: t('col.usedBy'), minWidth: 120, flex: 0.45, type: 'rightAligned', cellRenderer: UsedCell },
       { colId: 'lastChange', headerName: t('col.lastChange'), minWidth: 120, flex: 0.45, cellRenderer: ChangeCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlanRow>({
+        items: (data) => {
+          const copyFrom = data.approved?.id ?? data.draft?.id ?? null
+          return [
+            { id: 'open', label: t('plans.open'), href: planHref(model.prefix, data.id) },
+            { id: 'versions', label: t('plans.versions'), href: planHref(model.prefix, data.id, 'versions') },
+            { id: 'print', label: t('plans.print'), href: printHref(model.prefix, { plans: [data.id] }), target: '_blank' },
+            {
+              id: 'copy',
+              label: t('plans.copy'),
+              disabled: !model.can.manage || !copyFrom,
+              description: !model.can.manage ? t('held.noManage') : !copyFrom ? t('plans.copyNone') : undefined,
+              onSelect: () => copyFrom && act.current?.onCopyPlan?.(copyFrom),
+            },
+          ]
+        },
+        menuLabel: (data) => t('plans.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, say, locale, model.prefix, model.can.manage])
 
@@ -108,7 +103,7 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
   )
   const state = model.plans.problem ? (
     <EmptyState title={t('plans.failed')} description={t(model.plans.problem)} action={retry} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && (model.address.f === '' || model.address.q.trim() !== '') ? (
     isFiltered ? (
       <EmptyState
         title={t('plans.noMatch')}
@@ -169,26 +164,7 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
             onBlur={() => search !== model.address.q && actions?.onSearch?.(search)}
           />
         }
-        tools={
-          <>
-            <Select size="sm" aria-label={t('plans.stageFilter')} value={model.address.stage} onChange={(event) => actions?.onStage?.(event.target.value as PlanStage | '')}>
-              <option value="">{t('plans.allStages')}</option>
-              {PLAN_STAGES.map((stage) => (
-                <option key={stage} value={stage}>
-                  {counts ? t('plans.stageCount', { stage: t(`stage.${stage}`), count: counts.byStage[stage] ?? 0 }) : t(`stage.${stage}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('plans.statusFilter')} value={model.address.status} onChange={(event) => actions?.onStatus?.(event.target.value as VersionStatus | '')}>
-              <option value="">{t('plans.allStatuses')}</option>
-              {VERSION_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {t(`status.${status}`)}
-                </option>
-              ))}
-            </Select>
-          </>
-        }
+        filter={listFilter(PLAN_FILTERS, { term: model.address.f, onTerm: (term) => actions?.onFilter?.(term), words: { stage: (value) => t(`stage.${value}`), status: (value) => t(`status.${value}`) } })}
         selection={{
           selected: model.selected,
           onChange: (ids) => actions?.onSelect?.(ids),

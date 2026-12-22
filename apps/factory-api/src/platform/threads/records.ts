@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors' // B-PR-08a
+import { grainPermission, type Grain } from '@nexus/factory-domain/auth/grains/grains' // session 6 (N22)
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 // ---- B-PR-08a part 2: the customers a hold or an NCR names, and the one marker of several (the quality wall, B-PR-06).
@@ -9,6 +10,8 @@ import { EVERY_PARTY_MARKER, holdCustomersOf, NCR_FACTS, ncrCustomersOf, NO_CUST
 // ---- owr-s1-1 (S1 THE CHAT, D2 a): the group wall inside mayOnThread (factory-domain threads/chat/group-wall).
 import { CHAT_GROUP_RECORD, groupMayOn, type GroupFacts } from '@nexus/factory-domain/threads/chat/group-wall'
 // ---- end owr-s1-1
+import { officeTenantOf, READ_WITH_OWN_CUSTOMER, threadWallOf } from '../audit/history-scope' // PR-1c: the customer a shareable record's thread is read through; PR-1d
+import { certificateBrandOf } from '../files/record-parents' // PR-1d
 
 /**
  * Which records have a thread, and whose they are (plan A1 §2.3; COL-001). A thread takes its company, site and party
@@ -36,6 +39,11 @@ export interface RecordScope {
   // only the ChatGroup resolver and wallScopesOf fill it (absent or null: the roles only, fails closed).
   readonly group?: GroupFacts | null
   // ---- end owr-s1-1
+  // ---- PR-1c: a SHAREABLE record's customer for the office's read when its own scope names none, or its type is every customer's
+  // (resolveRecord's and wallScopesOf's, below; the every-party marker: every customer only). Read only by mayOnThread, for an office
+  // person: never a party anything is shared with, and wallPartyOf (the content wall, Use on, the live wall) does not read it.
+  readonly throughPartyId?: string
+  // ---- end PR-1c
 }
 
 export type RecordResolver = (client: FactoryClient | CommandTx, recordId: string) => Promise<RecordScope | null>
@@ -75,7 +83,7 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   Certificate: async (client, id) => {
     const certificate = await client.certificate.findUnique({ where: { id }, select: { companyId: true, holderPartyId: true, holderParty: { select: { roles: true } } } })
     if (!certificate) return null
-    return { companyId: certificate.companyId, siteId: null, partyId: certificate.holderParty?.roles.includes('BRAND') ? certificate.holderPartyId : null }
+    return { companyId: certificate.companyId, siteId: null, partyId: certificateBrandOf(certificate) } // PR-1d: the one rule, also an evidence pack's
   },
   // modules/product/styles (SCR-041): the style's company (none: tenant-wide); the party is the brand a private-label
   // style is made for, so its tech-pack questions can be shared with that brand only.
@@ -187,7 +195,7 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   },
   // modules/quality/holds (SCR-078 the Hold record's Activity tab; B-W2a-26): the hold's company and site; notes only.
   // ---- B-PR-08a part 2: the WALL party of a hold is the customer of what it holds, of an NCR the customer of everything it names
-  // (modules/quality/wall.ts): one → it; several, or customer work of none → every customer only; a lot, a hide → none.
+  // (modules/quality/wall.ts): one → it; several, or customer work of none → every customer only; our own lot or hide → none (FR-1g: a customer's own lot → that customer).
   QualityHold: async (client, id) => {
     const hold = await client.qualityHold.findUnique({ where: { id }, select: { id: true, companyId: true, siteId: true, subjectType: true, subjectIds: true } })
     if (!hold) return null
@@ -350,7 +358,45 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
     return room ? { companyId: room.companyId, siteId: room.siteId, partyId: null } : null
   },
   // ---- end owr-s5-1
+  // ---- session 5 (Owner round 2026-12-17, N24; chat.prisma TeamRoom): the room of one team — the team's company and site, never a party
+  // (the database's Thread_chat_record holds the same); NOT_SHAREABLE below. As "Floor · everybody": no wall party (the team may type any
+  // customer's code), so in the office only a person who reaches every customer reads it (mayOnThread). Written by the floor through
+  // platform/threads/floor, by the office through the notes route (the hard floor price hold: threads.ts postNote).
+  TeamRoom: async (client, id) => {
+    const room = await client.teamRoom.findUnique({ where: { id }, select: { companyId: true, siteId: true } })
+    return room ? { companyId: room.companyId, siteId: room.siteId, partyId: null } : null
+  },
+  // ---- end session 5
 })
+
+/**
+ * Session 6 (Owner round 2026-12-17, N22): the customer's papers. In the office the thread of a quote, an invoice, a return, a
+ * complaint or a shipment is read, written, followed, mentioned on and notified with the view right of the record's own page (the
+ * values of factory-domain threads/view-gates THREAD_VIEW_GATES), and the files of that record are read with it too
+ * (platform/files/record-scope.ts reachesFileRecord). Their messages stay in the office search for whoever holds the right
+ * (platform/search: each hit is read again against its thread). Outside the office the record's partner view and
+ * `portalReadsThread` decide: a customer holds no office right.
+ */
+export const PAPER_THREAD_GATES = Object.freeze({
+  Quote: 'quotes.view',
+  Invoice: 'invoices.view',
+  ReturnAuthorisation: 'sales.returns.view',
+  Complaint: 'quality.complaints.view',
+  Shipment: 'shipping.view',
+} as const satisfies Readonly<Record<string, Permission>>)
+
+/** Session 6 (N22): the money a portal person sees on top of threads.read, per record type of the thread: its own quotes and invoices need the price. */
+export const PORTAL_THREAD_GRAINS: Readonly<Record<string, Grain>> = Object.freeze({ Quote: 'price', Invoice: 'price' })
+
+/**
+ * Session 6 (N22): whether a portal person holds the money its party's thread on this record type asks (a Buyer, Finance, the Admin on a
+ * quote or an invoice; every reader on any other record). Asked wherever the portal opens, lists, counts or tells of a thread: the
+ * portal search keeps its own rule (platform/search/partner, a view's `grain`). Any other audience: yes, its own rules decide.
+ */
+export function portalReadsThread(actor: Actor, recordType: string | null | undefined, scope: ScopedRecord): boolean {
+  if (actor.audience !== 'partner' || !recordType || !Object.hasOwn(PORTAL_THREAD_GRAINS, recordType)) return true
+  return can(actor, grainPermission(PORTAL_THREAD_GRAINS[recordType]!), scope)
+}
 
 /**
  * B-W2b-371: record types whose thread asks one more permission over its scope beside threads.read, threads.post and
@@ -371,17 +417,26 @@ export const THREAD_GATES: Readonly<Record<string, Permission>> = Object.freeze(
   Team: 'people.view',
   IntegrationAccount: 'integrations.view',
   // ---- end B-TH-005
+  ...PAPER_THREAD_GATES, // session 6 (Owner round 2026-12-17, N22)
 })
 
 /** The permission on the record's thread AND the record type's gate (when it has one), over the thread's scope. */
 export function mayOnThread(actor: Actor, permission: Permission, recordType: string | null | undefined, /* B-PR-08a */ scope: WallScope): boolean {
   // ---- B-PR-08a part 2: a work order's, hold's or NCR's thread is reached through its WALL party (the resolver's, officeRecord's,
   // wallScopeOf's); a scope that does not carry it (a party-less thread row read as it is) reaches it only with every customer.
-  const at: ScopedRecord = recordType && !mayShare(recordType) ? { ...scope, partyId: scope.wallPartyId !== undefined ? scope.wallPartyId : EVERY_PARTY_MARKER } : scope
-  // ---- end B-PR-08a
+  // ---- PR-1c: any other record's thread is reached, by an office person, through the customer its history is read through (records
+  // whose own scope names none: a change order, our own sample round, an approval task, a certificate no brand holds …; a price list or
+  // the PPE register: every customer only). A portal or link person keeps its own walls (row-level security, its party's threads).
+  const through = recordType && mayShare(recordType) && actor.audience === 'office' ? scope.throughPartyId : undefined
+  const at: ScopedRecord =
+    recordType && !mayShare(recordType) ? { ...scope, partyId: scope.wallPartyId !== undefined ? scope.wallPartyId : EVERY_PARTY_MARKER } : through !== undefined ? { ...scope, partyId: through } : scope
+  // ---- end B-PR-08a, PR-1c
   if (!can(actor, permission, at)) return false
   const gate = recordType && Object.hasOwn(THREAD_GATES, recordType) ? THREAD_GATES[recordType] : undefined
-  if (gate !== undefined && !can(actor, gate, at)) return false
+  // Session 6 (N22): a customer's paper asks the office right of an office person, and the price of a portal person (a link: its one record).
+  const outside = (actor.audience === 'partner' || actor.audience === 'link') && recordType !== null && recordType !== undefined && Object.hasOwn(PAPER_THREAD_GATES, recordType)
+  if (gate !== undefined && !outside && !can(actor, gate, at)) return false
+  if (!portalReadsThread(actor, recordType, at)) return false
   // ---- owr-s1-1 (D2 a): a chat group's thread also asks the group wall — its people, the customer's buyer, sales and the owner; a
   // deleted group answers no but to its own history (owr-s1-l48). Without the group's facts in the scope (a thread row read as it is): the roles only.
   return recordType !== CHAT_GROUP_RECORD || groupMayOn(actor, permission, at, scope.group)
@@ -393,8 +448,8 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
 // brand a work order is made for: B-PR-08a part 2): that is a WALL party — who in the office may read the thread — never the
 // thread's share party. threads.ts never sets it as the thread's party (ensureThread), refuses a shared message on them
 // (writeMessage: 409 refusal/NOT_SHAREABLE in words) and gives a portal or a link reader nothing (readThread: empty).
-// owr-s5-1: + 'FloorRoom' (the floor chat "Floor · everybody" is never shared with a customer).
-export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom'])
+// owr-s5-1: + 'FloorRoom' (the floor chat "Floor · everybody" is never shared with a customer). Session 5 N24: + 'TeamRoom' (a team's room).
+export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom', 'TeamRoom'])
 
 /** Whether a record type's thread may take a party and carry shared messages (every type but NOT_SHAREABLE's). */
 export const mayShare = (recordType: string): boolean => !NOT_SHAREABLE.has(recordType)
@@ -417,7 +472,7 @@ export const notShareableRefusal = (): DomainError =>
 // on these three types, as before, and can share nothing by mistake. The thread row stays party-less.
 
 /** A scope as the office's thread checks read it: the record's (or its thread's), and a NOT_SHAREABLE record's wall party. */
-export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null; /* owr-s1-1 */ readonly group?: GroupFacts | null }
+export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null; /* owr-s1-1 */ readonly group?: GroupFacts | null; /* PR-1c */ readonly throughPartyId?: string }
 
 /** Where a thread sits, as its row (or a message's thread) holds it. */
 export interface ThreadPlace {
@@ -459,14 +514,20 @@ export async function wallPartiesOf(client: FactoryClient | CommandTx, refs: rea
  * Reads only for these three types, so a partner or link caller (which never reaches them) reads nothing more.
  */
 // owr-s1-1: and for a chat group's thread its group's facts (one read of the groups named; the partner role reads its party's own).
+// PR-1c: and for any other record's thread the customer it is read through (throughPartiesOf: reads only in the office's or the system's
+// transaction, and only for a thread with no party whose record is read through another one).
 export async function wallScopesOf(client: FactoryClient | CommandTx, threads: readonly ThreadPlace[]): Promise<(thread: ThreadPlace) => WallScope> {
   const walls = await wallPartiesOf(client, threads.filter((thread) => !mayShare(thread.recordType)).map((thread) => ({ type: thread.recordType, id: thread.recordId })))
   const groupIds = threads.filter((thread) => thread.recordType === CHAT_GROUP_RECORD).map((thread) => thread.recordId)
   const groups: ReadonlyMap<string, RecordScope> = groupIds.length === 0 ? new Map<string, RecordScope>() : await groupFactsOf(client, groupIds) // owr-s1-1
+  const through = await throughPartiesOf(client, threads) // PR-1c
   return (thread) => {
     const own: WallScope = { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId }
     if (thread.recordType === CHAT_GROUP_RECORD) return { ...own, group: groups.get(thread.recordId)?.group ?? null } // owr-s1-1
-    if (mayShare(thread.recordType)) return own
+    if (mayShare(thread.recordType)) {
+      const party = through.get(`${thread.recordType}:${thread.recordId}`) // PR-1c
+      return party === undefined ? own : { ...own, throughPartyId: party }
+    }
     const wall = walls.get(`${thread.recordType}:${thread.recordId}`)
     return { ...own, partyId: null, wallPartyId: wall === undefined ? EVERY_PARTY_MARKER : wall }
   }
@@ -477,6 +538,47 @@ export async function wallScopeOf(client: FactoryClient | CommandTx, thread: Thr
   return (await wallScopesOf(client, [thread]))(thread)
 }
 // ---- end B-PR-08a
+
+// ---- PR-1c (next round 2026-12-18, the thread and PDF wall; P2 hard review claim 1) ---------------------------------------------
+// An office person limited to some customers read the messages, files and timeline of a thread whose record names no customer — a
+// change order of brand A's style, our own sample round or service case about it, an approval task on it, a register entry, a
+// certificate no brand holds (its PDF prints the model the certificate page hides) — because `can` lets a party-less scope pass any
+// customer limit. Such a record is now read as its audit HISTORY is read (platform/audit/history-scope.ts threadWallOf: PR-1's rule,
+// not a second one): through the customer of the record(s) it is about; every customer only when that is several, unknown, or its type
+// is every customer's. Carried as `throughPartyId`, read only by mayOnThread for an office person.
+
+/** Whether a record type's thread may be read through another record (every shareable type but a chat group, which has its group wall). */
+const readsThroughWall = (recordType: string): boolean => mayShare(recordType) && recordType !== CHAT_GROUP_RECORD
+
+/** The customer each thread is read through, by `type:id`, when it is not its own party (wallScopesOf; the message search entries). */
+export async function throughPartiesOf(client: FactoryClient | CommandTx, threads: readonly ThreadPlace[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const seen = new Set<string>()
+  let tenant: Promise<string | null> | undefined
+  const tenantOnce = (): Promise<string | null> => (tenant ??= officeTenantOf(client))
+  for (const thread of threads) {
+    const key = `${thread.recordType}:${thread.recordId}`
+    if (!readsThroughWall(thread.recordType) || seen.has(key)) continue
+    seen.add(key)
+    // PR-1d: a record read with its own customer (history-scope.ts READ_WITH_OWN_CUSTOMER) is read as it is now — a case's thread opened
+    // before the case named its customer keeps no party (a thread's party never changes), the case has one.
+    const fresh = READ_WITH_OWN_CUSTOMER.has(thread.recordType) && (await tenantOnce()) !== null ? ((await THREAD_RECORDS[thread.recordType]!(client, thread.recordId))?.partyId ?? null) : thread.partyId
+    const party = await threadWallOf(client, { recordType: thread.recordType, recordId: thread.recordId }, { partyId: fresh }, tenantOnce)
+    if (party !== undefined) out.set(key, party)
+    else if (fresh !== null && fresh !== thread.partyId) out.set(key, fresh) // PR-1d
+  }
+  return out
+}
+
+/**
+ * PR-1d: the customer a search entry of such a record carries (platform/search/indexers: a service case, a safety report, a repair, a
+ * CAPA): the customer it is read through (throughPartiesOf's answer for it), else its own; the marker: every customer only.
+ */
+export function entryPartyOf(through: string | undefined, own: string | null): { readonly partyId: string | null; readonly everyParty: boolean } {
+  if (through === undefined) return { partyId: own, everyParty: false }
+  return through === EVERY_PARTY_MARKER ? { partyId: null, everyParty: true } : { partyId: through, everyParty: false }
+}
+// ---- end PR-1c
 
 // ---- owr-s1-1 (S1 THE CHAT, D2 a) -----------------------------------------------------------------------------------------------
 /**
@@ -540,8 +642,15 @@ export async function threadPlaceOf(client: FactoryClient | CommandTx, record: {
 }
 // ---- end B-SA-048
 
-/** The record's scope, or null when its type has no thread or the record does not exist (for this caller). */
-export async function resolveRecord(client: FactoryClient | CommandTx, recordType: string, recordId: string): Promise<RecordScope | null> {
+/**
+ * The record's scope, or null when its type has no thread or the record does not exist (for this caller). PR-1c: with the customer a
+ * shareable record is read through (`throughPartyId`, threadWallOf); `through` false: the resolver's own scope only (the audit history
+ * reads it, and works that customer out from it).
+ */
+export async function resolveRecord(client: FactoryClient | CommandTx, recordType: string, recordId: string, /* PR-1c */ through = true): Promise<RecordScope | null> {
   const resolver = Object.hasOwn(extra, recordType) ? extra[recordType] : Object.hasOwn(THREAD_RECORDS, recordType) ? THREAD_RECORDS[recordType] : undefined
-  return resolver ? resolver(client, recordId) : null
+  const own = resolver ? await resolver(client, recordId) : null
+  if (!own || !through || !readsThroughWall(recordType)) return own
+  const party = await threadWallOf(client, { recordType, recordId }, own) // PR-1c
+  return party === undefined ? own : { ...own, throughPartyId: party }
 }

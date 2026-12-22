@@ -7,6 +7,7 @@ import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordP
 import { OrderPictureWindow } from '../../../../../../lib/record-picture/OrderPictureWindow'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../../lib/record-picture/api'
+import type { PictureChange } from '../../../../../../lib/record-picture/changed' // N9 (Session 3)
 import type { PictureChoice } from '../../../../../../lib/record-picture/order-picture'
 import type { PictureUpload } from '../../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
@@ -38,9 +39,11 @@ export interface BandPictureProps {
   /** owr-s2-13 (step 3): the host's upload of a file of this order — "Choose an image or a PDF…" shows; absent: the files and the design only. */
   readonly upload?: PictureUpload | null
   readonly onSaved?: () => void
+  /** N9 (owner round 2026-12-17, Session 3): who chose this picture and when — the window says it. */
+  readonly changed?: PictureChange | null
 }
 
-export function BandPicture({ source, recordId, number, subject = null, version, fileId, read, save, choices, upload = null, onSaved }: BandPictureProps) {
+export function BandPicture({ source, recordId, number, subject = null, version, fileId, read, save, choices, upload = null, onSaved, changed = null }: BandPictureProps) {
   const [open, setOpen] = useState(false)
   return (
     <span className={save ? 'fw-flow-bandpic is-door' : 'fw-flow-bandpic'}>
@@ -49,7 +52,7 @@ export function BandPicture({ source, recordId, number, subject = null, version,
       <RecordPicture key={fileId ?? 'design'} source={source} recordId={recordId} number={number} size="line" read={read} {...(save ? { onOpen: () => setOpen(true) } : {})} />
       {save ? <Camera size={12} aria-hidden className="fw-flow-bandpic-cam" /> : null}
       {save ? (
-        <OrderPictureWindow open={open} onClose={() => setOpen(false)} number={number} subject={subject} record={{ source, recordId, read }} now={{ fileId, version }} choices={choices} save={save} upload={upload} onSaved={() => onSaved?.()} />
+        <OrderPictureWindow open={open} onClose={() => setOpen(false)} number={number} subject={subject} record={{ source, recordId, read }} now={{ fileId, version }} choices={choices} save={save} upload={upload} changed={changed} onSaved={() => onSaved?.()} />
       ) : null}
     </span>
   )

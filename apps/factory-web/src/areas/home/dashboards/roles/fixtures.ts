@@ -45,7 +45,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'buyer', label: 'Buyer', model: role('buyer') },
     { id: 'quality', label: 'Quality', model: role('quality_inspector') },
     { id: 'finance', label: 'Finance', model: role('finance') },
-    { id: 'line-leader', label: 'Line leader', model: role('floor_supervisor') },
+    { id: 'line-leader', label: 'Floor supervisor', model: role('floor_supervisor') },
     {
       id: 'site',
       label: 'Plant manager at one site',

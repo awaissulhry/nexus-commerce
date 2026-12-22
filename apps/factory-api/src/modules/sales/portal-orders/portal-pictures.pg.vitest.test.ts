@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token' // PR-27
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -6,6 +7,7 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { PORTAL_COOKIE } from '../../../platform/auth/portal/cookies' // PR-27
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
@@ -27,6 +29,8 @@ import { startHarness, type Browser, type Harness, type TestTenant } from '../..
  *   - owr-s2-23 (S4's ask, design prod.js:80): GET /portal/sales-orders?pictures=true gives each row the picture of this read (the ONE
  *     rule: `small` + `styleCount`, never a file id), and an ORDER row says the subject of the request it was confirmed from (the
  *     order record's rule) — each customer its own only; without the flag a row carries no picture.
+ *   - PR-27: an office preview of a customer's portal may call this read POST (the authenticator's PREVIEW_UNSAFE_ALLOWED): the
+ *     preview of A gets what A's buyer gets, never B's; the preview of B never A's; a write (seen-many) is still refused 403.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-orders`.
  */
 
@@ -65,6 +69,24 @@ async function signedIn(email: string): Promise<Browser> {
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
   const terms = await browser.get('/portal/terms?locale=en')
   expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+/** PR-27: an office person's preview of the party's portal, its session row as partners.preview writes it (platform/auth/partners/office.ts). */
+async function preview(partyId: string): Promise<Browser> {
+  const officeId = newId()
+  const token = mintPortalToken('session', { tenantId: T, scopeId: partyId, userId: officeId })
+  const now = h.clock.now()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, async (client) => {
+    // The whole id: its first 8 characters are the UUIDv7's time (one value for ~65 s), so two previews of one run shared an address.
+    await client.user.create({ data: { id: officeId, email: `previewer.${officeId}@seed-a.example`, displayName: 'Made-up previewer', locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
+    await client.session.create({
+      data: { id: newId(), userId: officeId, tokenHash: portalTokenHash(token.value), companyId: companyA, createdAt: now, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + 30 * 60_000), absoluteExpiresAt: new Date(now.getTime() + 12 * 60 * 60_000), audience: 'PARTNER', partyId, previewOfPartyId: partyId, previewById: officeId },
+      select: { id: true },
+    })
+  })
+  const browser = await portalBrowser(h)
+  browser.cookies.set(PORTAL_COOKIE, token.value)
   return browser
 }
 
@@ -237,6 +259,23 @@ describe('pg-s2 S2.1 the pictures of Portal › Orders: the customer’s own ord
       expect(answer.status, url).toBeGreaterThanOrEqual(400)
       expect(JSON.stringify(answer.body), url).not.toContain(w.fileA1)
     }
+  })
+
+  it('PR-27: an office preview of A loads A’s pictures as A’s buyer does (a read POST), never B’s; a preview of B never A’s; a write stays 403', async () => {
+    const ofA = await preview(P1)
+    const mine = await ofA.post('/portal/sales-orders/pictures', { orderIds: [w.a1, w.b1, w.a2] })
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+    expect(mine.body.pictures).toEqual((await pictures('a', [w.a1, w.a2])).pictures)
+    for (const word of [w.b1, w.fileB1, w.fileA1, 'TPG-B-', 'TPG front']) expect(JSON.stringify(mine.body), word).not.toContain(word)
+    const ofB = await preview(world.partyId)
+    const theirs = await ofB.post('/portal/sales-orders/pictures', { orderIds: [w.a1, w.a2, w.b1] })
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(200)
+    expect(theirs.body.pictures.map((row: Json) => row.id)).toEqual([w.b1])
+    for (const word of [w.a1, w.a2, w.fileA1, 'SEED-JKT', 'TPG-A-']) expect(JSON.stringify(theirs.body), word).not.toContain(word)
+    // Still read-only: the person's own mark (seen-many, a write under the same read permission) is refused.
+    const mark = await ofA.post('/portal/sales-orders/seen-many', { ids: [w.a1] })
+    expect(mark.status).toBe(403)
+    expect(mark.body.error.message).toBe('This is a preview of the portal: it is read-only.')
   })
 
   it('owr-s2-23 (S4’s ask): the list’s rows with pictures=true carry this read’s picture, an ORDER row its subject — each customer its own only', async () => {

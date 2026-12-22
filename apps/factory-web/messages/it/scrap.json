@@ -103,8 +103,6 @@
     "tableLabel": "Scarti e rilavorazioni",
     "search": "Cerca ordine, fascio, motivo o lotto",
     "viewLabel": "Righe",
-    "kindLabel": "Tipo",
-    "kindAll": "Scarti e rilavorazioni",
     "periodLabel": "Periodo",
     "sizePart": "{size} · {part}",
     "whole": "capo intero",
@@ -120,7 +118,7 @@
       "body": "Qui compaiono gli scarti e le rilavorazioni dichiarati alle fasi e ogni ordine di rilavorazione."
     },
     "loadingSlow": "Ancora in caricamento…",
-    "hint": "{period}: le ultime 500 righe; i filtri e il pareto lavorano su queste. Per ordine, fascio, fase e postazione, mai per persona."
+    "hint": "{period}: le 500 righe più recenti che corrispondono; il pareto conta queste. Per ordine, fascio, fase e postazione, mai per persona."
   },
   "replacement": {
     "chip": "{kind} {quantity} · {status}",
@@ -355,8 +353,8 @@
       "NOT_A_GARMENT": "Un pezzo tagliato non è un capo: solo i capi interi passano a seconda scelta. Sostituisci il pezzo con un ritaglio.",
       "NOT_A_REASON": "Scegli un motivo dell’elenco.",
       "REASON_WORDS": "Scrivi perché i capi passano a seconda scelta.",
-      "SCRAP_WAITS_APPROVAL": "Questo scarto supera il limite e aspetta l’approvazione del capo linea: prima non passa niente a seconda scelta.",
-      "SCRAP_REFUSED": "Il capo linea ha rifiutato questo conteggio di scarto: non c’è niente di scartato da passare a seconda scelta.",
+      "SCRAP_WAITS_APPROVAL": "Questo scarto supera il limite e aspetta l’approvazione del capo squadra: prima non passa niente a seconda scelta.",
+      "SCRAP_REFUSED": "Il capo squadra ha rifiutato questo conteggio di scarto: non c’è niente di scartato da passare a seconda scelta.",
       "PPE_CONFIRM": "È abbigliamento di protezione: conferma che il difetto non tocca la protezione, oppure scartalo.",
       "NO_SKU": "Questa cella non ha ancora uno SKU: tieni i capi come articolo di seconda scelta.",
       "SKU_IN_FINISHED_GOODS": "Tenuti come SKU, i capi vanno in un posto fuori dai prodotti finiti, così non partono mai come prima scelta.",

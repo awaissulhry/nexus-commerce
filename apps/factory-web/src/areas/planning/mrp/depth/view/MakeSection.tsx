@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarClock, Check, CircleSlash, Factory, MoreHorizontal, MoveRight, Search, Truck } from 'lucide-react'
-import { Banner, Card, DetailPopover, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CalendarClock, Check, CircleSlash, Factory, MoveRight, Search, Truck } from 'lucide-react'
+import { Banner, Card, DetailPopover, EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { SizeGridView } from '@nexus/ui/grid/size-grid/index'
 import { Button, InfoTip, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+// N33: the filter bars of the two lists.
+import { MRP_MAKE_FILTERS, MRP_MESSAGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -34,7 +37,6 @@ import {
   selectHeld,
   shiftHeld,
   sizesText,
-  visiblePlanned,
   type DepthActions,
   type DepthModel,
 } from '../model'
@@ -66,11 +68,30 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
   const say = useDepthSay(timeZone)
   const locale = useLocale()
   const place = { locale, timeZone }
-  const [query, setQuery] = useState('')
+  // N33: the search is asked on the server, before the list is cut; it stays in the address (`?mq=`) beside the bar's term.
+  const asked = model.mq ?? ''
+  const [query, setQuery] = useState(asked)
+  const sent = useRef(asked)
+  useEffect(() => {
+    if (asked === sent.current) return
+    sent.current = asked
+    setQuery(asked)
+  }, [asked])
+  const search = useRef(actions?.onMakeSearch)
+  search.current = actions?.onMakeSearch
+  useEffect(() => {
+    const text = query.trim()
+    if (text === sent.current) return
+    const timer = setTimeout(() => {
+      sent.current = text
+      search.current?.(text)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   const list = model.planned?.status === 'ready' ? model.planned.value : null
-  const rows = useMemo(() => (list ? visiblePlanned(list.plannedOrders, query) : null), [list, query])
+  const rows = list?.plannedOrders ?? null
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
@@ -135,12 +156,11 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
               <Dot data={data} field="dueDate" />
             </span>
           </Button>
-          {late ? (
-            <span className="fw-mrd-sub fw-mrd-danger">{say(late)}</span>
-          ) : material ? (
+          {late || material ? (
             <span className="fw-mrd-tipline fw-mrd-sub">
-              <span className="fw-mrd-warning fw-mrd-ellipsis">{t('late.material', { date: day(material.earliest), count: material.daysLate })}</span>
-              <InfoTip tip={t('late.materialTip', { material: materialCode(material.setBy), date: day(material.earliest), need: day(material.needDate) })} />
+              <span className={late ? 'fw-mrd-danger fw-mrd-ellipsis' : 'fw-mrd-warning fw-mrd-ellipsis'}>{late ? say(late) : material ? t('late.material', { date: day(material.earliest), count: material.daysLate }) : ''}</span>
+              {/* N33: also beside a late order, so that "Material too late" in the bar is seen on every row it keeps. */}
+              {material && <InfoTip tip={t('late.materialTip', { material: materialCode(material.setBy), date: day(material.earliest), need: day(material.needDate) })} />}
             </span>
           ) : (
             <span className="fw-mrd-sub">{t('dates.inTime')}</span>
@@ -217,28 +237,19 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<PlannedOrder>) => {
-      if (!data) return null
+    const rowItems = (data: PlannedOrder): MenuItemDef[] => {
       const can = latest.current.model.can
       const busy = latest.current.model.busy.includes(data.id)
-      const label = `${data.style.code} ${data.colourway.code}`
       const firmBlocked = firmHeld(data, can)
       const editBlocked = editHeld(data, can)
       const converts = convertHeld(data.kind, heldOf(data) === null ? 1 : 0, can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { label }) }}
-          items={[
-            { id: 'convert', label: t(data.kind === 'MAKE' ? 'row.convertMake' : 'row.convertSubcontract'), disabled: !!converts || busy, onSelect: () => latest.current.actions?.onConvert?.(data.kind, [data.id]) },
-            { id: 'dates', label: t('row.dates'), disabled: !!editBlocked || busy, onSelect: () => latest.current.actions?.onDates?.(data.id) },
-            ...(['startDate', 'dueDate'] as const).filter((field) => data.protectedFields.includes(field)).map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
-            ...data.protectedFields.filter((field) => field !== 'startDate' && field !== 'dueDate').map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
-            { id: 'firm', label: t(data.firm ? 'row.unfirm' : 'row.firm'), disabled: !!firmBlocked || busy, onSelect: () => latest.current.actions?.onFirm?.(data.id, !data.firm) },
-          ]}
-        />
-      )
+      return [
+        { id: 'convert', label: t(data.kind === 'MAKE' ? 'row.convertMake' : 'row.convertSubcontract'), disabled: !!converts || busy, onSelect: () => latest.current.actions?.onConvert?.(data.kind, [data.id]) },
+        { id: 'dates', label: t('row.dates'), disabled: !!editBlocked || busy, onSelect: () => latest.current.actions?.onDates?.(data.id) },
+        ...(['startDate', 'dueDate'] as const).filter((field) => data.protectedFields.includes(field)).map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
+        ...data.protectedFields.filter((field) => field !== 'startDate' && field !== 'dueDate').map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
+        { id: 'firm', label: t(data.firm ? 'row.unfirm' : 'row.firm'), disabled: !!firmBlocked || busy, onSelect: () => latest.current.actions?.onFirm?.(data.id, !data.firm) },
+      ]
     }
     return [
       { colId: 'style', headerName: t('col.style'), minWidth: 230, flex: 1.6, cellRenderer: StyleCell },
@@ -247,18 +258,30 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
       { colId: 'where', headerName: t('col.where'), minWidth: 210, flex: 1.4, cellRenderer: WhereCell },
       { colId: 'orders', headerName: t('col.orders'), minWidth: 170, flex: 1.1, cellRenderer: OrdersCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 190, flex: 1.2, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlannedOrder>({ items: rowItems, menuLabel: (data: PlannedOrder) => t('row.menu', { label: `${data.style.code} ${data.colourway.code}` }) }),
     ]
     // The model is read through `latest`; the busy rows and the delays repaint the cells.
   }, [t, say, locale, timeZone, prefix, model.busy.join(','), model.delays])
 
+  // N33: the answer names the choices itself (every planned order of the site this person may see, whatever the bar asks).
+  const bar = listFilter(MRP_MAKE_FILTERS, {
+    term: model.f3 ?? '',
+    onTerm: (term) => actions?.onMakeFilter?.(term),
+    words: { kind: (value) => t(`kind.${value}`), state: (value) => t(value === 'FIRM' ? 'state.firm' : value === 'PROTECTED' ? 'state.kept' : 'state.proposed') },
+    labels: { lane: t('col.where'), start: t('field.startDate'), due: t('field.dueDate') },
+    own: model.choices ?? { customer: null, order: null, product: null, lane: null },
+    hide: model.delaysFailed ? ['materialLate'] : undefined,
+  })
+
   let state: ReactNode = undefined
   if (model.planned?.status === 'error') state = <EmptyState title={t('make.failed')} description={t(model.planned.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
   else if (list && rows && rows.length === 0)
-    state = query.trim() ? (
+    state = !list.run ? (
+      <EmptyState title={t('make.empty.title')} description={t('make.empty.noRun')} />
+    ) : asked ? (
       <EmptyState title={t('make.noMatch')} action={<Button size="sm" onClick={() => setQuery('')}>{t('clearSearch')}</Button>} />
-    ) : (
-      <EmptyState title={t('make.empty.title')} description={list.run ? t('make.empty.body', { date: formatDateTime(list.run.finishedAt ?? list.run.startedAt, place) }) : t('make.empty.noRun')} />
+    ) : bar.term ? undefined /* N33: the frame says that no row has these filters */ : (
+      <EmptyState title={t('make.empty.title')} description={t('make.empty.body', { date: formatDateTime(list.run.finishedAt ?? list.run.startedAt, place) })} />
     )
 
   const makeHeld = convertHeld('MAKE', reach.make.length, model.can)
@@ -281,7 +304,8 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
           columns={columns}
           rowKind="two-line"
           count={rows ? t('make.count', { count: rows.length }) : '—'}
-          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.search')} placeholder={t('make.search')} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.search')} placeholder={t('make.search')} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          filter={bar}
           tools={tools}
           selection={{
             selected,
@@ -378,9 +402,18 @@ function MessageList({ model, actions, prefix, timeZone, onWhy }: { model: Depth
     ]
   }, [t, say, locale, timeZone, prefix])
 
+  // N33: the switch Open / All stays; a decision picked in the bar turns it to All, the switch takes the decision out of the bar.
+  const bar = listFilter(MRP_MESSAGE_FILTERS, {
+    term: model.f4 ?? '',
+    onTerm: (term) => actions?.onMessageFilter?.(term),
+    words: { action: (value) => t(`action.${value}`), recordType: (value) => t(`msg.type.${value}`), status: (value) => t(`msg.status.${value}`) },
+    labels: { action: t('msg.col.action'), status: t('msg.col.status') },
+    own: { material: model.materials?.map((material) => ({ value: material, label: material })) ?? null },
+  })
+
   let state: ReactNode = undefined
   if (model.messages?.status === 'error') state = <EmptyState title={t('msg.failed')} description={t(model.messages.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-  else if (answer && answer.messages.length === 0) state = <EmptyState title={answer.run ? t('msg.empty.title') : t('msg.empty.noRun')} description={answer.run ? t('msg.empty.body') : undefined} />
+  else if (answer && answer.messages.length === 0 && (!answer.run || !bar.term)) state = <EmptyState title={answer.run ? t('msg.empty.title') : t('msg.empty.noRun')} description={answer.run ? t('msg.empty.body') : undefined} />
 
   const open = openMessages(picked)
   const held = decideHeld(picked, model.can)
@@ -391,9 +424,10 @@ function MessageList({ model, actions, prefix, timeZone, onWhy }: { model: Depth
       <div className="fw-mrd-stack">
         <div className="fw-mrd-head">
           <h2 className="fw-mrd-h2">{t('msg.title')}</h2>
-          <span className="fw-mrd-hint">{answer ? (byAction.length > 0 ? byAction.map((entry) => t(`msg.byAction.${entry.action}`, { count: entry.open })).join(' · ') : t('msg.noneOpen')) : t('msg.hint')}</span>
+          <span className="fw-mrd-hint">{answer ? (byAction.length > 0 ? byAction.map((entry) => t(`msg.byAction.${entry.action}`, { count: entry.open })).join(' · ') : t(answer.openInRun === 0 ? 'msg.noneOpen' : 'msg.hint')) : t('msg.hint')}</span>
         </div>
         {answer && answer.counts.open > 0 && <Banner tone="info" title={t('msg.explain')} />}
+        {answer?.truncated && <p className="fw-mrd-hint" role="status">{t('msg.truncated', { count: answer.messages.length })}</p> /* N33: the cut is said */}
         <ListFrame<ActionMessage>
           label={t('msg.table')}
           listKey={null}
@@ -402,6 +436,7 @@ function MessageList({ model, actions, prefix, timeZone, onWhy }: { model: Depth
           columns={columns}
           rowKind="two-line"
           count={answer ? t('msg.count', { open: answer.counts.open, done: answer.counts.done, ignored: answer.counts.ignored }) : '—'}
+          filter={bar}
           tools={
             <SegmentedControl
               size="sm"

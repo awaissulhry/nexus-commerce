@@ -1,7 +1,10 @@
 import { ANOMALY_KINDS, ATTENDANCE_RULES, DAY_STATUSES, MANUAL_REASONS, type AnomalyKind, type ApprovalHold, type DayStatus, type ManualReason } from '@nexus/factory-domain/people/attendance/rules'
 import { CORRECTION_KINDS, CORRECTION_RULES, type CloseItem, type CorrectionKind } from '@nexus/factory-domain/people/close/rules'
 import type { CheckedLimit } from '@nexus/factory-domain/people/limits/checks'
+import { ATTENDANCE_DAY_FILTERS, OVERTIME_ENTRY_FILTERS, TIMESHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, barAt, termOfAddress, valuesIn, withoutField, type AddressRules } from '../../../list-frame/filters/model'
 import { daysUntil, hoursText, TIME_ZONE, zonedInstant } from '../_shared/model'
 import type { Anomaly, ClockEvent, DayCells, DayFigures, DayRecord, DayRow, EntryRow, FixAction, LimitCheck, LimitTone, ManualEntry, MonthPanel, Planned, TimesheetRow, WhoIsIn } from './api'
 
@@ -83,6 +86,9 @@ export const seesThePage = (can: AttendanceCan): boolean => can.view || can.roll
 export const DAY_TILES = ['ANOMALIES', 'TO_APPROVE', 'NO_CODE'] as const
 export type DayTile = (typeof DAY_TILES)[number]
 
+export const OVERTIME_ROWS = ['waiting', 'all'] as const
+export type OvertimeRows = (typeof OVERTIME_ROWS)[number]
+
 export interface AttendanceAddress {
   /** `?month=2026-10`; null: the month of today. */
   month: string | null
@@ -93,6 +99,12 @@ export interface AttendanceAddress {
   anomaly: AnomalyKind | null
   /** `?manual=1`: the manual days (the checklist's Show me). */
   manual: boolean
+  /** N33: the filter bars of Days (`f`), Overtime to approve (`f2`) and Timesheets (`f3`). */
+  f: string
+  f2: string
+  f3: string
+  /** `?overtime=all`: the decided overtime too (the list opens with what waits). */
+  overtime: OvertimeRows
   /** `?open=<day>`: the Day detail. */
   open: string | null
   /** `?entry=<overtime entry>`: one overtime entry. */
@@ -116,6 +128,10 @@ export function attendanceAddressOf(params: URLSearchParams | null): AttendanceA
     status: oneOf(DAY_STATUSES, params?.get('status')),
     anomaly: oneOf(ANOMALY_KINDS, params?.get('anomaly')),
     manual: params?.get('manual') === '1',
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
+    overtime: oneOf(OVERTIME_ROWS, params?.get('overtime')) ?? 'waiting',
     open: params?.get('open') || null,
     entry: params?.get('entry') || null,
     isNew: params?.get('new') === '1',
@@ -123,7 +139,7 @@ export function attendanceAddressOf(params: URLSearchParams | null): AttendanceA
   }
 }
 
-const TERMS = ['month', 'team', 'line', 'tile', 'status', 'anomaly', 'manual', 'open', 'entry', 'new', 'close']
+const TERMS = ['month', 'team', 'line', 'tile', 'status', 'anomaly', 'manual', 'f', 'f2', 'f3', 'overtime', 'open', 'entry', 'new', 'close']
 
 /** The address terms of a state (defaults left out, so a saved view stays short). Other terms (`print`) are kept. */
 export function attendanceAddressText(address: AttendanceAddress, keep?: URLSearchParams | null): string {
@@ -136,6 +152,10 @@ export function attendanceAddressText(address: AttendanceAddress, keep?: URLSear
   if (address.status) terms.set('status', address.status)
   if (address.anomaly) terms.set('anomaly', address.anomaly)
   if (address.manual) terms.set('manual', '1')
+  if (address.f) terms.set('f', address.f)
+  if (address.f2) terms.set('f2', address.f2)
+  if (address.f3) terms.set('f3', address.f3)
+  if (address.overtime !== 'waiting') terms.set('overtime', address.overtime)
   if (address.open) terms.set('open', address.open)
   if (address.entry) terms.set('entry', address.entry)
   if (address.isNew) terms.set('new', '1')
@@ -187,22 +207,35 @@ export const timeOf = (instant: string, locale: string, timeZone: string = TIME_
 
 // ---- which days a view asks --------------------------------------------------------------------------------------------------
 
-export interface DaysFilter {
-  status: DayStatus | null
-  anomaly: AnomalyKind | null
-  manual: boolean | null
-  /** The API has no such filter: every page of the view is read and narrowed here (named in the step's gaps). */
-  onlyMissingCode: boolean
-}
+/** A tile as the bar says it (N33): its days are a status, or the absences with no code. */
+const TILE_ASK: Readonly<Record<DayTile, { readonly key: 'status' | 'absence'; readonly value: string }>> = { ANOMALIES: { key: 'status', value: 'NEEDS_FIX' }, TO_APPROVE: { key: 'status', value: 'OPEN' }, NO_CODE: { key: 'absence', value: 'MISSING' } }
+const tileAsks = (address: AttendanceAddress, key: 'status' | 'absence'): string | null => (address.tile && TILE_ASK[address.tile].key === key ? TILE_ASK[address.tile].value : null)
 
-export function daysFilterOf(address: Pick<AttendanceAddress, 'tile' | 'status' | 'anomaly' | 'manual'>): DaysFilter {
-  if (address.tile === 'ANOMALIES') return { status: 'NEEDS_FIX', anomaly: address.anomaly, manual: null, onlyMissingCode: false }
-  if (address.tile === 'TO_APPROVE') return { status: 'OPEN', anomaly: null, manual: null, onlyMissingCode: false }
-  if (address.tile === 'NO_CODE') return { status: null, anomaly: null, manual: null, onlyMissingCode: true }
-  return { status: address.status, anomaly: address.anomaly, manual: address.manual ? true : null, onlyMissingCode: false }
-}
+/** The bar of Days. The older `?tile=`, `?status=`, `?anomaly=` and `?manual=1` show in it. */
+export const DAYS_BAR = addressBar<typeof ATTENDANCE_DAY_FILTERS, AttendanceAddress>(ATTENDANCE_DAY_FILTERS, {
+  older: { status: (address) => tileAsks(address, 'status') ?? address.status, absence: (address) => tileAsks(address, 'absence'), anomaly: (address) => address.anomaly, manual: (address) => (address.manual ? 'yes' : null) },
+  cleared: { tile: null, status: null, anomaly: null, manual: false },
+})
+/** What the tiles count under, and what "Approve N clean days" means: the bar without the state, which each tile picks itself. */
+export const daysUnder = (address: AttendanceAddress): string => ['status', 'absence'].reduce(withoutField, DAYS_BAR.term(address))
 
-export const isFiltered = (address: Pick<AttendanceAddress, 'tile' | 'status' | 'anomaly' | 'manual'>): boolean => address.tile !== null || address.status !== null || address.anomaly !== null || address.manual
+/** The pressed tile: the bar asks its state and no other. */
+export function tileOf(address: AttendanceAddress): DayTile | null {
+  const term = DAYS_BAR.term(address)
+  const [status, absence] = [valuesIn(ATTENDANCE_DAY_FILTERS, term, 'status'), valuesIn(ATTENDANCE_DAY_FILTERS, term, 'absence')]
+  return DAY_TILES.find((tile) => { const { key, value } = TILE_ASK[tile]; const [own, other] = key === 'status' ? [status, absence] : [absence, status]; return own.length === 1 && own[0] === value && other.length === 0 }) ?? null
+}
+/** A tile pressed (null: let go): its state takes the place of the bar's, the rest of the bar stays. */
+export const tileTo = (address: AttendanceAddress, tile: DayTile | null): Partial<AttendanceAddress> =>
+  DAYS_BAR.change(address, tile ? withAsk(daysUnder(address), TILE_ASK[tile].key, { kind: 'choice', values: [TILE_ASK[tile].value] }) : daysUnder(address))
+
+/** The bar of Overtime to approve, beside what it opens with (what waits): a state picked in the bar looks in every entry. */
+export const OVERTIME_BAR: AddressRules<AttendanceAddress> = barAt('f2', addressBar<typeof OVERTIME_ENTRY_FILTERS, AttendanceAddress>(OVERTIME_ENTRY_FILTERS, { views: { key: 'overtime', field: 'state', states: {}, all: 'all', base: 'waiting' } }))
+/** The bar of Timesheets. */
+export const SHEETS_BAR: AddressRules<AttendanceAddress> = barAt('f3', addressBar<typeof TIMESHEET_FILTERS, AttendanceAddress>(TIMESHEET_FILTERS, {}))
+
+/** The page's own team and line (its head) already say them, and a person who may not read the teams is offered none: the bars do not ask. */
+export const placesHidden = (model: { readonly address: Pick<AttendanceAddress, 'teamId' | 'lineId'>; readonly teams: readonly unknown[]; readonly lines: readonly unknown[] }): readonly string[] => [...(model.address.teamId || model.teams.length === 0 ? ['team'] : []), ...(model.address.lineId || model.lines.length === 0 ? ['line'] : [])]
 
 /** A clean day: nothing holds its approval (the API computes it again first). */
 export const isCleanDay = (row: Pick<DayRow, 'status' | 'absence' | 'date'>, today: string): boolean => row.status === 'OPEN' && row.absence !== 'MISSING' && row.date < today

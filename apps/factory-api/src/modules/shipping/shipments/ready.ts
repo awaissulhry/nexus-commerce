@@ -1,4 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { readyBySalesOrder } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller } from '../../../core/command'
@@ -19,6 +20,11 @@ import { cutOffToday, siteDaysOf } from '../queue/site-day'
 import { joinProblems, joinShipmentOf, joinVerdict, type JoinVerdict } from '@nexus/factory-domain/shipping/shipments'
 import { joinOrderOf, joinOrdersOf, type JoinOrderRow } from './orders-of'
 import type { FactoryClient } from '@nexus/factory-db'
+// N33: the page's filter bar.
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { dayPasses, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 
 /**
  * What is ready to ship (SCR-066; LOG-001, LOG-002, GAP-002): per sales order, each work order cell that quality
@@ -44,11 +50,44 @@ export interface ReadyQuery {
   readonly together?: '1' | '0' | undefined
   /** owr-b-68 (BLOCKS D22, D45): '1' — also a BATCH style's garments not released yet, for a person with the right. */
   readonly unreleased?: '1' | '0' | undefined
+  /** N33: the page's filter bar. */
+  readonly f?: string | undefined
+}
+
+/** N33: what the bar asks of the orders in SQL (null: not asked). */
+interface ReadyBar {
+  readonly customers: readonly string[] | null
+  readonly orders: readonly string[] | null
+  readonly sites: readonly string[] | null
 }
 
 export const READY_PAGE = 100
 
+/**
+ * N33: the filter bar first. The customer, the order and the site go into the page's own SQL; the day promised is worked out from the
+ * cells, so pages are read until this one is full (or the orders end): a filter never leaves a short page while more orders match. An
+ * order on no shipment yet has no carrier: a carrier in the bar finds none here.
+ */
 export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
+  const asks = asksOf(actorOf(officeContextOf(caller)), READY_FILTERS, query.f)
+  if (asks.has('carrier')) return { orders: [], nextCursor: null }
+  const bar: ReadyBar = { customers: choiceOf(asks, 'customer') ?? null, orders: choiceOf(asks, 'order') ?? null, sites: choiceOf(asks, 'site') ?? null }
+  const due = asks.get('shipBy') as DayAsk | undefined
+  if (!due) return readyPage(caller, query, bar)
+  const today = businessDate(serverClock.now())
+  const limit = query.limit ?? READY_PAGE
+  const orders: Awaited<ReturnType<typeof readyPage>>['orders'] = []
+  let cursor = query.cursor
+  for (;;) {
+    const page = await readyPage(caller, { ...query, cursor }, bar)
+    orders.push(...page.orders.filter((order) => dayPasses(due, order.shipBy?.day ?? null, today)))
+    if (orders.length > limit) return { orders: orders.slice(0, limit), nextCursor: orders[limit - 1]!.salesOrderId }
+    if (!page.nextCursor) return { orders, nextCursor: null }
+    cursor = page.nextCursor
+  }
+}
+
+async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar) {
   const context = officeContextOf(caller)
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   const limit = query.limit ?? READY_PAGE
@@ -72,6 +111,8 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
        WHERE o.status::text NOT IN ('CANCELLED', 'CLOSED')
          AND (${orderFilter}::uuid IS NULL OR o.id = ${orderFilter}::uuid)
          AND (${partyFilter}::uuid IS NULL OR o."partyId" = ${partyFilter}::uuid)
+         AND (${bar.orders === null}::boolean OR o.id = ANY(${[...(bar.orders ?? [])]}::uuid[]))
+         AND (${bar.customers === null}::boolean OR o."partyId" = ANY(${[...(bar.customers ?? [])]}::uuid[]))
          AND (${cursor}::uuid IS NULL OR o.id > ${cursor}::uuid)
          AND EXISTS (
            SELECT 1
@@ -83,6 +124,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
               -- owr-gh-s2-ready-closed (glitch hunt F5): a line closed short ships nothing more (orderCapChecks' stop): its cells are not ready
               AND l."closedShortQuantity" IS NULL
               AND (${query.siteId ?? null}::uuid IS NULL OR c."siteId" = ${query.siteId ?? null}::uuid)
+              AND (${bar.sites === null}::boolean OR c."siteId" = ANY(${[...(bar.sites ?? [])]}::uuid[]))
               AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
               AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))
               AND (${scope.parties === null}::boolean OR c."partyId" = ANY(${scope.parties ?? []}::uuid[]))
@@ -105,14 +147,14 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
     if (orderIds.length === 0) return { orders: [], nextCursor }
     // owb-ss-lm1a (look match, ship.js officeShip "2 of 2 pieces ready"): every garment each order asks for (its goods lines; a fee is no garment).
     const orderedOf = new Map(
-      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
+      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
     )
     // One query after another: a scoped client's transaction has one connection.
     const cells = await client.workOrderSize.findMany({
       // B-W2a-12: a repaired garment goes back with its repair's DDT (B-W2a-17), never on a shipment of the order.
       // owr-gh-s2-ready-closed (glitch hunt F5): nor a line closed short — "Ship the whole order" and One shipment send every listed cell,
       // and a closed line's cell is a stop that cannot be passed (backorder.ts orderCapChecks).
-      where: { salesOrderLine: { orderId: { in: orderIds }, closedShortQuantity: null }, workOrder: { kind: { not: 'REPAIR' } }, ...(query.siteId ? { siteId: query.siteId } : {}) },
+      where: { salesOrderLine: { orderId: { in: orderIds }, closedShortQuantity: null }, workOrder: { kind: { not: 'REPAIR' } }, AND: [query.siteId ? { siteId: query.siteId } : {}, bar.sites ? { siteId: { in: [...bar.sites] } } : {}] },
       select: {
         id: true,
         siteId: true,
@@ -123,7 +165,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
         salesOrderLineId: true,
         colourway: { select: { code: true, name: true } },
         workOrder: { select: { id: true, number: true, batchNumber: true, companyId: true, styleId: true, style: { select: { code: true, name: true, garmentTracking: true } } } },
-        salesOrderLine: { select: { seq: true, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
+        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
       },
     })
     // B-W2b-275: the cells of these orders' lines, as the query asks (a SAMPLE cell may name no line and never ships here).
@@ -197,6 +239,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
             siteId: cell.siteId,
             salesOrderLineId: cell.salesOrderLineId,
             lineSeq: cell.salesOrderLine.seq,
+            lineShipTo: (cell.salesOrderLine.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): read with shipping.view: who ships reads where to (N22)
             styleCode: cell.workOrder.style.code,
             styleName: cell.workOrder.style.name,
             colourwayCode: cell.colourway.code,

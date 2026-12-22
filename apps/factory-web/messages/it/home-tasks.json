@@ -172,7 +172,7 @@
     "undone": "Di nuovo in elenco: “{title}”.",
     "reopened": "Riaperta: “{title}”.",
     "created": "Attività creata: “{title}”.",
-    "assigned": "“{title}” assegnata. Viene avvisata e segue il suo record.",
+    "assigned": "“{title}” assegnata. La persona riceve un avviso e segue il suo record.",
     "unassigned": "“{title}” ora non è di nessuno.",
     "dueChanged": "Scadenza di “{title}” salvata.",
     "snoozed": "“{title}” è fuori da Oggi fino ad allora.",

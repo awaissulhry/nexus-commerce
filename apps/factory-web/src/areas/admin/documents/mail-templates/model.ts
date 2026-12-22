@@ -1,3 +1,5 @@
+import { MAIL_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { barDay, barTest } from '../../kit/bar'
 import { reachOf, type Reach } from '../../kit/bulk-model'
 import type { CompanyChoice, ListNotice, ListRead } from '../doc-templates/model'
 // th-backend-g step 3 (B-TH-098's web half): a row per event and message language (it, en, de, fr, es).
@@ -40,6 +42,8 @@ export interface MailTemplatesModel {
   companies: readonly CompanyChoice[]
   companyId: string | null
   read: ListRead<{ list: EmailTemplatesAnswer; events: MailEventsAnswer }>
+  /** N33: the filter bar's term. */
+  f?: string
   selected?: readonly string[]
   confirm?: { action: MailBulk; rows: readonly MailRow[] } | null
   busy?: boolean
@@ -65,6 +69,18 @@ export function mailRowsOf(answer: { list: EmailTemplatesAnswer; events: MailEve
     return { id: mailRowId(slot.event, slot.language), event: slot.event, language: slot.language, slot, companyActive, companyDraft: pick(slot.company.draft), allActive, allDraft: pick(slot.all.draft), subject, unread }
   })
 }
+
+/** N33: the rows under the filter bar. */
+export const mailRowsUnder = (rows: readonly MailRow[], f: string | undefined): MailRow[] =>
+  rows.filter(
+    barTest<typeof MAIL_TEMPLATE_FILTERS, MailRow>(MAIL_TEMPLATE_FILTERS, f, {
+      mail: (row) => row.event,
+      language: (row) => row.language,
+      inUse: (row) => row.slot.inUse,
+      draft: (row) => (row.slot.company.draft || row.slot.all.draft ? 'yes' : 'no'),
+      changed: (row) => barDay(row.slot.lastChangedAt),
+    }),
+  )
 
 /** The version a row opens: the company's draft, its own in use, then every company's draft and in use; null: the code's words only. */
 export const mailOpenTarget = (row: Pick<MailRow, 'slot'>): string | null => row.slot.company.draft?.id ?? row.slot.company.active?.id ?? row.slot.all.draft?.id ?? row.slot.all.active?.id ?? null

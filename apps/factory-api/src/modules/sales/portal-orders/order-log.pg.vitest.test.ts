@@ -228,6 +228,23 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
     expect(JSON.stringify(other.body)).not.toContain('made-up floor photo')
   })
 
+  it('session 2 PR 4: the customer\'s history follows the price right — its Designer reads no row of a priced file, its Buyer does', async () => {
+    const priced = await file('PortalOrderRequest', seeded.request, 'made-up price paper.jpg', P1)
+    await planted([{ sql: 'UPDATE "StoredFile" SET priced = true WHERE id = $1', values: [priced] }])
+    await planted([
+      audit({ recordType: 'StoredFile', recordId: priced, action: 'files.rename', after: {} }),
+      audit({ recordType: 'PortalOrderRequest', recordId: seeded.request, action: 'orders.customerFileAsk.answer', after: { what: 'Made-up price ask', fileId: priced, fileName: 'made-up price paper.jpg' } }),
+    ])
+    const said = async (who: 'a' | 'designer') => {
+      const answer = await browsers[who].get(`/portal/order-requests/${seeded.request}/log?limit=100`)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      return JSON.stringify(answer.body)
+    }
+    expect(await said('a')).toContain('made-up price paper.jpg')
+    const designer = await said('designer')
+    for (const secret of ['made-up price paper', 'Made-up price ask', priced]) expect(designer, secret).not.toContain(secret)
+  })
+
   it('WS-OWB-5: its own request\'s picture by its buyer and its Designer (one right); a file not shared with it: 400 in words; logged', async () => {
     const shared = await file('PortalOrderRequest', seeded.request, 'made-up mockup.jpg', P1)
     const officeOnly = await file('PortalOrderRequest', seeded.request, 'made-up office copy.jpg', null)

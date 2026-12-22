@@ -4,20 +4,23 @@ import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { actorOf } from '../../../core/context'
 import { listPayments, type ListPaymentsQuery } from '../../../modules/payments/payments'
 import { officeContextOf } from '../../../modules/payments/store'
-import { defineExportSource } from '../source'
+import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Finance › Payments (SCR-082, `/finance/payments`): the export of the list as the screen shows it, newest first. The
- * address is the screen's (apps/factory-web areas/finance/payments PaymentsPage.tsx): `?rows=received|voided` (the API's
- * status), nothing or `?rows=all`: every payment. `?rows=refunds` shows the refunds list in place of the payments (a list
- * of its own, not exported yet): asking for it is refused in words. Read through payments' own listPayments
+ * address is the screen's (apps/factory-web areas/finance/payments PaymentsPage.tsx): the filter bar `?f=` (N33), with the older
+ * `?rows=received|voided` read into it as the status; nothing or `?rows=all`: every payment. `?rows=refunds`, `notPlaced` and
+ * `ribaUnpaid` show another list in place of the payments (not exported yet): asking for one is refused in words. Read through payments' own listPayments
  * (payments.view, its companies and customers). The amount and what is not placed are the price grain (absent from the
  * file without it); the placed state is made from those amounts, so without the price grain the state column says the
  * payment's status, as the screen does.
  */
 
 type Row = Awaited<ReturnType<typeof listPayments>>['payments'][number] & { readonly price: boolean }
-type Query = Pick<ListPaymentsQuery, 'status'>
+type Query = Pick<ListPaymentsQuery, 'f'>
+/** The other lists of the page, in place of the payments. */
+const OTHER_LISTS = ['refunds', 'notPlaced', 'ribaUnpaid']
 
 const fill = (template: string, params: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
 
@@ -35,10 +38,8 @@ export const payments = defineExportSource<Query, Row>({
   permission: PAYMENTS_VIEW,
   query(address) {
     const rows = address.get('rows')
-    if (rows === 'refunds') throw new ValidationError('The refunds view has no file yet: export the payments (all, received or voided).', [{ path: 'query/rows', message: 'refunds' }])
-    if (rows === 'received') return { status: 'RECEIVED' }
-    if (rows === 'voided') return { status: 'VOIDED' }
-    return {}
+    if (rows && OTHER_LISTS.includes(rows)) throw new ValidationError('This view has no file yet: export the payments (all, received or voided).', [{ path: 'query/rows', message: rows }])
+    return { f: barTermWith(address, PAYMENT_FILTERS, { status: rows === 'received' ? 'RECEIVED' : rows === 'voided' ? 'VOIDED' : null }) }
   },
   async read(caller, query, cursor, limit) {
     const price = heldGrains(actorOf(officeContextOf(caller))).has('price')

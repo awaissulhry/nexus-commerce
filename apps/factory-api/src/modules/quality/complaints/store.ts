@@ -20,13 +20,14 @@ import {
   type ComplaintAction,
   type ComplaintStatus,
 } from '@nexus/factory-domain/quality/complaints/rules'
-import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_LOG, QUALITY_COMPLAINTS_MANAGE } from '@nexus/factory-domain/quality/complaints/permissions'
+import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_LOG, QUALITY_COMPLAINTS_MANAGE, QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { addWorkingDaysFor } from '../../../platform/calendars/service'
 import { readEntryBySource } from '../../compliance/register/store'
 import { CAPA_COLUMNS } from '../capa/store'
+import { garmentFor, hiddenLinksOf, OWNER_WORK_ORDER, ownersOf, type GarmentHidden, type GarmentOwners } from '../../sales/service/store' // FR-1
 
 /**
  * The reads and the one row write of a complaint (B-W2a-65): its row, the rows the list and the record show (the
@@ -132,9 +133,12 @@ export interface GarmentFacts {
   readonly companyId: string
   readonly salesOrderId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (../../sales/service/store.ts garmentFor). */
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly shipment: { readonly id: string; readonly number: string; readonly partyId: string; readonly companyId: string; readonly salesOrderId: string | null } | null
+  /** FR-1: whom the garment is of (never sent: ../../sales/service/store.ts garmentFor reads it). */
+  readonly owners: GarmentOwners
 }
 
 export async function garmentOf(db: Reader, serial: string | null | undefined): Promise<GarmentFacts | null> {
@@ -145,7 +149,7 @@ export async function garmentOf(db: Reader, serial: string | null | undefined): 
     select: {
       serial: true,
       createdAt: true,
-      workOrderSize: { select: { styleId: true, size: true, partyId: true, salesOrderLine: { select: { orderId: true } }, workOrder: { select: { number: true, batchNumber: true, companyId: true } } } },
+      workOrderSize: { select: { styleId: true, size: true, partyId: true, salesOrderLine: { select: { orderId: true } }, workOrder: { select: { number: true, batchNumber: true, ...OWNER_WORK_ORDER } } } },
       // B-OP-045 (order page N6): the garment's own order is its shipment line's (a shared shipment carries several orders).
       shipmentLine: { select: { salesOrderLine: { select: { orderId: true } }, shipment: { select: { id: true, number: true, partyId: true, companyId: true, status: true, salesOrderId: true } } } },
     },
@@ -167,7 +171,16 @@ export async function garmentOf(db: Reader, serial: string | null | undefined): 
     // Only a shipment that left with it (a DRAFT or PACKED one may still change).
     // B-OP-045: salesOrderId = the order of the garment's own line on it (one order: the shipment's, as before).
     shipment: shipment && (shipment.status === 'SHIPPED' || shipment.status === 'DELIVERED' || shipment.status === 'RETURNED') ? { id: shipment.id, number: shipment.number, partyId: shipment.partyId, companyId: shipment.companyId, salesOrderId: row.shipmentLine?.salesOrderLine.orderId ?? shipment.salesOrderId } : null,
+    owners: ownersOf(row),
   }
+}
+
+/** What the screens show of our garment (FR-1: only one whose customers the reader reaches; `hidden` says why not). */
+export function garmentSummary(seen: { readonly garment: GarmentFacts | null; readonly hidden: GarmentHidden | null }, partyId: string | null) {
+  const garment = seen.garment
+  return garment
+    ? { madeOn: garment.madeOn, workOrderNumber: garment.workOrderNumber, batchNumber: garment.batchNumber, shipment: garment.shipment ? { id: garment.shipment.id, number: garment.shipment.number } : null, forThisCustomer: partyId === null || garment.partyId === null || garment.partyId === partyId }
+    : null
 }
 
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
@@ -184,7 +197,11 @@ export async function rowFacts(db: Reader, rows: readonly ComplaintRow[], contex
   const returnIds = unique(rows.map((row) => row.returnId))
   const returns = returnIds.length ? await db.returnAuthorisation.findMany({ where: { id: { in: returnIds } }, select: { id: true, number: true, status: true } }) : []
   const styleIds = unique(rows.map((row) => row.styleId))
-  const styles = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  // FR-1 (the brand wall): another customer's private-label style is not named to a reader who does not reach that customer (a
+  // style filled in from a garment's serial by a person who reaches every customer).
+  const styles = (styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true, brandPartyId: true } }) : []).filter(
+    (style) => !style.brandPartyId || can(actor, QUALITY_COMPLAINTS_VIEW, { partyId: style.brandPartyId }),
+  )
   const ids = rows.map((row) => row.id)
   // The register entries whose source is one of them (the register's own link), for a reader of the register.
   const entries =
@@ -219,7 +236,9 @@ export async function rowFacts(db: Reader, rows: readonly ComplaintRow[], contex
     if (capa && !capaOf.has(source.recordId)) capaOf.set(source.recordId, capa)
   }
   const capaSeen = new Set([...capaOf.values()].filter((capa) => can(actor, QUALITY_CAPA_VIEW, { companyId: capa.companyId, ...(capa.customerId ? { partyId: capa.customerId } : {}) })).map((capa) => capa.id))
-  return { partyOf, orderOf, shipmentOf, returnOf, styleOf, entryOf, ncrsOf, capaOf, capaSeen }
+  // FR-1: a batch of ours filled in from a garment (by a person who reaches every customer) only for a reader who reaches its customers.
+  const hidden = await hiddenLinksOf(db, { actor, permission: QUALITY_COMPLAINTS_VIEW }, rows)
+  return { partyOf, orderOf, shipmentOf, returnOf, styleOf, entryOf, ncrsOf, capaOf, capaSeen, hidden }
 }
 
 export type RowFacts = Awaited<ReturnType<typeof rowFacts>>
@@ -247,7 +266,7 @@ export function rowView(row: ComplaintRow, facts: RowFacts) {
     style: style ? { id: style.id, code: style.code, name: style.name } : null,
     size: row.size,
     serial: row.serial,
-    batchNumber: row.batchNumber,
+    batchNumber: row.batchNumber && facts.hidden.batches.has(row.batchNumber) ? null : row.batchNumber, // FR-1
     category: row.category,
     severity: row.severity,
     ownerId: row.ownerId,
@@ -279,7 +298,8 @@ export async function complaintView(db: Reader, row: ComplaintRow, context: Offi
   const base = rowView(row, facts)
   const style = row.styleId ? facts.styleOf.get(row.styleId) : undefined
   const contact = row.contactId ? await db.partyContact.findUnique({ where: { id: row.contactId }, select: { id: true, name: true, email: true } }) : null
-  const garment = await garmentOf(db, row.serial)
+  // FR-1: our garment's facts only when the reader reaches every customer it is of.
+  const seen = garmentFor({ actor, permission: QUALITY_COMPLAINTS_VIEW }, await garmentOf(db, row.serial))
   const repairs =
     holds(actor, SALES_REPAIRS_VIEW)
       ? (await db.repairOrder.findMany({ where: { complaintId: row.id }, select: { id: true, number: true, stage: true, companyId: true, siteId: true, partyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
@@ -312,9 +332,8 @@ export async function complaintView(db: Reader, row: ComplaintRow, context: Offi
     description: row.description,
     contact: contact ? { id: contact.id, name: contact.name, email: contact.email } : null,
     style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory } : null,
-    garment: garment
-      ? { madeOn: garment.madeOn, workOrderNumber: garment.workOrderNumber, batchNumber: garment.batchNumber, shipment: garment.shipment ? { id: garment.shipment.id, number: garment.shipment.number } : null, forThisCustomer: garment.partyId === null || garment.partyId === row.partyId }
-      : null,
+    garment: garmentSummary(seen, row.partyId),
+    garmentHidden: seen.hidden,
     triagedAt: iso(row.triagedAt),
     triagedById: row.triagedById,
     closedAt: iso(row.closedAt),
@@ -324,7 +343,7 @@ export async function complaintView(db: Reader, row: ComplaintRow, context: Offi
     createdById: row.createdById,
     version: row.version,
     repairs,
-    evidence: evidenceOf(row),
+    evidence: evidenceOf({ serial: row.serial, batchNumber: base.batchNumber }), // FR-1: the batch as the reader may see it
     suggestedAnswerDueOn: status === 'NEW' || row.answerDueOn === null ? await suggestedAnswerDue(db, row) : null,
     actions: complaintActions({ status, styleId: row.styleId, inRegister, safetyRaisedAt: row.safetyRaisedAt, safetyAcknowledgedAt: row.safetyAcknowledgedAt, may, answerText: row.answerText, answerLanguage: row.answerLanguage }),
     people: await peopleOf(db, [row.ownerId, row.triagedById, row.safetyAcknowledgedById, row.createdById, row.answeredById]),

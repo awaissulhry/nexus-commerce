@@ -10,11 +10,13 @@ import { changeSummary, encodeCursor, mergeNewestFirst, type TimelineKind } from
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { workerGatesFor, workersAmong } from '../../modules/people/privacy/worker-gate'
-import { AUDIT_READ, AUDIT_SCOPE_COLUMNS } from '../audit/read'
+import { AUDIT_READ, AUDIT_SCOPE_COLUMNS, historyRowsReached } from '../audit/read' // PR-1, FR-1m: historyRowsReached
+import { wallGarmentValues } from '../audit/garment-wall' // FR-1e (review S3)
 import type { TimelineEntryView } from './contract'
 import { afterCursor, contextOf, cursorOf, officeRecord, type RecordRef } from './threads'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from './records'
+import { namedFilesOn, readableLinesOn } from './file-sight' // session 6 (N22)
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 // B-W2b-399: the field lines of a change.
 import { fieldLinesOf } from './timeline/field-lines'
@@ -35,7 +37,8 @@ import { newToReaderWhere } from './reads'
  *   change    the record's audit rows: what was done, by whom, its status move and the names of the fields it changed;
  *             the values (before, after, reason) only for a reader with audit.read over the row, money only with its
  *             grain (the app's grain filter on grainedJson), and a money field is not even named without it
- *   file      the record's files, when each became available (a reader with files.read)
+ *   file      the record's files, when each became available (a reader with files.read; session 6 N22: only a file they may open —
+ *             one that shows prices for a person who sees prices, a measurement sheet with sales.measurements.view)
  * with filter chips (`kinds`). Nothing is stored for it: each source is read after the cursor (limit + 1 rows) and the
  * three are merged by (time, id). The record must be one the reader may see the thread of (can(threads.read)).
  *
@@ -83,14 +86,15 @@ export async function readTimeline(
     const messages =
       kinds.has('message') && thread
         ? await client.message.findMany({
-            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */] },
+            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */, await readableLinesOn(client, { actor, office: true }, thread.id) /* session 6 (N22) */] },
             orderBy: newest('at') as Prisma.MessageOrderByWithRelationInput[],
             take,
             select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true, /* owr-s1-2 */ eventKey: true },
           })
         : []
+    // FR-1e (review S3): a garment's links and the days they filled, only for a person who reaches the garment's customers.
     const changes = kinds.has('change')
-      ? await client.auditLog.findMany({
+      ? await wallGarmentValues(client, actor, await client.auditLog.findMany({
           where: {
             AND: [
               scopeWhere(actor, THREADS_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput,
@@ -100,12 +104,19 @@ export async function readTimeline(
           },
           orderBy: newest('at') as Prisma.AuditLogOrderByWithRelationInput[],
           take,
-          select: { id: true, at: true, audience: true, actorId: true, companyId: true, siteId: true, partyId: true, action: true, before: true, after: true, reason: true },
-        })
+          select: { id: true, at: true, audience: true, actorId: true, companyId: true, siteId: true, partyId: true, action: true, recordType: true, recordId: true, before: true, after: true, reason: true },
+        }))
       : []
 
     // Who stays behind the gate on this page: one look at the workers, one read of each site's gate.
-    const detailed = (row: (typeof changes)[number]) => can(actor, AUDIT_READ, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })
+    // PR-1 (the audit wall): a row of no party (every office and system row) shows its values only to a person who reads the record's
+    // whole history (audit/read.ts historyRowsReached, as GET /audit/:recordType/:recordId): a certificate no brand holds names its
+    // model and the customers' styles it covers, a change order its style — a person limited to other customers reads that a field
+    // changed, never to what.
+    const readsRow = (row: (typeof changes)[number]) => can(actor, AUDIT_READ, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })
+    // FR-1m (review F-L2): per row, at the row's company (a grant of every customer at one company opens that company's rows only).
+    const reached: (companyId: string | null) => boolean = changes.some((row) => row.partyId === null && readsRow(row)) ? await historyRowsReached(client, actor, record.type, record.id) : () => false
+    const detailed = (row: (typeof changes)[number]) => readsRow(row) && (row.partyId !== null || reached(row.companyId))
     const valueIds = new Map(changes.filter(detailed).map((row) => [row.id, idsIn([row.before, row.after])]))
     const workers = await workersAmong(client, [...valueIds.values()].flatMap((ids) => [...ids]))
     const onTheFloor = (row: (typeof changes)[number]) => row.audience === 'FLOOR' || [...(valueIds.get(row.id) ?? [])].some((id) => workers.has(id))
@@ -198,6 +209,7 @@ export async function readTimeline(
             scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput,
             { recordType: record.type, recordId: record.id, availableAt: { not: null } },
             afterCursor(cursor, 'availableAt') as Prisma.StoredFileWhereInput,
+            await namedFilesOn(client, actor, { type: record.type, id: record.id, companyId: scope.companyId ?? null }), // session 6 (N22)
           ],
         },
         orderBy: newest('availableAt') as Prisma.StoredFileOrderByWithRelationInput[],

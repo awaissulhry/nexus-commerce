@@ -21,6 +21,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { pdfFlatText, pdfTextRuns } from '../../../platform/documents/testing/pdf-text'
 import { systemContext } from '../../../platform/outbox/system'
+import { storeGeneratedFile } from '../../../platform/files/files' // PR-1d
 import { buildPack } from './build'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -444,6 +445,80 @@ describe('evidence packs (PRD-299)', () => {
     await no('keeper', 'PATCH', `/compliance/techfiles/${jkt01File.file.id}`, { version: archived.file.version, keeperId: null }, 409)
   })
 })
+
+// ── PR-1d (next round 2026-12-18, the brand wall; the covering certificate's PDF): written for the end check, not run in the PR ──
+describe('PR-1d: an evidence pack is read as the certificates whose papers it bundles', () => {
+  const limitedTo = (partyId: string): SessionContext => ({ audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: KEEPER, companies: 'all', sites: 'all', parties: [partyId] }] })
+  let packId = ''
+
+  it("a pack of P1's jacket bundling the PDF of P1's own certificate: P1's person and the keeper read it, another customer's person does not", async () => {
+    SESSIONS.onlyP1 = limitedTo(idOf('party:P1'))
+    SESSIONS.onlyP3 = limitedTo(idOf('party:P3'))
+    const certificateId = idOf('compliance:certificate:JKT-01')
+    const [certificate] = await admin<{ companyId: string | null; holder: string }>('SELECT "companyId"::text AS "companyId", "holderPartyId"::text AS holder FROM "Certificate" WHERE id = $1', [certificateId])
+    expect(certificate!.holder, 'the brand P1 holds the jacket certificate').toBe(idOf('party:P1'))
+    await storeGeneratedFile(h.files, callerFor(h.database, systemContext(T.tenant, newId())), { companyId: certificate!.companyId, recordType: 'Certificate', recordId: certificateId, kind: 'CERTIFICATE', originalName: 'made-up-pr1d-certificate.pdf', contentType: 'application/pdf', body: Buffer.from('%PDF-1.4\n% made-up PR-1d certificate\n%%EOF\n') })
+    const asked = await ok('keeper', 'POST', `/compliance/techfiles/${jkt01File.file.id}/packs`, { purpose: 'CUSTOMER', language: 'en', recipient: 'Made-up customer PR-1d', scope: { kind: 'STYLE' }, include: ['CERTIFICATES'] })
+    packId = asked.pack.id
+    expect(await buildPack(callerFor(h.database, systemContext(T.tenant, newId())), packId, { files: h.files })).toBe('built')
+    const [stored] = await admin<{ contents: Json[] }>('SELECT contents FROM "EvidencePack" WHERE id = $1', [packId])
+    expect(stored!.contents.some((entry) => entry.recordType === 'Certificate' && entry.recordId === certificateId && entry.fileId)).toBe(true)
+    expect((await call('onlyP1', 'GET', `/compliance/evidence-packs/${packId}`)).statusCode).toBe(200)
+    expect((await call('onlyP3', 'GET', `/compliance/evidence-packs/${packId}`)).statusCode).toBe(404)
+  })
+
+  it("bundling the PDF of a certificate no brand holds (the protector supplier's prints its model): every customer's — P1's person neither opens, lists, downloads nor sends it; the keeper keeps the whole file", async () => {
+    // As a build that also covered the protector writes it (build.ts: each covering certificate's newest PDF); a built pack is frozen.
+    const [stored] = await admin<{ contents: Json[] }>('SELECT contents FROM "EvidencePack" WHERE id = $1', [packId])
+    const contents = [...stored!.contents, { title: 'Certificate: made-up-protector.pdf', sha256: 'f'.repeat(64), recordType: 'Certificate', recordId: idOf('compliance:certificate:PRO-300'), fileId: newId() }]
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin('UPDATE "EvidencePack" SET contents = $2::jsonb WHERE id = $1', [packId, JSON.stringify(contents)])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    for (const session of ['onlyP1', 'onlyP3']) {
+      expect((await call(session, 'GET', `/compliance/evidence-packs/${packId}`)).statusCode, session).toBe(404)
+      expect((await call(session, 'GET', `/compliance/evidence-packs/${packId}/download?file=ZIP`)).statusCode, session).toBe(404)
+      // Sending asks techfiles.share and a step-up first (403); a sender limited to some customers meets the pack as unknown (404).
+      expect([403, 404], session).toContain((await call(session, 'POST', `/compliance/evidence-packs/${packId}/link`, { partyId: idOf('party:P1'), expiresOn: businessDate(new Date()), password: 'made-up-pr1d-password-58' })).statusCode)
+    }
+    expect(((await ok('onlyP1', 'GET', `/compliance/techfiles/${jkt01File.file.id}/packs`)).packs as Json[]).map((row) => row.id)).not.toContain(packId)
+    const { pack } = await ok('keeper', 'GET', `/compliance/evidence-packs/${packId}`)
+    for (const fileId of [pack.pdf.id, pack.zip.id]) expect((await call('onlyP1', 'GET', `/files/${fileId}`)).statusCode, fileId).toBe(404)
+    expect((await call('keeper', 'GET', `/compliance/evidence-packs/${packId}/download?file=ZIP`)).statusCode).toBe(200)
+    expect((await call('viewer', 'GET', `/compliance/evidence-packs/${packId}`)).statusCode).toBe(200)
+  })
+})
+// ── end PR-1d ──
+
+// ── FR-1o (fix round 2026-12-21; review of #3382, N-N1): written for the end check, not run in the PR ─────────────────────────
+describe('FR-1o: a pack for an authority is refused up front to who could not open it', () => {
+  it("P1's keeper (limited to P1) is refused in words that fit a write and nothing is written; the keeper of every customer makes it", async () => {
+    SESSIONS.fr1oP1 = { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: KEEPER, companies: 'all', sites: 'all', parties: [idOf('party:P1')] }] }
+    const fileId = jkt01File.file.id
+    const url = `/compliance/techfiles/${fileId}/packs`
+    const body = { purpose: 'AUTHORITY', language: 'en', recipient: 'Made-up market authority FR-1o', scope: { kind: 'STYLE' } }
+    const packs = async () => (await admin<{ id: string }>('SELECT id FROM "EvidencePack" WHERE "technicalFileId" = $1', [fileId])).map((row) => row.id).sort()
+    const before = await packs()
+    const numbered = await eventsOf('technical_file.pack_requested')
+    // The file tells the page who may make one (the pop-up then starts on a customer's pack and says why).
+    expect((await ok('fr1oP1', 'GET', `/compliance/techfiles/${fileId}`)).file.may).toMatchObject({ manage: true, authorityPack: false })
+    expect((await ok('keeper', 'GET', `/compliance/techfiles/${fileId}`)).file.may).toMatchObject({ manage: true, authorityPack: true })
+    // Refused before the command: no pack, no number, no event — not a 404 for a pack just made.
+    expect((await no('fr1oP1', 'POST', url, body, 403)).message).toBe('Making a pack for an authority needs access to every customer of this company.')
+    expect(await packs()).toEqual(before)
+    expect(await eventsOf('technical_file.pack_requested')).toEqual(numbered)
+    // Who reaches every customer at the file's company makes it, and reads it back.
+    const made = await ok('keeper', 'POST', url, body)
+    expect(made.pack).toMatchObject({ purpose: 'AUTHORITY', status: 'BUILDING' })
+    expect(await packs()).toEqual([...before, made.pack.id].sort())
+    // The list decides an authority pack from its own row: the keeper lists it, P1's keeper does not.
+    expect(((await ok('keeper', 'GET', url)).packs as Json[]).map((row) => row.id)).toContain(made.pack.id)
+    expect(((await ok('fr1oP1', 'GET', url)).packs as Json[]).map((row) => row.id)).not.toContain(made.pack.id)
+  })
+})
+// ── end FR-1o ──
 
 describe('the day of an instant is its Rome day, not its UTC day (B-W2b-F35)', () => {
   // 23:30 UTC on 12 November is 00:30 on 13 November in Rome. The instants are written as a command at that clock writes

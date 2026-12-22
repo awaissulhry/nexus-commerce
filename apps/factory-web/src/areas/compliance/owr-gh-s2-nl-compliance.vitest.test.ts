@@ -53,6 +53,8 @@ const minWidths = (text: string, from: string, to: string): Record<string, numbe
 const sum = (widths: Record<string, number>): number => Object.values(widths).reduce((total, width) => total + width, 0)
 /** The table's card at 1440 px: 1,312 px between its outer borders, less its two 1 px borders and the 43 px box column. */
 const ROOM_1440 = 1312 - 2 - 43
+/** N12: the row's ⋯ is the design system's `actionsColumn` (pinned right, it fits its own button): 56 px at first paint, a 28 px button + 2 × 14 px cell padding (`actionsColumnWidth`, packages/ui). */
+const ACTIONS_MENU = 56
 const NBSP = ' '
 
 interface Screen {
@@ -76,11 +78,12 @@ describe('owr-gh-s2-nl-compliance — tables whose cells keep what they say', ()
     expect(view).toContain("{ ...column('material', t('list.col.material'), MaterialCell, { flex: 2, minWidth: 200 }), wrapText: true, autoHeight: true },")
     expect(view).toMatch(/\{ colId: 'evidence', headerName: t\('list\.col\.evidence'\), sortable: false, flex: 1\.1, minWidth: 140, wrapText: true, autoHeight: true, valueGetter:/)
     // No width grew: the owner's lab-cost table keeps the columns it had.
-    expect(minWidths(view, "column('lot'", "ActionsCell, { width: 72, minWidth: 72 })")).toEqual({ lot: 150, material: 200, crVi: 190, evidence: 140, tested: 110, status: 130, hold: 160, actions: 72 })
+    expect(view).toContain('actionsColumn<Lot>({ items: rowItems, ')
+    expect(minWidths(view, "column('lot'", 'actionsColumn<Lot>(')).toEqual({ lot: 150, material: 200, crVi: 190, evidence: 140, tested: 110, status: 130, hold: 160 })
   })
 
   it('Certificates: "Standard · kind · class" holds "EN 17092 garment · class AAA" (AA and A no longer look the same)', () => {
-    const widths = minWidths(source('./certificates/view/CertificatesListView.tsx'), "column('number'", "ActionsCell, { width: 72, minWidth: 72 })")
+    const widths = minWidths(source('./certificates/view/CertificatesListView.tsx'), "column('number'", 'actionsColumn<Certificate>(')
     expect(widths.standard).toBe(212)
     expect(widths.standard).toBeGreaterThanOrEqual(181 + 28)
   })
@@ -88,10 +91,11 @@ describe('owr-gh-s2-nl-compliance — tables whose cells keep what they say', ()
   it('Labels & marking: the markets it cannot print for wrap, the header and the proof chip fit, the columns stay in the card', () => {
     const view = source('./labels/view/LabelsListView.tsx')
     expect(view).toContain("{ ...column('languages', t('list.col.languages'), LanguagesCell, { flex: 0.8, minWidth: 140 }), wrapText: true, autoHeight: true },")
-    const widths = minWidths(view, "column('label'", "ActionsCell, { width: 72, minWidth: 72 })")
+    expect(view).toContain('actionsColumn<LabelTemplate>({ items: rowItems, ')
+    const widths = minWidths(view, "column('label'", 'actionsColumn<LabelTemplate>(')
     expect(widths.checks).toBe(165)
-    expect(Object.keys(widths)).toEqual(['label', 'kind', 'style', 'languages', 'maker', 'status', 'size', 'checks', 'actions'])
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
+    expect(Object.keys(widths)).toEqual(['label', 'kind', 'style', 'languages', 'maker', 'status', 'size', 'checks'])
+    expect(sum(widths) + ACTIONS_MENU).toBeLessThanOrEqual(ROOM_1440)
   })
 
   it('Sourcing & claims: "Valid to" keeps the year; a longer line wraps; the columns stay in the card', () => {

@@ -107,11 +107,13 @@ img.fw-plk-one {
   list-style: none;
 }
 
+/* PR-5 E2 (R4 item 2): a step is never narrower than its longest word ("In produzione" ran into "Spedito" at 900 px): min-content, not
+   0 — the word may wrap between words (.fw-plk-lab), never inside one. */
 .fw-plk-life li {
   position: relative;
   display: grid;
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min-content;
   padding: var(--nds-space-40) var(--nds-space-12) 0 0;
 }
 
@@ -165,7 +167,8 @@ img.fw-plk-one {
 .fw-plk-lab {
   font-size: 0.95em;
   font-weight: var(--nds-font-weight-bold);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal;
 }
 
 /* owr-s2-where (the Owner's picture; P/v2.css:150-160 `.lifeline`, :607 `nowpulse`): a 34 px dot, the word .95 em, its state .85 em; the
@@ -346,19 +349,6 @@ img.fw-plk-one {
   min-width: 0;
 }
 
-/* a material as a dark tag (the design's .szb) */
-.fw-plk-szb {
-  display: inline-flex;
-  align-items: center;
-  height: var(--nds-space-20);
-  padding: 0 var(--nds-space-6);
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-chrome-bg);
-  color: var(--nds-chrome-fg-strong);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
-}
-
 @media (max-width: 899px) {
   .fw-plk-hero {
     grid-template-columns: minmax(0, 1fr);
@@ -475,55 +465,6 @@ img.fw-plk-one {
   gap: var(--nds-space-14);
   align-content: start;
   min-width: 0;
-}
-
-/* owb-po-lm6b (look S1 row 4; design `linesTab` head "Race suit [Kangaroo] 1 piece"): a Lines card's head is ONE line — the kit's
-   head has no slot for the material tag and the pieces, so its answer line joins the head's line; the table stays under them. */
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body {
-  flex-flow: row wrap;
-  align-items: center;
-  column-gap: var(--nds-space-8);
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > * {
-  flex: 1 0 100%;
-  min-width: 0;
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-head {
-  flex: 0 1 auto;
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-answer {
-  display: inline-flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-}
-
-/* owr-s2-6 (P3; design `orderTextCard()`): the text as the customer wrote it (its own line breaks), its lines in its words, its files. */
-.fw-plk-written {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.fw-plk-written-lines,
-.fw-plk-written-files {
-  display: grid;
-  gap: var(--nds-space-4);
-  margin: var(--nds-space-8) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.fw-plk-written-files li {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* owr-s2-6 (walk 87; design `pf-grid`): the photos the factory sent, as tiles in a grid — each its day; a press opens it big. */

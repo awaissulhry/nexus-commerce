@@ -3,7 +3,8 @@ import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { amountMinor, businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINE_KINDS, MATCH_BASES, MATCH_STATUSES } from '@nexus/factory-domain/payables/match'
-import { INVOICE_KINDS, INVOICE_SOURCES, INVOICE_STATUSES, PAYABLES_LIMITS, TILES } from '@nexus/factory-domain/payables/rules'
+import { INVOICE_KINDS, INVOICE_SOURCES, INVOICE_STATUSES, PAYABLES_LIMITS, SDI_INBOX_PROBLEMS, SDI_INBOX_STATUSES, TILES } from '@nexus/factory-domain/payables/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { PAYABLES_SDI_APPROVALS } from '@nexus/factory-domain/payables/settings'
 
 /**
@@ -160,6 +161,7 @@ export const listContract = defineContract({
     /** The PO's Invoices tab (B-W2a-81): only invoices with a line mapped to one of this purchase order's lines. */
     purchaseOrderId: id().optional(),
     q: z.string().trim().max(100).optional(),
+    f: filterTerm(), // N33: the filter bar (PAYABLE_FILTERS)
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -167,7 +169,8 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
-  querystring: input({ companyId: id().optional(), partyId: id().optional() }),
+  /** N33: the tiles count under the search and the filter bar (each without what would leave it no row). */
+  querystring: input({ companyId: id().optional(), partyId: id().optional(), q: z.string().trim().max(100).optional(), f: filterTerm() }),
   response: { 200: output({ newFromSdi: z.number().int(), differences: z.number().int(), toApprove: z.number().int(), dueThisWeek: z.number().int(), weekEnds: businessDate(), readAt: instant() }) },
 })
 
@@ -455,8 +458,6 @@ export const putSettingsContract = defineContract({
 
 // ---- B-W2b-21 (Z8:06): the SDI inbox of deliveries the pickup could not record ------------------------------------------
 
-export const SDI_INBOX_STATUSES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
-export const SDI_INBOX_PROBLEMS = ['UNREADABLE', 'SUPPLIER_UNKNOWN', 'OTHER_ADDRESSEE', 'DUPLICATE_NUMBER', 'PERIOD_LOCKED', 'FILE_UNAVAILABLE', 'OTHER'] as const
 const inboxItem = output({
   id: id(),
   company: named,
@@ -478,7 +479,7 @@ const inboxItem = output({
 const inboxParams = input({ itemId: id() })
 
 export const listInboxContract = defineContract({
-  querystring: input({ companyId: id().optional(), status: z.enum(SDI_INBOX_STATUSES).optional(), cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  querystring: input({ companyId: id().optional(), status: z.enum(SDI_INBOX_STATUSES).optional(), f: filterTerm() /* N33: SDI_INBOX_FILTERS */, cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: { 200: output({ items: z.array(inboxItem), nextCursor: id().nullable(), counts: output({ open: z.number().int(), dismissed: z.number().int() }) }) },
 })
 export const dismissInboxContract = defineContract({ params: inboxParams, body: input({ version: version(), reason: reason() }), response: { 200: output({ item: inboxItem }) } })

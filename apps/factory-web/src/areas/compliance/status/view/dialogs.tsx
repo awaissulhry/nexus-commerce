@@ -3,14 +3,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { Download, ExternalLink } from 'lucide-react'
 import { EmptyState, Field } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ActionLine } from '../api'
 import { actionsCsvRows, fixHeld, fixHref, marketName } from '../model'
-import { cellOfLine, Failed, lineHead } from './Panels'
+import { cellOfLine, Failed, gapsHint, lineHead } from './Panels'
 import type { StatusActions, StatusModel } from './types'
 
 /**
@@ -41,21 +41,27 @@ export function AllActionsDialog({ model, actions }: { model: StatusModel; actio
         </span>
       )
     }
-    const FixCell = ({ data }: ICellRendererParams<ActionLine>) => {
-      if (!data) return null
-      const now = latest.current
-      const href = fixHref(data.fixPlace, now.model.prefix, now.model.can)
-      return (
-        <Button size="sm" heldReason={href ? null : t(fixHeld(data.fixPlace, now.model.can) ?? 'fix.held.settings')} onClick={() => (href ? now.actions?.onGo?.(href) : undefined)}>
-          {t(`fixPlace.${data.fixPlace}`)}
-        </Button>
-      )
-    }
     return [
       { colId: 'severity', headerName: t('all.col.severity'), cellRenderer: SeverityCell, sortable: false, width: 120, minWidth: 110, valueGetter: (params) => (params.data ? t(`severity.${params.data.severity}`) : '') },
       { colId: 'line', headerName: t('all.col.line'), cellRenderer: LineCell, sortable: false, flex: 2.6, minWidth: 280, valueGetter: (params) => (params.data ? `${params.data.styleCode} · ${params.data.marketCode} · ${params.data.requirementCode}` : '') },
       { colId: 'who', headerName: t('all.col.who'), sortable: false, flex: 0.8, minWidth: 120, valueGetter: (params) => (params.data ? t(`who.${params.data.who}`) : '') },
-      { colId: 'fix', headerName: t('all.col.fix'), cellRenderer: FixCell, sortable: false, flex: 1.3, minWidth: 260 },
+      actionsColumn<ActionLine>({
+        primary: (row) => [
+          {
+            id: 'fix',
+            label: t(`fixPlace.${row.fixPlace}`),
+            onClick: (data: ActionLine) => {
+              const now = latest.current
+              const href = fixHref(data.fixPlace, now.model.prefix, now.model.can)
+              if (href) now.actions?.onGo?.(href)
+            },
+            disabled: (data: ActionLine) => {
+              const now = latest.current
+              return fixHref(data.fixPlace, now.model.prefix, now.model.can) ? null : t(fixHeld(data.fixPlace, now.model.can) ?? 'fix.held.settings')
+            },
+          },
+        ],
+      }),
     ]
   }, [t])
   if (!read) return null
@@ -87,7 +93,7 @@ export function AllActionsDialog({ model, actions }: { model: StatusModel; actio
       }
     >
       <div className="fw-cs-dialog">
-        <p className="fw-cs-hint">{model.address.gap ? t('actions.hintGap', { gap: t(`gap.${model.address.gap}`) }) : t('all.intro')}</p>
+        <p className="fw-cs-hint">{gapsHint(t, model) ?? t('all.intro')}</p>
         <ListFrame<ActionLine>
           label={t('section.actions')}
           listKey={null}

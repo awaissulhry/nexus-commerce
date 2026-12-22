@@ -1,9 +1,10 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useMemo, useRef, useState } from 'react'
-import { Camera, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Camera, Plus, TriangleAlert } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../../lib/i18n/ds-parts'
@@ -171,7 +172,7 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       if (!data) return null
       return (
         <span className="fw-q-cell-row fw-q-photo-cell">
-          {data.photoCount > 0 ? data.photoSrc ? <img className="fw-q-thumb" src={data.photoSrc} alt={t('defects.photoOf', { code: data.code })} /> : <Tag tone="info">{t('defects.photos', { count: data.photoCount })}</Tag> : <span className="fw-q-hint">{t('defects.noPhoto')}</span>}
+          {data.photoCount > 0 ? data.photoSrc ? <StoreImage className="fw-q-thumb" src={data.photoSrc} alt={t('defects.photoOf', { code: data.code })} /> : <Tag tone="info">{t('defects.photos', { count: data.photoCount })}</Tag> : <span className="fw-q-hint">{t('defects.noPhoto')}</span>}
           {data.photoCount > 1 && <span className="fw-q-hint">{t('defects.morePhotos', { count: data.photoCount - 1 })}</span>}
           {editable && (
             <Button size="sm" variant="quiet" aria-label={t('defects.addPhotoFor', { code: data.code })} onClick={() => latest.current.actions?.onDialog?.({ kind: 'photo', index: data.index })}>
@@ -217,18 +218,6 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
         />
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<Row>) =>
-      data && editable ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('defects.menuFor', { code: data.code }) }}
-          items={[
-            { id: 'one-more', label: t('defects.oneMore'), onSelect: () => change(data.index, { quantity: data.quantity + 1 }) },
-            { id: 'remove', label: t('defects.remove'), onSelect: () => latest.current.actions?.onLines?.(withoutLine(latest.current.lines, data.index)) },
-          ]}
-        />
-      ) : null
     // Each column's value is what its cell shows: a changed value redraws the cell (a saved line, a new photo, late words).
     const column = (colId: string, headerName: string, cellRenderer: ColDef<Row>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }, value: (row: Row) => string): ColDef<Row> => ({
       colId,
@@ -247,7 +236,17 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       column('cause', td('defects.cause'), CauseCell, { flex: 1.2, minWidth: 160 }, (row) => `${row.causeCodeId ?? ''}|${causes?.value ? 'r' : ''}`),
       column('photo', t('defects.photo'), PhotoCell, { flex: 1.1, minWidth: 150 }, (row) => `${row.photoCount}|${row.photoSrc ?? ''}`),
       column('note', t('defects.note'), NoteCell, { flex: 1.5, minWidth: 170 }, (row) => row.note ?? ''),
-      ...(editable ? [{ ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }, (row) => `${row.index}`), suppressHeaderMenuButton: true }] : []),
+      ...(editable
+        ? [
+            actionsColumn<Row>({
+              items: (data) => [
+                { id: 'one-more', label: t('defects.oneMore'), onSelect: () => change(data.index, { quantity: data.quantity + 1 }) },
+                { id: 'remove', label: t('defects.remove'), onSelect: () => latest.current.actions?.onLines?.(withoutLine(latest.current.lines, data.index)) },
+              ],
+              menuLabel: (data) => t('defects.menuFor', { code: data.code }),
+            }),
+          ]
+        : []),
     ]
     // The cells read the latest model through the ref; the words, the cells and the right rebuild them.
   }, [t, td, locale, editable, cells, causes])

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { CREDIT_FINDINGS, CREDIT_LIMITS, CREDIT_RESULTS, CREDIT_STEPS } from '@nexus/factory-domain/sales/credit/credit'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LIMIT_VIEWS } from './limits'
 import { RECORD_TYPES } from './records'
 
@@ -100,6 +101,7 @@ export const listLimitsContract = defineContract({
     partyId: id().optional(), // F-CM-S2: one customer's row (only a customer with a limit has one)
     q: z.string().max(100).optional(),
     view: z.enum(LIMIT_VIEWS).optional(),
+    f: filterTerm(), // N33: the filter bar (the views' counts are under it)
     cursor: z.coerce.number().int().min(0).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
   }),

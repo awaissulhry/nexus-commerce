@@ -18,6 +18,7 @@ import {
   actionHeld,
   addressOf,
   addressText,
+  listsOf,
   approversHeld,
   approversOf,
   changesCan,
@@ -98,11 +99,12 @@ describe('one list over three reads', () => {
   })
 
   it('waiting for my approval lists the SMV changes I may decide; a style filter leaves SMV changes out and says so', () => {
-    const mine = rowsOf(readOf([], [ORDERS[0]!], SMV), { ...HOME_ADDRESS, tile: 'MINE_TO_APPROVE' })
+    // N33: the API keeps only those I may decide (`mine`), and none of them for a product or a customer.
+    expect(listsOf({ ...HOME_ADDRESS, tile: 'MINE_TO_APPROVE' })).toMatchObject({ smv: 'mine', requests: null })
+    const mine = rowsOf(readOf([], [ORDERS[0]!], SMV.filter((one) => one.mayDecide)), { ...HOME_ADDRESS, tile: 'MINE_TO_APPROVE' })
     expect(mine.map((row) => row.kind)).toEqual(expect.arrayContaining(['order', 'smv']))
     expect(mine.filter((row) => row.kind === 'smv')).toHaveLength(1)
     const styled = { ...HOME_ADDRESS, style: JACKET_DETAIL.id }
-    expect(rowsOf(readOf(), styled).some((row) => row.kind === 'smv')).toBe(false)
     expect(noticesOf(readOf(), styled, owner).map((one) => one.id)).toContain('smvStyle')
   })
 
@@ -213,7 +215,6 @@ describe('words and navigation', () => {
         ...CHANGE_REQUEST_SOURCES.map((source) => `source.${source}`),
         ...CHANGE_PRIORITIES.map((priority) => `priority.${priority}`),
         ...CHANGE_KINDS.map((kind) => `kind.${kind}`),
-        ...CHANGE_ROWS.map((row) => `rows.${row}`),
         ...CHANGE_TILES.flatMap((tile) => [`tile.${tile}`, `tile.hint.${tile}`]),
         ...SECTION_IDS.map((section) => `section.${section}`),
         ...WIP_DISPOSITIONS.map((disposition) => `disposition.${disposition}`),

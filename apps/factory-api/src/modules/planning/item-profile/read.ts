@@ -181,16 +181,28 @@ export async function readItemProfile(caller: CommandCaller, query: ItemProfileQ
   })
 }
 
+/** The plan of the site now, per material, with the calendars its arrivals count on. */
+async function materialPlansOf(db: Reader, site: SiteRow) {
+  const live = await livePlanOf(db, site)
+  const materials = [...new Map(live.plan.requirements.map((line) => [`${line.itemId}|${line.itemColourId ?? '-'}`, { itemId: line.itemId, itemColourId: line.itemColourId }])).values()]
+  const plans = materials.map((material) => materialPlanOf(live, material.itemId, material.itemColourId))
+  const leads = plans.map((plan) => leadTimeOf(live, plan.lines[0]!.requirement, plan.rule) ?? 0)
+  const calendars = await delayCalendarsOf(db, live, plans.flatMap((plan) => plan.lines.flatMap((line) => (line.requirement.supplierId ? [line.requirement.supplierId] : []))), Math.max(0, ...leads))
+  return { live, materials, plans, calendars }
+}
+
+/** N33: the order lines a material is too late for, as GET /planning/delays names them (the To make list's "Material too late"). The caller checked who may read it. */
+export async function lateOrderLines(db: Reader, site: SiteRow): Promise<ReadonlySet<string>> {
+  const { live, plans, calendars } = await materialPlansOf(db, site)
+  return new Set(plans.flatMap((plan) => delaysOf(live, plan, calendars, '').delayed.map(({ entry }) => entry.part.orderLineId)))
+}
+
 /** planning.view: every demand of the site whose material cannot be there in time, the latest first (PLN-082). */
 export async function readDelays(caller: CommandCaller, query: { readonly siteId: string }) {
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // fix-pr-8: the material plan pegs every customer's orders
   const asOf = serverClock.now()
   return caller.withClient(async (db) => {
-    const live = await livePlanOf(db, site)
-    const materials = [...new Map(live.plan.requirements.map((line) => [`${line.itemId}|${line.itemColourId ?? '-'}`, { itemId: line.itemId, itemColourId: line.itemColourId }])).values()]
-    const plans = materials.map((material) => materialPlanOf(live, material.itemId, material.itemColourId))
-    const leads = plans.map((plan) => leadTimeOf(live, plan.lines[0]!.requirement, plan.rule) ?? 0)
-    const calendars = await delayCalendarsOf(db, live, plans.flatMap((plan) => plan.lines.flatMap((line) => (line.requirement.supplierId ? [line.requirement.supplierId] : []))), Math.max(0, ...leads))
+    const { live, materials, plans, calendars } = await materialPlansOf(db, site)
     const itemIds = [...new Set(materials.map((material) => material.itemId))]
     const items = itemIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: itemIds } }, select: ITEM_VIEW })
     const colourIds = [...new Set(materials.flatMap((material) => (material.itemColourId ? [material.itemColourId] : [])))]

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { decimalOf } from '@nexus/factory-domain/product/units/units'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -8,9 +8,12 @@ import type { SubcontractOrderStatus } from '@nexus/factory-domain/purchasing/su
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { viaWorkOrder } from '../../production/work-orders/scope' // gh-c WS-PU-8
 import { officeContextOf } from '../store'
 import { nameOf } from '../subcontracting/store'
+// N33: the filter bar of the open balances; their wall and search are the order list's (gh-c WS-PU-8).
+import { OPEN_BALANCE_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
+import { subcontractSearch, subcontractWall } from '../subcontracting/orders'
 
 /**
  * Days out of our material at each workshop (B-W2b-331; SCM-150; design purchasing.subcontracting "Stock at subcontractors"
@@ -141,10 +144,21 @@ export interface BalancesQuery {
   readonly partyId?: string | undefined
   /** Only the jobs whose pieces are all back and whose material is still open: the "Balance open" tile. */
   readonly open?: boolean | undefined
+  /** N33: the search and the filter bar's term. */
+  readonly q?: string | undefined
+  readonly f?: string | undefined
 }
 
 const BACK_STATUSES: readonly SubcontractOrderStatus[] = ['RECEIVED', 'CLOSED']
 const OPEN_STATUSES: readonly SubcontractOrderStatus[] = ['AT_WORKSHOP', 'PARTLY_RECEIVED', ...BACK_STATUSES]
+
+/**
+ * N33: the jobs whose kit went out, behind the order list's own wall (gh-c WS-PU-8: a workshop's job for another customer's work order is
+ * not listed, B-PR-10); the choices of the bar come through it too.
+ */
+export const balanceWall = (actor: Actor, back = false): Prisma.SubcontractOrderWhereInput => ({
+  AND: [subcontractWall(actor), { status: { in: [...(back ? BACK_STATUSES : OPEN_STATUSES)] } }, { kitLines: { some: { status: 'SENT' } } }],
+})
 
 /** GET /purchasing/subcontracting/balances */
 export async function openBalances(caller: CommandCaller, query: BalancesQuery) {
@@ -154,12 +168,12 @@ export async function openBalances(caller: CommandCaller, query: BalancesQuery) 
     const orders = await client.subcontractOrder.findMany({
       where: {
         AND: [
-          scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SubcontractOrderWhereInput,
-          // gh-c WS-PU-8 (wall sweep 12-07): a workshop's job for another customer's work order is not listed, as the subcontract
-          // order list (subcontracting/orders.ts, B-PR-10).
-          viaWorkOrder(actorOf(context), PURCHASING_VIEW) as Prisma.SubcontractOrderWhereInput,
-          { status: { in: [...(query.open ? BACK_STATUSES : OPEN_STATUSES)] } },
-          { kitLines: { some: { status: 'SENT' } } },
+          balanceWall(actorOf(context), query.open),
+          subcontractSearch(query.q),
+          filterWhere<typeof OPEN_BALANCE_FILTERS, Prisma.SubcontractOrderWhereInput>(OPEN_BALANCE_FILTERS, asksOf(actorOf(context), OPEN_BALANCE_FILTERS, query.f), {
+            workshop: ({ values }) => ({ partyId: { in: [...values] } }),
+            workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
+          }),
           query.siteId ? { siteId: query.siteId } : {},
           query.partyId ? { partyId: query.partyId } : {},
         ],

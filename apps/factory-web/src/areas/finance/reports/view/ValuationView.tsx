@@ -5,14 +5,16 @@ import Link from 'next/link'
 import { Download, MoreHorizontal, Search } from 'lucide-react'
 import { Banner, Card, DetailPopover, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Checkbox, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
+import { STOCK_VALUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { VALUATION_CATEGORIES, type Layers, type Valuation, type ValuationCategory, type ValuationRow } from '../api'
+import type { Layers, Valuation, ValuationRow } from '../api'
 import {
   basisPhrase,
   decimalText,
@@ -49,8 +51,6 @@ export interface ValuationModel {
   /** Today in Rome (the date field's latest day). */
   readonly today: string
   readonly address: ValuationAddress
-  /** The sites the person's stock is at (from a read of every site). */
-  readonly sites: ReadonlyArray<{ readonly id: string; readonly code: string }>
   readonly valuation: { readonly value: Valuation | null; readonly problem: string | null; readonly slow: boolean }
   /** When the shown answer was read (ms; said as "Read at 09:40": the DS AsOf speaks English only). */
   readonly readAt: number | null
@@ -67,8 +67,8 @@ export interface ValuationModel {
 
 export interface ValuationActions {
   onAsOf?: (day: string | null) => void
-  onSite?: (siteId: string | null) => void
-  onCategory?: (category: ValuationCategory | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onGroup?: (grouped: boolean) => void
   onSearch?: (text: string) => void
   onRetry?: () => void
@@ -92,8 +92,8 @@ const ValueCellContext = createContext<CellContext>({ howValued: null, asOfDay: 
 
 /**
  * SCR-239 — Finance › Reports › Finance reports (design finance.reports; FIN-039): stock valuation at any date — the
- * band (As at with the date field, as of, live, ⋯ Export this view / Print in a new tab), the scope (site, category,
- * grouped by category, search an item or lot with `/`), how the values are made (the stock ledger's bases; the
+ * band (As at with the date field, as of, live, ⋯ Export this view / Print in a new tab), the scope (grouped by
+ * category, search an item or lot with `/`, the filter bar), how the values are made (the stock ledger's bases; the
  * company's costing method is the accountant's and still to confirm with the accountant while UNDECIDED), the totals by
  * category, and the list: category, item, colour, lot (a link), site, quantity (and area, hides), value with "How this
  * lot is valued" on the value cell, unit cost, and what each value rests on. Values only with the cost grain: without
@@ -215,7 +215,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
   }
 
   const picked = (rows ?? []).filter((row) => selected.includes(rowId(row)))
-  const filtered = model.address.site !== null || model.address.category !== null || model.address.q !== null
+  const filtered = model.address.q !== null
   const search = (
     <Input
       size="sm"
@@ -235,8 +235,6 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       size="sm"
       onClick={() => {
         setTyped(null)
-        actions?.onSite?.(null)
-        actions?.onCategory?.(null)
         actions?.onSearch?.('')
       }}
     >
@@ -245,7 +243,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
   )
   const state = model.valuation.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.valuation.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
     filtered ? <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} /> : <EmptyState title={t('list.empty.title')} description={t('list.empty.body', { day: dayText(asOfDay ?? model.today) })} />
   ) : undefined
   const ownKeys: ListKey[] = [{ keys: ['/'], does: t('keys.search') }]
@@ -289,28 +287,6 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       </div>
 
       <div className="fw-frv-scope" role="group" aria-label={t('scope.label')}>
-        <label className="fw-frv-inline">
-          <span className="fw-frv-muted">{t('scope.site')}</span>
-          <Select size="sm" value={model.address.site ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-            <option value="">{t('scope.allSites')}</option>
-            {model.sites.map((site) => (
-              <option key={site.id} value={site.id}>
-                {site.code}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="fw-frv-inline">
-          <span className="fw-frv-muted">{t('scope.category')}</span>
-          <Select size="sm" value={model.address.category ?? ''} onChange={(event) => actions?.onCategory?.((event.target.value || null) as ValuationCategory | null)}>
-            <option value="">{t('scope.allCategories')}</option>
-            {VALUATION_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {t(`category.${category}`)}
-              </option>
-            ))}
-          </Select>
-        </label>
         <Checkbox checked={model.address.group} onChange={(event) => actions?.onGroup?.(event.target.checked)} label={t('scope.group')} />
         <span className="fw-frv-muted">{t('scope.privacy')}</span>
       </div>
@@ -380,6 +356,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
           columns={columns}
           count={rows ? t('list.count', { count: rows.length }) : '—'}
           search={search}
+          filter={listFilter(STOCK_VALUE_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onFilter?.(f), words: { category: (value) => t(`category.${value}`), valued: (value) => t(`valued.${value}`) } })}
           selection={{
             selected,
             onChange: setSelected,

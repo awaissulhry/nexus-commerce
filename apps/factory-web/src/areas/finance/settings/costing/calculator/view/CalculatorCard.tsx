@@ -5,7 +5,7 @@ import { Calculator } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
-import { formatDate, formatNumber } from '../../../../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatNumber } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { CalcView, OverheadRuleView, PrefillView } from '../api'
@@ -78,7 +78,7 @@ function Calc({ model, actions }: { model: CalculatorModel; actions?: Calculator
   const t = useT(CPM_NS)
   const locale = useLocale()
   const money = (value: string | null | undefined, currency: string | null) =>
-    model.can.cost && value !== undefined && value !== null ? formatNumber(Number(value), locale, currency ? { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 } : { maximumFractionDigits: 4 }) : null
+    model.can.cost && value !== undefined && value !== null ? (currency ? formatNumber(Number(value), locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }) : formatBareMoney(Number(value), locale, { maximumFractionDigits: 4 }) /* N18: noted, so the eye hides it */) : null
   const minutes = (value: string) => formatNumber(Number(value), locale, { maximumFractionDigits: 0 })
   const held = newHeld(model.can, model.busy)
   if (!model.can.view)

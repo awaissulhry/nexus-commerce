@@ -13,7 +13,8 @@ import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
  *    "ORD-2026-00042 · Order · Pista Racing · In production". While the search answers, the number is "being looked
  *    for"; when no record has it, the palette says so.
  *  - RECORDS (B-W2a-32): the person's records by number and name, typos forgiven (GET /search), at most 8, then "See
- *    all results" → the All results page. Only records the person may open; never money.
+ *    all results" → the All results page. Only records the person may open; never money. While the next query loads, the
+ *    last answer's rows stay on screen, inert, under a small busy hint (the skeleton only before the first answer).
  *  - PAGES: every page of the Office navigation the person may open, matched on its name and its area's name.
  */
 
@@ -49,6 +50,26 @@ export interface PaletteRecords {
   total: number
   /** The All results page for the query, or null. */
   allHref: string | null
+  /**
+   * While this query loads (loading · slow): the last answer the palette showed, for an earlier query. Its rows stay on
+   * screen, inert, until this query answers (stale-while-loading: the list no longer empties to a skeleton at every key,
+   * video look OFF-02). Absent or null: nothing was answered since the field was last too short — the skeleton shows.
+   */
+  last?: PaletteLastAnswer | null
+}
+
+/** An earlier query's answer, kept on screen while the next one loads. */
+export interface PaletteLastAnswer {
+  query: string
+  hits: readonly PaletteRecord[]
+  total: number
+  allHref: string | null
+}
+
+/** What stays on screen when the search moves on from `records` to a new query: its answer, or the one it still kept. */
+export function lastAnswerOf(records: PaletteRecords): PaletteLastAnswer | null {
+  if (records.state === 'ready') return { query: records.query, hits: records.hits, total: records.total, allHref: records.allHref }
+  return records.state === 'loading' || records.state === 'slow' ? (records.last ?? null) : null
 }
 
 export type PaletteResult =
@@ -56,9 +77,10 @@ export type PaletteResult =
   | { kind: 'label'; id: string; type: ScanType; text: string; ref: number; record: PaletteRecord | null; looking: boolean }
   | { kind: 'label-refused'; id: string; problem: ScanIdProblem; text: string; type: ScanType | null }
   | { kind: 'number'; id: string; text: string; looking: boolean }
-  | { kind: 'record'; id: string; record: PaletteRecord; group: 'exact' | 'records' }
+  // `stale`: an earlier query's row, shown while this query loads — drawn, never opened (an Enter waits for the answer).
+  | { kind: 'record'; id: string; record: PaletteRecord; group: 'exact' | 'records'; stale?: true }
   | { kind: 'records-state'; id: string; state: 'loading' | 'slow' | 'error' }
-  | { kind: 'all'; id: string; query: string; total: number; href: string }
+  | { kind: 'all'; id: string; query: string; total: number; href: string; stale?: true }
 
 export type PaletteGroup = 'labels' | 'exact' | 'records' | 'pages'
 
@@ -119,7 +141,7 @@ export function matchPages(pages: readonly PalettePage[], query: string): Palett
 function recordsFor(source: PaletteSource, trimmed: string): PaletteRecords | null {
   const records = source.records
   if (!records || records.state === 'idle' || trimmed === '') return null
-  return records.query === trimmed ? records : { ...records, state: records.state === 'slow' ? 'slow' : 'loading', hits: [], total: 0 }
+  return records.query === trimmed ? records : { ...records, state: records.state === 'slow' ? 'slow' : 'loading', hits: [], total: 0, last: lastAnswerOf(records) }
 }
 
 const sameNumber = (record: PaletteRecord, text: string) => record.number !== null && record.number.toUpperCase() === text.toUpperCase()
@@ -144,7 +166,12 @@ export function paletteResults(query: string, source: PaletteSource): PaletteRes
   // A number nobody has is said only once it was looked for (or where the palette has no record search at all).
   else if (/\d/.test(trimmed) && (source.records == null || waiting || records?.state === 'ready')) results.push({ kind: 'number', id: `number:${trimmed}`, text: trimmed, looking: waiting })
   if (records) {
-    if (records.state === 'loading' || records.state === 'slow' || records.state === 'error') results.push({ kind: 'records-state', id: 'records:state', state: records.state })
+    // The last answer's rows stay while this query loads (same ids: the rows stay in place); the skeleton only before any.
+    const kept = waiting && records.last && records.last.hits.length > 0 ? records.last : null
+    if (kept) {
+      for (const record of kept.hits) results.push({ kind: 'record', id: `record:${record.recordType}:${record.recordId}`, record, group: 'records', stale: true })
+      if (kept.allHref && kept.total > 0) results.push({ kind: 'all', id: 'records:all', query: kept.query, total: kept.total, href: kept.allHref, stale: true })
+    } else if (records.state === 'loading' || records.state === 'slow' || records.state === 'error') results.push({ kind: 'records-state', id: 'records:state', state: records.state })
     else {
       const shown = new Set(exact.map((record) => record.recordId))
       for (const record of records.hits) if (!shown.has(record.recordId)) results.push({ kind: 'record', id: `record:${record.recordType}:${record.recordId}`, record, group: 'records' })
@@ -161,9 +188,9 @@ export function hrefOf(result: PaletteResult): string | null {
     case 'page':
       return result.page.href
     case 'record':
-      return result.record.href
+      return result.stale ? null : result.record.href
     case 'all':
-      return result.href
+      return result.stale ? null : result.href
     case 'label':
       return result.record?.href ?? null
     default:
@@ -175,6 +202,9 @@ export function hrefOf(result: PaletteResult): string | null {
 export function isOpenable(result: PaletteResult): boolean {
   return hrefOf(result) !== null
 }
+
+/** An earlier query's row kept on screen while this query loads. */
+export const isStale = (result: PaletteResult): boolean => (result.kind === 'record' || result.kind === 'all') && result.stale === true
 
 /** The next highlighted index for an arrow key, wrapping; -1 when there is nothing. */
 export function moveHighlight(current: number, count: number, step: 1 | -1): number {

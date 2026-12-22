@@ -50,7 +50,7 @@ import { designDockedThread } from '../../../_shared/record-frame/fixtures'
 
 type Case = { kind: 'list'; role: RoleCase; list: ClaimsListModel } | { kind: 'record'; role: RoleCase; record: ClaimRecordModel }
 
-const NO_FILTERS = { q: '', kind: null, receipt: null, lot: null }
+const NO_FILTERS = { q: '', f: '', receipt: null, lot: null }
 
 function listCase(role: RoleCase, over: Partial<ClaimsListModel> = {}): Case {
   const can = canFor(role)
@@ -59,7 +59,7 @@ function listCase(role: RoleCase, over: Partial<ClaimsListModel> = {}): Case {
   return {
     kind: 'list',
     role,
-    list: { prefix: PREFIX, can, view: 'open', filters: NO_FILTERS, chips: { receipt: null, lot: null }, counts: COUNTS, countsProblem: null, asOf: NOW, live: 'live', updates: 0, notice: null, ret: null, timeZone: TIME_ZONE, ...over, rows: shown },
+    list: { prefix: PREFIX, can, view: 'open', filters: NO_FILTERS, chips: { receipt: null }, counts: COUNTS, countsProblem: null, asOf: NOW, live: 'live', updates: 0, notice: null, ret: null, timeZone: TIME_ZONE, ...over, rows: shown },
   }
 }
 
@@ -133,13 +133,13 @@ export const designScreen = defineDesignScreen<Case>({
     // ---- the list ----
     { id: 'open', label: 'Open returns and claims with their values (buyer)', model: listCase('buyer'), note: 'The default view: every claim not settled yet. Tiles are saved filters; the value column is the cost grain.' },
     { id: 'tile-waiting', label: 'Tile: waiting for the supplier (sent)', model: listCase('buyer', { view: 'sent', rows: only('SENT') }) },
-    { id: 'tile-credit', label: 'Tile: credit expected (accepted, asking a credit note)', model: listCase('buyer', { view: 'accepted', rows: only('ACCEPTED') }) },
-    { id: 'tile-closed', label: 'Tile: closed (the tile counts this month; the list shows every closed one)', model: listCase('buyer', { view: 'closed', rows: only('CLOSED') }) },
+    { id: 'tile-credit', label: 'Tile: credit expected (accepted, asking a credit note)', model: listCase('buyer', { view: 'credit', rows: only('ACCEPTED') }) },
+    { id: 'tile-closed', label: 'Tile: closed this month', model: listCase('buyer', { view: 'closedMonth', rows: only('CLOSED') }) },
     { id: 'all-states', label: 'Rows ▾ Every state, cancelled and closed included', model: listCase('buyer', { view: 'all', rows: { items: ROWS, more: true, problem: null } }) },
-    { id: 'receipt-filter', label: 'Opened from a receipt: its claims in every state, the chip says which receipt', model: listCase('warehouse', { view: 'all', filters: { ...NO_FILTERS, receipt: RECEIPT.id }, chips: { receipt: RECEIPT.number, lot: null }, rows: { items: ROWS.slice(0, 2), more: false, problem: null } }) },
-    { id: 'lot-filter', label: 'Opened from a lot: its claims, the chip names the lot', model: listCase('warehouse', { view: 'all', filters: { ...NO_FILTERS, lot: LOTS.leather.id }, chips: { receipt: null, lot: LOTS.leather.code }, rows: { items: ROWS.filter((row) => row.lots.some((lot) => lot.id === LOTS.leather.id)), more: false, problem: null } }) },
-    { id: 'lot-filter-unknown', label: 'A lot filter whose code is not known yet: "This lot"', model: listCase('buyer', { view: 'all', filters: { ...NO_FILTERS, lot: LOTS.pads.id }, rows: { items: [], more: false, problem: null } }) },
-    { id: 'kind-returns', label: 'Returns only (the kind filter, with its chip)', model: listCase('buyer', { filters: { ...NO_FILTERS, kind: 'RETURN' }, rows: { items: OPEN_ROWS.filter((row) => row.kind === 'RETURN'), more: false, problem: null } }) },
+    { id: 'receipt-filter', label: 'Opened from a receipt: its claims in every state, the chip says which receipt', model: listCase('warehouse', { view: 'all', filters: { ...NO_FILTERS, receipt: RECEIPT.id }, chips: { receipt: RECEIPT.number }, rows: { items: ROWS.slice(0, 2), more: false, problem: null } }) },
+    { id: 'lot-filter', label: 'Opened from a lot: its claims, the filter bar names the lot', model: listCase('warehouse', { view: 'all', filters: { ...NO_FILTERS, lot: LOTS.leather.id }, filter: `lot:${LOTS.leather.id}`, rows: { items: ROWS.filter((row) => row.lots.some((lot) => lot.id === LOTS.leather.id)), more: false, problem: null } }) },
+    { id: 'lot-filter-unknown', label: 'A lot without claims', model: listCase('buyer', { view: 'all', filters: { ...NO_FILTERS, lot: LOTS.pads.id }, filter: `lot:${LOTS.pads.id}`, rows: { items: [], more: false, problem: null } }) },
+    { id: 'kind-returns', label: 'Returns only (the filter bar)', model: listCase('buyer', { filters: { ...NO_FILTERS, f: 'kind:RETURN' }, filter: 'kind:RETURN', rows: { items: OPEN_ROWS.filter((row) => row.kind === 'RETURN'), more: false, problem: null } }) },
     { id: 'selection', label: 'Rows selected: Export N (CSV)', model: listCase('buyer', { selected: OPEN_ROWS.slice(0, 3).map((row) => row.id) }) },
     { id: 'live-updates', label: 'Live: 2 updates waiting behind "Show"', model: listCase('buyer', { updates: 2 }) },
     { id: 'warehouse', label: 'Warehouse: Return to supplier, no money (no value column)', model: listCase('warehouse') },

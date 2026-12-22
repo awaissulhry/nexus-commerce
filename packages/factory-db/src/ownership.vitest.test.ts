@@ -56,6 +56,7 @@ describe('model ownership', () => {
       'BasketFlag', // owb-fl0 (schema wave "floor baskets 2"): a basket's "Do this first" mark (baskets.json)
       'BasketMove', // owb-b1 (order workflow schema wave): a basket moved by hand (baskets.json)
       'BasketRouteEdit', // owb-b1: a step of one basket's route changed (baskets.json)
+      'BasketTrack', // S5 N26 (owner round 2026-12-17): who had which basket, append-only (baskets.json)
       'BomLine',
       'BomLineAlternate',
       'BomLineColour',
@@ -90,6 +91,8 @@ describe('model ownership', () => {
       'ChangeOrder',
       'ChangeOrderItem',
       'ChangeRequest',
+      'ChatFloorBridge', // S5 N23 (owner round 2026-12-17): a chat with the brand the office opened with the floor (chat.json)
+      'ChatFloorMember', // S5 N23: a floor person in it, under the name the brand reads (chat.json)
       'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
       'ChatGroupMember', // owr-b-1 DB-A (chat.json)
       'ChatMention', // owr-b-1 DB-A (chat.json)
@@ -145,6 +148,7 @@ describe('model ownership', () => {
       'Department', // owb-b1: a department of the factory (product.json)
       'DepositCancellationRule',
       'DepositRequest',
+      'DesignerShare', // N22: what the brand shares with the designers (brand-privacy.json)
       'Device',
       'DeviceEnrolment',
       'DigestSetting',
@@ -342,12 +346,14 @@ describe('model ownership', () => {
       'OrderDeliverTo', // owr-b-1: "Deliver directly", one order's delivery copy (brand-book.json)
       'OrderFreezeRule',
       'OrderGate',
+      'OrderLineAsk', // s2-lines-tabs: a new line the customer asks for after Confirm (portal-sales.json)
       'OrderLineColumnUse', // owb-b1: a customer's own column used on a record (order-columns.json)
       'OrderLineOwnValue', // owb-b1: a customer's own column value on a line (order-columns.json)
       'OrderLineStructureKept', // owb-ssw: what an order line kept at its first print (structures.json)
       'OrderPortalPerson', // owr-b-1 DB-A: the portal people of an order (chat.json)
       'OrderPriceAcceptance', // B-OM-019: a price difference accepted by hand (sales-brand-prices.json)
       'OrderPrint', // owb-b1: a print of an order's work papers (production.json)
+      'OrderSeen', // N15 (s3-page): when a person last opened an order or a request (sales.json)
       'OrderStructure', // owb-ssw: an order structure (structures.json)
       'OrderStructureOverride', // owb-ssw: one order's structure by hand (structures.json)
       'OrderStructureRule', // owb-ssw: a rule that gives an order line its structure (structures.json)
@@ -513,6 +519,7 @@ describe('model ownership', () => {
       'ReturnLabel',
       'ReturnLine',
       'ReturnPolicy',
+      'ReturnPriceProposal', // s4 (returns grid schema wave): the two amounts of a return row (returns.json)
       'ReturnReceipt',
       'ReworkOrder',
       'RibaBatch',
@@ -544,6 +551,7 @@ describe('model ownership', () => {
       'SalesOrderLineRoute', // owb-pd2w: an order line's route choice (product.json)
       'SalesOrderLineSize',
       'SalesOrderMilestone',
+      'SalesOrderStepSet', // N16 (s3-steps): the step the office set by hand, its history (sales.json)
       'SalesSettings',
       'SampleComment',
       'SampleMeasurement',
@@ -650,6 +658,7 @@ describe('model ownership', () => {
       'TeamDayMissing', // owb-fl-lm4 (S5 LM round): a team's "People missing today" (baskets.json)
       'TeamInbox',
       'TeamMember',
+      'TeamRoom', // S5 N24: the room of one team (chat.json)
       'TechnicalFile',
       'TechnicalFileItem',
       'Tenant',
@@ -932,6 +941,8 @@ describe('model ownership', () => {
           'TeamDayMissing',
           // owr-s5-c15 (#2671): the floor person who let a basket work on under a hold (HoldPass), purpose PRODUCTION (as BasketFlag).
           'HoldPass',
+          // S5 N26 (owner round 2026-12-17): who had which basket — to, from and by whom (BasketTrack), purpose PRODUCTION (as BasketMove).
+          'BasketTrack',
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!

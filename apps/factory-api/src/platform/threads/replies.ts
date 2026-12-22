@@ -21,6 +21,9 @@ import { otherCustomers } from '../email-out/mis-send/check'
 import { aboutProblems, aboutShapeProblems, type About } from './about'
 // B-CP-020: a reply whose words look like a price is held once with a warning (Send it anyway: pricesInWordsOk).
 import { pricesInWordsHeld } from './threads'
+// Session 5 (Owner round 2026-12-17, N23): a chat the office opened with the floor — the floor never reads a price.
+import { floorPriceHeld } from './threads'
+import { isFloorBridge } from './chat/bridge-walls'
 // owr-s1-3 s3.2: @ mentions in the shared chat (ChatMention rows; the bell for the office people who may read it).
 import { chatMentionProblems, mentionPlanIn, writeChatMentions } from './chat/mentions'
 
@@ -134,6 +137,13 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   if (!mayShare(record.type)) throw notShareableRefusal()
   if (scope.partyId === null) throw replyRefusal('NO_PARTY')
   if (existing && existing.status !== 'OPEN') throw replyRefusal('CLOSED')
+  // ---- session 5 N23: floor people read a chat the office opened with the floor (a bridge) — words that look like a price are held
+  // HARD there (409 refusal/FLOOR_PRICE, as a note for the floor: no "send it anyway", `pricesInWordsOk` does not lift it).
+  if (record.type === 'ChatGroup' && (await caller.withClient((client) => isFloorBridge(client, record.id)))) {
+    const held = floorPriceHeld(draft.bodyText)
+    if (held) throw held
+  }
+  // ---- end session 5
   // ---- B-CP-020 (customer page plan O5, L3): words that look like a price, held once with a warning (no amount repeated).
   const priced = pricesInWordsHeld(draft.bodyText, 'reply', record.type, input.pricesInWordsOk)
   if (priced) throw priced

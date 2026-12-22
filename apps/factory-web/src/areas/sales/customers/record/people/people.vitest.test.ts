@@ -17,6 +17,8 @@ import { partyUsageSchema, type PartyUsage, type RidersView } from './api'
 import { riderMenu, riderRows, ridersAnswer } from './riders'
 import type { ProfileRow, ProfilesView } from '../../../mtm/api'
 import { ROWS as MTM_ROWS } from '../../../mtm/demo/fixtures'
+import { riderOrdersHref, segmentOf } from '../../../mtm/model' // video fix PR-1 (O2)
+import { profileFromAddress } from '../../../orders/model' // video fix PR-1 (O2)
 import { partyUsageAnswer } from '@nexus/factory-domain/parties/usage'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -471,7 +473,25 @@ describe('Riders & measurements on the tab, Made-to-measure\'s windows in place 
   it('Review, New revision and Book a fitting are exact doors to the profile; a rider\'s orders by its profile', () => {
     const own = riderRows({ kind: 'PERSON', partyId: 'p-r', partyName: 'Marco Valli', contacts: [], profiles: [{ ...MTM_ROWS[0]!, id: 'pr-9' }], riders: null })[0]!
     const hrefs = riderMenu(own, { can: peopleCan(['parties.view', 'orders.view', 'sales.measurements.view', 'sales.mtm.review', 'sales.fittings.manage']), prefix: '/w/DEMO', status: 'ACTIVE' }).flatMap((item) => (item.href ? [item.href] : []))
-    expect(hrefs).toEqual(['/w/DEMO/sales/made-to-measure/pr-9?do=review', '/w/DEMO/sales/made-to-measure/pr-9?do=fitting', '/w/DEMO/sales/orders?profile=pr-9'])
+    // Video fix PR-1 (O2): the rider's orders open Made-to-measure › Orders, which keeps `profile` (F-SA-222) — the Orders sheet has no such term.
+    expect(hrefs).toEqual(['/w/DEMO/sales/made-to-measure/pr-9?do=review', '/w/DEMO/sales/made-to-measure/pr-9?do=fitting', '/w/DEMO/sales/made-to-measure?profile=pr-9'])
+  })
+
+  it('video fix PR-1 (O2): every rider door to its orders opens Made-to-measure › Orders, the page that reads `profile`', () => {
+    // The ⋯ of a rider with several profiles names each garment, each its own door.
+    const many = riderRows({ kind: 'PERSON', partyId: 'p-r', partyName: 'Marco Valli', contacts: [], profiles: [{ ...MTM_ROWS[0]!, id: 'pr-1' }, { ...MTM_ROWS[0]!, id: 'pr-2', garmentType: 'GLOVES' }], riders: null })[0]!
+    const doors = riderMenu(many, { can: peopleCan(['parties.view', 'orders.view', 'sales.measurements.view']), prefix: '/w/DEMO', status: 'ACTIVE' }).filter((item) => item.id.startsWith('orders-'))
+    expect(doors.map((item) => item.href)).toEqual(['/w/DEMO/sales/made-to-measure?profile=pr-1', '/w/DEMO/sales/made-to-measure?profile=pr-2'])
+    // The profile line's "n open orders" is the same door.
+    const view = source('../view/people/RidersSection.tsx')
+    expect(view).toContain('<Link className="fw-ca-lk" href={riderOrdersHref(model.prefix, profile.id)}>')
+    expect(view).not.toContain('/sales/orders?profile=')
+    expect(source('./riders.ts')).not.toContain('/sales/orders?profile=')
+    // That page opens its Orders segment on `profile` and its sheet reads it (F-SA-222).
+    const profile = '0190f0e2-0000-7000-8000-000000000003'
+    const page = new URL(riderOrdersHref('/w/DEMO', profile), 'http://x')
+    expect([page.pathname, segmentOf(page.searchParams, { ordersView: true }), profileFromAddress(page.searchParams)]).toEqual(['/w/DEMO/sales/made-to-measure', 'orders', profile])
+    expect(source('../../../orders/list/use-orders-sheet.ts')).toContain('const profile = profileFromAddress(params)')
   })
 
   it('a profile line says its record, size, day and state — never a measurement value', () => {
@@ -505,7 +525,7 @@ describe('Add rider… and Change team… (W2.3)', () => {
 
   it('the half-failure: the rider was made, not yet under the team — said in words, and Try again sends only the team change', () => {
     expect(say('en')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('Marco Valli was made, not yet under Moda Demo: Try again.')
-    expect(say('it')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('Marco Valli è stato creato, ma non è ancora sotto Moda Demo: riprova.')
+    expect(say('it')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('La scheda di Marco Valli è creata, ma non è ancora sotto Moda Demo: riprova.')
     const container = readFileSync(new URL('./use-people-tab.ts', import.meta.url), 'utf8')
     // A made rider is kept by the window: the next try skips the create and sends only PUT /parties/:rider/team.
     expect(container).toContain('let rider = dialog.made ?? (dialog.picked ?')

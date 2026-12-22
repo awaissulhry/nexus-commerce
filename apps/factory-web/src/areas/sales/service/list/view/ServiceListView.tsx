@@ -4,14 +4,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Copy, MoreHorizontal, Plus, X } from 'lucide-react'
 import { Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
-import { CASE_KINDS, COVER_STATES } from '@nexus/factory-domain/sales/service/rules'
+import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { listFilter } from '../../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Freshness } from '../../../../quality/_shared/parts'
-import type { CaseKind, CaseRow, CaseView, CoverState } from '../../api'
-import { chipsOf, isFiltered, pageNotices, personPhrase, recordHref, rowVerbHeld, SAVED_ROWS, tileValue, TILES, HOME_ADDRESS, type RowVerb } from '../../model'
+import type { CaseRow } from '../../api'
+import { besideBar, chipsOf, pageNotices, personPhrase, recordHref, rowVerbHeld, SAVED_ROWS, SERVICE_BAR, tileValue, TILES, HOME_ADDRESS, type RowVerb } from '../../model'
 import { CoverTag, isPageKey, KindTag, NoticeLine, PriorityTag, ServiceMessages, StatusPill, useWords } from '../../parts'
 import type { ServiceListActions, ServiceListModel } from '../view-model'
 import { NewCaseDialog } from './NewCaseDialog'
@@ -22,7 +23,7 @@ export type { ServiceListActions, ServiceListModel } from '../view-model'
  * SCR-217 — Sales › After-sales › Warranty & service (design sales.service, a workspace list): the band (one sentence, the
  * freshness and live state, ⋯, New case `c`), the notices (one at a time, the most serious first, the rest behind "N more"),
  * the tiles (New · Waiting for the customer · Waiting for a part: each a saved row of the API whose chip lands in the filter
- * row), Rows ▾ / Kind ▾ / Cover ▾ and the search, every filter a chip with ✕ and Clear all, then the shared list frame: Case
+ * row), Rows ▾ and the search (each a chip with ✕ and Clear all), the filter bar (N33), then the shared list frame: Case
  * (a real link), Customer or rider, Garment serial, Style, Cover (legal guarantee / factory guarantee / out of cover, decided
  * or suggested), Status, Opened, Owner, Kind and the row's ⋯ (Open · Open in a new tab · Make RMA · Make repair · Close · Copy
  * number), each verb held before the click with why. Selection: Copy N numbers and the frame's Export N. Cause and SLA are
@@ -112,24 +113,6 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
         </span>
       ) : null
     const KindCell = ({ data }: ICellRendererParams<CaseRow>) => (data ? <KindTag kind={data.kind} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<CaseRow>) => {
-      if (!data) return null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
-            { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
-            verbItem(data, 'return', t('row.makeReturn')),
-            verbItem(data, 'repair', t('row.makeRepair')),
-            { ...verbItem(data, 'close', t('row.close')), tone: 'danger' as const },
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
     // The colIds are the export source's columns (apps/factory-api platform/exports/sources/service-cases.ts).
     return [
       { colId: 'case', headerName: t('col.case'), minWidth: 170, flex: 1.2, valueGetter: (params) => params.data?.number ?? '', cellRenderer: CaseCell },
@@ -141,7 +124,17 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
       { colId: 'opened', headerName: t('col.opened'), minWidth: 104, flex: 0.5, valueGetter: (params) => (params.data ? day(params.data.openedAt) : '') },
       { colId: 'owner', headerName: t('col.owner'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? (say(personPhrase(model.people, params.data.ownerId, model.me)) ?? '') : '') },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 104, flex: 0.5, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CaseRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
+          { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
+          verbItem(data, 'return', t('row.makeReturn')),
+          verbItem(data, 'repair', t('row.makeRepair')),
+          { ...verbItem(data, 'close', t('row.close')), tone: 'danger' as const },
+          { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+        ],
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, day, model.prefix, model.can, model.people, model.me, offline])
@@ -155,7 +148,8 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
       </div>
     )
 
-  const filtered = isFiltered(model.address)
+  const filtered = besideBar(model.address)
+  const barTerm = SERVICE_BAR.term(model.address) // N33
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
   const newButton = (
@@ -173,7 +167,7 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 ? (
+  ) : rows !== null && rows.length === 0 && (filtered || !barTerm) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -193,26 +187,10 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
   const notices = pageNotices(rows, model.rows.more, model.prefix, new Set(model.dismissed))
   const tools = (
     <>
-      <Select size="sm" aria-label={t('list.rows')} value={model.address.view} onChange={(event) => actions?.onAddress?.({ view: event.target.value as CaseView })}>
+      <Select size="sm" aria-label={t('list.rows')} value={model.address.view} onChange={(event) => actions?.onAddress?.(SERVICE_BAR.view(model.address, event.target.value))}>
         {SAVED_ROWS.map((view) => (
           <option key={view} value={view}>
             {t(`view.${view}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as CaseKind | null })}>
-        <option value="">{t('list.allKinds')}</option>
-        {CASE_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.coverLabel')} value={model.address.cover ?? ''} onChange={(event) => actions?.onAddress?.({ cover: (event.target.value || null) as CoverState | null })}>
-        <option value="">{t('list.allCovers')}</option>
-        {COVER_STATES.map((cover) => (
-          <option key={cover} value={cover}>
-            {t(`cover.${cover}`)}
           </option>
         ))}
       </Select>
@@ -249,7 +227,7 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           label: t(`tile.${tile}`),
           value: tileValue(model.counts, tile),
           hint: model.countsFailed ? t('tile.failed') : t(`tile.hint.${tile}`),
-          onClick: () => actions?.onAddress?.({ view: model.address.view === tile ? HOME_ADDRESS.view : tile }),
+          onClick: () => actions?.onAddress?.(SERVICE_BAR.view(model.address, model.address.view === tile ? HOME_ADDRESS.view : tile)),
           active: model.address.view === tile,
         }))}
       />
@@ -287,6 +265,8 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
           />
         }
         tools={tools}
+        // N33: the customer, the status, the kind, the owner, the priority, the product, the day it opened, the cover.
+        filter={listFilter(SERVICE_FILTERS, { term: barTerm, onTerm: (term) => actions?.onAddress?.(SERVICE_BAR.change(model.address, term)), words: { status: (value) => t(`status.${value}`), kind: (value) => t(`kind.${value}`), priority: (value) => t(`priority.${value}`), cover: (value) => t(`cover.${value}`) } })}
         selection={{
           selected,
           onChange: setSelected,

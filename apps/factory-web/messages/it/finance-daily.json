@@ -292,21 +292,9 @@
         "body": "I rimborsi nascono da note di credito e dal credito dei clienti.",
         "title": "Ancora nessun rimborso"
       },
-      "closed": {
-        "body": "Qui compaiono i rimborsi annullati prima di farli o stornati perché registrati per errore.",
-        "title": "Nulla di annullato o stornato"
-      },
-      "due": {
-        "body": "Qui compaiono i rimborsi registrati da fare entro un giorno.",
-        "title": "Nessun rimborso da fare"
-      },
       "open": {
         "body": "Nessuna nota di credito restituisce denaro già pagato e nessun rimborso è da fare.",
         "title": "Nulla da rimborsare"
-      },
-      "paid": {
-        "body": "Qui compaiono i rimborsi fatti con il riferimento della banca.",
-        "title": "Nessun rimborso fatto"
       }
     },
     "failed": "Non è stato possibile caricare i rimborsi",
@@ -352,10 +340,7 @@
     "rowMenu": "Azioni del rimborso",
     "rows": {
       "all": "Tutti i rimborsi",
-      "closed": "Annullati o stornati",
-      "due": "Da fare",
-      "open": "Da fare ora",
-      "paid": "Fatti"
+      "open": "Da fare ora"
     },
     "rowsLabel": "Quali rimborsi",
     "state": {
@@ -367,7 +352,11 @@
     },
     "tile": "Rimborsi da fare",
     "tileHint": "Da fare: {due} · note da rimborsare: {notes}",
-    "title": "Rimborsi"
+    "title": "Rimborsi",
+    "source": {
+      "CREDIT_NOTE": "Una nota di credito",
+      "PAYMENT": "Un pagamento in eccesso"
+    }
   },
   "returnCredit": {
     "after": "Dopo l’emissione, una nota che restituisce denaro già pagato compare in Incassi › Rimborsi da fare.",

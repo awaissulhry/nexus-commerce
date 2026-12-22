@@ -18,6 +18,7 @@ import { revisionToAskOf } from '../../revised-order-ask'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
 import { acceptedChangeOf, AGREEMENT_TONE, agreementOf, SIGNED_TONE, signedCheckOf, type AgreementState } from '../agreement'
 import './changes.css'
+import { ProofAskDoor } from '../../proof/view/ProofAskDoor' // owr-s3-asks
 import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2; owr-s2-16b: its bare button in the head
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
@@ -226,6 +227,8 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   // went back to "Waits") nor on a cancelled or closed order (the press met the server's raw "SO-… is cancelled.").
   const gone = order.status === 'CANCELLED' || order.status === 'CLOSED'
   const send = flow.design.may && !gone && flow.design.state !== 'APPROVED' ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
+  // owr-s3-asks (N14 item 7): the proof of a made-to-measure line, asked on the line.
+  const proof = model.proofLines && model.proofLines.length > 0 ? <ProofAskDoor key="ask-proof" lines={model.proofLines} onAsk={actions?.onAskProof} /> : null
   const portal = order.chain.portalOrder ?? null
   const quote = order.chain.quote
   const theirs = portal
@@ -246,7 +249,7 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   // make one (the price grain) — never a "Not made yet" block for a reader who can do nothing with it (P has none).
   const paper = confirmation !== null && (confirmation.versions.length > 0 || model.can.price)
   return (
-    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send].filter((door) => door !== null)}>
+    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send, proof].filter((door) => door !== null)}>
       {flow.design.problem ? <Banner tone="danger" title={f(flow.design.problem) /* gh-s1-words-2 (E8): always a key of ours */} /> : null}
       {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
       {flow.design.linkOnce ? (

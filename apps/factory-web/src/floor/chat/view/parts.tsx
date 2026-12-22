@@ -1,7 +1,9 @@
 'use client'
 
+import { StoreImage } from '../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
+import { DEAD_MARGIN_MS } from '../../../lib/store-address/address' // FR-10 (R3 #4): the one margin of a signed address
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
+import { Camera, FileText, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 // owr-s5-25 step 2: S1's bars part (the recording strip's and the office bubble's `.fw-rt-bars`) and how far a note has played.
@@ -13,6 +15,7 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
+import { DashTag } from '../../../lib/record-thread/parts/FloorMarks' // session 5 N23 N24
 import { BasketPic } from '../../basket/parts'
 import type { FloorChatFile, Mention, MessageKind } from '../api'
 import { voiceLengthOf, type FloorListRow } from '../model'
@@ -36,6 +39,8 @@ import '../chat.css'
  *                 the store kept: owr-s5-9); a stale link is read again, then it plays. owr-s5-25 step 2 (look S5-3 (7); P v2.css:536
  *                 `.bars`, :559 `.fl .bars{height:32px}`): the bars are S1's part — thin 2 px bars 3 px apart, faded at both ends, a
  *                 32 px strip — and the played part fills blue from the LEFT as the sound runs (how far it is of its length)
+ *   PaperBlock    session 5 N24: a paper in a bubble — its short type, never its name; a tap opens it; "Waits for the office" (N23: my paper in
+ *                 a chat with the brand, or the brand's own, of which the floor reads nothing: PaperWaits)
  *   HitThumb      owr-s5-8: a found photo's own picture, or the voice mark (prototype chat.js:89 hitRow)
  *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow); owr-s5-9: a voice hit's length
  */
@@ -45,7 +50,10 @@ import '../chat.css'
  * `.fl .cd-head .pic` round): a basket's chat in the list and in its head wears the basket's picture — the floor's picture part (BasketPic,
  * as ForYouList and the rows draw it), 48 px, round; the part's shirt mark when the basket has none. Its words stay the row's (hidden).
  */
-export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> }) {
+export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> & Partial<Pick<FloorListRow, 'kind'>> }) {
+  // Session 5 (design floor-chats): a chat with the brand wears the violet factory tile, the team's room the pink people tile.
+  if (row.kind === 'BRIDGE') return <ChatPicture picture={{ kind: 'GROUP', tone: 'violet', icon: 'factory', photoFileId: null }} door="floor" title={row.title} />
+  if (row.kind === 'TEAM') return <ChatPicture picture={{ kind: 'GROUP', tone: 'pink', icon: 'users', photoFileId: null }} door="floor" title={row.title} />
   if (!row.basket) return <ChatPicture picture={null} door="floor" title={row.title} floor />
   return (
     <span className="fw-fchat-bpic" aria-hidden="true">
@@ -89,7 +97,7 @@ export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
   return (
     <div className="fw-fchat-photo">
       {file.src ? (
-        <img src={file.src} alt={t('feed.photo')} decoding="async" />
+        <StoreImage src={file.src} alt={t('feed.photo')} decoding="async" />
       ) : (
         <span className="fw-fchat-held">
           <ImageIcon aria-hidden />
@@ -100,7 +108,68 @@ export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
   )
 }
 
-const linkStale = (file: FloorChatFile, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) <= now
+/**
+ * A voice note's or a paper's link that ran out: read again before it is used. FR-10 (fix round 2026-12-21, R3 #4): 5 s before its end
+ * (DEAD_MARGIN_MS, the store-address rule of every picture, sound and film) — the request of the sound takes a moment too; before, a tap
+ * in the last seconds handed the element an address that died on the way (no sound, no word).
+ */
+export const linkStale = (file: Pick<FloorChatFile, 'expiresAt'>, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) - DEAD_MARGIN_MS <= now
+
+/**
+ * Session 5 N24 — a paper in a bubble: its short type ("PDF", never its name: it could name a person or a customer) and what still waits. A
+ * tap opens it in its own tab; a link that ran out is read again first, then it opens.
+ */
+export function PaperBlock({ file, t, onStale }: { file: FloorChatFile; t: Translate; onStale: () => void }) {
+  const openNext = useRef(false)
+  useEffect(() => {
+    if (!openNext.current || !file.src) return
+    openNext.current = false
+    window.open(file.src, '_blank', 'noopener')
+  }, [file.src])
+  const type = t(file.type ? `fileType.${file.type}` : 'feed.file')
+  const waits = file.waitsForOffice ? <DashTag>{t('feed.waitsOffice')}</DashTag> : null
+  if (!file.src) {
+    return (
+      <div className="fw-fchat-paper">
+        <FileText aria-hidden />
+        <span>{waits ? type : t('feed.fileHeld')}</span>
+        {waits}
+      </div>
+    )
+  }
+  return (
+    <div className="fw-fchat-paper">
+      <a
+        className="fw-fchat-paper-open"
+        href={file.src}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={t('feed.openFile', { type })}
+        onClick={(event) => {
+          if (!linkStale(file, Date.now())) return
+          event.preventDefault()
+          openNext.current = true
+          onStale()
+        }}
+      >
+        <FileText aria-hidden />
+        <b>{type}</b>
+      </a>
+      {waits}
+    </div>
+  )
+}
+
+/** Session 5 N23 — a paper of the customer that waits for the office: the floor reads that there is one, nothing of it. */
+export function PaperWaits({ t }: { t: Translate }) {
+  return (
+    <div className="fw-fchat-paper">
+      <FileText aria-hidden />
+      <span>{t('feed.file')}</span>
+      <DashTag>{t('feed.waitsOffice')}</DashTag>
+    </div>
+  )
+}
 
 export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Translate; onStale: () => void }) {
   const audio = useRef<HTMLAudioElement>(null)
@@ -174,8 +243,16 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
  * v2.css:642 `.fl .cd-row .pic`, `.fl .cav`): a photo its own picture from the short link the search gives (the camera mark while there
  * is none — still checked, or a server before owr-s5-8 — or when the link no longer loads); a voice message the mic on success-soft.
  */
-export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE'; file: FloorChatFile | null }) {
+export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE' | 'FILE'; file: FloorChatFile | null }) {
   const [broken, setBroken] = useState<string | null>(null)
+  // Session 5 N24: a paper (never drawn, never named)
+  if (kind === 'FILE') {
+    return (
+      <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
+        <FileText />
+      </span>
+    )
+  }
   if (kind === 'VOICE') {
     return (
       <span className="fw-cp-pic fw-fchat-pic is-voice" aria-hidden="true">
@@ -186,7 +263,7 @@ export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE'; file: FloorC
   const src = file?.src && file.src !== broken ? file.src : null
   return (
     <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-      {src ? <img src={src} alt="" decoding="async" onError={() => setBroken(src)} /> : <Camera />}
+      {src ? <StoreImage src={src} alt="" decoding="async" onError={() => setBroken(src)} /> : <Camera />}
     </span>
   )
 }
@@ -202,6 +279,14 @@ export function HitWords({ kind, text, q, seconds, t }: { kind: MessageKind; tex
       <>
         <Mic size={14} aria-hidden />
         {seconds !== null ? t('find.voiceLength', { length: voiceLengthOf(seconds) }) : t('find.voice')}
+      </>
+    )
+  }
+  if (kind === 'FILE') {
+    return (
+      <>
+        <FileText size={14} aria-hidden />
+        {text.trim() ? <Marked text={text} q={q} /> : t('row.file')}
       </>
     )
   }

@@ -1,0 +1,29 @@
+/* Session 2 PR 4 (design 3, 6 and 7) — the customer's Lines tab: the sheet runs from edge to edge of the page's room (like the draft's and the
+   studio's sheets), the words above it and the cards under it keep the page's own gutter. */
+.fw-pord-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+.fw-pord-linessheet {
+  min-width: 0;
+  border-block: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+}
+/* the conversation is not beside it: both sides are free (the main area's own padding, portal-shell.css .fw-pmain); on a phone the lines are
+   cards, inside the page's gutter */
+@media (min-width: 720px) {
+  .fw-pord-linessheet {
+    margin-inline-start: calc(-1 * var(--nds-space-30));
+  }
+  .fw-prf:is(:not(.has-thread), .is-hidden, [data-mode='stacked']) .fw-pord-linessheet {
+    margin-inline-end: calc(-1 * var(--nds-space-30));
+  }
+}
+@media (max-width: 719px) {
+  .fw-pord-linessheet {
+    border: 0;
+    background: none;
+  }
+}

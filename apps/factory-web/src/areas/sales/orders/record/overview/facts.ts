@@ -1,3 +1,4 @@
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes' // F-OO-210: the office note's limit
 import { BULK_LIMITS } from '@nexus/factory-domain/views/bulk/rules' // F-OO-210
 import type { Order } from '../../api'
@@ -6,6 +7,7 @@ import { depthEditHeld, type DepthCan } from '../../depth/model'
 import { isFinal, romeToday, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import { INTL_LOCALE, type Locale } from '../../../../../lib/i18n/locales'
 import { languageName } from '../../../../_shared/reasons/model'
+import { piecesToMake } from '../lines/office-model' // next round B11: the ONE rule of the order's pieces
 
 /**
  * F-OO-209 (order overview 11-design §7; Owner §7) — Order facts: only the facts found nowhere else on the Overview, each changeable
@@ -43,8 +45,9 @@ export function factsDoorsOf(order: Order, input: { readonly can: OrderAbilities
 /** Where the order ships, as one line (the order's own address); null: none written. */
 export const shipToOf = (order: Pick<Order, 'shipTo'>): string | null => addressLineOf(order.shipTo as Record<string, unknown> | null | undefined)
 
-/** owr-s2-ov3 (BLOCKS A18): the Ship to fact's words — the address, "To follow" (made with "Address later": shipTo null), else —. */
-export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (shipToFollows(order) ? { key: 'facts.shipToFollows' } : (shipToOf(order) ?? '—'))
+/** owr-s2-ov3 (BLOCKS A18): the Ship to fact's words — the address, "To follow" (made with "Address later": shipTo null), else —.
+ * N22 (session 6): "Hidden by the customer" while the brand does not share its addresses with the designers. */
+export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (isHiddenAddress(order.shipTo) ? { key: 'facts.hiddenByBrand' } : shipToFollows(order) ? { key: 'facts.shipToFollows' } : (shipToOf(order) ?? '—'))
 
 /**
  * Made: who made the order (an office person of the read's `people`; null: not named — made by the system or the portal) and, when
@@ -126,6 +129,10 @@ export function deliveryWayOf(order: { readonly chain: { readonly shipments: rea
   return shipments.some((shipment) => (shipment.orders ?? []).length > 1) ? 'TOGETHER' : 'ALONE'
 }
 
-/** The pieces of the order: its lines' pieces (a charge line is not a piece). */
-export const orderPiecesOf = (order: { readonly lines: readonly { readonly quantity: number; readonly feeKind?: string | null }[] }): number => order.lines.filter((line) => !line.feeKind).reduce((sum, line) => sum + line.quantity, 0)
+/**
+ * The pieces of the order: its lines' pieces (a charge line is not a piece; s2-lines-tabs (R6): nor a line a change took out). Next round
+ * 2026-12-18 (B11): less what was closed short (a customer's cancel closes the line short; its quantity stays) — the Lines tab's own rule
+ * (piecesToMake), the same as the list and the customer's page (factory-domain piecesKept).
+ */
+export const orderPiecesOf = (order: Pick<Order, 'lines'>): number => piecesToMake(order)
 // ---- end owr-s2-4 step 2

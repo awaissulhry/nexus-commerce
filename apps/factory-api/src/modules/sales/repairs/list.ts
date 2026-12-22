@@ -1,13 +1,12 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import { OPEN_REPAIR_STAGES, REPAIR_LIMITS, REPAIR_STAGES, safetyStateOf, statusWords, WAITING_WORK_STAGES, type RepairListView, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { repairsBarWhere, repairWall } from '../returns/bar'
 import { officeOf } from './access'
 import { peopleOf, REPAIR_COLUMNS, safetyFactsOf } from './store'
 
@@ -20,7 +19,8 @@ import { peopleOf, REPAIR_COLUMNS, safetyFactsOf } from './store'
  *                              the work not started) | inRepair | toCheck (a repaired protective garment without a passed
  *                              check since the repair) | toShip (repaired and cleared to go back) | closed | all, or
  *                              `stage` (one or a comma list), `partyId`, `siteId`, `returnId` (the repairs of an RMA's
- *                              lines), `complaintId`, `owner` me | <id>, `q` (number, serial, customer code or name); at
+ *                              lines), `complaintId`, `owner` me | <id>, `q` (number, serial, customer code or name), `f`
+ *                              (N33: the filter bar of Sales › Returns, returns/bar.ts; of the counts too); at
  *                              most 200 (`truncated`).
  *   GET /sales/repairs/counts  the tiles: awaiting, received, in repair, to check, to ship, open.
  */
@@ -34,9 +34,9 @@ export interface ListQuery {
   readonly complaintId?: string | undefined
   readonly owner?: string | undefined
   readonly q?: string | undefined
+  /** N33: the term of the filter bar of Sales › Returns. */
+  readonly f?: string | undefined
 }
-
-const SCOPE = { company: 'companyId', site: 'siteId', party: 'partyId' } as const
 
 function viewWhere(client: FactoryClient, view: RepairListView): Prisma.RepairOrderWhereInput {
   const repairedAt = client.repairOrder.fields.repairedAt
@@ -69,7 +69,8 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery)
   const q = (query.q ?? '').trim()
   return {
     AND: [
-      scopeWhere(actorOf(context), SALES_REPAIRS_VIEW, SCOPE) as Prisma.RepairOrderWhereInput,
+      repairWall(actorOf(context)),
+      repairsBarWhere(actorOf(context), query.f),
       stages.length > 0 ? { stage: { in: stages as RepairStage[] } } : viewWhere(client, query.view ?? 'open'),
       query.partyId ? { partyId: query.partyId } : {},
       query.siteId ? { siteId: query.siteId } : {},
@@ -139,9 +140,10 @@ export async function listRepairs(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /sales/repairs/counts */
-export async function repairCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined } = {}) {
+export async function repairCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly f?: string | undefined } = {}) {
+  const actor = actorOf(officeOf(caller))
+  const scope = { AND: [repairWall(actor), repairsBarWhere(actor, query.f)] } // N33: the tiles count under the bar
   return caller.withClient(async (client) => {
-    const scope = scopeWhere(actorOf(officeOf(caller)), SALES_REPAIRS_VIEW, SCOPE) as Prisma.RepairOrderWhereInput
     // B-TH-201: one customer's tiles, as the list it sits on (`?partyId=`).
     const party: Prisma.RepairOrderWhereInput = query.partyId ? { partyId: query.partyId } : {}
     const count = async (view: RepairListView) => client.repairOrder.count({ where: { AND: [scope, party, viewWhere(client, view)] } })

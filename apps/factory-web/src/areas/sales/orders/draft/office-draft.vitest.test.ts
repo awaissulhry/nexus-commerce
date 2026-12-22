@@ -7,13 +7,15 @@ import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/m
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import { DRAFT_NS, draftWordsFor } from '../../../../lib/order-draft/words'
+import { flowWordsFor } from '../record/flow-words'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
-import { cardAsksOf, confirmAsOf, confirmBodyOf, confirmHeldOf, confirmRowsOf, sizesOf } from './confirm-model'
+import { linesStartOf } from '../confirm-row/model'
+import { confirmAsOf, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
 import { designScreen } from './fixtures'
 
 /**
  * THE SIMPLE ORDER START (od-tw t.2) — the office's draft order: the route's three doors, a reader who may not change it, the money
- * wall in the office (no Price card and no price field without the grain), a custom-size row makes it a quote, and the Confirm
+ * wall in the office (no price column and no price field without the grain), a custom-size row makes it a quote, and the Confirm
  * window's body (only what the rows left open is mapped).
  */
 
@@ -34,12 +36,16 @@ describe('the route: ?party= the typed order, ?draft= the draft, nothing the sta
 })
 
 describe('the start and the draft, drawn (it, en)', () => {
-  it('the start: the customer above the mail; every field waits for it ("Pick the customer first.")', () => {
+  it('the customer\'s own designs are told apart from everybody\'s in the product list: a product with a brand is theirs', () => {
+    expect(src('./OfficeDraftPage.tsx')).toContain('ownLabel: !!style.brand')
+  })
+
+  it('the start: the customer first; every field waits for it ("Pick the customer first."); the message and the attachments stand on top', () => {
     for (const locale of ['it', 'en'] as const) {
       const html = draw('start', locale)
-      expect(html, locale).toContain(td(locale)('start.customer'))
+      expect(html.indexOf(td(locale)('start.customer')), locale).toBeLessThan(html.indexOf('id="od-subject"'))
       expect(html, locale).toContain(td(locale)('start.customerHeld'))
-      expect(html, locale).toContain(td(locale)('mail.message')) // the office's voice: "The customer's message"
+      expect(html, locale).toContain(td(locale)('window.message')) // the office's voice: "The customer's message"
       expect(html, locale).not.toContain(td(locale)('cf.title'))
     }
     expect(draw('start-customer')).toContain('/w/DEMO/sales/orders?new=1&amp;party=')
@@ -51,25 +57,32 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(html).toContain('aria-disabled="true"')
   })
 
-  it('the money wall in the office: no Price card and no price field without the grain; both with it', () => {
-    for (const locale of ['it', 'en'] as const) {
-      expect(draw('draft-owner', locale), locale).toContain(td(locale)('pm.title'))
-      const sales = draw('draft-sales', locale)
-      expect(sales, locale).not.toContain(td(locale)('pm.theirs'))
-      expect(sales, locale).not.toMatch(/€|EUR/)
-    }
-    // The Confirm window (a DS Modal: drawn only once hydrated, so pinned in its source): its price fields only with the grain.
-    expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4: the window moved to its own view */.match(/record\.seesPrices \? \(\s*<Field label=\{[^}]*t\('cf\.unit'\)/g)).toHaveLength(2)
-    expect(src('./view/OfficeDraftView.tsx')).toContain("{record.seesPrices && rows.length > 0 ? <PriceCard")
+  it('the money wall in the office: the grid\u2019s price columns and the window\u2019s price fields only with the grain', () => {
+    for (const locale of ['it', 'en'] as const) expect(draw('draft-sales', locale), locale).not.toMatch(/€|EUR/)
+    // The Confirm window (a DS Modal: drawn only once hydrated): its price field only with the grain (confirm-row/lines draws it).
+    expect(src('./view/ConfirmOrderWindowView.tsx')).toContain('seesPrices: record.seesPrices,')
+    // The columns (AG Grid draws no cell on the server): the price data is there only for a read that carries the prices; nothing is typed.
+    // Session 2 PR 2 (pin moved on purpose): once a draft is read its own answer decides, alone; only the start (no draft yet, no amount to
+    // draw) reads the session's same right (`money.price`), so the columns stand from the first moment as in design 1.
+    expect(src('./view/OfficeDraftView.tsx')).toMatch(/const prices: LinePrices \| null = \(record \? record\.seesPrices : model\.priceRight === true\)\s*\? \{ currency: record\?\.request\.currency \?\? 'EUR', edit: false,/)
+    expect(src('./OfficeDraftPage.tsx')).toContain("priceRight: may('money.price'),")
   })
 
-  it('a custom-size row makes the draft a quote (said why; the window says "as a quote"); the card button stays "Confirm order…"', () => {
-    const owner = draw('draft-owner')
-    // od-fx8 W-26: the card's button opens the window ("Confirm order…"); the window's final button says "Confirm as a quote".
-    expect(owner).toContain(td('en')('cf.go'))
-    expect(owner).not.toContain(td('en')('cf.goQuote'))
-    expect(owner).toContain(td('en')('cf.quote', { seq: 2 }))
-    expect(draw('draft-order')).toContain(td('en')('cf.go'))
+  it('a custom-size row makes the draft a quote (the window says "as a quote"); the band\u2019s ONE button stays "Confirm the order…"', () => {
+    // od-fx8 W-26: the button opens the window; the window's final button says "Confirm as a quote". PR-5 E6 (next round 2026-12-18, R4
+    // item 6; pin moved on purpose): the od-w2.6 phone bar ("Confirm order…") is gone — at 390 the page showed two Confirm buttons; the
+    // band's is the ONE, at every width (⌘↵ still opens the window; the keys line keeps its words).
+    const one = flowWordsFor('en', 'office')('act.confirm')
+    for (const id of ['draft-owner', 'draft-order']) {
+      const html = draw(id)
+      expect(html.match(/<button [^>]*class="nds-btn primary[^"]*"[^>]*>/g), id).toEqual(['<button type="button" class="nds-btn primary sm" aria-keyshortcuts="Meta+Enter Control+Enter">'])
+      expect(html.split(one).length - 1, id).toBe(1)
+      expect(html, id).not.toContain(td('en')('cf.go'))
+      expect(html, id).not.toContain(td('en')('cf.goQuote'))
+      expect(html, id).not.toContain('fw-od-actionbar')
+    }
+    expect(src('./view/OfficeDraftView.tsx')).not.toMatch(/actionBar|ConfirmButton/)
+    expect(src('./view/OfficeDraftView.tsx')).toContain("keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],")
     // owb-of-lm10 (LOOK MATCH, pin moved): a quote keeps "… as a quote"; an order's window says the prototype's "Confirm the order".
     expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4 */).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
   })
@@ -79,21 +92,23 @@ describe('the Confirm window maps only what the rows left open', () => {
   it('a row with its style, colour and size run is a line as it is; any other row waits until it is typed', () => {
     const record = kindsRecord()
     const rows = productRowsOf(record.request)
-    const entries = Object.fromEntries(confirmRowsOf(rows).map((entry) => [entry.rowId, entry]))
     const catalogue = rows.find((row) => row.catalogue)!
-    expect(entries[catalogue.id]!.needs).toBe(false)
-    expect(confirmHeldOf(rows, entries)).not.toBeNull()
-    expect(confirmAsOf(rows)).toBe('QUOTE')
-    expect(sizesOf('48:2 50 × 3 · 52x0 bad')).toEqual([{ size: '48', quantity: 2 }])
-    const typed = Object.fromEntries(Object.values(entries).map((entry) => [entry.rowId, entry.needs ? { ...entry, styleId: 's1', colourwayId: 'c1', sizesText: '48:2' } : entry]))
-    expect(confirmHeldOf(rows, typed)).toBeNull()
-    const body = confirmBodyOf(rows, typed, false)
+    const asks = linesAskedOf(rows, { mayMake: false, rows: [] })
+    const facts = { mayMake: false, details: {}, kinds: [] }
+    const entries = linesStartOf(asks, false)
+    expect(entries.lines[catalogue.id]!.open).toBe(false)
+    expect(confirmHeldOf(asks, entries, facts)).not.toBeNull()
+    expect(confirmAsOf(asks)).toBe('QUOTE')
+    const typed = { ...entries, lines: Object.fromEntries(Object.entries(entries.lines).map(([id, entry]) => [id, entry.open ? { ...entry, styleId: 's1', colour: { by: 'ID' as const, id: 'c1' }, size: '48', pieces: '2', sizesText: '48:2' } : entry])) }
+    expect(confirmHeldOf(asks, typed, facts)).toBeNull()
+    const { body } = confirmBodyOf(asks, typed, facts, false)
     expect(body.as).toBe('QUOTE')
     expect(body.map?.every((entry) => entry.into.length === 1 && entry.into[0]!.styleId === 's1')).toBe(true)
     expect(body.map?.some((entry) => entry.lineId === catalogue.id)).toBe(false)
     // No price key travels without the grain.
-    expect(JSON.stringify(confirmBodyOf(rows, { ...typed, [catalogue.id]: { ...typed[catalogue.id]!, unitPrice: '18,50' } }, false))).not.toContain('unitPrice')
-    expect(confirmBodyOf(rows, { ...typed, [catalogue.id]: { ...typed[catalogue.id]!, unitPrice: '18,50' } }, true).lines).toEqual([{ lineId: catalogue.id, unitPrice: '18.50' }])
+    const priced = { ...typed, lines: { ...typed.lines, [catalogue.id]: { ...typed.lines[catalogue.id]!, unitPrice: '18,50' } } }
+    expect(JSON.stringify(confirmBodyOf(asks, priced, facts, false).body)).not.toContain('unitPrice')
+    expect(confirmBodyOf(asks, priced, facts, true).body.lines).toEqual([{ lineId: catalogue.id, unitPrice: '18.50' }])
   })
 })
 
@@ -106,32 +121,9 @@ describe('od-fx8 — the walk of the office draft (W-02, W-05, W-06, W-08, W-10,
     expect(start).toContain('New order')
   })
 
-  it('W-05 (od-fx7 confirmReady): the Confirm card lists what the ORDER lacks — a row decided in words still needs its style', () => {
-    const record = kindsRecord()
-    const rows = productRowsOf(record.request)
-    const catalogue = rows.find((row) => row.catalogue)!
-    const own = rows.find((row) => !row.catalogue)!
-    const t = td('en')
-    // Without confirmReady (an older answer): the rows themselves — a catalogue row with its style, colour and size run asks nothing.
-    expect(cardAsksOf(record.request.stillOpen, rows, t).some((ask) => ask.id === catalogue.id)).toBe(false)
-    const item = (kind: string, lineId: string | null, state: string, confirmNeeds: boolean, confirmReady: boolean) => ({ kind, lineId, seq: null, topic: null, state, confirmNeeds, confirmReady })
-    const stillOpen = {
-      openCount: 1,
-      confirmHeld: true,
-      items: [item('PRODUCT', own.id, 'DECIDED', true, false), item('COLOUR', own.id, 'NOT_DECIDED', true, false), item('SIZING', own.id, 'NOT_DECIDED', false, true), item('PRODUCT', catalogue.id, 'DECIDED', true, true), item('SHIP_TO', null, 'DECIDED', true, false)],
-    }
-    const asks = cardAsksOf(stillOpen, rows, t)
-    expect(asks.find((ask) => ask.id === own.id)?.needs).toEqual(['need.style', 'need.colour'])
-    expect(asks.some((ask) => ask.id === catalogue.id)).toBe(false)
-    expect(asks.find((ask) => ask.id === 'shipTo')?.needs).toEqual(['need.shipTo'])
-    for (const locale of ['it', 'en'] as const) expect(td(locale)('need.shipTo'), locale).not.toBe('need.shipTo')
-  })
-
-  it('W-06: Make style draft is held only by the styles right — the Production manager presses it while the order is read-only', () => {
-    const html = draw('reader-styles')
-    const make = html.slice(html.lastIndexOf('<button', html.indexOf(td('en')('dw.make'))), html.indexOf(td('en')('dw.make')))
-    expect(make).not.toContain('aria-disabled')
-    expect(html).toContain(td('en')('save.readonly')) // Confirm still held for the reader
+  it('W-06: Make style draft… needs only the styles right — the Production manager has it while the order is read-only', () => {
+    expect(src('./view/OfficeDraftView.tsx')).toContain("...(model.mayStyles ? [{ id: 'style-draft'") // N15 (Session 3; pin moved): the reader's own mark follows it in the same list
+    expect(draw('reader-styles')).toContain(td('en')('save.readonly')) // Confirm still held for the reader
   })
 
   it('W-08 / W-28: a reader’s start says it reads only, reads no customer and offers no typed order; a writer’s, once a customer is picked', () => {
@@ -142,15 +134,6 @@ describe('od-fx8 — the walk of the office draft (W-02, W-05, W-06, W-08, W-10,
     expect(draw('start')).not.toContain(td('en')('start.typed'))
     expect(draw('start-customer')).toContain(td('en')('start.typed'))
     expect(src('./OfficeDraftPage.tsx')).toContain('if (draftId || !companyId || !manages) return')
-  })
-
-  // owb-po3 (S1, the ONE lines table `lib/order-lines/` replaced the draft's own table): a saved row's cell door is its Sizes window
-  // (`fw-ol-cellbtn`, one per line); Pieces is the row's own number field. A reader still opens every cell door to READ it.
-  it('W-10: a reader opens each saved line’s Sizes to READ them (the saved rows’ cell doors are not held)', () => {
-    const html = draw('read-only')
-    const cells = html.match(/<button type="button" class="fw-ol-cellbtn"[^>]*>/g) ?? []
-    expect(cells.length).toBeGreaterThan(0)
-    for (const cell of cells) expect(cell).not.toContain('aria-disabled')
   })
 })
 

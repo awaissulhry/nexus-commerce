@@ -477,7 +477,7 @@
       "invoicingHint": "What SDI needs to deliver and receive invoices.",
       "look": "Document footer",
       "lookHint": "Printed at the foot of quotes, orders, DDTs and invoices.",
-      "logoLater": "The logo upload and the document preview come with Documents & numbering."
+      "logoWhere": "The logo is set in Admin › Documents & numbering › Branding; Preview a document, on the same page, shows each document as it prints."
     },
     "field": {
       "tradeName": "Trade name",
@@ -549,7 +549,7 @@
     "defaults": {
       "title": "Defaults",
       "hint": "Values new records of this company start with.",
-      "later": "The default e-mail identity comes with Connections; the number series of this company with Documents & numbering."
+      "where": "This company's sending domain for e-mail is set in Admin › Connections & API; its number series in Admin › Documents & numbering."
     }
   },
   "site": {
@@ -742,7 +742,7 @@
       "language": "Language of the invite and the Office",
       "noAssign": "You may invite but not give roles: they will sign in and see nothing until an administrator gives them one.",
       "noRoles": "The roles could not be read.",
-      "stepUp": "Inviting asks for a fresh code from your authenticator app.",
+      "stepUp": "Inviting may ask for a fresh code from your authenticator app.",
       "nobody": "Add at least one person.",
       "exists": "This address already has an account.",
       "twice": "This address is listed twice.",
@@ -866,7 +866,6 @@
       "go": "Add worker",
       "made": "{name} is added",
       "madeBody": "Two things before the first sign-in on a tablet:",
-      "nextSteps": "Next steps",
       "step": "Step",
       "how": "How",
       "badgeStep": "Print a badge",
@@ -1082,7 +1081,7 @@
       "hint": "What they do on a tablet; at most wages and their own pay of money.",
       "change": "Change roles",
       "dialog": "Floor roles of {name}",
-      "stepUp": "Changing floor roles asks for a fresh code."
+      "stepUp": "Changing floor roles may ask for a fresh code."
     },
     "deactivate": {
       "title": "Deactivate",
@@ -1120,7 +1119,7 @@
         "body": "They can sign in on a tablet again with their badge and PIN.",
         "go": "Reactivate"
       },
-      "stepUp": "This asks for a fresh code from your authenticator app."
+      "stepUp": "It may ask for a fresh code from your authenticator app."
     },
     "done": {
       "saved": "Saved.",
@@ -1937,6 +1936,7 @@
     "orders_waive": "Waive an order’s deposit or a payment step before shipping",
     "orders_freeze_override": "Change an order anyway where a freeze rule locks it for good at the stage production reached, with a reason kept in the history",
     "orders_moneyPlan": "Change an order’s money plan by hand: the deposit, the payment steps, their due days and the payment terms",
+    "orders_step": "Move an order to any step by hand, with a reason: only the step shown moves, never stock, work orders, shipments or invoices",
     "orders_view_own": "See only the orders the person is on: put on the order, or asked for design help",
     "privacy_view": "See the company's privacy duties",
     "privacy_manage": "Write and publish notices; record acknowledgements",
@@ -1961,7 +1961,7 @@
     "production_scan": "Report bundles done at an operation",
     "production_scan_correct": "Decide scan corrections from the floor",
     "production_scan_override": "Override a held floor scan with your PIN (team leader)",
-    "production_scan_behalf": "Record a report for someone who could not scan (team leader)",
+    "production_scan_behalf": "Record a report for someone who could not scan (team leader, production manager)",
     "production_extraops_add": "Add an unplanned operation to a work order",
     "production_serials": "Print garment labels at the final operation",
     "quality_inspections_view": "See final inspections and release checks",
@@ -2250,13 +2250,16 @@
     "portal_payments_notify": "Tell the factory you paid for an order (how much, when, how, with the receipt); the factory checks it",
     "production_baskets_takeBackOwn": "Take back the give this floor device just made (a basket given to a person who held none), within the Undo time and while nobody changed it",
     "threads_groups_manage": "Start, rename, re-picture and delete any chat group of the customers the person reaches, add or take out its people, and read every group",
-    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches",
+    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches; in a chat with the factory floor, show a waiting file to the customer or to the floor",
     "threads_erased_read": "Read the old text of a message deleted for everyone; every reading is written down",
     "portal_chatGroups_manage": "Start, rename and re-picture the organisation's chat groups, add or take out people, delete a group one started before the factory wrote in it; read every group of the organisation",
     "portal_chatGroups_start": "Start a chat group of your organisation with only you in it (a Buyer adds people); read only the groups you are in",
     "portal_orderPeople_manage": "Add the organisation's own people, or the factory people given to its brand, to its orders and order requests, and take them out",
     "portal_brandCustomers_view": "See the organisation's own customers with their contacts, addresses and linked orders; Payments and amounts only for roles that show prices. The factory never reads them",
     "portal_brandCustomers_manage": "Keep the organisation's own customers: add, change, archive or delete one, link orders, record payments (amounts only for roles that show prices), export the book or erase a customer",
+    "portal_designerShares_manage": "Decide what the designers see: share prices, addresses or the contact details of the organisation's own customers with its designers and the factory's, always or on one order, and stop it at any time. The factory cannot switch it",
+    "portal_privateDetails_view": "See the delivery and billing addresses of the organisation's orders and the contact details of its own customers. Without it (a Designer) a person sees them only when the customer's Admin shares them",
+    "portal_boxes_receive": "Mark the boxes of the organisation's shipments as received, and undo it. With the last box the shipment is delivered",
     "portal_addresses_view": "See your organisation's delivery addresses",
     "portal_addresses_manage": "Add or archive your organisation's delivery addresses and choose the default one",
     "portal_salesOrders_ask": "Ask the factory to change or cancel your organisation's orders within the cut-off rules, and withdraw a request while it waits",

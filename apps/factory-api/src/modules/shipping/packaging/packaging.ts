@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { defaultScopeProblems, markTemplateProblems, packagingTypeProblems, type PackagingKind, type PackagingTypeValues, type PalletKind, type ShippingMarkField } from '@nexus/factory-domain/shipping/packaging/rules'
+import { cleanMarkRow, defaultScopeProblems, fieldsOfRows, MARK_LOGO_WORDS, markLogoUsable, markRowsOf, markTemplateProblems, packagingTypeProblems, rowsOfFields, type MarkTemplateRow, type PackagingKind, type PackagingTypeValues, type PalletKind, type ShippingMarkField } from '@nexus/factory-domain/shipping/packaging/rules'
 import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packaging/permissions'
 import { SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -61,7 +61,8 @@ const DEFAULT_SELECT = {
 } as const satisfies Prisma.PackagingDefaultSelect
 type DefaultRow = Prisma.PackagingDefaultGetPayload<{ select: typeof DEFAULT_SELECT }>
 
-const TEMPLATE_SELECT = { id: true, companyId: true, partyId: true, fields: true, language: true, active: true, version: true, updatedAt: true, party: { select: { code: true, legalName: true } } } as const satisfies Prisma.ShippingMarkTemplateSelect
+const LOGO_NAME = { select: { id: true, originalName: true } } as const
+const TEMPLATE_SELECT = { id: true, companyId: true, partyId: true, fields: true, rows: true, logo: LOGO_NAME, secondLogo: LOGO_NAME, showCode: true, language: true, active: true, version: true, updatedAt: true, party: { select: { code: true, legalName: true } } } as const satisfies Prisma.ShippingMarkTemplateSelect
 type TemplateRow = Prisma.ShippingMarkTemplateGetPayload<{ select: typeof TEMPLATE_SELECT }>
 
 const decimal = (value: Prisma.Decimal | null, places: number): string | null => (value === null ? null : value.toFixed(places))
@@ -119,6 +120,9 @@ const templateView = (row: TemplateRow) => ({
   partyId: row.partyId,
   party: row.party,
   fields: row.fields,
+  rows: markRowsOf(row),
+  logos: [row.logo, row.secondLogo].flatMap((logo) => (logo ? [{ fileId: logo.id, name: logo.originalName }] : [])),
+  showCode: row.showCode,
   language: row.language,
   active: row.active,
   version: row.version,
@@ -142,7 +146,7 @@ async function unique<T>(work: () => Promise<T>, message: string): Promise<T> {
 }
 
 /** The company of a write: one the caller keeps packaging for. */
-function assertCompany(caller: CommandCaller, companyId: string, partyId?: string | null): void {
+export function assertCompany(caller: CommandCaller, companyId: string, partyId?: string | null): void {
   const context = officeContextOf(caller)
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_PACKAGING_MANAGE, { companyId, ...(partyId ? { partyId } : {}) }, 'Company')
 }
@@ -374,11 +378,65 @@ export async function listTemplates(caller: CommandCaller, query: { companyId?: 
   return { templates: rows.filter((row) => row.partyId === null || can(actor, SHIPPING_SETTINGS_VIEW, { companyId: row.companyId, partyId: row.partyId })).map(templateView) }
 }
 
-/** shipping.packaging.manage: a new template for a customer or brand of the company, or the company's default. */
-export async function createTemplate(caller: CommandCaller, body: { companyId: string; partyId?: string | null | undefined; fields: ShippingMarkField[]; language: string }, idempotencyKey?: string) {
-  assertCompany(caller, body.companyId, body.partyId ?? null)
-  const problems = markTemplateProblems(body)
+/** A row as a screen sends it: its id may be left to the API. */
+type RowInput = MarkTemplateRow extends infer Row ? (Row extends MarkTemplateRow ? Omit<Row, 'id'> & { readonly id?: string | undefined } : never) : never
+
+export interface LabelInput {
+  /** As before the rows: the fields, all on; never beside `rows`. */
+  readonly fields?: ShippingMarkField[] | undefined
+  readonly rows?: readonly RowInput[] | undefined
+  readonly logos?: readonly { readonly fileId: string }[] | undefined
+  readonly showCode?: boolean | undefined
+}
+
+/** What the template prints, as it is kept and audited. */
+interface LabelValues {
+  readonly rows: MarkTemplateRow[]
+  readonly logos: { readonly fileId: string }[]
+  readonly showCode: boolean
+  readonly language: string
+}
+
+const labelOf = (row: TemplateRow): LabelValues => ({ rows: markRowsOf(row), logos: templateView(row).logos.map(({ fileId }) => ({ fileId })), showCode: row.showCode, language: row.language })
+
+/** The label after the input over what is there (a part left out stays), refused in words at its field. */
+export function labelAfter(before: LabelValues, body: LabelInput & { readonly language?: string | undefined }): LabelValues {
+  if (body.fields && body.rows) invalid([{ path: 'body/fields', message: 'Send the rows, or only their fields: not both.' }], 'mark template')
+  const rows = body.rows ? body.rows.map((row) => cleanMarkRow({ ...row, id: row.id ?? (row.kind === 'FIELD' ? row.field : newId()) } as MarkTemplateRow)) : body.fields ? rowsOfFields(body.fields) : before.rows
+  const next = { rows, logos: body.logos?.map(({ fileId }) => ({ fileId })) ?? before.logos, showCode: body.showCode ?? before.showCode, language: body.language ?? before.language }
+  const problems = markTemplateProblems(next)
   if (problems.length > 0) invalid(problems, 'mark template')
+  return next
+}
+
+/**
+ * The logos newly named are pictures this label may use (markLogoUsable: the company's own, or its own customer's; the brand
+ * wall). One it cannot use is refused in the same words whether it is another customer's or no file at all.
+ */
+async function assertLogos(tx: CommandTx, label: LabelValues, before: readonly { readonly fileId: string }[], companyId: string, partyId: string | null): Promise<void> {
+  const problems: Issue[] = []
+  for (const [index, { fileId }] of label.logos.entries()) {
+    if (before.some((logo) => logo.fileId === fileId)) continue
+    const file = await tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, contentType: true, sizeBytes: true, companyId: true, recordType: true, recordId: true, partyId: true } })
+    if (!file || !markLogoUsable(file, companyId, partyId)) problems.push({ path: `body/logos/${index}/fileId`, message: MARK_LOGO_WORDS })
+  }
+  if (problems.length > 0) invalid(problems, 'mark template')
+}
+
+const labelData = (label: LabelValues) => ({
+  fields: fieldsOfRows(label.rows),
+  rows: label.rows as unknown as Prisma.InputJsonValue,
+  logoFileId: label.logos[0]?.fileId ?? null,
+  secondLogoFileId: label.logos[1]?.fileId ?? null,
+  showCode: label.showCode,
+  language: label.language,
+})
+
+/** shipping.packaging.manage: a new template for a customer or brand of the company, or the company's default. */
+export async function createTemplate(caller: CommandCaller, body: LabelInput & { companyId: string; partyId?: string | null | undefined; language: string }, idempotencyKey?: string) {
+  assertCompany(caller, body.companyId, body.partyId ?? null)
+  // Nothing is required: a label without rows prints the box's number and its code.
+  const label = labelAfter({ rows: [], logos: [], showCode: true, language: body.language }, body)
   const id = newId()
   const { result } = await unique(
     () =>
@@ -389,8 +447,9 @@ export async function createTemplate(caller: CommandCaller, body: { companyId: s
             throw new ValidationError('Not a customer or brand of this company.', [{ path: 'body/partyId', message: 'Choose a customer or brand of the company that is not archived.' }])
           }
         }
-        const row = await tools.tx.shippingMarkTemplate.create({ data: { id, companyId: body.companyId, partyId: body.partyId ?? null, fields: body.fields, language: body.language, createdById: officeContextOf(caller).actorId }, select: TEMPLATE_SELECT })
-        tools.audit({ action: 'shipping.createMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: id, companyId: body.companyId, after: { partyId: body.partyId ?? null, fields: body.fields, language: body.language } })
+        await assertLogos(tools.tx, label, [], body.companyId, body.partyId ?? null)
+        const row = await tools.tx.shippingMarkTemplate.create({ data: { id, companyId: body.companyId, partyId: body.partyId ?? null, ...labelData(label), createdById: officeContextOf(caller).actorId }, select: TEMPLATE_SELECT })
+        tools.audit({ action: 'shipping.createMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: id, companyId: body.companyId, after: { partyId: body.partyId ?? null, ...label } })
         return { template: templateView(row) }
       }),
     body.partyId ? 'This customer has a live mark template already: change it, or switch it off first.' : 'The company has a live default mark template already: change it, or switch it off first.',
@@ -398,20 +457,20 @@ export async function createTemplate(caller: CommandCaller, body: { companyId: s
   return result
 }
 
-/** shipping.packaging.manage: a template's fields and language, or switched off or on (its company and customer never change). */
-export async function changeTemplate(caller: CommandCaller, templateId: string, body: { version?: number | undefined; fields?: ShippingMarkField[] | undefined; language?: string | undefined; active?: boolean | undefined }, idempotencyKey?: string) {
+/** shipping.packaging.manage: a template's rows, logos, QR code and language, or switched off or on (its company and customer never change). */
+export async function changeTemplate(caller: CommandCaller, templateId: string, body: LabelInput & { version?: number | undefined; language?: string | undefined; active?: boolean | undefined }, idempotencyKey?: string) {
   const before = isUuid(templateId) ? await caller.withClient((client) => client.shippingMarkTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT })) : null
   // fix-pr-8 (the brand wall): another customer's template is not found (in the words of an unknown one, never "Company").
   if (!before || !can(actorOf(officeContextOf(caller)), SHIPPING_SETTINGS_VIEW, { companyId: before.companyId, ...(before.partyId ? { partyId: before.partyId } : {}) })) throw new NotFoundError('Mark template not found.')
   assertCompany(caller, before.companyId, before.partyId)
-  const next = { fields: body.fields ?? before.fields, language: body.language ?? before.language }
-  const problems = markTemplateProblems(next)
-  if (problems.length > 0) invalid(problems, 'mark template')
+  const was = labelOf(before)
+  const next = labelAfter(was, body)
   const { result } = await unique(
     () =>
       command(caller, { name: 'shipping.changeMarkTemplate', idempotencyKey, input: { templateId, ...body }, record: { type: 'ShippingMarkTemplate', id: before.id, expectedVersion: body.version } }, async (tools) => {
-        const row = await tools.tx.shippingMarkTemplate.update({ where: { id: before.id }, data: { ...next, ...(body.active === undefined ? {} : { active: body.active }) }, select: TEMPLATE_SELECT })
-        tools.audit({ action: 'shipping.changeMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: before.id, companyId: before.companyId, before: { fields: before.fields, language: before.language, active: before.active }, after: { ...next, active: row.active } })
+        await assertLogos(tools.tx, next, was.logos, before.companyId, before.partyId)
+        const row = await tools.tx.shippingMarkTemplate.update({ where: { id: before.id }, data: { ...labelData(next), ...(body.active === undefined ? {} : { active: body.active }) }, select: TEMPLATE_SELECT })
+        tools.audit({ action: 'shipping.changeMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: before.id, companyId: before.companyId, before: { ...was, active: before.active }, after: { ...next, active: row.active } })
         return { template: templateView(row) }
       }),
     'This customer has another live mark template already: switch it off first.',

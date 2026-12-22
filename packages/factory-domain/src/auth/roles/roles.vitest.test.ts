@@ -341,6 +341,19 @@ describe('B-OM-010: orders.moneyPlan — the Owner and Finance; never Sales, Pro
 })
 // ── end B-OM-010 ──
 
+// ── N16 (owner round 2026-12-17, Session 3 PR 3; D4): the right to move an order to any step by hand ──
+describe('N16: orders.step — the Owner only (for now)', () => {
+  // s3-steps, pin moved: was the Owner and the Administrator; the Administrator template holds no orders.view (it could move an
+  // order it cannot open), and no admin-like template holds orders.view, so the Owner alone holds it until Admin › Roles gives more.
+  it('is a declared write permission: the Owner holds it from every permission, nobody else', () => {
+    expect(FACTORY_PERMISSIONS.get('orders.step')?.risk).toBe('write')
+    expect(templateOf('admin')?.permissions).not.toContain('orders.step')
+    expect(templateOf('owner')?.permissions).toContain('orders.step')
+    expect(ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('orders.step' as Permission)).map((entry) => entry.key)).toEqual(['owner'])
+  })
+})
+// ── end N16 ──
+
 // ── owb- order workflow (plan.md § 5 D, the Owner's yes 2026-11-28; PL-schema § 5A "Rights"; base settles 5, 6, 9) ──
 describe('owb-: the order workflow rights — who holds each, the designer, the three offers, "I paid"', () => {
   const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
@@ -375,6 +388,8 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect(holders('production.baskets.move')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'operator', 'cutting_operator', 'floor_inspector', 'team_leader'])
     expect(holders('production.baskets.route')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'team_leader'])
     expect(holders('production.structures.manage')).toEqual(['owner', 'production_manager'])
+    // S5 (the Owner's answer of 2026-12-17): Start for / Done for for a person: the team leader on the floor, the production manager in the office.
+    expect(holders('production.scan.behalf')).toEqual(['owner', 'production_manager', 'team_leader'])
     expect(holders('production.structures.rules')).toEqual(['owner', 'sales'])
     expect(holders('shipping.plan')).toEqual(['owner', 'sales', 'production_manager'])
     // Settle 5 (R40): the product DRAFT, the designer alone (product.styles.manage holders need nothing more).
@@ -409,9 +424,12 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect([...heldGrains(withOffer)]).toEqual([])
   })
 
-  it('"I paid": the customer Buyer and the customer Admin (it follows); no other customer role, no office or floor role', () => {
-    expect(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission)).map((entry) => entry.key).sort()).toEqual(['customer-admin', 'customer-buyer'])
+  // Video fix PR-1 (P10; the Owner's yes 2026-12-20): + the customer Finance (the brand's money person).
+  it('"I paid": the customer Buyer, the customer Finance and the customer Admin (it follows); no other customer role, no office or floor role', () => {
+    expect(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission)).map((entry) => entry.key).sort()).toEqual(['customer-admin', 'customer-buyer', 'customer-finance'])
     expect(ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission))).toEqual([])
+    // Every holder sees the money it tells about: the price grain (the Money tab and the notice's amount need it).
+    for (const entry of PARTNER_ROLE_TEMPLATES.filter((template) => template.permissions.includes('portal.payments.notify' as Permission))) expect(entry.grains, entry.key).toContain('price')
   })
 })
 // ── end owb- ──

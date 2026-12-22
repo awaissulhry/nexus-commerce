@@ -19,6 +19,9 @@ import { designScreen } from './fixtures'
 import {
   addressOf,
   addressText,
+  claimCountsQuery,
+  CLAIMS_BAR,
+  claimsQuery,
   approveHeld,
   bodyOf,
   draftChanged,
@@ -47,7 +50,7 @@ const params = (text: string) => new URLSearchParams(text)
 describe('sourcing: the address, the tiles and who may do what', () => {
   it('keeps the filters and every dialog in the address, the API’s own terms', () => {
     const address = addressOf(params('state=BLOCKED&kind=CARBON&scope=STYLE&q=pfas&open=abc&tab=where&do=use'))
-    expect(address).toMatchObject({ state: 'BLOCKED', kind: 'CARBON', scope: 'STYLE', q: 'pfas', open: 'abc', tab: 'where', mode: 'use', add: false })
+    expect(address).toMatchObject({ state: 'BLOCKED', f: 'kind:CARBON;scope:STYLE', q: 'pfas', open: 'abc', tab: 'where', mode: 'use', add: false })
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
     expect(addressOf(params('state=x&kind=y&scope=z&tab=q&do=delete'))).toEqual(EMPTY_ADDRESS)
     const adding = addressOf(params('new=1&replaces=r1'))
@@ -57,6 +60,12 @@ describe('sourcing: the address, the tiles and who may do what', () => {
     expect(withAddress(address, { open: 'other' })).toMatchObject({ mode: 'view', tab: 'wording' })
     expect(withAddress(address, { open: null })).toMatchObject({ mode: 'view', tab: 'wording' })
     expect(tilesOf({ approved: 3, blocked: 1, drafts: 2, retired: 4 }).map((tile) => [tile.id, tile.value])).toEqual([['approved', 3], ['blocked', 1], ['drafts', 2]])
+    // N33: the tile's state shows in the bar; another state picked there looks in every claim; the tiles count without it.
+    expect(CLAIMS_BAR.term(address)).toBe('kind:CARBON;scope:STYLE;state:BLOCKED')
+    expect(CLAIMS_BAR.change(address, 'state:DRAFT,RETIRED')).toEqual({ f: 'state:DRAFT,RETIRED', state: 'all' })
+    expect(CLAIMS_BAR.change(address, '')).toEqual({ f: '', state: 'current' })
+    expect(claimsQuery(address)).toEqual({ state: 'BLOCKED', f: 'kind:CARBON;scope:STYLE', q: 'pfas' })
+    expect(claimCountsQuery(address)).toEqual({ f: 'kind:CARBON;scope:STYLE', q: 'pfas' })
     expect(tileOfState('BLOCKED')).toBe('blocked')
     expect(stateOfTile('drafts')).toBe('DRAFT')
   })
@@ -146,7 +155,7 @@ describe('sourcing: the words', () => {
       expect([...new Set([...literal, ...named])].filter((key) => !has(key)), locale).toEqual([])
       for (const code of [...CLAIM_REFUSALS, 'DATABASE']) expect(has(`refusal.${code}`), `${locale} ${code}`).toBe(true)
       for (const code of CLAIM_KINDS) expect(has(`kind.${code}`), `${locale} ${code}`).toBe(true)
-      for (const code of CLAIM_STATES) expect(has(`state.${code}`) && has(`rows.${code}`), `${locale} ${code}`).toBe(true)
+      for (const code of CLAIM_STATES) expect(has(`state.${code}`), `${locale} ${code}`).toBe(true)
       for (const code of CLAIM_SCOPES) expect(has(`scopeKind.${code}`), `${locale} ${code}`).toBe(true)
       for (const code of USE_KINDS) expect(has(`use.${code}`), `${locale} ${code}`).toBe(true)
       for (const code of BLOCK_CAUSES) expect(has(`block.${code}`), `${locale} ${code}`).toBe(true)

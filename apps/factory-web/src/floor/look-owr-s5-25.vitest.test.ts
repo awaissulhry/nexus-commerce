@@ -23,7 +23,7 @@ const ruleOf = (css: string, selector: string): string => {
 
 describe('step 2 — the voice bubble\'s bars: a 32 px strip of thin bars that fills from the LEFT while it plays (S5-3 (7); P v2.css:536 `.bars`)', () => {
   const t = createTranslator('en', catalogueFor('en', 'floor-chat', 'office'))
-  const file = (seconds: number | null): FloorChatFile => ({ id: 'f-1', kind: 'AUDIO', src: '/api/local-files?token=made-up', expiresAt: null, seconds })
+  const file = (seconds: number | null): FloorChatFile => ({ id: 'f-1', kind: 'AUDIO', src: '/api/local-files?token=made-up', expiresAt: null, seconds, type: null })
   const draw = (seconds: number | null) => renderToString(createElement(VoiceBubble, { file: file(seconds), t, onStale: () => undefined }))
   const css = src('./chat/chat.css')
 
@@ -145,9 +145,10 @@ describe('step 7 — no network = ONE line in the foot, as the design\'s fNet (W
   const view = src('./frame/view/FloorFrameView.tsx')
 
   it('the frame places BASE\'s FloorOfflineLine FIRST in its foot (phone: above the dock and the bottom bar; tablet: above the dock)', () => {
-    expect(view).toContain("import { FloorOfflineLine } from '../../../lib/floor-offline/FloorOfflineLine'")
+    expect(view).toContain("import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'")
     // owr-a-gh5 (pin moved; glitch hunt A10): the office out of reach counts as no network too.
-    expect(view).toContain('const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} /> : null')
+    // pin moved (fix round 21 Dec, FR-4 R3 #11): + the device's word (this phone / this tablet / this device)
+    expect(view).toContain("const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} /> : null")
     expect(view).toMatch(/const foot = phone \? \(\s*<>\s*\{offline\}\s*\{dock \? <div className="fw-fdock">\{dock\}<\/div> : null\}\s*<PhoneBar/)
     expect(view).toMatch(/\) : offline \|\| dock \? \(\s*<>\s*\{offline\}\s*\{dock\}\s*<\/>\s*\) : null/)
   })
@@ -168,7 +169,13 @@ describe('step 7 — no network = ONE line in the foot, as the design\'s fNet (W
 
   it('the words: the catalogue in the floor app\'s namespaces, en + it (BASE\'s) and the Urdu drafts (the floor\'s)', () => {
     expect(FLOOR_NAMESPACES).toContain('floor-offline')
-    expect(Object.keys(CATALOGUE.en['floor-offline']!).sort()).toEqual(['line', 'wait'])
-    expect(URDU['floor-offline']).toEqual({ line: 'نیٹ ورک نہیں ہے۔ آپ کا کام اس فون میں محفوظ ہے۔', wait: 'انتظار میں' })
+    // pin moved (fix round 21 Dec, FR-4 R3 #11): one line per device — phone, tablet, device
+    expect(Object.keys(CATALOGUE.en['floor-offline']!).sort()).toEqual(['line.device', 'line.phone', 'line.tablet', 'wait'])
+    expect(URDU['floor-offline']).toEqual({
+      'line.phone': 'نیٹ ورک نہیں ہے۔ آپ کا کام اس فون میں محفوظ ہے۔',
+      'line.tablet': 'نیٹ ورک نہیں ہے۔ آپ کا کام اس ٹیبلٹ میں محفوظ ہے۔',
+      'line.device': 'نیٹ ورک نہیں ہے۔ آپ کا کام اس ڈیوائس میں محفوظ ہے۔',
+      wait: 'انتظار میں',
+    })
   })
 })

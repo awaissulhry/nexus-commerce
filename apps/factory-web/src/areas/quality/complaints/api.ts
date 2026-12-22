@@ -17,6 +17,7 @@ import { CAPA_STATUSES, CAPA_TYPES } from '@nexus/factory-domain/quality/capa/ru
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { completeUpload, fileSchema, listFiles, requestUpload, type ApiFile } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { garmentHiddenSchema } from '../../sales/service/api' // FR-1
 
 /**
  * Every call of Quality › Complaints (SCR-113 W2a part; apps/factory-api modules/quality/complaints, B-W2a-65), each
@@ -112,12 +113,14 @@ export const complaintSchema = complaintRowSchema.extend({
   garment: z
     .object({
       madeOn: z.string(),
-      workOrderNumber: z.string(),
+      workOrderNumber: z.string().nullable(), // FR-1h (review S-R1)
       batchNumber: z.string().nullable(),
       shipment: z.object({ id: z.string(), number: z.string() }).nullable(),
       forThisCustomer: z.boolean(),
     })
     .nullable(),
+  /** FR-1: the serial is ours but its facts are not shown to this person (made for a customer they do not work for). */
+  garmentHidden: garmentHiddenSchema.optional(),
   triagedAt: z.string().nullable(),
   triagedById: z.string().nullable(),
   closedAt: z.string().nullable(),
@@ -158,6 +161,8 @@ export interface ComplaintQuery {
   returnId?: string | null
   owner?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -178,6 +183,7 @@ export function listComplaints(api: ApiClient, query: ComplaintQuery, signal?: A
       returnId: query.returnId,
       owner: query.owner,
       q: query.q?.trim(),
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit,
     }),
@@ -189,6 +195,8 @@ export function listComplaints(api: ApiClient, query: ComplaintQuery, signal?: A
 const alertSchema = z.object({ id: z.string(), number: z.string(), summary: z.string(), style: styleRef.nullable(), batchNumber: z.string().nullable(), serial: z.string().nullable(), raisedAt: z.string(), version: z.number() })
 export type SafetyAlert = z.infer<typeof alertSchema>
 const countsSchema = z.object({
+  /** Every new complaint, whatever the list asks: the queue of Triage. */
+  toTriage: z.number(),
   tiles: z.object({ new: z.number(), safety: z.number(), dueSoon: z.number(), open: z.number(), answeredMonth: z.number() }),
   safetyAlerts: z.array(alertSchema),
   moreSafetyAlerts: z.number(),
@@ -196,7 +204,11 @@ const countsSchema = z.object({
 })
 export type ComplaintCounts = z.infer<typeof countsSchema>
 
-export const complaintCounts = (api: ApiClient, signal?: AbortSignal): Promise<ComplaintCounts> => api.get('/quality/complaints/counts', { schema: countsSchema, signal })
+/** What the tiles count under (N33): the list's own terms but the state of a row. */
+export type ComplaintCountsQuery = Pick<ComplaintQuery, 'shipmentId' | 'returnId' | 'owner' | 'q' | 'f'>
+
+export const complaintCounts = (api: ApiClient, query: ComplaintCountsQuery = {}, signal?: AbortSignal): Promise<ComplaintCounts> =>
+  api.get('/quality/complaints/counts', { query: clean({ shipmentId: query.shipmentId, returnId: query.returnId, owner: query.owner, q: query.q?.trim(), f: query.f }), schema: countsSchema, signal })
 
 const peopleSchema = z.object({ owners: z.array(person), told: z.array(z.object({ id: z.string(), name: z.string(), as: z.enum(['OWNER', 'QUALITY']) })) })
 export type ComplaintPeople = z.infer<typeof peopleSchema>
@@ -238,7 +250,9 @@ const previewSchema = z.object({
     shipmentId: z.string().nullable(),
     salesOrderId: z.string().nullable(),
   }),
-  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), shipment: z.object({ id: z.string(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), shipment: z.object({ id: z.string(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+  /** FR-1: as on the record. */
+  garmentHidden: garmentHiddenSchema.optional(),
   others: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(COMPLAINT_STATUSES), receivedAt: z.string(), summary: z.string() })),
 })
 export type LogPreview = z.infer<typeof previewSchema>

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { EXPEDITE_REASONS, MAX_CHASE_MESSAGE } from '@nexus/factory-domain/purchasing/expediting/worklist'
 import { PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { orderView } from '../contract'
 
 /**
@@ -34,6 +35,9 @@ export const worklistContract = defineContract({
     partyId: id().optional(),
     reason: reason.optional(),
     atRisk: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+    /** N33: in the order's number; the filter bar's term (PURCHASE_ORDER_FILTERS). */
+    q: z.string().trim().min(1).max(60).optional(),
+    f: filterTerm(),
     cursor: z.string().max(20).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { amountMinor, businessDate, currency, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LINK_PASSWORD } from '@nexus/factory-domain/links/password'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
@@ -272,7 +273,7 @@ export const archiveLayoutContract = defineContract({ params: layoutParams, body
 
 // ---- exports -------------------------------------------------------------------------------------------------------------
 
-export const exportsQuery = input({ companyId: id(), year: z.coerce.number().int().min(2000).max(2100).optional(), limit: z.coerce.number().int().min(1).max(PAYROLL_LIMITS.list).default(PAYROLL_LIMITS.listDefault), cursor: id().optional() })
+export const exportsQuery = input({ companyId: id(), year: z.coerce.number().int().min(2000).max(2100).optional(), /** N33: the filter bar (PAYROLL_FILE_FILTERS). */ f: filterTerm(), limit: z.coerce.number().int().min(1).max(PAYROLL_LIMITS.list).default(PAYROLL_LIMITS.listDefault), cursor: id().optional() })
 export type ExportsQuery = z.infer<typeof exportsQuery>
 export const exportsContract = defineContract({ querystring: exportsQuery, response: { 200: output({ rows: z.array(exportRow), nextCursor: id().nullable() }) } })
 

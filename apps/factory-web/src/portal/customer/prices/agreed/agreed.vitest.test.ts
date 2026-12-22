@@ -5,8 +5,8 @@ import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import { NS, cellChipsOf, stepWordsOf, toastOf } from '../../../../lib/agreed-grid/model'
 import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { PORTAL_READ, PORTAL_READ_ONLY, SEED_SHEET } from '../../../../lib/agreed-grid/fixtures'
-import { runPortalAct } from './api'
-import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf } from './model'
+import { readPortalAgreed, runPortalAct } from './api'
+import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf, shownSheet } from './model'
 
 /**
  * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices: Bianca (Buyer: price grain + the answer right) says yes and asks; Fiona
@@ -154,5 +154,60 @@ describe('owr-s4-3 3.3 — the portal’s words (voi in Italian) and the page', 
     expect(source).toContain('change.type === AGREED_EVENT && later()')
     expect(source.match(/<AgreedGrid /g)).toHaveLength(1)
     expect(source).toContain('<AgreedGrid door="portal"')
+  })
+})
+
+describe('N33 F1 — the customer’s Agreed prices filter bar', () => {
+  function reading(answer: unknown): { api: ApiClient; queries: unknown[] } {
+    const queries: unknown[] = []
+    const api = { get: async (_path: string, options?: { query?: unknown }) => (queries.push(options?.query), answer) } as unknown as ApiClient
+    return { api, queries }
+  }
+
+  it('the read carries the bar’s term; none: no `f` (the year stays the page’s own); the other callers read the whole sheet', async () => {
+    const { api, queries } = reading(PORTAL_READ)
+    await readPortalAgreed(api, undefined, undefined, 'asked:yes')
+    await readPortalAgreed(api)
+    expect(queries).toEqual([{ year: undefined, f: 'asked:yes' }, { year: undefined, f: undefined }])
+  })
+
+  // The bar takes ids (uuids): the seed sheet with its made-up ids put to uuids.
+  const UUID: Readonly<Record<string, string>> = Object.fromEntries(['st-suit', 'st-jacket', 'st-gloves', 'st-hoodie', 'mv-kangaroo', 'mv-cowhide'].map((key, index) => [key, `11111111-1111-4111-8111-00000000000${index + 1}`]))
+  const id = (key: string | null): string | null => (key === null ? null : UUID[key]!)
+  const SHEET: AgreedSheet = {
+    ...SEED_SHEET,
+    rows: SEED_SHEET.rows.map((row) => ({ ...row, styleId: id(row.styleId)!, materialValueId: id(row.materialValueId) })),
+    choices: SEED_SHEET.choices.map((choice) => ({ ...choice, styleId: id(choice.styleId)!, materialValueId: id(choice.materialValueId) })),
+  }
+  const styles = (sheet: AgreedSheet) => sheet.rows.map((row) => row.styleId)
+
+  it('an act’s whole answer is kept under the bar: the rows, the counts and the new row’s choices follow it', () => {
+    expect(shownSheet(SHEET, '')).toBe(SHEET)
+    const gloves = shownSheet(SHEET, `product:${UUID['st-gloves']}`)
+    expect(styles(gloves)).toEqual([UUID['st-gloves']])
+    expect(gloves.counts).toEqual({ agreed: 3, offers: 0, asks: 1 })
+    expect(gloves.choices.map((choice) => choice.styleId)).toEqual([UUID['st-gloves']])
+    expect(styles(shownSheet(SHEET, 'asked:yes'))).toEqual([UUID['st-gloves']])
+    expect(shownSheet(SHEET, 'asked:no').rows).toHaveLength(3)
+    // A row the customer adds asks the factory for each price: under "asked: no" none can be added there.
+    expect(shownSheet(SHEET, 'asked:no').choices).toEqual([])
+    expect(shownSheet(SHEET, 'asked:yes').choices).toEqual(SHEET.choices)
+    expect(shownSheet(SHEET, `material:${UUID['mv-cowhide']}`).rows.map((row) => [row.styleId, row.materialValueId])).toEqual([
+      [UUID['st-suit'], UUID['mv-cowhide']],
+      [UUID['st-jacket'], UUID['mv-cowhide']],
+    ])
+    expect(shownSheet(SHEET, 'material:NONE').rows).toEqual([])
+    expect(shownSheet(SHEET, 'material:NONE').choices.map((choice) => choice.styleId)).toEqual([UUID['st-hoodie']])
+  })
+
+  it('the page draws the bar above the note, reads with the address’s term, keeps an act’s answer under it, says "No rows with these filters"', () => {
+    const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
+    const open = source.slice(source.indexOf('function Open()'))
+    expect(open.indexOf('<ListFilterBar filter={bar} />')).toBeGreaterThan(-1)
+    expect(open.indexOf('<ListFilterBar filter={bar} />')).toBeLessThan(open.indexOf('<AgreedNote'))
+    expect(open).toContain('readPortalAgreed(api, undefined, abort.signal, f)')
+    expect(open).toContain('sheet: shownSheet(answer.sheet, f)')
+    expect(open).toContain('<NoRowsWithFilters filter={bar} />')
+    expect(source).not.toMatch(/SavedViews|listKey=\{(?!null)/)
   })
 })

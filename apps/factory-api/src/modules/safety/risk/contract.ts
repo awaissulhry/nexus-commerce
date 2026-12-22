@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
@@ -119,7 +120,8 @@ export const listAssessmentsContract = defineContract({
 })
 
 export const countsContract = defineContract({
-  querystring: input(placeQuery),
+  /** N33: each tile counts under the bar of its own list: `f` the assessments, `f2` the measures, `f3` (and the words `q`) the role sheets. */
+  querystring: input({ ...placeQuery, f: filterTerm(), f2: filterTerm(), f3: filterTerm(), q: z.string().trim().max(100).optional() }),
   response: {
     200: output({
       measuresOverdue: z.number().int(),
@@ -297,6 +299,7 @@ export const listMeasuresContract = defineContract({
     assessmentId: id().optional(),
     /** open (default: planned and in progress), overdue, dueSoon (within 30 days), mine (open, owned by me), done (done and verified), cancelled, all. */
     view: z.enum(['open', 'overdue', 'dueSoon', 'mine', 'done', 'cancelled', 'all']).optional(),
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(RISK_LIMITS.list).optional(),
   }),
   response: { 200: output({ measures: z.array(measureOut), complete: z.boolean(), law: z.string(), today: z.string() }) },

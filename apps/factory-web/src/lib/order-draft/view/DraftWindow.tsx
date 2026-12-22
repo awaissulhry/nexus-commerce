@@ -1,33 +1,32 @@
 'use client'
 
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { Check, ChevronRight, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
-import { Banner, Card, Field } from '@nexus/ui/components'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
-import { DateField, Textarea } from '../../i18n/ds-parts'
-import { useHeldModel } from '../../order-lines/redraw'
-import { OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
+import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { Check, ChevronRight, CircleCheck, Image as ImageIcon, Mail, Maximize2, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
+import { DraftLinesGrid, type DraftGridDoor, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
+import type { DraftLinesActions, DraftLinesModel } from '../../lines-grid/draft/model'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
-import { SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, type StillOpenEntry } from '../model'
+import { useHeldModel } from '../held-model'
+import type { HeaderDraft, HeaderField, SendHold, ShipToOption, StillOpenEntry } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
-import { ACCEPT, FilesBox, type FilesBoxModel } from './files'
+import { attach, OrderTop, type ForCustomer, type OrderLetterModel } from './OrderTop'
+import { FootLine } from './FootLine'
 import { StillOpen } from './StillOpen'
 import '../order-draft.css'
 
 /**
- * owb-po3.1 + po3.4 — THE NEW ORDER WINDOW (design § 5zi D; prototype portal.js `composeWin`, `cmpOpenHTML`, `composeSent`): ONE window
- * like a mail, on the base's WindowShell (the foot fixed; a sheet on a phone). Only a subject is needed; free text is a full order. In
- * order: the picture and the Subject (+ Wanted for, Your reference, Deliver to — owr-s2-7: "For your customer" in its place when the book is open)
- * · Lines (the ONE table) · Files (A mockup · A size file · Another file, or drop one) · Message to the factory. Beside it "Your order
- * at one look": lines, pieces, the sum (money only) · Still open (a list, never a stop; a row takes you to its field) · What happens
- * next. Head: "Draft saved hh:mm" and "Drafts n" (open one, or delete it with a question). Foot: the bin · Cancel (= save and close:
- * every field saves as you leave it; the shell's word, S2's WindowShell has no "Save and close" yet) · **Send to the factory**. Esc =
- * save and close; ⌘ / Ctrl + Enter sends (a field you are in is left first, so its words go with it). After Send the window stays:
- * "Your order is with the factory" (no number: the request's number is not the order's) + What happens next + **Open the order**.
- * Gone: the "more" button and the number field for pieces. Draws what it is given (the host's container holds the draft).
+ * THE NEW ORDER WINDOW (Session 2 PR 2, design 1 and 6; it was owb-po3's mail with a side panel): ONE window on the base's WindowShell,
+ * wide as the screen. On top the mail part (OrderTop: picture · Subject · To · Wanted for · Your reference · Deliver to · the message ·
+ * attachments), under it THE lines grid, full width, then the host's panels (a past order, a sheet). Nothing beside it: the count of the
+ * lines is in the grid's bar, "Still open n" in the foot — a list, never a stop (a row takes you to its field). Head: "New order", that
+ * it saves as you type, "Drafts n", "Make it small". Foot: Still open · "Only a subject is needed." · Delete draft · Save and close ·
+ * **Send to the factory**. A phone: the fields in one column, a card per line, and a foot with "Add lines" and "Send" only.
+ * Esc = save and close; ⌘ / Ctrl + Enter sends (a field you are in is left first, so its words go with it). After Send the window stays:
+ * "Your order is with the factory" + What happens next + **Open the order**. Draws what it is given (the host holds the draft).
  */
 
 export type DraftWindowPhase = 'loading' | 'draft' | 'sent' | 'closed' | 'missing' | 'failed'
@@ -39,17 +38,16 @@ export interface DraftWindowModel {
   readonly title: string
   /** owb-po-lm2: whom the order goes to (the portal's company: "To: Seed Factory A · Sales"); absent: not said. */
   readonly to?: string | null
-  /** "Draft saved 10:42", "Saved 10:42 by Marta", "Not saved yet". */
+  /** "Draft saved 10:42", or "Saves when you type" (the small bar; a phone's head says "Saved"). */
   readonly saved: string
+  /** A field of the mail part was not saved: why, in words (the head says it); absent or null: it was. */
+  readonly saveFailed?: string | null
   /** owb-po-lm2d (prototype head "✓ Draft saved 08:00"): the draft is saved (its words get the tick); absent or false: saving, failed or nothing yet. */
   readonly savedDone?: boolean
   /** "Drafts n": the customer's other drafts (null: none to show). */
   readonly drafts: readonly { readonly id: string; readonly title: string; readonly line: string }[] | null
-  /**
-   * owr-s2-7 step 1 (R5 P3; prototype portal.js:98): "For your customer" — the brand's own book: when it is open here, it takes Ship to's
-   * place (none chosen = the party's default address); absent or null: Ship to + New address… as before (no book, a preview, a shut book).
-   */
-  readonly forCustomer?: { readonly value: string; readonly choices: readonly { readonly id: string; readonly name: string }[]; readonly held: string | null; readonly said: { readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Record<string, string> } | null } | null
+  /** owr-s2-7 step 1: "For your customer" — the brand's own book, when it is open here; else Deliver to. */
+  readonly forCustomer?: ForCustomer | null
   /** The picture of the order: chosen (a file) or the design of the first line; null: no draft yet (nothing to choose on). */
   readonly picture: { readonly chosen: boolean; readonly held: string | null } | null
   /** owr-s2-12 (walks 105 + 106): the draft as the picture batch reads it — the window's tile, its summary and the Sent card draw the
@@ -62,13 +60,18 @@ export interface DraftWindowModel {
   readonly header: HeaderDraft
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
+  /** N22 (session 6): the addresses are hidden from this reader. */
+  readonly shipToHidden?: boolean
   readonly today: string
-  readonly lines: OrderLinesModel
+  readonly lines: DraftLinesModel
   /** The order's files (its own: mockups, size files, other files) and the ones going up. */
-  readonly files: FilesBoxModel & { readonly sheets: readonly DraftFile[]; readonly logos: readonly string[] }
-  readonly side: { readonly lines: number; readonly pieces: string; /** owr-s2-12: the pieces as a number ("1 piece" / "4 pieces"). */ readonly pieceCount?: number; readonly sum: string | null; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
+  readonly files: OrderLetterModel & { readonly sheets: readonly DraftFile[] }
+  /** The lines there are, whether there is a draft yet (one to delete), and what is still open. */
+  readonly side: { readonly lines: number; readonly draft: boolean; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
   /** Why Send waits (words), or null. */
   readonly sendHeld: string | null
+  /** The value that holds Send, in its own words (the foot says it, with "Show me"); absent or null: none does. */
+  readonly hold?: SendHold | null
   readonly busy: boolean
   /** Why the bin waits (words), or null; the question is open. */
   readonly deleteHeld: string | null
@@ -89,6 +92,8 @@ export interface DraftWindowActions {
   /** Save and close: Cancel, Esc, the backdrop, the X (every field saves as it is left; nothing is deleted). */
   readonly onClose: () => void
   readonly onSend?: () => void
+  /** "Take today's prices": the prices on the lines were no longer today's. */
+  readonly onTakePrices?: () => void
   readonly onHeader?: (field: HeaderField, value: string) => void
   readonly onHeaderLeave?: (field: HeaderField) => void
   readonly onAddAddress?: () => void
@@ -105,8 +110,11 @@ export interface DraftWindowActions {
   readonly onLogo?: (file: DraftFile, on: boolean) => void
   /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
   readonly onUsePicture?: (file: DraftFile) => void
-  readonly lines?: OrderLinesActions
-  readonly onStillOpen?: (entry: StillOpenEntry) => void
+  readonly lines?: DraftLinesActions
+  /** The grid leaves the screen ("Make it small"): its typed cells get their answers first; false: the person stays. */
+  readonly onLeaveLines?: () => Promise<boolean>
+  /** Session 2 PR 2: the lines on THE grid (lib/lines-grid) — its write door and the draft. */
+  readonly grid: DraftGridHost
   readonly onBanner?: (run: 'reload' | 'undo' | 'dismiss') => void
   readonly onOpenOrder?: () => void
   readonly onNewOrder?: () => void
@@ -136,10 +144,11 @@ export function DraftWindow({ model, actions, slots }: { model: DraftWindowModel
  * pointer or a held Tab / Enter / Space, so a click or a Tab right after typing lands where it was aimed) — except what the person types
  * in the head (the Subject, Wanted for, Your reference, Deliver to, the Message, and their problems), which is the host's newest: drawn
  * from the held model, a typed field was put back for a render (and frozen while a key was down) and lost the keys typed meanwhile
- * ("Made-up: team jackets…" landed as "aeu:18ih…"; the caret jumped to the end of a word edited in the middle).
+ * ("Made-up: team jackets…" landed as "aeu:18ih…"; the caret jumped to the end of a word edited in the middle). Session 2 PR 2: and except
+ * the lines: the grid keeps its own rows still, and with the held ones a row typed just now went blank until Enter or Tab was let go.
  */
 export function drawnWindowModel(held: DraftWindowModel, given: DraftWindowModel): DraftWindowModel {
-  return held === given ? given : { ...held, header: given.header, headerErrors: given.headerErrors }
+  return held === given ? given : { ...held, header: given.header, headerErrors: given.headerErrors, lines: given.lines }
 }
 
 function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots }) {
@@ -164,6 +173,27 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       : openHref
         ? { words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />, onAct: () => actions.onOpenOrder?.() }
         : null
+  // Still open: a row of it takes you to its field — a line's cell in the grid, the Subject or the date on top.
+  const goTo = ({ id, rowId, field }: StillOpenEntry) => {
+    if (rowId && gridDoor) return window.requestAnimationFrame(() => gridDoor.goTo(rowId, field ?? null))
+    if (id === 'address' || id === 'lines') {
+      const own = document.getElementById(id === 'address' ? 'od-deliver' : 'od-products')
+      own?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return void window.requestAnimationFrame(() => own?.focus({ preventScroll: true }))
+    }
+    const place = document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')
+    const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.nds-datefield button, .nds-datefield input')
+    place?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
+  }
+  const stillOpen = <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} onGo={goTo} />
+  // What holds Send is said here, never only by a pale button: the value's own words, and the way to it; else why nothing goes now (offline).
+  const holds = model.hold || model.sendHeld ? <FootLine hold={model.hold ?? null} sendHeld={model.sendHeld} onShow={goTo} onTakePrices={actions.onTakePrices} writeHeld={model.writeHeld} /> : null
+  const askDelete = (
+    <Button size="sm" variant="quiet" heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
+      {t('window.deleteDraft')}
+    </Button>
+  )
   const more = asking ? (
     <span className="fw-odw-askfoot" role="alert">
       <strong>{t('window.deleteAsk')}</strong>
@@ -174,30 +204,36 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       <Plus size={14} aria-hidden /> {t('window.another')}
     </Button>
   ) : editing ? (
-    // owb-po-lm2 (prototype foot): "Only a subject is needed." at the left; owb-po-lm2e: the bin at the right, just before "Save and close".
     <>
-      <span className="fw-od-quiet fw-odw-only">
-        <Info size={14} aria-hidden /> {t('window.only')}
-      </span>
-      <span className="fw-odw-bin">
-        <Button size="sm" aria-label={t('window.delete')} heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
-          <Trash2 size={14} aria-hidden />
-        </Button>
-      </span>
+      {stillOpen}
+      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.onlyRest') : t('window.only')}</span>}
     </>
   ) : null
-  // owb-po-lm2 (prototype head, S2's WindowShell #2132): the icon tile beside the window's name — a mail while it is written, a tick once
-  // it is sent; the window near the whole screen; the way out says "Save and close" (every field saves as it is left).
-  const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />
-  // owb-po-lm2e (prototype `composeWin` head): "Drafts n" sits in the head beside "✓ Draft saved"; it opens the list at the body's top.
+  // The grid's own doors: a phone's foot draws "Add lines" beside Send; Still open takes you to a line's cell.
+  const [gridDoor, setGridDoor] = useState<DraftGridDoor | null>(null)
+  const hostDoor = actions.grid.onDoor
+  const onGridDoor = useCallback(
+    (door: DraftGridDoor | null) => {
+      setGridDoor(door)
+      hostDoor?.(door)
+    },
+    [hostDoor],
+  )
+  const makeSmall = () => void (actions.onLeaveLines?.() ?? Promise.resolve(true)).then((go) => (go ? setSmall(true) : undefined))
+  // owb-po-lm2e (prototype `composeWin` head): "Drafts n" sits in the head; it opens the list at the body's top.
   const [draftsShown, setDraftsShown] = useState(false)
   const drafts = model.drafts && model.drafts.length > 0 ? model.drafts : null
   const headLine = (
     <span className="fw-odw-headline">
-      {savedLine}
+      {model.saveFailed ? <span role="alert">{model.saveFailed}</span> : <span className="fw-odw-types">{t('save.notYet')}</span>}
+      {model.savedDone && !model.saveFailed ? (
+        <span className="fw-odw-savedtag">
+          <Tag tone="success">{t('window.savedTag')}</Tag>
+        </span>
+      ) : null}
       {drafts ? (
         <Button size="sm" variant="quiet" className="fw-odw-draftsbtn" aria-expanded={draftsShown} aria-controls={draftsShown ? 'odw-drafts' : undefined} title={t('window.draftsTip')} onClick={() => setDraftsShown(!draftsShown)}>
-          <FileText size={14} aria-hidden /> {t('window.drafts', { n: drafts.length })}
+          {t('window.drafts', { n: drafts.length })}
         </Button>
       ) : null}
     </span>
@@ -210,17 +246,39 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       <WindowShell
         open={model.open && !small}
         onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}
-        title={sent ? t('window.sentTitle') : model.title}
+        title={sent ? t('window.sentTitle') : editing ? t('window.newOrder') : model.title}
         subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}
-        icon={sent ? Check : Mail}
+        icon={sent ? Check : editing ? null : Mail}
         tone="emerald"
-        {...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : sent ? { leave: t('window.close') } : {})}
+        {...(editing
+          ? {
+              headChip: (
+                <Button size="sm" variant="quiet" className="fw-odw-small" onClick={makeSmall}>
+                  {t('window.makeSmall')}
+                </Button>
+              ),
+            }
+          : {})}
+        {...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}
+        beside={
+          editing && !asking && gridDoor?.addLines ? (
+            <Button size="sm" variant="secondary" className="fw-odw-addlines" onClick={gridDoor.addLines}>
+              <Plus size={14} aria-hidden /> {t('window.addLines')}
+            </Button>
+          ) : undefined
+        }
         act={act}
         more={more}
         size={sent ? 'lg' : 'full'}
         closeHeld={model.busy ? t('window.busy') : null}
       >
-        <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />
+        <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} onGridDoor={onGridDoor} phoneEnd={
+            <>
+              {holds}
+              {stillOpen}
+              {model.side.draft ? askDelete : null}
+            </>
+          } />
       </WindowShell>
       {model.open && small ? (
         <div className="fw-odw-bar" role="dialog" aria-label={t('window.smallLabel')}>
@@ -230,7 +288,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
             </span>
             <span className="fw-odw-bartext">
               <strong>{model.title}</strong>
-              {savedLine}
+              <SavedLine words={model.saved} done={model.savedDone === true} />
             </span>
           </button>
           <Button size="sm" variant="quiet" aria-label={t('window.openSmall')} title={t('window.openSmall')} onClick={() => setSmall(false)}>
@@ -256,7 +314,7 @@ function SavedLine({ words, done }: { words: string; done: boolean }) {
 }
 
 /** The window's body (exported for the tests and the design index: a server render draws no dialog). */
-export function DraftWindowBody({ model, actions, slots, draftsShown = false }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots; /** owb-po-lm2e: the head's "Drafts n" opened the list. */ draftsShown?: boolean }) {
+export function DraftWindowBody({ model, actions, slots, draftsShown = false, onGridDoor, phoneEnd = null }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots; /** owb-po-lm2e: the head's "Drafts n" opened the list. */ draftsShown?: boolean; /** The grid's own doors, for the window's foot. */ onGridDoor?: DraftGridHost['onDoor']; /** A phone: "Delete draft" at the body's end (its foot holds Add lines and Send only). */ phoneEnd?: ReactNode }) {
   const { t } = useDraftWords()
   // owr-s2-17 (look S2-5; P/portal.js composeWin + v2.css:832 `.cmp.drop`): a file dropped anywhere on the window joins the order's files
   // (no drop box): the window shows a dashed edge while a file is over it.
@@ -276,7 +334,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
     event.preventDefault()
     setDragging(false)
     const list = Array.from(event.dataTransfer.files)
-    if (list.length > 0) actions.onFiles?.('REFERENCE', list)
+    attach(list, actions.onFiles)
   }
   if (model.phase === 'loading') return <p className="fw-od-quiet">{t('window.loading')}</p>
   if (model.phase === 'sent' && model.sent) return <SentBody sent={model.sent} picture={model.pictureRecord ?? null} />
@@ -288,9 +346,6 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
       </div>
     )
   }
-  const held = model.writeHeld !== null
-  const error = (field: HeaderField) => (model.headerErrors[field] ? t(model.headerErrors[field]!) : undefined)
-  const fileCount = model.files.files.length + model.files.sheets.length
   return (
     <div className={dragging ? 'fw-odw is-drop' : 'fw-odw'} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
@@ -308,195 +363,75 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
         />
       ) : null}
       {draftsShown && model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
-      <div className="fw-odw-main">
-        <div className="fw-odw-body">
-          <Card padded>
-          <section className="fw-odw-top" aria-label={t('mail.subject')}>
-            {/* owb-po-lm2e (prototype `composeWin`): a dashed box — the picture's tile (92 px) and "Picture" under it. */}
-            <Button className="fw-odw-pic" variant="quiet" aria-label={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => actions.onPicture?.()}>
-              {/* owr-s2-12 (walk 106): the order's picture in its tile (the design of the first line until a file is chosen). */}
-              <span className="fw-odw-pictile" aria-hidden>
-                <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
-              </span>
-              <span className="fw-odw-picword">
-                <ImageIcon size={12} aria-hidden /> {model.picture?.chosen ? t('window.pictureChosen') : t('window.pictureWord')}
-              </span>
-            </Button>
-            <div className="fw-odw-id">
-              <Field label={t('mail.subject')} error={error('subject')}>
-                {/* owr-gh-c-visual-p3 (V13-P23): the window opens on Subject, the one field needed (the DS Modal's `data-autofocus`; a
-                    held field cannot take it, so the window's first button does). */}
-                <Input
-                  id="od-subject"
-                  data-autofocus
-                  value={model.header.subject}
-                  maxLength={SUBJECT_MAX}
-                  disabled={held}
-                  placeholder={t('window.subjectPh')}
-                  autoComplete="off"
-                  onChange={(event) => actions.onHeader?.('subject', event.target.value)}
-                  onBlur={() => actions.onHeaderLeave?.('subject')}
-                />
-              </Field>
-              {model.to ? (
-                <span className="fw-odw-to">
-                  <Tag tone="neutral">
-                    <span className="fw-odw-av" aria-hidden>
-                      {model.to.trim().charAt(0).toUpperCase()}
-                    </span>{' '}
-                    {t('window.to', { company: model.to })}
-                  </Tag>
-                </span>
-              ) : null}
-              <div className="fw-odw-three" id="od-date" tabIndex={-1}>
-                <Field label={t('window.wanted')} error={error('requestedDate')}>
-                  <DateField
-                    value={model.header.requestedDate}
-                    min={model.today}
-                    placeholder={t('window.wantedPh') /* owr-s2-28 (look S2-5): the design's empty date "dd/mm/yyyy", not "not set" */}
-                    clearable
-                    disabled={held}
-                    onChange={(value) => {
-                      actions.onHeader?.('requestedDate', value)
-                      actions.onHeaderLeave?.('requestedDate')
-                    }}
-                  />
-                </Field>
-                <Field label={t('window.reference')} error={error('customerRef')}>
-                  <Input value={model.header.customerRef} maxLength={100} disabled={held} placeholder={t('window.referencePh')} onChange={(event) => actions.onHeader?.('customerRef', event.target.value)} onBlur={() => actions.onHeaderLeave?.('customerRef')} />
-                </Field>
-                {model.forCustomer ? (
-                  // owr-s2-7 step 1 (R5 P3; prototype portal.js:98): the brand's customer this order is for — it takes Ship to's place.
-                  <Field label={t('window.forCustomer')}>
-                    <span className="fw-odw-shipto">
-                      <Select value={model.forCustomer.value} aria-label={t('window.forCustomerAria')} disabled={model.forCustomer.held !== null} title={model.forCustomer.held ?? undefined} onChange={(event) => actions.onForCustomer?.(event.target.value)}>
-                        <option value="">—</option>
-                        {model.forCustomer.choices.map((choice) => (
-                          <option key={choice.id} value={choice.id}>
-                            {choice.name}
-                          </option>
-                        ))}
-                      </Select>
-                      {model.forCustomer.said ? (
-                        <small className="fw-od-quiet" role={model.forCustomer.said.tone === 'danger' ? 'alert' : 'status'}>
-                          {t(model.forCustomer.said.key, model.forCustomer.said.params)}
-                        </small>
-                      ) : null}
-                    </span>
-                  </Field>
-                ) : (
-                <Field label={t('row.shipTo')} error={error('shipToAddressId')}>
-                  <span className="fw-odw-shipto">
-                    <Select
-                      value={model.header.shipToAddressId}
-                      disabled={held}
-                      onChange={(event) => {
-                        actions.onHeader?.('shipToAddressId', event.target.value)
-                        actions.onHeaderLeave?.('shipToAddressId')
-                      }}
-                    >
-                      <option value="">{t('head.shipToChoose')}</option>
-                      {model.shipTo.map((option) => (
-                        <option key={option.id} value={option.id}>
-                          {[option.name, option.line].filter(Boolean).join(' — ')}
-                          {option.isDefault ? ` (${t('head.default')})` : option.state === 'WAITING' ? ` (${t('head.waiting')})` : ''}
-                        </option>
-                      ))}
-                    </Select>
-                    {actions.onAddAddress ? (
-                      <Button size="sm" variant="quiet" heldReason={model.writeHeld} onClick={() => actions.onAddAddress?.()}>
-                        {t('window.newAddress')}
-                      </Button>
-                    ) : null}
-                  </span>
-                </Field>
-                )}
-              </div>
-            </div>
-          </section>
-          </Card>
-          {model.remake ? (
-            // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
-            // owr-portal-fa (L3; portal.js:99): the remade order's picture, then "↶ Remake of Your order 13 · <subject>".
-            <div className="fw-odw-remake" role="note">
-              {model.remake.id ? <RecordPicture source="customerOrder" recordId={model.remake.id} number={model.remake.order} size="cell" read={model.pictureRecord?.read ?? null} /> : null}
-              <span className="fw-odw-remake-words">
-                <strong>
-                  <Undo2 size={14} aria-hidden /> {model.remake.subject ? t('remake.cardSubject', { order: model.remake.order, subject: model.remake.subject }) : t('remake.card', { order: model.remake.order })}
-                </strong>
-                <small>{t(model.remake.linked ? 'remake.linked' : 'remake.from')}</small>
-              </span>
-            </div>
-          ) : null}
-          <Card padded>
-          <section className="fw-odw-sec" id="od-products" tabIndex={-1} aria-labelledby="odw-lines">
-            {/* owb-po-lm2d (prototype `composeWin`): "Lines [n] Only if you want…" and the own columns' door ("Columns · 3…" / "Add a column…") at the head's right. */}
-            <div className="fw-od-parthead fw-odw-lineshead">
-              <h3 id="odw-lines" className="fw-od-h2">
-                {t('window.lines')}
-              </h3>
-              {model.side.lines > 0 ? <Tag tone="neutral">{model.side.lines}</Tag> : null}
-              <span className="fw-od-quiet">{t('window.linesHint')}</span>
-              <span className="fw-odw-grow" />
-              <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />
-            </div>
-            <OrderLinesTable model={model.lines} actions={actions.lines} columnsDoor="host" />
-            {slots?.panels}
-          </section>
-          </Card>
-          <Card padded>
-            <FilesSection model={model} actions={actions} />
-          </Card>
-          <Card padded>
-          <section className="fw-odw-sec" aria-labelledby="odw-message">
-            <Field label={t('window.message')} error={error('note')}>
-              <Textarea value={model.header.note} rows={5} honourRows maxLength={4000} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions.onHeader?.('note', event.target.value)} onBlur={() => actions.onHeaderLeave?.('note')} />
-            </Field>
-          </section>
-          </Card>
+      <OrderTop
+        model={{
+          header: model.header,
+          headerErrors: model.headerErrors,
+          today: model.today,
+          writeHeld: model.writeHeld,
+          shipTo: model.shipTo,
+          shipToHidden: model.shipToHidden === true,
+          to: model.to ?? null,
+          forCustomer: model.forCustomer ?? null,
+          letter: { ...model.files, files: [...model.files.files, ...model.files.sheets] },
+        }}
+        actions={{
+          onHeader: actions.onHeader,
+          onHeaderLeave: actions.onHeaderLeave,
+          onAddAddress: model.writeHeld === null ? actions.onAddAddress : undefined,
+          onForCustomer: actions.onForCustomer,
+          onFiles: actions.onFiles,
+          onRemoveFile: actions.onRemoveFile,
+          onLogo: actions.onLogo,
+          onUsePicture: actions.onUsePicture,
+        }}
+        picture={<PictureTile model={model} onPicture={actions.onPicture} />}
+      />
+      {model.remake ? (
+        // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
+        // owr-portal-fa (L3; portal.js:99): the remade order's picture, then "↶ Remake of Your order 13 · <subject>".
+        <div className="fw-odw-remake" role="note">
+          {model.remake.id ? <RecordPicture source="customerOrder" recordId={model.remake.id} number={model.remake.order} size="cell" read={model.pictureRecord?.read ?? null} /> : null}
+          <span className="fw-odw-remake-words">
+            <strong>
+              <Undo2 size={14} aria-hidden /> {model.remake.subject ? t('remake.cardSubject', { order: model.remake.order, subject: model.remake.subject }) : t('remake.card', { order: model.remake.order })}
+            </strong>
+            <small>{t(model.remake.linked ? 'remake.linked' : 'remake.from')}</small>
+          </span>
         </div>
-        {/* owr-s2-17 (look S2-5; P/portal.js `aside.cmp-side` + v2.css:1269-1273): ONE side panel — the order at one look, Still open,
-            What happens next — a line between its parts, the heads small capital labels (it was three cards). owr-s2-28 (look round 3):
-            no card — the panel is the window's own side column on its right edge, one line before it (order-draft.css). */}
-        <aside className="fw-odw-side" aria-label={t('window.oneLook')}>
-          <div className="fw-odw-panel">
-            <section className="fw-odw-sum" aria-label={t('window.oneLook')}>
-              <span className="fw-odw-sumpic" aria-hidden>
-                <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
-              </span>
-              <span className="fw-odw-sumtext">
-              <strong className="fw-odw-sumtitle">{model.title}</strong>
-              <p className="fw-od-quiet">
-                {model.side.lines === 0
-                  ? t('window.summaryNone')
-                  : model.side.pieceCount !== undefined
-                    ? `${t('window.lineCount', { count: model.side.lines })} · ${t('window.pieceCount', { count: model.side.pieceCount, n: model.side.pieces })}`
-                    : t('window.summary', { lines: model.side.lines, pieces: model.side.pieces })}
-                {/* owr-portal-fa (L11; prototype portal.js:106 `· ${plural(d.files.length, 'file')}`): the order's files, as the Files head counts them. */}
-                {fileCount > 0 ? ` · ${t('window.fileCount', { count: fileCount })}` : null}
-              </p>
-              {model.side.sum ? <p className="fw-od-total">{t('window.sum', { sum: model.side.sum })}</p> : null}
-              </span>
-            </section>
-            <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} look="window" subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} bare />
-            <section className="fw-od-section" aria-labelledby="odw-next">
-              <h3 id="odw-next" className="fw-odw-cap">
-                {t('window.nextTitle')}
-              </h3>
-              <ol className="fw-odw-steps">
-                <li>{t('window.next1')}</li>
-                <li>{t('window.next2')}</li>
-                <li>{t('window.next3')}</li>
-              </ol>
-            </section>
-          </div>
-        </aside>
-      </div>
+      ) : null}
+      <section className="fw-odw-lines" id="od-products" tabIndex={-1} aria-label={t('window.lines')}>
+        <DraftLinesGrid model={model.lines} {...(actions.lines ? { actions: actions.lines } : {})} grid={{ ...actions.grid, moreKeys: [{ keys: ['⌘', '↵'], does: t('window.send') }], ...(onGridDoor ? { onDoor: onGridDoor, addLinesInFoot: true } : {}) }} />
+      </section>
+      {slots?.panels ? <div className="fw-odw-panels">{slots.panels}</div> : null}
+      {phoneEnd ? (
+        <div className="fw-odw-phoneend">
+          {phoneEnd}
+        </div>
+      ) : null}
     </div>
   )
 }
 
-/** "Drafts n": open one, or delete it with a question first (it was not sent: the factory never saw it). */
+/** The order's picture (64 px): a press changes it; "Order picture" until the order has one (a file, or the design of its first line). */
+function PictureTile({ model, onPicture }: { model: DraftWindowModel; onPicture?: () => void }) {
+  const { t } = useDraftWords()
+  const drawn = model.pictureRecord && (model.picture?.chosen || model.side.lines > 0)
+  return (
+    <Button className="fw-ot-pictile" variant="quiet" aria-label={t('window.picture')} title={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => onPicture?.()}>
+      {drawn ? (
+        <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
+      ) : (
+        <>
+          <ImageIcon size={16} aria-hidden />
+          <span>{t('top.picture')}</span>
+        </>
+      )}
+    </Button>
+  )
+}
+
+/** "Drafts n": open one, or delete it with a question first (it was not sent: the factory does not work on it). */
 function DraftsList({ drafts, actions, held }: { drafts: NonNullable<DraftWindowModel['drafts']>; actions: DraftWindowActions; held: string | null }) {
   const { t } = useDraftWords()
   const [asking, setAsking] = useState<string | null>(null)
@@ -539,65 +474,6 @@ function DraftsList({ drafts, actions, held }: { drafts: NonNullable<DraftWindow
         ))}
       </ul>
     </div>
-  )
-}
-
-/** Files with their kind: A mockup (filed as a logo / artwork) · A size file (measurements, never a picture) · Another file; or drop one. */
-function FilesSection({ model, actions }: { model: DraftWindowModel; actions: DraftWindowActions }) {
-  const { t } = useDraftWords()
-  const inputs = useRef<Partial<Record<DraftFilePart, HTMLInputElement | null>>>({})
-  const kinds: readonly { part: DraftFilePart; key: string; icon: ReactNode }[] = [
-    { part: 'LOGO', key: 'window.fileMockup', icon: <ImageIcon size={14} aria-hidden /> },
-    { part: 'SHEET', key: 'window.fileSizes', icon: <FileText size={14} aria-hidden /> },
-    { part: 'REFERENCE', key: 'window.fileOther', icon: <Paperclip size={14} aria-hidden /> },
-  ]
-  const count = model.files.files.length + model.files.sheets.length
-  return (
-    <section className="fw-odw-sec" aria-labelledby="odw-files">
-      <div className="fw-od-parthead">
-        <h3 id="odw-files" className="fw-od-h2">
-          {t('window.files')}
-        </h3>
-        {count > 0 ? <Tag tone="neutral">{count}</Tag> : null}
-        <span className="fw-od-quiet">{t('window.filesHint')}</span>
-        <span className="fw-odw-grow" />
-        {model.files.open
-          ? kinds.map((kind) => (
-              <span key={kind.part}>
-                {/* owr-s2-17 (look S2-5; P/portal.js composeWin `sbtn`): the three kinds as outlined buttons */}
-                <Button size="sm" variant="secondary" heldReason={model.files.addHeld} onClick={() => inputs.current[kind.part]?.click()}>
-                  {kind.icon} {t(kind.key)}
-                </Button>
-                <input
-                  ref={(node) => {
-                    inputs.current[kind.part] = node
-                  }}
-                  type="file"
-                  hidden
-                  multiple
-                  accept={ACCEPT[kind.part]}
-                  aria-label={t(kind.key)}
-                  onChange={(event) => {
-                    const list = Array.from(event.target.files ?? [])
-                    event.target.value = ''
-                    if (list.length > 0) actions.onFiles?.(kind.part, list)
-                  }}
-                />
-              </span>
-            ))
-          : null}
-      </div>
-      {model.files.sheets.length > 0 ? (
-        <ul className="fw-od-filelist">
-          {model.files.sheets.map((file) => (
-            <li key={file.id} className="fw-od-quiet">
-              <FileText size={14} aria-hidden /> {file.originalName ?? '—'} · {t('window.kindSizes')}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo, ...(actions.onUsePicture ? { onUsePicture: actions.onUsePicture } : {}) }} logo drop={false} />
-    </section>
   )
 }
 

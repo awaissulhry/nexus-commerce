@@ -5,7 +5,10 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { SALES_RETURNS_INSPECT, SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
   DECIDING_STATUSES,
+  expectedPieces,
+  expectsGoods,
   isSafetyReturn,
+  NO_GOODS_EXPECTED_WORDS,
   PARCEL_CONDITIONS,
   RECEIVING_STATUSES,
   restockHeldWords,
@@ -23,7 +26,8 @@ import { serverClock } from '../../../core/time'
 import { reasonWords } from '../../../platform/reasons/service'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { defaultPlaceOf, finishedPlaces } from '../../inventory/finished/post'
-import { actorIdOf, dockReturn } from './access'
+import { hiddenLinksOf, wallLinks, type HiddenLinks, type Sight } from '../service/store'
+import { actorIdOf, dockReturn, dockSight } from './access'
 import { scanCodeWhere } from '../returns-depth/scan'
 import { lockReturn, touchReturn } from './rma'
 import { asDay, FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS, lineKeyOf, lineMoves, LINE_RECORD, photoCounts, RECEIPT_COLUMNS, RECEIPT_RECORD, soldFactsOf, w2aDispositionOf, type FloorRmaRow, type Reader } from './store'
@@ -76,7 +80,7 @@ async function placesOf(db: Reader, siteId: string) {
 type Garments = Map<string, { readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly code: string; readonly name: string } | null; readonly ppe: boolean }>
 
 async function garmentsOf(db: Reader, returnId: string): Promise<Garments> {
-  const lines = await db.returnLine.findMany({ where: { returnId }, select: { id: true, salesOrderLineId: true, invoiceLineId: true } })
+  const lines = await db.returnLine.findMany({ where: { returnId, removedAt: null /* s4: taken-out rows are not expected */ }, select: { id: true, salesOrderLineId: true, invoiceLineId: true } })
   const sold = await soldFactsOf(db, lines)
   return new Map(
     lines.map((line) => {
@@ -91,18 +95,26 @@ async function garmentsOf(db: Reader, returnId: string): Promise<Garments> {
  * style and colourway come from the tenant's system scope, for this RMA's lines only (as receiving reads the supplier's
  * name), and never a price.
  */
-async function dockOf(caller: CommandCaller, returnId: string): Promise<DockView> {
+async function dockOf(caller: CommandCaller, returnId: string, permission: typeof SALES_RETURNS_RECEIVE | typeof SALES_RETURNS_INSPECT): Promise<DockView> {
   const context = dockContext(caller)
-  const garments = await (context.audience === 'floor' ? asTenantSystem(caller, context) : caller).withClient((client) => garmentsOf(client, returnId))
+  // FR-1h (the brand wall): the lines' links to our garments as the person may see them, read where the garments are read.
+  const sight: Sight = dockSight(context, permission)
+  const { garments, hidden } = await (context.audience === 'floor' ? asTenantSystem(caller, context) : caller).withClient(async (client) => ({ garments: await garmentsOf(client, returnId), hidden: await linksOf(client, sight, returnId) }))
   return caller.withClient(async (client) => {
     const rma = await client.returnAuthorisation.findUnique({ where: { id: returnId }, select: FLOOR_RMA_COLUMNS })
     if (!rma) throw new NotFoundError('Return not found.')
-    return dockView(client, rma, garments)
+    return dockView(client, rma, garments, hidden)
   })
 }
 
-async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
-  const lines = await db.returnLine.findMany({ where: { returnId: rma.id }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+/** FR-1h: the serials and batches of ours the return's lines name that the person may not see. */
+async function linksOf(db: Reader, sight: Sight, returnId: string): Promise<HiddenLinks> {
+  return hiddenLinksOf(db, sight, await db.returnLine.findMany({ where: { returnId }, select: { serial: true, batchNumber: true, garmentSerial: true, garmentBatch: true } }))
+}
+
+async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments, hidden: HiddenLinks) {
+  // s4 (N28): a taken-out row is not at the dock (it is never received).
+  const lines = await db.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const reasons = await reasonWords(db, RETURN_REASON_LIST)
   const linePhotos = await photoCounts(db, LINE_RECORD, lines.map((line) => line.id))
@@ -133,7 +145,7 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
         colourway: garment?.colourway ?? null,
         size: line.size,
         serial: line.serial,
-        batchNumber: line.batchNumber,
+        batchNumber: wallLinks(line, hidden).batchNumber,
         ppe,
         safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
         reasonCode: line.reasonCode,
@@ -141,8 +153,11 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
         reasonNote: line.reasonNote,
         quantity: line.quantity,
         receivedQuantity: line.receivedQuantity,
-        // B-W2b-341 (SAL-342): a line credited without the goods expects nothing.
-        expected: line.creditWithoutReturn ? 0 : line.quantity - line.receivedQuantity,
+        // B-W2b-341 (SAL-342): a line credited without the goods expects nothing; s4 (review #10): nor does a row whose wish is
+        // "Only tell us" (expectedPieces 0): the dock still takes its goods if they come, with the words below.
+        expected: line.creditWithoutReturn ? 0 : Math.max(0, expectedPieces(line) - line.receivedQuantity),
+        /** s4 (review #10): the warning when goods come for a row that expected none (null: goods are expected). */
+        noGoodsExpected: expectsGoods(line) ? null : NO_GOODS_EXPECTED_WORDS,
         grade: line.grade,
         cause: line.cause,
         conditionNote: line.conditionNote,
@@ -179,13 +194,13 @@ export async function findAtDock(caller: CommandCaller, code: string): Promise<{
     })
     if (rows.length !== 1) throw new NotFoundError(NOT_OPEN)
     return rows[0]!.id
-  }).then(async (id) => ({ return: await dockOf(caller, id) }))
+  }).then(async (id) => ({ return: await dockOf(caller, id, SALES_RETURNS_RECEIVE) }))
 }
 
 /** GET /sales/returns/:returnId/dock */
 export async function getDock(caller: CommandCaller, returnId: string): Promise<{ return: DockView }> {
   const { rma } = await dockReturn(caller, returnId, SALES_RETURNS_RECEIVE)
-  return { return: await dockOf(caller, rma.id) }
+  return { return: await dockOf(caller, rma.id, SALES_RETURNS_RECEIVE) }
 }
 
 // ---- receive --------------------------------------------------------------------------------------------------------
@@ -226,7 +241,8 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
   const { result } = await command(caller, { name: 'returns.receive', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, RECEIVING_STATUSES, 'goods are received')
-    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    // s4 (N28): a taken-out row is never received ("Not a line of this return", as the guard refuses).
+    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const byId = new Map(lines.map((line) => [line.id, line]))
     const seenLines = new Set<string>()
     const lineProblems: Issue[] = []
@@ -271,7 +287,8 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
       const received = line.receivedQuantity + entry.quantity
       pieces += entry.quantity
       await tx.returnLine.update({ where: { id: line.id }, data: { receivedQuantity: received, receivedAt: line.receivedAt ?? now, receiptId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
-      tools.audit({ action: 'returns.receiveLine', recordType: 'ReturnLine', recordId: line.id, companyId: rma.companyId, siteId: rma.siteId, before: { receivedQuantity: line.receivedQuantity }, after: { receivedQuantity: received, receiptId } })
+      // s4 (review #10): goods for a row that expected none are received all the same; the history says so.
+      tools.audit({ action: 'returns.receiveLine', recordType: 'ReturnLine', recordId: line.id, companyId: rma.companyId, siteId: rma.siteId, before: { receivedQuantity: line.receivedQuantity }, after: { receivedQuantity: received, receiptId, ...(expectsGoods(line) ? {} : { noGoodsExpected: true }) } })
     }
     const first = rma.receivedAt === null
     const to: ReturnStatus = 'RECEIVED'
@@ -284,7 +301,7 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
     tools.emit({ type: 'return.received', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, receiptId, lineIds: body.lines.map((entry) => entry.lineId), pieces, first, partyId: rma.partyId /* B-SA-004b */ } })
     return { receiptId }
   })
-  return { return: await dockOf(caller, seen.id), receiptId: result.receiptId }
+  return { return: await dockOf(caller, seen.id, SALES_RETURNS_RECEIVE), receiptId: result.receiptId }
 }
 
 // ---- grade ----------------------------------------------------------------------------------------------------------
@@ -301,7 +318,7 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
   await command(caller, { name: 'returns.grade', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, DECIDING_STATUSES, 'lines are graded')
-    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: FLOOR_LINE_COLUMNS })
+    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null /* s4 */ }, select: FLOOR_LINE_COLUMNS })
     const byId = new Map(lines.map((line) => [line.id, line]))
     const problems: Issue[] = []
     const seenLines = new Set<string>()
@@ -327,6 +344,6 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
     tools.emit({ type: 'return.graded', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, lineIds: body.lines.map((entry) => entry.lineId), partyId: rma.partyId /* B-SA-004b */ } })
     return { graded: body.lines.length }
   })
-  return { return: await dockOf(caller, seen.id) }
+  return { return: await dockOf(caller, seen.id, SALES_RETURNS_INSPECT) }
 }
 

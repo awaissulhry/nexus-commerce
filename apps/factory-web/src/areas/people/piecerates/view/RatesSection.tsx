@@ -1,14 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCheck, MoreHorizontal, X } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CheckCheck, X } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { RATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { RateRow } from '../api'
-import { byStyle, confirmHeld, dayText, minutesText, rateText, rowsOfTile, STATE_TONE, versionsOfRows } from '../model'
+import { byStyle, confirmHeld, dayText, minutesText, rateText, RATES_BAR, STATE_TONE, versionsOfRows } from '../model'
 import type { PieceActions, PieceModel } from '../view-model'
 import { Figure, said, Section, usePieceWords, type PieceWords } from './parts'
 
@@ -41,7 +43,14 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
   })
   const page = model.rates?.status === 'ready' ? model.rates.value : null
   const payShown = page?.payShown ?? can.pay
-  const rows = useMemo<Row[]>(() => (page ? byStyle(rowsOfTile(page.rows, model.address.tile, model.today)) : []), [page, model.address.tile, model.today])
+  const rows = useMemo<Row[]>(() => (page ? byStyle(page.rows) : []), [page])
+  // N33: the list's filter bar. No pay figure is a filter.
+  const bar = listFilter(RATE_FILTERS, {
+    term: RATES_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(RATES_BAR.change(model.address, term)),
+    words: { status: (value) => t(`state.${value}`) },
+    labels: { product: t('rates.style'), operation: t('rates.operation'), effective: t('rates.effective') },
+  })
   const hidden = t('rates.hidden')
   const columns = useMemo<ColDef<Row>[]>(() => {
     const open = (row: Row) => actions?.onOpenVersion(row.version.id)
@@ -95,31 +104,19 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
       { colId: 'published', headerName: t('rates.published'), width: 130, valueGetter: (params) => (params.data ? (dayText(params.data.version.publishedOn, locale) ?? t('rates.notPublished')) : '') },
       { colId: 'read', headerName: t('rates.read'), width: 120, valueGetter: (params) => (params.data ? t('rates.readBy', { read: params.data.version.readBy.read, of: params.data.version.readBy.of }) : '') },
       { colId: 'why', headerName: t('rates.why'), width: 180, valueGetter: (params) => (params.data ? t(`why.${params.data.version.changeReason}`) : '') },
-      {
-        colId: 'actions',
-        headerName: '',
-        width: 72,
-        pinned: 'right',
-        sortable: false,
-        cellRenderer: (params: ICellRendererParams<Row>) =>
-          params.data ? (
-            <Menu
-              label={<MoreHorizontal size={16} aria-hidden />}
-              align="right"
-              triggerProps={{ 'aria-label': t('rates.more') }}
-              items={[
-                { id: 'open', label: t('rates.openVersion'), onSelect: () => open(params.data!) },
-                ...(can.manage
-                  ? [
-                      { id: 'new', label: t('rates.newFrom'), onSelect: () => actions?.onNewVersion({ tableId: params.data!.table.id }) },
-                      { id: 'publish', label: t('rates.publishThis'), onSelect: () => actions?.onPublish(params.data!.version.id) },
-                    ]
-                  : []),
-                { id: 'sheet', label: t('rates.print'), href: `${model.prefix}/people/piecerates/rate-sheet?version=${encodeURIComponent(params.data.version.id)}`, target: '_blank' },
-              ]}
-            />
-          ) : null,
-      },
+      actionsColumn<Row>({
+        items: (row: Row) => [
+          { id: 'open', label: t('rates.openVersion'), onSelect: () => open(row) },
+          ...(can.manage
+            ? [
+                { id: 'new', label: t('rates.newFrom'), onSelect: () => actions?.onNewVersion({ tableId: row.table.id }) },
+                { id: 'publish', label: t('rates.publishThis'), onSelect: () => actions?.onPublish(row.version.id) },
+              ]
+            : []),
+          { id: 'sheet', label: t('rates.print'), href: `${model.prefix}/people/piecerates/rate-sheet?version=${encodeURIComponent(row.version.id)}`, target: '_blank' as const },
+        ],
+        menuLabel: () => t('rates.more'),
+      }),
     ]
   }, [t, locale, payShown, hidden, can.manage, actions, model.prefix])
 
@@ -135,8 +132,10 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
           </Button>
         }
       />
-    ) : page && page.rows.length === 0 ? (
-      model.address.q ? (
+    ) : page && page.rows.length === 0 && bar.term ? undefined : page && page.rows.length === 0 ? (
+      model.address.tile ? (
+        <EmptyState title={t('rates.noMatch')} description={t('rates.tileEmpty')} />
+      ) : model.address.q ? (
         <EmptyState title={t('rates.noMatch')} description={t('rates.noMatchBody')} />
       ) : (
         <EmptyState
@@ -156,8 +155,6 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
           }
         />
       )
-    ) : page && rows.length === 0 ? (
-      <EmptyState title={t('rates.noMatch')} description={t('rates.tileEmpty')} />
     ) : undefined
 
   return (
@@ -177,6 +174,7 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
       {page && !page.complete && <Banner tone="warning" title={t('rates.cut')} />}
       <ListFrame<Row>
         listKey="people.piecerates"
+        filter={bar}
         label={t('rates.title')}
         rows={model.rates?.status === 'loading' ? null : rows}
         rowId={(row) => row.rate.id}

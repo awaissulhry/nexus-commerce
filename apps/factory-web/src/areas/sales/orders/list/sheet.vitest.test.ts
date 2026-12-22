@@ -148,7 +148,7 @@ describe('the honest count and what Export ▾ says the file holds (screen = fil
       { colId: 'number', headerName: 'Number', context: { exportWith: [{ key: 'customerRef', label: 'Customer PO' }] } },
       { colId: 'orderDate', headerName: 'Ordered', hide: true, context: { exportWith: [{ key: 'requested', label: 'Requested' }] } },
       { colId: 'invoiced', headerName: 'Invoiced', context: { exportWith: [{ key: 'invoicedAmount', label: 'Invoiced amount' }] } },
-      { colId: 'more', headerName: '⋯', pinned: 'right' },
+      { colId: 'actions', headerName: '', pinned: 'right' }, // N12: the ⋯ as the design system's actionsColumn draws it
     ]
     const ids = LIST_ROWS.slice(0, 3).map((entry) => entry.id)
     const body = selectedExportRequest({ listKey: 'sales.orders', format: 'XLSX', query: 'party=p1&brand=own', columns, title: 'Orders - Brand Alpha', ids })
@@ -383,7 +383,7 @@ describe('F-CP-140: the price check columns of the Orders sheet', () => {
   const en = tFor('en')
   const cells = { ourPrice: () => null, brandPrice: () => null, priceMatch: () => null, priceDiff: () => null }
   const colsFor = async (can: ReturnType<typeof canOf>) => (await import('./price-check-columns')).priceCheckColDefs(can, en, cells, () => '')
-  const frame = (cols: ColDef<OrderRow>[]): ColDef<OrderRow>[] => [{ colId: 'number', headerName: 'Number' }, { colId: 'status', headerName: 'Status' }, ...cols, { colId: 'more', headerName: '⋯', pinned: 'right' }]
+  const frame = (cols: ColDef<OrderRow>[]): ColDef<OrderRow>[] => [{ colId: 'number', headerName: 'Number' }, { colId: 'status', headerName: 'Status' }, ...cols, { colId: 'actions', headerName: '', pinned: 'right' }] // N12: the ⋯ as actionsColumn draws it
 
   it('the ids are fixed, in the picture\'s order (ours first): the Owner\'s sheet maps onto them', async () => {
     const { PRICE_CHECK_IDS, PRICE_CHECK_COLUMNS } = await import('./price-check-columns')
@@ -408,7 +408,7 @@ describe('F-CP-140: the price check columns of the Orders sheet', () => {
     const specs = preferenceColumnsOf(toolColumnsOf(frame(await colsFor(OWNER)) as ColDef<unknown>[]))
     expect(specs.filter((spec) => spec.group === 'Price check').map((spec) => spec.key)).toEqual(['ourPrice', 'brandPrice', 'priceMatch', 'priceDiff'])
     expect(specs.filter((spec) => spec.group === 'Price check').every((spec) => spec.groupKey === 'priceCheck')).toBe(true)
-    expect(specs.filter((spec) => spec.group === undefined).map((spec) => spec.key)).toEqual(['number', 'status', 'more'])
+    expect(specs.filter((spec) => spec.group === undefined).map((spec) => spec.key)).toEqual(['number', 'status', 'actions'])
     // A list that names no heading keeps exactly one section (nothing changes for the other lists).
     expect(preferenceColumnsOf(toolColumnsOf(frame([]) as ColDef<unknown>[])).some((spec) => 'group' in spec)).toBe(false)
   })
@@ -432,7 +432,7 @@ describe('F-CP-140: the price check columns of the Orders sheet', () => {
     // A saved layout that names them (a view shared by the Owner) shows nothing to them: the column does not exist.
     const { applyLayout } = await import('../../../../list-frame/tools/model')
     const laid = applyLayout(frame(await colsFor(SALES_WORKER)), { order: ['number', 'ourPrice', 'brandPrice', 'priceMatch', 'priceDiff'], hidden: [], pinned: [] })
-    expect(laid.map((column) => column.colId)).toEqual(['number', 'status', 'more'])
+    expect(laid.map((column) => column.colId)).toEqual(['number', 'status', 'actions'])
   })
 
   it('the row: the four fields parse for a price holder; a reader without the grain gets none (absent, never zero, never Equal)', async () => {
@@ -572,19 +572,22 @@ describe('F-CP-105: Columns: Work · Money', () => {
       return Number(match![1])
     }
     const SELECT = 36
-    const total = SELECT + MONEY_PRESET.shown.reduce((sum, id) => sum + minOf(id), 0) + minOf('more')
+    // N12: the ⋯ is the design system's actionsColumn (no width in the view: it measures its button) — 56 px, a 28 px ⋯ with 14 a side.
+    expect(view).not.toContain("colId: 'more'")
+    const ACTIONS_MENU = 56
+    const total = SELECT + MONEY_PRESET.shown.reduce((sum, id) => sum + minOf(id), 0) + ACTIONS_MENU
     expect(total).toBeLessThanOrEqual(865)
     expect(MONEY_PRESET.shown).not.toContain('priceDiff') // in Customise (review: no sideways scroll at 1440)
   })
 
   it('the design cases (SCR-033 Work): as Owner the toggle on Money; as Sales worker and as Production manager no toggle, no money column', async () => {
     const owner = await html('work-cols-money')
-    expect(owner).toContain('fw-pc-cols')
+    expect(owner).toContain('fw-cpw-cols')
     expect(owner).toContain('Columns')
     expect(owner).toContain('Money')
     for (const id of ['work-cols-sales-worker', 'work-cols-manager']) {
       const seen = await html(id)
-      expect(seen, id).not.toContain('fw-pc-cols')
+      expect(seen, id).not.toContain('fw-cpw-cols')
       expect(seen, id).not.toContain('Price check')
       expect(seen, id).not.toContain("Customer's price")
     }
@@ -624,9 +627,10 @@ describe('F-OP-315: Sales › Orders fits 1440 and 1920 with its words whole', (
       ...(more.depth ? [['priority', !wide], ['season', !wide]] as Array<[string, boolean]> : []),
       ['quote', !wide],
       ...(more.companies ? [['company', false] as [string, boolean]] : []),
-      ['supervisor', true], ['more', false],
+      ['supervisor', true], ['actions', false],
     ]
-    return ids.map(([colId, hide]) => ({ colId, minWidth: minOf(colId), hide }))
+    // N12: the ⋯ is the design system's actionsColumn: no minimum of its own (rowWidthOf counts it at what it took before).
+    return ids.map(([colId, hide]) => (colId === 'actions' ? { colId, hide } : { colId, minWidth: minOf(colId), hide }))
   }
   const shownOf = (columns: ColDef<OrderRow>[]) => columns.filter((column) => !column.hide).map((column) => column.colId)
   const OWNER = { price: true, unread: true, companies: true, margin: true, depth: true }
@@ -641,20 +645,20 @@ describe('F-OP-315: Sales › Orders fits 1440 and 1920 with its words whole', (
   it('1440: Picture · Number · Customer · Brand · Status · Deposit · Pieces · Promised · Shipped stay; Company and New messages wait, then Invoiced for a price holder', async () => {
     const { fitToScreen, LIST_WIDTH, rowWidthOf } = await import('./view/OrdersListView')
     const sales = fitToScreen(sheetOf(false, SALES), false)
-    expect(shownOf(sales)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'more'])
+    expect(shownOf(sales)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'actions'])
     const owner = fitToScreen(sheetOf(false, OWNER), false)
-    expect(shownOf(owner)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'net', 'more'])
+    expect(shownOf(owner)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'net', 'actions'])
     const manager = fitToScreen(sheetOf(false, {}), false)
-    expect(shownOf(manager)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'more'])
+    expect(shownOf(manager)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'actions'])
     for (const fitted of [sales, owner, manager]) expect(rowWidthOf(fitted)).toBeLessThanOrEqual(LIST_WIDTH.narrow)
   })
 
   it('1920: the wide ones join as far as they fit — the Owner gets Margin %, Sales Ordered; From quote and Season wait first', async () => {
     const { fitToScreen, LIST_WIDTH, rowWidthOf } = await import('./view/OrdersListView')
     const owner = fitToScreen(sheetOf(true, OWNER), true)
-    expect(shownOf(owner)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'newMessages', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'net', 'margin', 'more'])
+    expect(shownOf(owner)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'newMessages', 'deposit', 'units', 'promised', 'shipped', 'invoiced', 'net', 'margin', 'actions'])
     const sales = fitToScreen(sheetOf(true, SALES), true)
-    expect(shownOf(sales)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'newMessages', 'deposit', 'units', 'orderDate', 'promised', 'shipped', 'invoiced', 'more'])
+    expect(shownOf(sales)).toEqual(['picture', 'number', 'customer', 'brand', 'status', 'newMessages', 'deposit', 'units', 'orderDate', 'promised', 'shipped', 'invoiced', 'actions'])
     for (const fitted of [owner, sales]) expect(rowWidthOf(fitted)).toBeLessThanOrEqual(LIST_WIDTH.wide)
     // The 1920 screen is wider than the class's budget (1800 px): flex gives the rest out, never an empty band.
     expect(LIST_WIDTH.wide).toBeLessThan(1792)
@@ -665,7 +669,8 @@ describe('F-OP-315: Sales › Orders fits 1440 and 1920 with its words whole', (
     expect(LIST_MIN.number).toBeGreaterThanOrEqual(142)
     expect(LIST_MIN.status).toBeGreaterThanOrEqual(151)
     const fitted = fitToScreen(sheetOf(true, OWNER), true)
-    for (const column of fitted) expect(column.minWidth, column.colId).toBe(Math.max(minOf(column.colId!), LIST_MIN[column.colId!] ?? 0))
+    // N12: the ⋯ (actionsColumn) keeps no minimum of its own: the fit never gives it one.
+    for (const column of fitted) expect(column.minWidth, column.colId).toBe(column.colId === 'actions' ? undefined : Math.max(minOf(column.colId!), LIST_MIN[column.colId!] ?? 0))
     expect(fitted.map((column) => column.colId)).toEqual(sheetOf(true, OWNER).map((column) => column.colId))
     expect([...WAIT_FIRST]).toEqual(['quote', 'season', 'company', 'priority', 'orderDate', 'margin', 'newMessages', 'invoiced'])
     // A column the person showed in Customise is theirs: the fit only sets what shows at first (a hidden column stays hidden).

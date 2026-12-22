@@ -10,7 +10,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../../lib/testing/two-brands'
 import { backOnFrequency, emailTopicNoteKey, taskGroupsOf } from '../../shell/model'
-import { fetchHomeOrders, homeOrdersSchema, type ApprovalRead, type HomeOrder, type HomeOrdersRead } from './api'
+import { fetchHomeOrders, fetchOrdersWait, homeOrdersSchema, type ApprovalRead, type HomeOrder, type HomeOrdersRead } from './api'
 import { greetingKeyOf, homeBandOf, hourIn } from './band'
 import { designScreen } from './fixtures'
 import { CustomerHomeView } from './view/CustomerHomeView'
@@ -23,6 +23,7 @@ import {
   approvalTitle,
   commentNeeded,
   decisionsOf,
+  homeWaitsOf,
   lifeOfRow,
   orderCountsOf,
   orderWaitsOf,
@@ -236,6 +237,52 @@ describe('Waiting for you', () => {
     expect(waitingCountOf(rows)).toBe(2)
     expect(waitingCountOf([...orderWaitsOf(readOf([row(8, { waits: [{ kind: 'SEND_LABEL', count: 1 }] })]), PREFIX, 'en'), ...rows])).toBe(3)
   })
+
+  // N14 (owner round 2026-12-17, Session 3; contract § 9.5): ONE number — the orders' windows, the lists' chips and Home.
+  it('N14: an order with more that waits than its own rows gets one row that opens its window; what can wait is shown last and not counted', () => {
+    const read = readOf([
+      row(14, { lines: [line(1, { material: null })], waitCounts: { forYou: 0, onOther: 2 } }), // only a detail: listed, not counted
+      row(8, { waits: [{ kind: 'SEND_LABEL', count: null }], waitCounts: { forYou: 2, onOther: 0 } }), // the label has its row: one more
+      row(40, { waitCounts: { forYou: 1, onOther: 0 } }), // its one wait is the task below
+      row(11, { waitCounts: { forYou: 1, onOther: 0 } }), // its one wait is the approval below, matched by the customer's number
+      row(5, { waitCounts: { forYou: 3, onOther: 0 } }), // payments and files: no row of their own here
+    ])
+    const tasks = taskWaitsOf([
+      { rows: [{ id: 't1', kind: 'UPLOAD_DOCUMENT', href: `${PREFIX}/open/SalesOrder/${UUID(240)}#task:t1` }] },
+      { rows: [{ id: 't2', kind: 'RECONFIRM_ORDER', href: `${PREFIX}/open/ApprovalRequest/${UUID(1)}`, yours: { kind: 'ORDER' as const, seq: 11, words: { en: 'Your order 11', it: 'Il vostro ordine 11' } } }] },
+    ])
+    const { rows, count } = homeWaitsOf({ orders: read, tasks, prefix: PREFIX, locale: 'en' })
+    expect(rows.map((entry) => entry.key)).toEqual([expect.stringContaining('label:'), expect.any(String), expect.any(String), `order:${UUID(208)}`, `order:${UUID(205)}`, expect.any(String)])
+    expect(rows.at(-1)!.kind).toBe('detail')
+    expect(rows.flatMap((entry) => (entry.kind === 'order' ? [[entry.count, entry.more, entry.href]] : []))).toEqual([
+      [1, true, `${PREFIX}/orders/${UUID(208)}?waits=1`],
+      [3, false, `${PREFIX}/orders/${UUID(205)}?waits=1`],
+    ])
+    expect(count).toBe(read.items.reduce((sum, entry) => sum + (entry.waitCounts?.forYou ?? 0), 0))
+    expect(count).toBe(waitingCountOf(rows))
+    // a task just marked done: one less, and its order's row does not say "1 more" for it
+    const done = taskWaitsOf([{ rows: [{ id: 't1', kind: 'UPLOAD_DOCUMENT', href: `${PREFIX}/open/SalesOrder/${UUID(240)}#task:t1`, done: { canUndo: true } }] }])
+    expect(homeWaitsOf({ orders: readOf([row(40, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: done, prefix: PREFIX, locale: 'en' })).toMatchObject({ count: 0, rows: [{ kind: 'task' }] })
+  })
+
+  it('N14: more orders than one read holds — the server’s `orders.waits_for_you` is the number; an older server without counts: the rows alone', async () => {
+    const read = readOf([row(5, { waitCounts: { forYou: 3, onOther: 0 } })], { count: 250 })
+    expect(homeWaitsOf({ orders: read, tasks: [], prefix: PREFIX, locale: 'en', allOrders: 9 }).count).toBe(9)
+    expect(homeWaitsOf({ orders: read, tasks: [], prefix: PREFIX, locale: 'en', allOrders: null }).count).toBe(3)
+    expect(homeWaitsOf({ orders: readOf([row(5)]), tasks: [], prefix: PREFIX, locale: 'en' })).toEqual({ rows: [], count: 0 })
+    const api = { get: async (path: string, options: { schema: { parse: (value: unknown) => unknown } }) => (expect(path).toBe('/portal/home'), options.schema.parse({ counts: [{ key: 'orders.in_work', area: 'ORDERS', words: {}, value: 4 }, { key: 'orders.waits_for_you', area: 'ORDERS', words: {}, value: 9 }] })) } as unknown as ApiClient
+    expect(await fetchOrdersWait(api)).toBe(9)
+    const page = readFileSync(new URL('./CustomerHome.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("if (value.items.filter((row) => row.kind !== 'DRAFT').length >= value.count) return setAllOrders(null)")
+  })
+
+  it('N14: the case with more that waits, drawn: the pill, the tile and the rows say the same number, in both languages', () => {
+    const en = textOf(caseHtml('lm-order-waits', 'en'))
+    expect(en).toMatch(/4 Waiting for you .*Waiting for you 4 4 things wait for you/)
+    expect(en).toContain('2 things wait for you Your order 10 · Knee sliders 2027')
+    expect(en).toContain('1 more thing waits for you Your order 8 · Rain covers')
+    expect(textOf(caseHtml('lm-order-waits', 'it'))).toContain('1 altra cosa vi aspetta Il vostro ordine 8 · Rain covers')
+  })
 })
 
 // owb-po-lm1c: the words of a task row and its order's picture.
@@ -425,7 +472,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     const html = caseHtml('lm-home', 'en')
     const text = textOf(html)
     expect(text).toContain('Good morning, Anna')
-    expect(text).toMatch(/3 In work .*1 Shipped .*2 Waiting for you .*1 Delivered/)
+    expect(text).toMatch(/3 In work .*1 Shipped .*1 Waiting for you .*1 Delivered/) // N14 (owner round 2026-12-17, pin moved): what can wait is not counted
     for (const chip of ['OPEN', 'SHIPPED', 'ALL', 'DELIVERED']) expect(html).toContain(`href="${PREFIX}/orders?chip=${chip}"`)
     expect(html).toContain(`href="${PREFIX}/orders/new"`)
     expect(text).toMatch(/Your order 14 Race suits 2027 .*Confirmed/)
@@ -436,7 +483,9 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(text).toContain('Your order 8 · Your order waits at our warehouse.')
     const at = (words: string) => text.indexOf(words)
     expect(at('In work')).toBeLessThan(at('Your orders in work'))
-    expect(at('Your orders in work')).toBeLessThan(at('Waiting for you 2'))
+    expect(at('Your orders in work')).toBeLessThan(at('Waiting for you 1 1 thing waits for you'))
+    expect(at('Send the shipping label')).toBeLessThan(at('Can wait: tell us when you can'))
+    expect(at('Can wait: tell us when you can')).toBeLessThan(at('Race suit 3: tell us the leather'))
     // What the Home no longer holds (search is the top bar's; drafts on Orders; documents on Documents; chat OUT).
     for (const gone of ['Find anything', 'A question for us', 'Draft orders', 'At a glance', 'New documents', 'Your next deliveries', 'Invoices to pay', 'Updated ']) expect(text, gone).not.toContain(gone)
     // The legal block stays: the frame's foot (the law asks for it).
@@ -473,7 +522,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     for (const row of rows) expect(row).toContain('fw-rpic fw-rpic-phone')
     expect(tasksHtml).toContain('aria-label="Accept quote has no picture yet"')
     expect(tasksHtml).not.toContain('fw-pch-wicon')
-    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accetta l’offerta Scaduto dal')
+    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accettate l’offerta Scaduto dal')
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.
@@ -518,7 +567,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(before).not.toContain('Jacket 1: tell us the leather')
     const tasks = caseHtml('lm-tasks', 'en')
     expect(tasks).toContain('aria-haspopup="dialog"')
-    expect(textOf(tasks)).toContain('Waiting for you 7')
+    expect(textOf(tasks)).toContain('Waiting for you 6') // N14 (pin moved): the detail that can wait is not counted
     expect(textOf(caseHtml('lm-task-done', 'en'))).toContain('Done. We are told.')
     expect(caseHtml('lm-designer', 'en')).not.toContain(`href="${PREFIX}/orders/new"`)
     const noOrders = textOf(caseHtml('lm-no-orders', 'en'))

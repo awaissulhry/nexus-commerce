@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { photoOrder } from '@nexus/factory-domain/files/order' // s4 (N30)
 import type { CommandTx } from '../../../core/command'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-wall-1
 
@@ -75,6 +76,11 @@ export const CASE_LINE = {
   grade: true,
   disposition: true,
   decidedAt: true,
+  // s4 (N28, N29): a SOLD line or a FREE row in the customer's words, the customer's wish for it, and when it was taken out (when
+  // only: who and why are the office's, hidden columns for a partner).
+  kind: true,
+  outcomeWanted: true,
+  removedAt: true,
 } as const satisfies Prisma.ReturnLineSelect
 export type CaseLine = Prisma.ReturnLineGetPayload<{ select: typeof CASE_LINE }>
 
@@ -126,8 +132,11 @@ export async function readComplaint(db: Reader, place: Place, complaintId: strin
   return row && row.companyId === place.companyId && row.partyId === place.partyId ? row : null
 }
 
-export const readLines = (db: Reader, returnIds: readonly string[]): Promise<CaseLine[]> =>
-  returnIds.length === 0 ? Promise.resolve([]) : db.returnLine.findMany({ where: { returnId: { in: [...returnIds] } }, select: CASE_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] })
+/** The lines of some returns: s4 (N28) the live ones, unless `removed` (the taken-out rows too, to show or put back). */
+export const readLines = (db: Reader, returnIds: readonly string[], options: { readonly removed?: boolean | undefined } = {}): Promise<CaseLine[]> =>
+  returnIds.length === 0
+    ? Promise.resolve([])
+    : db.returnLine.findMany({ where: { returnId: { in: [...returnIds] }, ...(options.removed ? {} : { removedAt: null }) }, select: CASE_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] })
 
 /** The records (type:id) of the party that hold an OPEN request of ours (a partner task): "Waiting for you". */
 export async function openTasksOn(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[]): Promise<Set<string>> {
@@ -139,16 +148,21 @@ export async function openTasksOn(db: Reader, partyId: string, records: readonly
   return new Set(rows.map((row) => `${row.recordType}:${row.recordId}`))
 }
 
-export const SHARED_FILE = { id: true, recordType: true, recordId: true, kind: true, originalName: true, contentType: true, sizeBytes: true, sourceFileId: true, createdAt: true, visibility: true } as const satisfies Prisma.StoredFileSelect
+// s4 (N30): + seq, the photo's place (read in the office scope; never sent: the photos are answered in order, by id).
+export const SHARED_FILE = { id: true, recordType: true, recordId: true, kind: true, originalName: true, contentType: true, sizeBytes: true, sourceFileId: true, createdAt: true, visibility: true, seq: true } as const satisfies Prisma.StoredFileSelect
 export type SharedFile = Prisma.StoredFileGetPayload<{ select: typeof SHARED_FILE }>
 
-/** The files of these records the party is shown (AVAILABLE, shared with its portal or its links), newest first. */
-export async function sharedFilesOf(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[]): Promise<SharedFile[]> {
+/**
+ * The files of these records the party is shown (AVAILABLE, shared with its portal or its links): s4 (N30) the photos first in
+ * their order (factory-domain files/order photoOrder: the main one first, then by place, then the oldest), then the other files
+ * newest first. `status` REMOVED: the ones taken out (file-acts), past the same walls.
+ */
+export async function sharedFilesOf(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[], status: 'AVAILABLE' | 'REMOVED' = 'AVAILABLE'): Promise<SharedFile[]> {
   if (records.length === 0) return []
   const rows = await db.storedFile.findMany({
     where: {
       partyId,
-      status: 'AVAILABLE',
+      status,
       supersededAt: null,
       recordId: { in: [...new Set(records.map((record) => record.id))] },
       recordType: { in: [...new Set(records.map((record) => record.type))] },
@@ -161,7 +175,8 @@ export async function sharedFilesOf(db: Reader, partyId: string, records: readon
   const wanted = new Set(records.map((record) => `${record.type}:${record.id}`))
   // fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) is not shown (read as the system).
   const walled = await contentWalledFor(db, partyId, rows.map((row) => row.id))
-  return rows.filter((row) => wanted.has(`${row.recordType}:${row.recordId}`) && !walled.has(row.id))
+  const shown = rows.filter((row) => wanted.has(`${row.recordType}:${row.recordId}`) && !walled.has(row.id))
+  return [...photoOrder(shown.filter((row) => row.kind === 'PHOTO')), ...shown.filter((row) => row.kind !== 'PHOTO')]
 }
 
 /** A credit note that credits lines of a return (issued: not a draft, not one SDI rejected): its number, day and PDF. */

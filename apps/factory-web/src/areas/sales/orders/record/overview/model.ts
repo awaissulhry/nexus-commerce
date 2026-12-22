@@ -1,3 +1,5 @@
+import { countedRows, oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
+import type { OrderWait, OrderWaitCounts, OrderWaits } from '../../../../../lib/order-waits/schema'
 import type { HealthInput, HealthState } from '../../../../../lib/production/model'
 import type { DepositRequest, Order } from '../../api'
 import type { Phrase } from '../../model'
@@ -156,6 +158,8 @@ export type WaitingDoor =
   | { readonly kind: 'shipment'; readonly shipmentId: string }
   /** No door for this reader (P: a door this reader may not use is not drawn). */
   | { readonly kind: 'none' }
+  /** N14 (Session 3): a wait of the header's own list that has no row of its own here: the window's door for it. */
+  | { readonly kind: 'wait'; readonly wait: OrderWait }
   // ---- end owr-s2-f3
 
 /** owr-s2-f3: the windows a waiting row opens on the page (the band's own: S3's Print and Ship windows, Print again, the design's send). */
@@ -372,17 +376,48 @@ export interface WaitingCard {
   /** owr-s2-f3: P's "Still to do" rows (print, a lost page, how it ships, a shipment), drawn first in Still to do. */
   readonly todo: readonly WaitingRow[]
   readonly still: readonly StillRowOf[]
+  /** N14: what the page's header does not count (a hold, a return, the lines without a mockup …): said with its door, without a number. */
+  readonly also: readonly WaitingRow[]
   readonly nothing: boolean
 }
 
-export function waitingCardOf(rows: readonly WaitingRow[], read: OrderProduction | null | undefined): WaitingCard {
+/** N14: a row stands for a wait when it names its record (a blocker's, a revision's, else the id its key ends with). */
+const standsFor = (row: WaitingRow, { door }: OrderWait): boolean => row.ref?.id === door.id || (row.door.kind === 'refused' && row.door.amendmentId === door.id) || row.key.endsWith(`:${door.id}`)
+/** … a question from the floor is named by its message here and by its task there. */
+const asksTheSame = (row: WaitingRow, { kind }: OrderWait): boolean => kind === 'QUESTION' && row.kind === 'PARTNER_TASK' && row.task?.kind === 'ANSWER_MESSAGE'
+const waitRowOf = (wait: OrderWait, on: 'US' | 'BRAND'): WaitingRow => ({
+  key: `WAIT:${wait.kind}:${wait.door.id}`,
+  kind: wait.kind,
+  sub: null,
+  ref: null,
+  on,
+  since: wait.since,
+  words: { kind: 'api', words: wait.label },
+  door: { kind: 'wait', wait },
+  place: 'REQUEST',
+  mine: on === 'US',
+  icon: WAIT_ICON[waitFaceOf(wait.kind).icon] ?? 'hourglass',
+})
+const WAIT_ICON: Readonly<Record<string, WaitIcon>> = { image: 'image', swap: 'swap', file: 'file', truck: 'truck', money: 'bank', check: 'check', alert: 'alert', message: 'usercheck', task: 'usercheck' }
+
+/**
+ * N14 (owner round 2026-12-17, Session 3 PR 2; "One number everywhere"): with `waits` the two groups are the header's own list — each wait
+ * with this page's row where one stands for it — and every other request row goes under `also`. null: an older read, as before.
+ */
+export function waitingCardOf(rows: readonly WaitingRow[], read: OrderProduction | null | undefined, waits: OrderWaits | null = null): WaitingCard {
   const requests = rows.filter((row) => row.place === 'REQUEST') // F-OO-202
+  if (waits) {
+    const { counted, rest } = countedRows([...waits.forYou, ...waits.onOther], requests.filter((row) => row.group !== 'todo'), standsFor, asksTheSame)
+    const all = counted.map(({ wait, row }, index) => (row && wait.kind !== 'QUESTION' ? row : waitRowOf(wait, index < waits.forYou.length ? 'US' : 'BRAND')))
+    const card = { onUs: all.slice(0, waits.forYou.length), onCustomer: all.slice(waits.forYou.length), todo: requests.filter((row) => row.group === 'todo').sort(byP), still: stillRowsOf(read), also: [...rest].sort(byP) }
+    return { ...card, nothing: Object.values(card).every((group) => group.length === 0) }
+  }
   // owr-s2-f3 (P rec.js:527 waitingGroups): P's rows first in each group, in P's order; every other row after them, oldest first.
   const onUs = requests.filter((row) => row.on === 'US' && row.group !== 'todo').sort(byP)
   const onCustomer = requests.filter((row) => row.on === 'BRAND').sort(byP)
   const todo = requests.filter((row) => row.group === 'todo').sort(byP)
   const still = stillRowsOf(read)
-  return { onUs, onCustomer, todo, still, nothing: onUs.length === 0 && onCustomer.length === 0 && todo.length === 0 && still.length === 0 }
+  return { onUs, onCustomer, todo, still, also: [], nothing: onUs.length === 0 && onCustomer.length === 0 && todo.length === 0 && still.length === 0 }
 }
 
 /**
@@ -391,6 +426,14 @@ export function waitingCardOf(rows: readonly WaitingRow[], read: OrderProduction
  * owr-s2-f3 (P rec.js:57 `W.all.length`): + P's Still to do rows — the card, the badge, Open points and Changes say ONE number.
  */
 export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number => card.onUs.length + card.onCustomer.length + (card.todo ?? []).length + card.still.length
+
+/**
+ * N14 (owner round 2026-12-17, Session 3; "One number everywhere"): the order page's ONE number — the Changes tab's badge, the Asks &
+ * changes card's count and the Where card's "Open". With the order's own waits (the header's list): those for this reader, else those
+ * on the other side — "Still to do" and "Also open" are no waits. An older read without them: the card's own rows (changesBadgeOf).
+ */
+export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
+  waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null // next round B1 (Q3 = A): the ONE helper of both doors
 
 /** A row of the card that waits on THIS reader: a yes they decide, a request their team answers, a P row whose door is theirs (P `turn`). */
 export const mineRowOf = (row: WaitingRow): boolean => row.mine === true || (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))
@@ -435,6 +478,8 @@ interface WaitingPage {
   // ---- end owr-s2-f3
   /** owr-s2-waits (L-5): the approvals we asked the customer (partners.approvals.view; the row of each says its kind). */
   readonly askedOfCustomer?: { readonly value: readonly { readonly id: string; readonly kind: string }[] | null } | null
+  /** N14: what the header counts (the order read's `waits`). */
+  readonly page?: { readonly waits: { readonly rows: OrderWaits | null } } | null
 }
 
 /** owr-s2-f3: what the order read gives P's rows (each part optional: a design case's or an older caller's order lacks it). */
@@ -502,7 +547,7 @@ export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: s
   const read = readOf(state)
   const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
   const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
-  const card = waitingCardOf(rows, read) // F-OO-205: no latest change
+  const card = waitingCardOf(rows, read, page.page?.waits.rows ?? null) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }
 }

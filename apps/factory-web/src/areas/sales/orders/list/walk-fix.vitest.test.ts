@@ -86,8 +86,7 @@ describe('cl-walk W-14: a failed read never reads like a wall', () => {
     expect(hook).toContain("setLooked(customerRefused(error) ? { id: party, name: null } : null)")
     expect(hook).toContain('const hostNames = !!host.locked?.party && !!host.customerName')
     expect(hook).toMatch(/if \(!party \|\| hostNames \|\| nameInRows/)
-    // The requests on entry: no switcher list on a page locked to one customer; the host's own board is not read a second time.
-    expect(hook).toContain('const switcherShown = !host.locked?.party')
+    // The requests on entry: no list of customers is read (N33: the filter bar reads its choices when it opens); the host's own board is not read a second time.
     expect(hook).toMatch(/const boardFromHost = host\.board !== undefined && !!host\.locked\?\.party && q === ''/)
     expect(hook).toContain('if (boardFromHost) return')
     const tab = read('../../customers/record/view/WorkTab.tsx')
@@ -218,14 +217,13 @@ describe('walk W-5, W-6, W-7, W-16: the row keeps its words beside the thread (8
     expect(863 - fixed(WORK_SET)).toBe(WORK_MIN.whereItIs)
     expect(WORK_MIN.whereItIs).toBe(194)
   })
-  it('the ⋯ column: 48 px for its 44 px button, no padding, its header word not drawn (it stays the column\'s name) — on every host', () => {
+  it('N12: the ⋯ column is the design system\'s actionsColumn — pinned right, its button measured whole, its header blank — on every host', () => {
     const view = read('./view/OrdersListView.tsx')
-    expect(view).toMatch(/colId: 'more', headerName: t\('col\.more'\), minWidth: 48, maxWidth: 48, pinned: 'right',[^}]*cellClass: 'fw-sheet-more', headerClass: 'fw-sheet-more'/)
-    const css = read('./sheet/chips.css')
-    expect(css).toMatch(/\.fw-so \.ag-cell\.fw-sheet-more,\s*\.fw-so \.ag-header-cell\.fw-sheet-more \{\s*padding-left: 0;\s*padding-right: 0;/)
-    expect(css).toMatch(/\.fw-so \.ag-header-cell\.fw-sheet-more \.ag-header-cell-text \{[^}]*clip-path: inset\(50%\);/)
-    // Sales › Orders keeps its own ten columns: the 16 px the column gave back are not counted as room for one more.
-    expect(rowWidthOf([{ colId: 'number', minWidth: 144 }, { colId: 'more', minWidth: 48 }])).toBe(43 + 144 + 64)
+    expect(view).toContain("actionsColumn<OrderRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { number: data.number }) }),")
+    expect(view).not.toContain("colId: 'more'")
+    expect(read('./sheet/chips.css')).not.toContain('fw-sheet-more') // the old 48 px column's own padding and hidden header word went with it
+    // Sales › Orders keeps its own ten columns: the ⋯ is counted at what it took before (64), never as room for one more.
+    expect(rowWidthOf([{ colId: 'number', minWidth: 144 }, { colId: 'actions' }])).toBe(43 + 144 + 64)
   })
   it('the host\'s own cell padding, plain headers and two-line headers reach the columns (the sheet\'s own css, never the grid\'s)', () => {
     const preset = workPreset()
@@ -321,7 +319,7 @@ describe('walk W-8: one customer, one name', () => {
     expect(view).toContain("oneStop(s('urgency.held.off', { customer: lockedNameNow() ?? data.partyName }))")
     expect(view).toContain('<WaitingOnCell row={lockedNameNow() ? { ...data, partyName: lockedNameNow()! } : data')
     const hook = read('./use-orders-sheet.ts')
-    expect(hook).toContain('(hostNames ? host.customerName : null) ?? nameInSwitcher ?? nameInRows')
+    expect(hook).toContain('(hostNames ? host.customerName : null) ?? nameInRows')
   })
 })
 
@@ -613,8 +611,9 @@ describe('third look N-1 → owr-s2-34: the six columns in every room; Subject a
     expect([343, 865, 1185, 1314, 1706, 1794].map((width) => workRoomOf(width))).toEqual(['base', 'base', 'wide', 'wide', 'wide', 'wide'])
     expect(MONEY_WIDE_FROM).toBe(1179)
     for (const width of [865, 1185, 1314, 1794]) expect(workPreset().shown, String(width)).toEqual([...WORK_SET])
-    // The sheet's own ⋯ width is the one summed here.
-    expect(read('./view/OrdersListView.tsx')).toContain(`colId: 'more', headerName: t('col.more'), minWidth: ${WORK_MORE}, maxWidth: ${WORK_MORE},`)
+    // N12: the sheet's ⋯ is the design system's actionsColumn; the width summed here is its 28 px ⋯ with the dense sheet's 10 px a side.
+    expect(read('./view/OrdersListView.tsx')).toContain('actionsColumn<OrderRow>({ items: rowItems')
+    expect(WORK_MORE).toBe(28 + 2 * 10)
     const tab = read('../../customers/record/view/WorkTab.tsx')
     expect(tab).not.toMatch(/WORK_JOINS|WORK_JOIN_AT|WORK_ROOMS|workJoinedOf|workSetOf|WAITING_SET/)
     expect(tab).toContain("const { ref, value: room } = useRoomWidth(workRoomOf, 'base')")

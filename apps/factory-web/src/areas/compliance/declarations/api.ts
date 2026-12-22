@@ -180,24 +180,21 @@ export type Coverage = z.infer<typeof coverageSchema>
 export type CoverageRow = Coverage['rows'][number]
 export type Tiles = Coverage['tiles']
 
-const listAnswer = z.object({ declarations: z.array(rowSchema), more: z.boolean(), asOf: z.string() })
+const listAnswer = z.object({ declarations: z.array(rowSchema), more: z.boolean(), tiles: z.object({ issued: z.number().int(), drafts: z.number().int(), supersededIn30Days: z.number().int() }), asOf: z.string() })
 export type ListAnswer = z.infer<typeof listAnswer>
 
 export interface ListQuery {
   readonly styleId?: string | null
-  readonly kind?: DocKind | null
-  readonly origin?: 'SIGNED' | 'GENERATED' | null
-  readonly status?: DocStatus | null
-  readonly language?: string | null
+  /** N33: the filter bar, and the tile "Superseded in 30 days". */
+  readonly f?: string | null
+  readonly recent?: 'SUPERSEDED' | null
   readonly q?: string | null
 }
 
 const terms = (query: ListQuery) => ({
   ...(query.styleId ? { styleId: query.styleId } : {}),
-  ...(query.kind ? { kind: query.kind } : {}),
-  ...(query.origin ? { origin: query.origin } : {}),
-  ...(query.status ? { status: query.status } : {}),
-  ...(query.language ? { language: query.language } : {}),
+  ...(query.f ? { f: query.f } : {}),
+  ...(query.recent ? { recent: query.recent } : {}),
   ...(query.q && query.q.trim() ? { q: query.q.trim().slice(0, 100) } : {}),
 })
 

@@ -42,6 +42,7 @@ const KEYS: Readonly<Record<OrderRequestKind, Readonly<Record<'ACCEPTED' | 'REFU
 const answered = changeRequestEvents.find((event) => event.type === 'order_change_request.answered')!
 const countered = changeRequestEvents.find((event) => event.type === 'order_change_request.countered')! // B-PR-31
 const asked = changeRequestEvents.find((event) => event.type === 'order_change_request.asked')! // B-SA-046
+const lineAskAnswered = changeRequestEvents.find((event) => event.type === 'order_line_ask.answered')! // s2-lines-tabs
 
 /** Who reads a request's news: a change or cancel the people who see the orders; a production ask the people who see production. */
 function readersOf(kind: OrderRequestKind, place: { readonly companyId: string; readonly partyId: string }): (reader: PartnerReader) => boolean {
@@ -133,4 +134,28 @@ export const CHANGE_REQUEST_RULES: readonly PartnerRule[] = Object.freeze([
     },
   },
   // ---- end B-SA-046
+  // ---- s2-lines-tabs (session 2 PR 3, O1): the factory confirmed or refused new lines the customer asked for: told as the answer to a
+  // change of its order (the same sentence: a new line is a change), to the customer's people who see its orders. The reason stays on the page.
+  {
+    name: 'portalNews.lineAskAnswered',
+    events: ['order_line_ask.answered'],
+    async drafts(context, raw) {
+      const event = lineAskAnswered.payload.parse(raw) as { orderId: string; partyId: string; askIds: string[]; answer: 'CONFIRMED' | 'REFUSED' }
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, companyId: true, partyId: true, customerSeq: true } })
+      if (!order || order.partyId !== event.partyId) return []
+      const named = orderNamed(order)
+      return [
+        {
+          partyId: order.partyId,
+          companyId: order.companyId,
+          record: named.record,
+          messageKey: event.answer === 'CONFIRMED' ? 'portal.order.change_accepted' : 'portal.order.change_refused',
+          params: named.params,
+          anchor: `line-ask:${event.askIds[0]}`,
+          forReader: readersOf('CHANGE', { companyId: order.companyId, partyId: order.partyId }),
+        },
+      ]
+    },
+  },
+  // ---- end s2-lines-tabs
 ])

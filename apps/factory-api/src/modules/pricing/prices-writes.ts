@@ -6,12 +6,14 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
+import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../core/command'
+import { NothingChanged } from '../../core/nothing-changed'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
@@ -19,8 +21,10 @@ import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
 import { applyAmendment } from '../sales/orders/amend'
+import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
 import { orderPriceChain } from '../sales/orders/pricing'
+import { theirOwnPrices } from '../sales/orders/waiting-changes'
 import { changeLine } from '../sales/portal-ordering/requests'
 import { portalWriter } from '../sales/portal-ordering/writer'
 import { portalReader } from '../sales/portal-orders/access'
@@ -72,8 +76,7 @@ export const PRICES_WRITE_WORDS = Object.freeze({
   notOpen: { en: 'This order is no longer a draft or sent: type our price on its lines now.', it: 'Questo ordine non è più una bozza né inviato: scrivi ora il nostro prezzo sulle sue righe.' },
   noAgreed: { en: 'This line has no agreed price now.', it: 'Questa riga ora non ha un prezzo concordato.' },
   frozenLine: { en: 'This order keeps its prices now: it is past ready.', it: 'Questo ordine ora tiene i suoi prezzi: è oltre pronto.' },
-  typed: 'Our price typed on the Prices sheet.',
-  back: 'Back to the agreed price.',
+  ...PRICE_REASONS,
 } as const)
 
 /** The orders whose lines may still change (an amendment's states): later, a line keeps its price. */
@@ -84,8 +87,6 @@ function isRuleRefusal(error: unknown): boolean {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   return cause?.originalCode === '23514'
 }
-
-class NothingChanged extends Error {}
 
 const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
 const officeDay = (): BusinessDate => businessDate(serverClock.now())
@@ -256,7 +257,7 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
 /** The goods lines of an order as an amendment keeps them. */
 async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true }, orderBy: { seq: 'asc' } }))
+  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true, sizes: { select: { unitPrice: true } } /* s2-lines-tabs */ }, orderBy: { seq: 'asc' } }))
   const goods = lines.filter(isGoodsLine)
   const line = goods.find((entry) => entry.id === lineId)
   if (!line) throw new NotFoundError('Sales order line not found.')
@@ -289,9 +290,16 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
   return line.view
 }
 
-/** Our price on an order line through an amendment (its rules), with where the price came from. */
+/**
+ * Our price on an order line through an amendment (its rules), with where the price came from.
+ * s2-lines-tabs (session 2 PR 3): a price that raises the total leaves the order waiting for the customer's yes, and this sheet has no
+ * window that asks for it: the customer is asked in the same command (orders/ask-revised.ts; nothing to ask: nothing is written), so no
+ * order waits for a yes nobody was asked for. Quietly: prices are typed one after the other, and the customer gets ONE mail for them.
+ * The price the customer gave for the line itself (its own price in the portal) is its yes already: nobody is asked for that.
+ */
 async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
+  const customerSaidYes = (await caller.withClient((client) => theirOwnPrices(client, order, [{ ...line, unitPrice: input.price }]))).has(line.id)
   await applyAmendment(
     caller,
     order.id,
@@ -303,6 +311,7 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
       linePrices: { [line.id]: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice } },
     },
     idempotencyKey,
+    { customerSaidYes, asks: (context, read) => askAgainStep(caller, context, read, 'HERE') },
   )
 }
 

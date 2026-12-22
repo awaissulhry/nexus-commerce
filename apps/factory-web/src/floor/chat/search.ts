@@ -1,7 +1,7 @@
 import type { Translate } from '../../lib/i18n/messages'
 import type { BarPin } from '../../lib/record-thread/head/pins-bar'
 import type { FloorChatFile, FloorFace, FloorPinned, MessageKind, SearchResult } from './api'
-import { floorRowTimeOf, whoOf, type ChatWords, type FindQuery, type FloorListRow } from './model'
+import { floorRowTimeOf, whoOf, wordsOrKind, type ChatWords, type FindQuery, type FloorListRow } from './model'
 
 /**
  * owr-s5-3 (the rest: prototype chat.js:198 `chatSearchBar('floor', keys)` + `chatResults(…, true)` over every floor chat, :204
@@ -59,6 +59,7 @@ export interface ListHit {
   readonly seconds: number | null
 }
 
+/** Session 5: the writers a filter names — as whoOf says them ("Office · Sam", "Bianca · Customer"). */
 const firstOf = (who: string, worker: boolean): string => (worker ? (who.trim().split(/\s+/)[0] ?? who) : who)
 
 /** The found messages: the kind (the server filters it too) and the person ("From anybody", the device's) filtered here, newest first. */
@@ -96,6 +97,6 @@ export function searchWritersOf(results: readonly SearchResult[], mine: Readonly
 
 /** The pinned message as S1's pinned bar takes it: who in the floor's words, its words (a voice message or a photo by its kind). */
 export function pinOf(pinned: FloorPinned, mine: ReadonlySet<string>, t: Translate): BarPin {
-  const words = pinned.text.trim() || (pinned.kind === 'VOICE' ? t('row.voice') : pinned.kind === 'PHOTO' ? t('row.photo') : '')
+  const words = wordsOrKind(pinned, t)
   return { messageId: pinned.messageId, pinnedAt: '', author: whoOf(pinned.face, pinned.name, mine.has(pinned.messageId), t), hidden: false, excerpt: words, office: false, files: 0, removed: false }
 }

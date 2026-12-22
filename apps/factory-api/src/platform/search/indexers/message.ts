@@ -2,8 +2,8 @@ import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { holdsAmount, withoutAmounts } from '@nexus/factory-domain/search/text'
 import type { CommandTx } from '../../../core/command'
 import { recordLabelOf } from '../../threads/labels'
-import { THREAD_GATES } from '../../threads/records'
-import { mayShare, wallPartiesOf } from '../../threads/records' // B-PR-08a part 2
+import { PAPER_THREAD_GATES, THREAD_GATES } from '../../threads/records'
+import { mayShare, throughPartiesOf, wallPartiesOf } from '../../threads/records' // B-PR-08a part 2; PR-1c
 import { EVERY_PARTY_MARKER } from '../../../modules/quality/wall' // B-PR-08a part 2
 import { CASCADE_MAX, defineIndexer, idWhere, type SearchDocument } from '../indexer'
 
@@ -20,9 +20,11 @@ import { CASCADE_MAX, defineIndexer, idWhere, type SearchDocument } from '../ind
  * whoever reads threads must not find them) and a message without words (an erased one: the privacy erasure removes its entry
  * too). Never an amount (factory-domain withoutAmounts) and never the author's name (a floor worker's least of all: Statuto dei
  * Lavoratori art. 4).
+ * Session 6 (N22): a message of a customer's paper (a quote, an invoice, a return, a complaint, a shipment) has its entry as any other:
+ * ../search.ts shows it to whoever holds the view right of that record and to nobody else.
  */
 
-const GATED = Object.keys(THREAD_GATES)
+const GATED = Object.keys(THREAD_GATES).filter((type) => !Object.hasOwn(PAPER_THREAD_GATES, type)) // session 6 (N22)
 /** One line under the record: the message's opening words. */
 const EXCERPT = 140
 
@@ -36,12 +38,15 @@ async function documentsOf(tx: CommandTx, rows: readonly MessageRow[]): Promise<
   // ---- B-PR-08a part 2: a work order's, hold's or NCR's thread is party-less (never shared); its messages are found through the
   // record's customer (its wall party: one → it; several or none named → every customer only), as its thread is read.
   const walls = await wallPartiesOf(tx, rows.filter((row) => !mayShare(row.thread.recordType)).map((row) => ({ type: row.thread.recordType, id: row.thread.recordId })))
+  // PR-1c: any other thread's messages are found through the customer it is read through (records.ts throughPartiesOf: a change order's
+  // style's brand, a price list or a certificate no brand holds: every customer only), else through its own party, as before.
+  const through = await throughPartiesOf(tx, rows.map((row) => row.thread))
   const placeOf = (thread: MessageRow['thread']): { partyId: string | null; everyParty: boolean } => {
-    if (mayShare(thread.recordType)) return { partyId: thread.partyId, everyParty: false }
-    const wall = walls.get(`${thread.recordType}:${thread.recordId}`) ?? EVERY_PARTY_MARKER
+    const wall = mayShare(thread.recordType) ? through.get(`${thread.recordType}:${thread.recordId}`) : (walls.get(`${thread.recordType}:${thread.recordId}`) ?? EVERY_PARTY_MARKER)
+    if (wall === undefined) return { partyId: thread.partyId, everyParty: false }
     return wall === EVERY_PARTY_MARKER ? { partyId: null, everyParty: true } : { partyId: wall, everyParty: false }
   }
-  // ---- end B-PR-08a
+  // ---- end B-PR-08a, PR-1c
   const documents: SearchDocument[] = []
   for (const row of rows) {
     const key = `${row.thread.recordType}:${row.thread.recordId}`

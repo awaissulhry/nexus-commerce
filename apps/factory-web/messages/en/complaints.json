@@ -70,6 +70,10 @@
     "batch": "Batch {batch}",
     "found": "Made on {day} on {workOrder}, batch {batch}.",
     "unknownSerial": "No garment of ours carries this serial: the facts are as reported.",
+    "hidden": {
+      "OTHER_CUSTOMER": "Serial {serial} is ours, but its facts are not shown to you. Check the label.",
+      "EVERY_CUSTOMER": "Serial {serial} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
+    },
     "otherCustomer": "This garment was made for another customer's order: check the label."
   },
   "safetyState": {
@@ -175,12 +179,9 @@
     "search": "Search number, customer, reference, serial or batch",
     "rowsHeading": "Rows",
     "rows": "Rows: {view}",
-    "filters": "Filters",
-    "filtersCount": "Filters ({count})",
-    "mine": "Mine (I follow them up)",
-    "linked": "Of one customer, order, shipment or return",
+    "mine": "Mine",
+    "linked": "Of one shipment or return",
     "removeFilter": "Remove the filter {name}",
-    "activeFilters": "Active filters",
     "clearAll": "Clear filters",
     "more": "More",
     "exportView": "This view (CSV)",

@@ -22,6 +22,7 @@ import { mayOn, officeContextOf } from '../access'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
+import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipments, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment, packingChanged, shipmentDetail, shipmentToPlan, unpackSerialsOf } from '../shipments/shipments'
 import { readSplitLines, type SplitLineFacts } from '../split/split'
@@ -276,6 +277,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   const from = await lockShipmentRow(tx, source.id)
   const to = await lockShipmentRow(tx, target.id)
   await carryHoldsOntoInCommand(tools, from, to)
+  // Box labels (2026-12-22): the target keeps the values typed on it; one it does not have comes along with the garments.
+  await takeOverMarkValuesInCommand(tools, source.id, target)
 
   const action = merged ? 'shipping.merge' : 'shipping.moveLines'
   const into = { id: target.id, number: target.number }

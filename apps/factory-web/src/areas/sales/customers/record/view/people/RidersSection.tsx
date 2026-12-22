@@ -7,7 +7,7 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
-import { recordHref, REVIEW_TONE } from '../../../../mtm/model'
+import { recordHref, REVIEW_TONE, riderOrdersHref } from '../../../../mtm/model'
 import type { ProfileRow } from '../../../../mtm/api'
 import { copyLinkTo } from '../../../../orders/record/shipments/view/hrefs'
 import { LineMenuButton } from '../../../../orders/record/view/LineMenu'
@@ -186,8 +186,9 @@ function ProfileLine({ profile, model, say }: { profile: ProfileRow; model: Peop
         <Tag tone={REVIEW_TONE[profile.review.status]}>{say(said(`sales-mtm:review.${profile.review.status}`))}</Tag>
         {profile.old ? <Tag tone="warning">{say(said('sales-mtm:tile.old'))}</Tag> : null}
         {profile.byLink ? <Tag tone="neutral">{say(said('sales-mtm:row.byLink'))}</Tag> : null}
+        {/* Video fix PR-1 (O2): the rider's open orders — Made-to-measure › Orders keeps `profile` (F-SA-222); the Orders sheet has no such term. */}
         {profile.openUnits > 0 && model.can.ordersView ? (
-          <Link className="fw-ca-lk" href={`${model.prefix}/sales/orders?profile=${encodeURIComponent(profile.id)}`}>
+          <Link className="fw-ca-lk" href={riderOrdersHref(model.prefix, profile.id)}>
             {say(said('riders.profile.openOrders', { params: { count: profile.openUnits } }))}
           </Link>
         ) : null}

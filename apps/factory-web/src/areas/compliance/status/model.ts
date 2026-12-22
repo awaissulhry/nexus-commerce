@@ -1,7 +1,11 @@
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvText } from '../../quality/ncr/model'
-import { CELL_STATES, GAP_TYPES, GATES, type ActionLine, type BoardRow, type CellState, type FeedState, type FixPlace, type GapType, type Gate, type GateEvent, type Market } from './api'
+import { BOARD_STATUSES } from '@nexus/factory-domain/compliance/status/board' // N33
+import { GATE_FEED_FILTERS, STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../list-frame/filters/model'
+import { CELL_STATES, GAP_TYPES, GATES, type ActionLine, type BoardRow, type CellState, type FeedState, type FixPlace, type Gate, type GateEvent, type Market } from './api'
 
 /**
  * The pure rules of Compliance › Status board (B-W2b-266, SCR-119; the print window SCR-314): what this person may open (from the
@@ -40,84 +44,71 @@ export function statusCan(permissions: readonly string[]): StatusCan {
 
 // ---- the address -------------------------------------------------------------------------------------------------------------
 
-export const STATUS_FILTERS = ['ready', 'missing', 'blocked', 'expiring'] as const
-export type StatusFilter = (typeof STATUS_FILTERS)[number]
-export const FEED_FILTERS = ['all', 'blocked', 'cleared', 'overridden'] as const
-export type FeedFilter = (typeof FEED_FILTERS)[number]
+const FEED_FILTERS = ['all', 'blocked', 'cleared', 'overridden'] as const
 /** The refusals' window: the design's 7 days; 30 for the "shipments held" tile (what it counts). */
 export const FEED_DAYS = [7, 30] as const
 export type FeedDays = (typeof FEED_DAYS)[number]
 
+/**
+ * `?f=&q=&f2=&days=` (N33): `f` the filter bar of the board (markets, brands, products, gap types, the rows' state: it narrows the tiles
+ * and "Needs action" too), `f2` the one of the refusals, `q` what both search. An older link's words (`markets=IT,DE&brand=&gap=&status=`,
+ * `gate=&feed=`) are read into them.
+ */
 export interface StatusAddress {
-  /** The markets asked (none: the switched-on ones). */
-  markets: string[]
-  brandId: string | null
-  /** One gap type (B-W2b-272's gap bars): the matrix and "Needs action" over that type only. */
-  gap: GapType | null
-  /** Rows by their state (a tile is a filter: ready, blocked). */
-  status: StatusFilter | null
-  q: string
-  /** The refusals' filters. */
-  gate: Gate | null
-  feed: FeedFilter
-  days: FeedDays
+  readonly f: string
+  readonly q: string
+  /** `?gap=crVi` (B-W2b-272's gap bars): Cr VI evidence is per lot, not per style × market cell; the page says where the lots are. */
+  readonly crVi: boolean
+  readonly f2: string
+  readonly days: FeedDays
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const oneOf = <T extends string>(list: readonly T[], value: string | null | undefined): T | null => (value && (list as readonly string[]).includes(value) ? (value as T) : null)
 
-export const EMPTY_ADDRESS: StatusAddress = Object.freeze({ markets: [], brandId: null, gap: null, status: null, q: '', gate: null, feed: 'all', days: 7 }) as StatusAddress
+export const EMPTY_ADDRESS: StatusAddress = Object.freeze({ f: '', q: '', crVi: false, f2: '', days: 7 })
+
+const FEED_STATE: Readonly<Record<(typeof FEED_FILTERS)[number], FeedState | null>> = { all: null, blocked: 'BLOCKED', cleared: 'CLEARED', overridden: 'OVERRIDDEN' }
 
 export function statusAddressOf(params: { get(name: string): string | null } | null | undefined): StatusAddress {
-  const markets = (params?.get('markets') ?? '')
-    .split(',')
-    .map((code) => code.trim().toUpperCase())
-    .filter((code) => /^[A-Z]{2,3}$/.test(code))
-  const brand = params?.get('brand') ?? ''
-  const days = Number(params?.get('days') ?? '')
+  const get = (name: string) => params?.get(name) ?? null
+  const markets = [...new Set((get('markets') ?? '').split(',').map((code) => code.trim().toUpperCase()).filter((code) => /^[A-Z]{2,3}$/.test(code)))]
+  const brand = get('brand') ?? ''
+  const days = Number(get('days') ?? '')
+  const term = termOfAddress(params)
+  const asked = markets.length > 0 && valuesIn(STATUS_BOARD_FILTERS, term, 'market').length === 0 ? withAsk(term, 'market', { kind: 'choice', values: markets }) : term
+  const gap = oneOf(GAP_TYPES, get('gap'))
   return {
-    markets: [...new Set(markets)],
-    brandId: UUID.test(brand) ? brand : null,
-    gap: oneOf(GAP_TYPES, params?.get('gap')),
-    status: oneOf(STATUS_FILTERS, params?.get('status')),
-    q: (params?.get('q') ?? '').slice(0, 100),
-    gate: oneOf(GATES, params?.get('gate')),
-    feed: oneOf(FEED_FILTERS, params?.get('feed')) ?? 'all',
+    f: withOlder(STATUS_BOARD_FILTERS, asked, { brand: UUID.test(brand) ? brand : null, gap: gap === 'crVi' ? null : gap, status: oneOf(BOARD_STATUSES, get('status')) }),
+    q: (get('q') ?? '').slice(0, 100),
+    crVi: gap === 'crVi',
+    f2: withOlder(GATE_FEED_FILTERS, termOfAddress(params, 'f2'), { gate: oneOf(GATES, get('gate')), state: FEED_STATE[oneOf(FEED_FILTERS, get('feed')) ?? 'all'] }),
     days: (FEED_DAYS as readonly number[]).includes(days) ? (days as FeedDays) : 7,
   }
 }
 
 export function statusAddressText(address: StatusAddress): string {
   const terms = new URLSearchParams()
-  if (address.markets.length > 0) terms.set('markets', address.markets.join(','))
-  if (address.brandId) terms.set('brand', address.brandId)
-  if (address.gap) terms.set('gap', address.gap)
-  if (address.status) terms.set('status', address.status)
+  if (address.f) terms.set('f', address.f)
   if (address.q.trim()) terms.set('q', address.q.trim())
-  if (address.gate) terms.set('gate', address.gate)
-  if (address.feed !== 'all') terms.set('feed', address.feed)
+  if (address.crVi) terms.set('gap', 'crVi')
+  if (address.f2) terms.set('f2', address.f2)
   if (address.days !== 7) terms.set('days', String(address.days))
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
 
-/** What the board is asked: Cr VI is per lot, not per style × market cell (it opens the lots; the matrix stays whole). */
-export const boardQueryOf = (address: StatusAddress) => ({ markets: address.markets, brandId: address.brandId, gap: address.gap === 'crVi' ? null : address.gap, q: address.q.trim() || null })
+/** What the board's bar asks, value by value (the hints, the print window). */
+export function boardAsked(address: StatusAddress): { readonly markets: readonly string[]; readonly brands: readonly string[]; readonly products: readonly string[]; readonly gaps: readonly string[]; readonly statuses: readonly string[] } {
+  const of = (field: string) => valuesIn(STATUS_BOARD_FILTERS, address.f, field)
+  return { markets: of('market'), brands: of('brand'), products: of('product'), gaps: of('gap'), statuses: of('status') }
+}
 
-/** The filters the matrix shows as chips (each with its Clear). */
-export const filtersOn = (address: StatusAddress): number => (address.markets.length > 0 ? 1 : 0) + (address.brandId ? 1 : 0) + (address.gap ? 1 : 0) + (address.status ? 1 : 0) + (address.q.trim() ? 1 : 0)
+/** What the board is asked (the API decides every filter: the rows it answers are the rows shown), and what the refusals are. */
+export const boardQueryOf = (address: StatusAddress) => ({ f: address.f || null, q: address.q.trim() || null })
+export const feedQueryOf = (address: StatusAddress) => ({ days: address.days, f: address.f2 || null, q: address.q.trim() || null })
 
 // ---- the matrix --------------------------------------------------------------------------------------------------------------
-
-const STATE_OF: Readonly<Record<StatusFilter, CellState>> = { ready: 'READY', missing: 'MISSING', blocked: 'BLOCKED', expiring: 'EXPIRING' }
-
-/** The rows a status filter keeps: ready (every market ready), blocked (any cell blocked), missing / expiring (any such cell). */
-export function rowsShown(rows: readonly BoardRow[], status: StatusFilter | null): BoardRow[] {
-  if (!status) return [...rows]
-  if (status === 'ready') return rows.filter((row) => row.ready)
-  if (status === 'blocked') return rows.filter((row) => row.blocked)
-  return rows.filter((row) => row.cells.some((cell) => cell.state === STATE_OF[status]))
-}
 
 /** The tone of a cell's state (always drawn with its word and icon). */
 export const CELL_TONE: Readonly<Record<CellState, 'success' | 'warning' | 'danger' | 'info' | 'neutral'>> = { READY: 'success', MISSING: 'warning', BLOCKED: 'danger', EXPIRING: 'info', /* B-W2b-288 */ NOT_SOLD: 'neutral' }
@@ -213,55 +204,49 @@ export type TileKey = 'stylesReady' | 'stylesBlocked' | 'certificatesExpiring90'
 export const TILE_KEYS: readonly TileKey[] = ['stylesReady', 'stylesBlocked', 'certificatesExpiring90', 'lotsWithoutCrVi', 'missingLanguages', 'shipmentsHeld']
 
 /**
- * What a tile does (design cs-kpi "Tile = filter on the matrix below (chip)"): the styles' tiles and the languages filter the
- * matrix, "shipments held" filters the refusals; the certificates and the lots open their lists (they are records, not cells).
+ * What a tile does (design cs-kpi "Tile = filter on the matrix below (chip)"): the styles' tiles and the languages are a filter of the
+ * board's bar, "shipments held" of the refusals' one; the certificates and the lots open their lists (they are records, not cells).
  */
-export type TileAct = { kind: 'filter'; change: Partial<StatusAddress> } | { kind: 'link'; href: string } | { kind: 'none'; held: string }
+export type TileAct = { kind: 'filter' } | { kind: 'link'; href: string } | { kind: 'none'; held: string }
 
 export function tileAct(key: TileKey, prefix: string, can: StatusCan, built: ReadonlySet<string> = OFFICE_PAGES): TileAct {
-  switch (key) {
-    case 'stylesReady':
-      return { kind: 'filter', change: { status: 'ready', gap: null } }
-    case 'stylesBlocked':
-      return { kind: 'filter', change: { status: 'blocked', gap: null } }
-    case 'missingLanguages':
-      return { kind: 'filter', change: { gap: 'docLanguage', status: null } }
-    case 'shipmentsHeld':
-      return { kind: 'filter', change: { gate: 'SHIPMENT', feed: 'blocked', days: 30 } }
-    case 'certificatesExpiring90':
-      return built.has('/compliance/certificates') ? { kind: 'link', href: `${prefix}/compliance/certificates?view=expiring90` } : { kind: 'none', held: 'tile.held.noList' }
-    case 'lotsWithoutCrVi':
-      return can.lots && built.has('/compliance/tests') ? { kind: 'link', href: `${prefix}/compliance/tests?view=waiting` } : { kind: 'none', held: 'tile.held.role' }
-  }
+  if (key === 'certificatesExpiring90') return built.has('/compliance/certificates') ? { kind: 'link', href: `${prefix}/compliance/certificates?view=expiring90` } : { kind: 'none', held: 'tile.held.noList' }
+  if (key === 'lotsWithoutCrVi') return can.lots && built.has('/compliance/tests') ? { kind: 'link', href: `${prefix}/compliance/tests?view=waiting` } : { kind: 'none', held: 'tile.held.role' }
+  return { kind: 'filter' }
 }
+
+/** The one field and value of the board's bar a tile is; a row's state and its gap type take each other's place. */
+const TILE_PICK: Readonly<Partial<Record<TileKey, readonly [field: 'status' | 'gap', value: string]>>> = { stylesReady: ['status', 'ready'], stylesBlocked: ['status', 'blocked'], missingLanguages: ['gap', 'docLanguage'] }
+const HELD = { gate: 'SHIPMENT', state: 'BLOCKED' } as const
+const isOnly = (values: readonly string[], value: string) => values.length === 1 && values[0] === value
+
+/** N33: the number of a tile as it is said: with a "+" while there are styles the board has not read (its press reads on). */
+export const tileNumber = (key: TileKey, count: string, board: { readonly tilesAtLeast: boolean }): string => (TILE_PICK[key] && board.tilesAtLeast ? `${count}+` : count)
 
 /** Whether a filter tile is the one engaged now. */
 export function tileActive(key: TileKey, address: StatusAddress): boolean {
-  if (key === 'stylesReady') return address.status === 'ready'
-  if (key === 'stylesBlocked') return address.status === 'blocked'
-  if (key === 'missingLanguages') return address.gap === 'docLanguage'
-  if (key === 'shipmentsHeld') return address.gate === 'SHIPMENT' && address.feed === 'blocked' && address.days === 30
-  return false
+  const pick = TILE_PICK[key]
+  if (pick) return isOnly(valuesIn(STATUS_BOARD_FILTERS, address.f, pick[0]), pick[1])
+  return key === 'shipmentsHeld' && address.days === 30 && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'gate'), HELD.gate) && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'state'), HELD.state) && withoutField(withoutField(address.f2, 'gate'), 'state') === ''
 }
 
-/** Pressing an engaged filter tile again clears what it set. */
-export function tileToggle(key: TileKey, address: StatusAddress, act: TileAct): Partial<StatusAddress> {
-  if (act.kind !== 'filter') return {}
-  if (!tileActive(key, address)) return act.change
-  if (key === 'shipmentsHeld') return { gate: null, feed: 'all', days: 7 }
-  if (key === 'missingLanguages') return { gap: null }
-  return { status: null }
+/** Pressing a filter tile: the bar's terms (pressed again, it clears what it set). */
+export function tileToggle(key: TileKey, address: StatusAddress): Partial<StatusAddress> {
+  const on = !tileActive(key, address)
+  const pick = TILE_PICK[key]
+  if (pick) {
+    const rest = withoutField(withoutField(address.f, 'status'), 'gap')
+    return { f: on ? withOlder(STATUS_BOARD_FILTERS, rest, { [pick[0]]: pick[1] }) : rest, crVi: false }
+  }
+  if (key !== 'shipmentsHeld') return {}
+  // Its number is of every product and market: its press shows them all.
+  return on ? { f2: withOlder(GATE_FEED_FILTERS, '', HELD), days: 30 } : { f2: '', days: 7 }
 }
 
 /** The lots a Cr VI gap opens (Tests & substances, waiting for evidence): Cr VI is per lot, never a style × market cell. */
 export const crViHref = (prefix: string, can: StatusCan, built: ReadonlySet<string> = OFFICE_PAGES): string | null => (can.lots && built.has('/compliance/tests') ? `${prefix}/compliance/tests?view=waiting` : null)
 
 // ---- gate refusals ------------------------------------------------------------------------------------------------------------
-
-const FEED_STATE: Readonly<Record<Exclude<FeedFilter, 'all'>, FeedState>> = { blocked: 'BLOCKED', cleared: 'CLEARED', overridden: 'OVERRIDDEN' }
-
-/** The refusals a filter keeps (an override row stays with "all"). */
-export const feedShown = (events: readonly GateEvent[], filter: FeedFilter): GateEvent[] => (filter === 'all' ? [...events] : events.filter((event) => event.state === FEED_STATE[filter]))
 
 /** The tone of a refusal's state (with its word). */
 export const FEED_TONE: Readonly<Record<FeedState, 'danger' | 'success' | 'warning' | 'neutral'>> = { BLOCKED: 'danger', CLEARED: 'success', OVERRIDDEN: 'warning', OVERRIDE: 'neutral' }
@@ -384,7 +369,7 @@ export const feedCsvRows = (events: readonly GateEvent[], words: { gate: (gate: 
 export const actionsCsvRows = (lines: readonly ActionLine[]): (string | number | null)[][] => lines.map((line) => [line.severity, line.styleCode, line.marketCode, line.requirementCode, line.who, line.words])
 
 /** The print window's address (a new tab; the filters of the board go with it). */
-export const printAddress = (prefix: string, address: StatusAddress): string => `${prefix}/compliance/status/print${statusAddressText({ ...address, gate: null, feed: 'all', days: 7 })}`
+export const printAddress = (prefix: string, address: StatusAddress): string => `${prefix}/compliance/status/print${statusAddressText({ ...address, f2: '', days: 7 })}`
 
 /** The file name of a part's export. */
 export const csvName = (part: 'board' | 'refusals' | 'actions', day: string): string => `compliance-status-${part}-${day}.csv`

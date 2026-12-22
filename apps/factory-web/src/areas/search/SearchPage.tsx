@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { queryWords, SEARCH_LIMITS } from '@nexus/factory-domain/search/text'
+import { withoutField } from '../../list-frame/filters/model' // N33
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { searchRecords, type SearchAnswer } from './api'
-import { canSearchSomething, companyCodeOf, readTerms, resultHref, rowsAfterMore, termsQuery, type SearchTerms } from './model'
+import { canSearchSomething, companyCodeOf, readTerms, resultHref, rowsAfterMore, SEARCH_BAR, termsQuery, type SearchTerms } from './model'
 import { areaOfResult } from './labels/area'
 import { SearchResultsView, type SearchResultRow, type SearchResultsViewModel } from './view/SearchResultsView'
 
 /**
- * The All results page's container (`/w/<company>/search?q=&type=`; SCR-248; B-W2a-32): reads the address's terms,
+ * The All results page's container (`/w/<company>/search?q=&type=&f=`; SCR-248; B-W2a-32): reads the address's terms,
  * asks `GET /search` for a page of 50 (the type chip as `type`), the next page with "Show more", maps each result to the
  * address it opens, copies the selected numbers to the clipboard, and keeps the terms in the address (a search is a
  * link). "Still loading…" after about a second. A person whose roles open no record type sees that in words.
@@ -32,6 +33,7 @@ export function SearchPage() {
   const company = session.company?.code ?? ''
   const place = useMemo(() => ({ built: OFFICE_PAGES, companies: session.companies, company }), [session.companies, company])
   const allowed = canSearchSomething(session.permissions)
+  const f = SEARCH_BAR.term(terms) // N33: the type chip and the bar, as one term
 
   const [state, setState] = useState<State>('start')
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
@@ -74,7 +76,7 @@ export function SearchPage() {
     setState('loading')
     const slow = setTimeout(() => setState((current) => (current === 'loading' ? 'slow' : current)), SLOW_MS)
     try {
-      const page = await searchRecords(api, { q: terms.q, type: terms.type, limit: SEARCH_LIMITS.page }, controller.signal)
+      const page = await searchRecords(api, { q: terms.q, f, limit: SEARCH_LIMITS.page }, controller.signal)
       if (controller.signal.aborted) return
       setAnswer(page)
       setRows(rowsOf(page))
@@ -85,7 +87,7 @@ export function SearchPage() {
     } finally {
       clearTimeout(slow)
     }
-  }, [allowed, api, rowsOf, terms.q, terms.type])
+  }, [allowed, api, rowsOf, terms.q, f])
 
   useEffect(() => {
     void load()
@@ -98,7 +100,7 @@ export function SearchPage() {
     if (!answer?.nextOffset || loadingMore || !asked) return
     setLoadingMore(true)
     try {
-      const page = await searchRecords(api, { q: terms.q, type: terms.type, limit: SEARCH_LIMITS.page, offset: answer.nextOffset }, asked.signal)
+      const page = await searchRecords(api, { q: terms.q, f, limit: SEARCH_LIMITS.page, offset: answer.nextOffset }, asked.signal)
       const next = rowsAfterMore(rows, rowsOf(page), asked.signal)
       if (!next) return
       setAnswer(page)
@@ -115,7 +117,7 @@ export function SearchPage() {
 
   const model: SearchResultsViewModel = {
     q: terms.q,
-    type: terms.type,
+    f,
     state,
     words: answer?.words ?? [],
     rows,
@@ -132,8 +134,9 @@ export function SearchPage() {
     <SearchResultsView
       model={model}
       actions={{
-        onSearch: (q) => go({ q, type: terms.type }),
-        onType: (type) => go({ q: terms.q, type }),
+        onSearch: (q) => go({ ...terms, q }),
+        onType: (type) => go({ ...terms, type, f: withoutField(terms.f, 'type') }),
+        onBar: (next) => go({ ...terms, ...SEARCH_BAR.change(terms, next) }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onOpen: (row) => router.push(row.href),

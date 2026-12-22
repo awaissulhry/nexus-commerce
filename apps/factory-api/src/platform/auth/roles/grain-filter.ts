@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { filterForGrains, unheldMoneyInput } from '@nexus/factory-domain/money/filter'
 import { actorOf } from '../../../core/context'
@@ -15,9 +15,22 @@ import { actorOf } from '../../../core/context'
  *     sets a cost they may not see.
  * The grains come from the session's grants (`money.<grain>`), capped by audience (factory-domain auth/grains: floor
  * at most wages, partner and link at most price). No session (a public route) holds none.
+ *
+ * N22 (owner round 2026-12-17, session 6): a brand's Admin may share the prices of ONE order with its own designer. The read of that
+ * order, once it found the share, calls `sharePriceInAnswer(request)`: THIS answer shows its prices, and nothing else changes — only a
+ * partner's request, only the price grain, only the answer (a body is checked by the role's own grains), only this one request.
  */
 
 const grainsOf = (request: FastifyRequest) => heldGrains(request.factoryContext ? actorOf(request.factoryContext) : null)
+
+const pricesShared = new WeakSet<FastifyRequest>()
+
+/** The answer to this partner request shows prices (the caller checked the brand's share for the one record it answers). */
+export function sharePriceInAnswer(request: FastifyRequest): void {
+  if (request.factoryContext?.audience === 'partner') pricesShared.add(request)
+}
+
+const answerGrainsOf = (request: FastifyRequest): ReadonlySet<Grain> => (pricesShared.has(request) ? new Set<Grain>([...grainsOf(request), 'price']) : grainsOf(request))
 
 type Schemas = { readonly body?: unknown; readonly response?: Readonly<Record<string, unknown>> }
 
@@ -39,6 +52,6 @@ export function installGrainFilter(app: FastifyInstance): void {
   })
   app.addHook('preSerialization', async (request, reply, payload) => {
     const schema = responseSchema(request, reply.statusCode)
-    return schema ? filterForGrains(schema, payload, grainsOf(request)) : payload
+    return schema ? filterForGrains(schema, payload, answerGrainsOf(request)) : payload
   })
 }

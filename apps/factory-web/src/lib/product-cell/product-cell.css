@@ -1,0 +1,74 @@
+/* Session 2 PR 2 — the product cell (lib/product-cell): layout only, the design system's semantic tokens. Its own prefix fw-prc: fw-pc is
+ * the price check window's and the capacity page's, whose `.fw-pc` (a column) would stack the picture over the name. */
+.fw-prc {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+.fw-prc-open {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  cursor: zoom-in;
+}
+.fw-prc-open:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-prc-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.fw-prc-name {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+/* The "Other" tag keeps its word; the name beside it gives way. */
+.fw-prc-name > .nds-tag {
+  flex: none;
+}
+.fw-prc-text,
+.fw-prc-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-prc-sub,
+.fw-prc-quiet {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-prc-more {
+  flex: none;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-prc.is-summary {
+  container-type: inline-size;
+}
+.fw-prc-pics {
+  display: inline-flex;
+  flex: none;
+  gap: var(--nds-space-4);
+}
+/* A narrow column: the first product's picture and its whole name, rather than three pictures and no name. */
+@container (max-width: 259px) {
+  .fw-prc-pics > :not(:first-child) {
+    display: none;
+  }
+}
+.fw-prc-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}

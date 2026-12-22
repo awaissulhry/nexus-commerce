@@ -2,16 +2,21 @@ import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
+import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { actionProblems, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
+import { PAYABLE_FILTERS, payableTileTerm } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../platform/files/files'
 import { processFiles } from '../../platform/files/service'
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { rematchInCommand } from './matching'
 import { actorIdOf, dayDate, dayOf, INVOICE_COLUMNS, invoiceInCommand, mayOn, officeInvoice, officeOf, readLines, RECORD, scopeOf, seesCost, type InvoiceRow, type LineRow, type Reader } from './store'
 import { detailOf, namesOf, summaryOf, unacceptedOf, type DetailView, type SummaryView } from './views'
@@ -75,6 +80,8 @@ export interface ListQuery {
   /** B-W2a-81 (the PO's Invoices tab): only invoices with a line mapped to this purchase order. */
   readonly purchaseOrderId?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -102,12 +109,39 @@ export function tileWhere(tile: Tile, at: Date): Prisma.SupplierInvoiceWhereInpu
   }
 }
 
+/** N33: the filter bar, beside the wall. Late: the due day is past and it is still to pay. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.SupplierInvoiceWhereInput =>
+  filterWhere<typeof PAYABLE_FILTERS, Prisma.SupplierInvoiceWhereInput>(PAYABLE_FILTERS, asksOf(actor, PAYABLE_FILTERS, term), {
+    supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as InvoiceStatus[] } }),
+    match: ({ values }) => ({ matchStatus: { in: [...values] as MatchStatus[] } }),
+    due: (ask) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: businessDate(now()), column: (dueDate) => ({ dueDate }), open: { status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } } }),
+    issued: (ask) => dayWhere<Prisma.SupplierInvoiceWhereInput>(ask, { today: businessDate(now()), column: (issueDate) => (issueDate ? { issueDate } : { id: { in: [] } }) }),
+    source: ({ values }) => ({ source: { in: [...values] as InvoiceSource[] } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as InvoiceKind[] } }),
+    gross: (ask) => ({ grossTotal: numberRange(ask) }),
+  })
+
+/** The search box: the number, the SDI number, the supplier, a line's words. */
+const searchWhere = (q: string | null): Prisma.SupplierInvoiceWhereInput =>
+  q
+    ? {
+        OR: [
+          { number: { contains: q, mode: 'insensitive' } },
+          { sdiIdentifier: { contains: q, mode: 'insensitive' } },
+          { party: { code: { contains: q, mode: 'insensitive' } } },
+          { party: { legalName: { contains: q, mode: 'insensitive' } } },
+          { lines: { some: { description: { contains: q, mode: 'insensitive' } } } },
+        ],
+      }
+    : {}
+
 /** payables.view: the invoices the caller reaches, newest first (a cursor of ids), and how many match. */
 export async function listInvoices(caller: CommandCaller, query: ListQuery): Promise<{ items: SummaryView[]; nextCursor: string | null; count: number }> {
   const context = officeOf(caller)
-  const q = blank(query.q)
   const base: Prisma.SupplierInvoiceWhereInput[] = [
     scopeOf(context),
+    barWhere(actorOf(context), query.f), // N33
     query.companyId ? { companyId: query.companyId } : {},
     query.partyId ? { partyId: query.partyId } : {},
     query.status ? { status: query.status } : {},
@@ -116,17 +150,7 @@ export async function listInvoices(caller: CommandCaller, query: ListQuery): Pro
     query.kind ? { kind: query.kind } : {},
     query.tile ? tileWhere(query.tile, now()) : {},
     query.purchaseOrderId ? { lines: { some: { purchaseOrderLine: { purchaseOrderId: query.purchaseOrderId } } } } : {},
-    q
-      ? {
-          OR: [
-            { number: { contains: q, mode: 'insensitive' } },
-            { sdiIdentifier: { contains: q, mode: 'insensitive' } },
-            { party: { code: { contains: q, mode: 'insensitive' } } },
-            { party: { legalName: { contains: q, mode: 'insensitive' } } },
-            { lines: { some: { description: { contains: q, mode: 'insensitive' } } } },
-          ],
-        }
-      : {},
+    searchWhere(blank(query.q)),
   ]
   return caller.withClient(async (client) => {
     const rows = await client.supplierInvoice.findMany({
@@ -143,14 +167,18 @@ export async function listInvoices(caller: CommandCaller, query: ListQuery): Pro
   })
 }
 
-/** payables.view: the tiles (design: "Each tile shows 0 when the answer is zero"), per the caller's reach. */
-export async function invoiceCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined }) {
+/**
+ * payables.view: the tiles (design: "Each tile shows 0 when the answer is zero"), per the caller's reach. N33: under the search and the
+ * filter bar, each as the list stands once the tile is clicked (`payableTileTerm`).
+ */
+export async function invoiceCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
   const at = now()
-  const base: Prisma.SupplierInvoiceWhereInput[] = [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}]
+  const base: Prisma.SupplierInvoiceWhereInput[] = [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, searchWhere(blank(query.q))]
+  const bars = new Map(TILES.map((tile) => [tile, barWhere(actorOf(context), query.f && payableTileTerm(tile, query.f))]))
   return caller.withClient(async (client) => {
     const counts: Record<Tile, number> = { NEW_FROM_SDI: 0, DIFFERENCES: 0, TO_APPROVE: 0, DUE_THIS_WEEK: 0 }
-    for (const tile of TILES) counts[tile] = await client.supplierInvoice.count({ where: { AND: [...base, tileWhere(tile, at)] } })
+    for (const tile of TILES) counts[tile] = await client.supplierInvoice.count({ where: { AND: [...base, bars.get(tile)!, tileWhere(tile, at)] } })
     return { newFromSdi: counts.NEW_FROM_SDI, differences: counts.DIFFERENCES, toApprove: counts.TO_APPROVE, dueThisWeek: counts.DUE_THIS_WEEK, weekEnds: weekEnd(at), readAt: at.toISOString() }
   })
 }

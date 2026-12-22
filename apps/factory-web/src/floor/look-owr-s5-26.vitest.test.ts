@@ -130,7 +130,8 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     const api = src('./basket/api.ts')
     // owr-s5-ov-c2a (pin moved; C35): reportDone also takes the page's client id (a refused Done is sent again under it).
     expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {')
-    expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {')
+    // pin moved (fix round 21 Dec, FR-5 R3 #1): + `after` — the send back follows the basket's ticks kept on the phone.
+    expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote, after?: (item: QueueItem) => boolean) {')
     // the Done's note as it is; a move's once the office answered (owr-s5-26 step 12: only when every basket moved)
     expect(api.match(/\.\.\.\(note \? \{ note \} : \{\}\),/g)).toHaveLength(1)
     expect(api).toContain('...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),')
@@ -143,7 +144,8 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     // owr-s5-ov-c2a (pin moved; C35): the note is made first, the call names the Done's client id (a refused Done is sent again under it).
     expect(page).toContain('const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }')
     expect(page).toContain('reportDone(api, queue, online, body, note, clientScanId)')
-    expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })')
+    // pin moved (fix round 21 Dec, FR-5 R3 #1): the send back's `after` (its basket's ticks) follows the note.
+    expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) }, after)')
   })
 })
 
@@ -319,7 +321,8 @@ describe('step 7 — the home with no network keeps this person\'s last lists re
     expect(view).toContain('keepHome(person, answer.value, at)')
     expect(view).toContain("setLoad(answer.problem.kind === 'offline' ? offlineHomeOf(person) : { state: 'unavailable' })")
     // the kept read is the home's own `ready` state: the lists drawn as read, the foot line is the frame's (owr-s5-25 step 7)
-    expect(src('./frame/view/FloorFrameView.tsx')).toContain('<FloorOfflineLine online={reachable} waiting={frame.pending} />') // owr-a-gh5 (pin moved: A10)
+    // pin moved (fix round 21 Dec, FR-4 R3 #11): the line says what the device is (this phone / this tablet / this device)
+    expect(src('./frame/view/FloorFrameView.tsx')).toContain("<FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} />") // owr-a-gh5 (pin moved: A10)
   })
 })
 
@@ -372,7 +375,7 @@ describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 
   const css = src('./leader/leader.css')
 
   it('the question is the floor window\'s ONE question part (18 px, semibold, 1.45), its sheet loaded; the old bold class is gone', () => {
-    expect(view).toContain("<p className=\"fw-h2-q\">{tb('give.whom')}</p>")
+    expect(view).toContain("<p className=\"fw-h2-q\">{model.question ?? tb('give.whom')}</p>")
     expect(view).toContain("import '../../basket/help/help2.css'")
     expect(view).not.toContain('fw-ld-give-q')
     expect(css).not.toContain('.fw-ld-give-q')
@@ -380,7 +383,7 @@ describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 
 
   it('the window\'s parts 12 px apart (P `.fsteps{gap:12px}`), the card the question\'s next part', () => {
     expect(ruleOf(css, '.fw-floor-dialog-body.fw-ld-give')).toContain('gap: var(--nds-space-12);')
-    expect(view).toMatch(/<p className="fw-h2-q">\{tb\('give\.whom'\)\}<\/p>\s*<div className="fw-ld-card-box fw-ld-who"/)
+    expect(view).toMatch(/<p className="fw-h2-q">\{model\.question \?\? tb\('give\.whom'\)\}<\/p>\s*<div className="fw-ld-card-box fw-ld-who"/)
     expect(view).toContain('<div className="fw-floor-dialog-body fw-ld-give">')
   })
 

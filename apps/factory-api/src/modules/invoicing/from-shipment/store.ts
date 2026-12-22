@@ -42,12 +42,13 @@ export interface DdtRow {
   readonly shipTo: unknown
 }
 
-export async function readDdts(db: Reader, where: Prisma.DdtWhereInput, take = 500): Promise<DdtRow[]> {
+export async function readDdts(db: Reader, where: Prisma.DdtWhereInput, take = 500, /* N33: a list read whole, batch by batch */ skip = 0): Promise<DdtRow[]> {
   const rows = await db.ddt.findMany({
     // Goods shipped with DDTs: a shipment's DDTs (a DDT for another reason, W2a wave 6/7, carries no sale; B-W2a-54).
     where: { AND: [where, { shipmentId: { not: null } }] },
     take,
-    orderBy: [{ documentDate: 'asc' }, { number: 'asc' }],
+    ...(skip > 0 ? { skip } : {}),
+    orderBy: [{ documentDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
     select: {
       id: true,
       number: true,

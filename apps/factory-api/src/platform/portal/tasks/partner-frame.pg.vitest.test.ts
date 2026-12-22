@@ -206,7 +206,9 @@ describe('the one task list (COL-043)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
 describe('owr-s3-21: an approval asked in Italian reads in each reader’s own language', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const IT = 'Campione · JKT-RACE Made-up jacket'
   const EN = 'Sample · JKT-RACE Made-up jacket'
-  const words = { it: `Approva ${IT}`, en: `Approve ${EN}` }
+  // Videos 2026-12-20 PR-5 (#1618): the partner's Italian says "voi", the office's keeps "tu".
+  const words = { it: `Approvate ${IT}`, en: `Approve ${EN}` }
+  const officeWords = { it: `Approva ${IT}`, en: `Approve ${EN}` }
 
   it('the list and Home in the person’s language, a notice in its reader’s; the office in both; nothing for another party', async () => {
     const english = await signedIn(people.buyer)
@@ -259,7 +261,7 @@ describe('owr-s3-21: an approval asked in Italian reads in each reader’s own l
       expect(forItalian.words).toEqual(words)
       const theirBell = await told(italian)
       expect(theirBell).toMatchObject({ messageKey: 'portal.task.opened', record: { type: 'ApprovalRequest', id: requestId, label: IT } })
-      expect(theirBell.sentence.it).toContain(`vi chiede: Approva ${IT}`)
+      expect(theirBell.sentence.it).toContain(`vi chiede: Approvate ${IT}`)
 
       // The task list is built when read: it follows a person's language at once (the buyer reads Italian, then English again).
       try {
@@ -275,7 +277,7 @@ describe('owr-s3-21: an approval asked in Italian reads in each reader’s own l
       expect(office.status, JSON.stringify(office.body)).toBe(200)
       const asked = office.body.items.find((item: { id: string }) => item.id === taskId)
       expect(asked.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: IT, words: { it: IT, en: EN } })
-      expect(asked.words).toEqual(words)
+      expect(asked.words).toEqual(officeWords)
 
       // WALL: customer B reads nothing of A's request (list, Home, bell).
       const stranger = await signedIn(people.otherBuyer)
@@ -289,7 +291,7 @@ describe('owr-s3-21: an approval asked in Italian reads in each reader’s own l
       // The office withdraws it (its answer reads the same words): nothing waits for the tests below.
       const cancelled = await sales.post(`/partner-tasks/${taskId}/cancel`, { version: 1 })
       expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200)
-      expect(cancelled.body.task).toMatchObject({ status: 'CANCELLED', words, record: { label: IT, words: { it: IT, en: EN } } })
+      expect(cancelled.body.task).toMatchObject({ status: 'CANCELLED', words: officeWords, record: { label: IT, words: { it: IT, en: EN } } })
       expect((await english.get('/portal/tasks')).body.items).toEqual([])
     } finally {
       // The tests below read these people's mails and summaries in English.

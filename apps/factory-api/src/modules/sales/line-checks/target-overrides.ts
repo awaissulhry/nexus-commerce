@@ -1,11 +1,12 @@
-import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
-import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { overrideIssues, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { MatrixPlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { skuOf } from '@nexus/factory-domain/product/styles/sku'
+import { nearestSize, SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords, withCustomSizes, type CustomSizeRow, type SizeMadeAs } from '@nexus/factory-domain/sales/other-products/custom-size'
 import type { CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { applyMatrixPlan, emitSkus } from '../../product/styles/skus'
 import type { Reader } from '../quotes/store'
@@ -22,6 +23,16 @@ import type { Reader } from '../quotes/store'
  *   SIZE_NOT_OFFERED      the colourway × size SKU made (or switched on again), by the style's own SKU code
  * — then today's lineTarget / sizeGrid run unchanged on it. Every write has its own audit row (`overridden` on each). A size the
  * style's scale does not have stays a stop (the scale is the size library's: add it there first). No trigger guards these columns.
+ *
+ * s2-lines-tabs (the lead's decision of 2026-12-17): on a line of an ORDER a person who may not manage the styles is never led into that
+ * refusal. For them a size the product does not have in this colour is another warning, SIZE_ON_LINE_ONLY (factory-domain
+ * sales/other-products/custom-size): passed, the size stays on the line as a custom size and the product does not change (customSizesFor).
+ * An archived style and a colourway that is not active cannot be passed by them (`check/…`, who can is said).
+ *
+ * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a MADE-TO-MEASURE line asks no size and no SKU of its product — for anyone (a made-to-measure
+ * piece is not a SKU): its callers send it with no sizes (orders/pricing newLineDraft, portal-ordering/office checkMapped; a new line asked
+ * after Confirm too: line-asks/office confirmAsks → orders/amend) and customSizesFor leaves it out, so its base-size rows stay on the line, the product never changes, and Print and start makes the cells
+ * and warns SIZE_RANGE. A STANDARD line of a product with no size at all keeps its stop SIZE_NOT_OFFERED with who can (orderStopsOf).
  */
 export const TARGET_PASSABLE: ReadonlySet<string> = new Set(['STYLE_ARCHIVED', 'COLOURWAY_NOT_ACTIVE', 'SIZE_NOT_IN_RANGE', 'SIZE_NOT_OFFERED'])
 
@@ -59,6 +70,36 @@ async function factsOf(db: Reader, companyId: string, wanted: TargetWanted): Pro
 
 const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizes[0]}` : `Sizes ${sizes.join(', ')}`)
 
+/** The person may change a style: its sizes, its SKUs, its state (product.styles.manage over the company). */
+const mayManageStyles = (context: RequestContext, companyId: string): boolean => context.audience === 'office' && can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })
+
+/** Which warnings a line of an order asks: an office person without that right is asked to keep a size on the line; no person at all (null, a job): as before. */
+export const asksToChangeStyles = (context: RequestContext | null, companyId: string): boolean => context === null || context.audience !== 'office' || mayManageStyles(context, companyId)
+
+/** Each size asked that the product does not have in this colour, and the nearest one it has (`none`: it has no size at all). */
+function customSizesOf(facts: TargetFacts): { readonly made: readonly SizeMadeAs[]; readonly none: boolean } {
+  const missing = [...new Set([...facts.outsideRange, ...facts.withoutSku])]
+  const offered = [...facts.variants].filter(([size, variant]) => variant.status === 'ACTIVE' && facts.style.sizes.includes(size)).map(([size]) => size)
+  const made = missing.flatMap((asked) => {
+    const madeAs = nearestSize(asked, offered, facts.scale)
+    return madeAs === null ? [] : [{ asked, madeAs }]
+  })
+  return { made, none: missing.length > 0 && made.length === 0 }
+}
+
+/** The checks of one line of an order for a person who may not manage the styles: nothing they pass changes the product. */
+function orderStopsOf(facts: TargetFacts): CheckResult[] {
+  const { style, colourway } = facts
+  const { made, none } = customSizesOf(facts)
+  const who = 'a person who manages the products'
+  return [
+    ...(style.status === 'ARCHIVED' ? [{ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: ${who} restores it first.`, overridable: false }] : []),
+    ...(colourway.status !== 'ACTIVE' ? [{ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: ${who} makes it active first.`, overridable: false }] : []),
+    ...(none ? [{ code: 'SIZE_NOT_OFFERED', words: `${style.code} has no size yet in colourway ${colourway.code}: ${who} adds its sizes first.`, overridable: false }] : []),
+    ...(made.length > 0 ? [{ code: SIZE_ON_LINE_ONLY, words: sizeOnLineOnlyWords(style.code, made).en, overridable: true }] : []),
+  ]
+}
+
 /** The kit's checks of one line (none when its product takes it as it is). */
 function stopsOf(facts: TargetFacts): CheckResult[] {
   const stops: CheckResult[] = []
@@ -73,11 +114,12 @@ function stopsOf(facts: TargetFacts): CheckResult[] {
 /**
  * A plan's problems for these lines (S2's office order plan through orders/pricing.ts newLineDraft): each stop not passed is
  * `override/<CODE>` in its words; a passed one is no problem (the command fixed the product before the plan: addToStyleAnyway).
+ * `managesStyles` false: an order line of a person who may not manage the styles (orderStopsOf).
  */
-export async function targetStopIssues(db: Reader, companyId: string, wanted: TargetWanted, override: OverrideInput | null | undefined): Promise<Issue[]> {
+export async function targetStopIssues(db: Reader, companyId: string, wanted: TargetWanted, override: OverrideInput | null | undefined, managesStyles = true): Promise<Issue[]> {
   const facts = await factsOf(db, companyId, wanted)
   if (!facts) return []
-  return overrideOutcome(stopsOf(facts), override).refused.map((check) => ({ path: `override/${check.code}`, message: check.words }))
+  return overrideIssues(overrideOutcome(managesStyles ? stopsOf(facts) : orderStopsOf(facts), override).refused)
 }
 
 /**
@@ -122,4 +164,49 @@ export async function addToStyleAnyway(tools: CommandTools, companyId: string, l
       emitSkus(tools, matrixStyle, await applyMatrixPlan(tools, matrixStyle, plan))
     }
   }
+}
+
+// ---- s2-lines-tabs: a custom size on a line of an order -------------------------------------------------------------------------------
+
+/** A line of an order as it is sent: its product, its colour and its sizes. */
+export interface OrderLineSizes<Row extends CustomSizeRow> {
+  readonly styleId: string
+  readonly colourwayId: string
+  readonly sizes: readonly Row[]
+  /** Its count, when it has more pieces than its sizes (the rest follow). */
+  readonly pieces?: number | null | undefined
+  /** FR-2 (R2 #14): a made-to-measure line — its sizes are its people's base sizes, never a size or SKU asked of the product. */
+  readonly madeToMeasure?: boolean | undefined
+}
+
+/**
+ * Inside a command that makes lines of an order, in addToStyleAnyway's place: who manages the styles goes on as there (the product is fixed
+ * first). For anyone else the sizes passed with SIZE_ON_LINE_ONLY stay on their line — the answer, by the line's place in `lines`: the sizes
+ * it is made in, and the words it keeps. The product is not read again for them, nothing of it is written.
+ */
+export async function customSizesFor<Row extends CustomSizeRow>(
+  tools: CommandTools,
+  companyId: string,
+  lines: readonly (OrderLineSizes<Row> | null)[],
+  override: OverrideInput | null | undefined,
+): Promise<ReadonlyMap<number, { readonly sizes: readonly Row[]; readonly words: string }>> {
+  const out = new Map<number, { readonly sizes: readonly Row[]; readonly words: string }>()
+  // FR-2 (R2 #14): a made-to-measure line asks no size of its product (its archived style or colourway still asks who manages the styles).
+  const wantedOf = (line: OrderLineSizes<Row>): TargetWanted => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.madeToMeasure === true ? [] : line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })
+  if (mayManageStyles(tools.context, companyId)) {
+    await addToStyleAnyway(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])), override)
+    return out
+  }
+  if (!override?.codes.includes(SIZE_ON_LINE_ONLY)) return out
+  for (const [place, line] of lines.entries()) {
+    if (line?.madeToMeasure === true) continue // FR-2: its base sizes stay as they are (no custom size of the product)
+    const facts = line ? await factsOf(tools.tx, companyId, wantedOf(line)) : null
+    const stops = facts ? orderStopsOf(facts).filter((stop) => stop.code === SIZE_ON_LINE_ONLY) : []
+    if (!line || !facts || stops.length === 0) continue
+    await passChecks(tools, stops, override)
+    const custom = withCustomSizes(line.sizes, customSizesOf(facts).made, (line.pieces ?? 0) > line.sizes.reduce((sum, row) => sum + row.quantity, 0))
+    if (!custom) throw new ValidationError('A custom size is sold at another price than the size it is made in.', [{ path: `body/lines/${place}/sizes`, message: 'A custom size is sold at another price than the size it is made in: give it a line of its own.' }])
+    out.set(place, custom)
+  }
+  return out
 }

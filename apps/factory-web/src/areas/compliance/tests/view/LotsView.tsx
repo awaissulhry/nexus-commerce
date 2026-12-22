@@ -4,16 +4,19 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Download, FlaskConical, MoreHorizontal, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { LOT_TEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
+import { useListSearch } from '../../../../list-frame/search/use-list-search'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { isPageKey } from '../../../quality/_shared/hooks'
-import { LIST_MAX, type Lot } from '../../../quality/_shared/lots'
+import type { Lot } from '../../../quality/_shared/lots'
 import { dash, Freshness, NoAccess, NoticeBanner, PageHead } from '../../../quality/_shared/parts'
-import { LEGAL_LIMIT, LOT_TILES, LOT_VIEWS, mgKg, type ListDialog, type LotsListModel, type LotTile, type LotView, type RuleDraft } from '../model'
+import { LEGAL_LIMIT, LOT_TILES, LOT_VIEWS, LOTS_BAR, mgKg, NO_LOT_FILTERS, type ListDialog, type LotFilters, type LotsListModel, type LotTile, type LotView, type RuleDraft } from '../model'
 import { PickLotDialog, RuleDialog } from './dialogs'
 import type { LotsDepth } from '../substances/frame/views' // B-W2b-267
 import { CrViMark, LabMessages, LabStepUp, LotStatusPill, ShortcutsDialog, useListWords } from './parts'
@@ -22,9 +25,8 @@ import { LAB_COST_NAMESPACE, listHasLabCost } from '../lab-cost/lab-cost'
 import { labCostColumn } from '../lab-cost/view/LabCostField'
 
 export interface LotsListActions {
-  onQuery?: (query: string) => void
-  onView?: (view: LotView) => void
-  onClearAll?: () => void
+  /** The saved row, the filter bar or the search changed: the page writes its address. */
+  onFilters?: (filters: LotFilters) => void
   onMore?: () => void
   onRetry?: () => void
   onRetryRule?: () => void
@@ -70,6 +72,17 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
   const rows = useMemo(() => model.rows.value ?? [], [model.rows.value])
   const selectedRows = rows.filter((row) => model.selected.includes(row.id))
   const open = (next: ListDialog | null) => actions?.onDialog?.(next)
+  const { filters } = model
+  const term = LOTS_BAR.term(filters)
+  const latest = useRef({ filters, actions })
+  latest.current = { filters, actions }
+  const setFilters = (patch: Partial<LotFilters>) => latest.current.actions?.onFilters?.({ ...latest.current.filters, ...patch })
+  const setView = (view: LotView) => setFilters(LOTS_BAR.view(filters, view))
+  const search = useListSearch(filters.q, (next) => setFilters({ q: next }))
+  const clearAll = () => {
+    search.reset('')
+    setFilters(NO_LOT_FILTERS)
+  }
   const testHeld = can.lotsTest ? null : t('held.test')
   const lists = useListWords()
   // B-W2b-288 (FU2:03): the column shows when the API sent the lab prices (it drops them without the cost grain).
@@ -119,8 +132,6 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
         </span>
       ) : null
     const HoldCell = ({ data }: ICellRendererParams<Lot>) => (data ? <span className="fw-q-hint">{dash(data.qualityStatus === 'QUARANTINE' ? data.hold : null)}</span> : null)
-    const ActionsCell = ({ data }: ICellRendererParams<Lot>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code }) }} items={rowItems(data)} /> : null
     const rowItems = (lot: Lot): MenuItemDef[] => {
       const href = lotHref(model.prefix, lot.id)
       const items: MenuItemDef[] = [
@@ -136,7 +147,7 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
       items.push({ id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(lot.code) })
       return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<Lot>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Lot> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<Lot>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Lot> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('lot', t('list.col.lot'), LotCell, { flex: 1.2, minWidth: 150 }),
       // owr-gh-s2-nl-compliance (V04-P27): the code with its "PPE component" chip and a long material name may need a third line —
@@ -150,14 +161,14 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
       ...(showCost ? [labCostColumn<Lot>(w('labCost.column'), locale)] : []),
       column('status', t('list.col.status'), StatusCell, { flex: 1, minWidth: 130 }),
       column('hold', t('list.col.hold'), HoldCell, { flex: 1.4, minWidth: 160 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Lot>({ items: rowItems, menuLabel: (data) => t('row.menu', { code: data.code }) }),
     ]
     // The cells close over the words and the rights: a change of language or rights rebuilds them.
   }, [t, locale, model.prefix, can.lotsTest, can.lotsRelease, can.lotsReject, /* B-W2b-288 */ showCost, w])
 
   if (!can.lotsView) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
-  const filtered = model.view !== 'all' || model.query.trim() !== ''
+  const filtered = filters.view !== 'all' || filters.q.trim() !== ''
 
   // ---- the rule at rest ----
   const rule = model.rule
@@ -189,20 +200,19 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
 
   // ---- the tiles ----
   const tile = (id: LotTile) => {
-    const entry = model.tiles[id]
-    const active = model.view === id
-    const count = entry.count
+    const active = filters.view === id
+    const count = model.tiles ? model.tiles[id] : model.tiles
     return {
       label: t(`tile.${id}`),
-      value: count === undefined ? <Skeleton width={36} height={22} /> : count === null ? '—' : entry.atLeast ? t('tile.atLeast', { count }) : String(count),
-      hint: count === null ? t('tile.unknown') : t(`tile.${id}Hint`, { max: LIST_MAX }),
+      value: count === undefined ? <Skeleton width={36} height={22} /> : count === null ? '—' : String(count),
+      hint: count === null ? t('tile.unknown') : t(`tile.${id}Hint`),
       active,
-      onClick: () => actions?.onView?.(active ? 'all' : id),
+      onClick: () => setView(active ? 'all' : id),
     }
   }
 
   // ---- the toolbar's menus and chips ----
-  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...LOT_VIEWS.map((view) => ({ id: view, label: t(`view.${view}`), checked: model.view === view, onSelect: () => actions?.onView?.(view) }))]
+  const viewItems: MenuItemDef[] = [{ id: 'heading', heading: true, label: t('list.rowsHeading') }, ...LOT_VIEWS.map((view) => ({ id: view, label: t(`view.${view}`), checked: filters.view === view, onSelect: () => setView(view) }))]
   const moreItems: MenuItemDef[] = [
     {
       id: 'export',
@@ -223,12 +233,12 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
   )
   const tools = (
     <>
-      <Menu label={t('list.rows', { view: t(`view.${model.view}`) })} items={viewItems} />
+      <Menu label={t('list.rows', { view: t(`view.${filters.view}`) })} items={viewItems} />
       {filtered && (
         <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {model.view !== 'all' && chip('view', t(`view.${model.view}`), () => actions?.onView?.('all'))}
-          {model.query.trim() !== '' && chip('q', `“${model.query.trim()}”`, () => actions?.onQuery?.(''))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onClearAll?.()}>
+          {filters.view !== 'all' && chip('view', t(`view.${filters.view}`), () => setView('all'))}
+          {filters.q.trim() !== '' && chip('q', `“${filters.q.trim()}”`, () => setFilters({ q: '' }))}
+          <Button size="sm" variant="quiet" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         </span>
@@ -255,11 +265,11 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
       }
     />
   ) : model.rows.value !== null && rows.length === 0 ? (
-    filtered ? (
+    !filtered && term ? undefined : filtered ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onClearAll?.()}>
+          <Button size="sm" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         }
@@ -309,21 +319,15 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
             leadingIcon={<Search size={14} aria-hidden />}
             aria-label={t('list.search')}
             placeholder={t('list.search')}
-            value={model.query}
-            onChange={(event) => actions?.onQuery?.(event.target.value)}
+            {...search.field}
           />
         }
         tools={tools}
+        filter={listFilter(LOT_TEST_FILTERS, { term, onTerm: (next) => setFilters(LOTS_BAR.change(filters, next)), words: { status: (value) => t(`status.${value}`), crVi: (value) => t(`crVi.${value}`) }, labels: { status: t('list.col.status'), crVi: t('list.col.crVi'), tested: t('list.col.tested') } })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={
-          model.more
-            ? { label: t('list.showMore', { count: Math.min(50, LIST_MAX - model.limit) }), onMore: () => actions?.onMore?.(), held: model.loadingMore ? q('common.loading') : null }
-            : model.capped
-              ? { label: t('list.showMore', { count: 50 }), onMore: () => undefined, held: t('held.listMax', { max: LIST_MAX }) }
-              : null
-        }
+        more={model.nextCursor ? { label: t('list.showMore', { count: 50 }), onMore: () => actions?.onMore?.(), held: model.loadingMore ? q('common.loading') : null } : null}
         keys={ownKeys}
         onHelp={() => open({ kind: 'shortcuts' })}
         onOpen={(row) => actions?.onOpen?.(row)}

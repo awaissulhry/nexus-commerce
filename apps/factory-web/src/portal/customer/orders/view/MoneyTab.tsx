@@ -6,8 +6,9 @@ import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, 
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
 import type { OrderRecord } from '../api'
-import { orderTitleOf, shownLinesOf } from '../model'
+import { countedLinesOf, orderTitleOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -130,7 +131,7 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
 function Totals({ read, record, stand, money }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string }) {
   const page = usePageWords()
   const [adds, setAdds] = useState(false)
-  const notFinal = shownLinesOf(record.lines).filter((line) => line.unitPrice === null).length
+  const notFinal = countedLinesOf(record.lines).filter((line) => line.unitPrice === null).length
   const left = stepsLeftOf(read.plan)
   const answer =
     stand === 'open' ? (
@@ -146,12 +147,13 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const charges = read.addsUp.find((row) => row.key === 'CHARGES')?.amount ?? 0
   const pieces = page('money.tile.pieces', { count: record.pieces.ordered })
   const invoices = read.invoices.filter((invoice) => invoice.kind === 'INVOICE').length
+  const depositInvoices = read.invoices.filter((invoice) => invoice.kind === 'DEPOSIT_INVOICE').length // PR-22: never "No invoice yet" beside one
   const payments = read.totals.payments
   const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
     { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
-    { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : page('money.tile.noInvoice') },
+    { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
       value: <span className={read.totals.paid > 0 ? 'fw-pord-fig is-good' : 'fw-pord-fig'}>{money(read.totals.paid)}</span>,
@@ -195,8 +197,12 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   )
 }
 
-/** "How it adds up": the lines, the charges, VAT → the order total; credit notes and what is paid → still to pay (a zero part is left out). */
-function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (key: string) => string): KeyValueItem[] {
+/**
+ * "How it adds up": the lines, the charges, VAT → the order total; the cancelled pieces and charges (never billed), credit notes, what is paid, what was
+ * written off and what was paid too much → still to pay (a zero part is left out). Next round 2026-12-18 (A4): the server sends every part
+ * of the ONE rule, so the rows come to still to pay.
+ */
+export function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (key: string) => string): KeyValueItem[] {
   const amount = (minor: number) => (minor < 0 ? `− ${money(-minor)}` : money(minor))
   const row = (key: MoneyRead['addsUp'][number]['key']) => read.addsUp.find((entry) => entry.key === key) ?? null
   const items: KeyValueItem[] = []
@@ -206,9 +212,12 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
     else if (entry && (entry.amount !== 0 || key === 'LINES')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
   }
   items.push({ label: <b>{page('money.order')}</b>, value: <b>{money(read.totals.order)}</b> })
-  for (const key of ['CREDIT_NOTES', 'PAID'] as const) {
+  // Next round 2026-12-18 (Q1 = A, the words are the number): the pieces closed short (NEVER_BILLED) and the credited charges
+  // (CANCELLED_CHARGES) are two rows, each in its own words; a part of 0 is left out.
+  for (const key of ['NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const) {
     const entry = row(key)
-    if (entry && (entry.amount !== 0 || key === 'PAID')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
+    // Paid too much is the one part added back after the total (a plus): its sign is said, as the others' minus.
+    if (entry && (entry.amount !== 0 || key === 'PAID')) items.push({ label: page(`money.addsUpKey.${key}`), value: key === 'PAID_TOO_MUCH' && entry.amount > 0 ? `+ ${money(entry.amount)}` : amount(entry.amount) })
   }
   items.push({ label: <b>{page('money.stillToPay')}</b>, value: <b>{money(read.totals.stillToPay)}</b> })
   return items
@@ -339,22 +348,10 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
   const mode = window.step ? (window.mode ?? 'step') : 'part'
   // The currency's mark before the amount (the design's muted "€"), from the page's own money words.
   const mark = money(0).replace(/[\d.,\s\u00a0\u202f-]/g, '')
-  const choice = (value: 'step' | 'part', icon: typeof Check, title: ReactNode, line: string) => {
-    const Icon = icon
-    const on = mode === value
-    return (
-      <label className={`fw-pord-choice${on ? ' is-on' : ''}`} data-mode={value}>
-        <span className="fw-pord-choice-i" aria-hidden="true">
-          <Icon size={17} />
-        </span>
-        <span className="fw-pord-choice-t">
-          <b>{title}</b>
-          <span>{line}</span>
-        </span>
-        <input type="radio" className="fw-pord-choice-r" name="notice-mode" value={value} checked={on} onChange={() => actions?.onNoticeMode?.(value)} />
-      </label>
-    )
-  }
+  // ds-controls 2026-12-19 (PR-C): the claim window's choice card on the DS RadioCard (its radio the DS's own, was a hand-drawn one).
+  const choice = (value: 'step' | 'part', icon: typeof Check, title: ReactNode, line: string) => (
+    <ChoiceCard name="notice-mode" value={value} on={mode === value} icon={icon} title={title} line={line} onPick={() => actions?.onNoticeMode?.(value)} />
+  )
   return (
     <WindowShell
       open
@@ -391,7 +388,7 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       {mode === 'part' ? (
         <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
           {/* owr-s2-39a step 3 (look round 7 M-53; P/app.js:70 the first field, a date skipped): "Another amount" opens on the amount. */}
-          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" onChange={(event) => set({ amount: event.target.value })} data-autofocus="true" />
+          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" className="fw-money-input" onChange={(event) => set({ amount: event.target.value })} data-autofocus="true" />
         </Field>
       ) : problem && window.problem !== 'money.problem.day' ? (
         <Banner tone="warning" title={problem} />

@@ -50,6 +50,14 @@ describe('the phone sheet is opt-in', () => {
     expect(backdrop('md', true)).toBe('nds-backdrop sheet')
   })
 
+  it('an anchored sheet anchors only from 720 px (a bottom sheet below), every other anchored dialog from 640 px as before', () => {
+    const src = read('./Modal.tsx')
+    expect(src).toContain('const anchorFromPx = (sheet: boolean): number => (sheet ? 720 : 640)')
+    expect(src).toContain('window.innerWidth < anchorFromPx(asSheet)')
+    expect(src).toContain('}, [open, hydrated, anchor, asSheet])')
+    expect(src).not.toMatch(/innerWidth < 640/)
+  })
+
   it('a pulled handle closes only past the threshold and never through a held close', () => {
     const src = read('./Modal.tsx')
     expect(src).toMatch(/const SHEET_CLOSE_PX = \d+/)

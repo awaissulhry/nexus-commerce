@@ -1,9 +1,10 @@
 import { formatNumber } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { addressLine } from '../address-line'
-import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MadeToMeasure, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
+import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
-import { PEOPLE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 
 /**
  * The ONE draft order, pure (THE SIMPLE ORDER START, od-w1.1 — moved out of the portal's New order, `portal/customer/neworder/model.ts`,
@@ -232,10 +233,12 @@ export function noticeWords(code: NoticeCode, facts: NoticeFacts, kit: WordsKit)
       return t('notice.MADE_TO_MEASURE')
     case 'NO_SIZES_LEFT':
       return t('notice.NO_SIZES_LEFT')
+    case 'NO_SIZES_RECORDED':
+      return t('notice.NO_SIZES_RECORDED')
   }
 }
 
-export const noticeTone = (code: NoticeCode): 'info' | 'warning' | 'danger' => (code === 'PRICE_CHANGED' || code === 'REVISION_CHANGED' ? 'info' : code === 'STYLE_NOT_SOLD' || code === 'MADE_TO_MEASURE' || code === 'NO_SIZES_LEFT' ? 'danger' : 'warning')
+export const noticeTone = (code: NoticeCode): 'info' | 'warning' | 'danger' => (code === 'PRICE_CHANGED' || code === 'REVISION_CHANGED' ? 'info' : code === 'STYLE_NOT_SOLD' || code === 'MADE_TO_MEASURE' || code === 'NO_SIZES_LEFT' || code === 'NO_SIZES_RECORDED' ? 'danger' : 'warning')
 
 // ── the send ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface WriteFacts {
@@ -350,13 +353,6 @@ export function entriesInOrder(request: Pick<DraftRequest, 'lines'> & Partial<Pi
 /** How many lines the draft holds, of every kind. */
 export const lineCountOf = (request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines'>>): number => request.lines.length + customLinesOf(request).length
 
-/** Made to measure for this customer: open unless the office switched it off; never offered once the draft is no longer one. */
-export function mtmOf(request: Pick<DraftRequest, 'status'> & Partial<Pick<DraftRequest, 'madeToMeasure'>>): { open: boolean; garmentTypes: MadeToMeasure['garmentTypes'] } {
-  if (request.status !== 'DRAFT' || request.madeToMeasure === null) return { open: false, garmentTypes: [] }
-  if (request.madeToMeasure === undefined) return { open: true, garmentTypes: [] }
-  return { open: request.madeToMeasure.open, garmentTypes: request.madeToMeasure.garmentTypes }
-}
-
 const TITLE_MAX = 60
 const firstLine = (text: string): string => {
   const line = text.split(/\r?\n/).find((part) => part.trim() !== '')?.trim() ?? ''
@@ -387,6 +383,13 @@ export const measureKey = (measureBy: MeasureBy): string => `draftPage.measure.$
 
 /** The people of a roster in their places (by seq: a row never jumps). */
 export const peopleInOrder = (people: readonly DraftPerson[]): DraftPerson[] => [...people].sort((a, b) => a.seq - b.seq)
+/** Session 2 PR 4: how a person of a line is called: its name, or by its place while nobody named it ("Person 2"). */
+export const personCalled = (people: readonly DraftPerson[], personId: string, locale: 'it' | 'en'): string | null => {
+  const place = peopleInOrder(people).findIndex((person) => person.id === personId)
+  return place === -1 ? null : people.find((person) => person.id === personId)!.name.trim() || personPlaceWords(place + 1)[locale]
+}
+/** Nobody filled this person in yet: the number typed on the line made it. */
+export const isOpenPerson = (person: DraftPerson): boolean => isBlankPerson({ name: person.name, number: person.number, note: person.note, size: person.size, measureBy: person.measureBy, measurementFileId: person.sheet?.id ?? null })
 
 /** The measurement sheets on one line (they stand for its roster while no one is named). */
 export const sheetsOfLine = (request: Pick<DraftRequest, 'files'>, lineId: string): readonly DraftFile[] => draftFilesOf(request).sheets.filter((file) => file.lineId === lineId)
@@ -472,10 +475,12 @@ export type DraftViewRequest = Omit<DraftRequest, 'lines' | 'customLines' | 'sum
 export interface DraftView {
   request: DraftViewRequest
   addresses: readonly ShipTo[]
+  /** N22 (session 6): the addresses are hidden from this reader (none is listed then). */
+  addressesHidden?: boolean
 }
 
 /** The record without a single price: what the shared part draws (the hosts keep the record for their own price cards). */
-export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses'>): DraftView {
+export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses' | 'addressesHidden'>): DraftView {
   const { lines, customLines, summary, pricesChanged: _pricesChanged, currency: _currency, ...rest } = record.request
   return {
     request: {
@@ -485,6 +490,7 @@ export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses'>):
       summary: { lines: summary.lines, pieces: summary.pieces },
     },
     addresses: record.addresses,
+    ...(record.addressesHidden ? { addressesHidden: true } : {}),
   }
 }
 // ---- end od-w1.1
@@ -658,9 +664,53 @@ export interface StillOpenEntry {
   readonly go?: boolean
 }
 
-/** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (the lines table marks each cell `data-field`). */
-export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces'
+/** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (lib/lines-grid/draft `CELL_OF_FIELD`: its cell in the grid). */
+export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces' | 'colour' | 'price'
 const FIELD_OF_KIND: Readonly<Partial<Record<StillOpenKind, StillOpenField>>> = { PRODUCT: 'model', COLOUR: 'material', SIZING: 'sizes', PIECES: 'pieces' }
+/**
+ * What holds Send, in words (Session 2 PR 2; the Owner's rule: a stop is never silent): the FIRST problem the domain's `holdsSend` names
+ * ("Line 2: SEED-JKT-05 is no longer sold to you: remove the line."), how many more there are, and where "Show me" goes — the line's cell,
+ * the date or the address on top. `prices`: the prices on the lines are no longer today's, so its button takes today's instead.
+ */
+export interface SendHold {
+  readonly words: string
+  readonly more: number
+  readonly prices: boolean
+  readonly entry: StillOpenEntry
+}
+const FIELD_OF_PROBLEM: Readonly<Partial<Record<Problem['code'], StillOpenField>>> = { COLOUR_DISCONTINUED: 'colour', SIZES_NOT_TOTAL: 'pieces', PRICE_CHANGED: 'price', MTM_CLOSED: 'sizes', GARMENT_TYPE_GONE: 'sizes' }
+const fieldOfProblem = (problem: Pick<Problem, 'code'>): StillOpenField => FIELD_OF_PROBLEM[problem.code] ?? 'model'
+
+/** What holds Send on one line, for its own cell (the foot says the first of all; the cell says its own): the same rule, the same words. */
+export interface LineHold {
+  readonly lineId: string
+  readonly field: StillOpenField
+  readonly words: string
+}
+export const lineHoldsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, kit: WordsKit): LineHold[] =>
+  request.problems.flatMap((problem) => (problem.lineId !== null && holdsSend(problem.code) ? [{ lineId: problem.lineId, field: fieldOfProblem(problem), words: problemWords(problem, request.lines, kit, request.customLines ?? []) }] : []))
+/**
+ * PR-25 (the Owner's R3: a business check is a warning, never a stop): the office's grid says on a line's Product cell that its product is
+ * not in this customer's catalogue (the office may name one of our range; its Confirm then asks to go on anyway) — the office's voice
+ * (`office.problem.STYLE_NOT_SOLD`, the kit's door). Nothing else of the customer's Send holds is said in the office's grid.
+ */
+export const officeLineWarningsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'> | null | undefined, kit: WordsKit): LineHold[] =>
+  request ? lineHoldsOf({ ...request, problems: request.problems.filter((problem) => problem.code === 'STYLE_NOT_SOLD') }, kit) : []
+export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
+  const holding = request.problems.filter((problem) => holdsSend(problem.code))
+  const first = holding[0]
+  if (!first) return null
+  const seq = rows.find((row) => row.id === first.lineId)?.seq
+  const words = problemWords(first, request.lines, kit, request.customLines ?? [])
+  const id = first.lineId !== null ? 'line' : first.code === 'SHIP_TO_ARCHIVED' ? 'address' : first.code === 'DATE_PAST' ? 'date' : 'lines'
+  return {
+    words: seq === undefined ? words : kit.t('window.holdLine', { seq, words }),
+    more: holding.length - 1,
+    prices: first.code === 'PRICE_CHANGED',
+    entry: { id, label: words, what: null, rowId: first.lineId, field: first.lineId !== null ? fieldOfProblem(first) : null },
+  }
+}
+
 /** The order of a line's rows (the table's own order: material, the options, sizes, pieces). */
 const FIELD_RANK: Readonly<Record<string, number>> = { COLOUR: 0, CHOICE: 1, SIZING: 2, PIECES: 3 }
 const MATERIAL_TOPIC_WORDS = /^(material|materiale|materials|materiali|leather|pelle)$/i
@@ -715,35 +765,17 @@ export function stillOpenEntries(stillOpen: StillOpen | undefined, rows: readonl
   return out
 }
 
-/** How "saved by" says when (od-fx8 W-21): the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
+/** How "saved" says when (od-fx8 W-21): the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
 export interface SavedWhen {
   readonly time: (iso: string) => string
   /** The day of a stamp; absent: the time only. */
   readonly day?: (iso: string) => string
   /** Today, YYYY-MM-DD in the site's zone (`todayIn`). */
   readonly today?: string
-  /** od-fx8 W-09: the office names every person — a customer's person with the customer ("Bianca Brand (Seed Racing)"). */
-  readonly door?: 'portal' | 'office'
-  readonly customer?: string | null
-}
-
-/**
- * Who saved the draft last, in words (R1): your own save "Draft saved 10:42", a colleague's "Saved 10:42 by …"; an office save reads
- * "… by the factory" on the portal (never a worker's name) and names the person in the office (od-fx8 W-09).
- */
-export function savedByWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt' | 'lastEditedBy'> & Partial<Pick<DraftRequest, 'savedBy'>>, t: Translate, at: SavedWhen | ((iso: string) => string)): string {
-  const how: SavedWhen = typeof at === 'function' ? { time: at } : at
-  const when = savedWhenOf(request, t, how)
-  const by = request.savedBy
-  const office = how.door === 'office'
-  if (by?.who === 'FACTORY') return office && by.name ? t('head.savedBy', { when, name: by.name }) : t('head.savedByFactory', { when })
-  if (by?.who === 'COLLEAGUE' && by.name) return office && how.customer ? t('head.savedByCustomer', { when, name: by.name, customer: how.customer }) : t('head.savedBy', { when, name: by.name })
-  if (!by && request.lastEditedBy) return t('head.savedBy', { when, name: request.lastEditedBy })
-  return t('save.draftSaved', { when })
 }
 
 /** When the draft was saved last, in words: the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
-function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
+export function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
   const stamp = request.lastEditedAt ?? request.updatedAt
   const sameDay = !how.day || !how.today || todayIn(new Date(stamp)) === how.today
   return sameDay ? t('head.at', { time: how.time(stamp) }) : t('head.on', { day: how.day!(stamp), time: how.time(stamp) })
@@ -751,7 +783,7 @@ function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, 
 
 /**
  * owb-po-lm2e (prototype `cmp-saved`, lead: no "by …" in the window): the New order window's head says only "Draft saved 10:42" —
- * whoever saved it (the draft page keeps `savedByWords`). Another day keeps its day ("Draft saved 12/11/2026, 10:42"): never a time that
+ * whoever saved it. Another day keeps its day ("Draft saved 12/11/2026, 10:42"): never a time that
  * reads as today's.
  */
 export function draftSavedWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {

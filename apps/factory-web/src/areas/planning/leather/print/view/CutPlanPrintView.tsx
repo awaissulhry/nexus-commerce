@@ -6,7 +6,7 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { LeatherNeed } from '../../api'
-import { cutPlanRows, NAMESPACE, visibleNeed, type LeatherControls } from '../../model'
+import { cutPlanRows, filterWords, NAMESPACE, visibleNeed, type LeatherControls } from '../../model'
 import { useLeatherWords } from '../../view/LeatherView'
 import '../../leather.css'
 
@@ -39,7 +39,7 @@ function Paper({ model }: { model: CutPlanPrintModel }) {
   const rows = need ? visibleNeed(need.rows, model.controls) : []
   const filters = [
     model.controls.tile ? t(`tile.${model.controls.tile}`) : null,
-    model.controls.feas !== 'all' ? t(`feasibility.${model.controls.feas}`) : null,
+    ...(need ? filterWords(need.rows, model.controls.f, t) : []), // N33
     model.controls.q.trim() ? t('print.search', { q: model.controls.q.trim() }) : null,
   ].filter((entry): entry is string => entry !== null)
   return (

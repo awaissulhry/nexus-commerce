@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, MoreHorizontal, Plus, Search, Stamp } from 'lucide-react'
-import { Banner, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Archive, ArchiveRestore, Plus, Search, Stamp } from 'lucide-react'
+import { Banner, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
@@ -18,7 +18,10 @@ import { Swatch } from '../../_shared/Swatch'
 import { isPageKey, keepLoaded } from '../../library/model'
 import { Freshness, KeysDialog, listState, PageHead, showsState } from '../../library/parts'
 import type { Notice } from '../../library/model'
-import { archiveHeldKey, archiveReach, COLOUR_SYSTEMS, COLOUR_VIEWS, isFiltered, NO_FILTERS, otherNames, pageNotices, pictureAddress, restoreHeldKey, STATUS_TONE, type ColourLibraryRow, type ColourNotice, type ColourSystem } from '../model'
+import { archiveHeldKey, archiveReach, COLOUR_BAR, COLOUR_SYSTEMS, MENU_VIEWS, NO_FILTERS, otherNames, pageNotices, pictureAddress, restoreHeldKey, STATUS_TONE, type ColourLibraryRow, setsShown, type ColourNotice, type ColourSystem, type ColourView } from '../model'
+// N33: the filter bar above the list.
+import { COLOUR_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ColoursActions, ColoursViewModel } from '../view-model'
 import { BrandingSection } from './BrandingSection'
 import { BrandingSetModal } from './BrandingSetModal'
@@ -38,7 +41,7 @@ export function ColoursMessages({ children }: { children?: ReactNode }) {
 
 /**
  * SCR-118 — Colours & artwork (Products › Libraries; design products.colours, workspace-list): the saved-filter tiles
- * (Unused colours puts its chip in the filter row; Branding sets narrows the sets to those in use), the notices (one Banner,
+ * (Unused colours is a view of the Rows menu; Branding sets narrows the sets to those in use), the notices (one Banner,
  * the most serious; the rest behind "N more notices"; a dismissal kept by value), the colour library on the shared list
  * frame (select-all, shift range, x; Archive N, Restore N, Export N; inline edit of name, system, reference, family and hex,
  * saved per cell; ⋯ per row; keys only in the footer's information icon; `c` a new colour), and the branding sets of
@@ -132,32 +135,6 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
           {data.use.inUse && (data.use.colourways ?? 0) + (data.use.materialColours ?? 0) + (data.use.brandingSets ?? 0) === 0 && <span className="fw-lib-sub">{t('use.elsewhere')}</span>}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ColourLibraryRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            ...(model.can.colours && data.status === 'ACTIVE' ? [{ id: 'edit', label: t('list.edit'), onSelect: () => actions?.onColourForm?.('edit', data) }] : []),
-            { id: 'panels', label: t('list.openPanels'), href: panelsHref(data) },
-            ...(model.can.colours
-              ? [
-                  data.status === 'ACTIVE'
-                    ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
-                    : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
-                ]
-              : []),
-            {
-              id: 'copy',
-              label: tl('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'swatch', headerName: t('col.swatch'), minWidth: 112, maxWidth: 120, sortable: false, cellRenderer: SwatchCell },
       { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 140, flex: 1, cellRenderer: CodeCell },
@@ -171,7 +148,27 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
       { colId: 'colourways', headerName: t('col.colourways'), minWidth: 156, flex: 0.6, type: 'rightAligned', cellRenderer: WaysCell },
       { colId: 'sets', headerName: t('col.sets'), minWidth: 136, flex: 0.6, type: 'rightAligned', cellRenderer: SetsCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 136, flex: 0.7, cellRenderer: StatusCell },
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ColourLibraryRow>({
+        items: (data) => [
+          ...(model.can.colours && data.status === 'ACTIVE' ? [{ id: 'edit', label: t('list.edit'), onSelect: () => actions?.onColourForm?.('edit', data) }] : []),
+          { id: 'panels', label: t('list.openPanels'), href: panelsHref(data) },
+          ...(model.can.colours
+            ? [
+                data.status === 'ACTIVE'
+                  ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
+                  : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
+              ]
+            : []),
+          {
+            id: 'copy',
+            label: tl('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, tl, panelsHref, systemWord, noHex, model.can.colours, actions])
 
@@ -192,8 +189,16 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
     held: model.can.colours ? null : t('held.noColours'),
   }
 
-  const filtered = isFiltered(model.filters)
-  const state = showsState(model.rows.problem, items)
+  const bar = listFilter(COLOUR_FILTERS, {
+    term: COLOUR_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...COLOUR_BAR.change(model.filters, term) }),
+    words: { status: (value) => t(`status.${value}`), system: (value) => systemWord(value as ColourSystem) },
+  })
+  const onView = (view: ColourView) => actions?.onFilters?.({ ...model.filters, ...COLOUR_BAR.view(model.filters, view) })
+
+  const filtered = model.filters.q.trim() !== '' || model.filters.view === 'unused'
+  // N33: only the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.rows.problem, items) && (filtered || !!model.rows.problem || !bar.term)
     ? listState({
         problem: model.rows.problem,
         rows: items,
@@ -209,7 +214,7 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
           ) : undefined,
         },
         onRetry: () => actions?.onRetry?.(),
-        onClear: () => actions?.onFilters?.({ ...NO_FILTERS, sets: model.filters.sets }),
+        onClear: () => actions?.onFilters?.({ ...NO_FILTERS, sets: model.filters.sets, f2: model.filters.f2 }),
       })
     : undefined
 
@@ -217,7 +222,6 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
   const tile = (value: number | undefined): string => (model.counts && value !== undefined ? String(value) : '—')
   const archiveHeld = archiveHeldKey(picked, model.can)
   const restoreHeld = restoreHeldKey(picked, model.can)
-  const ignored = new Set(model.rows.ignored)
 
   return (
     <div className="fw-lib fw-col">
@@ -257,7 +261,7 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
             label: t('tile.unused'),
             value: model.countsFailed ? '—' : tile(model.counts?.tiles.unused),
             hint: model.countsFailed ? t('tile.failed') : t('tile.unusedHint'),
-            onClick: () => actions?.onFilters?.({ ...model.filters, view: model.filters.view === 'unused' ? 'active' : 'unused' }),
+            onClick: () => onView(model.filters.view === 'unused' ? 'active' : 'unused'),
             active: model.filters.view === 'unused',
           },
           {
@@ -265,41 +269,13 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
             value: model.countsFailed ? '—' : tile(model.counts?.tiles.brandingSets),
             hint: model.countsFailed ? t('tile.failed') : t('tile.setsHint'),
             onClick: () => {
-              actions?.onFilters?.({ ...model.filters, sets: model.filters.sets === 'active' ? 'all' : 'active' })
+              actions?.onFilters?.({ ...model.filters, ...setsShown(model.filters, model.filters.sets === 'active' ? 'all' : 'active') })
               brandingRef.current?.focus()
             },
             active: model.filters.sets === 'active',
           },
         ]}
       />
-
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={tl('list.activeFilters')}>
-          {model.filters.view !== 'active' && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, view: 'active' })}>
-              {t(`view.${model.filters.view}`)}
-            </TokenChip>
-          )}
-          {model.filters.system && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, system: '' })}>
-              {ignored.has(`system=${model.filters.system}`) ? t('filter.ignored', { value: model.filters.system }) : t('filter.system', { system: (COLOUR_SYSTEMS as readonly string[]).includes(model.filters.system) ? systemWord(model.filters.system as ColourSystem) : model.filters.system })}
-            </TokenChip>
-          )}
-          {model.filters.family && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, family: '' })}>
-              {ignored.has(`family=${model.filters.family}`) ? t('filter.ignored', { value: model.filters.family }) : t('filter.family', { family: model.filters.family })}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {tl('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.({ ...NO_FILTERS, sets: model.filters.sets })}>
-            {tl('list.clearAll')}
-          </Button>
-        </div>
-      )}
 
       <ListFrame<ColourLibraryRow>
         label={t('list.label')}
@@ -323,32 +299,15 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('filter.view')} value={model.filters.view} onChange={(event) => actions?.onFilters?.({ ...model.filters, view: event.target.value as ColoursViewModel['filters']['view'] })}>
-              {COLOUR_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`view.${view}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('filter.systemLabel')} value={(COLOUR_SYSTEMS as readonly string[]).includes(model.filters.system) ? model.filters.system : ''} onChange={(event) => actions?.onFilters?.({ ...model.filters, system: event.target.value })}>
-              <option value="">{t('filter.allSystems')}</option>
-              {COLOUR_SYSTEMS.map((system) => (
-                <option key={system} value={system}>
-                  {systemWord(system)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('filter.familyLabel')} value={model.rows.families.includes(model.filters.family) ? model.filters.family : ''} onChange={(event) => actions?.onFilters?.({ ...model.filters, family: event.target.value })}>
-              <option value="">{t('filter.allFamilies')}</option>
-              {model.rows.families.map((family) => (
-                <option key={family} value={family}>
-                  {family}
-                </option>
-              ))}
-            </Select>
-          </>
+          <Select size="sm" aria-label={t('filter.view')} value={model.filters.view === 'archived' ? 'all' : model.filters.view} onChange={(event) => onView(event.target.value as ColourView)}>
+            {MENU_VIEWS.map((view) => (
+              <option key={view} value={view}>
+                {t(`view.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

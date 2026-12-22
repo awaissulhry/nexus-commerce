@@ -64,8 +64,8 @@ describe('purchase price variance', () => {
       }) as typeof fetch,
       csrfToken: () => 'csrf',
     })
-    const answer = await getPpv(api, { companyId: 'c1', from: '2026-10-01', to: '2026-10-30', cursor: 'k' })
-    expect(calls[0]).toBe('http://api.test/costing/ppv?from=2026-10-01&to=2026-10-30&limit=50&companyId=c1&cursor=k')
+    const answer = await getPpv(api, { companyId: 'c1', from: '2026-10-01', to: '2026-10-30', f: 'document:INVOICE', cursor: 'k' })
+    expect(calls[0]).toBe('http://api.test/costing/ppv?from=2026-10-01&to=2026-10-30&limit=50&companyId=c1&f=document%3AINVOICE&cursor=k')
     expect(answer.rows).toHaveLength(5)
   })
 })
@@ -193,7 +193,8 @@ describe('every design case draws in both languages with no key or placeholder l
   })
 
   it('the closed Status reads Closed; the waits banner says so', () => {
-    expect(render(closedScreen as unknown as DesignScreen<unknown>, closedScreen.cases[0]!.model, 'en')).toContain('Closed')
+    // The paper draws its rows on the server (the grid's cells draw in the browser).
+    expect(render(closedScreen as unknown as DesignScreen<unknown>, closedScreen.cases.find((entry) => entry.id === 'print')!.model, 'en')).toContain('Closed')
     expect(render(ppvScreen as unknown as DesignScreen<unknown>, ppvScreen.cases.find((entry) => entry.id === 'waits')!.model, 'en')).toContain('Waits for the accountant')
   })
 

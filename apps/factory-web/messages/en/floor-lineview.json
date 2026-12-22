@@ -365,6 +365,9 @@
     }
   },
   "anyway": {
-    "OTHER_KIND": "This station does another kind of work than this operation: it is entered here, with a reason."
+    "OTHER_KIND": "This station does another kind of work than this operation: it is entered here, with a reason.",
+    "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
+    "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
+    "PERSON_OTHER_TEAM": "This person is in another team today."
   }
 }

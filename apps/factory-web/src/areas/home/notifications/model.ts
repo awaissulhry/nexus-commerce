@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { GROUP_WINDOW_MS, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICATION_TABS, type NotificationCategory, type NotificationState, type NotificationTab } from '@nexus/factory-domain/notifications/rules'
+import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
+import { approvalNoticeHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11): the bell's approval says what it opens
 import { plusDays, wallClock } from '../today/snooze'
 
 /**
@@ -14,6 +17,8 @@ import { plusDays, wallClock } from '../today/snooze'
 
 export { NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICATION_TABS }
 export type { NotificationCategory, NotificationState, NotificationTab }
+/** N33: what the list shows: one state (the buttons), or every one (the bar asks for several). */
+export type NotificationView = NotificationState | 'ALL'
 
 // ---- the API's answers ------------------------------------------------------------------------------------------------
 
@@ -57,7 +62,7 @@ export type NotificationCounts = z.infer<typeof countsSchema>
 export const listSchema = z.object({
   asOf: z.string(),
   tab: z.enum(NOTIFICATION_TABS),
-  state: z.enum(NOTIFICATION_STATES),
+  state: z.enum([...NOTIFICATION_STATES, 'ALL']),
   counts: countsSchema,
   items: z.array(notificationSchema),
   nextCursor: z.string().nullable(),
@@ -130,7 +135,9 @@ export interface NotificationsViewModel {
   readonly live: LiveState
   readonly prefix: string
   readonly tab: NotificationTab
-  readonly state: NotificationState
+  readonly state: NotificationView
+  /** N33: the filter bar's term. */
+  readonly f?: string
   /** The unread counts (the tabs and the band); null while unknown. */
   readonly counts: NotificationCounts | null
   readonly list: Loaded<NotificationsData>
@@ -152,9 +159,24 @@ export function tabOf(value: string | null): NotificationTab {
 }
 
 /** The state in the address, or "to look at" (OPEN). */
-export function stateOf(value: string | null): NotificationState {
-  return (NOTIFICATION_STATES as readonly string[]).includes(value ?? '') ? (value as NotificationState) : 'OPEN'
+export function stateOf(value: string | null): NotificationView {
+  return value === 'ALL' || (NOTIFICATION_STATES as readonly string[]).includes(value ?? '') ? (value as NotificationView) : 'OPEN'
 }
+
+// ---- N33: the filter bar ------------------------------------------------------------------------------------------------
+export interface NotificationsAddress {
+  readonly tab: NotificationTab
+  readonly state: NotificationView
+  readonly f: string
+}
+/** One state is its button; several look in every notification; none: the ones to look at. */
+export const NOTIFICATIONS_BAR = addressBar<typeof NOTIFICATION_FILTERS, NotificationsAddress>(NOTIFICATION_FILTERS, {
+  views: { key: 'state', field: 'state', states: { SNOOZED: 'SNOOZED', DONE: 'DONE' }, all: 'ALL', base: 'OPEN' },
+})
+/** The bar changed: a kind asked there takes the tab's place (a tab is one kind, or two). */
+export const barPicked = (address: NotificationsAddress, next: string): Partial<NotificationsAddress> => ({ ...NOTIFICATIONS_BAR.change(address, next), ...(valuesIn(NOTIFICATION_FILTERS, next, 'kind').length > 0 ? { tab: 'ALL' as const } : {}) })
+/** A tab pressed takes the kind out of the bar. */
+export const tabPicked = (address: NotificationsAddress, tab: NotificationTab): Partial<NotificationsAddress> => ({ tab, f: tab === 'ALL' ? address.f : withoutField(address.f, 'kind') })
 
 /** Today · Yesterday · Earlier, by the site's calendar day of the notification and of now. */
 export type WhenGroup = 'TODAY' | 'YESTERDAY' | 'EARLIER'
@@ -185,7 +207,7 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const id = at < 0 ? '' : anchor.slice(at + 1)
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
-  if (kind === 'approval' && id && built.has('/home/approvals')) return `/home/approvals?open=${encodeURIComponent(id)}`
+  if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)
   if (kind === 'alert' && id) return recordAddress({ type: 'Alert', id, label: notification.record.label, companyId: notification.companyId }, built)
   // ── B-TH-224 (threads plan TH-1b; thread-G03, O-HOME-NOTIF.list-F01): a request opens in Incoming beside its list, and a
   //    notice about a message opens that exact message (`?message=<id>`; the record's thread scrolls to it and opens it). ──

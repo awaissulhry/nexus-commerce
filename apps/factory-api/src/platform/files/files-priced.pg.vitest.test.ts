@@ -62,7 +62,7 @@ const partner = (partyId: () => string, permissions: Permission[]): SessionConte
 const link = (purpose: 'DOCUMENT_VIEW' | 'RECORD_INVITE'): SessionContext => ({ audience: 'link', tenantId: T, linkId: newId(), partyId: P1, record: { type: 'SalesOrder', id: SO1 }, grants: linkGrants(purpose, { companyId: companyA, partyId: P1 }) })
 const SESSIONS: Record<string, () => SessionContext> = {
   // The Owner (and the people he names): every file right and the price grain.
-  owner: () => office([...FILES, 'money.price']),
+  owner: () => office([...FILES, 'money.price', 'quotes.view']), // session 6 (N22): a quote's file asks quotes.view
   // Sales after O1: its template's permissions, no grain. The production manager and the planner as their templates make them.
   salesWorker: () => office(template('sales')),
   productionManager: () => office(template('production_manager')),
@@ -332,5 +332,17 @@ describe('the flag is carried: Use on, a new version, a module’s copy, and the
     const off = await call('owner', 'POST', `/files/${asked.body.file.id}/priced`, { priced: false, version: await versionOf(asked.body.file.id) })
     expect(off.status, off.raw).toBe(200)
     expect([await pricedOf(plain.id), await pricedOf(asked.body.file.id), await pricedOf(carried.body.file.id)]).toEqual([false, false, true])
+  })
+})
+
+// s3-files (N31, contract § 6): the other path of the floor refusal above — priced by its NAME alone (no tick) and asked for a floor: born
+// priced, and the floor is taken off quietly (the Files screens no longer ask; a TICKED one with a floor is refused in words). Last in the
+// file: its pending file on SO1 counts in no list read before it.
+describe('a priced name without the tick', () => {
+  it('a name that looks priced, not ticked, asked for a floor: born priced and stored without the floor (201)', async () => {
+    const made = await announce('owner', pdf('named'), { originalName: 'Price list for the floor.pdf', recordType: 'SalesOrder', recordId: SO1, visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA })
+    expect(made.status, made.raw).toBe(201)
+    expect(made.body.file).toMatchObject({ visibility: ['OFFICE'], floorSiteId: null })
+    expect(await pricedOf(made.body.file.id)).toBe(true)
   })
 })

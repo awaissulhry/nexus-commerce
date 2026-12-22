@@ -14,8 +14,9 @@ export type PeriodRead = GuestPeriodAnswer
 
 export const fetchOverview = (api: ApiClient, signal?: AbortSignal): Promise<Overview> => api.get('/portal/accounting', { schema: guestOverviewAnswer, signal })
 
-export const fetchPeriod = (api: ApiClient, period: string, signal?: AbortSignal): Promise<PeriodRead> =>
-  api.get(`/portal/accounting/periods/${encodeURIComponent(period)}`, { schema: guestPeriodAnswer, signal })
+/** One period; `f` the e-invoices' filter bar term (N33 F4: the server keeps the invoices only, the files and counts stay the period's). */
+export const fetchPeriod = (api: ApiClient, period: string, signal?: AbortSignal, f = ''): Promise<PeriodRead> =>
+  api.get(`/portal/accounting/periods/${encodeURIComponent(period)}`, { query: { f: f.trim() || undefined }, schema: guestPeriodAnswer, signal })
 
 const fileLinkAnswer = z.object({
   file: z.object({ id: z.string(), name: z.string() }),

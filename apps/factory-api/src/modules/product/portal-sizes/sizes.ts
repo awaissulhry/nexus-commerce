@@ -14,7 +14,7 @@ import { mainPictures } from '../images/main-picture'
 import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
 import { materialsOf, portalOwnDesignSheetOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
-import { ownDesignsOf } from '../../sales/portal-ordering/browse' // owr-s4-f4b: the catalogue's own wall for the customer's own designs
+import { ownDesignsOf } from '../../sales/portal-ordering/own-designs' // owr-s4-f4b: the catalogue's own wall for the customer's own designs
 import type { CatalogueSizesView } from './contract'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-f4
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // owr-s4-f4
@@ -107,7 +107,7 @@ export function protectorZones(productType: string, placements: readonly { reado
 
 /** The style's main picture, as the presign needs it, when this customer may see it (the content wall); else null. */
 async function pictureFileOf(db: FactoryClient, partyId: string, styleId: string): Promise<PresignFile | null> {
-  const main = (await mainPictures(db, [styleId])).get(styleId)
+  const main = (await mainPictures(db, [styleId], partyId)).get(styleId)
   if (!main) return null
   const file = await db.storedFile.findUnique({ where: { id: main.fileId }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } })
   if (!file) return null
@@ -123,7 +123,7 @@ async function pictureFileOf(db: FactoryClient, partyId: string, styleId: string
  */
 export async function measurementSheetsOf(db: FactoryClient, input: { readonly partyId: string; readonly styleId: string; readonly locale: string | null | undefined }): Promise<NonNullable<CatalogueSizesView['sheets']>> {
   const lines = await db.salesOrderLine.findMany({
-    where: { partyId: input.partyId, styleId: input.styleId, kind: 'MADE_TO_MEASURE', order: { is: { AND: [{ partyId: input.partyId }, OPEN_ORDER] } } },
+    where: { takenOut: false, partyId: input.partyId, styleId: input.styleId, kind: 'MADE_TO_MEASURE', order: { is: { AND: [{ partyId: input.partyId }, OPEN_ORDER] } } },
     select: { id: true, orderId: true, kind: true, measurementProfileId: true, order: { select: { customerSeq: true } } },
     orderBy: [{ order: { orderDate: 'desc' } }, { orderId: 'asc' }, { seq: 'asc' }],
     take: 100,
@@ -131,7 +131,7 @@ export async function measurementSheetsOf(db: FactoryClient, input: { readonly p
   if (lines.length === 0) return []
   const orderIds = [...new Set(lines.map((line) => line.orderId))]
   // The piece number: the line's place among its order's goods lines (the Prices sheet's "Piece n", never the stored 10, 20 …).
-  const siblings = await db.salesOrderLine.findMany({ where: { partyId: input.partyId, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const siblings = await db.salesOrderLine.findMany({ where: { takenOut: false, partyId: input.partyId, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const pieceOf = new Map<string, number>()
   for (const orderId of orderIds) siblings.filter((row) => row.orderId === orderId).forEach((row, at) => pieceOf.set(row.id, at + 1))
   const files = await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true }, distinct: ['recordId'] })

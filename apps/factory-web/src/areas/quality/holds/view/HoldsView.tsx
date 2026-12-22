@@ -4,12 +4,14 @@ import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, GitBranch, Hand, MoreHorizontal, Printer, ScanLine, Settings2, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { HOLD_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { Button, FilterChip, Input, Kbd, Select, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
@@ -57,6 +59,8 @@ import { ReleaseHoldDialog } from './ReleaseHoldDialog'
 
 export interface HoldsListActions {
   onView?: (view: View) => void
+  /** N33: the filter bar's term changed. */
+  onFilter?: (term: string) => void
   onClearScope?: () => void
   onMore?: () => void
   onRetry?: () => void
@@ -342,44 +346,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       )
     }
     const SiteCell = ({ data }: ICellRendererParams<Hold>) => (data ? <span className="fw-q-code">{data.site?.code ?? '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Hold>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const release = releaseHeld(data, null, now.can)
-      const trace = traceOf(prefix, data)
-      const evidence = data.subjectType === 'GarmentSerial' && data.subjects[0]?.label ? `${prefix}/compliance/evidence/serial/${encodeURIComponent(data.subjects[0].label)}` : null
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
-        { id: 'release', label: t('row.release'), disabled: release !== null, description: release ? t(release.key, release.params) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'release', ids: [data.id] }) },
-        data.ncrId
-          ? { id: 'ncr', label: t('row.openNcr'), href: ncrHref(data.ncrId) }
-          : {
-              id: 'ncr',
-              label: t('row.raiseNcr'),
-              disabled: !now.can.ncrRaise || data.status !== 'ACTIVE',
-              description: !now.can.ncrRaise ? t('held.noNcr') : data.status !== 'ACTIVE' ? t('held.notActive') : t('row.raiseNcrHint'),
-              onSelect: () => latest.current.actions?.onRaiseNcr?.(data),
-            },
-        { id: 'tag', label: t('row.tag'), href: tagAddress(prefix, [data.id]) ?? undefined, target: '_blank' },
-        { id: 'trace', label: t('row.trace'), href: trace.href ?? undefined, target: '_blank', disabled: trace.href === null, description: trace.held ? t(trace.held) : undefined },
-        evidence
-          ? { id: 'evidence', label: t('row.evidence'), href: evidence, target: '_blank' }
-          : { id: 'evidence', label: t('row.evidence'), disabled: data.subjectType !== 'WorkOrder', description: t(data.subjectType === 'WorkOrder' ? 'held.evidenceOpen' : 'held.evidenceKind'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
-        // B-W2b-114: Ask quarantine move (stock only) and Extend by genealogy (from the group's suspect record or its lot / hide).
-        (() => {
-          const held = askHeld(data, now.can)
-          return { id: 'quarantine', label: t('row.quarantine'), disabled: held !== null, description: held ? t(held) : t('row.quarantineHint'), onSelect: () => latest.current.actions?.onQuarantine?.({ kind: 'ask', holdId: data.id }) }
-        })(),
-        (() => {
-          const extend = extendStartOf(data, now.can)
-          return { id: 'genealogy', label: t('row.genealogy'), disabled: extend.start === null, description: extend.held ? t(extend.held) : t('row.genealogyHint', { code: extend.start?.code ?? '—' }), onSelect: () => extend.start && latest.current.actions?.onGenealogy?.(extend.start, data.id) }
-        })(),
-        { id: 'copy', label: t('row.copy'), onSelect: () => void navigator.clipboard?.writeText(data.subjects.map((subject) => subject.label ?? '').filter(Boolean).join(' ')) },
-        { id: 'copyNumber', label: t('row.copyNumber'), disabled: !data.number, description: data.number ? undefined : t('number.none'), onSelect: () => void (data.number && navigator.clipboard?.writeText(data.number)) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.subjects[0]?.label ?? '—' }) }} items={items} />
-    }
-    const column = (colId: string, header: string, cellRenderer: ColDef<Hold>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<Hold> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<Hold>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Hold> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('col.number'), NumberCell, { flex: 0.9, minWidth: 140 }),
       column('hold', t('col.held'), HoldCell, { flex: 1.5, minWidth: 190 }),
@@ -395,7 +362,44 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       column('expected', t('col.expected'), ExpectedCell, { flex: 1, minWidth: 170 }),
       column('quarantine', t('col.quarantine'), QuarantineCell, { flex: 0.9, minWidth: 140 }),
       column('site', t('col.site'), SiteCell, { flex: 0.5, minWidth: 80 }),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Hold>({
+        items: (data) => {
+          const now = latest.current.model
+          const release = releaseHeld(data, null, now.can)
+          const trace = traceOf(prefix, data)
+          const evidence = data.subjectType === 'GarmentSerial' && data.subjects[0]?.label ? `${prefix}/compliance/evidence/serial/${encodeURIComponent(data.subjects[0].label)}` : null
+          return [
+            { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
+            { id: 'release', label: t('row.release'), disabled: release !== null, description: release ? t(release.key, release.params) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'release', ids: [data.id] }) },
+            data.ncrId
+              ? { id: 'ncr', label: t('row.openNcr'), href: ncrHref(data.ncrId) }
+              : {
+                  id: 'ncr',
+                  label: t('row.raiseNcr'),
+                  disabled: !now.can.ncrRaise || data.status !== 'ACTIVE',
+                  description: !now.can.ncrRaise ? t('held.noNcr') : data.status !== 'ACTIVE' ? t('held.notActive') : t('row.raiseNcrHint'),
+                  onSelect: () => latest.current.actions?.onRaiseNcr?.(data),
+                },
+            { id: 'tag', label: t('row.tag'), href: tagAddress(prefix, [data.id]) ?? undefined, target: '_blank' },
+            { id: 'trace', label: t('row.trace'), href: trace.href ?? undefined, target: '_blank', disabled: trace.href === null, description: trace.held ? t(trace.held) : undefined },
+            evidence
+              ? { id: 'evidence', label: t('row.evidence'), href: evidence, target: '_blank' }
+              : { id: 'evidence', label: t('row.evidence'), disabled: data.subjectType !== 'WorkOrder', description: t(data.subjectType === 'WorkOrder' ? 'held.evidenceOpen' : 'held.evidenceKind'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
+            // B-W2b-114: Ask quarantine move (stock only) and Extend by genealogy (from the group's suspect record or its lot / hide).
+            (() => {
+              const held = askHeld(data, now.can)
+              return { id: 'quarantine', label: t('row.quarantine'), disabled: held !== null, description: held ? t(held) : t('row.quarantineHint'), onSelect: () => latest.current.actions?.onQuarantine?.({ kind: 'ask', holdId: data.id }) }
+            })(),
+            (() => {
+              const extend = extendStartOf(data, now.can)
+              return { id: 'genealogy', label: t('row.genealogy'), disabled: extend.start === null, description: extend.held ? t(extend.held) : t('row.genealogyHint', { code: extend.start?.code ?? '—' }), onSelect: () => extend.start && latest.current.actions?.onGenealogy?.(extend.start, data.id) }
+            })(),
+            { id: 'copy', label: t('row.copy'), onSelect: () => void navigator.clipboard?.writeText(data.subjects.map((subject) => subject.label ?? '').filter(Boolean).join(' ')) },
+            { id: 'copyNumber', label: t('row.copyNumber'), disabled: !data.number, description: data.number ? undefined : t('number.none'), onSelect: () => void (data.number && navigator.clipboard?.writeText(data.number)) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { code: data.subjects[0]?.label ?? '—' }),
+      }),
     ]
     // The cells close over the words and the person; the rest is read through `latest`.
   }, [t, locale, stock, model.prefix, model.me, model.cells, model.people, model.reasons, model.moveOpen, model.can])
@@ -422,20 +426,20 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
   const tools = (
     <>
       <Menu label={t('list.rows', { view: t(`view.${model.view}`) })} items={viewItems} />
-      <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-        {model.view !== 'open' && (
-          <FilterChip pressed onClick={() => actions?.onView?.('open')} aria-label={t('list.removeFilter', { name: t(`view.${model.view}`) })}>
-            {t(`view.${model.view}`)} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-        {(model.subjectType || model.subjectId) && (
-          <FilterChip pressed onClick={() => actions?.onClearScope?.()} aria-label={t('list.removeFilter', { name: t('list.scope') })}>
-            {model.subjectId ? t('list.scopeRecord') : t(nounKey(model.subjectType!), { count: 2 })} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-      </span>
+      {model.subjectId && (
+        <FilterChip pressed onClick={() => actions?.onClearScope?.()} aria-label={t('list.removeScope')}>
+          {t('list.scopeRecord')} <X size={12} aria-hidden />
+        </FilterChip>
+      )}
     </>
   )
+
+  const bar = listFilter(HOLD_FILTERS, {
+    term: model.term ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`status.${value}`), subject: (value) => t(`kind.${value}`) },
+    labels: { expected: t('col.expected') },
+  })
 
   const all = model.rows.value ?? []
   const rows = all.slice(0, model.limit)
@@ -470,15 +474,15 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
         </Button>
       }
     />
-  ) : model.rows.value !== null && all.length === 0 ? (
-    model.view === 'open' && !model.subjectId && !model.subjectType && !model.q?.trim() ? (
+  ) : model.rows.value !== null && all.length === 0 && (model.q?.trim() || !model.filtered) ? (
+    model.view === 'open' && !model.subjectId && !model.q?.trim() ? (
       <EmptyState icon={<Hand size={24} aria-hidden />} title={t('list.empty.title')} description={t('list.empty.body')} action={<Button variant="primary" onClick={() => actions?.onPlace?.()} heldReason={placeHeld}>{t('list.place')}</Button>} />
     ) : (
       <EmptyState
         title={t('list.none')}
         description={model.q?.trim() ? t('list.noNumber', { q: model.q.trim() }) : t(`view.${model.view}Hint`)}
         action={
-          <Button size="sm" onClick={() => (model.q?.trim() ? actions?.onSearch?.('') : model.subjectId || model.subjectType ? actions?.onClearScope?.() : actions?.onView?.('open'))}>
+          <Button size="sm" onClick={() => (model.q?.trim() ? actions?.onSearch?.('') : model.subjectId ? actions?.onClearScope?.() : actions?.onView?.('open'))}>
             {t('list.clear')}
           </Button>
         }
@@ -571,6 +575,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
         rowId={(row) => row.id}
         columns={columns}
         count={model.rows.value === null ? t('list.countReading') : model.truncated ? t('list.countAtLeast', { count: all.length }) : t('list.count', { count: all.length })}
+        filter={bar}
         search={<Input type="search" size="sm" value={model.q ?? ''} onChange={(event) => actions?.onSearch?.(event.target.value)} placeholder={t('list.search')} aria-label={t('list.search')} />}
         tools={tools}
         selection={{ selected: model.selected, onChange: (next) => actions?.onSelect?.(next), actions: bulk }}

@@ -69,6 +69,7 @@
   },
   "people": {
     "label": "Persone di {team}",
+    "open": "Cosa ha ora {name}",
     "lend": "Presta {name}…",
     "leader": "capo",
     "onLoan": "in prestito"
@@ -138,5 +139,11 @@
     "ofMax": "di {max}",
     "people_one": "persona",
     "people_other": "persone"
+  },
+  "bar": {
+    "state": {
+      "NOT_STARTED": "Non iniziato",
+      "STARTED": "In lavorazione"
+    }
   }
 }

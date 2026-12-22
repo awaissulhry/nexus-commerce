@@ -395,6 +395,11 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
   })
 
   it("A's refusal of a new date put back: the date stands, A is asked again (its link once), the order no longer waits on us; a date moved since: HELD", async () => {
+    // PR-24 (#3346): what A was asked on the jacket its orders make (its sample rounds and swatches, the style) makes every A order of
+    // the jacket wait on A. The asks of the tests above that are still open (B-PR-40's ask again of the PP round) are withdrawn by the
+    // owner who asked them first: here the order waits on us for the refused date alone, and on A for the new ask alone.
+    const left = await admin<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalRequest" WHERE "partyId" = $1 AND status = 'OPEN' AND "recordType" IN ('Style', 'SampleRound', 'SampleSwatch')`, [world.ids.a])
+    for (const open of left) await as(owner.browser, 'POST', `/approvals-out/${open.id}/withdraw`, { version: open.version, reason: 'Made-up: asked again later.' })
     const order = await world.addOrder(world.ids.a, 'RV3', '2026-11-06')
     await world.replica([{ sql: 'UPDATE "SalesOrderLine" SET "siteId" = $1 WHERE id = $2', values: [world.w.siteId, order.lineId] }])
     // op-fx12: a new date is counted from the order's promise as made (addOrder; today once it has passed), never from today alone:

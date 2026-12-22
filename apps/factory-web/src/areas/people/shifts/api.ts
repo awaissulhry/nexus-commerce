@@ -128,8 +128,8 @@ export interface RosterQuery {
   siteId?: string | null
   from: string
   to: string
-  lineId?: string | null
-  teamId?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
 }
 
 export const readRoster = (api: ApiClient, query: RosterQuery) => api.get('/people/shifts/roster', { query: clean({ ...query }), schema: roster })
@@ -192,8 +192,7 @@ export const applyAssign = (api: ApiClient, body: AssignBody, idempotencyKey: st
 export interface CopyBody {
   siteId: string
   week: string
-  lineId?: string
-  teamId?: string
+  f?: string
   employeeIds?: readonly string[]
 }
 
@@ -204,8 +203,7 @@ export interface PublishBody {
   siteId: string
   from: string
   to: string
-  lineId?: string
-  teamId?: string
+  f?: string
 }
 
 export const publishRoster = (api: ApiClient, body: PublishBody, idempotencyKey: string = newIdempotencyKey()) =>
@@ -261,7 +259,7 @@ export type OvertimePerson = z.infer<typeof person>
 const record = z.object({ request, people: z.array(person), canManage: z.boolean(), canApprove: z.boolean(), today: z.string() })
 export type OvertimeRecord = z.infer<typeof record>
 
-export const listRequests = (api: ApiClient, query: { siteId?: string | null; lineId?: string | null; from?: string; to?: string }) =>
+export const listRequests = (api: ApiClient, query: { siteId?: string | null; f?: string | null; from?: string; to?: string }) =>
   api.get('/people/overtime-requests', { query: clean(query), schema: z.object({ requests: z.array(listed), today: z.string() }) })
 
 export const requestRecord = (api: ApiClient, id: string) => api.get(`/people/overtime-requests/${seg(id)}`, { schema: record })

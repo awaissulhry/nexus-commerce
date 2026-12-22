@@ -1,4 +1,6 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
+import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
@@ -33,6 +35,10 @@ import { PRICE_MATCHES } from '@nexus/factory-domain/sales/brand-prices/match' /
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise' // B-OO-009
 import { PROMISE_MOVE_KINDS } from '@nexus/factory-domain/sales/orders/promise-moves' // B-PT-011
 import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish row 5): schemas only, no import cycle
+import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
+import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
+import { messageCard, orderWaits, pictureSet } from './page-contract' // s3-page (N9, N14, N32)
+import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
 /**
  * The sales orders' contracts (B-W1-25; A2 SCR-038 "Orders", SCR-039 "Order record"). Money is marked: prices and totals
@@ -77,6 +83,19 @@ const progressView = output({
 export const LINE_PRICE_SOURCES = ['AGREED', 'HAND'] as const
 
 const lineView = output({
+  /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
+  shipToAddressId: id().nullable().optional(),
+  /**
+   * s2-lines-tabs (plan item 11): the Status column (./line-states.ts) with the values a waiting change asks; the customer's own note on the
+   * line (never `note`, the floor's), its material and its size in words when they are none of the product's; how many files sit on the line
+   * that this reader is shown (a locked one counted, as its list shows it).
+   */
+  status: lineStateOut.optional(),
+  customerNote: z.string().nullable().optional(),
+  materialText: z.string().nullable().optional(),
+  sizeText: z.string().nullable().optional(),
+  filesCount: z.number().int().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -129,6 +148,8 @@ const lineView = output({
   /** B-W2a-30 (SAL-210): closed short — the pieces that will not be made or shipped, when, by whom, why; null: open. */
   /** B-W2b-16: `reasonCode` = the CANCEL reason code chosen at the close (null for a line closed before W2b). */
   closedShort: output({ quantity: z.number().int(), at: instant().nullable(), byId: id().nullable(), reason: z.string().nullable(), reasonCode: z.string().nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out — shown for "Put it back", its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   version: z.number().int(),
   /** Its size grid in the style's range order (a made-to-measure unit: one entry, size null), with the progress of each. */
   sizes: z.array(output({ size: z.string().nullable(), quantity: z.number().int(), unitPrice: money.price(z.string().nullable()), progress: progressView })),
@@ -233,6 +254,8 @@ const lastChangeView = output({
 // ── end B-SA-034 ──
 
 export const orderView = output({
+  /** s2-grid (D4): the lines grid's layout (hidden columns, order, labels of built-in and own columns; null: the grid's own). */
+  lineLayout: lineLayoutView.nullable().optional(),
   id: id(),
   number: z.string(),
   companyId: id(),
@@ -293,6 +316,8 @@ export const orderView = output({
       stillToPay: z.number().int(),
       paid: z.number().int(),
       neverBilled: z.number().int(),
+      /** Next round 2026-12-18 (Q1 = A): the credited charges' part of `neverBilled` (neverBilledPartsOf); the rest is pieces closed short. */
+      neverBilledFees: z.number().int(),
       credited: z.number().int(),
       writtenOff: z.number().int(),
       depositsPaid: z.number().int(),
@@ -509,6 +534,19 @@ export const orderView = output({
    * confirmed); null while it waits, or a cancelled order with no such move.
    */
   confirmedAt: instant().nullable(),
+  /**
+   * s3-files (N31; contract § 5): the customer replaced, removed or put back one of the order's files from its portal after the order was
+   * printed, while it is still being made — the newest such change, until an office person says "Seen" (POST /sales/orders/:orderId/
+   * file-change-seen). `fileName`: null for a priced file and a reader who does not see prices; `by`: the customer's person. Null: none.
+   */
+  customerFileChangedAfterPrint: output({ at: instant(), act: z.enum(CUSTOMER_FILE_ACTS), fileId: id(), fileName: z.string().nullable(), by: z.string().nullable() }).nullable(),
+  /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands (./step-read officeStepOf); null: the facts show. */
+  stepByHand: stepByHandView.nullable(),
+  // ── s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9) · what the customer wrote (N32) · what waits, for whom (N14) ──
+  ...pictureSet,
+  message: messageCard,
+  waits: orderWaits,
+  // ── end s3-page ──
 })
 
 const one = output({ order: orderView })
@@ -548,6 +586,8 @@ const filterFields = {
   // ── B-SA-070 (sales page plan R5): the customer's Work tab's "Waiting on us" — the keeper says the order waits on us, or a customer
   // request on it is still OPEN; the list, the board's counts, the totals and the file alike ──
   waiting: z.enum(['us']).optional(),
+  /** N33: the filter bar (views/filters/lists/sales SALES_ORDER_FILTERS): the list, the board's counts, the totals and the file alike. */
+  f: filterTerm(),
 }
 
 /** B-TH-058: the list's every row term (the overall view's totals take the same, so each total opens exactly its rows). */
@@ -559,7 +599,7 @@ const viewTermFields = {
   late: flag.optional(),
   /** The order needs a deposit and a request of it is still OPEN. */
   deposit: z.enum(['OPEN']).optional(),
-  /** B-W2b-323: a change waits for the customer to accept it (reapprovalNeededAt set), the order not closed or cancelled. */
+  /** B-W2b-323: a change waits for the customer to accept it — the order page's ACCEPT row (an OPEN ask; waits.ts waitingForTheYes). */
   reaccept: flag.optional(),
   // ── B-CP-018 (customer page plan C2d): the price check term — a price holder's only (403 in words otherwise, in viewWhere) ──
   /** The orders whose price check reads so (Not equal, No customer price yet, Equal); never a sort by a price field. */
@@ -623,8 +663,10 @@ export const listOrdersContract = defineContract({
            * production gate); null otherwise. A day, never an amount.
            */
           deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }),
-          /** B-CW-011: a change waits for the customer's new yes (reapprovalNeededAt set, the order not closed or cancelled): the `reaccept` term's rows. */
+          /** B-CW-011: a change waits for the customer's new yes — the order page's ACCEPT row: an OPEN ask of its customer, the order not closed or cancelled (waits.ts waitingForTheYes): the `reaccept` term's rows. */
           reaccept: z.boolean(),
+          /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands; null: the facts (`status`). */
+          stepByHand: output({ step: z.enum(HAND_STEPS) }).nullable(),
           lineCount: z.number().int(),
           units: z.number().int(),
           shippedUnits: z.number().int(),
@@ -770,7 +812,10 @@ export const boardContract = defineContract({
   querystring: input(filterFields),
   response: {
     200: output({
+      /** N16: by the step SHOWN (a standing hand step's, else the facts), as the list's `status` term keeps its rows; each order once. */
       byStatus: z.array(output({ status, count: z.number().int() })),
+      /** N16 (additive): the orders not shipped yet, by the facts: the list's `open=true` (not the sum of the open states of `byStatus`). */
+      open: z.number().int(),
       // ── B-CW-003 (customer Work tab plan §1): the big picture — counts only, never a value per phase (that would be price grain) ──
       /** The seven phases in order, each with its count (0 is sent as 0): every order is in exactly one, so they add up to byStatus. */
       byPhase: z.array(output({ phase: z.enum(ORDER_PHASES), count: z.number().int() })),
@@ -783,7 +828,7 @@ export const boardContract = defineContract({
       // B-W2b-323: + waitingForCustomer (design sec:orders.tiles "Waiting for the customer to accept a change").
       // B-SA-012: + waitingForApproval (status PENDING_APPROVAL: the board's first lane).
       tiles: z.array(output({ key: z.enum(['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction', 'readyToShip', 'waitingForCustomer']), count: z.number().int(), filter: z.record(z.string(), z.string()) })),
-      /** owr-s2-32 step 3b (additive): the customer's "I paid" notices still OPEN on the orders under the view — a count, never an amount. */
+      /** owr-s2-32 step 3b (additive): the customer's "I paid" notices that wait on the orders under the view — a count, never an amount. Next round 2026-12-18: the order page's PAYMENT_NOTICE rows (OPEN, or RECORDED while its step is asked), 0 without the price right. */
       saysPaid: z.number().int(),
       asOf: instant(),
     }),

@@ -16,7 +16,9 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
  *   portal_order_request.taken_back  owb- po1.2: the customer took a sent request back to its draft (number kept) before the
  *                                    office decided it
+ *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
  *   payment_notice.sent              owb- po2.2: a customer said it paid for one of its orders ("I paid": a notice, nothing owed moves)
+ *   customer_file_ask.withdrawn      next round PR-11b: the customer cancelled its ask for a file (its office notice is settled)
  *   delivery_address.checked        the office approved or refused an address the customer added (B-W2b-F15)
  *
  * Reach the office's Home › Approvals and sales screens (orders.view over the request's company and customer): ids,
@@ -78,6 +80,17 @@ export const events = [
     live: { permission: 'orders.view', fields: ['requestId'] },
   }),
   // ---- end owb- po1.2
+  // ---- N9 (owner round 2026-12-17, Session 3 PR 2): the picture of a Draft or Sent order was chosen or cleared, by the customer or the
+  // office: both doors read it again. Ids only, and whether it was sent (the customer's colleagues who do not keep drafts hear of a Sent
+  // order only: live.ts `onlyWhen`; a draft also says `draft_changed` to those who keep them). The party only ROUTES the message.
+  defineEvent({
+    type: 'portal_order_request.picture_set',
+    context: 'portal-ordering',
+    description: "The picture of a draft or sent order was chosen or cleared, by the customer or by the office: every list and page that shows it reads it again.",
+    payload: z.strictObject({ requestId: z.uuid(), sent: z.boolean(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['requestId', 'sent'] },
+  }),
+  // ---- end N9
   // ---- owb- po2.2 (order workflow, "I paid: tell the factory…"): the customer told us it paid for one of its orders (a notice; nothing
   // owed changes): the office's Waiting and Money read it (S2 answers it). Ids only, never the amount; the party only routes it.
   defineEvent({
@@ -88,6 +101,42 @@ export const events = [
     live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
   }),
   // ---- end owb- po2.2
+  // ---- owr-s3-asks (N14 items 4 and 5): the office answered "I paid" (recorded, or not found), and a customer's ask of ours for a file
+  // (asked, asked again; answered with a file). Ids and states only: never the amount, the words of either side, a file's name or a
+  // person; the party only ROUTES the message.
+  defineEvent({
+    type: 'payment_notice.answered',
+    context: 'portal-ordering',
+    description: 'The office answered a customer who said it paid: the payment was recorded, or it was not found (the customer is told; nothing owed changes by it).',
+    payload: z.strictObject({ noticeId: z.uuid(), salesOrderId: z.uuid(), partyId: z.uuid(), answer: z.enum(['RECORDED', 'DISMISSED']) }),
+    live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
+  }),
+  defineEvent({
+    type: 'customer_file_ask.asked',
+    context: 'portal-ordering',
+    description: 'A customer asked the factory for a file on one of its orders, or asked again because the file that came was not right.',
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid(), again: z.boolean() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  defineEvent({
+    type: 'customer_file_ask.answered',
+    context: 'portal-ordering',
+    description: "The office answered a customer's ask for a file with a file shared with it.",
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  // ---- end owr-s3-asks
+  // ---- next round PR-11b (the Owner's answer D3 = A, 2026-12-18): the customer cancelled its ask for a file ("Cancel this ask"): the
+  // office's notice of that ask is settled, so the bell goes down by 1. Ids only, as `asked` (never the words, a file or a person); the
+  // party only ROUTES the message.
+  defineEvent({
+    type: 'customer_file_ask.withdrawn',
+    context: 'portal-ordering',
+    description: "A customer cancelled its ask for a file before the factory sent the file: the office's notice of that ask no longer waits.",
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  // ---- end PR-11b
   // B-W2b-F15: the office decided a delivery address a customer added in the portal (sales/portal-ordering address-check.ts:
   // approved or refused by hand, or approved by accepting a request that names it). The customer's person who asked hears it
   // (platform/portal/notifications rules/addresses.ts). Ids and the decision only: never the address, the reason or a name.

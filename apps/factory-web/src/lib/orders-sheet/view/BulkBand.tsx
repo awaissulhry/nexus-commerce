@@ -17,6 +17,7 @@ import '../orders-sheet.css' // owr-s2-26: the band's own look (a held act greye
  * · 1"; none: held, greyed, it says why), the door's own control (the portal's "For your customer…"), Clear at the end. Nothing selected:
  * no band. The words are the part's (`orders-sheet`); the host wraps its messages.
  * owr-s2-26 (look round 3, C-O6; prototype v2.css:842): a held act is greyed at the design's .45 (orders-sheet.css `.fw-osh-bulk`).
+ * N15 (Session 3, the look at 1440): short of room, the held acts go first, then the words (orders-sheet.css); each act keeps its name.
  */
 export function BulkBand({ selected, bulk, slot, onClear }: { selected: readonly string[]; bulk: OrdersSheetProps['bulk']; slot?: ReactNode; onClear: () => void }) {
   const t = useT(SHEET_NS)
@@ -31,11 +32,12 @@ export function BulkBand({ selected, bulk, slot, onClear }: { selected: readonly
         {bulk.map((act) => {
           const Icon = sheetIconOf(act.icon)
           const count = act.countOf ? act.countOf(selected) : null
-          const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words
+          const said = count ? (act.wordsOf ? act.wordsOf(count) : t('part.bulkCount', { words: act.words, count })) : act.words
+          const words = act.ellipsis ? `${said}…` : said
           return (
-            <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} heldReason={count === 0 ? t('part.bulkNone') : null} onClick={() => act.run(selected)}>
+            <Button key={act.id} size="sm" aria-label={words} variant={act.primary ? 'primary' : 'secondary'} heldReason={count === 0 ? t('part.bulkNone') : null} onClick={() => act.run(selected)}>
               {Icon && <Icon size={14} aria-hidden />}
-              <SelectionLabel>{act.ellipsis ? `${words}…` : words}</SelectionLabel>
+              <SelectionLabel>{words}</SelectionLabel>
             </Button>
           )
         })}

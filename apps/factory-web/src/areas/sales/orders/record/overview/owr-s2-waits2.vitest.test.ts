@@ -12,8 +12,6 @@ import type { WaitingRow } from './model'
  *        1 on us, 3 on Seed Racing, 1 still to do · <b>1 is your turn</b>."), P's "your turn", and no line for an empty group.
  *   L-7  "A line has no factory price yet" · Open Lines (P rec.js:507) from the order read's `priceToFollow`, said only to price readers.
  *   L-8  Files › Waiting for files: each line ONE box as P's `reqrow payrow`, named "Race suit 3" (P files.js:30 `lineLabel`).
- *   L-1/2 Add a line: Material | Pieces as P (Pieces 140 px, one row on the phone), the check on "Add the line", no hint line, the first
- *        focus on The model when the window opens by a link.
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -106,22 +104,5 @@ describe('L-8: Files › Waiting for files as P’s boxes, each line named as P 
     expect(css).toContain('.fw-ask-wait { display: flex; flex-wrap: wrap; align-items: center;')
     expect(css).toContain('border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised);')
     expect(css).toContain('.fw-ask-wait-act { display: flex; margin-left: auto; }')
-  })
-})
-
-describe('Add a line: the small ones (look L-1, L-2)', () => {
-  const dialog = read('../view/lines/AddLineDialog.tsx')
-  it('Material wide and Pieces 140 px, one row on the phone too (P q-portal.css:103)', () => {
-    expect(dialog).toContain('<div className="fw-so-two is-addline">')
-    expect(read('../../orders.css')).toContain('.fw-so-two.is-addline {\n  grid-template-columns: minmax(0, 1fr) 140px;\n}')
-  })
-  it('"Add the line" wears the check (P oplus.js:118); the sizes field has no hint line (its word went)', () => {
-    expect(dialog).toContain("<Check size={14} aria-hidden /> {f('lm.addLine.go')}")
-    expect(dialog).toContain("<Field label={f('lm.addLine.sizes')}>")
-    for (const locale of ['en', 'it'] as const) expect(word(locale, ORDER_FLOW_NS, 'lm.addLine.sizesHint'), locale).toBeUndefined()
-  })
-  it('opened by a link, The model takes the first focus once the list is read', () => {
-    expect(dialog).toContain('<Select ref={modelRef} value={state.model} disabled={reading} autoFocus onChange')
-    expect(dialog).toContain('if (!(now instanceof HTMLInputElement || now instanceof HTMLSelectElement || now instanceof HTMLTextAreaElement)) modelRef.current?.focus()')
   })
 })

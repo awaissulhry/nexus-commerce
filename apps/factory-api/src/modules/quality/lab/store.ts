@@ -9,6 +9,7 @@ import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { lockStock } from '../../inventory/ledger/post-moves'
+import { lotWalled } from '../../inventory/trace/wall'
 
 /**
  * The lab step's reads of a lot (factory-db inventory.prisma Lot, GoodsReceiptLine, GoodsReceipt, StockMove; product.prisma
@@ -23,6 +24,8 @@ export const LOT_SELECT = {
   id: true,
   companyId: true,
   siteId: true,
+  // FR-1g: whose own material the lot is (the brand wall in lotFor).
+  ownerPartyId: true,
   itemId: true,
   itemColourId: true,
   code: true,
@@ -72,13 +75,17 @@ export async function readLot(client: Reader, lotId: string): Promise<LotRow | n
 
 /**
  * The lot as the caller may see it (quality.lots.view, or the permission it acts with, over the lot's company and site),
- * then that it may act: one it may not see is not found, one it sees but may not change is forbidden.
+ * then that it may act: one it may not see is not found, one it sees but may not change is forbidden. FR-1g (fix round
+ * 2026-12-21; the brand wall): a right reaches a lot of a customer's own material (Lot.ownerPartyId) only where it reaches
+ * that customer (lotWalled), so another customer's lot is not found, to read it and to act on it (release, block, reject,
+ * results, documents …), exactly as a wrong id.
  */
 export async function lotFor(caller: CommandCaller, lotId: string, permission: Permission = QUALITY_LOTS_VIEW): Promise<LotRow> {
   const context = officeOf(caller)
   const lot = await caller.withClient((client) => readLot(client, lotId))
-  if (!lot || !(mayOn(context, QUALITY_LOTS_VIEW, lot) || mayOn(context, permission, lot))) throw new NotFoundError('Lot not found.')
-  if (!mayOn(context, permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
+  const reaches = (right: Permission, row: LotRow): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, row)
+  if (!lot || !(reaches(QUALITY_LOTS_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.')
+  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
   return lot
 }
 

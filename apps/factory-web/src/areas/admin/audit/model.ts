@@ -1,12 +1,17 @@
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { AUDIT_AREAS, AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { olderWindow, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { GRAINS, type Loaded } from '../shared/model'
-import { AUDIT_SURFACES, AUDIT_VIEWS, type AuditCounts, type AuditEntry, type AuditQuery, type AuditSurface, type AuditViewName } from './api'
+import { AUDIT_SURFACES, AUDIT_VIEWS, type AuditCounts, type AuditEntry, type AuditQuery, type AuditViewName } from './api'
 import { looksLikeAddress } from '../security/events/model'
 import type { WhoLookedModel } from './reads/view/WhoLookedCard'
 
 /**
  * SCR-018 Audit log (design 02 admin.audit; PLT-072, PLT-073, PLT-077, PLT-084): every audited write the person may
  * read, newest first, as sentences for the Owner (Story) or one row per write (Table); saved views as tiles; filters
- * kept in the address (`?view=&who=&surface=&type=&record=&area=&company=&period=&ip=&from=&to=&mode=&open=`); one entry in a
+ * kept in the address (`?view=&f=&type=&record=&ip=&mode=&open=`: the filter bar is `f` (N33), read also from an older
+ * link's `who`, `surface`, `type`, `area`, `company`, `period`, `from`, `to`); one entry in a
  * centred DetailModal (`?open=<id>`, J / K) with every field before → after, its context and the other rows of the same
  * request. Pure: the container (AuditPage.tsx) reads, the view draws, the tests hold every rule.
  *
@@ -19,53 +24,18 @@ import type { WhoLookedModel } from './reads/view/WhoLookedCard'
 export const AUDIT_MODES = ['story', 'table'] as const
 export type AuditMode = (typeof AUDIT_MODES)[number]
 
-/** The time windows offered (rolling, from now). */
-/** The time windows offered (rolling, from now); B-W2b-413: `range` = between two days (`from`, `to`). */
-export const AUDIT_PERIODS = ['any', '24h', '7d', '30d', '90d', 'range'] as const
-export type AuditPeriod = (typeof AUDIT_PERIODS)[number]
-const PERIOD_MS: Readonly<Record<Exclude<AuditPeriod, 'any' | 'range'>, number>> = { '24h': 864e5, '7d': 7 * 864e5, '30d': 30 * 864e5, '90d': 90 * 864e5 }
+const DAY = 864e5
+/** The windows of an older link (`?period=`), in days back from today. */
+const PERIOD_DAYS: Readonly<Record<string, number>> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90 }
 
 /** The tiles count the last 30 days (the same window for every tile, so the tiles and the list agree when chosen). */
-export const TILE_PERIOD: AuditPeriod = '30d'
+const TILE_DAYS = 30
 
 /** The areas of the action filter (an action's first part: `numbering` for `numbering.createSeries`). */
-export const ACTION_AREAS = [
-  'auth',
-  'users',
-  'roles',
-  'workers',
-  'devices',
-  'org',
-  'companies',
-  'numbering',
-  'email',
-  'integration',
-  'imports',
-  'files',
-  'threads',
-  'print',
-  'privacy',
-  'parties',
-  'quotes',
-  'orders',
-  'purchasing',
-  'inventory',
-  'production',
-  'workorders',
-  'shipping',
-  'invoices',
-  'payments',
-  'quality',
-  'product',
-  'compliance',
-  'planning',
-  'costing',
-  'sales',
-  'links',
-] as const
+export const ACTION_AREAS = AUDIT_AREAS
 export type ActionArea = (typeof ACTION_AREAS)[number]
 
-/** The record types of the record filter: those the Admin and the first documents write. */
+/** The record types the bar offers: those this page has words for; the types of the rows read stand beside them. */
 export const RECORD_TYPES = [
   'Company',
   'Site',
@@ -92,84 +62,89 @@ export const RECORD_TYPES = [
   'Shipment',
   'Ddt',
   'Invoice',
+  'Badge',
+  'Bundle',
+  'EmailOutbound',
+  'FloorSession',
+  'InboundEmail',
+  'Invitation',
+  'Material',
+  'NumberBlock',
+  'PortalSignInCode',
+  'PrivacyNotice',
+  'RoleAssignment',
+  'Session',
+  'Style',
 ] as const
 
 export interface AuditFilters {
   view: AuditViewName | null
-  /** An office person (the Who filter offers people only to those who may see them: users.view). */
-  actorId: string | null
-  audience: AuditSurface | null
+  /** One record's history (a link from the record): its type and id together, read through the record. */
   recordType: string | null
   recordId: string | null
-  area: ActionArea | null
-  companyId: string | null
-  period: AuditPeriod
   /** B-W2b-413: an address typed (matched through the sessions signed in from it: GET /audit/search `ip`). */
   ip: string | null
-  /** B-W2b-413: with `period` 'range', the window's start and (exclusive) end, as instants. */
-  from: string | null
-  to: string | null
+  /** N33: the filter bar's term. */
+  f: string
 }
 
-export const NO_FILTERS: AuditFilters = { view: null, actorId: null, audience: null, recordType: null, recordId: null, area: null, companyId: null, period: 'any', ip: null, from: null, to: null }
+export const NO_FILTERS: AuditFilters = { view: null, recordType: null, recordId: null, ip: null, f: '' }
 
 const isOne = <T extends string>(list: readonly T[], value: string | null | undefined): value is T => typeof value === 'string' && (list as readonly string[]).includes(value)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 const TYPE = /^[A-Z][A-Za-z0-9]{0,63}$/
 
-/** The filters, the mode and the open entry as the address holds them; anything malformed is left out. */
-export function stateFromParams(params: { get(name: string): string | null } | null | undefined): { filters: AuditFilters; mode: AuditMode; open: string | null } {
+/** The days of an older link's period (`?period=7d`, `?period=range&from=&to=`), as the bar asks them; `to` was the day after the last. */
+function olderDays(get: (name: string) => string | null, now: Date): string | null {
+  const period = get('period') ?? ''
+  const days = PERIOD_DAYS[period]
+  if (days) return olderWindow(businessDate(new Date(now.getTime() - days * DAY)), null)
+  if (period !== 'range') return null
+  const instant = (name: string) => {
+    const value = get(name)
+    return value && INSTANT.test(value) && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : null
+  }
+  const from = instant('from')
+  const to = instant('to')
+  return olderWindow(from === null ? null : businessDate(new Date(from)), to === null ? null : businessDate(new Date(to - 1)))
+}
+
+/** The filters, the mode and the open entry as the address holds them; anything malformed of an older link is left out (a wrong `f` is said by the bar). */
+export function stateFromParams(params: { get(name: string): string | null } | null | undefined, now: Date = new Date()): { filters: AuditFilters; mode: AuditMode; open: string | null } {
   const get = (name: string) => params?.get(name) ?? null
   const id = (name: string) => {
     const value = get(name)
     return value && UUID.test(value) ? value : null
   }
+  const one = (list: readonly string[], name: string) => (isOne(list, get(name)) ? get(name) : null)
   const view = get('view')
-  const surface = get('surface')
-  const area = get('area')
-  const period = get('period')
   const mode = get('mode')
-  const type = get('type')
+  const named = get('type')
+  const type = named && TYPE.test(named) ? named : null
+  const record = id('record')
   const ip = get('ip')
-  const instant = (name: string) => {
-    const value = get(name)
-    return value && INSTANT.test(value) && !Number.isNaN(Date.parse(value)) ? value : null
-  }
-  const ranged = period === 'range'
   return {
     filters: {
       view: isOne(AUDIT_VIEWS, view) ? view : null,
-      actorId: id('who'),
-      audience: isOne(AUDIT_SURFACES, surface) ? surface : null,
-      recordType: type && TYPE.test(type) ? type : null,
-      recordId: id('record'),
-      area: isOne(ACTION_AREAS, area) ? area : null,
-      companyId: id('company'),
-      period: isOne(AUDIT_PERIODS, period) ? period : 'any',
+      recordType: record ? type : null,
+      recordId: record,
       ip: ip && looksLikeAddress(ip) ? ip.trim() : null,
-      from: ranged ? instant('from') : null,
-      to: ranged ? instant('to') : null,
+      f: withOlder(AUDIT_FILTERS, termOfAddress(params), { who: id('who'), surface: one(AUDIT_SURFACES, 'surface'), recordType: record ? null : type, area: one(ACTION_AREAS, 'area'), company: id('company'), site: id('site'), when: olderDays(get, now) }),
     },
     mode: isOne(AUDIT_MODES, mode) ? mode : 'story',
     open: id('open'),
   }
 }
 
-/** The address's query for these filters (the Story mode and "any time" are the defaults, left out). */
+/** The address's query for these filters (the Story mode is the default, left out). */
 export function paramsOf(filters: AuditFilters, mode: AuditMode, open: string | null = null): string {
   const out = new URLSearchParams()
   if (filters.view) out.set('view', filters.view)
-  if (filters.actorId) out.set('who', filters.actorId)
-  if (filters.audience) out.set('surface', filters.audience)
   if (filters.recordType) out.set('type', filters.recordType)
   if (filters.recordId) out.set('record', filters.recordId)
-  if (filters.area) out.set('area', filters.area)
-  if (filters.companyId) out.set('company', filters.companyId)
-  if (filters.period !== 'any') out.set('period', filters.period)
   if (filters.ip) out.set('ip', filters.ip)
-  if (filters.period === 'range' && filters.from) out.set('from', filters.from)
-  if (filters.period === 'range' && filters.to) out.set('to', filters.to)
+  if (filters.f) out.set('f', filters.f)
   if (mode !== 'story') out.set('mode', mode)
   if (open) out.set('open', open)
   return out.toString()
@@ -178,31 +153,18 @@ export function paramsOf(filters: AuditFilters, mode: AuditMode, open: string | 
 /** `path?query` (no `?` when there is nothing to say). */
 export const withQuery = (path: string, query: string) => (query ? `${path}?${query}` : path)
 
-/** Where a window starts, from now (null: any time). */
-export function periodFrom(period: AuditPeriod, now: Date): string | null {
-  return period === 'any' || period === 'range' ? null : new Date(now.getTime() - PERIOD_MS[period]).toISOString()
-}
-
 /** The API query for the filters. */
-export function queryOf(filters: AuditFilters, now: Date): AuditQuery {
-  return {
-    view: filters.view,
-    actorId: filters.actorId,
-    audience: filters.audience,
-    recordType: filters.recordType,
-    recordId: filters.recordId,
-    action: filters.area ? `${filters.area}.` : null,
-    companyId: filters.companyId,
-    from: filters.period === 'range' ? filters.from : periodFrom(filters.period, now),
-    to: filters.period === 'range' ? filters.to : null,
-    ip: filters.ip,
-  }
-}
+export const queryOf = (filters: AuditFilters): AuditQuery => ({ ...filters })
 
-/** How many filters narrow the log (the saved view counts as one). */
-export function filterCount(filters: AuditFilters): number {
-  return [filters.view, filters.actorId, filters.audience, filters.recordType ?? filters.recordId, filters.area, filters.companyId, filters.period === 'any' ? null : filters.period, filters.ip].filter((value) => value !== null).length
+/** The tiles' query: under the bar and the record, over the last 30 days unless the bar asks other days. An address typed has no counts. */
+export function tilesQueryOf(filters: AuditFilters, now: Date): AuditQuery | null {
+  if (filters.ip) return null
+  return { recordType: filters.recordType, recordId: filters.recordId, f: filters.f, from: asksDays(filters.f) ? null : new Date(now.getTime() - TILE_DAYS * DAY).toISOString(), withCounts: true, limit: 1 }
 }
+export const asksDays = (term: string): boolean => parseTerm(term).clauses.some((clause) => clause.key === 'when')
+
+/** Whether anything narrows the log beside the bar (a saved view, one record, an address typed). */
+export const narrowed = (filters: AuditFilters): boolean => filters.view !== null || filters.recordId !== null || filters.ip !== null
 
 // ---- words --------------------------------------------------------------------------------------------------------------
 
@@ -390,7 +352,7 @@ export interface AuditViewModel {
   /** More, older rows exist ("Show older"). */
   nextBefore: string | null
   older?: { loading: boolean; problem: string | null }
-  /** The saved views' counts over the last 30 days; null while unknown ("—"). */
+  /** The saved views' counts under the bar, over the last 30 days unless the bar asks other days; null while unknown ("—"). */
   counts: AuditCounts | null
   asOf: string | null
   /** The office people for the Who filter; null: not offered (the person may not see people: users.view). */

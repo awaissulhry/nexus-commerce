@@ -3,6 +3,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { LocalFileError, type LocalFileStore } from '../../adapters/local-files/local'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { DEFAULT_REQUEST_LIMITS } from '../../core/rate-limit'
 import {
   completeUploadContract,
   deleteFileContract,
@@ -40,6 +41,8 @@ import { useFileOn, useOnTargets } from './use-on'
 // B-CP-014: mark a file as showing prices.
 import { setPricedContract } from './contract'
 import { setPriced } from './files'
+// s3-files (owner round 2026-12-17, N11): an order's files are removed, not deleted; their acts speak in the order's chat.
+import { isFamilyFile, officeRemoveFile, officeRenameQuiet, officeReplacedQuiet, refuseEndedRequestFile } from '../../modules/sales/file-acts/acts'
 
 /**
  * Files on R2 (platform part; plan A1 §3.6, features COL-045, COL-050): announce an upload, confirm it, list a record's
@@ -47,6 +50,16 @@ import { setPriced } from './files'
  * through these routes, except on the local store's own two (`/local-files?token=…`, FAKE accounts in local and test
  * runs), which stand in for R2's presigned URLs.
  */
+
+/**
+ * PR-13: the local store's download (`GET /local-files?token=…`) keeps a limit of its own, as high as the address ceiling, instead of
+ * the budget of a request without a session (300 a minute per address, core/rate-limit.ts). Its requests are a page's own pictures,
+ * each a signed address made for a person the access check passed, and every view asks again (a new address each time): one page of
+ * 69 pictures, viewed a few times, spent the budget and its pictures answered 429. R2 serves its presigned addresses with no limit
+ * of ours; this stand-in (local runs, and own-server, where the files live in the server's folder) now refuses only past the
+ * address ceiling, which still counts every request.
+ */
+export const LOCAL_DOWNLOAD_RATE = Object.freeze({ max: DEFAULT_REQUEST_LIMITS.perAddressMax, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
 
 /** The local store, or 404: outside local and test runs these routes do not exist for anyone. */
 function localStore(): LocalFileStore {
@@ -73,7 +86,9 @@ export default defineRoutes('files', manifest, async (app) => {
   })
 
   app.post('/files/:fileId/complete', { schema: completeUploadContract }, async (request) => {
-    return { file: await completeUpload(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) }
+    const file = await completeUpload(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request))
+    await officeReplacedQuiet(request, file) // s3-files (N11): an office's new version of an order's file the customer opens: its quiet line
+    return { file }
   })
 
   app.get('/files', { schema: listFilesContract }, async (request) => {
@@ -106,20 +121,32 @@ export default defineRoutes('files', manifest, async (app) => {
   })
 
   app.delete('/files/:fileId', { schema: deleteFileContract }, async (request) => {
+    // s3-files (N11; contract § 1): the office's Delete of an order's file removes it (the bytes stay; Put back brings it back).
+    if (await isFamilyFile(request, request.params.fileId)) return { file: (await officeRemoveFile(request, request.params.fileId, { reason: request.query.reason }, idempotencyKeyFrom(request))).file }
     return { file: await deleteFile(processFiles(), request, request.params.fileId, request.query, idempotencyKeyFrom(request)) }
   })
 
   // B-W2b-160 (COL-046, PLT-216): a new version of a file's series, its versions, an earlier one restored.
+  // s3-files: refused on a file of a Draft / Sent order withdrawn or not accepted (its files no longer change; here, Restore and Rename).
   app.post('/files/:fileId/versions', { schema: requestVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
     return reply.code(201).send(await requestNewVersion(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   })
   app.get('/files/:fileId/versions', { schema: listVersionsContract }, async (request) => ({ versions: await listVersions(request, request.params.fileId) }))
   app.post('/files/:fileId/restore', { schema: restoreVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
     return reply.code(201).send({ file: await restoreVersion(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) })
   })
   // B-OF-010 / B-OF-011 (order files tab): delete a whole document with a reason; rename as a new version.
-  app.post('/files/:fileId/delete-document', { schema: deleteDocumentContract }, async (request) => deleteDocument(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
-  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)) }))
+  // s3-files (N11; contract § 1): the office's Delete of an order's document removes it instead (every version and its copies on the order).
+  app.post('/files/:fileId/delete-document', { schema: deleteDocumentContract }, async (request) =>
+    (await isFamilyFile(request, request.params.fileId)) ? officeRemoveFile(request, request.params.fileId, { reason: request.body.reason }, idempotencyKeyFrom(request)) : deleteDocument(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)),
+  )
+  // s3-files: + the quiet chat line of an order's file the customer opens.
+  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
+    return reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request), { also: officeRenameQuiet }) })
+  })
 
   // B-W2b-160 (COL-047): open in the browser (a picture or a PDF), else a download; 60 seconds.
   app.get('/files/:fileId/preview', { schema: previewContract }, async (request) => ({
@@ -131,6 +158,7 @@ export default defineRoutes('files', manifest, async (app) => {
     return reply.code(201).send(await startLargeUpload(processFiles(), request, request.body, idempotencyKeyFrom(request)))
   })
   app.post('/files/:fileId/versions/uploads', { schema: startLargeVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId) // s3-files
     return reply.code(201).send(await startLargeVersion(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   })
   app.get('/files/uploads/:sessionId', { schema: getLargeUploadContract }, async (request) => getLargeUpload(request, request.params.sessionId))
@@ -165,7 +193,7 @@ export default defineRoutes('files', manifest, async (app) => {
       return { status: 'stored' as const }
     })
 
-    routes.get('/local-files', { schema: localDownloadContract }, async (request, reply) => {
+    routes.get('/local-files', { schema: localDownloadContract, config: { rateLimit: LOCAL_DOWNLOAD_RATE } }, async (request, reply) => {
       const store = localStore()
       const object = await local(() => store.openDownload(request.query.token, processFiles().clock.now()))
       return reply.type(object.contentType).header('content-disposition', object.disposition).send(object.body)

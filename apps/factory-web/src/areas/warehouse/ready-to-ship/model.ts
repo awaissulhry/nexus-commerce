@@ -1,5 +1,6 @@
 import type { NewShipmentBody, ReadyOrder, ShipmentQuery, ShipmentRow } from '../shipments/api'
 import { linesOf, MAX_ORDERS, piecesOf, titleOf } from '../../sales/orders/record/shipments/ways/model'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 
 /**
  * owb-ss3 step 3.4 (design plan § 5n "Shipping › Ready to ship"; ship.js `officeShip`) — Warehouse › Ready to ship, pure: every order with
@@ -140,6 +141,20 @@ export function chipQuery(chip: ShipmentChip): ShipmentQuery {
 
 /** A chip from the address (`?shipments=`), else Open. */
 export const chipOf = (value: string | null | undefined): ShipmentChip => (SHIPMENT_CHIPS as readonly string[]).includes(value ?? '') ? (value as ShipmentChip) : 'open'
+
+/** N33: the page's address: the filter bar's term over both parts, and the chip of the shipments. */
+export interface ReadyAddress {
+  readonly f: string
+  readonly chip: ShipmentChip
+}
+export const addressOf = (params: { get(name: string): string | null } | null): ReadyAddress => ({ f: termOfAddress(params), chip: chipOf(params?.get('shipments')) })
+export function addressText(path: string, address: ReadyAddress): string {
+  const query = new URLSearchParams()
+  if (address.f) query.set('f', address.f)
+  if (address.chip !== 'open') query.set('shipments', address.chip)
+  const text = query.toString()
+  return text ? `${path}?${text}` : path
+}
 
 /** A shipment row in a few words: where it stands, its garments and parcels, the orders it carries. */
 export interface ShipmentLine {

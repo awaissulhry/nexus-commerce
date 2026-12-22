@@ -1,5 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 // B-TH-105: the customer's own numbers.
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
+import { contentWalledFor } from '../../../platform/files/content-wall' // s2-lines-tabs
+import { askedColourwaysOf, lineStateView, readLineStates } from '../orders/line-states' // s2-lines-tabs (plan item 11)
+import { readLineFiles } from './store' // s2-lines-tabs
+import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -8,16 +13,24 @@ import { orderProgress, type OrderProgress } from '@nexus/factory-domain/sales/o
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s1-ordwait: S2's ONE rule (A11 / A13)
 import { customerPromiseHistory } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { customerEtaOf, customerShipmentStatusOf, isOnTheWay, SHIPMENT_STATUS_WORDS, SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
-import { chipCounts, CUSTOMER_STATUS_WORDS, customerStatusOf, DATE_MOVED_DAYS, inChip, isStillToShip, milestonesOf, type CustomerOrderStatus, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
+import { chipCounts, CUSTOMER_STATUS_WORDS, DATE_MOVED_DAYS, inChip, isStillToShip, milestonesOf, type CustomerOrderStatus, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import { isOpenForCustomer } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1: needsYou on open orders only
+import { customerStepOf, type HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16: the step shown to the customer
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
-import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import type { TrackingSource, TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import { isBoxReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { addressFor } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { lineAddressFor } from '../../brand-privacy/mask'
+import { orderPrivacy } from '../../brand-privacy/portal'
 import { isDraftKeeper, partnerOrder, portalReader } from './access'
+import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
 // owr-s2-fl3 (plan row 8): a DRAFT row's words, the Sheet's own ("Draft").
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from '../orders/later-columns'
+import { hasProductionPart } from '../../production/brand/facts' // next round D3: the ONE rule of the production read's 404
 import { lineMockupsOf } from './line-mockups' // owr-s4-f2b
 import { progressFor } from './progress'
 // owb- po1.4 (order workflow): the customer's own columns on its order (the ONE reader).
@@ -66,6 +79,8 @@ import {
   type PortalOrderRow,
   type PortalShipmentRow,
 } from './store'
+import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { orderWaitsOf, portalWaitsReader, waitingForTheYes, waitsView } from '../orders/waits' // s3-page (N14); PR-4 fix 4: waitingForTheYes
 
 /**
  * A customer's orders in the portal (B-W2b-175; SAL-075, SAL-081; design portal.customer.orders "Which orders", "Your
@@ -89,26 +104,31 @@ import {
 const PROGRESS_ROWS = 10
 // B-SA-055 (Sales page plan R6; review OW-5): the customer's own request answered (accepted, refused) or countered reaches its
 // portal live channel at once (portal/notifications/live.ts PARTNER_LIVE_EVENTS): the order and the list read again on it.
-const LIVE = { events: ['partner_notification.created', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered'] }
+const LIVE = { events: ['partner_notification.created', /* N9: the picture, from the other door */ 'sales_order.picture_set', 'portal_order_request.picture_set', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N14: new lines answered */ 'order_line_ask.answered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
 
 const text = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 
-/** Pieces ordered, shipped and open of each line (a line closed short has nothing open). */
+/**
+ * Pieces ordered, shipped and open of each line (a line closed short has nothing open; its pieces not shipped are `closedShort`, as
+ * orderProgress counts them on the order page — next round 2026-12-18, PR-2's leftover: the list's PIECES keep only what stays).
+ */
 function piecesOfLines(lines: readonly PortalLine[], shipped: readonly { lineId: string; quantity: number }[]) {
   const out = new Map<string, number>()
   for (const row of shipped) out.set(row.lineId, (out.get(row.lineId) ?? 0) + row.quantity)
   return new Map(
     lines.map((line) => {
       const left = out.get(line.id) ?? 0
-      return [line.id, { ordered: line.quantity, shipped: left, open: line.closedShortQuantity !== null ? 0 : Math.max(0, line.quantity - left) }] as const
+      const closed = line.closedShortQuantity !== null
+      return [line.id, { ordered: line.quantity, shipped: left, open: closed ? 0 : Math.max(0, line.quantity - left), closedShort: closed ? Math.max(0, line.quantity - left) : 0 }] as const
     }),
   )
 }
 
-const sumPieces = (rows: readonly { ordered: number; shipped: number; open: number }[]) => ({
+const sumPieces = (rows: readonly { ordered: number; shipped: number; open: number; closedShort: number }[]) => ({
   ordered: rows.reduce((sum, row) => sum + row.ordered, 0),
   shipped: rows.reduce((sum, row) => sum + row.shipped, 0),
   open: rows.reduce((sum, row) => sum + row.open, 0),
+  closedShort: rows.reduce((sum, row) => sum + row.closedShort, 0),
 })
 
 /**
@@ -134,9 +154,11 @@ function nextShipmentOf(shipments: readonly PortalShipmentRow[], latest: Readonl
  * Each shipment's parcels' latest tracking statuses, from its events in time order: an event of the whole shipment (no
  * parcel) is news for every parcel tracked so far, or the shipment's only status while no parcel has an event.
  */
-export function latestByShipment(events: readonly { shipmentId: string; parcelId: string | null; status: TrackingStatus }[]): Map<string, TrackingStatus[]> {
+export function latestByShipment(events: readonly { shipmentId: string; parcelId: string | null; status: TrackingStatus; carrierStatusCode?: string | null; source?: TrackingSource }[]): Map<string, TrackingStatus[]> {
   const latest = new Map<string, { parcels: Map<string, TrackingStatus>; whole: TrackingStatus | null }>()
   for (const event of events) {
+    // One box received by a person says nothing of the others: the shipment's words stay the carrier's until every box came.
+    if (event.source && isBoxReceiptEvent({ parcelId: event.parcelId, carrierStatusCode: event.carrierStatusCode ?? null, source: event.source })) continue
     const entry = latest.get(event.shipmentId) ?? { parcels: new Map<string, TrackingStatus>(), whole: null }
     if (event.parcelId === null) {
       entry.whole = event.status
@@ -147,10 +169,13 @@ export function latestByShipment(events: readonly { shipmentId: string; parcelId
   return new Map([...latest].map(([shipmentId, entry]) => [shipmentId, entry.parcels.size > 0 ? [...entry.parcels.values()] : entry.whole ? [entry.whole] : []]))
 }
 
-/** The customer's status of an order from its shipments. */
-export function statusOfOrder(order: Pick<PortalOrderRow, 'status'>, shipments: readonly PortalShipmentRow[]): CustomerOrderStatus {
+/**
+ * The customer's status of an order from its shipments. N16 (owner round 2026-12-17, D1): or the step the office set by hand and SHOWED
+ * the customer, as a plain word (`hand`: ../orders/step-read handStepOf over the rows read with { customer: true }).
+ */
+export function statusOfOrder(order: Pick<PortalOrderRow, 'status'>, shipments: readonly PortalShipmentRow[], hand: HandStep | null = null): CustomerOrderStatus {
   const left = shipments.filter((row) => hasLeft(row.status))
-  return customerStatusOf(order.status, { left: left.length, delivered: left.filter((row) => row.status === 'DELIVERED').length })
+  return customerStepOf(order.status, hand, { left: left.length, delivered: left.filter((row) => row.status === 'DELIVERED').length })
 }
 
 export interface ListQuery {
@@ -161,6 +186,10 @@ export interface ListQuery {
   readonly pictures?: 'true' | 'false' | undefined
   /** owr-s2-fl3: the party's DRAFT orders as rows too, for a reader who keeps drafts (absent: none — the sheet adds its own). */
   readonly drafts?: 'true' | 'false' | undefined
+  /** PR-16: the sheet only — the party's withdrawn and refused requests as rows on the first page of ALL (./sheet.ts; absent: none). */
+  readonly withdrawn?: 'true' | 'false' | undefined
+  /** N33: the filter bar's term (./bar.ts): it keeps the rows before the search, the chips and the page. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly offset: number
 }
@@ -209,6 +238,8 @@ const inChipOf = (chip: OrderChip, row: { readonly status: CustomerOrderStatus |
 
 async function readList(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const reader = portalReader(app, request)
+  // N33: the term first (a field this list does not know: 400 before any read).
+  const asks = portalOrdersAsks(reader.actor, query.f)
   const companyId = reader.session.company.id
   // owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts — the product page's list :80 — and ui.js:137 the menu's Orders
   // count): drafts=true makes the party's DRAFT orders rows too, for a reader who keeps drafts (./access isDraftKeeper: the Orders page's
@@ -227,7 +258,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const subjects = await orderSubjects(client, ids)
     // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.
     const drafts = withDrafts ? await draftRequests(client, { companyId, partyId: reader.session.partyId }) : []
-    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts }
+    // N16 (D1): the steps set by hand the office showed this customer (the partner role reads only those).
+    const standing = await standingStepsOf(client, ids, { customer: true })
+    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts, standing }
   })
   const since = new Date(now.getTime() - DATE_MOVED_DAYS * 86_400_000)
   const q = query.q?.trim() ?? ''
@@ -236,12 +269,20 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
   // number, never a style. Words as before: their PO, our order number (printed on its confirmation), a style's code or name.
   const ownNumber = /^#?\d{1,9}$/.test(q) ? Number(q.replace(/^#/, '')) : null
   const styleIds = [...new Set([...read.lines.map((line) => line.styleId), ...read.requests.flatMap((request) => request.styleIds), ...read.drafts.flatMap((draft) => draft.styleIds)])]
-  const tenant = await reader.inTenant(async (client) => ({
-    moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
-    matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
-    // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
-    shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
-  }))
+  const tenant = await reader.inTenant(async (client) => {
+    // Next round 2026-12-18 (PR-4 fix 4): "Needs your answer" is the order page's own ACCEPT row for this person (orderWaitsOf, the
+    // page's read): an OPEN ask of the customer — after its no it is the factory's turn —, told only to a person who may answer it and
+    // sees its prices (end check T5/T17). Read for the orders with such an ask only (waitingForTheYes: the same rule, by customer).
+    const asked = await waitingForTheYes(client, read.orders)
+    const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [...asked] })
+    return {
+      moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
+      matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
+      // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
+      shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
+      yourYes: new Set([...asked].filter((id) => waits.get(id)?.forYou.some((row) => row.kind === 'ACCEPT') ?? false)),
+    }
+  })
   const latest = latestByShipment(read.tracking)
   const pieces = piecesOfLines(read.lines, read.shipped)
   // fix-portal-numbers-1: the office's number is matched (never answered); pg-s1 S1.3: a number alone is the customer's own (above).
@@ -257,7 +298,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const lines = read.lines.filter((line) => line.orderId === order.id)
     // B-OP-044 (order page N6): a shared shipment is on every order it carries.
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
-    const status = statusOfOrder(order, shipments)
+    const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
     const promiseDate = dayOrNull(order.promiseDate)
     const originalPromiseDate = dayOrNull(order.originalPromiseDate)
     return {
@@ -281,14 +322,16 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
         movedLately: tenant.moved.has(order.id),
         requestedDate: dayOrNull(order.requestedDate),
-        pieces: sumPieces(lines.map((line) => pieces.get(line.id)!)),
+        // Next round 2026-12-18 (PR-2's leftover): the goods only — a fee line is no piece (the order page's totals: orderProgress `fees`).
+        pieces: sumPieces(lines.filter((line) => line.kind !== 'FEE').map((line) => pieces.get(line.id)!)),
         netAmount: asMoney('price', order.netAmount),
         currency: order.currency,
         nextShipment: nextShipmentOf(shipments, latest),
         progressPercent: null as number | null,
         // pg-s1 S1.2/S1.3 (Z4): the row's one mark, "Needs your answer": a revised order waits for the customer's re-confirmation —
-        // an OPEN one only (the lead's rule): a cancelled or delivered order with a stale wait never needs them.
-        needsYou: order.reapprovalNeededAt !== null && isOpenForCustomer(status),
+        // an OPEN one only (the lead's rule): a cancelled or delivered order with a stale wait never needs them. PR-4 fix 4: the wait is
+        // the order page's own ACCEPT row for this person (tenant.yourYes), never the mark alone: not after the customer's own no.
+        needsYou: isOpenForCustomer(status) && tenant.yourYes.has(order.id),
       },
     }
   })
@@ -315,7 +358,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       promiseMoved: false,
       movedLately: false,
       requestedDate: dayOrNull(request.requestedDate),
-      pieces: { ordered: request.pieces, shipped: 0, open: request.pieces },
+      pieces: { ordered: request.pieces, shipped: 0, open: request.pieces, closedShort: 0 },
       netAmount: asMoney('price', null as number | null),
       currency: request.currency,
       nextShipment: null,
@@ -345,7 +388,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       promiseMoved: false,
       movedLately: false,
       requestedDate: dayOrNull(draft.requestedDate),
-      pieces: { ordered: draft.pieces, shipped: 0, open: draft.pieces },
+      pieces: { ordered: draft.pieces, shipped: 0, open: draft.pieces, closedShort: 0 },
       netAmount: asMoney('price', null as number | null),
       currency: draft.currency,
       nextShipment: null,
@@ -353,7 +396,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       needsYou: false,
     },
   }))
-  const searched = [...orderRows, ...requestRows, ...draftRows].filter(found)
+  // N33: the bar keeps its rows first; the search, the chips, the page and the band stand under it (./bar.ts).
+  const kept = await keptByBar(reader, asks, businessDate(now), [...orderRows, ...requestRows, ...draftRows], (entry) => sheetBarRow(entry.row, entry.styles))
+  const searched = kept.filter(found)
   const inChipRows = searched.filter((entry) => inChipOf(query.chip, entry.row))
   inChipRows.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || (a.officeNumber ?? '').localeCompare(b.officeNumber ?? ''))
   // owr-s2-23: a row of the page may carry its picture (pictures=true, below); a draft row of the sheet never asks for one.
@@ -379,7 +424,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       live: LIVE,
     },
     // pg-s1 S1.2: every row of the party, before the search and the chip (the sheet's band: a search never moves it).
-    everyRow: [...orderRows, ...requestRows].map((entry) => entry.row),
+    // N33: under the bar's term (a draft is never in the band).
+    everyRow: kept.flatMap((entry) => (entry.row.kind === 'DRAFT' ? [] : [entry.row])),
   }
 }
 
@@ -394,6 +440,8 @@ export function progressOfLines(lines: readonly PortalLine[], shipped: readonly 
     shipped,
     invoiced: [],
     closedShort: new Set(lines.filter((line) => line.closedShortQuantity !== null).map((line) => line.id)),
+    takenOut: new Set(lines.filter((line) => line.takenOut).map((line) => line.id)), // s2-lines-tabs (R6): in no total
+    fees: new Set(lines.filter((line) => line.kind === 'FEE').map((line) => line.id)), // next round 2026-12-18: a fee is no piece (the office's store.ts reads it so)
   })
 }
 
@@ -409,15 +457,23 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, vat: facts.vatOf(order.id) }
+  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid". Next round (Q1 = A): +
+  // `neverBilled` — the Money tab's NEVER_BILLED row (pieces closed short and credited charges; the page names each part by its lines), and
+  // the charges the factory credited (the same lines the rule read), so each line can say so (`feeCredited`).
+  const creditedFees = new Set(lines.filter((line) => line.kind === 'FEE' && line.feeCreditedAt !== null).map((line) => line.id))
+  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
 export async function orderRecord(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
+  // N22 (session 6): what a designer sees of this order; prices the brand's Admin shared on it show in this answer only.
+  const { sees, seesPrices } = await orderPrivacy(request, reader, { salesOrderId: order.id })
   const read = await request.withClient(async (client) => {
-    const lines = await readLines(client, [order.id])
+    const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): the Lines tab shows them, closed
+    const states = await readLineStates(client, order.id, lines) // s2-lines-tabs: the Status column
+    const lineFiles = await readLineFiles(client, lines.map((line) => line.id), reader.seesPrices)
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     // B-OP-044: this order's own pieces only (a shared shipment carries another order's too).
     const shipped = await shippedPieces(client, shipments.filter((row) => hasLeft(row.status)).map((row) => row.id), [order.id])
@@ -430,19 +486,24 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // owr-s2-2 (web C's ask): + its id — the customer's own Draft/Sent order it was confirmed from (the partner read: the party's own).
     // owr-s2-23: the ONE rule the list's ORDER rows say too (store.ts orderSubjects).
     const fromRequest = (await orderSubjects(client, [order.id])).get(order.id)
-    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null }
+    // N16 (D1): the step set by hand the office showed this customer, if one stands (the partner role reads only those).
+    const standing = (await standingStepsOf(client, [order.id], { customer: true })).get(order.id) ?? null
+    // Next round 2026-12-18 (D3): its production row, if one stands (the partner's scope: its own rows only) — for `hasProduction`.
+    const productionRow = await client.brandOrderProduction.findFirst({ where: { salesOrderId: order.id }, select: { salesOrderId: true } })
+    return { lines, states, lineFiles, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null, standing, productionRow }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
   const tenant = await reader.inTenant(async (client) => ({
     history: await orderHistory(client, order.id),
-    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))]),
+    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set([...read.lines.map((line) => line.colourwayId), ...askedColourwaysOf(read.states)])]),
+    walledFiles: await contentWalledFor(client, reader.session.partyId, read.lineFiles.map((file) => file.id)), // s2-lines-tabs
     released: await firstRelease(client, read.lines.map((line) => line.id)),
     // B-PR-40: the customer's share level, in the answer (the old progress switch dropped).
     level: await shareLevelOf(client, reader.session.partyId),
     // ── B-OM-005: what is paid on each of its deposit requests, and the order's still to pay — the customer's own order (the
     // partner read found it), read in the tenant's scope, with the price grain only ──
-    money: reader.seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
+    money: seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
     // owr-b-83 (F16, S6; prototype rec.js:118 / :372 / :378): each goods line's LEATHER by name — the ONE reader the office's order page and
     // the price read (pricing/agreed-or-list orderLineLeatherNames). The partner role cannot read option values: read here, in the tenant's
     // scope, for the order's own lines only (the partner read above found them). The name only, never its id; never a price.
@@ -459,10 +520,20 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   }
   // owr-s2-1 P11 c (D3 a): each goods line's front + back pair in its colour (the same walls, ./line-pictures.ts).
   const pairs = await linePairsFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, goods)
+  // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9: its own people by name, else "The factory"), what it wrote
+  // when it sent the order (N32), what waits and for whom (N14: its own asks; money only with the price right) — the party's own order.
+  const page = await reader.inTenant(async (client) => ({
+    ...(await pictureSetOf(client, 'portal', { type: 'SalesOrder', id: order.id, partyId: reader.session.partyId })),
+    message: await messageOf(client, { door: 'portal', preview: reader.session.preview, actor: reader.actor }, { orderId: order.id, partyId: reader.session.partyId }),
+    waits: waitsView((await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [order.id] })).get(order.id)),
+  }))
   const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): the open returns and complaints of this order, by kind (who may read them).
   const openClaims = ((await claimsOf(reader, order)) ?? []).filter((claim) => claim.state === 'OPEN').map((claim) => claim.kind)
-  const status = statusOfOrder(order, read.shipments)
+  // N16 (D1): the step shown — a hand step the office showed, as a plain word; its day on "Where your order is" is when it was set.
+  const hand = handStepOf(order.status, read.standing)
+  const handOn = (key: HandStep): BusinessDate | null => (hand === key && read.standing ? businessDate(read.standing.setAt) : null)
+  const status = statusOfOrder(order, read.shipments, hand)
   const left = read.shipments.filter((row) => hasLeft(row.status))
   const firstShipped = left.reduce<Date | null>((first, row) => (row.shippedAt && (first === null || row.shippedAt < first) ? row.shippedAt : first), null)
   const lastShipped = left.reduce<Date | null>((last, row) => (row.shippedAt && (last === null || row.shippedAt > last) ? row.shippedAt : last), null)
@@ -479,11 +550,11 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // B-TH-006 (L2-G06): an order that waited for our yes was confirmed on the day of the yes (none while it waits, none
     // when it was cancelled waiting), never on its order date.
     confirmedOn: tenant.history.reached.has('PENDING_APPROVAL') ? reachedOn('CONFIRMED') : dayOf(order.orderDate),
-    productionOn: reachedOn('IN_PRODUCTION') ?? (tenant.released ? businessDate(tenant.released) : null),
-    readyOn: reachedOn('READY'),
-    firstShippedOn: firstShipped ? businessDate(firstShipped) : null,
-    allShippedOn: reachedOn('SHIPPED') ?? (status === 'SHIPPED' || status === 'DELIVERED' ? (lastShipped ? businessDate(lastShipped) : null) : null),
-    deliveredOn: status === 'DELIVERED' && lastDelivered ? businessDate(lastDelivered) : null,
+    productionOn: handOn('IN_PRODUCTION') ?? reachedOn('IN_PRODUCTION') ?? (tenant.released ? businessDate(tenant.released) : null),
+    readyOn: handOn('READY') ?? reachedOn('READY'),
+    firstShippedOn: handOn('SHIPPED') ?? (firstShipped ? businessDate(firstShipped) : null),
+    allShippedOn: handOn('SHIPPED') ?? reachedOn('SHIPPED') ?? (status === 'SHIPPED' || status === 'DELIVERED' ? (lastShipped ? businessDate(lastShipped) : null) : null),
+    deliveredOn: handOn('DELIVERED') ?? (status === 'DELIVERED' && lastDelivered ? businessDate(lastDelivered) : null),
     promiseDate,
   })
   const seqOf = new Map(read.lines.map((line) => [line.id, line.seq]))
@@ -504,10 +575,21 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const profile = line.measurementProfileId ? profiles.get(line.measurementProfileId) : undefined
     const totals = progress.lines.find((entry) => entry.lineId === line.id)!
     return {
+      // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order); N22: masked below for a designer
+      // (brand-privacy/mask.ts); never on a print paper or the floor.
+      shipTo: (line.shipTo ?? null) as LineShipTo | null,
+      shipToAddressId: line.shipToAddressId,
+      // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.
+      status: lineStateView(read.states.get(line.id), 'customer', tenant.names.colourways),
+      customerNote: line.customerNote,
+      materialText: line.materialText,
+      sizeText: line.sizeText,
+      filesCount: read.lineFiles.filter((file) => file.recordId === line.id && !tenant.walledFiles.has(file.id)).length,
       id: line.id,
       seq: line.seq,
       kind: line.kind,
-      style: style ? { code: style.code, name: style.name } : null,
+      // Session 2 PR 4: + the product's id, as the customer's own choice of products names it (the Lines grid finds its colours and sizes by it).
+      style: style ? { id: line.styleId, code: style.code, name: style.name } : null,
       colourway: colourway ? { code: colourway.code, name: colourway.name } : null,
       material: materialOf(line.id), // owr-b-83 (F16, S6): null = not decided yet
       description: line.description,
@@ -520,21 +602,24 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       requestedDate: dayOrNull(line.requestedDate),
       promiseDate: dayOrNull(line.promiseDate),
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
+      takenOut: line.takenOut, // s2-lines-tabs (R6)
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
       // owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; P rec.js:508, :521, files.js:31): the pieces whose sizes come later (S2's ONE
       // rule: the count less the size rows) — counts, not money; and S4's "price to follow" mark, ONLY for a reader who sees prices.
       piecesToFollow: piecesToFollow({ kind: line.kind, quantity: line.quantity, sizes: line.sizes }),
       priceToFollow: asMoney('price', line.priceToFollow), // owr-s1-fx17: the price grain — the money filter drops it without prices
+      feeCredited: asMoney('price', tenant.money?.creditedFees.has(line.id) ?? false), // next round Q1 = A: "Cancelled charges", price grain
       picture: linePicture(line), // owb-po-lms1
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
     }
-  })
+  }).map((line) => lineAddressFor(line, sees)) // N22
   return {
     asOf: toUtcIso(now),
-    seesPrices: reader.seesPrices,
+    seesPrices,
     order: {
+      lineLayout: layoutView(order.lineLayout), // s2-grid (D4): the lines grid's layout of the order
       id: order.id,
       customerRef: order.customerRef,
       subject: read.subject, // owb- po2 (S1 lead add)
@@ -557,7 +642,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
       currency: order.currency,
       language: order.language,
-      shipTo: order.shipTo as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow
+      shipTo: addressFor(order.shipTo as Record<string, unknown> | null, sees) as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow; N22: the marker for a designer
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,
@@ -570,6 +655,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       cancelledOn: order.status === 'CANCELLED' && order.closedAt ? businessDate(order.closedAt) : null,
       version: order.version,
       stillToPay: asMoney('price', tenant.money?.stillToPay ?? null), // B-OM-005
+      paid: asMoney('price', tenant.money?.paid ?? null), // next round A4: what was paid (never total − still to pay)
+      neverBilled: asMoney('price', tenant.money?.neverBilled ?? null), // next round Q1 = A: what was cancelled (pieces, credited charges), under the agreed total
     },
     milestones,
     promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
@@ -577,9 +664,12 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     lines,
     pieces: { ordered: progress.totals.ordered, shipped: progress.totals.shipped, open: progress.totals.toShip, closedShort: progress.totals.closedShort },
     productionLevel: tenant.level,
+    // Next round 2026-12-18 (D3): whether GET /portal/production/:orderId answers this order (the ONE rule of its 404), after the partner read.
+    hasProduction: hasProductionPart(order.status, read.productionRow),
     shipments: { shown: read.shipments.length, onTheWay: read.shipments.filter((row) => isOnTheWay(row.status)).length },
     ownColumns: read.ownColumns, // owb- po1.4
     picture, // owb- po1.5
+    ...page, // s3-page (N9, N32, N14)
     live: LIVE,
   }
 }

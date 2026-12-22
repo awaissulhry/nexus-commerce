@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CalendarClock, MoreHorizontal, Play } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CalendarClock, Play } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -65,15 +65,15 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
           <span className="fw-st-sub">{formatDate(`${data.nextDueOn}T12:00:00Z`, place)}</span>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<Schedule>) => {
-      if (!data) return null
-      const held = say(startHeld(data, can, busy))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('cd.due.rowMenu', { name: data.name }) }}
-          items={[
+    return [
+      { colId: 'name', headerName: t('cd.due.col.name'), minWidth: 220, flex: 1.8, cellRenderer: NameCell },
+      { colId: 'every', headerName: t('cd.due.col.every'), minWidth: 110, flex: 0.6, valueGetter: (params) => (params.data ? t('cd.due.everyDays', { count: params.data.everyDays }) : '') },
+      { colId: 'last', headerName: t('cd.due.col.last'), minWidth: 130, flex: 0.8, cellRenderer: LastCell },
+      { colId: 'due', headerName: t('cd.due.col.due'), minWidth: 160, flex: 0.9, cellRenderer: DueCell },
+      actionsColumn<Schedule>({
+        items: (data) => {
+          const held = say(startHeld(data, can, busy))
+          return [
             { id: 'start', label: t('cd.due.start'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onStart?.([data.id]) },
             {
               id: 'edit',
@@ -85,16 +85,10 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
                 actions?.onEditSchedule?.(data)
               },
             },
-          ]}
-        />
-      )
-    }
-    return [
-      { colId: 'name', headerName: t('cd.due.col.name'), minWidth: 220, flex: 1.8, cellRenderer: NameCell },
-      { colId: 'every', headerName: t('cd.due.col.every'), minWidth: 110, flex: 0.6, valueGetter: (params) => (params.data ? t('cd.due.everyDays', { count: params.data.everyDays }) : '') },
-      { colId: 'last', headerName: t('cd.due.col.last'), minWidth: 130, flex: 0.8, cellRenderer: LastCell },
-      { colId: 'due', headerName: t('cd.due.col.due'), minWidth: 160, flex: 0.9, cellRenderer: DueCell },
-      { colId: 'more', headerName: t('cd.due.col.actions'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+          ]
+        },
+        menuLabel: (data) => t('cd.due.rowMenu', { name: data.name }),
+      }),
     ]
   }, [t, say, place.locale, place.timeZone, prefix, can, busy, actions])
 

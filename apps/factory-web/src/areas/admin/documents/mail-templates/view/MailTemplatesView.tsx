@@ -4,11 +4,13 @@ import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FilePlus2, Mail, Send, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { MAIL_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { leftCounts } from '../../../kit/bulk-model'
@@ -18,7 +20,7 @@ import { DOC_TEMPLATE_NAMESPACES } from '../../doc-templates/view/DocTemplatesVi
 import { usePageViewKeyList, usePageViewKeys, ViewSwitch, type PageView } from '../../doc-templates/view/ViewSwitch'
 import { useKindWords } from '../../template-editor/view/DocTemplateEditorView'
 import { mailEditorHref } from '../../template-editor/view/MailTemplateEditorView'
-import { draftsOf, mailBulkReach, mailOpenTarget, mailRowHeld, mailRowsOf, mailStarts, type MailBulk, type MailRow, type MailTemplatesModel } from '../model'
+import { draftsOf, mailBulkReach, mailOpenTarget, mailRowHeld, mailRowsOf, mailRowsUnder, mailStarts, type MailBulk, type MailRow, type MailTemplatesModel } from '../model'
 import '../../documents.css'
 import '../../template-editor/templates.css'
 import { useTplWords } from '../../template-editor/view/words'
@@ -38,6 +40,8 @@ import type { MailPart } from '../replies/model'
 export interface MailTemplatesActions {
   onView?: (view: PageView) => void
   onCompany?: (companyId: string) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   /** B-TH-279: to the Saved replies part. */
   onPart?: (part: MailPart) => void
   onSelect?: (ids: string[]) => void
@@ -63,7 +67,8 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
   const locale = useLocale()
   const words = useKindWords()
   const answer = model.read.status === 'ready' ? model.read.answer : null
-  const rows = useMemo(() => mailRowsOf(answer), [answer])
+  const all = useMemo(() => mailRowsOf(answer), [answer])
+  const rows = useMemo(() => mailRowsUnder(all, model.f), [all, model.f]) // N33
   const may = answer?.list.mayManage ?? { company: false, all: false }
   const { selected, onChange } = useSelection(model.selected, actions?.onSelect, rows.map((row) => row.id))
   const latest = useLatest({ model, actions })
@@ -151,29 +156,24 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
         },
       },
       { colId: 'changed', headerName: t('tpl.list.col.changed'), flex: 1, minWidth: 150, valueGetter: ({ data }) => (data ? (data.slot.lastChangedAt ? formatDateTime(data.slot.lastChangedAt, { locale }) : t('tpl.list.never')) : '') },
-      {
-        colId: 'actions',
-        headerName: t('tpl.list.col.actions'),
-        flex: 1.3,
-        minWidth: 220,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<MailRow>) => {
-          if (!data) return null
-          const { model: now, actions: act } = latest.current
+      actionsColumn<MailRow>({
+        primary: (row) => {
+          const now = latest.current.model
           const rights = now.read.status === 'ready' ? now.read.answer.list.mayManage : { company: false, all: false }
-          const starts = mailStarts(data, rights)
-          if (starts.length === 0) return null
-          return (
-            <span className="fw-tpl-row-actions" onClick={stop}>
-              {starts.map((scope) => (
-                <Button key={scope} size="sm" heldReason={now.busy ? t('tpl.held.busy') : null} onClick={() => act?.onStart?.(data, scope)}>
-                  <FilePlus2 size={13} aria-hidden /> {t(scope === 'company' ? 'tpl.mailList.startCompany' : 'tpl.mailList.startAll')}
-                </Button>
-              ))}
-            </span>
-          )
+          const verb = (scope: 'company' | 'all'): RowVerb<MailRow> => ({
+            id: `start-${scope}`,
+            label: (
+              <>
+                <FilePlus2 size={13} aria-hidden /> {t(scope === 'company' ? 'tpl.mailList.startCompany' : 'tpl.mailList.startAll')}
+              </>
+            ),
+            onClick: (data: MailRow) => latest.current.actions?.onStart?.(data, scope),
+            disabled: () => (latest.current.model.busy ? t('tpl.held.busy') : null),
+          })
+          const [first, second] = mailStarts(row, rights)
+          return first && second ? [verb(first), verb(second)] : first ? [verb(first)] : []
         },
-      },
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, locale, words])
@@ -230,6 +230,13 @@ function MailTemplates({ model, actions }: { model: MailTemplatesModel; actions?
             <PartSwitch part="templates" onPart={actions?.onPart} />
           </>
         }
+        filter={listFilter(MAIL_TEMPLATE_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { inUse: (value) => t(`tpl.inUse.${value}`) },
+          labels: { mail: t('tpl.mailList.col.event'), language: t('tpl.list.col.language'), inUse: t('tpl.mailList.col.inUse'), draft: t('tpl.mailList.col.drafts'), changed: t('tpl.list.col.changed') },
+          own: { mail: answer && rowChoices(all, (row) => ({ value: row.event, label: t(`tpl.event.${row.event}`) })), language: answer && rowChoices(all, (row) => ({ value: row.language, label: words.language(row.language) })) },
+        })}
         selection={{
           selected,
           onChange,

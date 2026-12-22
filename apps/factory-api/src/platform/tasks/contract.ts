@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
@@ -77,6 +78,8 @@ export const listTasksContract = defineContract({
     /** Default OPEN (DONE for the Done tile). */
     status: z.enum([...TASK_STATUSES, 'ALL']).optional(),
     q: z.string().max(100).optional(),
+    /** N33: the filter bar of My tasks (it narrows the scope, never widens it). */
+    f: filterTerm(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -84,7 +87,7 @@ export const listTasksContract = defineContract({
     200: output({
       asOf: instant(),
       today: z.string(),
-      /** The tiles over the whole scope (never the tile or status filter): each count is its rows. */
+      /** The tiles over the whole scope under the search and the bar (never the tile, the status or the due day asked: a tile speaks of them): each count is its rows. */
       tiles: z.array(output({ tile: z.enum(TASK_TILES), count: z.number().int() })),
       total: notMoney(z.number().int()),
       /** False: the scope holds more than 500 tasks (scope=PARTY: 200) and only the newest were read. */

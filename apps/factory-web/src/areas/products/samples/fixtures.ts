@@ -30,7 +30,6 @@ function page(over: Partial<SamplesListModel> = {}, role: RoleCase = 'owner'): D
       address: HOME_ADDRESS,
       list: listOf(),
       problem: null,
-      customers: CUSTOMERS,
       asOf: NOW,
       live: 'live',
       updates: 0,

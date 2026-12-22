@@ -1,5 +1,6 @@
 import type { BrandRequest } from '../../../../home/approvals/requests/api'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-116
+import { approvalsOpenHref } from '../../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import { ageOf, type Phrase as PartsPhrase } from '../../../../../lib/production/model' // F-OO-204: the parts' own age words
 
 /**
@@ -120,7 +121,7 @@ export function stillGroupsOf(rows: readonly StillRowOf[], requests: readonly Br
 export function stillDoorOf(row: Pick<StillRowOf, 'kind' | 'ref'>, place: { readonly prefix: string; readonly record: string; readonly address: (ref: { readonly type: string; readonly id: string; readonly number: string | null }) => string; readonly search?: string }): string | null {
   const ref = row.ref
   if (!ref) return null
-  if (ref.type === 'WorkOrderChange') return `${place.prefix}/home/approvals?open=${encodeURIComponent(ref.id)}`
+  if (ref.type === 'WorkOrderChange') return approvalsOpenHref(place.prefix, ref.id, 'change') // FR-6: asked as a change only
   if (ref.type === 'SalesOrderAmendment') return tabHref(place.record, 'changes', place.search ?? '')
   if (ref.type === 'RePromise') return tabHref(place.record, 'overview', place.search ?? '')
   return `${place.prefix}${place.address(ref)}`

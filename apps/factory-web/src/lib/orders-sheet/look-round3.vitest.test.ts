@@ -30,19 +30,9 @@ describe('owr-s2-26 C-O6 — a held bulk act is greyed as the design (prototype 
 })
 
 describe('owr-s2-26 grid lines / C-P2 — the rows\' tick boxes square (prototype v2.css:443 `.sheet .ck`, the native square box)', () => {
-  it('the Sheet and both Lists name the DS\'s smallest radius for the engine\'s box (the DS default radius-sm read as a circle)', () => {
-    const css = read('./orders-sheet.css')
-    const at = css.indexOf('.fw-osh,\n.fw-osl,\n.fw-pol {')
-    expect(at).toBeGreaterThanOrEqual(0)
-    expect(css.slice(at, css.indexOf('}', at))).toMatch(/--nds-grid-checkbox-radius:\s*var\(--nds-radius-xs\)/)
-    // both Lists load the sheet's CSS (through its parts), so the rule reaches them
-    for (const list of ['../../areas/sales/orders/list/office-sheet/OfficeListView.tsx', '../../portal/customer/orders/view/PortalListView.tsx']) {
-      expect(read(list)).toContain("/lib/orders-sheet/view/DeptDots'")
-    }
-    expect(read('./view/DeptDots.tsx')).toContain("import '../orders-sheet.css'")
-    // the roots the rule names are the views' own
-    expect(read('../../areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('className="fw-osl"')
-    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('className="fw-pol"')
+  it('N19 (2026-12-17): the square box is ONE rule for the whole Factory (shell/base.css), no longer the sheet\'s own', () => {
+    expect(read('./orders-sheet.css').replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('--nds-grid-checkbox-radius')
+    expect(read('../../shell/base.css')).toMatch(/html:root \{\s*--nds-grid-checkbox-radius: var\(--nds-radius-xs\);\s*\}/)
   })
 })
 
@@ -67,8 +57,8 @@ describe('owr-s2-26 M-114 / S2-3 — the phone cards: a loading state, and the d
 
   it('every host passes its loading to the cards: the Sheet (both doors) and the Lists of both doors', () => {
     expect(read('./view/OrdersSheet.tsx')).toContain('department={department} loading={props.loading} />')
-    expect(read('../../areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('<SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />')
-    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('<SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />')
+    expect(read('../../areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('<SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.empty} />') // N33: + empty
+    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('<SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.')
     expect(messagesFor('it', ['orders-sheet'])['orders-sheet']!['part.cards.loading']).toBe('Caricamento degli ordini…')
   })
 
@@ -82,6 +72,14 @@ describe('owr-s2-26 M-114 / S2-3 — the phone cards: a loading state, and the d
     expect(chip).toMatch(/padding:\s*2px 10px 2px 8px/)
     expect(chip).toMatch(/font-size:\s*inherit/)
     // the sheet's cells keep the small chip (only the card passes size="md")
-    expect(read('./view/SheetCells.tsx').match(/<WhereChip order=\{order\} department=\{ctx\.department\} \/>/g)?.length).toBe(2)
+    // s3-steps, pin moved: a piece's chip reads the order's facts (factsOrderOf: N16, a step set by hand moves the order's shown step only)
+    expect(read('./view/SheetCells.tsx').match(/<WhereChip order=\{(order|factsOrderOf\(order\))\} department=\{ctx\.department\} \/>/g)?.length).toBe(2)
+  })
+})
+
+describe('N15 (Session 3, the look at 1440): the band with two acts more', () => {
+  it('short of room an act that takes none goes first, then the words; every act keeps its name', () => {
+    expect(rule(read('./orders-sheet.css'), ".fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true']")).toMatch(/display:\s*none/)
+    expect(read('./view/BulkBand.tsx')).toContain('aria-label={words}')
   })
 })

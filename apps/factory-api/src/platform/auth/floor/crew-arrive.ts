@@ -59,7 +59,10 @@ export interface Arrival {
 const employeeOf = async (tx: CommandTx, workerId: string): Promise<string | null> =>
   (await tx.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } }))?.employeeId ?? null
 
-/** The member becomes the active one: their session takes the new token and slides; the device points at it. */
+/**
+ * The member becomes the active one: their session takes the new token and slides (FR-8: `idleEndAt`, idle + one idle step,
+ * as the authenticator's slide); the device points at it.
+ */
 async function activate(arrival: Arrival, member: CrewMemberRow): Promise<Started> {
   const { tx, now, device, crew, token, pinVerified } = arrival
   const session = member.floorSession!

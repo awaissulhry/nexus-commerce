@@ -2,7 +2,6 @@
   "empty": {
     "customers": {
       "search": "No customer matches “{q}”.",
-      "filters": "No customer matches these filters.",
       "archived": "No archived customers.",
       "blocked": "No blocked customers.",
       "vies": "No customer has a VIES problem.",
@@ -11,7 +10,6 @@
     },
     "suppliers": {
       "search": "No supplier matches “{q}”.",
-      "filters": "No supplier matches these filters.",
       "blocked": "No blocked suppliers.",
       "archived": "No archived suppliers.",
       "other": "No suppliers in “{view}”."
@@ -193,6 +191,9 @@
   "customise": {
     "truth": "These are the list’s own columns — what is on screen is ticked. The identity columns are hidden at first and stay here (they are always in the exported file).",
     "noOverdue": "Overdue is not offered: it needs the right to see prices."
+  },
+  "filter": {
+    "overdue": "Money late"
   },
   "lean": {
     "info": "Every customer, with what waits for you and where its orders are. A tile shows the customers with an order in that group.",

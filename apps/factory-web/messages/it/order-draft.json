@@ -19,7 +19,7 @@
       "failed": "Non caricato: {reason}",
       "full": "Questa bozza ha già 50 file: toglietene uno o scriveteci nei messaggi per il resto.",
       "scanning": "in attesa del controllo antivirus: arriva alla fabbrica quando è pulito",
-      "sheetsPrivacy": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure.",
+      "sentSheets": "Questo ordine è inviato: qui aggiungi solo le schede misure di una riga su misura. Manda ogni altro file nei messaggi.",
       "uploading": "Caricamento…",
       "kind": {
         "vector": "vettoriale",
@@ -112,13 +112,10 @@
     "shipToChoose": "Scegli un indirizzo di consegna",
     "shipToGone": "Questo indirizzo non è più in uso: sceglietene un altro.",
     "shipToHint": "Indirizzi verificati da noi. Qui potete aggiungerne uno nuovo.",
+    "shipToHidden": "Nascosto dal vostro Admin",
     "shipToNone": "Non avete ancora un indirizzo di consegna: aggiungetene uno.",
     "shipToWaiting": "Verifichiamo questo nuovo indirizzo prima della prima consegna. Potete comunque inviare la richiesta: lo verifichiamo quando confermiamo.",
     "waiting": "in attesa della nostra verifica",
-    "design": "La fabbrica sta lavorando al design.",
-    "savedBy": "Salvata {when} da {name}",
-    "savedByFactory": "Salvata {when} dalla fabbrica",
-    "shared": "La fabbrica legge questa bozza dal primo salvataggio.",
     "untitled": "Bozza d’ordine del {date}",
     "title": "Bozza d’ordine · {title}",
     "at": "alle {time}",
@@ -128,7 +125,6 @@
     "colour": "Colore",
     "empty": "Ancora nessuna riga.",
     "emptyBody": "Aggiungete un modello, riordinate un ordine passato o caricate un foglio.",
-    "gridCaption": "Pezzi per taglia di {title}, {colour}",
     "held": {
       "empty": "Una riga chiede almeno un pezzo: scrivete le taglie o togliete la riga."
     },
@@ -145,6 +141,7 @@
     "COLOUR_DISCONTINUED": "{colour} è fuori produzione — scegliete un altro colore",
     "MADE_TO_MEASURE": "Un capo su misura non si riordina da qui: chiedetecelo",
     "NO_SIZES_LEFT": "Nessuna delle sue taglie è ancora offerta",
+    "NO_SIZES_RECORDED": "Su quell'ordine le taglie non sono indicate: aggiungete il prodotto e scrivete le taglie",
     "PRICE_ANY": "Il prezzo è cambiato da quell'ordine",
     "PRICE_CHANGED": "Prezzo ora {now} (era {was})",
     "REVISION_CHANGED": "Ora prodotto a una revisione più recente del modello",
@@ -166,7 +163,7 @@
     "PRICE_CHANGED": "Prezzo ora {now} (era {was}).",
     "PRICE_NEW": "Prezzo ora {now}: prendete i prezzi di oggi.",
     "SHIP_TO_ARCHIVED": "L'indirizzo di consegna non è più in uso: sceglietene un altro.",
-    "SIZE_NOT_OFFERED": "La taglia {size} non è offerta per {style}.",
+    "SIZE_NOT_OFFERED": "La taglia {size} non è nell'elenco di {style}: si fa su ordinazione e la fabbrica la conferma.",
     "STYLE_NOT_SOLD": "{style} non è più in vendita per voi: togliete la riga.",
     "TOO_MANY_LINES": "Al massimo {max} righe per richiesta.",
     "thisStyle": "Questo modello"
@@ -190,8 +187,7 @@
   "state": {
     "saving": "Salvataggio…",
     "OPEN": "Non ancora deciso",
-    "DECIDED": "Deciso",
-    "MISSING": "Manca"
+    "DECIDED": "Deciso"
   },
   "cell": {
     "catalogue": "Catalogo",
@@ -204,23 +200,23 @@
     "people_one": "{count} persona"
   },
   "office": {
+    "head": {
+      "shipToHidden": "Nascosto dal cliente"
+    },
     "cell": {
       "productPh": "Scrivi un prodotto o sceglilo dal catalogo"
     },
-    "date": {
-      "ref": "Il loro numero d’ordine"
-    },
     "mail": {
-      "attHint": "Segna un logo come Logo. Una scheda misure va sulla riga del suo prodotto.",
-      "drop": "Trascina qui i file, incollali o sfoglia (25 MB a file, 15 MB a foto)",
-      "message": "Il messaggio del cliente",
-      "nothing": "Niente è obbligatorio. Scrivi quello che sai: la bozza si salva mentre scrivi."
+      "drop": "Trascina qui i file, incollali o sfoglia (25 MB a file, 15 MB a foto)"
     },
     "opt": {
       "alwaysOpen": "«Non ancora deciso» c’è sempre: lo scegli tu.",
       "namesOnly": "Solo nomi: il prezzo arriva alla conferma, sull’ordine.",
       "needTopic": "Prima dai un nome all’opzione.",
       "needChoices": "Scrivi almeno due scelte, una per riga."
+    },
+    "problem": {
+      "STYLE_NOT_SOLD": "{style} non è nel catalogo di questo cliente: alla conferma puoi procedere comunque."
     },
     "save": {
       "notYet": "Si salva quando scrivi",
@@ -232,9 +228,6 @@
     "start": {
       "continue": "Continua una bozza di {customer}"
     },
-    "still": {
-      "info": "Solo informazione: la finestra di conferma chiede quello che serve all’ordine (modello, colore, pezzi per taglia, prezzo)."
-    },
     "cf": {
       "quoteNext": "Quando il cliente accetta il preventivo, diventa l’ordine."
     },
@@ -244,9 +237,6 @@
       "fromDay": "dall’ordine del cliente del {day}",
       "fromDayRef": "dall’ordine del cliente del {day} (suo numero {ref})"
     },
-    "head": {
-      "savedByCustomer": "Salvata {when} da {name} ({customer})"
-    },
     "draftPage": {
       "measure": {
         "LATER": "Le misure le mandano dopo."
@@ -254,6 +244,12 @@
       "roster": {
         "privacy": "Nomi e misure dei piloti e del team del cliente sono dati personali: servono solo a questo ordine, e le schede misure le aprono solo le persone che si occupano delle misure."
       }
+    },
+    "window": {
+      "message": "Il messaggio del cliente",
+      "messagePh": "Quello che il cliente ha scritto o detto. Basta il testo.",
+      "reference": "Il loro riferimento",
+      "wanted": "Serve per"
     }
   },
   "col": {
@@ -265,22 +261,13 @@
     "product": "Prodotto",
     "sizing": "Taglie"
   },
-  "date": {
-    "ref": "Il vostro numero d’ordine",
-    "title": "Data e consegna"
-  },
   "mail": {
-    "attHint": "Segnate un logo come Logo. Una scheda misure va sulla riga del suo prodotto.",
     "attachments": "Allegati",
     "drop": "Trascinate qui i file, incollateli o sfogliate (25 MB a file, 15 MB a foto)",
     "logo": "Logo",
     "logoAria": "{name} è un logo",
-    "message": "Messaggio",
-    "messageHint": "Il cliente lo legge. Le note d’ufficio vanno nella conversazione.",
-    "nothing": "Niente è obbligatorio. Scrivete quello che sapete: la bozza si salva mentre scrivete.",
     "subject": "Oggetto",
     "isPicture": "l'immagine dell'ordine",
-    "usePicture": "Usate {name} come immagine dell'ordine",
     "pictureNow": "Ora questa è l'immagine dell'ordine. La vedono tutti."
   },
   "opt": {
@@ -307,6 +294,7 @@
     "how": "Quanti",
     "mtmLocked": "Il su misura si fa per ogni persona: una riga per persona.",
     "save": "Salva",
+    "sentPeople": "Questo ordine è inviato: le sue persone restano come le ha date il cliente. Chiedi una modifica nei messaggi.",
     "sizesCaption": "Pezzi per taglia",
     "sizesOf": "Taglie di {style}",
     "title": "Pezzi · riga {seq} · {product}",
@@ -315,7 +303,6 @@
     "totalHint": "Le taglie possono seguire."
   },
   "price": {
-    "frozen": "Si blocca quando inviate. La fabbrica lo confronta con il proprio prezzo (Verifica prezzi sull’ordine).",
     "title": "Il vostro prezzo",
     "col": "IVA esclusa"
   },
@@ -330,18 +317,15 @@
     "changedByFactory": "Modificata dalla fabbrica poco fa.",
     "draftSaved": "Bozza salvata {when}",
     "notYet": "Si salva quando scrivete",
-    "readonly": "Questa richiesta è stata inviata: la nostra risposta arriva negli Ordini. Per cambiarla ritiratela negli Ordini o chiedeteci.",
+    "readonly": "Questa richiesta è stata inviata: la nostra risposta arriva negli Ordini. Per cambiarla riprendetela negli Ordini o chiedeteci.",
     "saving": "Salvataggio…"
   },
   "send": {
     "body": "Vuol dire: questo è il nostro ordine — fateci il prezzo e confermate. Niente è obbligatorio: quello che è ancora aperto ve lo chiede la fabbrica.",
-    "later": "Un dettaglio che decidete dopo passa dai messaggi.",
-    "title": "Invia alla fabbrica",
-    "sent": "Richiesta inviata"
+    "title": "Invia alla fabbrica"
   },
   "siz": {
     "MADE_TO_MEASURE": "Su misura",
-    "STANDARD": "Taglie standard",
     "peopleFirst": "Questa riga ha delle persone: toglietele prima, poi scegliete Taglie standard."
   },
   "start": {
@@ -350,16 +334,11 @@
     "draftRowFactory": "{open} ancora aperti · salvata {when} dalla fabbrica",
     "customer": "Cliente",
     "customerHeld": "Scegli prima il cliente.",
-    "customerHint": "Una bozza d’ordine appartiene a un solo cliente.",
     "prospect": "Un potenziale cliente, non ancora cliente?",
     "request": "Nuova richiesta in In arrivo",
     "typed": "Scrivi subito un ordine da catalogo"
   },
   "still": {
-    "count_other": "{n} ancora aperti",
-    "count_one": "{n} ancora aperto",
-    "info": "Solo informazione: potete inviare quando volete. Il resto ve lo chiede la fabbrica prima di confermare.",
-    "noProducts": "Prodotti: ancora nessuno",
     "none": "Niente è ancora aperto.",
     "row": "{product} · riga {seq}",
     "title": "Ancora aperto",
@@ -374,14 +353,7 @@
       "pieces": "I pezzi della riga {seq}",
       "choice": "{topic} della riga {seq}",
       "mockup": "Un mockup per il nuovo design"
-    },
-    "more": "e altri {n}"
-  },
-  "tbl": {
-    "count_other": "{n} prodotti",
-    "count_one": "{n} prodotto",
-    "empty": "Ancora nessun prodotto.",
-    "title": "Prodotti"
+    }
   },
   "cf": {
     "asksTitle": "La finestra di conferma chiede",
@@ -390,33 +362,21 @@
     "done": "Confermata come ordine {number}.",
     "doneQuote": "Confermata come preventivo {number}.",
     "fromDraft": "Come nella bozza",
-    "fromPeople": "Dalle {count} persone",
-    "sizesLater": "I {count} pezzi richiesti: le taglie possono arrivare dopo.",
     "go": "Conferma ordine…",
     "goQuote": "Conferma come preventivo",
-    "heldRow": "Alla riga {seq} mancano ancora {list}: scrivili qui o chiedili al cliente nella conversazione.",
-    "listPrice": "prezzo di listino",
     "noRows": "Un ordine ha bisogno di almeno un prodotto: aggiungine prima uno.",
     "nothingAsked": "Niente: ogni riga è pronta.",
     "open": "Apri l’ordine",
     "openQuote": "Apri il preventivo",
-    "pickColour": "Scegli un colore",
-    "pickStyle": "Scegli un modello",
     "quote": "La riga {seq} è su misura: confermala come preventivo, o come ordine con un motivo.",
     "quoteNext": "Quando accettate il preventivo, diventa l’ordine.",
-    "sizesAfterStyle": "Scegli prima il modello: qui compaiono le sue taglie.",
     "title": "Conferma ordine",
     "travel": "Sulla riga d’ordine come parole: {words}",
     "travelQuote": "Sulla riga del preventivo come parole: {words}",
-    "unit": "Prezzo unitario",
     "window": "Conferma {title} come ordine",
     "windowQuote": "Conferma {title} come preventivo"
   },
   "dw": {
-    "make": "Crea bozza di modello",
-    "none": "Ancora nessuna bozza di modello.",
-    "seen": "Il cliente la vede da solo in Preventivi e campioni.",
-    "title": "Lavoro di design",
     "status": {
       "DRAFT": "bozza",
       "ACTIVE": "attivo",
@@ -427,24 +387,10 @@
     "styleDraft": "Bozza di modello {code} · {name} · {status}"
   },
   "need": {
-    "colour": "colore",
-    "pieces": "pezzi per taglia",
-    "style": "modello",
     "shipTo": "un indirizzo di consegna in uso"
-  },
-  "pm": {
-    "noList": "Nessun prezzo di listino per un modello nuovo: lo scrivi alla conferma.",
-    "theirs": "Il loro prezzo (IVA esclusa)",
-    "title": "Prezzo"
-  },
-  "st": {
-    "draft": "Bozza d’ordine"
   },
   "thread": {
     "title": "Messaggi · questa bozza"
-  },
-  "rf": {
-    "title": "File · riga {seq} · {product}"
   },
   "window": {
     "newOrder": "Nuovo ordine",
@@ -456,41 +402,23 @@
     "sendFirst": "Scrivete prima un oggetto. Basta una parola.",
     "openOrder": "Aprite l’ordine",
     "another": "Scrivete un altro ordine",
-    "delete": "Eliminate questa bozza",
-    "deleteAsk": "Eliminate questa bozza? Non è stata inviata. La fabbrica non l’ha mai vista.",
+    "deleteAsk": "Eliminate questa bozza? Non è stata inviata: la fabbrica non ci lavora.",
     "deleteGo": "Eliminate",
     "deleteOther": "Eliminate «{title}»? Non è stata inviata.",
     "deleteThis": "Eliminate la bozza «{title}»",
     "drafts": "Bozze {n}",
     "picture": "L’immagine dell’ordine: cambiatela",
     "pictureLater": "L’immagine si sceglie quando c’è una bozza.",
-    "pictureChosen": "La vostra immagine",
-    "pictureWord": "Immagine",
     "yourOrder": "Il vostro ordine",
-    "subjectPh": "Per esempio: Tute da gara 2027 — oppure: Rifacimento dell’ordine 13",
+    "subjectPh": "Per esempio: Tute da gara 2027",
     "wanted": "Vi serve per",
     "wantedPh": "gg/mm/aaaa",
     "reference": "Il vostro riferimento",
     "referencePh": "Numero d’ordine (PO)",
     "newAddress": "Nuovo indirizzo…",
     "lines": "Righe",
-    "linesHint": "Solo se volete. La fabbrica può compilarle dal vostro messaggio.",
-    "materialTopic": "Materiale",
-    "files": "File",
-    "fileMockup": "Un mockup",
-    "fileSizes": "Un file delle taglie",
-    "fileOther": "Un altro file",
-    "kindSizes": "file delle taglie",
     "message": "Messaggio alla fabbrica",
-    "messagePh": "Scrivete l’ordine come una mail. Basta il testo. Taglie, mockup e prezzi possono arrivare dopo.",
-    "oneLook": "Il vostro ordine a colpo d’occhio",
-    "summary": "{lines} righe · {pieces} pezzi",
-    "summaryNone": "Nessuna riga: inviato come messaggio",
-    "sum": "Circa {sum}",
-    "nextTitle": "Cosa succede dopo",
-    "next1": "La fabbrica legge il vostro ordine.",
-    "next2": "Conferma l’ordine e la data.",
-    "next3": "Fino ad allora potete cambiare tutto.",
+    "messagePh": "Scrivete l’ordine come una mail. Basta il testo.",
     "sentTitle": "Inviato",
     "sentLine": "Il vostro ordine è dalla fabbrica.",
     "sentLineNumbered": "{number} è dalla fabbrica.",
@@ -499,8 +427,6 @@
     "sent2": "conferma l'ordine e la data. Lo vedete in Ordini e nella chat.",
     "sent3": "potete cambiare tutto: le righe, i file, l'immagine. Dopo, una modifica è una richiesta.",
     "only": "Serve solo un oggetto.",
-    "to": "A: {company} · Vendite",
-    "filesHint": "Trascinate un file su questa finestra, oppure allegatelo.",
     "saveClose": "Salvate e chiudete",
     "smallLabel": "Nuovo ordine (ridotto)",
     "openSmall": "Aprite il nuovo ordine",
@@ -519,11 +445,21 @@
     "fileCount_other": "{count} file",
     "forCustomer": "Per il vostro cliente",
     "forCustomerAria": "Per quale dei vostri clienti",
-    "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti."
+    "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti.",
+    "onlyRest": "Serve solo un oggetto. Nient’altro è obbligatorio.",
+    "holdLine": "Riga {seq}: {words}",
+    "holdMore": "+{count}",
+    "holdShow": "Mostratemi",
+    "holdPrices": "Prendete i prezzi di oggi",
+    "deleteDraft": "Eliminate la bozza",
+    "savedTag": "Salvato",
+    "makeSmall": "Riducete",
+    "addLines": "Aggiungete righe"
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
     "titleMany": "Controllate e inviate {n} ordini alla fabbrica",
+    "reading": "Stiamo leggendo cosa inviate…",
     "sub": "Potete ancora cambiare tutto finché la fabbrica non conferma.",
     "sendMany": "Inviate {n} ordini",
     "priceFactory": "La fabbrica risponde con il suo prezzo",
@@ -538,7 +474,7 @@
     "nothingOpen": "Non c’è niente di aperto.",
     "note": "Una nota alla fabbrica (se volete)",
     "notePh": "Per esempio: iniziate dal pilota 44. Le taglie arrivano lunedì.",
-    "nothingStops": "Qui niente vi ferma. I punti aperti possono arrivare dopo. Potete ritirarlo finché la fabbrica non lo conferma.",
+    "nothingStops": "Qui niente vi ferma. I punti aperti possono arrivare dopo. Potete riprenderlo finché la fabbrica non lo conferma.",
     "sentMany_one": "{count} ordine è alla fabbrica.",
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",
@@ -564,5 +500,16 @@
   "book": {
     "linked": "Ora questo ordine è per {name}.",
     "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
+  },
+  "top": {
+    "label": "L’ordine",
+    "to": "A",
+    "deliver": "Consegna a (tutto l’ordine)",
+    "attach": "Allega",
+    "usePicture": "Usa come immagine dell’ordine",
+    "isLogo": "È un logo",
+    "takeOut": "Togli",
+    "picture": "Immagine dell’ordine",
+    "messageOnOverview": "il messaggio del cliente è in Panoramica"
   }
 }

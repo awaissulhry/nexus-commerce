@@ -476,18 +476,25 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     G.changeCell = { lineId: line.lineId, size: size.size, quantity: size.quantity + 3 }
     const asked = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: line.lineId, size: size.size, quantity: size.quantity + 1 }], note: 'One more, please.' }, 201)
     expect(asked.request).toMatchObject({ kind: 'CHANGE', status: 'OPEN' })
-    // REFUSAL: one open request per order.
-    const second = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: line.lineId, size: size.size, quantity: size.quantity + 2 }] }, 409)
+    // REFUSAL: a cancel while the change waits (s2-lines-tabs: another change would be added to it, sales/change-requests/line-fields.pg).
+    const second = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CANCEL', reasonCode: 'LEAD_TIME' }, 409)
     expect(pathsOf(second)).toEqual(['body/OPEN_REQUEST'])
+    // owr-s3-asks D3 (Owner, 2026-12-17): the buyer sees prices, so its own ask is its yes. The preview says what Accept does: nobody is
+    // asked again, and the order does not wait.
     const preview = await ok(P.sales, 'GET', `/sales/change-requests/${asked.request.id}`)
-    expect(preview.preview).toMatchObject({ ok: true, amendment: { reacceptanceNeeded: true } })
+    expect(preview.preview).toMatchObject({ ok: true, amendment: { reacceptanceNeeded: false } })
     const answered = await ok(P.sales, 'POST', `/sales/change-requests/${asked.request.id}/accept`, { version: asked.request.version, answer: 'Done: one more piece.' })
     expect(answered.request).toMatchObject({ status: 'ACCEPTED', amendment: { id: expect.any(String), revision: 1 } })
     // An amendment's audit rows are its order's (orders.amend on the SalesOrder), never its own id.
     keep(asked.request.id)
+    expect((await as(R.buyer, 'GET', `/portal/sales-orders/${G.order.id}`)).order.reconfirmNeeded).toBe(false)
+    // The office asks all the same, with its "Ask the customer to accept" (owr-s2-9 G2): the order waits for the buyer's re-confirmation.
+    const [{ version }] = (await admin<{ version: number }>(w, 'SELECT version FROM "SalesOrder" WHERE id = $1', [G.order.id])) as [{ version: number }]
+    const askedToAccept = await ok(P.sales, 'POST', `/sales/orders/${G.order.id}/ask-acceptance`, { version, question: 'Please confirm the order as revised.' })
+    expect(askedToAccept.amendment).toEqual({ id: answered.request.amendment.id, revision: 1 })
     expect((await as(R.buyer, 'GET', `/portal/sales-orders/${G.order.id}`)).order.reconfirmNeeded).toBe(true)
-    const ask = await ok(P.sales, 'POST', '/approvals-out', { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: answered.request.amendment.id, question: 'Please confirm the order as revised.', send: false }, 201)
-    expect(ask.request).toMatchObject({ kind: 'REVISED_ORDER', status: 'OPEN' })
+    const ask = { request: { id: askedToAccept.approvalRequestId as string } }
+    expect(await admin(w, 'SELECT kind::text AS kind, status::text AS status FROM "ApprovalRequest" WHERE id = $1', [ask.request.id])).toEqual([{ kind: 'REVISED_ORDER', status: 'OPEN' }])
     G.revised = ask.request
     keep(ask.request.id)
     await settle()
@@ -1132,7 +1139,7 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     await as(R.otherBuyer, 'POST', `/portal/customer-documents/${G.docFile}/download`, { mode: 'preview' }, 404)
     const theirOrders = JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/sales-orders?chip=ALL'))
     for (const number of ['SEED-SO-0001', 'SEED-SO-0002', G.order.number]) expect(theirOrders).not.toContain(number)
-    expect(JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/returns'))).not.toContain(G.return.id)
+    expect(JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/returns/grid?tab=ALL'))).not.toContain(G.return.id)
     // A tannery of another party.
     for (const url of [`/portal/purchase-orders/${G.po.id}`, `/portal/ship-notices/${G.notice.id}`]) await as(R.otherTannery, 'GET', url, undefined, 404)
     const confirm = await as(R.otherTannery, 'POST', `/portal/purchase-orders/${G.po.id}/confirm`, { version: 1, mode: 'ALL_AS_ASKED' }, 404)

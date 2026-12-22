@@ -4,7 +4,8 @@ import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/i
 import { decimalText, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import { actorOf } from '../../../core/context'
 import { expectedLines, listReceipts } from '../../../modules/inventory/receipts/read'
-import { defineExportSource } from '../source'
+import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Warehouse › Receipts (SCR-062, `/warehouse/receipts`): the export of the list as the screen shows it. The address is
@@ -12,10 +13,10 @@ import { defineExportSource } from '../source'
  * posted|today|waiting|discrepancies|reversed|all` (or the API's own `?status=POSTED|REVERSED`, `?waiting=true`,
  * `?discrepancies=open`; nothing: what is expected for a person who receives goods (inventory.receive), else every
  * receipt), `?q=`. The screen shows ONE list at a time under the same list key, so does the file:
- *   - Expected: the order lines still to receive (the module's expectedLines, the first 200 orders as the screen reads
- *     them; the search as the screen applies it: order, supplier, material, colour);
+ *   - Expected: the order lines still to receive (the module's expectedLines, with the search and the filter bar `?f2=`; N33:
+ *     every order, it stopped after the first 200 as the screen did);
  *   - every other view: the goods receipts (the module's listReceipts, inventory.stock.view, a page at a time; "Posted
- *     today" from the start of the site's day, Europe/Rome).
+ *     today" from the start of the site's day, Europe/Rome), under the filter bar `?f=` (N33).
  * The value is the cost grain: absent without it. Quantities are said per unit (never added across units).
  */
 
@@ -26,7 +27,7 @@ type Row = { readonly kind: 'receipt'; readonly receipt: Receipt; readonly local
 const VIEWS = ['expected', 'posted', 'today', 'waiting', 'discrepancies', 'reversed', 'all'] as const
 type View = (typeof VIEWS)[number]
 /** `default`: the screen's first view, which depends on who looks (resolved in the read, as the person). */
-type Query = { readonly view: View | 'default'; readonly q: string }
+type Query = { readonly view: View | 'default'; readonly q: string; /** N33: the bar of the receipts, the bar of the expected lines. */ readonly f?: string | undefined; readonly f2?: string | undefined }
 
 function viewOf(address: URLSearchParams): View | 'default' {
   const asked = address.get('view') ?? ''
@@ -42,25 +43,18 @@ function viewOf(address: URLSearchParams): View | 'default' {
 const fill = (template: string, values: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''))
 const plural = (count: number): string => (count === 1 ? 'one' : 'other')
 
-/** The expected lines the screen's search keeps (order, supplier, material, colour; any case). */
-function searched(line: Expected, q: string): boolean {
-  const needle = q.trim().toLowerCase()
-  return !needle || [line.number, line.supplier.name, line.item.code, line.item.name, line.colour?.name].some((text) => !!text && text.toLowerCase().includes(needle))
-}
-
 export const receipts = defineExportSource<Query, Row>({
   listKey: 'warehouse.receipts',
   permission: INVENTORY_STOCK_VIEW,
   query(address) {
-    return { view: viewOf(address), q: (address.get('q') ?? '').trim().slice(0, 60) }
+    return { view: viewOf(address), q: (address.get('q') ?? '').trim().slice(0, 60), f: barTerm(address, RECEIPT_FILTERS), f2: barTerm(address, EXPECTED_FILTERS, 'f2') }
   },
   async read(caller, query, cursor, limit, options) {
     const context = caller.factoryContext
     const view: View = query.view !== 'default' ? query.view : context && holds(actorOf(context), INVENTORY_RECEIVE) ? 'expected' : 'all'
     if (view === 'expected') {
-      if (cursor !== null) return { rows: [], next: null }
-      const answer = await expectedLines(caller, { limit: 200 })
-      return { rows: answer.lines.filter((line) => searched(line, query.q)).map((line) => ({ kind: 'expected' as const, line })), next: null }
+      const answer = await expectedLines(caller, { limit, q: query.q || undefined, f: query.f2, cursor: cursor ?? undefined })
+      return { rows: answer.lines.map((line) => ({ kind: 'expected' as const, line })), next: answer.nextCursor }
     }
     const page = await listReceipts(caller, {
       ...(view === 'posted' || view === 'today' ? { status: 'POSTED' as const } : view === 'reversed' ? { status: 'REVERSED' as const } : {}),
@@ -68,6 +62,7 @@ export const receipts = defineExportSource<Query, Row>({
       ...(view === 'discrepancies' ? { discrepancies: 'open' as const } : {}),
       ...(view === 'today' ? { postedFrom: businessDayStart(businessDate(new Date())).toISOString() } : {}),
       q: query.q || undefined,
+      f: query.f,
       cursor: cursor ?? undefined,
       limit,
     })

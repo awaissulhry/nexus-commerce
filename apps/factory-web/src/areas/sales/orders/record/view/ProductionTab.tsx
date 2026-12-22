@@ -16,6 +16,7 @@ import './production/production.css'
 // ---- end F-PT-101
 // ---- owb-b5 (w5.5): the slots other sessions fill (each draws nothing until its owner fills its own file)
 import { FromTheFloorPart } from '../../../../production/baskets/parts/FromTheFloorPart' // S5 (owb-fl9)
+import { WhoHadItPart } from '../../../../production/history/parts/WhoHadItPart' // S5 N26: Who had it
 import { OrderStructurePart } from '../../../../production/order-structures/parts/OrderStructurePart' // S3 (owb-ss8)
 import { OrderTeamPart } from '../../../../production/teams/parts/OrderTeamPart' // S3 (owb-ss7)
 import { RouteOfEachLinePart } from '../../../../products/_shared/parts/RouteOfEachLinePart' // S4 (owb-pd6)
@@ -41,6 +42,7 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
         <div className="fw-pt">
           <NowSection order={order} model={model} actions={actions} />
           <WorkOrdersSection order={order} model={model} actions={actions} />
+          <WhoHadItPart prefix={model.prefix} orderId={order.id} />
           {/* owb-b5 (w5.5; design rec.js productionTab): From the floor, right after the baskets. */}
           <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
           {model.flow ? (

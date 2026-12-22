@@ -22,10 +22,13 @@ import { useLiveChanges } from '../../record-panels/live'
 import { leaderReadsAgainOn } from '../basket/home/live'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
 import { homeChainOf } from '../chains/model'
-import { usePhoneHead } from '../frame/phone-head'
-import { GiveWindow } from './GiveWindow'
-import { givePeopleOf, namesNoWorkers } from './give'
-import { asksOf, deptOfBasket, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf, teamOrderCountOf, type TeamFilter } from './model'
+import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
+import { handPeopleOf } from '../../lib/team-hand/model'
+import { GiveWindow, type GiveFrom } from './GiveWindow'
+import { PersonWindow } from './person/PersonWindow'
+import { namesNoWorkers } from './give'
+import { keepTeam, keptTeamOf } from './kept'
+import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter } from './model'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
@@ -53,13 +56,16 @@ import { HAND_NS, handoverVoiceUrl } from './handover'
  * owr-s5-14 (look/S5.md W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): For you's waiting problems and asks carry their
  * buttons for a leader who answers calls (production.calls.answer) — On my way · Solved, I take it · Answered — sent as the basket's own
  * cards send them (the queue's `andon.call.answer`, ProblemCard.tsx usePendingAnswer: one path); the team is read again after.
+ * S5 N25 N27 (owner round 2026-12-17): a person of Who has what opens the person window (./person: give, take back, Start for, Done for);
+ * "Give the order…" of an order opens Give to… for all its baskets. With no network the last team read on this visit stays (./kept) and
+ * says when it was read: Start for and Done for work on it (the phone keeps them), giving waits.
  */
 
 /** What this phone holds of the team card's last tap. */
 type TeamTap = { readonly missing: number | null; readonly askKept: boolean; readonly busy: boolean; readonly ticks: TickState | null; readonly clientEventId: string | null; readonly said: string | null }
 const NO_TAP: TeamTap = { missing: null, askKept: false, busy: false, ticks: null, clientEventId: null, said: null }
 
-type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly team: BasketTeam; readonly at: number }
+type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly team: BasketTeam; readonly at: number; readonly kept?: boolean }
 
 export function LeaderHome() {
   const store = useFloor()
@@ -74,7 +80,9 @@ export function LeaderHome() {
   const [part, setPart] = useState<'baskets' | 'team'>('baskets')
   const [filter, setFilter] = useState<TeamFilter | null>(null)
   const [steps, setSteps] = useState<StepsTarget | null>(null)
-  const [giveTo, setGiveTo] = useState<string | null>(null)
+  // S5 N25: the person whose window is open; S5 N27: the order to give.
+  const [personKey, setPersonKey] = useState<string | null>(null)
+  const [giveFrom, setGiveFrom] = useState<GiveFrom | null>(null)
   const [tap, setTap] = useState<TeamTap>(NO_TAP)
   const [ask, setAsk] = useState<{ readonly open: boolean; readonly said: string | null }>({ open: false, said: null })
   // owr-s5-6 (F3): the handover window, the short line after a save (or a voice that did not play), the voice playing now.
@@ -110,17 +118,28 @@ export function LeaderHome() {
   }, [api, phone, lineId, online, phoneDepartment])
 
   const read = useCallback(async () => {
-    if (!navigator.onLine) return setLoad({ state: 'offline' })
+    // S5 N25: with no network the last team read on this visit stays (its words say when it was read).
+    const last = (): Load => {
+      const kept = keptTeamOf(person)
+      return kept ? { state: 'ready', team: kept.team, at: kept.at, kept: true } : { state: 'offline' }
+    }
+    if (!navigator.onLine) return setLoad(last())
     const answer = await fetchTeam(api)
-    if (answer.ok) return setLoad({ state: 'ready', team: answer.value, at: Date.now() })
+    if (answer.ok) {
+      const at = Date.now()
+      if (person) keepTeam(person, answer.value, at)
+      return setLoad({ state: 'ready', team: answer.value, at })
+    }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
-    setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
-  }, [api, sessionEnded])
+    setLoad(answer.problem.kind === 'offline' ? last() : { state: 'unavailable' })
+  }, [api, sessionEnded, person])
 
+  // S5 N25: and when work kept on this phone went to the office (a Start for, a Done for with no network).
+  // N27: and after a department pick in the phone's head (the For you lines of a changed design follow the session's department).
   useEffect(() => {
     if (!person) return
     void read()
-  }, [read, person, online, undone])
+  }, [read, person, online, undone, head.picks, queueSnapshot.lastSentAt])
 
   // owr-s5-ov-c4-web (BLOCKS.md C41): the team leader is told — quality sent a basket back, Do this first, Will be late: the lists read again.
   // owr-a-gh2 (A2): and a call raised, answered or changed, a give changed — For you holds the team's open calls.
@@ -166,24 +185,21 @@ export function LeaderHome() {
 
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
-  // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
-  // the office recorded it (or refused it).
-  const { pending, answer } = usePendingAnswer(read)
   const team = load.state === 'ready' ? load.team : null
-  const groups = useMemo(() => (team ? groupsOf(team, filter) : []), [team, filter])
+  // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
+  // the office recorded it (or refused it). Fix round 21 Dec (FR-5, R3 #3): the answer stays on its line until a NEWER team read arrived.
+  const { pending, answer } = usePendingAnswer(read, team)
+  // N27 (the Owner, 2026-12-17): the Baskets part shows the department picked in the phone's head (its list, its four numbers, its count,
+  // its empty sentence), at once and with no second read; All departments (or none picked) shows every basket of the team. The Team part
+  // and For you stay the whole team: an ask or a problem never hides behind a pick.
+  const department = head.allDepartments || !head.look ? null : head.look.id
+  const groups = useMemo(() => (team ? groupsOf(team, filter, department) : []), [team, filter, department])
   if (!me) return null
 
-  const words = (n: number) => tb('give.person', { n })
   const locale = store.floorLocale
   const holders = team ? holdersOf(team) : new Map<string, string>()
-  const looks: LeaderGroup[] = groups.map((group) => ({ group, late: groupLate(group), rows: group.rows.map((row) => rowLookOf(row, locale, holders.get(row.bundleId) ?? null)) }))
-  const people: LeaderPerson[] = team
-    ? givePeopleOf(team, '', words).map(({ key, label }) => {
-        const holds = team.people.find((one) => one.key === key)?.holds ?? null
-        const elsewhere = team.people.find((one) => one.key === key)?.elsewhere ?? false
-        return { key, label, holds: holds ? { code: holds.code, tone: deptOfBasket(team, holds.bundleId, locale)?.tone ?? 'slate' } : null, elsewhere }
-      })
-    : []
+  const looks: LeaderGroup[] = groups.map((group) => ({ group, late: groupLate(group), rows: group.rows.map((row) => ({ ...rowLookOf(row, locale, holders.get(row.bundleId) ?? null), joined: true })) }))
+  const people: LeaderPerson[] = team ? handPeopleOf(team, me.worker.id) : []
   // owr-s5-6 (F3): the note goes to the team's line, written with today's right for handover notes.
   const handLine = team?.team?.lineId ?? null
   const canHandover = handLine !== null && me.permissions.includes('production.dispatch.handover')
@@ -294,8 +310,12 @@ export function LeaderHome() {
         const item = team ? handoverSeenItemOf(team) : null
         return item ? mark(item) : undefined
       }
+      case 'giveOrder': {
+        const order = groups.find((one) => one.key === action.key)?.order
+        return order?.salesOrderId ? setGiveFrom({ kind: 'order', salesOrderId: order.salesOrderId, label: groupTitleOf(order) || order.customerCode }) : undefined
+      }
       case 'person':
-        return setGiveTo(action.key)
+        return setPersonKey(action.key)
       case 'chain':
         return router.push('/floor/chains')
       case 'handover':
@@ -325,16 +345,20 @@ export function LeaderHome() {
           part,
           state: load.state,
           team,
-          numbers: team ? teamNumbersOf(team) : null,
+          numbers: team ? numbersOf(team, department) : null,
           filter,
           // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device leaves For you.
           forYou: team ? leaderForYouOf(team, seen, gotItHere()) : [],
           groups: looks,
-          total: team ? teamBasketsOf(team) : 0,
+          total: team ? basketsOf(team, department) : 0,
+          // N27: the department picked (its name in the empty sentence); null: All departments.
+          department: department ? (headDepartmentOf(head, locale)?.name ?? null) : null,
           readAt: load.state === 'ready' ? load.at : 0,
           people,
           noNames: team ? namesNoWorkers(team) : false,
-          load: team ? loadOf(team) : { orders: 0, baskets: 0 },
+          load: team ? { ...loadOf(team), people: namedPeopleOf(team) } : { orders: 0, baskets: 0 },
+          keptAt: load.state === 'ready' && load.kept ? load.at : null,
+          more: team?.more ?? false,
           asks: team ? asksOf(team) : 0,
           chain: chainRead?.line.name ?? me.line?.name ?? null,
           chainCard: chainRead ? homeChainOf(chainRead, head.look?.id ?? null) : null,
@@ -351,7 +375,8 @@ export function LeaderHome() {
         onAction={onAction}
       />
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
-      {giveTo ? <GiveWindow open onClose={() => setGiveTo(null)} from={{ kind: 'person', key: giveTo }} team={team} onChanged={() => void read()} /> : null}
+      {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} /> : null}
+      {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover && handLine ? (
         <HandoverWindow
           open={handOpen}

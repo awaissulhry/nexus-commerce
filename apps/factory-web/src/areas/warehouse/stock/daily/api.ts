@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { HOLD_SUBJECT_TYPES } from '@nexus/factory-domain/quality/holds/rules'
-import { TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, TRACE_NODE_KINDS, TRACE_REACHES, TRACE_SIDES, TRACE_START_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
+import { TRACE_ANSWER_NODE_KINDS, TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, TRACE_NODE_KINDS, TRACE_REACHES, TRACE_SIDES, TRACE_START_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../../record-panels/api'
@@ -244,8 +244,9 @@ export const findTrace = (api: ApiClient, code: string, signal?: AbortSignal) =>
 const party = named
 const traceNodeSchema = z.object({
   key: z.string(),
-  kind: z.enum(TRACE_NODE_KINDS),
-  id: z.string(),
+  // FR-1c (the brand wall): OTHER_CUSTOMERS is the one neutral node ("Another customer's records: not shown"), with no id.
+  kind: z.enum(TRACE_ANSWER_NODE_KINDS),
+  id: z.string().nullable(),
   code: z.string().nullable(),
   reach: z.enum(TRACE_REACHES),
   sides: z.array(z.enum(TRACE_SIDES)),

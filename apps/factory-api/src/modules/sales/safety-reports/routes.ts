@@ -50,7 +50,7 @@ const PHOTO_RATE = { max: 30, timeWindow: 60_000 } as const
 
 export default defineRoutes('sales.safety-reports', manifest, async (app) => {
   app.get('/sales/safety-reports', { schema: listContract }, async (request) => listReports(request, request.query))
-  app.get('/sales/safety-reports/counts', { schema: countsContract }, async (request) => reportCounts(request))
+  app.get('/sales/safety-reports/counts', { schema: countsContract }, async (request) => reportCounts(request, request.query))
   app.get('/sales/safety-reports/accident-log', { schema: logContract }, async (request) => accidentLog(request, request.query))
   app.post('/sales/safety-reports', { schema: recordContract }, async (request, reply) => reply.code(201).send(await recordReport(request, request.body, idempotencyKeyFrom(request))))
 

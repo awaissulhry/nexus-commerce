@@ -3,6 +3,7 @@
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ORDER_PAGE_NS } from '../page-words'
+import { BOX_NS } from '../../../../lib/box-receipt/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/PortalShellView'
 import { ThreadView, type ThreadViewModel } from '../../../shell/view/ThreadView'
@@ -38,7 +39,7 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
   const model = build(locale)
   const body = model.body
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'portal', 'shell', 'lists']}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS, 'ds-words', 'portal', 'shell', 'lists']}>
       <PortalShellView model={model.shell}>
         {body.kind === 'list' ? (
           <OrdersListView model={body.model} />

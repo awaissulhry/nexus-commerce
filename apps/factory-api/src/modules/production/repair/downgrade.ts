@@ -25,8 +25,13 @@ import { InsufficientStockError, postMoves, type MoveDraft } from '../../invento
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { lockReservations } from '../../inventory/reservations/store'
 import { scrapPostingHeld } from '../scrap/over-limit'
+// N33: these are the Second quality rows of Scrap & rework: its filter bar, its tiles and its search.
+import { SCRAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { asksOf } from '../../../platform/list-filters/where'
+import { secondWhere, typedWhere, withoutKind } from '../scrap/filters'
+import type { ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
 import { assertMay, bodyIssue, downgradeReach, may, officeOf, refuse } from './access'
-import { viaCell } from '../work-orders/scope' // B-PR-05
+import { viaCell, workOrderWhere } from '../work-orders/scope' // B-PR-05
 import { DOWNGRADE_COLUMNS, downgradesOfSource, lockDowngrade, readDowngrade, readOrder, type DowngradeRow, type Reader } from './store'
 // B-W2b-219: the second-quality move by the row's moveId.
 import { movesOfDowngrades, originalAmong, originalMoveOf } from './downgrade-move'
@@ -364,22 +369,30 @@ export interface DowngradeQuery {
   readonly to?: Date | undefined
   /** B-PR-05: one customer's downgrades (inside the caller's reach). */
   readonly partyId?: string | undefined
+  /** N33: Scrap & rework's bar, its tile (none of today's scrap, rework, recuts or approvals is a downgrade) and its search. */
+  readonly f?: string | undefined
+  readonly view?: ScrapRowView | undefined
+  readonly q?: string | undefined
   readonly limit: number
 }
 
 /** GET /production/downgrades: newest first, with the garments of the same scope (today's garments, the period's). */
 export async function listDowngrades(caller: CommandCaller, query: DowngradeQuery) {
   const context = officeOf(caller)
+  const asks = asksOf(actorOf(context), SCRAP_FILTERS, query.f) // N33
+  const today = businessDate(serverClock.now())
   // B-PR-05 (the brand wall): through the downgrade's cell's work order (company, site and customer); the garments count the same.
   const scope: Prisma.GarmentDowngradeWhereInput = {
     AND: [viaCell(actorOf(context), PRODUCTION_SCRAP_VIEW) as Prisma.GarmentDowngradeWhereInput, query.partyId ? { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } : {}],
   }
-  const where: Prisma.GarmentDowngradeWhereInput = {
-    AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}],
+  const listed: Prisma.GarmentDowngradeWhereInput = {
+    AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}, secondWhere(withoutKind(asks), today) /* N33: the totals too */],
   }
   return caller.withClient(async (db) => {
-    const rows = await db.garmentDowngrade.findMany({ where, select: DOWNGRADE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
-    const since = businessDayStart(businessDate(serverClock.now()))
+    const typed = await typedWhere(db, workOrderWhere(actorOf(context), PRODUCTION_SCRAP_VIEW), query.q) // N33: the rows and the totals
+    const where: Prisma.GarmentDowngradeWhereInput = { AND: [listed, typed?.second ?? {}] }
+    const rows = query.view ? [] : await db.garmentDowngrade.findMany({ where: { AND: [where, secondWhere(asks, today)] }, select: DOWNGRADE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
+    const since = businessDayStart(today)
     const standing = (extra: Prisma.GarmentDowngradeWhereInput) => db.garmentDowngrade.aggregate({ where: { AND: [where, { voidedAt: null }, extra] }, _sum: { quantity: true } })
     return {
       downgrades: await downgradeViews(db, rows),

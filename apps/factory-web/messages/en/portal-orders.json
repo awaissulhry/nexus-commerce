@@ -18,7 +18,10 @@
     "changeSent": "Your change request was sent. We answer here and by e-mail.",
     "cancelSent": "Your cancel request was sent. We answer here and by e-mail.",
     "withdrawn": "Your request was withdrawn.",
-    "claimSent": "Sent: the factory has it. It answers here and in the order's chat."
+    "claimSent": "Sent: the factory has it. It answers here and in the order's chat.",
+    "asked": "Asked: the factory has it. It answers here and by e-mail.",
+    "askedAgain": "Asked again: the factory has it.",
+    "lineTakenBack": "Taken back. It stands under “Taken out”, where you can ask again."
   },
   "noAccess": {
     "title": "This page is not part of your access",
@@ -116,7 +119,6 @@
     "failedBody": "Nothing changed. Try again in a moment.",
     "titleRef": "Your order {ref}",
     "titleNone": "Your order",
-    "noSubject": "New order",
     "refNone": "this order"
   },
   "tabs": {
@@ -167,6 +169,13 @@
     "lines": "Lines {lines}",
     "fee": "Fee {fee}",
     "cell": "Line {seq} · {size}: {old} → {new}",
+    "part": {
+      "COLOUR": "Line {seq} · colour: {old} → {new}",
+      "NOTE": "Line {seq} · note: {old} → {new}",
+      "MATERIAL": "Line {seq} · material: {old} → {new}",
+      "DELIVER": "Line {seq} · deliver to: {old} → {new}",
+      "asOrder": "as the order"
+    },
     "date": "Wanted by {date}",
     "shipTo": "Deliver to {address}",
     "note": "Your note: {note}",
@@ -315,8 +324,7 @@
     "sizesTitle": "Sizes of each line",
     "sizesOf": "Line {seq} · {style} {colour}",
     "reorder": "Reorder this line",
-    "ownFailed": "Your value was not saved. Try again in a moment.",
-    "sizesRefused": "Sizes: type each size and its pieces, like 50 × 2 · 52 × 3."
+    "ownFailed": "Your value was not saved. Try again in a moment."
   },
   "sizes": {
     "size": "Size",
@@ -343,6 +351,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyOf": "Copy tracking number {number}",
+    "copyNotCopied": "Your browser did not copy the tracking number. Here it is: {number}",
     "track": "Track on the carrier’s site",
     "copyLink": "Copy tracking link",
     "linkCopied": "Link copied",
@@ -350,7 +359,9 @@
     "copyLinkHint": "Our tracking page, to pass on to whoever receives the goods.",
     "copyLinkFailed": "The tracking link was not made: try again.",
     "copyLinkPreview": "A preview makes no link.",
+    "copyLinkHidden": "Addresses are hidden by your Admin: ask them to share addresses with the designers.",
     "copyLinkTooMany": "Links of this shipment were copied already: pass on one of them.",
+    "copyLinkNotCopied": "The link is made, but your browser did not copy it. Here it is: {url}",
     "typed": {
       "noLive": "No live tracking",
       "track": "Track ›",
@@ -976,6 +987,7 @@
       "delivery": "Delivery",
       "notDecided": "Not decided yet",
       "notChosen": "Not chosen yet",
+      "hiddenByAdmin": "Hidden by your Admin",
       "way": {
         "ALONE": "Alone, in its own box",
         "TOGETHER": "Together with other orders",
@@ -988,22 +1000,13 @@
       "deliverDirectly": "The factory delivers directly: {line}"
     },
     "lines": {
-      "madeToMeasure": "Made to measure",
       "inWords": "In your own words",
       "lineName": "Line {seq} · {product}",
       "noMaterial": "Material not decided",
-      "materialOpen": "Material: not decided",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "lines_one": "{count} line",
-      "lines_other": "{count} lines",
-      "charges_one": "{count} charge",
-      "charges_other": "{count} charges",
-      "promised": "promised",
-      "total": "total",
-      "addColumn": "Add a column…",
-      "columnsN": "Columns · {count}…",
-      "afterConfirm": "After Confirm a change is an ask"
+      "lines_other": "{count} lines"
     },
     "mock": {
       "of": "{at} of {count}",
@@ -1034,6 +1037,7 @@
     "progress": {
       "title": "Progress by line",
       "all": "All lines",
+      "allCount": "All {count} lines",
       "picture": "Picture",
       "piece": "Piece",
       "whereItIs": "Where it is",
@@ -1050,6 +1054,7 @@
       "nothing": "Nothing waits.",
       "onYou": "Waiting on you",
       "onFactory": "Waiting on the factory",
+      "also": "Also open",
       "answered": "Answered",
       "approval": "{what} waits for your answer",
       "design": "The design waits for your approval",
@@ -1099,7 +1104,9 @@
       "title": "What you pay",
       "info": "What the order costs and what is paid. Only people who see prices read the amounts.",
       "money": "Money",
-      "total": "Factory total",
+      "total": "Order total",
+      "cancelled": "cancelled pieces − {amount}",
+      "cancelledCharges": "cancelled charges − {amount}",
       "paid": "paid {paid}",
       "still": "still to pay",
       "vatLater": "VAT is added later",
@@ -1138,11 +1145,15 @@
     "totals": {
       "title": "Totals",
       "info": "The sum of the lines and the charges.",
-      "noPrices": "Prices are not part of your access.",
       "pieces": "Pieces",
+      "ordered_one": "{count} ordered",
+      "ordered_other": "{count} ordered",
       "lines": "Lines",
       "charges": "Charges",
-      "total": "Total"
+      "total": "Total",
+      "cancelled": "Cancelled pieces",
+      "cancelledCharges": "Cancelled charges",
+      "net": "Amounts without VAT."
     },
     "linked": {
       "title": "Linked records",
@@ -1161,15 +1172,6 @@
       "quality": "Quality check",
       "packed": "Packed",
       "shipped": "Shipped"
-    },
-    "written": {
-      "title": "The order as it was written",
-      "info": "What you wrote when you sent the order: the text, the lines in your words and the files.",
-      "lines": "The lines in your words",
-      "line": "Line {seq}",
-      "files": "The files you sent",
-      "remakeTip": "Open the order it is a remake of",
-      "noText": "No text. Only a subject."
     }
   },
   "book": {
@@ -1202,5 +1204,16 @@
       "APPROVED": "Thank you. The designer is told.",
       "REFUSED": "The designer has your change ask."
     }
+  },
+  "bar": {
+    "kind": {
+      "DRAFT": "Draft"
+    },
+    "requestState": "Request: {state}",
+    "waits": {
+      "you": "You",
+      "other": "Us"
+    },
+    "needsYou": "Needs your answer"
   }
 }

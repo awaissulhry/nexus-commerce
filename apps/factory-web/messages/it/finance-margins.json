@@ -11,15 +11,6 @@
     "export": "Esporta questa vista (CSV)",
     "exportHeld": "Niente da esportare in questa vista."
   },
-  "scope": {
-    "from": "Ordini dal",
-    "fromLabel": "Data ordine dal",
-    "to": "al",
-    "toLabel": "Data ordine al",
-    "every": "Ogni data",
-    "any": "qualsiasi giorno",
-    "clear": "Azzera"
-  },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
@@ -37,7 +28,7 @@
     "lost": "Margine perso dal preventivo",
     "lostHint": "Margine a preventivo meno il margine attuale (i guadagni compensano le perdite)",
     "orders": "Ordini",
-    "ordersHint": "Nell'ambito (non annullati)",
+    "ordersHint": "Con questi filtri (non annullati)",
     "provisional": "I costi sono provvisori finché il commercialista non sceglie il metodo di costo.",
     "currencies": "Gli ordini in vista sono in più valute: scegli una società per vedere i totali."
   },
@@ -51,13 +42,13 @@
     "more": "Mostra altri",
     "slow": "Ancora in caricamento…",
     "failed": "Impossibile caricare il margine per ordine, dal preventivo all'effettivo",
-    "clearFilters": "Azzera i filtri",
+    "clearFilters": "Togli la ricerca",
     "noMatch": {
       "title": "Nessuna riga corrisponde a questi filtri",
-      "body": "Cambia le date, il cliente, il modello o la ricerca."
+      "body": "Cambia la ricerca."
     },
     "empty": {
-      "title": "Nessun ordine in questo periodo",
+      "title": "Ancora nessun ordine",
       "body": "Un ordine compare qui quando è confermato, con il suo margine a preventivo."
     }
   },
@@ -97,11 +88,6 @@
     "PENDING_APPROVAL": "In attesa di approvazione",
     "DELIVERED": "Consegnato"
   },
-  "filter": {
-    "customer": "Cliente",
-    "style": "Modello",
-    "clear": "Togli il filtro {name}"
-  },
   "by": {
     "title": "Per cliente e modello",
     "hint": "Redditività per cliente e per modello, come stimata ora. Una barra filtra gli ordini.",
@@ -110,7 +96,7 @@
     "loading": "Lettura dei margini per cliente e modello…",
     "customer": "Per cliente",
     "style": "Per modello",
-    "empty": "Nessun ordine in questo periodo.",
+    "empty": "Nessun ordine.",
     "orders_one": "{count} ordine",
     "orders_other": "{count} ordini"
   },

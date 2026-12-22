@@ -13,6 +13,10 @@ import {
   type RuleLine,
   type Words,
 } from '@nexus/factory-domain/sales/change-requests/rules'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole, and a change added to one that waits.
+import { ADDED_TO_WORDS, cellsAsNow, lineFieldsOf, type LineFieldsNow } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { isWaitingRequest } from '@nexus/factory-domain/sales/change-requests/rules'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { SalesLineKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import { cancelFeeFor, cancelFeePctOf, type CancelFee, type FeeLine } from '@nexus/factory-domain/sales/change-requests/fee'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -175,6 +179,9 @@ export const REQUEST_COLUMNS = {
   fileIds: true,
   // B-SA-048: the ask's own message in the order's conversation (partner-readable: their own message).
   askMessageId: true,
+  // s2-lines-tabs (review 8): the change it took in, and the one that took it in (partner-readable: their own).
+  addsToId: true,
+  addedBy: { select: { id: true }, take: 1 },
 } as const satisfies Prisma.OrderChangeRequestSelect
 export type RequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>
 
@@ -182,13 +189,23 @@ export type RequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof RE
 export const OFFICE_REQUEST_COLUMNS = { ...REQUEST_COLUMNS, answeredById: true } as const satisfies Prisma.OrderChangeRequestSelect
 export type OfficeRequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof OFFICE_REQUEST_COLUMNS }>
 
-/** The cells of these requests, by request, in the order's line order then size. */
+/**
+ * The cells of these requests, by request, in the order's line order then size. s2-lines-tabs (review 17): while a request waits, the
+ * pieces it changes FROM are the order's as they are now (an office change of the line never leaves an old "before" on it); once answered
+ * or withdrawn they stay as they were asked.
+ */
 export async function readCells(db: Reader, requestIds: readonly string[]): Promise<Map<string, AskedCell[]>> {
   const out = new Map<string, AskedCell[]>()
   if (requestIds.length === 0) return out
   // B-PR-27a: and a change's new colourway of the line (null: the line keeps its own).
-  const rows = await db.orderChangeRequestLine.findMany({ where: { requestId: { in: [...requestIds] } }, select: { requestId: true, orderLineId: true, size: true, quantityBefore: true, quantity: true, colourwayId: true }, orderBy: [{ id: 'asc' }] })
-  for (const row of rows) out.set(row.requestId, [...(out.get(row.requestId) ?? []), { orderLineId: row.orderLineId, size: row.size, quantityBefore: row.quantityBefore, quantity: row.quantity, colourwayId: row.colourwayId }])
+  const rows = await db.orderChangeRequestLine.findMany({ where: { requestId: { in: [...requestIds] } }, select: { requestId: true, orderLineId: true, size: true, quantityBefore: true, quantity: true, colourwayId: true, /* s2-lines-tabs */ note: true, materialText: true, shipTo: true, shipToAddressId: true, shipToAsOrder: true, request: { select: { status: true, kind: true } } }, orderBy: [{ id: 'asc' }] })
+  for (const row of rows) out.set(row.requestId, [...(out.get(row.requestId) ?? []), { orderLineId: row.orderLineId, size: row.size, quantityBefore: row.quantityBefore, quantity: row.quantity, colourwayId: row.colourwayId, note: row.note, materialText: row.materialText, shipTo: (row.shipTo ?? null) as LineShipTo | null, shipToAddressId: row.shipToAddressId, shipToAsOrder: row.shipToAsOrder }])
+  // s2-lines-tabs: the waiting changes and cancels against the order now (a production ask's cells are its own figures).
+  const live = rows.filter((row) => isWaitingRequest(row.request.status as RequestStatus) && (row.request.kind === 'CHANGE' || row.request.kind === 'CANCEL'))
+  if (live.length === 0) return out
+  const sizes = new Map<string, Map<string, number>>()
+  for (const size of await db.salesOrderLineSize.findMany({ where: { lineId: { in: [...new Set(live.map((row) => row.orderLineId))] } }, select: { lineId: true, size: true, quantity: true } })) sizes.set(size.lineId, (sizes.get(size.lineId) ?? new Map<string, number>()).set(size.size, size.quantity))
+  for (const requestId of new Set(live.map((row) => row.requestId))) out.set(requestId, cellsAsNow(out.get(requestId) ?? [], sizes))
   return out
 }
 
@@ -206,12 +223,12 @@ export interface OtherColourway {
  * a colourway made in no size is left out. Read in the tenant's scope (the catalogue is not partner-readable), for the order's
  * own lines only.
  */
-export async function readOtherColourways(db: Reader, lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string }[]): Promise<Map<string, OtherColourway[]>> {
+export async function readOtherColourways(db: Reader, partyId: string, lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string }[]): Promise<Map<string, OtherColourway[]>> {
   const out = new Map<string, OtherColourway[]>()
   if (lines.length === 0) return out
   const styleIds = [...new Set(lines.map((line) => line.styleId))]
   const styles = new Map((await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, sizes: true } })).map((row) => [row.id, row.sizes]))
-  const colourways = await db.colourway.findMany({ where: { styleId: { in: styleIds }, status: 'ACTIVE' }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  const colourways = await db.colourway.findMany({ where: { styleId: { in: styleIds }, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: partyId }] /* s2-lines-tabs (D7): never a colour made for another customer */ }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
   const variants = colourways.length === 0 ? [] : await db.variant.findMany({ where: { colourwayId: { in: colourways.map((row) => row.id) }, status: 'ACTIVE' }, select: { colourwayId: true, size: true } })
   for (const line of lines) {
     const range = styles.get(line.styleId) ?? []
@@ -231,6 +248,13 @@ export async function askedColourwayNames(db: Reader, cells: Iterable<readonly A
   return new Map((await db.colourway.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, { code: row.code, name: row.name }]))
 }
 // ── end B-PR-27a ──
+
+/** s2-lines-tabs: what each line says now of what a change may ask of it as a whole (its note, its material, its own address). */
+export async function readLineFields(db: Reader, lineIds: readonly string[]): Promise<Map<string, LineFieldsNow>> {
+  if (lineIds.length === 0) return new Map()
+  const rows = await db.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { id: true, customerNote: true, materialText: true, shipTo: true } })
+  return new Map(rows.map((row) => [row.id, { note: row.customerNote, materialText: row.materialText, shipTo: (row.shipTo ?? null) as LineShipTo | null }]))
+}
 
 /** Locks one request row for its move (FOR UPDATE: the office's answer and the customer's withdrawal wait for each other). */
 export async function lockRequest(tx: CommandTx, requestId: string): Promise<void> {
@@ -259,12 +283,17 @@ export interface AddressRow {
   readonly postalCode: string
   readonly city: string
   readonly country: string
+  // s2-lines-tabs: the rest of it, for a line's own copy.
+  readonly line2: string | null
+  readonly province: string | null
+  readonly contactName: string | null
+  readonly phone: string | null
 }
 
 /** "Warehouse Nord, Via Roma 1, 20100 Milano (IT)". */
 export const addressLabel = (row: AddressRow): string => `${row.name ? `${row.name}, ` : ''}${row.line1}, ${row.postalCode} ${row.city} (${row.country})`
 
-const ADDRESS_COLUMNS = { id: true, name: true, line1: true, postalCode: true, city: true, country: true } as const satisfies Prisma.PartyAddressSelect
+const ADDRESS_COLUMNS = { id: true, name: true, line1: true, postalCode: true, city: true, country: true, line2: true, province: true, contactName: true, phone: true } as const satisfies Prisma.PartyAddressSelect
 
 /** The party's delivery addresses in use (SHIP_TO, ACTIVE). */
 export const readShipTos = (db: Reader, partyId: string): Promise<AddressRow[]> =>
@@ -290,6 +319,8 @@ export interface ViewFacts {
   readonly orderNumber: string
   readonly customerRef: string | null
   readonly lines: ReadonlyMap<string, { readonly seq: number; readonly styleId: string; readonly colourwayId: string }>
+  /** s2-lines-tabs: what each line says now (readLineFields), beside what a change asks of it as a whole. */
+  readonly fields?: ReadonlyMap<string, LineFieldsNow> | undefined
   /** B-W2b-F14: the fee facts of the request's order (none: no fee shown). */
   readonly fee?: FeeFacts | null
   readonly names: { readonly styles: ReadonlyMap<string, { readonly code: string; readonly name: string }>; readonly colourways: ReadonlyMap<string, { readonly code: string; readonly name: string }> }
@@ -322,7 +353,9 @@ export function requestView(row: RequestRow, cells: readonly AskedCell[], facts:
     status,
     words: REQUEST_STATUS_WORDS[status],
     askedAt: toUtcIso(row.createdAt),
-    cells: [...cells]
+    // s2-lines-tabs: the rows of a line as a whole are `lineFields`, not cells.
+    cells: cells
+      .filter((cell) => lineFieldsOf(cell) === null)
       .map((cell) => {
         const line = facts.lines.get(cell.orderLineId)
         const style = line ? facts.names.styles.get(line.styleId) : undefined
@@ -332,6 +365,27 @@ export function requestView(row: RequestRow, cells: readonly AskedCell[], facts:
         return { lineId: cell.orderLineId, seq: line?.seq ?? 0, style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null, size: cell.size, before: cell.quantityBefore, asked: cell.quantity, askedColourway: cell.colourwayId ? { id: cell.colourwayId, code: asked?.code ?? '', name: asked?.name ?? '' } : null }
       })
       .sort((a, b) => a.seq - b.seq),
+    // s2-lines-tabs (plan item 8): what it asks of a line as a whole — its note ('' taken off), its material, where it goes — with what the
+    // line says now (a waiting request) beside it; null: that part is not asked.
+    lineFields: cells
+      .flatMap((cell) => {
+        const ask = lineFieldsOf(cell)
+        if (!ask) return []
+        const now = facts.fields?.get(cell.orderLineId)
+        return [
+          {
+            lineId: cell.orderLineId,
+            seq: facts.lines.get(cell.orderLineId)?.seq ?? 0,
+            note: ask.note === undefined ? null : { now: now?.note ?? null, asked: ask.note ?? '' },
+            materialText: ask.materialText === undefined ? null : { now: now?.materialText ?? null, asked: ask.materialText },
+            shipTo: ask.shipTo === undefined ? null : { now: now?.shipTo ?? null, asked: ask.shipTo === 'AS_ORDER' ? null : ask.shipTo.copy, addressId: ask.shipTo === 'AS_ORDER' ? null : ask.shipTo.addressId },
+          },
+        ]
+      })
+      .sort((a, b) => a.seq - b.seq),
+    // s2-lines-tabs (review 8): the change it took in, or the one that took it in ("Added to your next request").
+    addsToId: row.addsToId,
+    addedTo: row.addedBy[0] ? { requestId: row.addedBy[0].id, words: ADDED_TO_WORDS } : null,
     wholeOrder: summary.wholeOrder,
     requestedDate: dayOrNull(row.requestedDate),
     shipTo: row.shipToAddressId ? { id: row.shipToAddressId, label: shipTo ? addressLabel(shipTo) : row.shipToAddressId } : null,
@@ -435,10 +489,10 @@ export function keptImpactOf(value: Prisma.JsonValue | null) {
   return Array.isArray(kept.frozen) && Array.isArray(kept.notes) && typeof kept.words === 'object' && kept.words !== null ? impactOut(kept as Impact) : null
 }
 
-/** A cancel fee as the answers carry it: the amounts are prices (dropped for a reader without the grain). */
+/** A cancel fee as the answers carry it: the percent, its words and the amounts are prices (dropped for a reader without the grain). */
 export const feeView = (fee: CancelFee) => ({
-  pct: fee.pct,
-  words: fee.words,
+  pct: asMoney('price', fee.pct),
+  words: asMoney('price', fee.words),
   currency: fee.currency,
   lines: fee.lines.map((line) => ({ lineId: line.lineId, seq: line.seq, fee: asMoney('price', line.fee) })),
   totalFee: asMoney('price', fee.totalFee),

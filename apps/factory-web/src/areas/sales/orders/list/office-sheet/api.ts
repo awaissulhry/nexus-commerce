@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
+import { waitCountsField } from '../../../../../lib/order-waits/schema' // N14 (Session 3 PR 2)
 
 /**
  * owb-of3 — the office Orders sheet's reads and its few own writes, with the web's own zod schemas (unknown keys dropped; a field
@@ -71,6 +73,13 @@ export const sheetNewsSchema = z.object({
   label: z.enum(['RECEIVED', 'WAITS']).nullable(),
   next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
   paymentNotices: z.number(),
+  // s3-after-print (N11): the customer changed a file after the print, not seen yet. Absent: an older answer (no chip).
+  fileChangedAfterPrint: z.boolean().optional().catch(undefined),
+  // N15 (owner round 2026-12-17, Session 3 PR 2; contract § 9.2): why the row is bold for this person — the customer sent it, its files, its
+  // messages since they last opened it. Absent: an older answer (then `unread`, the chat's own count, as before).
+  newOrder: z.boolean().optional().catch(undefined),
+  newFiles: z.number().optional().catch(undefined),
+  newMessages: z.number().optional().catch(undefined),
 })
 export type SheetNews = z.infer<typeof sheetNewsSchema>
 
@@ -83,6 +92,10 @@ export const sheetRowSchema = z.object({
   /** owr-s2-37b (look round 6, C-name): + tradeName — the customer's short name (additive; null or absent: none, the legal `name` then). */
   party: z.object({ id: z.string(), code: z.string(), name: z.string(), tradeName: z.string().nullable().optional() }),
   life: z.enum(ORDER_LIFE),
+  /** N16 (owner round 2026-12-17, Session 3): ORDER only — the life shown was set by hand; the facts' own life beside it. Absent: none. */
+  byHand: z.object({ factsLife: z.enum(ORDER_LIFE) }).nullable().default(null),
+  /** N16: ORDER only — the order's real status (the facts): what Move to a step… offers and says. Null or absent: not offered. */
+  factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: z.string().nullable(),
   promised: z.string().nullable(),
   daysLate: z.number().nullable(),
@@ -100,6 +113,12 @@ export const sheetRowSchema = z.object({
   departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().default(null),
   /** owb-of-wf2 (W3): the List's "Last change" — when, and who as the order page names them. */
   lastChange: z.object({ at: z.string(), by: z.object({ kind: z.enum(['OFFICE', 'CUSTOMER', 'FLOOR', 'SYSTEM']), name: z.string().nullable() }) }).nullable().default(null),
+  /** N15 (contract § 9.2): something new since this person last opened it — the row is bold. */
+  unread: z.boolean().default(false).catch(false),
+  /** N32: the first words of the customer's message (at most 120 characters); null: none. */
+  snippet: z.string().nullable().default(null).catch(null),
+  /** N14: how many things wait for this reader's side, and on the other (the window's rows, counted by the server). */
+  ...waitCountsField,
 })
 export type SheetRowRead = z.infer<typeof sheetRowSchema>
 
@@ -121,12 +140,14 @@ export interface SheetQuery {
   readonly limit?: number
   /** owb-of-wf2 (W1): under All, the withdrawn orders too (the Sheet's Withdrawn chip; the List always). */
   readonly withdrawn?: boolean
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 /** One page of the sheet (at most 100); the withdrawn orders only on ask, under All (hidden by default). */
 export function readSheet(api: ApiClient, query: SheetQuery, signal?: AbortSignal): Promise<SheetAnswer> {
   return api.get('/sales/orders/sheet', {
-    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, withdrawn: query.withdrawn && query.life === 'all' ? 'true' : undefined },
+    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, withdrawn: query.withdrawn && query.life === 'all' ? 'true' : undefined, f: query.f || undefined },
     schema: sheetAnswerSchema,
     signal,
   })

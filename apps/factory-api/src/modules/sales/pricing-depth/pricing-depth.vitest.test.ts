@@ -12,7 +12,7 @@ import { customerQuoteOf, type CustomerQuoteInput } from '../quotes/frozen'
 // A Prisma Decimal as the builder reads it (its text, and a rate's two places).
 const decimal = (value: string) => ({ toString: () => value, toFixed: (places: number) => (places === 2 && !value.includes('.') ? `${value}.00` : value) })
 const input = (showDiscount?: boolean): CustomerQuoteInput => ({
-  quote: { number: 'Q-2026-0001', customerRef: null },
+  quote: { customerSeq: 1, customerRef: null }, // Q2 = A (next round PR-12): the customer's own number, never the office's
   version: {
     revision: 1,
     currency: 'EUR',

@@ -544,3 +544,67 @@ describe('owr-s1-1: a factory writer not given to the customer is "The factory" 
   })
 })
 // ── end owr-s1-1 ──
+
+// ── session 6 (Owner round 2026-12-17, N22): a quote's and an invoice's conversation asks the reader's price right (../records portalReadsThread) ──
+describe('session 6 (N22): a quote’s and an invoice’s conversation is for a portal person who sees prices', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let designer: Browser
+  let designerId = ''
+  const papers: { type: 'Quote' | 'Invoice'; id: string; number: string }[] = []
+
+  beforeAll(async () => {
+    freshGuard(h)
+    const person: Person = { id: newId(), email: `designer.n22.${NS}@example.com`, name: 'Made-up Designer Dina' }
+    designerId = person.id
+    await inTenant(h, world, async (client) => {
+      await client.user.create({ data: { id: person.id, email: person.email, displayName: person.name, status: 'ACTIVE', audience: 'PARTNER', partyId: world.p1, partnerKind: 'CUSTOMER', locale: 'en' }, select: { id: true } })
+      const roles = await client.role.findMany({ where: { audience: 'PARTNER', key: { in: ['customer-designer', 'partner-comment'] } }, select: { id: true } })
+      expect(roles.length).toBe(2)
+      for (const role of roles) {
+        await client.roleAssignment.create({ data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      }
+    })
+    designer = await signIn(h, world, person)
+    for (const [type, number] of [
+      ['Quote', 'SEED-Q-0001'],
+      ['Invoice', 'FT-2026-00001'],
+    ] as const) {
+      const id = await idOf(type, number)
+      await officeWrites(type, id)
+      papers.push({ type, id, number })
+    }
+  }, 600_000)
+
+  it('the Designer: both are not found, as a record that does not exist — to read and to write', async () => {
+    for (const { type, id, number } of papers) {
+      const read = await thread(designer, type, id)
+      expect(read.status, `${type}: ${JSON.stringify(read.body)}`).toBe(404)
+      const unknown = await thread(designer, type, newId())
+      expect(unknown.status, type).toBe(404)
+      expect(read.body.error.message, type).toBe(unknown.body.error.message)
+      expect(JSON.stringify(read.body), type).not.toContain(number)
+      const before = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "AuditLog" WHERE action = $1 AND "actorId" = $2', ['portal.postMessage', designerId]))[0]!.n
+      expect((await post(designer, type, id, { body: 'Made-up N22: is this the last price?' }, newId())).status, type).toBe(404)
+      expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "AuditLog" WHERE action = $1 AND "actorId" = $2', ['portal.postMessage', designerId]))[0]!.n, type).toBe(before)
+    }
+    // The control: the same Designer opens the order's conversation.
+    expect((await thread(designer, 'SalesOrder', await idOf('SalesOrder', 'SEED-SO-0001'))).status).toBe(200)
+  })
+
+  it('the Designer’s list holds neither; the Buyer’s holds both and opens them', async () => {
+    const listed = async (browser: Browser): Promise<string[]> => {
+      const answer = await browser.get('/portal/threads?limit=50')
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      return (answer.body.conversations as Json[]).map((entry) => entry.record.id as string)
+    }
+    const [mine, theirs] = [await listed(designer), await listed(buyer)]
+    for (const { type, id } of papers) {
+      expect(mine, type).not.toContain(id)
+      expect(theirs, type).toContain(id)
+      const read = await thread(buyer, type, id)
+      expect(read.status, `${type}: ${JSON.stringify(read.body)}`).toBe(200)
+      expect(JSON.stringify(read.body.messages), type).toContain('Your order is confirmed; it ships next week.')
+    }
+    expect(mine).toContain(await idOf('SalesOrder', 'SEED-SO-0001'))
+  })
+})
+// ── end session 6 ──

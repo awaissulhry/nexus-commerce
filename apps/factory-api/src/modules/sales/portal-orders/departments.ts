@@ -40,7 +40,8 @@ export interface OrderDepartment {
 const NO_BAR: ReadonlySet<string> = new Set(['CANCELLED']) // owr-s2-26: PENDING_APPROVAL draws its bar (see the file's head)
 const MADE: ReadonlySet<string> = new Set(['READY', 'SHIPPED', 'DELIVERED', 'CLOSED'])
 /** owb-po-lms3: a work order the floor works on now, and one whose work is done. */
-const LIVE_WORK: ReadonlySet<string> = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
+export const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+const LIVE: ReadonlySet<string> = new Set(LIVE_WORK)
 const DONE_WORK: ReadonlySet<string> = new Set(['COMPLETED', 'CLOSED'])
 
 /** The departments of a list of routes, each once, in the order they first come (owr-s2-where-tiles: the portal's production read too). */
@@ -93,7 +94,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
   if (orders.length === 0) return out
   const going = orders.filter((order) => !NO_BAR.has(order.status))
   const parties = [...new Set(going.map((order) => order.partyId))]
-  const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) } } } }, now) : { facts: [], departments: [] }
+  const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now) : { facts: [], departments: [] }
   const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))
   // gh-s4 (speed sweep S3): the orders with no basket read their lines' routes and their work orders together (one read of
   // each kind for the page, not ~15 reads per order).
@@ -101,7 +102,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
   const routesOf = await lineRouteFactsOf(client, bare.map((order) => order.id))
   const routeOf = new Map(bare.map((order) => [order.id, [...new Set((routesOf.get(order.id) ?? []).flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]]))
   const routed = bare.filter((order) => routeOf.get(order.id)!.length > 0)
-  const cells = routed.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLine: { orderId: { in: routed.map((order) => order.id) } }, workOrder: { status: { not: 'CANCELLED' } } }, select: { workOrderId: true, salesOrderLine: { select: { orderId: true } }, workOrder: { select: { partyId: true, status: true } } } })
+  const cells = routed.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLine: { orderId: { in: routed.map((order) => order.id) }, takenOut: false }, workOrder: { status: { not: 'CANCELLED' } } }, select: { workOrderId: true, salesOrderLine: { select: { orderId: true } }, workOrder: { select: { partyId: true, status: true } } } })
   for (const order of orders) {
     if (NO_BAR.has(order.status)) {
       out.set(order.id, null)
@@ -124,7 +125,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
     // Its own customer's work orders (not CANCELLED) with a cell of one of its lines, each once.
     const work = [...new Map(cells.filter((cell) => cell.salesOrderLine?.orderId === order.id && cell.workOrder.partyId === order.partyId).map((cell) => [cell.workOrderId, { status: cell.workOrder.status }])).values()]
     const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
-    const started = work.some((row) => LIVE_WORK.has(row.status))
+    const started = work.some((row) => LIVE.has(row.status))
     out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))
   }
   return out

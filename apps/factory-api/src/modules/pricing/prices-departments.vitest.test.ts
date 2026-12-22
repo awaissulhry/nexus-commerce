@@ -54,7 +54,7 @@ describe('owr-s4-20d — the ONE department rule on the Prices reads', () => {
     expect(between('export async function readPortalPrices(', 'export async function readOfficeNotEqual(')).toContain('return withLineWhere(withDepartments(view, await portalDepartments(reader, shownOrders(view, built), now)), await portalLineWhere(reader, shownOrders(view, built), now), \'portal\')')
     // the ONE count and the build never read a department
     expect(between('export async function notEqualCount(', 'function officeOf(')).not.toMatch(/[Dd]epartments/)
-    expect(between('export async function buildPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]epartments/)
+    expect(between('export async function readPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]epartments/)
     expect(between('export async function builtLineOf(', 'export function ownPriceProblem(')).not.toMatch(/[Dd]epartments/)
   })
 })

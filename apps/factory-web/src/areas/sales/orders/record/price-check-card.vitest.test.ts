@@ -29,11 +29,13 @@ const draw = (model: OrderRecordModel, locale: Locale = 'en') =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['orders', 'shell']) }, createElement(PriceCheckSection, { order: ORDER, model })))
 
 describe('F-CP-142: who reads the card, and when', () => {
-  it('only a price holder, while Money shows: anyone else is held in words and nothing is asked', () => {
+  it('only a price holder, while Money or Lines shows (the grid\'s brand price): anyone else is held in words and nothing is asked', () => {
     expect(asksPriceCheck({ price: true }, 'money')).toBe(true)
-    expect(asksPriceCheck({ price: true }, 'lines')).toBe(false)
+    expect(asksPriceCheck({ price: true }, 'lines')).toBe(true)
+    expect(asksPriceCheck({ price: true }, 'overview')).toBe(false)
     // As Sales worker (no price grain since B-CP-011) and as Production manager: no read at all.
     expect(asksPriceCheck({ price: false }, 'money')).toBe(false)
+    expect(asksPriceCheck({ price: false }, 'lines')).toBe(false)
     expect(asksPriceCheck(canOf('manager'), 'money')).toBe(false)
     expect(BRAND_PRICE_EVENT).toBe('sales_order.brand_price_changed')
   })

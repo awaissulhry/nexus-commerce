@@ -132,7 +132,7 @@ export default defineRoutes('payments', manifest, async (app) => {
   app.get('/payments/link/pay/intents/:intentId', { schema: linkIntentContract }, async (request) => linkIntent(request, request.params.intentId))
 
   // The customer portal (Finance and Admin): open items, the statement, pay.
-  app.get('/portal/payments/open-items', { schema: portalOpenItemsContract }, async (request) => portalOpenItems(request, officeAuthOf(app).clock.now()))
+  app.get('/portal/payments/open-items', { schema: portalOpenItemsContract }, async (request) => portalOpenItems(request, officeAuthOf(app).clock.now(), request.query.f))
 
   app.get('/portal/payments/statement', { schema: portalStatementContract }, async (request) => portalStatement(request, request.query))
 
@@ -153,7 +153,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.get('/payments/bank/statements', { schema: listStatementsContract }, async (request) => listStatements(request, request.query))
 
-  app.get('/payments/bank/statements/:statementId', { schema: getStatementContract }, async (request) => getStatement(request, request.params.statementId))
+  app.get('/payments/bank/statements/:statementId', { schema: getStatementContract }, async (request) => getStatement(request, request.params.statementId, request.query))
 
   app.post('/payments/bank/statements/uploads', { schema: announceStatementContract }, async (request, reply) => reply.code(201).send(await announceStatement(request, request.body, idempotencyKeyFrom(request))))
 

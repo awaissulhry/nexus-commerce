@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Download, Pencil, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -20,6 +20,9 @@ import { UsedMeter } from './UsedMeter'
 import '../credit.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+// N33: the filter bar.
+import { CREDIT_LIMIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 /** SCR-151 sec:credit — Credit limits' view model (the view draws it and fetches nothing). */
 export interface CreditLimitsModel {
@@ -28,6 +31,8 @@ export interface CreditLimitsModel {
   /** Today in Rome (the export's file name). */
   readonly today: string
   readonly view: LimitView
+  /** N33: the filter bar's term. */
+  readonly filter?: string
   readonly q: string | null
   /** The limits of the address (null while they read). */
   readonly limits: CreditLimits | null
@@ -52,6 +57,7 @@ export interface CreditLimitsModel {
 
 export interface CreditLimitsActions {
   onView?: (view: LimitView) => void
+  onFilter?: (term: string) => void
   onSearch?: (text: string) => void
   onRetry?: () => void
   onMore?: () => void
@@ -155,12 +161,6 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
         </span>
       )
     }
-    const ChangeCell = ({ data }: ICellRendererParams<LimitRow>) =>
-      data ? (
-        <Button size="sm" heldReason={!data.mayChange ? t('held.change', { right: rightRef('sales.credit.limits') }) : changeHeld} aria-label={`${t('action.change')} · ${data.party.name}`} onClick={() => actions?.onOpenChange?.(data)}>
-          <Pencil size={13} aria-hidden /> {t('action.change')}
-        </Button>
-      ) : null
     return [
       { colId: 'customer', headerName: t('col.customer'), minWidth: 200, flex: 1.6, cellRenderer: CustomerCell },
       ...(can.price
@@ -172,7 +172,19 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
           ]
         : []),
       { colId: 'held', headerName: t('col.held'), minWidth: 190, flex: 1.2, cellRenderer: HeldCell },
-      { colId: 'change', headerName: t('col.change'), minWidth: 150, flex: 0.7, cellRenderer: ChangeCell },
+      actionsColumn<LimitRow>({
+        primary: {
+          id: 'change',
+          label: (
+            <>
+              <Pencil size={13} aria-hidden /> {t('action.change')}
+            </>
+          ),
+          onClick: (data: LimitRow) => actions?.onOpenChange?.(data),
+          disabled: (data: LimitRow) => (!data.mayChange ? t('held.change', { right: rightRef('sales.credit.limits') }) : changeHeld),
+          ariaLabel: (data: LimitRow) => `${t('action.change')} · ${data.party.name}`,
+        },
+      }),
     ]
   }, [t, locale, can.price, changeHeld, model.prefix, actions])
 
@@ -221,7 +233,7 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
   ) : undefined
   const state = model.problem ? (
     <EmptyState title={t('failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     filtered ? (
       <EmptyState
         title={t('noMatch.title')}
@@ -285,6 +297,12 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
         count={rows ? t('count', { count: model.limits?.count ?? rows.length }) : '—'}
         search={search}
         tools={chips}
+        filter={listFilter(CREDIT_LIMIT_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { held: (value) => t(`waits.${value}`) },
+          labels: { held: t('col.held') },
+        })}
         selection={{
           selected,
           onChange: setSelected,

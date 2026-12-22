@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { pinProblems, PIN_RULES } from '@nexus/factory-domain/auth/floor/pin'
+import { CATALOGUE, URDU } from '../lib/i18n/messages'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { readScan } from './scan/scan-model'
 import { taskForScan } from './tasks/routes'
-import { enrolmentCodeOf, floorLocale, homeTiles, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
+import { enrolmentCodeOf, floorLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
 
 const OPERATOR = ['floor.work', 'print.view', 'print.labels', 'inventory.locations.view', 'inventory.transfer', 'inventory.issue', 'production.cut', 'production.bundles', 'production.scan', 'shipping.pack']
 
@@ -298,10 +301,12 @@ describe('the worker notice\'s pages', () => {
 })
 
 describe('idle sign-out and the new PIN', () => {
-  it('warns 30 seconds before the site\'s idle minutes end, never before a minute', () => {
+  // Fix round 21 Dec (FR-8, R3 #10): a 1-minute site signs out after exactly 1 minute (30 s of quiet + the 30-second countdown), no longer 90 s.
+  it('warns 30 seconds before the site\'s idle minutes end, never before 30 seconds; the sign-out comes at exactly the idle minutes', () => {
     expect(idleWarnAfterMs(10)).toBe(10 * 60_000 - 30_000)
-    expect(idleWarnAfterMs(1)).toBe(60_000)
+    expect(idleWarnAfterMs(1)).toBe(30_000)
     expect(idleWarnAfterMs(Number.NaN)).toBe(10 * 60_000 - 30_000)
+    for (const minutes of [1, 2, 4, 10, 120]) expect(idleWarnAfterMs(minutes) + IDLE_WARN_MS, `${minutes} min`).toBe(minutes * 60_000)
   })
 
   it('says the two rules before the API checks the rest', () => {
@@ -310,6 +315,57 @@ describe('idle sign-out and the new PIN', () => {
     expect(newPinProblem('123456')).toBe('run')
     expect(newPinProblem('987654')).toBe('run')
     expect(newPinProblem('482913')).toBeNull()
+  })
+
+  // Fix round 21 Dec (FR-5, R3 #13): the pad runs the API's OWN rules (factory-domain auth/floor/pin-rules) at the first typing and names
+  // the reason — a PIN the API refuses is never found only after it was typed twice ("too easy to guess").
+  it('agrees with the API\'s rules on a table of PINs, and names the first rule each breaks', () => {
+    const table: readonly [string, string | null, string | null][] = [
+      ['482913', null, null],
+      ['730561', null, null],
+      ['905218', null, null],
+      ['12345', null, 'length'],
+      ['111111', null, 'repeat'],
+      ['000000', null, 'repeat'],
+      ['121212', null, 'repeat'],
+      ['123123', null, 'repeat'],
+      ['123456', null, 'run'],
+      ['987654', null, 'run'],
+      ['890123', null, 'run'],
+      ['123321', null, 'mirror'],
+      ['112233', null, 'common'],
+      ['159753', null, 'common'],
+      ['482913', 'E-482913', 'employee'],
+      ['482913', 'SEED-A1-1', null],
+      ['482913', '7', null],
+    ]
+    for (const [pin, employeeCode, rule] of table) {
+      expect(newPinProblem(pin, employeeCode), `${pin} ${employeeCode ?? ''}`).toBe(rule)
+      // the same verdict as the API's (pin.ts re-exports the rules): refused there exactly when the pad names a reason
+      expect(pinProblems(pin, { employeeCode }).length > 0, `${pin} ${employeeCode ?? ''}`).toBe(rule !== null)
+    }
+    // no employee number known (an older API): the pad passes it, the API still checks it
+    expect(newPinProblem('482913')).toBeNull()
+  })
+
+  it('every reason the pad names has its words in en, it and ur; the short rules line stays as it was (floor pages stay short)', () => {
+    for (const locale of ['en', 'it', 'ur'] as const) {
+      const words = (locale === 'ur' ? URDU : CATALOGUE[locale]).floor!
+      for (const rule of PIN_RULES.filter((rule) => rule !== 'length')) expect(words[`signIn.change.problem.${rule}`], `${locale} ${rule}`).toBeTruthy()
+      expect(words['signIn.change.problem.same'], locale).toBeTruthy()
+    }
+    expect(CATALOGUE.en.floor!['signIn.change.rules']).toBe('Six digits. Not one digit six times, not digits in a row (like 123456), not your employee number.')
+    expect(CATALOGUE.en.floor!['signIn.change.problem.repeat']).toBe('Not the same digits over and over (like 111111 or 121212). Choose another.')
+    expect(CATALOGUE.en.floor!['signIn.change.problem.employee']).toBe('Not your employee number. Choose another.')
+    expect(CATALOGUE.it.floor!['signIn.change.problem.employee']).toBe('Non il tuo numero di matricola. Scegline un altro.')
+  })
+
+  it('the PIN step names the reason after the FIRST typing, with the worker\'s own employee number (GET /floor/me)', () => {
+    const signIn = readFileSync(new URL('./sign-in/SignIn.tsx', import.meta.url), 'utf8')
+    expect(signIn).toContain('const rule = newPinProblem(pin, me?.worker.employeeCode)')
+    expect(signIn).toContain("if (rule && rule !== 'length') {")
+    expect(signIn).toContain("return setChangeProblem('same')")
+    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('const meWorker = workerRef.extend({ employeeCode: z.string().nullable().optional() })')
   })
 
   it('names the letters of the roster for the letter strip', () => {

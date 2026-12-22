@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck, X } from 'lucide-react'
+import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -17,8 +17,13 @@ import { dash, Freshness, NoAccess, NoticeBanner, PageHead, StepUpDialog } from 
 import type { StepUpState } from '../../_shared/hooks'
 import type { InspectionRow, Release } from '../api'
 // B-W2b-127: incoming and in-line rows in the one list, the kind chips, the report verbs and Print N reports.
-import { finalRowsOf, KINDS, kindChipHeld, lotOf, numberOf, otherStatusOf, planOf, printHeld, reportAddress, reportHeld, rowHref, sampleOf, subjectOf, unionRows, viewJoins, type Kind, type ListRow } from '../depth/model'
+import { finalRowsOf, KINDS, kindsRead, lotOf, numberOf, otherStatusOf, planOf, printHeld, reportAddress, reportHeld, rowHref, sampleOf, subjectOf, unionRows, viewJoins, type ListRow } from '../depth/model'
 import { DepthMessages, KindTag, useDepthT, useSay } from '../depth/parts'
+// N33: the filter bar, one above the page's three grids.
+import { INSPECTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
+import { hiddenFields, INSPECTION_BAR, kindsLeft } from '../bar'
 import { AssignDialog } from './AssignDialog'
 import { DueDialog } from './DueDialog'
 import {
@@ -70,8 +75,9 @@ export interface InspectionsListActions {
   onOpenLot?: (lot: Lot) => void
   onRetryRelease?: () => void
   onExport?: (kind: 'inspections' | 'releases' | 'lots', ids: readonly string[]) => void
-  /** B-W2b-127: the kind chips (`?kind=`), Print N reports (a new tab), a part of the list read again. */
-  onKind?: (kind: 'all' | Kind) => void
+  /** N33: the filter bar's term changed. */
+  onFilter?: (term: string) => void
+  /** B-W2b-127: Print N reports (a new tab), a part of the list read again. */
   onPrintReports?: (ids: readonly string[]) => void
   onRetryPart?: (part: 'incoming' | 'inline') => void
   onOpenEntry?: (entry: ListRow) => void
@@ -147,7 +153,6 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
   const depth = model.depth
   const dialog = model.dialog ?? null
   const kind = viewKind(model.view)
-  const kindFilter = model.kind ?? 'all'
   const sees = { inspectionsView: can.inspectionsView, incomingView: depth?.incomingView ?? false, inprocessView: depth?.inprocessView ?? false }
   const open = (next: ListDialog | null) => actions?.onDialog?.(next)
   // W2a: New inspection has kinds (a final one, an incoming lot, a return); it is held only when none is open to this person.
@@ -273,7 +278,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const DueCell = ({ data: entry }: ICellRendererParams<ListRow>) => {
       if (!entry) return null
       if (entry.kind !== 'FINAL') {
-        const dueAt = entry.kind === 'INCOMING' ? entry.row.dueAt : null
+        const dueAt = entry.row.dueAt
         return <span className={dueAt ? 'fw-q-num' : 'fw-q-hint'}>{dueAt ? formatDateTime(dueAt, { locale }) : '—'}</span>
       }
       const data = entry.row
@@ -323,63 +328,10 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const InspectorCell = ({ data }: ICellRendererParams<ListRow>) =>
       data ? <span>{data.kind === 'FINAL' ? t(whoKey(data.row.inspector, model.me).key) : data.kind === 'INCOMING' && data.row.status === 'DECIDED' ? td(data.row.inspectorKind === 'FLOOR' ? 'who.bench' : 'who.office') : '—'}</span> : null
     const DecidedCell = ({ data }: ICellRendererParams<ListRow>) => {
-      const at = data?.kind === 'FINAL' ? data.row.decidedAt : data?.kind === 'INLINE' ? data.row.decidedAt : null
+      const at = data?.row.decidedAt ?? null
       return data ? <span>{dash(at ? formatDateTime(at, { locale }) : null)}</span> : null
     }
-    const ActionsCell = ({ data: entry }: ICellRendererParams<ListRow>) => {
-      if (!entry) return null
-      const href = rowHref(model.prefix, entry)
-      const name = say(numberOf(entry))
-      if (entry.kind !== 'FINAL')
-        return (
-          <Menu
-            align="right"
-            label={<MoreHorizontal size={16} aria-hidden />}
-            triggerProps={{ 'aria-label': t('row.menu', { name }) }}
-            items={[
-              { id: 'open', label: t('row.open'), href },
-              { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
-              { id: 'sep-copy', separator: true },
-              { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(name) },
-            ]}
-          />
-        )
-      const data = entry.row
-      const reportReason = reportHeld(entry)
-      return (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { name: data.label }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href },
-            { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
-            ...(data.toRelease > 0 && !data.onHold ? [{ id: 'release', label: t('row.release'), href: `${href}?tab=decision` }] : []),
-            { id: 'sep-w2a', separator: true },
-            {
-              id: 'assign',
-              label: t('assign.menu'),
-              onSelect: () => live.current.actions?.onAssign?.([data]),
-              disabled: !can.inspectionsRecord || assignRowHeld(data) !== null,
-              description: !can.inspectionsRecord ? t('assign.held.noRight') : assignRowHeld(data) ? t(assignRowHeld(data)!) : undefined,
-            },
-            { id: 'hold', label: t('row.placeHold'), onSelect: () => live.current.actions?.onPlaceHold?.(data), disabled: !can.holdsPlace, description: can.holdsPlace ? undefined : t('held.noHoldPlace') },
-            { id: 'ncr', label: t('row.createNcr'), onSelect: () => live.current.actions?.onRaiseNcr?.(data), disabled: !can.ncrRaise, description: can.ncrRaise ? undefined : t('raiseNcr.held.noRight') },
-            // B-W2b-127 (design qi-grid row verbs): Report PDF and Share report link, each in the report window (a new tab).
-            { id: 'sep-report', separator: true },
-            reportReason
-              ? { id: 'report', label: td('row.report'), disabled: true, description: td(reportReason), icon: <FileText size={14} aria-hidden /> }
-              : { id: 'report', label: td('row.report'), href: reportAddress(model.prefix, data.id), target: '_blank' as const, icon: <FileText size={14} aria-hidden /> },
-            reportReason
-              ? { id: 'share', label: td('row.share'), disabled: true, description: td(reportReason) }
-              : { id: 'share', label: td('row.share'), href: reportAddress(model.prefix, data.id, { share: true }), target: '_blank' as const },
-            { id: 'sep-copy', separator: true },
-            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.label) },
-          ]}
-        />
-      )
-    }
-    const column = (colId: string, header: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<ListRow> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ListRow> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -404,7 +356,47 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       column('released', t('col.released'), ReleasedCell, { flex: 1.2, minWidth: 150 }),
       column('inspector', t('col.signedBy'), InspectorCell, { flex: 1, minWidth: 120 }),
       column('decided', t('col.decided'), DecidedCell, { flex: 1.1, minWidth: 140 }),
-      { ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<ListRow>({
+        items: (entry) => {
+          const href = rowHref(model.prefix, entry)
+          const name = say(numberOf(entry))
+          if (entry.kind !== 'FINAL')
+            return [
+              { id: 'open', label: t('row.open'), href },
+              { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
+              { id: 'sep-copy', separator: true },
+              { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(name) },
+            ]
+          const data = entry.row
+          const reportReason = reportHeld(entry)
+          return [
+            { id: 'open', label: t('row.open'), href },
+            { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
+            ...(data.toRelease > 0 && !data.onHold ? [{ id: 'release', label: t('row.release'), href: `${href}?tab=decision` }] : []),
+            { id: 'sep-w2a', separator: true },
+            {
+              id: 'assign',
+              label: t('assign.menu'),
+              onSelect: () => live.current.actions?.onAssign?.([data]),
+              disabled: !can.inspectionsRecord || assignRowHeld(data) !== null,
+              description: !can.inspectionsRecord ? t('assign.held.noRight') : assignRowHeld(data) ? t(assignRowHeld(data)!) : undefined,
+            },
+            { id: 'hold', label: t('row.placeHold'), onSelect: () => live.current.actions?.onPlaceHold?.(data), disabled: !can.holdsPlace, description: can.holdsPlace ? undefined : t('held.noHoldPlace') },
+            { id: 'ncr', label: t('row.createNcr'), onSelect: () => live.current.actions?.onRaiseNcr?.(data), disabled: !can.ncrRaise, description: can.ncrRaise ? undefined : t('raiseNcr.held.noRight') },
+            // B-W2b-127 (design qi-grid row verbs): Report PDF and Share report link, each in the report window (a new tab).
+            { id: 'sep-report', separator: true },
+            reportReason
+              ? { id: 'report', label: td('row.report'), disabled: true, description: td(reportReason), icon: <FileText size={14} aria-hidden /> }
+              : { id: 'report', label: td('row.report'), href: reportAddress(model.prefix, data.id), target: '_blank' as const, icon: <FileText size={14} aria-hidden /> },
+            reportReason
+              ? { id: 'share', label: td('row.share'), disabled: true, description: td(reportReason) }
+              : { id: 'share', label: td('row.share'), href: reportAddress(model.prefix, data.id, { share: true }), target: '_blank' as const },
+            { id: 'sep-copy', separator: true },
+            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.label) },
+          ]
+        },
+        menuLabel: (entry) => t('row.menu', { name: entry.kind === 'FINAL' ? entry.row.label : say(numberOf(entry)) }),
+      }),
     ]
     // The cells close over the words, the person and their rights: a change of language rebuilds them.
   }, [t, td, say, locale, model.prefix, model.me, can.inspectionsRecord, can.holdsPlace, can.ncrRaise, model.people, model.marks])
@@ -441,20 +433,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const ByCell = ({ data }: ICellRendererParams<Release>) => (data ? <span>{t(whoKey(data.releasedBy, model.me).key)}</span> : null)
     const SecondCell = ({ data }: ICellRendererParams<Release>) =>
       data ? <span className="fw-q-hint">{data.secondPerson.reasons.length === 0 ? t('list.alone') : data.secondPerson.reasons.map((reason) => t(`secondPersonShort.${reason}`)).join(' · ')}</span> : null
-    const ActionsCell = ({ data }: ICellRendererParams<Release>) =>
-      data ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { name: data.releaseNumber ?? data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), onSelect: () => live.current.actions?.onOpenRelease?.(data.id) },
-            { id: 'inspection', label: t('row.openInspection'), href: inspectionHref(data.inspectionId) },
-            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.releaseNumber ?? data.number) },
-          ]}
-        />
-      ) : null
-    const column = (colId: string, header: string, cellRenderer: ColDef<Release>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Release> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<Release>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Release> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -468,7 +447,14 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       column('hold', t('col.onHold'), HoldCell, { flex: 1, minWidth: 130 }),
       column('by', t('col.releasedBy'), ByCell, { flex: 1, minWidth: 120 }),
       column('second', t('col.secondPerson'), SecondCell, { flex: 1.4, minWidth: 170 }),
-      { ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Release>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), onSelect: () => live.current.actions?.onOpenRelease?.(data.id) },
+          { id: 'inspection', label: t('row.openInspection'), href: inspectionHref(data.inspectionId) },
+          { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.releaseNumber ?? data.number) },
+        ],
+        menuLabel: (data) => t('row.menu', { name: data.releaseNumber ?? data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.me])
 
@@ -542,32 +528,24 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       onSelect: () => actions?.onView?.(view),
     })),
   ]
-  // B-W2b-127 (design qi-grid filter row "Kind (Incoming · In-line · Final · Return) first"): the kinds this person sees, in the
-  // views that read them; elsewhere one line says why only final inspections are listed. Returns are graded on the return.
-  const kindsShown = KINDS.filter((entry) => kindChipHeld(entry, 'all', sees) === null)
-  const kindChips =
-    kind !== 'inspections' || kindsShown.length < 2 ? null : viewJoins(model.view) ? (
-      <span className="fw-q-chips" role="group" aria-label={td('kind.label')}>
-        {kindsShown.map((entry) => (
-          <FilterChip key={entry} pressed={kindFilter === entry} onClick={() => actions?.onKind?.(kindFilter === entry ? 'all' : entry)}>
-            {td(`kind.${entry}`)}
-          </FilterChip>
-        ))}
-      </span>
-    ) : (
-      <span className="fw-q-hint">{td('kind.held.view')}</span>
-    )
+  // N33: the fields the rows of this grid have; a filter only some kinds of rows can answer says which rows are left.
+  const address = { view: model.view, open: model.open?.id ?? null, f: model.f ?? '' }
+  const term = INSPECTION_BAR.term(address)
+  const bar = listFilter(INSPECTION_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onFilter?.(next),
+    words: { kind: (value) => td(`kind.${value}`), status: (value) => (value === 'AMBER' ? td('outcome.AMBER') : t(`status.${value}`)) },
+    hide: hiddenFields(model.view, term, model.oneSite ?? false),
+    drawn: true,
+  })
+  const kindsSeen = kindsRead(model.view, KINDS, sees)
+  const left = kind === 'inspections' && viewJoins(model.view) ? kindsLeft(term, kindsSeen) : null
+  const listed = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
+  const hint = kind !== 'inspections' || (viewJoins(model.view) && !left) ? null : !left ? td('kind.held.view') : left.length === 0 ? td('kind.nothing') : td('kind.only', { kinds: listed(left.map((entry) => td(`kind.${entry}`))) })
   const tools = (
     <>
       <Menu label={t('list.rows', { view: model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`) })} items={viewItems} />
-      {model.view !== 'all' && (
-        <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          <FilterChip pressed onClick={() => actions?.onView?.('all')} aria-label={t('list.removeFilter', { name: model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`) })}>
-            {model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`)} <X size={12} aria-hidden />
-          </FilterChip>
-        </span>
-      )}
-      {kindChips}
+      {hint && <span className="fw-q-hint">{hint}</span>}
     </>
   )
   const moreItems: MenuItemDef[] = [
@@ -622,7 +600,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
         </Button>
       }
     />
-  ) : read.value !== null && rows.length === 0 ? (
+  ) : read.value !== null && rows.length === 0 && !model.f ? (
     model.view === 'all' ? (
       <EmptyState
         icon={<ClipboardCheck size={24} aria-hidden />}
@@ -636,7 +614,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       />
     ) : (
       <EmptyState
-        title={model.view === 'amended' ? td('view.amendedNone') : kindFilter !== 'all' ? td('kind.none', { kind: td(`kind.${kindFilter}`) }) : t(`list.none.${model.view}`)}
+        title={model.view === 'amended' ? td('view.amendedNone') : t(`list.none.${model.view}`)}
         action={
           <Button size="sm" onClick={() => actions?.onView?.('all')}>
             {t('list.showAll')}
@@ -659,6 +637,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     keys: ownKeys,
     onHelp: () => open({ kind: 'shortcuts' }),
     state,
+    filter: bar,
     focusRow: model.focusRow,
   }
 
@@ -712,6 +691,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
         </Banner>
       ) : null}
       <MetricStrip metrics={tiles} />
+      <ListFilterBar filter={bar} />
 
       {kind === 'inspections' &&
         (['incoming', 'inline'] as const).map((part) => {

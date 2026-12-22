@@ -3,7 +3,7 @@
   "loading": "Opening…",
   "failed": "It could not be read now.",
   "retry": "Try again",
-  "offline": "No network: this is what the phone read last.",
+  "offline": "No network: this is what was read here last.",
   "empty": "No basket here now.",
   "scope": {
     "label": "Whose baskets",
@@ -56,6 +56,7 @@
   "leader": {
     "baskets": "Baskets",
     "empty": "No basket here now",
+    "emptyDept": "No basket of your team in {dept} now.",
     "noTeam": "You lead no team yet.",
     "noTeamNext": "The office sets the teams: ask the production manager.",
     "nobodyNext": "The office puts the people in your team.",
@@ -63,7 +64,6 @@
     "doneToday": "Done today",
     "asks": "Asks",
     "chains": "Chains",
-    "load": "{orders} orders · {baskets} baskets",
     "oneLess": "One less",
     "oneMore": "One more",
     "noneMissing": "Nobody is missing.",

@@ -4,6 +4,7 @@ import { amountMinor, defineContract, id, input, output } from '@nexus/factory-d
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_MATCH_ITEMS } from '@nexus/factory-domain/payments/matching/match'
 import { MAX_WRITE_OFF_NOTE, WRITE_OFF_REASONS } from '@nexus/factory-domain/payments/write-offs/write-offs'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * The matching routes' contracts (B-W2b-393; FIN-132, FIN-117, FIN-119; design finance.bank sec:match, finance.payments
@@ -52,7 +53,7 @@ export const refreshSuggestionsContract = defineContract({
 })
 
 export const unappliedContract = defineContract({
-  querystring: input({ companyId: id(), partyId: id().optional(), cursor: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  querystring: input({ companyId: id(), partyId: id().optional(), f: filterTerm() /* N33: NOT_PLACED_FILTERS */, cursor: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: {
     200: output({
       companyId: id(),

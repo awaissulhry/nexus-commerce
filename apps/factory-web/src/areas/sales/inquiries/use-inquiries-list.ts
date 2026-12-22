@@ -14,7 +14,6 @@ import {
   companiesWithoutNumbering,
   declineMany,
   listAssignees,
-  listCustomers,
   mailToSortCount,
   // B-TH-233: Incoming's one read, paged; the Customer replies view.
   INCOMING_PAGE,
@@ -22,15 +21,16 @@ import {
   listIncoming,
   type IncomingList,
   type IncomingRow,
-  type PartyOption,
   type WaitingPage,
 } from './api'
+import { floorQuestionsIn, listFloorQuestions, type FloorQuestions } from './floor-questions' // session 5 N24
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useCatalogueOrder } from './use-catalogue-order'
 // B-TH-285: the inquiry addresses (⋯) and the band's door line.
 import { useInquiryAddresses } from './addresses/use-inquiry-addresses'
 import { doorLine } from './addresses/model'
 import {
+  INCOMING_BAR,
   addressOf,
   addressText,
   DISMISSED_STORE,
@@ -54,7 +54,10 @@ import {
   type Notice,
   type NoticeFacts,
   type RowVerb,
+  tileChange, // N33
 } from './model'
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { valuesIn } from '../../../list-frame/filters/model'
 import type { RecordVerb } from './record-model'
 // ---- F-CQ-103 (customer page › Quotes & incoming): the host's kinds and door, Most urgent first on one page.
 import { DEFAULT_TILE, rankedRows, rankHeld, type IncomingRank } from './model'
@@ -72,6 +75,7 @@ import type { PortalState } from '../orders/list/reply-many' // cq fx5 W3-2
 import { useInquiry } from './use-inquiry'
 // B-TH-228: which receipts stay on the page when the queue moves on.
 import { receiptStays } from './model'
+import { showsTodayList } from './sent-orders/model' // N33
 import { useNewRequest } from './use-new-request'
 import type { BulkDialog, InquiriesActions, InquiriesModel, ListSlots } from './view/InquiriesView'
 import { pictureReader } from '../../../lib/record-picture/api' // F-SA-212: the one picture part's batch read
@@ -182,7 +186,11 @@ export function incomingMemory(host: Lock, next: ListAddress): ListAddress {
 }
 
 /** The address Sales › Incoming writes: its own terms on its own path (as before the lift). */
-export const incomingAddress = (base: string, address: ListAddress): string => `${base}${addressText(address)}`
+// N33: `?all=1` when no other term says it is this list: taking the last filter away never opens the Sent orders' card instead.
+export const incomingAddress = (base: string, address: ListAddress): string => {
+  const query = addressText(address)
+  return `${base}${showsTodayList(new URLSearchParams(query.slice(1))) ? query : `${query || '?'}${query ? '&' : ''}all=1`}`
+}
 
 /** The list's terms as its tools read them on an embedding host (Export ▾, Export N, saved views): the lock in, nothing open. */
 export function incomingToolsQuery(host: Pick<InquiriesListHost, 'locked' | 'kinds'>, address: ListAddress): string {
@@ -229,7 +237,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   useEffect(() => {
     if (lastTile.current === hostTile) return
     lastTile.current = hostTile
-    setKept((now) => incomingMemory(lockHost, { ...now, tile: hostTile ?? DEFAULT_TILE, status: null }))
+    setKept((now) => incomingMemory(lockHost, { ...now, ...tileChange(now, hostTile ?? DEFAULT_TILE) /* N33: the bar's State too */ }))
   }, [hostTile, lockHost])
   // ---- end F-CQ-103
   const fromAddress = useMemo(() => addressOf(params), [params])
@@ -249,6 +257,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   // ---- the list (B-TH-233: Incoming's one read over every door, page by page; "Customer replies" its own read) -------------------
   const [pages, setPages] = useState<IncomingList[] | null>(null)
   const [replies, setReplies] = useState<WaitingPage[] | null>(null)
+  const [questions, setQuestions] = useState<FloorQuestions | null>(null) // session 5 N24: the floor's questions, before the customers' conversations
   const [more, setMore] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -260,7 +269,6 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const runRef = useRef<ConfirmRun | null>(null)
   runRef.current = run
   const justConfirmed = useRef(false)
-  const [customers, setCustomers] = useState<PartyOption[] | null>(null)
   const [dismissed, setDismissed] = useState<string[]>([])
   useEffect(() => setDismissed(readDismissed()), [])
   const readId = useRef(0)
@@ -270,7 +278,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const queryKey = JSON.stringify(query)
 
   const repliesView = address.tile === CUSTOMER_REPLIES
-  const repliesKey = JSON.stringify({ companyId: read.company, partyId: read.prospect ? null : read.party })
+  const repliesKey = JSON.stringify({ companyId: read.company, partyId: read.prospect ? null : read.party, partyIds: valuesIn(INCOMING_FILTERS, read.f, 'customer') /* N33 */, bar: INCOMING_BAR.term(read) })
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
@@ -278,23 +286,28 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     setMore({ busy: false, problem: null })
     try {
       // "Customer replies" lists conversations (B-TH-047): Incoming's read then brings only the tiles' counts (one row).
-      const [answer, waiting] = await Promise.all([
+      const ask = JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null; partyIds: string[]; bar: string }
+      const [answer, waiting, asked] = await Promise.all([
         listIncoming(api, JSON.parse(queryKey) as ReturnType<typeof queryOf>, repliesView ? { limit: 1 } : {}),
-        repliesView && can.thread ? listCustomerReplies(api, JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null }) : Promise.resolve(null),
+        repliesView && can.thread ? listCustomerReplies(api, ask) : Promise.resolve(null),
+        // Session 5 N24: a list of one customer (a customer's tab) or with the bar on has no floor question; a failed read leaves the list whole.
+        repliesView && can.thread && floorQuestionsIn(ask, !!lock) ? listFloorQuestions(api, ask).catch(() => null) : Promise.resolve(null),
       ])
       if (id !== readId.current) return
       setPages([answer])
       setReplies(waiting ? [waiting] : null)
+      setQuestions(asked)
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
       if (id === readId.current) setProblem(readProblem(error))
     }
-  }, [api, can.view, can.thread, queryKey, repliesView, repliesKey])
+  }, [api, can.view, can.thread, queryKey, repliesView, repliesKey, lock])
 
   useEffect(() => {
     setPages(null)
     setReplies(null)
+    setQuestions(null)
     void load()
   }, [load])
 
@@ -315,7 +328,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     setMore({ busy: true, problem: null })
     try {
       if (repliesView) {
-        const page = await listCustomerReplies(api, JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null }, { cursor })
+        const page = await listCustomerReplies(api, JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null; partyIds: string[] }, { cursor })
         if (id === readId.current) setReplies((now) => (now ? [...now, page] : [page]))
       } else {
         const page = await listIncoming(api, JSON.parse(queryKey) as ReturnType<typeof queryOf>, { cursor })
@@ -326,16 +339,6 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
       if (id === readId.current) setMore({ busy: false, problem: readProblem(error) })
     }
   }, [api, more.busy, repliesView, waiting?.next, list?.next, repliesKey, queryKey])
-
-  useEffect(() => {
-    // F-SA-277: a locked customer has no From switcher (nothing to read).
-    if (!can.view || !can.parties || lock) return
-    const controller = new AbortController()
-    listCustomers(api, companyId, controller.signal)
-      .then(setCustomers)
-      .catch(() => setCustomers(null))
-    return () => controller.abort()
-  }, [api, can.view, can.parties, companyId, lock])
 
   // ---- B-TH-216: the one notice's facts (each read only for who may act on it), the Picture cell, a row opens its request ----
   const companies = useMemo(() => session.companies.map((entry) => ({ id: entry.id, name: entry.name, code: entry.code })), [session.companies]) // B-TH-233: + code (list-F12)
@@ -661,7 +664,6 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     address,
     list,
     problem,
-    customers,
     asOf,
     live,
     updates,
@@ -678,6 +680,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     // ---- B-TH-233: the pages read (Show more), Customer replies, the catalogue order beside the list
     more: { next: repliesView ? !!waiting?.next : !!list?.next, busy: more.busy, problem: more.problem, page: INCOMING_PAGE },
     replies: repliesView ? (can.thread ? waiting : null) : undefined,
+    questions: repliesView ? questions : null, // session 5 N24
     built: OFFICE_PAGES,
     catalogue: address.catalogue ? catalogue.model : null,
     // ---- end B-TH-233

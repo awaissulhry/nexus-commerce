@@ -44,7 +44,7 @@ import {
   reportHeld,
   spanWords,
   tileActive,
-  tileFilter,
+  tilePress,
   TRAINING_HELD,
   withKind,
 } from './model'
@@ -63,18 +63,20 @@ const refused = (code: string, field?: string) => new ApiError('conflict', 409, 
 describe('incidents: the address and the tiles', () => {
   it('round-trips every filter; a dialog stays out of the export terms; bad terms are dropped', () => {
     const address = addressOf(new URLSearchParams('rows=INAIL_DUE&status=ALL&from=2026-10-01&to=2026-10-31&q=INC-2026&new=1'))
-    expect(address).toEqual({ rows: 'INAIL_DUE', status: 'ALL', from: '2026-10-01', to: '2026-10-31', q: 'INC-2026', report: true })
+    expect(address).toEqual({ view: 'inail', f: 'date>=2026-10-01;date<=2026-10-31', q: 'INC-2026', report: true })
     expect(addressOf(new URLSearchParams(addressTerms(address).slice(1)))).toEqual(address)
-    expect(addressTerms(address, false)).toBe('?rows=INAIL_DUE&status=ALL&from=2026-10-01&to=2026-10-31&q=INC-2026')
-    expect(addressOf(new URLSearchParams('rows=PEOPLE&status=MAYBE&from=2026-13-01&q=%20'))).toEqual({ rows: null, status: null, from: null, to: null, q: null, report: false })
+    expect(addressTerms(address, false)).toBe('?rows=INAIL_DUE&f=date%3E%3D2026-10-01%3Bdate%3C%3D2026-10-31&q=INC-2026')
+    expect(addressOf(new URLSearchParams('rows=PEOPLE&status=MAYBE&from=2026-13-01&q=%20'))).toEqual({ view: 'current', f: '', q: null, report: false })
   })
 
   it('a tile is a filter of the list, but Actions overdue (no such rows in the API)', () => {
-    expect(tileFilter('inailOpen', '2026-11-04')).toMatchObject({ rows: 'INAIL_DUE' })
-    expect(tileFilter('nearMissesThisMonth', '2026-11-04')).toMatchObject({ rows: 'NEAR_MISS', from: '2026-11-01' })
-    expect(tileFilter('actionsOverdue', '2026-11-04')).toBeNull()
-    expect(tileActive('hazardsOpen', addressOf(new URLSearchParams('rows=HAZARD&status=OPEN')), '2026-11-04')).toBe(true)
-    expect(tileActive('hazardsOpen', addressOf(new URLSearchParams('rows=HAZARD&status=OPEN&q=x')), '2026-11-04')).toBe(false)
+    const at = (text: string) => addressOf(new URLSearchParams(text))
+    expect(tilePress('inailOpen', at(''))).toEqual({ view: 'inail', f: '' })
+    expect(tilePress('nearMissesThisMonth', at('q=x&status=OPEN'))).toEqual({ view: 'current', f: 'kind:NEAR_MISS;date:this-month' })
+    expect(tilePress('actionsOverdue', at(''))).toBeNull()
+    expect(tileActive('hazardsOpen', at('rows=HAZARD&status=OPEN&q=x'))).toBe(true)
+    expect(tileActive('openIncidents', at('rows=HAZARD&status=OPEN'))).toBe(false)
+    expect(tilePress('hazardsOpen', at('rows=HAZARD&status=OPEN'))).toEqual({ view: 'current', f: '' })
   })
 
   it('a span in words: minutes, hours, days and hours', () => {
@@ -191,7 +193,7 @@ describe('incidents: the calls', () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
     const api = createApiClient({ baseUrl: '/api', fetch: fetcher, csrfToken: () => 't' })
-    await readIncidents(api, { siteId: 's1', rows: 'INAIL_DUE', status: null, from: null, to: null, q: 'INC' }, 'cur')
+    await readIncidents(api, { siteId: 's1', rows: 'INAIL_DUE', status: null, q: 'INC', f: '' }, 'cur')
     expect(seen[0]!.url).toBe('/api/safety/incidents?siteId=s1&rows=INAIL_DUE&q=INC&cursor=cur&limit=50')
     await reportIncident(api, { companyId: 'c1', siteId: 's1', kind: 'HAZARD', occurredAt: NOW.toISOString(), what: 'Olio', place: 'Corridoio' }, 'k1')
     expect(seen[1]!.init?.method).toBe('POST')

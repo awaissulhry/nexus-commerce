@@ -7,6 +7,7 @@ import { Banner, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
+  GridSearchSlot,
   GridSelectionActions,
   GridSheet,
   GridToolbar,
@@ -32,6 +33,8 @@ import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
+import { LINES_GRID_NS } from '../../lines-grid/model'
+import { unclearIn } from '../../lines-grid/numbers'
 import { plainAmount, sameAmount } from '../decimal-sum'
 import {
   COLUMN_GROUP,
@@ -83,7 +86,7 @@ import { DeleteDraftWindow } from './DeleteDraftWindow'
 import { EqualWindow } from './EqualWindow'
 import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
-import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './PriceCells'
+import { IdentityCell, ValueCell, actColumnOf, type GridRow, type PricesContext } from './PriceCells'
 import '../prices-sheet.css'
 
 /**
@@ -134,7 +137,7 @@ export interface PricesSheetProps {
 
 export function PricesSheet(props: PricesSheetProps) {
   return (
-    <WithMessages namespaces={[NS, 'lists', 'department']}>
+    <WithMessages namespaces={[NS, 'lists', 'department', LINES_GRID_NS]}>
       <Sheet {...props} />
     </WithMessages>
   )
@@ -194,6 +197,7 @@ function Sheet(props: PricesSheetProps) {
   const t = useT(NS)
   const lists = useT('lists')
   const sayDepartment = useT('department')
+  const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
   const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
@@ -297,9 +301,10 @@ function Sheet(props: PricesSheetProps) {
       const cell = `${row.key}|${column}`
       const typed = priceTyped(raw)
       const refused = typedRefusalOf(typed)
-      if (refused) {
+      if (refused || typed.kind === 'unclear') {
         typedRef.current.set(cell, raw)
-        say(refusalToastOf(refused, propsRef.current.door))
+        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed), 'warning')
+        else if (refused) say(refusalToastOf(refused, propsRef.current.door))
         reopen(row.key, column)
         return
       }
@@ -325,7 +330,7 @@ function Sheet(props: PricesSheetProps) {
         reopen(row.key, column)
       } else typedRef.current.delete(cell)
     },
-    [reopen, run, say],
+    [numberWords, reopen, run, say, toast],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -381,7 +386,7 @@ function Sheet(props: PricesSheetProps) {
       }
       return {
         colId: id,
-        headerName: id === 'act' ? '' : t(`col.${id}.${door}`),
+        headerName: t(`col.${id}.${door}`),
         width: COLUMN_WIDTH[id],
         minWidth: 64,
         hide: hidden.has(id),
@@ -411,6 +416,7 @@ function Sheet(props: PricesSheetProps) {
           if (editableOf(params.data)) classes.push('fw-prs-cell-ed')
           if ((id === 'ownPrice' && door === 'office') || (id === 'factoryPrice' && door === 'portal')) classes.push('fw-prs-cell-lock')
           if (id === 'ownPrice' && door === 'office') classes.push('fw-prs-cell-theirs')
+          if (id === 'ownPrice' || id === 'factoryPrice') classes.push('fw-money-input') // N18: its editor's typed price hides with the amounts
           return classes
         },
       }
@@ -420,13 +426,16 @@ function Sheet(props: PricesSheetProps) {
       { groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: bandClass('identity'), children: [identity] },
       ...groupsOf(shown).map(({ group, columns: ids }: { group: PriceGroup; columns: PriceColumn[] }) => ({
         groupId: `${group}:${ids[0]}`,
-        headerName: group === 'act' ? '' : t(`strip.${group}.${door}`),
+        headerName: t(`strip.${group}.${door}`),
         headerClass: bandClass(group),
         headerGroupComponent: group === locked ? StripLockHead : undefined,
         children: ids.map(dataColumn),
       })),
     ]
-    return bands
+    // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design system's
+    // actionsColumn after the bands — last, pinned right, as wide as its buttons (was a data column of 84 px that cut them). It reads the
+    // door's rights and in-place acts when a row draws (the context's change redraws the cells), so they do not rebuild the columns.
+    return [...bands, actColumnOf(() => ({ t, door, acts: propsRef.current.acts, hrefOf: propsRef.current.hrefOf, onRowAct: propsRef.current.onRowAct }))]
     // `hiddenKey` stands for `hidden` (a new Set when a box changes).
   }, [columns, door, t, hiddenKey])
 
@@ -590,9 +599,10 @@ function Sheet(props: PricesSheetProps) {
               </>
             }
           >
-            <span className="fw-prs-find">
+            {/* PR-5 E4 (R4 item 4): the DS search slot — its field fills it (the home-made span left the field at its own ~20 letters) */}
+            <GridSearchSlot>
               <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={props.query} placeholder={t('toolbar.find')} aria-label={t('toolbar.find')} onChange={(event) => props.onQuery(event.target.value)} />
-            </span>
+            </GridSearchSlot>
           </GridToolbar>
           {bulkBar}
         </>

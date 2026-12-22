@@ -2,50 +2,43 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { CASE_CHIPS as DOMAIN_CHIPS, COMPLAINT_CASE_STATES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, RETURN_CASE_STATES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { COMPLAINT_CASE_STATES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, RETURN_CASE_STATES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_DISPOSITIONS, RETURN_GRADES } from '@nexus/factory-domain/sales/returns/rules'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { CASE_CHIPS } from './api'
-import { CASES, complaintRecord, returnableRead, returnRecord } from './design-data'
+import { complaintRecord, returnableRead, returnRecord } from './design-data'
 import { designScreen as listScreen } from './fixtures'
 import {
   cancelHeld,
   caseHref,
-  casesCsv,
-  complaintBodyOf,
+  caseTypeOf,
   complaintStateOfStatus,
   complaintSteps,
   eightDProgress,
-  EMPTY_START,
-  itemLine,
   listQuery,
-  nextStep,
   NS,
   offersCancel,
   photoProblem,
   photosHeld,
   photosLeft,
   refusalKey,
-  returnBodyOf,
   returnSteps,
-  sendHeld,
   sendPhotosHeld,
-  startDirty,
+  sheetCsv,
+  sheetTabOf,
   startHeld,
-  startProblems,
+  startOf,
   stateTone,
   stateWords,
   tabOf,
   threadTypeOf,
   viaKey,
   type PickedPhoto,
-  type StartDraft,
 } from './model'
 // ---- B-TH-275
-import { caseThreadHref, newOnCase, RECORD_TABS } from './model'
+import { caseThreadHref, RECORD_TABS } from './model'
 import { returnBandOf, complaintBandOf } from './band'
 import { returnWords } from './design-data'
 import { repairBandOf } from './repair/band'
@@ -58,12 +51,20 @@ import { designScreen as recordScreen } from './record/fixtures'
 import { returnableSchema } from './api'
 import { itemFacts, orderFact } from './model'
 // ---- end follow-up
+// ---- s4 (N28): the sheet
+import { PORTAL_NO_PRICE_READ, PORTAL_READ } from '../../../lib/returns-grid/fixtures'
+import { caseNameOf } from '../../../lib/returns-grid/view/ReturnsGridCells'
+import { returnsWordsFor } from '../../../lib/returns-grid/words'
+import { hiddenColumnsOf } from './hooks'
+import { listBand } from './list-cases'
+import { caseItemsOf, caseMarkOf } from './view/CaseParts'
+// ---- end s4
 
 /**
  * SCR-187 (B-W2b-197): the customer's Returns & claims, pure — the addresses and tabs, the steps of a return and of a
- * complaint, why Cancel, Add photos and Start wait (OUR words by code), the photos a person picks, what the start of a
- * return or a complaint sends and why Send waits, a refusal in our words, the CSV of the selected cases — the words of
- * every code in both languages, and every design case drawn in Italian and English with no raw key and no money.
+ * complaint, why Cancel, Add photos and New wait (OUR words by code), the photos a person picks, a refusal in our words, the
+ * CSV of the sheet's cases — the words of every code in both languages, and every design case drawn in Italian and English with no
+ * raw key (and no money without the price right).
  */
 
 const t = createTranslator('en', CATALOGUE.en[NS] ?? {})
@@ -87,18 +88,35 @@ const inBand = (html: string, label: string) => {
 }
 
 describe('the web keeps the API’s codes', () => {
-  it('chips, outcomes and steps are the domain’s', () => {
-    expect([...CASE_CHIPS]).toEqual([...DOMAIN_CHIPS])
+  it('outcomes and steps are the domain’s', () => {
     expect([...OUTCOMES_WANTED]).toEqual(['REPLACE', 'REPAIR', 'CREDIT'])
     expect([...MILESTONE_STEPS]).toEqual(['ASKED', 'DECIDED', 'BACK_WITH_US', 'INSPECTED', 'OUTCOME'])
   })
 })
 
 describe('addresses and tabs', () => {
-  it('writes the chip and search in the address (Open, the default, is left out)', () => {
-    expect(listQuery('OPEN', '')).toBe('')
-    expect(listQuery('WAITING', ' R-2026 ')).toBe('?chip=WAITING&q=R-2026')
-    expect(listQuery(null, '', { start: 'RETURN' })).toBe('?start=RETURN')
+  it('writes the sheet’s tab and search in the address (Open, the default, is left out); an old ?chip= opens its tab', () => {
+    expect(listQuery('OPEN', ' ')).toBe('')
+    expect(listQuery('WAITING', ' R-2026 ')).toBe('?tab=WAITING&q=R-2026')
+    // N33: the filter bar's term stays in the address beside the tab and the search.
+    expect(listQuery('ALL', '', 'kind:RETURN;opened:this-week')).toBe('?tab=ALL&f=kind%3ARETURN%3Bopened%3Athis-week')
+    for (const chip of ['OPEN', 'WAITING', 'CLOSED', 'ALL'] as const) expect(sheetTabOf(null, chip)).toBe(chip)
+    expect(sheetTabOf('NOT_EQUAL', 'CLOSED')).toBe('NOT_EQUAL')
+    expect(sheetTabOf('nonsense', null)).toBe('OPEN')
+    // The office's own tabs are none of the portal's.
+    expect(sheetTabOf('ASKED')).toBe('OPEN')
+  })
+
+  it('?start= opens once: REPAIR the repair’s window, anything else New return or claim; then the address is clean', () => {
+    expect(startOf('REPAIR')).toBe('repair')
+    for (const value of ['RETURN', 'COMPLAINT', 'REMAKE']) expect(startOf(value)).toBe('new')
+    expect(startOf(null)).toBeNull()
+    expect(startOf('')).toBeNull()
+    const page = readFileSync(new URL('./ReturnsPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("if (start === 'repair') openers.current.openRepair(order)")
+    expect(page).toContain('else openers.current.openNew(order)')
+    // The address keeps its tab, search and filter bar (N33), only the ?start= goes.
+    expect(page).toContain('now.go(now.tab, now.q, now.f)')
   })
 
   it('a return and a complaint open their own page on Status; Messages lands on the docked thread (B-TH-275)', () => {
@@ -122,10 +140,6 @@ describe('words by code, never the API’s sentence', () => {
     expect(complaintStateOfStatus('TRIAGED')).toBe('INVESTIGATING')
     expect(viaKey('LINK')).toBe('via.LINK')
     expect(viaKey('FAX')).toBe('via.OTHER')
-  })
-
-  it('the item cell: the first item with size and serial, and how many more', () => {
-    expect(itemLine(CASES[0]!, t)).toEqual({ main: 'JKT-DEMO-01 Giacca Demo Touring · size 52 · serial SN-DEMO-000123', more: '+ 1 more item' })
   })
 })
 
@@ -179,7 +193,7 @@ describe('why an act waits', () => {
     expect(photosHeld('RETURN', returnRecord('REQUESTED'), { ...who, offline: true })).toBe('held.offline')
   })
 
-  it('Start: a preview, may not ask, offline', () => {
+  it('New return or claim, and a repair: a preview, may not ask, offline', () => {
     expect(startHeld(WHO)).toBeNull()
     expect(startHeld({ ...WHO, preview: true })).toBe('held.preview')
     expect(startHeld({ ...WHO, mayRequest: false })).toBe('held.mayRequest')
@@ -206,48 +220,42 @@ describe('photos', () => {
   })
 })
 
-describe('Start a return or claim', () => {
-  const read = returnableRead()
-  const draft = (over: Partial<StartDraft>): StartDraft => ({ ...EMPTY_START, ...over })
+describe('the band', () => {
+  const held = (locale: 'it' | 'en', key: string) => createTranslator(locale, CATALOGUE[locale][NS] ?? {})(key)
 
-  it('a choice first; then the details, each problem at its field', () => {
-    expect(nextStep(draft({}), read)).toEqual({ problems: { type: 'start.problem.type' } })
-    expect(nextStep(draft({ type: 'RETURN' }), read)).toEqual({ step: 'details' })
-    const problems = startProblems(draft({ step: 'details', type: 'RETURN', lines: { 'line-1|52': { picked: true, quantity: '9', reasonCode: 'DEFECT', reasonNote: '', serial: '' } } }), read)
-    expect(problems).toEqual({ 'line-1|52.quantity': 'start.problem.tooMany', 'line-1|52.reasonNote': 'start.problem.reasonNote' })
-    expect(startProblems(draft({ step: 'details', type: 'RETURN' }), read)).toEqual({ lines: 'start.problem.lines' })
-    expect(startProblems(draft({ step: 'details', type: 'COMPLAINT' }), read)).toEqual({ description: 'start.problem.description' })
+  it('New return or claim, and behind ⋯ a repair and a safety report', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const band = listBand(locale, '2026-11-10T10:42:00Z')
+      expect(band.actions?.map((action) => [action.label, action.heldReason ?? null]), locale).toEqual([[returnsWordsFor(locale, 'outside')('head.new'), null]])
+      expect(band.more?.map((item) => [item.id, item.label, item.disabled ?? false])).toEqual([
+        ['repair', CATALOGUE[locale]['returns-repair']!['portal.start.title'], false],
+        ['safety', CATALOGUE[locale]['safety-reports']!['portal.open'], false],
+      ])
+      expect(band.keys?.map((key) => key.keys.join('+'))).toEqual(['c', '↵'])
+    }
   })
 
-  it('sends the picked items with their pieces and reasons, what they would like, their reference and note', () => {
-    const body = returnBodyOf(draft({ type: 'RETURN', lines: { 'line-1|52': { picked: true, quantity: ' 2 ', reasonCode: 'WRONG_SIZE', reasonNote: ' ', serial: 'SN-1' }, 'line-2|50': { picked: false, quantity: '1', reasonCode: '', reasonNote: '', serial: '' } }, outcomeWanted: 'CREDIT', customerRef: ' BA-1 ', note: '' }), read)
-    expect(body).toEqual({
-      lines: [{ invoiceLineId: read.items[0]!.invoiceLineId, salesOrderLineId: read.items[0]!.salesOrderLineId, size: '52', quantity: 2, reasonCode: 'WRONG_SIZE', reasonNote: null, serial: 'SN-1' }],
-      outcomeWanted: 'CREDIT',
-      customerRef: 'BA-1',
-      note: null,
-    })
+  it('an office preview holds New return or claim and the repair, and says why in words', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const why = held(locale, startHeld({ ...WHO, preview: true })!)
+      const band = listBand(locale, null, why)
+      expect(band.actions?.[0]?.heldReason, locale).toBe(why)
+      expect(band.more?.[0]).toMatchObject({ id: 'repair', disabled: true, description: why })
+      expect(why).not.toMatch(/held\./)
+    }
   })
+})
 
-  it('a complaint names the order line and size of the item picked, or none', () => {
-    expect(complaintBodyOf(draft({ type: 'COMPLAINT', itemKey: 'line-1|54', description: ' Open seam ', serial: '', batchNumber: 'LOT-1' }), read)).toEqual({ description: 'Open seam', salesOrderLineId: read.items[1]!.salesOrderLineId, size: '54', serial: null, batchNumber: 'LOT-1', customerRef: null })
-    expect(complaintBodyOf(draft({ type: 'COMPLAINT', description: 'x' }), read).salesOrderLineId).toBeNull()
-  })
-
-  it('Send waits: may not ask, still reading, sending, problems; typed work is guarded', () => {
-    const ok = draft({ step: 'review', type: 'COMPLAINT', description: 'x' })
-    expect(sendHeld(ok, read, { ...WHO, busy: false })).toBeNull()
-    expect(sendHeld(ok, null, { ...WHO, busy: false })).toBe('held.reading')
-    expect(sendHeld(ok, read, { ...WHO, busy: true })).toBe('held.busy')
-    expect(sendHeld(draft({ step: 'review', type: 'COMPLAINT' }), read, { ...WHO, busy: false })).toBe('start.held.problems')
-    expect(startDirty(draft({ type: 'RETURN' }))).toBe(false)
-    expect(startDirty(ok)).toBe(true)
+describe('the columns a person hid', () => {
+  it('are read back as kept; an old or broken value hides nothing, a column that must stay is never hidden', () => {
+    expect([...hiddenColumnsOf(JSON.stringify(['next', 'case', 'nonsense']))]).toEqual(['next'])
+    for (const kept of [null, 'not json', '{}', '5']) expect([...hiddenColumnsOf(kept)]).toEqual([])
   })
 })
 
 describe('a refusal in our words', () => {
   it('maps the API’s kinds and issue paths to keys (never the API’s English)', () => {
-    expect(refusalKey(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'body/lines/0/quantity' }]))).toBe('start.problem.tooManyNow')
+    expect(refusalKey(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'body/lines/0/quantity' }]))).toBe('problem.changed')
     expect(refusalKey(new ApiError('conflict', 409, 'conflict', 'x'))).toBe('problem.changed')
     expect(refusalKey(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('problem.forbidden')
     expect(refusalKey(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/contentType' }]))).toBe('photos.problem.type')
@@ -255,13 +263,29 @@ describe('a refusal in our words', () => {
   })
 })
 
-describe('the CSV of the selected cases', () => {
-  it('the list’s columns in the person’s words; no money', () => {
-    const csv = casesCsv([CASES[0]!], t, 'en', at).split('\n')
-    expect(csv[0]).toBe('Case;Your reference;Type;Item;Opened;Status;Next step;Last update')
-    expect(csv[1]).toContain('R-2026-0031;BA-RES-11;Return;')
-    expect(csv[1]).toContain('Approved — send it back')
+describe('the CSV of the sheet’s cases (s4 N28)', () => {
+  const csvOf = (read: typeof PORTAL_READ) => {
+    const sheet = returnsWordsFor('en', 'outside')
+    return sheetCsv(read.cases, { seesPrices: read.seesPrices, locale: 'en', t, sheet, nameOf: (item) => caseNameOf(item, sheet), at }).split('\n')
+  }
+
+  it('one line per row of a case, in the person’s words, both amounts as plain figures', () => {
+    const csv = csvOf(PORTAL_READ)
+    expect(csv[0]!.split(';').slice(0, 11)).toEqual(['Case', 'Your reference', 'Item', 'Size', 'Pieces', 'Reason', 'You want', 'Status', 'Next step', 'Opened', 'Last update'])
+    expect(csv[0]!.split(';')).toHaveLength(14)
+    expect(csv).toHaveLength(1 + PORTAL_READ.cases.reduce((sum, item) => sum + Math.max(1, item.lines.length), 0))
+    expect(csv.some((line) => /;\d+\.\d{2};/.test(line))).toBe(true)
     expect(csv.join('\n')).not.toMatch(/€/)
+  })
+
+  it('without the price right the file holds no amount, not even a column for one', () => {
+    const csv = csvOf(PORTAL_NO_PRICE_READ)
+    expect(csv[0]!.split(';')).toHaveLength(11)
+    expect(csv.join('\n')).not.toMatch(/€|\d+[.,]\d{2}(?!\d)/)
+    // Even an amount a read held by mistake stays out of it.
+    const leaked = csvOf({ ...PORTAL_READ, seesPrices: false })
+    expect(leaked[0]!.split(';')).toHaveLength(11)
+    expect(leaked.join('\n')).not.toMatch(/;\d+\.\d{2}(;|$)/m)
   })
 })
 
@@ -269,7 +293,6 @@ describe('words', () => {
   it('every code the pages word has its words in both languages', () => {
     for (const locale of ['it', 'en'] as const) {
       const keys = [
-        ...DOMAIN_CHIPS.map((chip) => `chip.${chip}`),
         ...RETURN_CASE_STATES.map((state) => `state.RETURN.${state}`),
         ...COMPLAINT_CASE_STATES.map((state) => `state.COMPLAINT.${state}`),
         ...MILESTONE_STEPS.map((step) => `step.${step}`),
@@ -279,13 +302,10 @@ describe('words', () => {
         ...RETURN_GRADES.map((grade) => `grade.${grade}`),
         ...RETURN_DISPOSITIONS.map((code) => `disposition.${code}`),
         ...['PORTAL', 'LINK', 'OFFICE', 'EMAIL', 'PHONE', 'OTHER'].map((via) => `via.${via}`),
-        ...['RETURN', 'COMPLAINT'].flatMap((type) => [`type.${type}`, `start.type.${type}`, `start.typeBody.${type}`]),
         ...['preview', 'previewFiles', 'mayRequest', 'mayUpload', 'goodsBack', 'closed', 'decided', 'answered', 'offline', 'busy', 'reading', 'noDocuments', 'noPdf'].map((key) => `held.${key}`),
         ...['internal', 'forbidden', 'missing', 'changed', 'invalid', 'tooMany', 'unavailable', 'signedOut', 'documentForbidden', 'documentFailed'].map((key) => `problem.${key}`),
-        ...['type', 'lines', 'tooManyLines', 'quantity', 'tooMany', 'tooManyNow', 'reason', 'reasonNote', 'long', 'description'].map((key) => `start.problem.${key}`),
         ...['type', 'size', 'full', 'failed'].map((key) => `photos.problem.${key}`),
         'photos.held.none',
-        'start.held.problems',
       ]
       expect(keys.filter((key) => !has(locale, key)), locale).toEqual([])
     }
@@ -298,17 +318,17 @@ describe('words', () => {
   })
 })
 
-const KEY = /\b(?:list|row|bulk|held|band|keys|chips|chip|col|state|ref|tabs|record|via|step|next|notice|messages|unsaved|problem|complaints|request|status|grade|disposition|outcome|cancel|photos|viewer|start|offline|noAccess|item|type|nav)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
+const KEY = /\b(?:list|row|held|band|keys|col|state|ref|tabs|record|via|step|next|notice|messages|unsaved|problem|complaints|request|status|grade|disposition|outcome|cancel|photos|viewer|start|offline|noAccess|item|nav)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 
 describe('SCR-187 design cases', () => {
   for (const screen of [listScreen, recordScreen] as unknown as DesignScreen<unknown>[]) {
-    it(`${screen.screen}: every case draws in Italian and English with no raw key and no money`, () => {
+    it(`${screen.screen}: every case draws in Italian and English with no raw key; money only on the sheet, with the price right`, () => {
       for (const locale of ['it', 'en'] as const) {
         for (const entry of screen.cases) {
           const html = renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(screen.view, { model: entry.model })))
           expect(html, `${screen.screen}/${entry.id} (${locale})`).toContain('main-content')
           expect(html.match(KEY)?.[0] ?? null, `${screen.screen}/${entry.id} (${locale})`).toBeNull()
-          expect(html, `${screen.screen}/${entry.id} (${locale})`).not.toMatch(/€/)
+          if (screen.screen !== 'SCR-187' || entry.id === 'no-price') expect(html, `${screen.screen}/${entry.id} (${locale})`).not.toMatch(/€/)
           expect(html).not.toMatch(/@(?!example\b)[a-z0-9-]+\.(com|it|eu)\b/)
         }
       }
@@ -375,20 +395,21 @@ describe('B-TH-275 — returns, complaints and repairs dock their conversation',
     for (const entry of screen.cases) expect(draw(screen, entry.id).match(/\bSO-\d{4}-\d+/)?.[0] ?? null, entry.id).toBeNull()
   })
 
-  it('the list: the person’s own new messages per case; the cell and the row’s Messages open the case with its conversation shown', () => {
-    expect(newOnCase({ r1: { newCount: 2 } }, 'r1')).toBe(2)
-    expect(newOnCase({ r1: { newCount: 2 } }, 'r2')).toBe(0)
-    expect(newOnCase(null, 'r1')).toBe(0)
-    // The column only with the thread right (`unread` null: no column); its door and the row menu's Messages are the same address.
-    const view = readFileSync(new URL('./view/ReturnsListView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('...(latest.current.model.unread')
-    expect(view).toContain("href={caseThreadHref(latest.current.model.prefix, data.type, data.id)}")
-    expect(view).toContain("{ id: 'messages', label: t('row.messages'), href: caseThreadHref(prefix, data.type, data.id) }")
-    // ONE read of the cases shown, by each case's own thread type (a return's, a complaint's), through the portal's own client.
+  it('the sheet: the person’s own new messages beside a case, and its ⋯ › Messages, open the case with its conversation shown (s4 N28)', () => {
+    const item = PORTAL_READ.cases[0]!
+    const mark = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', Object.keys(CATALOGUE.en)) }, caseMarkOf(item, '/p/X', { [item.id]: { newCount: 2, lastAt: '2026-11-10T09:42:00Z' } })))
+    expect(mark).toContain('2 new')
+    expect(mark).toContain(`href="${caseThreadHref('/p/X', caseTypeOf(item), item.id)}"`)
+    // Nothing at all on a case without a new message.
+    expect(caseMarkOf(item, '/p/X', {})).toBeNull()
+    expect(caseMarkOf(item, '/p/X', { [item.id]: { newCount: 0, lastAt: null } })).toBeNull()
+    const items = caseItemsOf(item, '/p/X', t)
+    expect(items.map((item) => item.label)).toEqual(['Status', 'Request', 'Messages'])
+    expect(items[2]!.href).toBe(caseThreadHref('/p/X', caseTypeOf(item), item.id))
+    // ONE read of the cases shown, by each case's own thread type, through the portal's own client; only with the thread right.
     const page = readFileSync(new URL('./ReturnsPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('(read?.items ?? []).map((item) => ({ recordType: threadTypeOf(item.type), id: item.id }))')
-    expect(page).toContain('unread: readsThreads ? unread : null')
-    expect(listScreen.cases.some((item) => item.id === 'th-275-new-messages')).toBe(true)
+    expect(page).toContain('cases.map((item) => ({ recordType: threadTypeOf(caseTypeOf(item)), id: item.id }))')
+    expect(page).toContain('...(readsThreads ? { caseMark } : {})')
   })
 
   it('the words of the docked conversation exist in both languages; no Messages tab word is left', () => {
@@ -406,7 +427,7 @@ describe('B-TH-275 — returns, complaints and repairs dock their conversation',
 })
 // ---- end B-TH-275
 
-// ---- follow-up (th9-web-b; plan §0.5 "counts do not leak"): the start dialog names the customer's OWN order, never the office series.
+// ---- follow-up (th9-web-b; plan §0.5 "counts do not leak"): an item names the customer's OWN order, never the office series.
 describe('the order an item came on, in the customer’s own number', () => {
   const base = returnableRead().items[0]!
   const withOrder = (order: NonNullable<typeof base.order>) => ({ ...base, order })

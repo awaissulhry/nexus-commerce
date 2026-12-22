@@ -47,6 +47,8 @@ export interface PpvQuery {
   /** Europe/Rome days of the posting, both included (the page's period). */
   readonly from: string
   readonly to: string
+  /** N33: the filter bar's term. */
+  readonly f?: string
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -55,6 +57,7 @@ export interface PpvQuery {
 export function getPpv(api: ApiClient, query: PpvQuery, signal?: AbortSignal): Promise<PpvAnswer> {
   const params: Record<string, string | number> = { from: query.from, to: query.to, limit: query.limit ?? 50 }
   if (query.companyId) params.companyId = query.companyId
+  if (query.f) params.f = query.f
   if (query.cursor) params.cursor = query.cursor
   return api.get('/costing/ppv', { query: params, schema: ppvAnswerSchema, signal })
 }

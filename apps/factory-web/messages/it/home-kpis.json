@@ -321,7 +321,7 @@
       "buyer": "Cruscotto del buyer",
       "quality": "Cruscotto qualità",
       "finance": "Cruscotto amministrazione",
-      "line-leader": "Cruscotto del capolinea"
+      "line-leader": "Cruscotto del capo reparto"
     },
     "alert": {
       "ORDER_LATE_RISK": "Ordini a rischio di ritardo",
@@ -726,7 +726,9 @@
       "category": "Categoria",
       "dueDay": "Dovuta il",
       "posted": "Registrata"
-    }
+    },
+    "waitedDays": "Attesa, giorni",
+    "filtered": "I numeri sono dei record che il filtro mostra; il KPI li conta tutti."
   },
   "priority": {
     "LOW": "Bassa",

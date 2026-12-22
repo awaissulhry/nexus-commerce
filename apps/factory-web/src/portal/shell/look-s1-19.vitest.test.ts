@@ -28,8 +28,8 @@ const drawShell = (over: Partial<PortalShellViewModel>) =>
   renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'portal']) }, createElement(PortalShellView, { model: { ...shellOf(), ...over } })))
 
 describe('owr-s1-19 — the portal band on a phone (S2 M-114; prototype v2.css:893, :98, :971)', () => {
-  it('the title is 17 px / 700 at every width (a rule under no @media); a folded band keeps the DS fold\'s title', () => {
-    const rule = '.fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {\n  font-size: 17px;\n  font-weight: var(--nds-font-weight-bold);\n}'
+  it('the title is 17 px / 700 at every width (a rule under no @media); N17: before and after scroll (no fold)', () => {
+    const rule = '.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {\n  font-size: 17px;\n  font-weight: var(--nds-font-weight-bold);\n}'
     expect(css).toContain(rule)
     expect(depthAt(css, css.indexOf(rule))).toBe(0)
   })

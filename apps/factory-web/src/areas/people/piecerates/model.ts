@@ -1,6 +1,8 @@
+import { HELD_SCAN_FILTERS, LEDGER_FILTERS, RATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import { ratePerPieceOf } from '@nexus/factory-domain/people/piecerates/rates'
-import { TRIAL_ENDING_DAYS } from '@nexus/factory-domain/people/piecerates/rates'
+import { RATE_TILES, type RateTile } from '@nexus/factory-domain/people/piecerates/rates'
 import { PRECONDITION_PAGE } from '@nexus/factory-domain/people/piecerates/switch'
 import { EARNINGS_KINDS, EARNINGS_REFUSALS } from '@nexus/factory-domain/people/earnings/rules'
 import { SCHEME_REFUSALS } from '@nexus/factory-domain/people/schemes/rules'
@@ -72,8 +74,7 @@ export const hasRight = (can: Pick<PieceCan, 'records' | 'pay'>): boolean => can
 
 // ---- the address -------------------------------------------------------------------------------------------------------------
 
-export const RATE_TILES = ['TRIAL', 'UNREAD'] as const
-export type RateTile = (typeof RATE_TILES)[number]
+export { RATE_TILES, type RateTile }
 
 export interface PieceAddress {
   tile: RateTile | null
@@ -95,7 +96,26 @@ export interface PieceAddress {
   resolve: string | null
   /** A ledger entry's record. */
   entry: string | null
+  /** N33: the filter bars: the rates (`f`), the ledger (`f2`), the held scans (`f3`). */
+  f: string
+  f2: string
+  f3: string
 }
+
+/** The versions "In force and to come" never shows: one of them picked in the bar looks in every version. */
+const ONLY_IN_ALL = ['SUPERSEDED', 'CANCELLED']
+const asksOld = (f: string): boolean => valuesIn(RATE_FILTERS, f, 'status').some((state) => ONLY_IN_ALL.includes(state))
+/** Clear leaves what such a pick opened: back to how the list opens. */
+export const RATES_BAR = {
+  term: (address: PieceAddress): string => address.f,
+  change: (address: PieceAddress, f: string): Partial<PieceAddress> => ({ f, ...(asksOld(f) ? { allVersions: true } : f === '' && asksOld(address.f) ? { allVersions: false } : {}) }),
+}
+/** The ledger's bar: its older period, line and source boxes are fields of it. */
+export const LEDGER_BAR = barAt<PieceAddress>(
+  'f2',
+  addressBar<typeof LEDGER_FILTERS, PieceAddress>(LEDGER_FILTERS, { older: { period: (address) => address.ledgerPeriod, line: (address) => address.ledgerLine, kind: (address) => address.ledgerKind }, cleared: { ledgerPeriod: null, ledgerLine: null, ledgerKind: null } }),
+)
+export const HELD_BAR = barAt<PieceAddress>('f3', addressBar<typeof HELD_SCAN_FILTERS, PieceAddress>(HELD_SCAN_FILTERS, {}))
 
 type Params = { get(name: string): string | null } | null | undefined
 
@@ -116,10 +136,13 @@ export function pieceAddressOf(params: Params): PieceAddress {
     heldAll: term('held') === 'all',
     resolve: term('resolve'),
     entry: term('entry'),
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
   }
 }
 
-const OWN_TERMS = ['tile', 'rates', 'q', 'open', 'period', 'site', 'ledgerPeriod', 'ledgerLine', 'ledgerKind', 'held', 'resolve', 'entry']
+const OWN_TERMS = ['tile', 'rates', 'q', 'open', 'period', 'site', 'ledgerPeriod', 'ledgerLine', 'ledgerKind', 'held', 'resolve', 'entry', 'f', 'f2', 'f3']
 
 /** The address of a state; `keep` holds the terms other parts of the page own (the list frame's saved view). */
 export function pieceAddressText(address: PieceAddress, keep?: URLSearchParams): string {
@@ -140,6 +163,9 @@ export function pieceAddressText(address: PieceAddress, keep?: URLSearchParams):
   put('held', address.heldAll && 'all')
   put('resolve', address.resolve)
   put('entry', address.entry)
+  put('f', address.f)
+  put('f2', address.f2)
+  put('f3', address.f3)
   const text = out.toString()
   return text ? `?${text}` : ''
 }
@@ -289,16 +315,6 @@ export function monthText(month: string, locale: string): string {
 }
 
 // ---- the rate table ----------------------------------------------------------------------------------------------------------
-
-/** The rows a tile keeps: trial ending in 14 days or ended; read by fewer than it went to. */
-export function rowsOfTile(rows: readonly RateRow[], tile: RateTile | null, today: string): RateRow[] {
-  if (!tile) return [...rows]
-  if (tile === 'UNREAD') return rows.filter((row) => row.version.readBy.of > row.version.readBy.read)
-  const until = new Date(`${today}T12:00:00.000Z`)
-  until.setUTCDate(until.getUTCDate() + TRIAL_ENDING_DAYS)
-  const last = until.toISOString().slice(0, 10)
-  return rows.filter((row) => row.version.state === 'PROVISIONAL' && row.version.trialEndsOn !== null && row.version.trialEndsOn <= last)
-}
 
 /** The table's rows grouped by style: the general tables last; a style said on its first row only. */
 export function byStyle(rows: readonly RateRow[]): (RateRow & { readonly first: boolean })[] {

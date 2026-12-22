@@ -99,7 +99,7 @@ export const designScreen = defineDesignScreen<SourcingCase>({
     { id: 'withdraw-many', label: 'Withdraw 2: one reason; their uses end with them', model: base('quality', { selected: [RECYCLED.id, ORGANIC_SOON.id], withdrawMany: { ids: [RECYCLED.id, ORGANIC_SOON.id], reason: '', busy: false } }), note: 'Held "Say why it is withdrawn." until a reason is typed.' },
     { id: 'bulk-result', label: 'After Withdraw 2: one refused, said in words', model: base('quality', { notice: { tone: 'warning', key: 'bulk.withdrawnResult', params: { count: 1 }, refused: [{ label: 'CL-0005', key: 'problem.conflict' }] } }) },
     { id: 'empty', label: 'No claims yet: generic claims are not allowed without evidence', model: base('quality', { counts: ready({ approved: 0, blocked: 0, drafts: 0, retired: 0 }), claims: ready(listAnswer({ claims: [] })) }) },
-    { id: 'filtered-empty', label: 'Filters match nothing: Clear filters', model: base('quality', { claims: ready(listAnswer({ claims: [] })) }, { q: 'bambù', kind: 'BIO_BASED' }) },
+    { id: 'filtered-empty', label: 'Filters match nothing: Clear filters', model: base('quality', { claims: ready(listAnswer({ claims: [] })) }, { q: 'bambù', f: 'kind:BIO_BASED' }) },
     { id: 'loading', label: 'Loading: each section in its shape', model: base('quality', { counts: loading, claims: loading, readAt: null }) },
     { id: 'error', label: 'Failed reads: said with Try again, never drawn as empty', model: base('quality', { counts: failed, claims: failed }) },
     { id: 'read-only', label: 'Production manager: reads; New claim held with the reason', model: base('production') },

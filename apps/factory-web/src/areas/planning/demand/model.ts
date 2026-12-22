@@ -1,9 +1,11 @@
 import { DEMAND_LAYERS, LAYER_OF_KIND, LATER, PAST, UNDATED, type DemandKind, type DemandLayer } from '@nexus/factory-domain/planning/demand/rules'
+import { DEMAND_STATUSES } from '@nexus/factory-domain/views/filters/lists/planning'
 import { isApiError } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { recordAddress } from '../../../lib/records/record-links'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import { csvOf } from '../../_shared/buying/model'
 import type { Demand, DemandCell, DemandHorizon, DemandRow, DemandTile, DemandTotals, KindCount, RowsFilter, SourceRow } from './api'
 
@@ -46,6 +48,8 @@ export interface DemandControls {
   layers: readonly DemandLayer[]
   /** The grid's search (a style's code or name). */
   q: string
+  /** N33: the page's filter bar (`?f=`), over the tiles, the weeks and the rows. */
+  f: string
   /** The list's own filters: a layer, a search (a style or a document's number) and one cell of the grid. */
   layer: DemandLayer | null
   rq: string
@@ -71,6 +75,7 @@ export function controlsOf(params: { get(name: string): string | null } | null |
     weeks: Number.isInteger(weeks) && weeks >= 1 && weeks <= 104 ? weeks : null,
     layers: GRID_LAYERS.filter((entry) => layers.includes(entry)),
     q: get('q') ?? '',
+    f: termOfAddress(params),
     layer: isLayer(layer) ? layer : null,
     rq: get('rq') ?? '',
     style: get('style'),
@@ -90,6 +95,7 @@ export function queryOf(controls: DemandControls): string {
   if (controls.weeks !== null) query.set('weeks', String(controls.weeks))
   if (!sameLayers(controls.layers, DEFAULT_LAYERS)) query.set('layers', controls.layers.join(','))
   if (controls.q) query.set('q', controls.q)
+  if (controls.f) query.set('f', controls.f)
   if (controls.layer) query.set('layer', controls.layer)
   if (controls.rq) query.set('rq', controls.rq)
   if (controls.style) query.set('style', controls.style)
@@ -114,6 +120,7 @@ export function listFilterOf(controls: DemandControls): RowsFilter {
 /** The list is narrowed to one cell (or one row) of the grid. */
 export const listOnCell = (controls: DemandControls): boolean => controls.style !== null
 
+/** Every term that narrows the list but the page's own bar. */
 export const clearedList = (controls: DemandControls): DemandControls => ({ ...controls, layer: null, rq: '', style: null, colour: null, size: null, mtm: false, cell: null })
 
 // ---- the tiles --------------------------------------------------------------------------------------------------------------
@@ -301,9 +308,8 @@ export function kindWords(row: Pick<SourceRow, 'kind' | 'sampleKind' | 'part'>, 
   return base
 }
 
-export const STATUS_WORDS = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SENT', 'REQUESTED', 'IN_MAKING', 'OPEN', 'IN_PROGRESS', 'AUTHORISED', 'RECEIVED', 'INSPECTED'] as const
 /** The source's own status in words (a status the screen does not know reads "Open", never its code). */
-export const statusWords = (status: string, t: Translate): string => ((STATUS_WORDS as readonly string[]).includes(status) ? t(`status.${status}`) : t('status.other'))
+export const statusWords = (status: string, t: Translate): string => ((DEMAND_STATUSES as readonly string[]).includes(status) ? t(`status.${status}`) : t('status.other'))
 
 /** The day in words: "15 Jan 2027 · 3 days late", "No date". */
 export function whenWords(row: Pick<SourceRow, 'date' | 'daysLate'>, words: Words): { day: string; late: string | null } {

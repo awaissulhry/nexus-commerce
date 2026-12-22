@@ -16,7 +16,7 @@ import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { DEFAULT_TIME_ZONE, formatDate } from '../../../lib/i18n/format'
 import { buyingCan, csvOf, phrase, readProblem, todayIn, writeProblem, type Loaded } from '../../_shared/buying/model'
 import { draftFromPlan, explainLine, firmLine, getLatestPlan, getShortages, listRuns, openDrafts, reopen, runPlan, sendChecks, sendMany, setAside, undoDraft, unfirmLine /* W1-BGF */, unusableStock, type Explain, type Plan, type PlanLine, type Shortages, type StockLine } from './api'
-import { draftable, moveFirmProblem, MRP_NAMESPACE, sendable, shortageAskKey, unfirmHeld /* W1-BGF */, viewOf, type DraftDialog, type PlanDialog, type PlanModel, type PlanNotice, type PlanView as PlanViewName } from './model'
+import { draftable, MESSAGE_BAR, moveFirmProblem, MRP_NAMESPACE, PLAN_BAR, placeOf, placeQuery /* N33 */, sendable, shortageAskKey, unfirmHeld /* W1-BGF */, type DraftDialog, type PlanDialog, type PlanModel, type PlanNotice, type PlanPlace } from './model'
 import { PlanView } from './view/PlanView'
 // B-W2b-332: "Ask to buy" on a shortage (requests/ask's dialog in its shortage mode).
 import { listAsked } from '../../purchasing/requests/ask/api'
@@ -51,11 +51,9 @@ function PlanContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/planning\/mrp\/?$/, '')
   const can = useMemo(() => buyingCan(session.permissions), [session.permissions])
-  const view = viewOf(params?.get('view'))
-  const q = params?.get('q') ?? ''
-  const siteParam = params?.get('site') ?? null
-  const lineParam = params?.get('line') ?? null
-  const profileParam = params?.get('profile') ?? null
+  // N33: the view, the searches, the four filter bars (the lines, the short list, the planned orders, the messages), the site and what is open.
+  const place = useMemo(() => placeOf(params), [params])
+  const { view, q, f, f2, f3, mq, f4, messages, site: siteParam, line: lineParam, profile: profileParam } = place
 
   const [sites, setSites] = useState<Loaded<SiteOption[]>>({ status: 'loading' })
   const [plan, setPlan] = useState<Loaded<Plan>>({ status: 'loading' })
@@ -102,24 +100,7 @@ function PlanContainer() {
     reasonFor: (line: ShortageLine) => tAsk('shortage.reason', { number: line.workOrder.number, material: line.material.label }),
   })
 
-  const address = useCallback(
-    (next: { view?: PlanViewName; q?: string; site?: string | null; line?: string | null; profile?: string | null }) => {
-      const query = new URLSearchParams()
-      const nextSite = next.site === undefined ? siteParam : next.site
-      const nextView = next.view ?? view
-      const nextQ = next.q ?? q
-      const nextLine = next.line === undefined ? lineParam : next.line
-      const nextProfile = next.profile === undefined ? profileParam : next.profile
-      if (nextSite) query.set('site', nextSite)
-      if (nextView !== 'open') query.set('view', nextView)
-      if (nextQ.trim()) query.set('q', nextQ.trim())
-      if (nextLine) query.set('line', nextLine)
-      if (nextProfile) query.set('profile', nextProfile)
-      const qs = query.toString()
-      return `${pathname}${qs ? `?${qs}` : ''}`
-    },
-    [pathname, siteParam, view, q, lineParam, profileParam],
-  )
+  const address = useCallback((next: Partial<PlanPlace>) => `${pathname}${placeQuery({ ...place, ...next })}`, [pathname, place])
 
   const loadSites = useCallback(async () => {
     if (!can.planView) return
@@ -177,6 +158,10 @@ function PlanContainer() {
     permissions: session.permissions,
     enabled: can.planView,
     built: OFFICE_PAGES,
+    f3,
+    mq,
+    f4,
+    allMessages: messages === 'all',
     profileLine: profileParam,
     setProfileLine: (lineId) => router.replace(address({ profile: lineId })),
     materialOf: (lineId) => {
@@ -495,6 +480,8 @@ function PlanContainer() {
     siteId,
     plan,
     view,
+    f, // N33
+    f2,
     q,
     held,
     live,
@@ -521,8 +508,12 @@ function PlanContainer() {
           siteId &&
           ask.open({ siteId, workOrder: { id: row.workOrder.id, number: row.workOrder.number }, material: { itemId: row.material.itemId, itemColourId: row.material.itemColourId, label: row.material.label, uom: row.material.uom }, word: row.word, short: row.short, neededBy: row.neededBy }),
         onSite: (next) => router.replace(address({ site: next, line: null, profile: null })),
-        onView: (next) => router.replace(address({ view: next })),
-        onSearch: (next) => router.replace(address({ q: next })),
+        // N33: a view picked takes the bar's word of the same thing with it; a pick keeps the page where it is.
+        onView: (next) => router.replace(address(PLAN_BAR.view(place, next)), { scroll: false }),
+        onSearch: (next) => router.replace(address({ q: next }), { scroll: false }),
+        onFilter: (term) => router.replace(address(PLAN_BAR.change(place, term)), { scroll: false }),
+        onShortFilter: (term) => router.replace(address({ f2: term }), { scroll: false }),
+        onClear: () => router.replace(address({ view: 'open', q: '', f: '' }), { scroll: false }),
         onRetry: () => (sites.status === 'error' ? void loadSites() : void load()),
         onShowUpdates: () => void load(),
         onRun: () => void run(),
@@ -578,7 +569,15 @@ function PlanContainer() {
           onDate: (date) => setDialog((current) => (current?.kind === 'moveFirm' ? { ...current, date, problem: null } : current)),
           onConfirm: () => void moveFirm(),
         },
-        depth: depth.actions,
+        depth: {
+          ...depth.actions,
+          // N33: the two lists of To make, each with its own terms in the address.
+          onMakeFilter: (term) => router.replace(address({ f3: term }), { scroll: false }),
+          onMakeSearch: (text) => router.replace(address({ mq: text }), { scroll: false }),
+          onMessageFilter: (term) => router.replace(address(MESSAGE_BAR.change(place, term)), { scroll: false }),
+          onAllMessages: (all) => router.replace(address(MESSAGE_BAR.view(place, all ? 'all' : 'open')), { scroll: false }),
+          onMessages: () => router.replace(address({ ...PLAN_BAR.view(place, 'toMake'), messages: 'open', f4: '' }), { scroll: false }),
+        },
         onSendDrafts: () => void sendStep(),
         onSendConfirm: () => void sendConfirm(),
         setAside: {

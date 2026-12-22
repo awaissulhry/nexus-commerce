@@ -5,7 +5,7 @@ import { useActiveTabInView } from '../../../shell/view/active-tab' // pp-fx7 (r
 import { AlertCircle, WifiOff } from 'lucide-react'
 import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import type { ApprovalPage, ChangeRequest, ChangeRules, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
+import type { ApprovalPage, ChangeRequest, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
 import type { RecordTab } from '../model'
 import { useOrderWords } from '../words'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView' // owr-s2-where
@@ -32,16 +32,14 @@ import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from '
 import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
+import type { FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the ONE list's doors
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
-import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
 import { OverviewTab } from './OverviewTab' // pp-w2 (w2.4): replaces Status & progress
 import { MoneyTab } from './MoneyTab' // owb-po5.2
-import type { OwnValue } from '../../../../lib/order-lines' // owb-po6.1
-import type { LineAsks } from '../order-lines' // owb-po6.1
 import type { OrderTask } from '../order-tasks' // owr-s2-31
 import type { MoneyRead, NoticeDraft } from '../money' // owb-po6.2
 import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
@@ -51,7 +49,10 @@ import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-1
 import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel } from './AskChangeWindow'
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from '../../../../lib/order-claim/view/ClaimWindow' // owr-s2-6 (P7) → owr-s2-33: ONE window, both doors
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
+import type { BoxAct } from '../../../../lib/box-receipt/api'
+import type { BoxFailure } from '../../../../lib/box-receipt/model'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import { waitsOf } from '../asks-count' // N14
 import { asksOf } from './OverviewTab'
 
 /**
@@ -76,14 +77,14 @@ export type OrderDialog =
   | { kind: 'photo'; model: QualityPhotoModel }
   // F-PR-13: the Ask dialog (what, the details of a production ask, what it means before Send).
   | { kind: 'ask'; model: AskDialogModel }
-  // owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window, "Review and ask the factory".
-  | { kind: 'review'; model: ReviewAskModel }
   // owr-s1-p1 (FINISH PORTAL H4): "The designer waits for your yes".
   | { kind: 'design'; model: DesignWindowModel }
 
 export interface OrderRecordViewModel {
   /** B-W2b-374 (XF3:04): the lines' options and artwork (OrderPage mounts PortalLineOptions), drawn on the Lines tab. */
   options?: ReactNode
+  /** Session 2 PR 4 (N10): the order's lines on THE grid (OrderPage mounts lines/PortalLines.tsx), drawn on the Lines tab. */
+  lines?: ReactNode
   state: 'loading' | 'error' | 'missing' | 'ready'
   record: OrderRecord | null
   tab: RecordTab
@@ -95,6 +96,11 @@ export interface OrderRecordViewModel {
   revision: { state: 'loading' | 'error' | 'ready' | 'noAccess'; page: ApprovalPage | null }
   /** Why "Accept the new order" (the re-confirm window) cannot open (words), or null. */
   reconfirmHeld: string | null
+  /**
+   * End check (walk T5/T17): the person may answer the customer's asks (portal.approve). false: a revised order is said as information
+   * ("ask a colleague who may approve"), with no Accept button and no "your turn". Absent: may (an older case).
+   */
+  mayApprove?: boolean
   /** Production progress (C1); `hidden`: the account does not share it (404) — the section is not drawn. */
   progress: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: ProgressRead | null }
   requests: { state: 'loading' | 'error' | 'ready' | 'noAccess'; items: readonly ChangeRequest[] }
@@ -150,21 +156,18 @@ export interface OrderRecordViewModel {
   priceCheck?: PriceCheckModel | null
   /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
   book?: OrderBookModel | null
+  /** N22 (session 6): the order fact "Designers see" (the page mounts it for a person who sees private details); absent: none. */
+  designersSee?: ReactNode
   /**
-   * owr-s2-28 step 5 (look C-P3; P/ui.js orderTextCard, drawn on every order of the design's page): "The order as it was written" — the
-   * text, the lines in the customer's words and the files of the Draft/Sent order this one was confirmed from (`textCardOf` of its
-   * request); null or absent: none.
+   * N32 (owner round 2026-12-17, Session 3; pictures 04–06; was owr-s2-28's "The order as it was written" at the page's end): the order as
+   * a message — who, when, the whole text, the files — and the mark "not read"; `message.model` null or absent: no card.
    */
-  written?: TextCard | null
+  page?: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null
   /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
   agreedHref?: string | null
   /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
   pricesHref?: string | null
   // ---- end F-CP-143
-  /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
-  lineAsks?: LineAsks
-  /** owr-s2-31 (look M-109): the change rules' read — a confirmed line's Material choices (the other colourways of its style); null: none. */
-  lineRules?: Pick<ChangeRules, 'lines'> | null
   /** owr-s2-31 (look M-40): the frame's open tasks of this order (order-tasks.ts) — one row each in Asks & changes; absent: none. */
   waitingTasks?: readonly OrderTask[]
   /** owr-s2-where: the lines' design pages drawn (by `mockup.fileId`; 'failed': not drawn); absent: none drawn (the stage keeps the picture). */
@@ -183,6 +186,8 @@ export interface OrderRecordViewModel {
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
+  /** The boxes received one by one (lib/box-receipt): the press being saved, what went wrong on which shipment, why none works now. */
+  boxActs?: { readonly busy: string | null; readonly failure: { readonly shipmentId: string; readonly why: BoxFailure } | null; readonly held: string | null }
 }
 
 export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */, Partial<FilesActs> /* owb-po-lm4: the Files tab's doors (useFilesTabActs) */ {
@@ -196,8 +201,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onReconfirm?: () => void
   /** owb-po-lm3: "Attach a picture" under the Overview's design (the picture window; who may change it only). */
   onPicture?: () => void
-  /** owb-po-lm3: "Add a column…" — the order's own columns window (who may change them only). */
-  onColumns?: () => void
   onPay?: (depositId: string) => void
   onWithdraw?: (request: ChangeRequest) => void
   onLine?: (lineId: string) => void
@@ -214,6 +217,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
    */
   onMockupBig?: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   onRetryFiles?: () => void
+  /** s3-files (N11, N31): the ONE files list's own doors on Files — tick boxes, Remove / Put back, Rename… / Replace…, previews (files-tiles.ts). */
+  fileTiles?: FilesViewActions
   /** owr-s2-c6 (CHAT row 11, S1's chatAt; P dl.js:80): "Show in the chat" — the chat panel opens at the message a file came with. */
   onOrderMessage?: (messageId: string) => void
   /**
@@ -233,18 +238,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */
   onChanges?: () => void
-  // ---- owb-po6.1: the ONE lines table — an ask typed on a confirmed line, its save bar, an own column's value (at once)
-  onLineAsk?: (lineId: string, text: string) => void
-  /** owr-s2-31 (look M-109): a size run typed on a confirmed line (an ask too). */
-  onLineSizesAsk?: (lineId: string, text: string) => void
-  /** owr-s2-31 (look M-109): another material picked on a confirmed line (an ask too): the option's value. */
-  onLineMaterialAsk?: (lineId: string, value: string) => void
-  /** owr-s2-31 (look M-109; P/rec.js linesTab `yprice`): the customer's own price typed on a line — saved at once (her price check). */
-  onLinePrice?: (lineId: string, text: string) => void
-  onUndoAsk?: () => void
-  onDiscardAsks?: () => void
-  onReviewAsks?: () => void
-  onOwnValue?: (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => void
   // ---- owb-po6.2: the money read again; "I paid: tell the factory…" on a step, its window
   onRetryMoney?: () => void
   onNotify?: (stepId: string) => void
@@ -255,6 +248,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNoticeClose?: () => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
+  /** A box received, taken back, or every box still to come. */
+  onBox?: (shipmentId: string, act: BoxAct) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
@@ -279,8 +274,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onDesignerHelp?: () => void
   dialog?: {
     change?: ChangeDialogActions
-    /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */
-    review?: ReviewAskActions
     cancel?: CancelDialogActions
     reconfirm?: ReconfirmDialogActions
     pay?: PayDialogActions
@@ -362,13 +355,12 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
           {model.notice && model.notice.tone !== 'danger' ? notice : null}
         </RecordNotices>
         {model.tab === 'overview' ? <OverviewTab model={model} record={record} actions={actions} /> : null}
-        {model.tab === 'lines' ? <LinesTab model={model} record={record} actions={actions} /> : null}
+        {model.tab === 'lines' ? <LinesTab model={model} record={record} /> : null}
         {model.tab === 'money' ? <MoneyTab model={model} record={record} actions={actions} /> : null}
         {model.tab === 'shipments' ? <ShipmentsTab model={model} actions={actions} /> : null}
         {model.tab === 'files' ? <DocumentsTab model={model} actions={actions} /> : null}
         {/* pp-fx4 (walk W-05): ONE Ask pop-up — a change is its steps 2 and 3 (the same Modal stays open as the steps move). */}
         {dialog?.kind === 'ask' ? <AskDialog flow={{ kind: 'ask', model: dialog.model, actions: actions?.dialog?.ask }} /> : dialog?.kind === 'change' ? <AskDialog flow={{ kind: 'change', model: dialog.model, actions: actions?.dialog?.change }} /> : null}
-        {dialog?.kind === 'review' && actions?.dialog?.review ? <ReviewAskWindow model={dialog.model} actions={actions.dialog.review} /> : null}
         {dialog?.kind === 'cancel' ? <CancelDialog model={dialog.model} actions={actions?.dialog?.cancel} /> : null}
         {dialog?.kind === 'reconfirm' ? <ReconfirmDialog model={dialog.model} actions={actions?.dialog?.reconfirm} /> : null}
         {dialog?.kind === 'design' ? <DesignWindow model={dialog.model} actions={actions?.dialog?.design} /> : null}
@@ -381,7 +373,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {/* owr-s2-6 (walks 7 + 119): "Asks & changes" — the Overview's Waiting, Can it still change?, Your agreement, What changed */}
         {model.changes?.open ? (
           <AsksChangesWindow
-            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
+            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), waits: waitsOf(model.page), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
             actions={actions}
             onClose={() => actions?.onChangesClose?.()}
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}

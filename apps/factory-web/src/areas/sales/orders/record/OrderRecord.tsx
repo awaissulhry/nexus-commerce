@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OWN_ORDER_PARTS, PRODUCTION_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' // FR-10 (R2 #10): the parts' one quiet 429 retry
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
-import { getStyle, listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
+import { readStyle } from '../../inquiries/api'
+import type { ChangedStyle } from '../daily-model'
+import { listVersions, type VersionsAnswer } from '../../quotes/api'
 import {
   getSchedule,
   listAmendments,
@@ -27,9 +30,12 @@ import {
   type Settlement,
 } from '../api'
 import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
+import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
+import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 import { abilitiesOf, landingOf, readProblem, romeToday, writeProblem } from '../model'
 import { readOnlyOnPage } from '../model' // F-OO-211: the custom fields' read-only reader (the view's own rule)
+import type { RecordTab } from '../model' // N14 (Session 3)
 import { recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
 // F-SA-239: the page live part by part (the read's own watch list, one coalesce table, stale tabs, typed work kept).
 import { changedBy, EMPTY_QUEUE, enqueue, nextDue, opened, ORDER_PARTS, partsOf, take, watchedIds, type LiveQueue, type OrderPagePart } from './live'
@@ -45,11 +51,12 @@ import { useMoneyActs } from './use-money-acts'
 import { withSalesOf } from './with-sales' // owr-s2-4 step 5 (O16)
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the files' customer by its short name
 import { usePriceCheckCard } from './use-price-check-card' // F-CP-142: Money's Price check card
-import { useLinesDraft } from './use-lines-draft' // F-OL-03: the Lines tab's draft, Review and save, two people
+import { useLinesReads } from './lines/use-lines-reads' // session 2 PR 4: what the Lines tab reads for itself
+import { useOfficeLines } from './lines/use-office-lines' // F-OL-03: what is typed in the Lines tab, Review and save, two people
 import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door' // owr-s2-27: S4's ?tab=lines&add=1 door
 // ---- end F-OP-134
 // ---- B-W2b-323 (orders in depth on screen) ----
-import { useLocale } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOrderDepth } from '../depth/use-order-depth'
 import { NAMESPACE as DEPTH } from '../depth/model'
 // B-W2b-340: the configurator of an order line (its "Options" dialog).
@@ -60,6 +67,7 @@ import { ReviewBanner } from './review-banner/view/ReviewBanner'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
+import { costChangeWords } from '../../_shared/cost-changed/model'
 import { CostChangedMark } from '../../_shared/cost-changed/view/CostChangedMark'
 // ---- B-TH-214: the docked thread on the order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -68,6 +76,8 @@ import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
 import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 import { forgetRecord } from '../../../../lib/record-picture/cache' // owr-buildc-f5f6s (row 21): the order's picture read again after a mockup is on
+import { mayAskProof, proofLinesOf } from './proof/model' // owr-s3-asks
+import { ProofAskWindow } from './proof/ProofAsk' // owr-s3-asks
 import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
 import { useAskAcceptance } from './changes/use-ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
@@ -115,6 +125,7 @@ import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band
 import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
+import { orderReadsOf } from './order-reads' // nr-file-acts (D2): the page reads only what its reader may read (no 403 call)
 
 /**
  * `/w/<company>/sales/orders/<id>` (SCR-039): loads the order (orders.view; the API checks its company and customer),
@@ -146,6 +157,8 @@ export function OrderRecord({ orderId }: { orderId: string }) {
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
 const ISSUED = (status: string) => status !== 'DRAFT'
+/** N14 (Session 3): the live parts that can move what waits on the order beside ORDER_PARTS (those read the whole order again). */
+const WAIT_PARTS: readonly OrderPagePart[] = ['quality', 'files']
 
 function RecordContainer({ orderId }: { orderId: string }) {
   const api = useOfficeApi()
@@ -155,8 +168,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/sales\/orders\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
+  const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions]) // nr-file-acts (D2)
   // F-SA-230: the tabs re-cut; an old address lands on its new tab and section (`?tab=margin` → Money #margin with the margin grain).
   const landing = landingOf(params?.get('tab'), can)
+  const tabsOfReader = useMemo(() => recordTabs(can), [can]) // N14 (Session 3): a waiting row opens only a tab this reader has
   const tab = landing.tab
   // F-OP-210: through tabAddress — an arrival: every term kept as it came (a scope, the narrow view, `new`, a message to open at).
   useEffect(() => {
@@ -179,7 +194,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [changed, setChanged] = useState<{ at: string; parts?: readonly string[]; by?: string | null } | null>(null)
   const [schedule, setSchedule] = useState<Part<Schedule> | null>(null)
   const [amendments, setAmendments] = useState<Part<AmendmentsAnswer> | null>(null)
-  const [changeStyles, setChangeStyles] = useState<Record<string, StyleDetail | null | undefined>>({})
+  const [changeStyles, setChangeStyles] = useState<Record<string, ChangedStyle | null | undefined>>({})
   // B-W2b-16: the CANCEL reasons (the code a close of lines names, and its words on a closed line).
   const [cancelReasons, setCancelReasons] = useState<CancelReason[] | null>(null)
   useEffect(() => {
@@ -193,40 +208,48 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   const loadParts = useCallback(
     (value: Order) => {
+      // FR-10 (fix round 2026-12-21, R2 #10; P2: never the shared client): a part read refused with 429 in a burst (a resync, a reload
+      // of every tab) is asked ONCE more, quietly, each part at its own moment (lib/api/read-once-more.ts) while the page still shows
+      // this order; a second refusal is the part's own "Couldn't load … · Try again", as before.
+      const partRead = <T,>(read: () => Promise<T>): Promise<T> => readOnceMore(read, () => current.current?.id === value.id, spreadLater())
       if (can.viewWorkOrders)
-        listOrderWorkOrders(api, value.id)
+        partRead(() => listOrderWorkOrders(api, value.id))
           .then((rows) => setWorkOrders(part(rows)))
           .catch((error: unknown) => setWorkOrders({ value: null, problem: readProblem(error) }))
       if (can.viewInvoices) {
-        getSettlement(api, value.id)
+        partRead(() => getSettlement(api, value.id))
           .then((answer) => setSettlement(part(answer)))
           .catch((error: unknown) => setSettlement({ value: null, problem: readProblem(error) }))
         const issued = value.chain.invoices.filter((invoice) => ISSUED(invoice.status))
         setSdi((known) => Object.fromEntries(issued.map((invoice) => [invoice.id, known?.[invoice.id] ?? PART_LOADING])))
         for (const invoice of issued) {
-          getSdi(api, invoice.id)
+          partRead(() => getSdi(api, invoice.id))
             .then((answer) => setSdi((known) => ({ ...(known ?? {}), [invoice.id]: part(answer) })))
             .catch((error: unknown) => setSdi((known) => ({ ...(known ?? {}), [invoice.id]: { value: null, problem: readProblem(error) } })))
         }
       }
       if (can.viewQuotes && value.chain.quote) {
         setVersions((known) => known ?? PART_LOADING)
-        listVersions(api, value.chain.quote.id)
+        const quoteId = value.chain.quote.id
+        partRead(() => listVersions(api, quoteId))
           .then((answer) => setVersions(part(answer)))
           .catch((error: unknown) => setVersions({ value: null, problem: readProblem(error) }))
       }
-      // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read).
-      setSchedule((known) => known ?? PART_LOADING)
-      getSchedule(api, value.id)
-        .then((answer) => setSchedule(part(answer)))
-        .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
+      // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read). nr-file-acts (D2): the schedule only for who
+      // reads it (orders.view): never a 403 call for the designer.
+      if (reads.schedule) {
+        setSchedule((known) => known ?? PART_LOADING)
+        partRead(() => getSchedule(api, value.id))
+          .then((answer) => setSchedule(part(answer)))
+          .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
+      }
       // F-SA-236: the amendments (with their frozen snapshots) are read when "Before → after" opens, no longer on every read: Changes'
       // history comes from the ONE `…/changes` read (the depth's). gh-s1-reread (A4): while "Before → after" is open its snapshots stay
       // (a re-read under it — the poll, a live event — no longer turns the window into an endless "Reading…"); closed, they are read again
       // when it next opens.
       if (dialogRef.current?.kind !== 'compare') setAmendments(null)
     },
-    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes],
+    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes, reads.schedule],
   )
 
   // F-SA-236: the amendments' snapshots for "Before → after" (read when the dialog opens; a line the order no longer holds is named
@@ -242,7 +265,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           const own = new Set(value.lines.map((line) => line.styleId))
           const missing = [...new Set(answer.amendments.flatMap((entry) => entry.diff.lines.map((line) => line.styleId)))].filter((styleId) => !own.has(styleId))
           for (const styleId of missing)
-            getStyle(api, styleId)
+            readStyle(api, styleId, undefined, value.partyId)
               .then((style) => setChangeStyles((known) => ({ ...known, [styleId]: style })))
               .catch(() => setChangeStyles((known) => ({ ...known, [styleId]: null })))
         })
@@ -256,10 +279,24 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // version and be refused as changed (409). Such a read is dropped: the write's own answer is newer, and its event reads it again.
   const setValue = useCallback((next: Order): boolean => {
     if (olderRead(current.current, next)) return false
+    next = keepPageFacts(current.current, next) // N14, N32: a write's own answer comes without what waits and the message
     current.current = next
     setOrder({ status: 'ready', value: next })
     return true
   }, [])
+  // N14, N9 (Session 3): what waits and who chose the picture move without the order's version (an ask sent or answered, a paid notice,
+  // a problem): the order is read again and ONLY those facts are laid on the page — safe under typed work.
+  const layPageFacts = useCallback((fresh: Order) => {
+    const known = current.current
+    if (!known || known.id !== fresh.id || olderRead(known, fresh)) return
+    current.current = withPageFacts(known, fresh)
+    setOrder({ status: 'ready', value: current.current })
+  }, [])
+  const rereadPage = useCallback(() => {
+    getOrder(api, orderId)
+      .then(layPageFacts)
+      .catch(() => undefined) // what is shown stays
+  }, [api, orderId, layPageFacts])
 
   const load = useCallback(async () => {
     try {
@@ -290,6 +327,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const runPartsRef = useRef<(parts: readonly OrderPagePart[]) => void>(() => undefined)
   const toldSoonRef = useRef<() => void>(() => undefined) // F-SA-244
   const noticesRef = useRef<() => void>(() => undefined) // gh-s1-rest (S1-A14)
+  const pictureRef = useRef<() => void>(() => undefined) // N9 (Session 3)
   const reconnectRef = useRef<() => void>(() => void load())
   // F-PT-402: the customer's tech pack hangs on the order's inquiry — its file events are the page's too (read again on Production).
   const packRef = useRef<{ readonly inquiryId: string | null; readonly again: () => void }>({ inquiryId: null, again: () => undefined })
@@ -301,7 +339,12 @@ function RecordContainer({ orderId }: { orderId: string }) {
       if (change.type === 'thread.message_posted' && change.fields.recordType === 'SalesOrder' && change.fields.recordId === value.id) toldSoonRef.current()
       // gh-s1-rest (glitch hunt S1-A14): the customer said it paid for this order — its "I paid" notices are read again now, on any tab
       // (Money's count, Overview's waiting row; a notice moves nothing owed, so no part of the order's watch list re-reads them).
-      if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) noticesRef.current()
+      if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) {
+        noticesRef.current()
+        rereadPage() // N14: it waits for us
+      }
+      // N9 (Session 3): somebody chose another picture — the order is read again (its picture, "Changed by …"), never under typed work.
+      if (pictureSetSeen('office', change)?.id === value.id) pictureRef.current()
       const ids = watchedIds(value, value.live)
       if (packRef.current.inquiryId) ids.add(packRef.current.inquiryId) // F-PT-402
       const parts = partsOf(change, value.live, ids)
@@ -389,10 +432,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-PT-401
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
-  const ownColumns = useOrderOwnColumns({ api, order: ready, can, setNotice, load }) // owr-s2-f2a (finish row 5): the customer's own columns
+  const ownColumns = useOrderOwnColumns({ api, order: ready, can, load }) // owr-s2-f2a (finish row 5): the customer's own columns
   const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
-  // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the old amendment draft went (use-lines-draft.ts).
+  // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
   const lines = useLinesActs({
     ...actsBase,
     setDialog,
@@ -429,7 +472,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // B-W2a-72: the Margin tab reads the order's margin while it is open.
   // F-SA-230: Margin is Money's last section (#margin), read while Money shows, with the margin grain.
   const margin = useOrderMargin(api, orderId, tab === 'money' && can.margin, session.permissions, order.status === 'ready' ? order.value.version : null)
-  // gh-s1-lines (B11): set below, once the Lines draft exists — Make the invoice leaves through its guard.
+  // gh-s1-lines (B11): set below, once the Lines tab's changes exist — Make the invoice leaves through its guard.
   const leaveToRef = useRef<(href: string) => void>((href) => router.push(href))
   const money = useMoneyActs({
     ...actsBase,
@@ -450,6 +493,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const costChanges = useCostChanged({ api, companyId: order.status === 'ready' ? order.value.companyId : null, lines: order.status === 'ready' ? order.value.lines : NO_LINES, enabled: order.status === 'ready' && can.cost && tab === 'lines' })
   // B-W2b-323: the orders in depth (reads by tab, writes with the order's version; an answered order replaces the page's).
   const locale = useLocale()
+  const t = useT('orders')
   const depth = useOrderDepth({
     api,
     session,
@@ -467,18 +511,21 @@ function RecordContainer({ orderId }: { orderId: string }) {
     },
   })
   packRef.current = { inquiryId: depth.model.techPack?.value?.inquiry?.id ?? null, again: () => depth.actions.onRetry?.('techPack') } // F-PT-402
-  // ---- F-OL-03 (Order LINES lane): the Lines tab's draft of MY changes, Review and save, Add a style, two people — mounted after the
-  // depth read (the company's freeze rules make a change priced); a door lands on a box through the page's one focus.
-  const linesDraft = useLinesDraft({
+  // ---- F-OL-03, session 2 PR 4: the Lines tab's own reads (the new lines asked, this customer's products), and what I typed in it, Review
+  // and save, two people — mounted after the depth read (the company's freeze rules make a change priced).
+  const linesReads = useLinesReads({ api, orderId, order: ready, can, permissions: session.permissions, open: tab === 'lines', load })
+  const officeLines = useOfficeLines({
     ...actsBase,
     order: ready,
     can,
     freeze: depth.model.freeze?.value ?? null,
     language: locale === 'en' ? 'en' : 'it',
-    showLines: () => {
-      if (tab !== 'lines') router.replace(tabAddress(pathname, window.location.search, 'lines', { narrow: narrowNow() }))
+    showTab: (next) => {
+      if (tab !== next) router.replace(tabAddress(pathname, window.location.search, next, { narrow: narrowNow() }))
     },
-    focus: (anchor) => setFocusRow({ anchor, at: Date.now() }),
+    reads: linesReads.reads,
+    readsActs: linesReads.acts,
+    leftWords: (what, seq) => t(`save.left.${what}`, { seq: seq ?? '' }),
     // F-OL-04: the line's ⋯ "Options and artwork…" opens today's window (OrderLineOptions, its own container) for that line.
     options: (lineId, onClose) => {
       const value = current.current
@@ -488,12 +535,14 @@ function RecordContainer({ orderId }: { orderId: string }) {
     go: (href) => router.push(href), // F-OL-07: after "Leave and discard"
   })
   // ---- end F-OL-03
-  // ---- owr-s2-27 (S4's ask, shared-asks 21:09): `?tab=lines&add=1` opens "Add a line" ONCE on load — only when the order may still
+  // ---- owr-s2-27 (S4's ask, shared-asks 21:09): `?tab=lines&add=1` opens the Lines tab's first empty row ONCE on load — only when the order may still
   // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
   const addAsked = params?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
-  leaveToRef.current = linesDraft.leaveTo // gh-s1-lines (B11)
-  const openAddLine = linesDraft.actions.onAddLineOpen
+  leaveToRef.current = officeLines.leaveTo // gh-s1-lines (B11)
+  const landRef = useRef(officeLines.actions.onLand)
+  landRef.current = officeLines.actions.onLand
+  const openAddLine = officeLines.actions.onNewLine
   useEffect(() => {
     if (addDone.current) return
     const door = addDoorOf({ tab, add: addAsked }, ready, can)
@@ -588,16 +637,19 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const readyVersion = order.status === 'ready' ? order.value.version : null
   const readRequests = useCallback(() => {
     if (!readyId) return
-    setRequests((known) => known ?? PART_LOADING)
-    listOrderRequests(api, readyId)
-      .then((rows) => setRequests(part(rows)))
-      // owr-gh-s2-order-reads (T5): a failed re-read (the poll, an event) keeps the requests shown; a failed first read says so.
-      .catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
+    // nr-file-acts (D2): the customer's requests only for who reads them (orders.view or workorders.view): never a 403 call.
+    if (reads.requests) {
+      setRequests((known) => known ?? PART_LOADING)
+      listOrderRequests(api, readyId)
+        .then((rows) => setRequests(part(rows)))
+        // owr-gh-s2-order-reads (T5): a failed re-read (the poll, an event) keeps the requests shown; a failed first read says so.
+        .catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
+    }
     if (!mayAsked) return
     readRecordRequests(api, { type: 'SalesOrder', id: readyId })
       .then((answer) => setAskedOfCustomer(part(answer.requests)))
       .catch((error: unknown) => setAskedOfCustomer((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
-  }, [api, readyId, mayAsked])
+  }, [api, readyId, mayAsked, reads.requests])
   // F-SA-243: read on every tab while the production read says a request waits or a change has steps left — the band notice and
   // Overview name them (none waiting: no read at all, as before).
   const changesPart = production.state?.status === 'ready' ? production.state.read.changes : undefined
@@ -624,6 +676,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       readRequests()
       production.again(['changes', 'headline'])
       toldSoonRef.current() // F-SA-244: the change's line comes a moment after the answer
+      rereadPage() // N14: the answered row goes
     },
   })
   // ---- end F-SA-243
@@ -694,6 +747,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
   const designProblem = flow.model?.design.problem ? flowWords(flow.model.design.problem) : null // gh-s1-words-2 (E8): always a key of ours
   // ---- end owb-of5
+  // owr-s3-asks (N14 item 7): "Ask to approve the proof…" — the lines it may ask on, the one whose window is open.
+  const [proofLine, setProofLine] = useState<string | null>(null)
+  const proofLines = order.status === 'ready' && mayAskProof(session.permissions) ? proofLinesOf(order.value) : []
+  const proofAsked = proofLines.find((line) => line.id === proofLine) ?? null
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
   const fileDepth = useFileDepth({
@@ -732,6 +789,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [focusRow, setFocusRow] = useState<{ anchor: string; at: number } | null>(null)
   const showOnPage = useCallback(
     (about: { kind: string; id: string }) => {
+      // An order's line is a row of the Lines grid, which draws it only where it is scrolled to: the grid goes there itself.
+      if (about.kind === 'SalesOrderLine') return landRef.current?.({ lineId: about.id, box: 'first' })
       const place = aboutPlace(about)
       if (!place) return
       // F-OP-210: the dock's scope kept; below 1280 px the full-width thread gives way to the row.
@@ -798,11 +857,12 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-SA-239: what a due part reads (the latest closures, through a ref the timer calls) ----
   // Z02 cleanup (W11's note): the credit's Check again dialog holds nothing typed (it only says what the check does): a live change
   // reads the order under it, as under the deposit's and Before → after.
-  // F-OL-03: the Lines draft no longer holds the order back — it is rebased on the fresh order (use-lines-draft.ts).
+  // F-OL-03: what is typed in the Lines tab does not hold the order back — it is rebased on the fresh order (use-office-lines.ts).
   const typedOpen = (): boolean => {
     const open = dialogRef.current
     return !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
   }
+  pictureRef.current = () => (typedOpen() ? rereadPage() : void load()) // N9
   runPartsRef.current = (parts) => {
     const typed = typedOpen()
     const orderParts = parts.filter((part) => ORDER_PARTS.includes(part))
@@ -813,12 +873,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
         // Who changed it: the order read's own last change, read beside the typed work (never applied under it).
         getOrder(api, orderId)
           .then((fresh) => {
+            layPageFacts(fresh) // N14: what waits is safe to show under typed work
             const by = changedBy(fresh.lastChange, orderParts, locale === 'en' ? 'en' : 'it')
             setChanged((known) => (known ? { ...known, by: by.name, at: by.at ?? known.at } : known))
           })
           .catch(() => undefined)
       } else void load()
-    }
+    } else if (parts.some((part) => WAIT_PARTS.includes(part))) rereadPage() // N14: an ask, a problem, a file or a shipment moved what waits
     const productionParts = parts.filter((part): part is 'headline' | 'lines' | 'work' | 'dates' | 'quality' | 'people' => ['headline', 'lines', 'work', 'dates', 'quality', 'people'].includes(part))
     if (productionParts.length > 0) production.again(productionParts.includes('lines') || productionParts.includes('work') ? [...new Set([...productionParts, 'headline' as const])] : productionParts)
     if (parts.includes('work') && can.viewWorkOrders && current.current && !orderParts.length)
@@ -880,6 +941,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           flow.again() // the design's state, the notices, the log
           return
         }
+        layPageFacts(fresh) // N14: what waits moves without the order's version
         const tab = tabRef.current
         production.again(tab === 'production' || turn % 4 === 0 ? ['headline', 'work', 'quality', 'dates'] : ['headline', 'work', 'quality'])
         flow.actions.onBaskets?.()
@@ -911,10 +973,33 @@ function RecordContainer({ orderId }: { orderId: string }) {
     productionActs.rereadChanges()
     flow.actions.onBaskets?.()
     flow.again()
+    rereadPage() // N14
   }
   // ---- end F-SA-239
 
+  // ---- N14, N15, N32 (Session 3): the message card, "not read" and "Things that wait" — every row opens a tab or window of this page.
+  const toTab = useCallback((to: RecordTab, anchor?: string) => router.replace(tabAddress(pathname, window.location.search, to, { narrow: narrowNow(), ...(anchor ? { anchor } : {}) }), { scroll: false }), [router, pathname])
+  const openRequest = useRef<(id: string) => void>(() => undefined)
+  openRequest.current = (id) => door.open(id)
+  const askOpen = useCallback((id: string) => openRequest.current(id), [])
+  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen }), [tabsOfReader, toTab, askOpen])
+  const page = useOrderPage({
+    api,
+    kind: 'ORDER',
+    id: orderId,
+    facts: order.status === 'ready' ? order.value : null,
+    seen: true,
+    customer: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,
+    factory: session.company?.name ?? null,
+    permissions: session.permissions,
+    search: params,
+    doors: waitDoors,
+    onAllChanges: tabsOfReader.includes('changes') ? () => toTab('changes') : null,
+  })
+  // ---- end N14
+
   const model: OrderRecordModel = {
+    page, // N14, N15, N32 (Session 3)
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368
@@ -959,6 +1044,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     schedule,
     amendments,
     askAcceptance: askAcceptance.state, // owr-s2-9w G2
+    proofLines, // owr-s3-asks (N14 item 7)
     addCharge: addCharge.model, // owr-s2-9w G3
     changeStyles,
     margin: margin.model,
@@ -974,8 +1060,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     ...shipments.model, // F-OP-119: the tracking dialog of the shipment opened
     // B-W2b-340 → F-OL-04: a line's options window opens from its ⋯ (linesTab.options below), no button per line any more.
     // B-W2b-380 (XF6:02)
-    lineCost: order.status === 'ready' ? (line) => createElement(CostChangedMark, { key: `cost-${line.id}`, change: costChanges.get(line.id), currency: order.value.currency }) : undefined,
-    linesTab: linesDraft.model, // F-OL-03
+    lineCost: order.status === 'ready' ? (line) => (costChangeWords(costChanges.get(line.id)) ? createElement(CostChangedMark, { change: costChanges.get(line.id), currency: order.value.currency }) : null) : undefined,
+    linesTab: officeLines.model, // F-OL-03
   }
 
   const value = order.status === 'ready' ? order.value : null
@@ -1031,7 +1117,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
         ) : null
       }
       // B-TH-280: the order's custom fields; F-SA-233: on Overview; F-OO-211: beside Order facts (Overview's 7 + 8 pair).
-      customFields={customFields}
+      // nr-file-acts (D2): only to who reads them (orders.view) — the designer's page calls no 403 read and draws no card.
+      customFields={reads.fields ? customFields : null}
       actions={{
         flow: flow.actions, // owb-of5
         onZoomClose: () => setZoomAt(null), // owr-s1-32
@@ -1044,7 +1131,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         ...shipments.actions, // F-OP-119
         // ---- end F-OP-134
         onRetry: () => void load(),
-        linesTab: linesDraft.actions, // F-OL-03
+        linesTab: { ...officeLines.actions, ...linesReads.acts, onProduct: (styleId) => officeLines.leaveTo(`${prefix}/products/styles/${encodeURIComponent(styleId)}`) }, // F-OL-03
         ownColumns: ownColumns.actions, // owr-s2-f2a (finish row 5)
         onRetryMargin: margin.retry,
         priceCheck: priceCheck.actions, // F-CP-142
@@ -1055,6 +1142,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         onRetryAsks: asks.again, // F-PT-103
         floorAsks: floorAsks.actions, // owr-s2-9w G1
         onAskAcceptance: askAcceptance.onAsk, // owr-s2-9w G2
+        onAskProof: setProofLine, // owr-s3-asks (N14 item 7)
         addCharge: addCharge.actions, // owr-s2-9w G3
         onSpecsSeen: () => setSpecsSeen(true), // F-PT-401 (L6)
         onRetrySpec: styleSpecs.again, // F-PT-401
@@ -1105,6 +1193,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     {ownColumns.window}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
+    {/* owr-s3-asks (N14 item 7): the proof of a made-to-measure line: the ONE "Ask a partner to approve" window, on the line. */}
+    {proofAsked && readyId && order.status === 'ready' && <ProofAskWindow key={proofAsked.id} api={api} orderId={readyId} line={proofAsked} number={order.value.number} party={order.value.party ? { name: customerNameOf(order.value.party), emails: [] } : null} onClose={() => setProofLine(null)} />}
     {/* F-OF-301: Versions… of the order's own files — the page's ONE depth window. */}
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a

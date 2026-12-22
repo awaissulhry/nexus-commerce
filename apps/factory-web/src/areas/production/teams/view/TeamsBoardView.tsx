@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowRightLeft, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
-import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
+import { TEAMS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { departmentToneClass, departmentToneOf, fixedDepartments } from '../../../../lib/department/model'
 import { useScopedT, useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -13,6 +14,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
+import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'
 import { PageBand } from '../../../people/structure/parts/PageBand'
 import type { BoardDept } from '../api'
@@ -25,7 +28,7 @@ import '../teams.css'
  * owb-ss7 (7.1; design § 5za "a new page Production › Teams: one column a team, one for No team yet"; prototype teams.js teamsPage) — the
  * Teams page. Each column: the team's picture, name and leader (the profile; the pencil edits it), its facts "3 orders · 9 of 12
  * baskets in work · 4 people", its marks (over its limit · takes no new order · n missing today · n late), its people (tap a person:
- * lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
+ * what they have now — S5 N25, picture office-person —, else lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
  * baskets", Give to a team… / Change the team…); "No team yet" first. A card opens the order's Production tab. Never a figure for a
  * small team: "—" with the ⓘ words "Small teams show no numbers". Narrow room: the columns stack; wide: they fill the width. Sales
  * reads the page. Draws one model; fetches nothing.
@@ -53,6 +56,10 @@ export interface TeamsBoardViewModel {
   readonly notice: Words | null
   /** The page's batch read of the orders' pictures (none: the placeholder). */
   readonly readPictures?: ReadPictures | null
+  /** S5 N25: the reader may see who has what (production.dispatch.view): a person opens their window; else a person is lent, as before. */
+  readonly hands?: boolean
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 export interface TeamsBoardViewActions {
@@ -60,11 +67,14 @@ export interface TeamsBoardViewActions {
   readonly onSite: (siteId: string) => void
   readonly onGive: (card: CardModel) => void
   readonly onLend: (member: MemberModel, teamId: string) => void
+  /** S5 N25: the person window (what they have now, and the hand acts). */
+  readonly onPerson?: (member: MemberModel, team: { readonly id: string; readonly name: string }) => void
   /** owr-s3-fin3 (teams.js:154 teamNew): "New team…" — the page opens "A new unit" as a team over the board. */
   readonly onNewTeam: () => void
   /** owr-s3-fin3 (teams.js:64 → org.js:285 unitEditOpen): a column's pencil — the page opens "Edit the profile" of the team over the board. */
   readonly onEditTeam: (teamId: string) => void
   readonly onDismissNotice: () => void
+  readonly onFilter?: (term: string) => void
 }
 
 const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
@@ -78,6 +88,16 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
   const room = useRoomWidth(roomOf, 'wide')
   const board = model.board
   const narrow = room.value === 'narrow'
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar"): over the columns; the head line keeps the numbers of the whole board.
+  const say = useT('department')
+  const bar = listFilter(TEAMS_BOARD_FILTERS, {
+    drawn: true,
+    term: model.f ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { state: (state) => t(`bar.state.${state}`) },
+    says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
+  })
+  const { instead } = useNoRows(bar, board ? board.columns.length : undefined)
   return (
     <div className="fw-tm" ref={room.ref}>
       <PageBand title={t('head.title')} meta={<span>{t('head.subtitle')}</span>} />
@@ -150,7 +170,10 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
         />
       ) : null}
 
-      {model.state === 'site' ? null : model.state === 'reading' ? (
+      {model.state === 'site' ? null : <ListFilterBar filter={bar} />}
+      {model.state === 'site' ? null : instead ? (
+        instead
+      ) : model.state === 'reading' ? (
         <div className="fw-tm-board" aria-busy="true">
           {[0, 1, 2].map((index) => (
             <div key={index} className="fw-tm-col">
@@ -276,7 +299,11 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
             )
             return (
               <li key={member.employeeId}>
-                {model.rights.lend && !member.isLead ? (
+                {model.hands ? (
+                  <button type="button" className="fw-tm-ppl-b" title={member.name} aria-label={t('people.open', { name: member.name })} aria-haspopup="dialog" onClick={() => actions?.onPerson?.(member, { id: team.id, name: team.name })}>
+                    {inner}
+                  </button>
+                ) : model.rights.lend && !member.isLead ? (
                   <button type="button" className="fw-tm-ppl-b" title={member.name} aria-label={t('people.lend', { name: member.name })} onClick={() => actions?.onLend(member, team.id)}>
                     {inner}
                   </button>

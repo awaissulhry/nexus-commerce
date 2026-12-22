@@ -61,7 +61,8 @@
   "record-files": {
     "priced": {
       "lockedCount_one": "Documento con prezzi — non potete aprirlo",
-      "lockedCount_other": "{count} documenti con prezzi — non potete aprirli"
+      "lockedCount_other": "{count} documenti con prezzi — non potete aprirli",
+      "locked": "Documento con prezzi — non potete aprirlo"
     }
   },
   "record-frame": {
@@ -107,7 +108,11 @@
     "files": {
       "open": "Aprite {name}",
       "moreLabel_one": "Mostrate {count} altro file",
-      "moreLabel_other": "Mostrate altri {count} file"
+      "moreLabel_other": "Mostrate altri {count} file",
+      "cannotOpen_one": "{count} file che non potete aprire",
+      "cannotOpen_other": "{count} file che non potete aprire",
+      "sheetLocked_one": "Scheda misure — non potete aprirla",
+      "sheetLocked_other": "{count} schede misure — non potete aprirle"
     },
     "body": {
       "showAll": "Mostrate tutto ({count} righe)"
@@ -156,7 +161,16 @@
   },
   "record-thread-popups": {
     "viewer": {
-      "goToMessage": "Mostrate nella chat"
+      "goToMessage": "Mostrate nella chat",
+      "cannotOpen_one": "Un file che non potete aprire",
+      "cannotOpen_other": "{count} file che non potete aprire",
+      "card": {
+        "heic": "Foto HEIC: questo browser non la mostra qui. Scaricatela per aprirla.",
+        "audio": "Nota vocale: scaricatela per ascoltarla.",
+        "office": "File Office: scaricatelo per aprirlo nel suo programma.",
+        "other": "Questo file non si può mostrare qui. Scaricatelo per aprirlo."
+      },
+      "locked": "Dati corporei — si apre solo quando lo chiedete, e l’apertura è registrata."
     }
   },
   "safety-reports": {
@@ -193,6 +207,294 @@
   "shell": {
     "pdf": {
       "previewUnavailable": "L'anteprima delle pagine non è disponibile su questo dispositivo. Scaricate il documento per leggerlo."
+    }
+  },
+  "lines-grid": {
+    "save": {
+      "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
+      "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
+      "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché",
+      "again": "Riprovate"
+    },
+    "list": {
+      "otherHint": "usate parole vostre",
+      "otherWords": "usate parole vostre: “{words}”",
+      "none": "Nessun risultato: scrivete le vostre parole e scegliete Altro."
+    },
+    "cell": {
+      "choose": "Scegliete o scrivete…"
+    },
+    "row": {
+      "copy": "Copiate la riga",
+      "takeOut": "Togliete",
+      "putBack": "Rimettetela",
+      "takeOutPeople_one": "Togliete la riga ({count} persona)",
+      "takeOutPeople_other": "Togliete la riga ({count} persone)",
+      "askOut": "Chiedete di toglierla…",
+      "askPrice": "Chiedete un prezzo",
+      "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedete di nuovo.",
+      "openDesign": "Aprite il disegno",
+      "lastLine": "Un ordine tiene una riga. Aggiungete prima l’altra riga, poi togliete questa.",
+      "copyPeople": "Questa riga è per persona. Scrivete la nuova riga in una riga vuota."
+    },
+    "bar": {
+      "addLines": "Aggiungete righe",
+      "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel",
+      "copy_one": "Copiate {count}",
+      "copy_other": "Copiate {count}",
+      "takeOut_one": "Togliete {count}",
+      "takeOut_other": "Togliete {count}",
+      "putBack_one": "Rimettete {count}",
+      "putBack_other": "Rimettete {count}",
+      "untick": "Deselezionate"
+    },
+    "columns": {
+      "title": "Personalizzate le colonne · questo ordine",
+      "namesHint": "Date a una colonna un nome vostro.",
+      "own": "{name} (vostra)",
+      "add": "Aggiungete una colonna…",
+      "keptHere": "Resta su questo ordine. Il vostro prossimo ordine parte con queste colonne. La fabbrica vede i vostri nomi."
+    },
+    "state": {
+      "COUNTER": "Controproposta · tocca a voi",
+      "verb": {
+        "answer": "Rispondete…",
+        "again": "Chiedete di nuovo"
+      }
+    },
+    "band": {
+      "yours": "Vostre"
+    },
+    "order": {
+      "sizeStays": "Una riga ha la sua taglia: sceglietene un’altra, o togliete la riga.",
+      "sizeNotMade": "Questo prodotto non si fa nella taglia {size}. Aggiungete una riga nuova, con parole vostre.",
+      "piecesStay": "Scrivete quanti pezzi. Per non averne nessuno, togliete la riga dal menu in fondo alla riga stessa.",
+      "colourFromList": "Scegliete uno dei colori di questo prodotto. Per un altro colore, aggiungete una riga nuova.",
+      "materialStays": "Scrivete il materiale che volete al suo posto.",
+      "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungete una riga.",
+      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nella colonna Stato), o aggiungete una riga nuova."
+    },
+    "removed": {
+      "putBack": "{line} · rimettetela",
+      "askAgain": "{line} · chiedete di nuovo"
+    },
+    "size": {
+      "own": "Parole vostre"
+    },
+    "deliver": {
+      "title": "Consegnate questa riga a…",
+      "missing": "Scrivete prima questo.",
+      "only": "Solo per questa riga: non entra nella vostra rubrica. La fabbrica imballa questa riga a parte.",
+      "use": "Usate per questa riga"
+    },
+    "draft": {
+      "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
+      "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
+      "fromList": "Scegliete una voce dell’elenco.",
+      "notSaved": "Non salvato: vedete il messaggio sopra le righe."
+    },
+    "unclear": {
+      "number": "Non è chiaro. Scrivete {whole} oppure {decimal}.",
+      "whole": "Non è chiaro. Scrivete {whole}.",
+      "choice_one": "{count} voce si chiama “{name}”: sceglietela dall’elenco.",
+      "choice_other": "{count} voci si chiamano “{name}”: sceglietene una dall’elenco."
+    },
+    "notSaved": {
+      "why": "Ogni cella dice perché. Tornate indietro per correggerle.",
+      "go": {
+        "send": "Inviate senza queste celle",
+        "confirm": "Confermate senza queste celle",
+        "close": "Chiudete senza salvarle",
+        "leave": "Uscite senza salvarle",
+        "ask": "Chiedete senza queste celle"
+      },
+      "back": "Tornate indietro"
+    },
+    "changes": {
+      "undo": "Annullate",
+      "discard": "Scartate",
+      "reviewAsk": "Controllate e chiedete…"
+    }
+  },
+  "product-cell": {
+    "sub": {
+      "yourDesign": "Vostro modello",
+      "yourWords": "Parole vostre"
+    },
+    "group": {
+      "own": "I vostri modelli"
+    },
+    "new": {
+      "pickKind": "Scegliete il tipo…",
+      "picture": "Immagine (se volete)",
+      "enough": "Bastano un nome e un tipo. È un vostro modello: lo vedete solo voi e la fabbrica.",
+      "add": "Aggiungete alla riga",
+      "needName": "Scrivete prima un nome.",
+      "needKind": "Scegliete prima il tipo.",
+      "failed": "Il prodotto non è stato creato: riprovate.",
+      "kindsNone": "I tipi della fabbrica non si leggono ora: chiudete la finestra e riprovate.",
+      "pictureLater": "Bastano un nome e un tipo. È un vostro modello: lo vedete solo voi e la fabbrica. Un’immagine va nei file della riga, quando l’avete chiesta."
+    }
+  },
+  "files-cell": {
+    "cell": {
+      "open": "{label}: {words}. Aprite i file"
+    },
+    "window": {
+      "paste": "Trascinate qui i file, incollateli (⌘V) o sceglieteli.",
+      "removedHint": "Restano nello storico; rimettetene uno per usarlo di nuovo."
+    },
+    "file": {
+      "renameSame": "Scrivete prima un nome nuovo.",
+      "failed": "Non caricato: riprovate.",
+      "openFailed": "Non si può aprire “{name}”. Riprovate."
+    },
+    "refused": {
+      "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."
+    }
+  },
+  "record-thread-files-view": {
+    "select": {
+      "all": "Scegliete tutti i {count}",
+      "one": "Scegliete {name}"
+    },
+    "bulk": {
+      "clear": "Togliete"
+    },
+    "acts": {
+      "rename": {
+        "customer": "La fabbrica vede il nuovo nome.",
+        "go": "Rinominate",
+        "title": "Rinominate {name}"
+      },
+      "problem": {
+        "failed": "Non è andato a buon fine: riprovate.",
+        "forbidden": "Non avete il permesso di farlo.",
+        "stale": "Qualcuno ha cambiato questo file nel frattempo: l'elenco viene riletto. Riprovate."
+      }
+    },
+    "tiles": {
+      "drop": "Trascinate qui i file, incollate, o",
+      "dropPhone": "Trascinate o incollate i file, o",
+      "choose": "scegliete",
+      "dropLabel": "Aggiungete file: trascinate, incollate o scegliete",
+      "bulkRemove": "Rimuovete {count}",
+      "putBack": "Rimettete",
+      "putBackOf": "Rimettete {name}",
+      "from": {
+        "you": "da voi"
+      },
+      "menu": {
+        "rename": "Rinominate…",
+        "replace": "Sostituite…",
+        "remove": "Rimuovete"
+      },
+      "removed": {
+        "byYou": "Rimosso da voi"
+      },
+      "failed": {
+        "remove": "Non è stato possibile rimuovere il file. Riprovate.",
+        "putBack": "Non è stato possibile rimettere il file. Riprovate.",
+        "add": "Non è stato possibile aggiungere i file. Riprovate."
+      }
+    },
+    "card": {
+      "largePdf": "PDF grande: apritelo per vederlo",
+      "addedByYou": "aggiunto da voi"
+    },
+    "order": {
+      "leftOut_one": "{count} file che non potete aprire",
+      "leftOut_other": "{count} file che non potete aprire",
+      "openFailed": "Impossibile aprire il file: riprovate."
+    },
+    "counted": {
+      "role": "{count} fuori dal vostro ruolo"
+    }
+  },
+  "order-message": {
+    "files_one": "{count} file · apritelo per vederlo in grande",
+    "files_other": "{count} file · apritene uno per vederlo in grande",
+    "open": "Aprite {name} in grande",
+    "largePdf": "PDF grande: apritelo per vederlo",
+    "showAll": "Mostrate tutti i {count} file",
+    "fileFailed": "Non è stato possibile aprire il file. Riprovate.",
+    "mark": {
+      "unread": "Segnate come non letto",
+      "read": "Segnate come letto"
+    }
+  },
+  "order-waits": {
+    "button_one": "{count} cosa aspetta voi",
+    "button_other": "{count} cose aspettano voi",
+    "chip": "{count} per voi",
+    "chipHint_one": "{count} cosa aspetta voi su questo ordine: apritela",
+    "chipHint_other": "{count} cose aspettano voi su questo ordine: apritele",
+    "chipFactoryHint_one": "{count} cosa aspetta la fabbrica su questo ordine: apritela",
+    "chipFactoryHint_other": "{count} cose aspettano la fabbrica su questo ordine: apritele",
+    "window": {
+      "forYou": "Aspettano voi",
+      "nothing": "Su questo ordine niente aspetta voi.",
+      "close": "Chiudete",
+      "fold": "Riducete",
+      "show": "Mostrate"
+    },
+    "door": {
+      "other": "Aprite"
+    }
+  },
+  "orders-sheet": {
+    "part": {
+      "mark": {
+        "unread": "Segnate come non letto",
+        "read": "Segnate come letto"
+      },
+      "newRow": {
+        "tip": "Iniziate un nuovo ordine: è una bozza finché non viene inviato"
+      },
+      "picture": {
+        "choose": "L’immagine di {number}: cambiatela"
+      },
+      "pickProduct": "Prima scegliete il prodotto",
+      "refused": {
+        "pieces": "Scrivete il numero di pezzi: un numero intero, 1 o più (va bene anche una somma come =4+2).",
+        "day": "Scrivete un giorno, per esempio 2027-01-31 o 31/01/2027.",
+        "failed": "Non è stato possibile salvare. Riprovate."
+      }
+    },
+    "office": {
+      "customise": {
+        "hint": "Qui scegliete le colonne che volete vedere."
+      }
+    }
+  },
+  "record-thread-files": {
+    "locked": {
+      "sheet": "Scheda misure — non potete aprirla"
+    }
+  },
+  "chat-panel": {
+    "row": {
+      "you": "Voi"
+    },
+    "keys": {
+      "close": "Esc: chiudete la chat"
+    },
+    "del": {
+      "me": "Potete toglierlo solo dalla vostra vista. Gli altri lo vedono ancora.",
+      "doneMe": "Eliminato per voi.",
+      "refusal": {
+        "other": "Non è stato possibile eliminarlo. Riprovate."
+      }
+    },
+    "group": {
+      "refusal": {
+        "other": "Non è stato possibile eliminare il gruppo. Riprovate."
+      }
+    }
+  },
+  "chat-bridge": {
+    "inside": {
+      "you": "{name} (voi)"
     }
   }
 }

@@ -1,5 +1,5 @@
 import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/orders/list/office-sheet/api'
-import { TILES, boardHrefOf } from '../../../sales/orders/list/office-sheet/map'
+import { TILES, boardHrefOf, tileTermOf } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
@@ -15,16 +15,25 @@ import { customerNameOf } from '../../../../lib/order-cells/customer-name' // ow
 
 export const TODAY_NS = 'today'
 
-/** The sheet's address with its filter (`/sales/orders?life=…`; All is the sheet itself). */
-export const sheetHrefOf = (prefix: string, filter: SheetFilter): string => `${prefix}/sales/orders${filter === 'all' ? '' : `?life=${filter}`}`
+/**
+ * The sheet's address with its filter (`/sales/orders?life=…`; All is the sheet itself) and, video fix PR-1 (O1), its filter bar's term
+ * (`f`, as the sheet writes it itself: Late = `?f=promised%3Alate`).
+ */
+export function sheetHrefOf(prefix: string, filter: SheetFilter, f = ''): string {
+  const search = new URLSearchParams()
+  if (filter !== 'all') search.set('life', filter)
+  if (f) search.set('f', f)
+  const tail = search.toString()
+  return `${prefix}/sales/orders${tail ? `?${tail}` : ''}`
+}
 
 /**
  * The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES). owr-s5-f1011 (plan-S2 F11 row
  * 44; prototype office.js:47 `officeKpis('today')`, the same tiles): `board` — a reader of work orders (workorders.view) — and the
- * "Problems" tile opens the Baskets board, as on the sheet.
+ * "Problems" tile opens the Baskets board, as on the sheet. Video fix PR-1 (O1): "Late" opens All with `promised:late`, as on the sheet.
  */
 export function todayTilesOf(tiles: SheetTiles, prefix: string, board = false): Array<{ readonly id: keyof SheetTiles; readonly count: number; readonly tone: (typeof TILES)[number]['tone']; readonly href: string; readonly filter: SheetFilter }> {
-  return TILES.map((tile) => ({ id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: tile.filter, href: board && tile.board ? boardHrefOf(prefix) : sheetHrefOf(prefix, tile.filter) }))
+  return TILES.map((tile) => ({ id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: tile.filter, href: board && tile.board ? boardHrefOf(prefix) : sheetHrefOf(prefix, tile.filter, tileTermOf('', tile.bar)) }))
 }
 
 /** "The factory now": the pieces of the orders in production in each fixed department (by the order's stage); null: none in production. */
@@ -50,6 +59,15 @@ export const numberedDeptOf = (dept: Department, label: (no: number, name: strin
  * today's queue (approvals, alerts, tasks, mentions) is read and drawn for a reader of no order, where it is the card's only content.
  */
 export const readsTodayQueue = (readsOrders: boolean): boolean => !readsOrders
+
+/**
+ * L1 (the look of the next round 2026-12-18, row 0): the Baskets board's own right — its page's (Production › Baskets board,
+ * `production-baskets` in areas/production/nav.ts) and its read's (the API's `boardRight`: workorders.view in the office). "The factory
+ * now" asks the board only for a person who holds it; anyone else (Finance) counts the pieces from the sheet at once — no forbidden
+ * request first (it was a 403 in the console on every Today, then the same pieces).
+ */
+export const BOARD_RIGHT = 'workorders.view'
+export const readsBoard = (permissions: readonly string[]): boolean => permissions.includes(BOARD_RIGHT)
 
 /** The page of a row: an order's own page; a draft or a sent order today's office page (L3). */
 export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>): string => (row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`)

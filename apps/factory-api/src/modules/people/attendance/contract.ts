@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLOCK_FLAGS, CLOCK_KINDS, CLOCK_SOURCES } from '@nexus/factory-domain/people/clock/rules'
 import { ABSENCE_CATEGORIES, ABSENCE_STATES } from '@nexus/factory-domain/people/attendance/absences'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { ANOMALY_KINDS, ANOMALY_RESOLUTIONS, APPROVAL_HOLDS, ATTENDANCE_RULES, DAY_STATUSES, MANUAL_REASONS, ROUNDING_CHOICES } from '@nexus/factory-domain/people/attendance/rules'
 
 /**
@@ -45,6 +46,8 @@ export const listDaysContract = defineContract({
     status: z.enum(DAY_STATUSES).optional(),
     anomaly: z.enum(ANOMALY_KINDS).optional(),
     manual: z.enum(['true', 'false']).optional(),
+    /** N33: the filter bar (ATTENDANCE_DAY_FILTERS). */
+    f: filterTerm(),
     /** Refused when it names a person (a list never filters or groups by person, Owner answer W1). */
     employeeId: z.string().max(64).optional(),
     groupBy: z.enum(['date', 'team', 'line', 'employeeId', 'workerId', 'personId']).optional(),
@@ -56,7 +59,7 @@ export const listDaysContract = defineContract({
 
 const tile = z.number().int().min(0).nullable()
 export const countsContract = defineContract({
-  querystring: input({ siteId: id(), from: businessDate().optional(), to: businessDate().optional(), teamId: id().optional(), lineId: id().optional() }),
+  querystring: input({ siteId: id(), from: businessDate().optional(), to: businessDate().optional(), teamId: id().optional(), lineId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       siteId: id(),

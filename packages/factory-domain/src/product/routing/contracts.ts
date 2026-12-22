@@ -1,3 +1,4 @@
+import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
 import { id, input, instant, output, unitPrice } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
@@ -70,6 +71,8 @@ export type OperationStatusBody = z.output<typeof operationStatusBody>
 /** The list's filters (SCR-049): a search over code, name, machine and skill; kinds as `CUTTING,SEWING`. */
 export const listOperationsQuery = input({
   q: z.string().trim().max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   kind: z
     .string()
     .optional()

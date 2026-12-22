@@ -4,11 +4,13 @@ import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, FilePlus2, FileText, Send, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { DOCUMENT_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { leftCounts } from '../../../kit/bulk-model'
@@ -17,7 +19,7 @@ import { adminHref } from '../../../shared/model'
 import { BulkButton, FrameState, PageHead } from '../../../shared/view/parts'
 import { editorHref, useKindWords } from '../../template-editor/view/DocTemplateEditorView'
 import { printsNowHref } from '../api'
-import { bulkReach, counts, openTarget, rowHeld, rowsOf, startHeld, type DocBulk, type DocRow, type DocTemplatesModel } from '../model'
+import { bulkReach, counts, docRowsUnder, openTarget, rowHeld, rowsOf, startHeld, type DocBulk, type DocRow, type DocTemplatesModel } from '../model'
 import { usePageViewKeyList, usePageViewKeys, ViewSwitch, type PageView } from './ViewSwitch'
 import '../../documents.css'
 import '../../template-editor/templates.css'
@@ -35,6 +37,8 @@ import { useTplWords } from '../../template-editor/view/words'
 export interface DocTemplatesActions {
   onView?: (view: PageView) => void
   onCompany?: (companyId: string) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onSelect?: (ids: string[]) => void
   onRetry?: () => void
   onShowUpdates?: () => void
@@ -61,7 +65,8 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
   const locale = useLocale()
   const words = useKindWords()
   const answer = model.read.status === 'ready' ? model.read.answer : null
-  const rows = useMemo(() => rowsOf(answer), [answer])
+  const all = useMemo(() => rowsOf(answer), [answer])
+  const rows = useMemo(() => docRowsUnder(all, model.f), [all, model.f]) // N33
   const mayManage = answer?.mayManage ?? false
   const { selected, onChange } = useSelection(model.selected, actions?.onSelect, rows.map((row) => row.id))
   const latest = useLatest({ model, actions })
@@ -135,35 +140,43 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
       { colId: 'versions', headerName: t('tpl.list.col.versions'), flex: 0.6, minWidth: 95, valueGetter: ({ data }) => (data ? String(data.slot.versions) : '') },
       { colId: 'layout', headerName: t('tpl.list.col.layout'), flex: 0.9, minWidth: 140, cellRenderer: ({ data }: ICellRendererParams<DocRow>) => (data ? <code className="fw-adm-code">{data.slot.layout}</code> : null) },
       { colId: 'changed', headerName: t('tpl.list.col.changed'), flex: 1, minWidth: 145, valueGetter: ({ data }) => (data ? (data.slot.lastChangedAt ? formatDateTime(data.slot.lastChangedAt, { locale }) : t('tpl.list.never')) : '') },
-      {
-        colId: 'actions',
-        headerName: t('tpl.list.col.actions'),
-        flex: 1.3,
-        // B-W2b-F60: Preview and "Write a template" side by side need 256 px in Italian (230 cut the button at 1440).
-        minWidth: 260,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<DocRow>) => {
-          if (!data) return null
-          const { model: now, actions: act } = latest.current
-          const manage = now.read.status === 'ready' && now.read.answer.mayManage
-          const held = startHeld(manage, !!now.busy)
-          return (
-            <span className="fw-tpl-row-actions" onClick={stop}>
-              {now.companyId && (
-                <a className="fw-adm-docs-link" href={printsNowHref(now.companyId, data.kind, data.language)} target="_blank" rel="noopener noreferrer">
-                  {t('tpl.list.preview')} <ExternalLink size={12} aria-hidden />
-                  <span className="fw-adm-sr">{t('tpl.newTab')}</span>
-                </a>
-              )}
-              {!data.slot.active && !data.slot.draft && (
-                <Button size="sm" heldReason={held ? t(held) : null} onClick={() => act?.onStart?.(data)}>
-                  <FilePlus2 size={13} aria-hidden /> {t('tpl.list.start')}
-                </Button>
-              )}
-            </span>
-          )
+      actionsColumn<DocRow>({
+        primary: (row) => {
+          const { model: now } = latest.current
+          const companyId = now.companyId
+          // Preview opens what prints now in a new tab (a PDF), as the link did.
+          const preview: RowVerb<DocRow> | null = companyId
+            ? {
+                id: 'preview',
+                label: (
+                  <>
+                    {t('tpl.list.preview')} <ExternalLink size={12} aria-hidden />
+                    <span className="fw-adm-sr">{t('tpl.newTab')}</span>
+                  </>
+                ),
+                onClick: (data: DocRow) => void window.open(printsNowHref(companyId, data.kind, data.language), '_blank', 'noopener'),
+              }
+            : null
+          const start: RowVerb<DocRow> | null =
+            !row.slot.active && !row.slot.draft
+              ? {
+                  id: 'start',
+                  label: (
+                    <>
+                      <FilePlus2 size={13} aria-hidden /> {t('tpl.list.start')}
+                    </>
+                  ),
+                  onClick: (data: DocRow) => latest.current.actions?.onStart?.(data),
+                  disabled: () => {
+                    const at = latest.current.model
+                    const held = startHeld(at.read.status === 'ready' && at.read.answer.mayManage, !!at.busy)
+                    return held ? t(held) : null
+                  },
+                }
+              : null
+          return preview && start ? [preview, start] : preview ? [preview] : start ? [start] : []
         },
-      },
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, locale, words])
@@ -224,6 +237,13 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
         columns={columns}
         count={answer ? t('tpl.list.count', { inUse: tally.inUse, drafts: tally.drafts, fixed: tally.fixed }) : '—'}
         tools={<ViewSwitch view="documents" companies={model.companies} companyId={model.companyId} onView={actions?.onView} onCompany={actions?.onCompany} />}
+        filter={listFilter(DOCUMENT_TEMPLATE_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { inUse: (value) => t(value === 'FIXED' ? 'tpl.list.fixed' : 'tpl.inUse.COMPANY') },
+          labels: { kind: t('tpl.list.col.document'), language: t('tpl.list.col.language'), inUse: t('tpl.list.col.inUse'), draft: t('tpl.list.col.draft'), changed: t('tpl.list.col.changed') },
+          own: { kind: answer && rowChoices(all, (row) => ({ value: row.kind, label: words.kind(row.kind) })), language: answer && rowChoices(all, (row) => ({ value: row.language, label: words.language(row.language) })) },
+        })}
         selection={{
           selected,
           onChange,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RELEASE_CHECKS, type ReleaseCheck, type ReleaseChecklist } from '../work-orders/release'
 import { RELEASE_OVERRIDE_CODES } from '../work-orders/release-overrides'
-import { CHECK_CLASS, PRINT_EXTRA_CHECKS, printProblems } from './checks'
+import { CHECK_CLASS, makingSiteInactiveWords, makingSiteWords, PRINT_EXTRA_CHECKS, printProblems, revisionObsoleteWords, sameSizeTwice, sameSizeTwiceWords, WORK_ORDER_SERIES_WORDS, workOrderRefusedWords } from './checks'
 
 // Made-up facts: work order numbers and words are invented for the test.
 const check = (code: ReleaseCheck['code'], state: ReleaseCheck['state'] = 'BLOCKED', message = `${code} is not ready.`): ReleaseCheck => ({ code, state, message, problems: state === 'BLOCKED' ? [{ path: `checks/${code}`, message }] : [] })
@@ -97,5 +97,81 @@ describe('a release stop this person may pass warns under its own code, asking t
   it('a work order with no cell, and too many baskets, still refuse as STRUCTURE', () => {
     expect(printProblems([{ workOrderNumber: 'WO-T-1', checklist: list(check('CELLS')) }]).problems.map((problem) => problem.class)).toEqual(['STRUCTURE'])
     expect(printProblems([], [{ code: 'BASKETS', workOrderNumber: null, words: 'Too many baskets.' }])).toMatchObject({ refused: true, overrideCodes: [] })
+  })
+})
+
+// vid PR-17 (found while scripting OFF-10, 2026-12-20): the preview said ONE WORK_ORDERS for every refusal of the work orders, which the
+// window read as "a making site or a number series is missing" — even for "Size 52 is not in the style's size range.".
+describe('vid PR-17 — each refusal of the print\'s work orders its own code; a size out of the range warns per line', () => {
+  it('MAKING_SITE, WORK_ORDER_SERIES and SAME_SIZE_TWICE refuse (STRUCTURE), each in its own words with the way to fix it', () => {
+    expect([CHECK_CLASS.MAKING_SITE, CHECK_CLASS.WORK_ORDER_SERIES, CHECK_CLASS.SAME_SIZE_TWICE, CHECK_CLASS.WORK_ORDERS]).toEqual(Array(4).fill('STRUCTURE'))
+    expect(makingSiteWords('SEED-T-01')).toBe('Choose the making site of SEED-T-01 in Make work orders… first: its lines name no site and the company has several plants.')
+    expect(WORK_ORDER_SERIES_WORDS).toBe('The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.')
+    expect(sameSizeTwiceWords('SEED-T-01', [2, 3], '52')).toBe("Lines 2, 3 are the same colour and size 52 of SEED-T-01: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.")
+    expect(workOrderRefusedWords('SEED-T-01', 'Revision 2 is OBSOLETE.')).toBe('The work order of SEED-T-01 cannot be made: Revision 2 is OBSOLETE.')
+    const answer = printProblems([], [{ code: 'WORK_ORDER_SERIES', workOrderNumber: null, words: WORK_ORDER_SERIES_WORDS }, { code: 'SAME_SIZE_TWICE', workOrderNumber: null, words: 'Lines 2, 3 …', params: { style: 'SEED-T-01', lines: '2, 3', size: '52' } }])
+    expect(answer.problems).toEqual([
+      { code: 'WORK_ORDER_SERIES', class: 'STRUCTURE', workOrderNumber: null, words: WORK_ORDER_SERIES_WORDS },
+      { code: 'SAME_SIZE_TWICE', class: 'STRUCTURE', workOrderNumber: null, words: 'Lines 2, 3 …', params: { style: 'SEED-T-01', lines: '2, 3', size: '52' } },
+    ])
+    expect(answer).toMatchObject({ refused: true, overrideCodes: [] })
+  })
+
+  it('a size out of the range: SIZE_RANGE, a warning, with its line, size and range by the problem\'s path; other problems carry none', () => {
+    const cells: ReleaseCheck = {
+      code: 'CELLS',
+      state: 'BLOCKED',
+      message: 'BLK 52, BLK 60 are no longer in the style’s size range.',
+      problems: [
+        { path: 'cells/c-1/size', message: 'BLK 52: the size is not in the style’s size range.' },
+        { path: 'cells/c-2/size', message: 'BLK 60: the size is not in the style’s size range.' },
+      ],
+    }
+    const params = { 'cells/c-1/size': { line: 2, size: '52', range: '44, 46, 48, 50' }, 'cells/c-2/size': { line: 3, size: '60', range: '44, 46, 48, 50' } }
+    const answer = printProblems([{ workOrderNumber: null, checklist: list(cells, check('BOM')), params }])
+    expect(answer.problems).toEqual([
+      { code: 'SIZE_RANGE', class: 'WARN', workOrderNumber: null, words: 'BLK 52: the size is not in the style’s size range.', params: params['cells/c-1/size'] },
+      { code: 'SIZE_RANGE', class: 'WARN', workOrderNumber: null, words: 'BLK 60: the size is not in the style’s size range.', params: params['cells/c-2/size'] },
+      { code: 'BOM', class: 'STRUCTURE', workOrderNumber: null, words: 'BOM is not ready.' },
+    ])
+    expect(printProblems([{ workOrderNumber: null, checklist: list(cells), params }])).toMatchObject({ refused: false, overrideCodes: ['SIZE_RANGE'] })
+  })
+
+  it('sameSizeTwice: the colour and size two lines of one work order would both make, with the lines in order; none when they differ', () => {
+    const blk = 'colour-blk'
+    const red = 'colour-red'
+    expect(
+      sameSizeTwice([
+        { seq: 3, colourwayId: blk, sizes: [{ size: '52', quantity: 1 }] },
+        { seq: 1, colourwayId: blk, sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }] },
+        { seq: 2, colourwayId: red, sizes: [{ size: '52', quantity: 1 }] },
+        { seq: 4, colourwayId: blk, sizes: [{ size: '50', quantity: 0 }] },
+      ]),
+    ).toEqual([{ lines: [1, 3], size: '52' }])
+    expect(sameSizeTwice([{ seq: 1, colourwayId: blk, sizes: [{ size: '52', quantity: 1 }] }, { seq: 2, colourwayId: red, sizes: [{ size: '52', quantity: 1 }] }])).toEqual([])
+  })
+})
+
+// FR-2 (R2 #16): the two rare causes of a work order the print cannot make were WORK_ORDERS with the API's English inside the Italian
+// words. Each has its own code now (picked by the refusal's path in the API), its words and the names the window says them with.
+describe('FR-2 — a making site that is not active and an obsolete revision: their own codes, never WORK_ORDERS', () => {
+  it('both refuse (STRUCTURE) and are print checks of their own', () => {
+    expect(PRINT_EXTRA_CHECKS).toContain('MAKING_SITE_INACTIVE')
+    expect(PRINT_EXTRA_CHECKS).toContain('REVISION_OBSOLETE')
+    expect([CHECK_CLASS.MAKING_SITE_INACTIVE, CHECK_CLASS.REVISION_OBSOLETE]).toEqual(['STRUCTURE', 'STRUCTURE'])
+  })
+
+  it('each in its own words, with the way on and who can; the names travel as params', () => {
+    expect(makingSiteInactiveWords('SEED-T-01')).toBe('The making site of SEED-T-01 is not an active plant: choose another one in Make work orders… first.')
+    expect(revisionObsoleteWords('SEED-T-01', 2)).toBe('The order lines of SEED-T-01 are made to revision 2, which is obsolete: a person who manages the products decides which revision they are made to.')
+    const answer = printProblems([], [
+      { code: 'MAKING_SITE_INACTIVE', workOrderNumber: null, words: makingSiteInactiveWords('SEED-T-01'), params: { style: 'SEED-T-01' } },
+      { code: 'REVISION_OBSOLETE', workOrderNumber: null, words: revisionObsoleteWords('SEED-T-02', 2), params: { style: 'SEED-T-02', revision: 2 } },
+    ])
+    expect(answer.problems).toEqual([
+      { code: 'MAKING_SITE_INACTIVE', class: 'STRUCTURE', workOrderNumber: null, words: makingSiteInactiveWords('SEED-T-01'), params: { style: 'SEED-T-01' } },
+      { code: 'REVISION_OBSOLETE', class: 'STRUCTURE', workOrderNumber: null, words: revisionObsoleteWords('SEED-T-02', 2), params: { style: 'SEED-T-02', revision: 2 } },
+    ])
+    expect(answer).toMatchObject({ refused: true, overrideCodes: [] })
   })
 })

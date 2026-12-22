@@ -12,7 +12,7 @@ import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { Clock } from '@nexus/factory-domain/core/time'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
-import { callerFor } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { runTick, type CronSettings } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -58,6 +58,7 @@ const companyA = newId()
 const companyA2 = newId()
 const companyB = newId()
 const brandA = newId()
+const brandB = newId() // PR-1 (the audit wall): a second brand, made in its describe
 const riderParty = newId()
 const supplierA = newId()
 const user = newId()
@@ -81,11 +82,17 @@ const grant = (permissions: Grant['permissions'], companies: Grant['companies'] 
 const SESSIONS: Record<string, SessionContext> = {
   manager: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, MANAGE])] },
   viewer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW])] },
+  // Reaches the factory and one brand only.
+  'brand-only': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, MANAGE]), parties: [brandA] }] },
   'company-two': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, MANAGE], [companyA2])] },
   nobody: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read'])] },
   'files-admin': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'files.delete', 'files.manage'])] },
   writer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['threads.read', 'threads.post'])] },
   'manager-b': { audience: 'office', tenantId: tenantB, actorId: user, grants: [grant([VIEW, MANAGE, 'threads.read', 'threads.post'])] },
+  // PR-1 (the audit wall): Sales of one brand each with the history right, and the production unit (every customer).
+  'sales-a': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'audit.read', 'threads.read']), parties: [brandA] }] },
+  'sales-b': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'audit.read', 'threads.read']), parties: [brandB] }] },
+  'every-customer': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, 'audit.read', 'threads.read'])] },
 }
 
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
@@ -496,6 +503,148 @@ describe('lists (SCR-050)', () => {
     expect((await call('manager', 'GET', `/compliance/certificates/${soon.id}`)).json().certificate).toMatchObject({ number: 'TEST-SOON-0001', hasPdf: true })
   })
 })
+
+describe('the brand wall on the model in typed words', () => {
+  it('a person of one brand reads that our own certificate has a model, not which; their edit keeps it, and a brand’s own certificate names it', async () => {
+    const own = await draft({ number: 'TEST-MODEL-0001', modelReference: 'MADE-UP-JKT' })
+    const held = await draft({ number: 'TEST-MODEL-0002', modelReference: 'MADE-UP-BRAND', companyId: null, holderPartyId: brandA })
+    const read = (session: string, id: string) => call(session, 'GET', `/compliance/certificates/${id}`).then((answer) => answer.json().certificate as Json)
+    expect(await read('viewer', own.id)).toMatchObject({ modelReference: 'MADE-UP-JKT', modelHidden: false })
+    expect(await read('brand-only', own.id)).toMatchObject({ modelReference: null, modelHidden: true })
+    expect(await read('brand-only', held.id)).toMatchObject({ modelReference: 'MADE-UP-BRAND', modelHidden: false })
+    const list = await call('brand-only', 'GET', '/compliance/certificates')
+    expect(list.body).not.toContain('MADE-UP-JKT')
+    const edited = await call('brand-only', 'PATCH', `/compliance/certificates/${own.id}`, { version: own.version, note: 'Made-up note', modelReference: null })
+    expect(edited.statusCode, edited.body).toBe(200)
+    expect(edited.body).not.toContain('MADE-UP-JKT')
+    expect(await read('viewer', own.id)).toMatchObject({ modelReference: 'MADE-UP-JKT', note: 'Made-up note' })
+  })
+})
+
+// ── PR-1 (next round 2026-12-18, the audit wall): a record's history keeps its page's brand wall (written for the lead's end PG run) ──
+describe("the audit wall: a record's history and timeline", () => {
+  const brandStyle = newId()
+  const brandColourway = newId()
+  const brandVariant = newId()
+  const brandRevision = newId()
+  const brandBomLine = newId()
+  const bodyOf = async (session: string, url: string): Promise<string> => {
+    const answer = await call(session, 'GET', url)
+    expect(answer.statusCode, `${session} ${url}: ${answer.body}`).toBe(200)
+    return answer.body
+  }
+
+  beforeAll(async () => {
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'BRAND-2', 'ORGANISATION', 'Altro Marchio Inventato S.r.l.', '{CUSTOMER,BRAND}')`, [brandB, tenantA])
+    // Brand A's private-label jacket with a colourway, a variant, a draft revision and one BOM line (the protector).
+    await admin(
+      `INSERT INTO "Style" (id, "tenantId", "companyId", "brandPartyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "mtmAllowed")
+       VALUES ($1, $2, $3, $4, 'TEST-JKT-BRAND', 'TEST-JKT-BRAND', 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', 'EN 17092-4:2020', 'A', true)`,
+      [brandStyle, tenantA, companyA, brandA, scaleA],
+    )
+    await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name) VALUES ($1, $2, $3, 'BLK', 'BLK')`, [brandColourway, tenantA, brandStyle])
+    await admin(`INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) VALUES ($1, $2, $3, $4, '50', 'TEST-JKT-BRAND-BLK-50')`, [brandVariant, tenantA, brandStyle, brandColourway])
+    await admin(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status) VALUES ($1, $2, $3, 1, 'DRAFT')`, [brandRevision, tenantA, brandStyle])
+    await admin(`INSERT INTO "BomLine" (id, "tenantId", "styleId", "revisionId", seq, "itemId", qty, uom) VALUES ($1, $2, $3, $4, 1, $5, 2, 'PCS')`, [brandBomLine, tenantA, brandStyle, brandRevision, protector])
+    // Office rows on them, as the product commands write them: no party (the writer's).
+    const office = callerFor(database, { audience: 'office', tenantId: tenantA, actorId: user, grants: [], requestId: newId() })
+    await runCommand(office, { name: 'product.styles.addColourway', input: { brandVariant, brandBomLine } }, async ({ audit }) => {
+      audit({ recordType: 'Variant', recordId: brandVariant, companyId: companyA, before: { sku: 'TEST-OLD-SKU' }, after: { sku: 'TEST-JKT-BRAND-BLK-50' } })
+      audit({ recordType: 'BomLine', recordId: brandBomLine, companyId: companyA, after: { qty: '2', note: 'MADE-UP-BOM-NOTE' } })
+      return null
+    }, COMMAND_SETTINGS)
+  })
+
+  it("Sales of one brand reads none of our own certificate's model text or covered styles: not in its history, the log naming it, its coverage's history or its timeline", async () => {
+    const own = await registered({ number: 'TEST-AUDIT-0001', modelReference: 'MADE-UP-AUDIT-JKT' })
+    const { coverage } = await cover(own, { version: own.version, styleId: brandStyle, colourwayIds: [brandColourway], sizes: ['50'] })
+    const urls = [`/audit/Certificate/${own.id}`, `/audit?recordType=Certificate&recordId=${own.id}`, `/audit/CertificateCoverage/${coverage.id}`]
+    // Brand A too: our own certificate may cover another brand's style, so its history is whole only for every customer.
+    for (const session of ['sales-b', 'sales-a']) {
+      for (const url of urls) {
+        const body = await bodyOf(session, url)
+        expect(body, `${session} ${url}`).not.toContain('MADE-UP-AUDIT-JKT')
+        expect(body, `${session} ${url}`).not.toContain(brandStyle)
+      }
+      // PR-1c (the thread wall): its thread — the timeline with it — is every customer's too, as its history (records.ts throughPartyId).
+      const timeline = await call(session, 'GET', `/threads/Certificate/${own.id}/timeline?kinds=change`)
+      expect(timeline.statusCode, session).toBe(404)
+      expect(timeline.body).not.toContain('MADE-UP-AUDIT-JKT')
+    }
+    // The production unit reads all of it.
+    for (const url of [`/audit/Certificate/${own.id}`, `/threads/Certificate/${own.id}/timeline?kinds=change`]) expect(await bodyOf('every-customer', url), url).toContain('MADE-UP-AUDIT-JKT')
+    expect(await bodyOf('every-customer', `/audit/CertificateCoverage/${coverage.id}`)).toContain(brandStyle)
+  })
+
+  it("a brand's own certificate: its brand reads the whole history, another brand reads none of it", async () => {
+    const held = await draft({ number: 'TEST-AUDIT-0002', modelReference: 'MADE-UP-AUDIT-BRAND', companyId: null, holderPartyId: brandA })
+    expect(await bodyOf('sales-a', `/audit/Certificate/${held.id}`)).toContain('MADE-UP-AUDIT-BRAND')
+    expect(JSON.parse(await bodyOf('sales-b', `/audit/Certificate/${held.id}`))).toEqual({ entries: [] })
+  })
+
+  it("brand A's variant and BOM line: brand B's history is empty, brand A and the production unit read it", async () => {
+    for (const [type, id] of [['Variant', brandVariant], ['BomLine', brandBomLine]] as const) {
+      for (const url of [`/audit/${type}/${id}`, `/audit?recordType=${type}&recordId=${id}`]) {
+        const body = await bodyOf('sales-b', url)
+        expect((JSON.parse(body) as { entries: Json[] }).entries, `sales-b ${url}`).toEqual([])
+        expect(body).not.toContain('MADE-UP-BOM-NOTE')
+      }
+      expect((JSON.parse(await bodyOf('sales-a', `/audit/${type}/${id}`)) as { entries: Json[] }).entries, type).toHaveLength(1)
+      expect((JSON.parse(await bodyOf('every-customer', `/audit/${type}/${id}`)) as { entries: Json[] }).entries, type).toHaveLength(1)
+    }
+  })
+})
+// ── end PR-1 ──
+
+// ── PR-1c (next round 2026-12-18, the thread and PDF wall; P2 hard review claim 1 b) ─────────────────────────────────────────
+describe('the thread and PDF wall: a certificate no brand holds', () => {
+  beforeAll(() => {
+    // Sales of one brand with the right to read files and threads, and the production unit (every customer) with the same rights.
+    SESSIONS['files-a'] = { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'files.read', 'threads.read']), parties: [brandA] }] }
+    SESSIONS['files-b'] = { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'files.read', 'threads.read']), parties: [brandB] }] }
+    SESSIONS['files-every'] = { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, 'files.read', 'threads.read'])] }
+  })
+
+  it("its PDF (which prints the model the certificate page hides), its notes and its timeline open for every-customer readers only", async () => {
+    // end-check fix: numbers of its own — 'TEST-WALL-0001' is the tenant wall's (below: tenant B registers the same number); one
+    // notified body holds a number once per tenant, so a second one in tenant A was refused 409 there.
+    const own = await registered({ number: 'TEST-PDFWALL-0001', modelReference: 'MADE-UP-WALL-JKT' })
+    const [pdf] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Certificate' AND "recordId" = $1 AND kind = 'CERTIFICATE'`, [own.id])
+    expect(pdf).toBeDefined()
+    expect((await call('writer', 'POST', `/threads/Certificate/${own.id}/notes`, { body: 'MADE-UP-WALL-NOTE on the renewal of the model.' })).statusCode).toBe(201)
+    // A person limited to one brand (the one its style may be, or another): the PDF, its list, the thread and the timeline are not there.
+    for (const session of ['files-a', 'files-b']) {
+      for (const url of [`/files/${pdf!.id}`, `/files/${pdf!.id}/download`, `/threads/Certificate/${own.id}`, `/threads/Certificate/${own.id}/timeline?kinds=change`]) {
+        const answer = await call(session, 'GET', url)
+        expect(answer.statusCode, `${session} ${url}`).toBe(404)
+        expect(answer.body).not.toContain('MADE-UP-WALL')
+      }
+      const listed = await call(session, 'GET', `/files?recordType=Certificate&recordId=${own.id}`)
+      expect(listed.statusCode, listed.body).toBe(200)
+      expect(listed.json().files, session).toEqual([])
+      // The certificate page itself still answers, the model kept back (keepsModelBack).
+      const page = await call(session, 'GET', `/compliance/certificates/${own.id}`)
+      expect(page.statusCode, page.body).toBe(200)
+      expect(page.body).not.toContain('MADE-UP-WALL-JKT')
+    }
+    // The production unit opens the PDF and reads the note.
+    expect((await call('files-every', 'GET', `/files/${pdf!.id}`)).statusCode).toBe(200)
+    expect((await call('files-every', 'GET', `/files?recordType=Certificate&recordId=${own.id}`)).json().files.map((file: Json) => file.id)).toContain(pdf!.id)
+    expect((await call('files-every', 'GET', `/threads/Certificate/${own.id}`)).json().messages.map((message: Json) => message.body)).toContain('MADE-UP-WALL-NOTE on the renewal of the model.')
+  })
+
+  it("a brand's own certificate: its brand reads its thread and PDF, another brand neither", async () => {
+    const held = await draft({ number: 'TEST-PDFWALL-0002', modelReference: 'MADE-UP-WALL-BRAND', companyId: null, holderPartyId: brandA })
+    await attach(held.id, { companyId: null })
+    const [pdf] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Certificate' AND "recordId" = $1 AND kind = 'CERTIFICATE'`, [held.id])
+    expect((await call('writer', 'POST', `/threads/Certificate/${held.id}/notes`, { body: 'The brand holds this one (made-up).' })).statusCode).toBe(201)
+    expect((await call('files-a', 'GET', `/threads/Certificate/${held.id}`)).statusCode).toBe(200)
+    expect((await call('files-a', 'GET', `/files/${pdf!.id}`)).statusCode).toBe(200)
+    expect((await call('files-b', 'GET', `/threads/Certificate/${held.id}`)).statusCode).toBe(404)
+    expect((await call('files-b', 'GET', `/files/${pdf!.id}`)).statusCode).toBe(404)
+  })
+})
+// ── end PR-1c ──
 
 describe('the tenant wall', () => {
   it("another tenant's manager finds none of this tenant's certificates, styles or coverage", async () => {

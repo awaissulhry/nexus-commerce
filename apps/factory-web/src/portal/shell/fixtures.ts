@@ -76,6 +76,7 @@ function shell(locale: Locale, over: Partial<PortalShellViewModel> = {}): Portal
     preview: false,
     canSearch: true,
     chat: { count: 2, open: false }, // owb-po5.4: Chat in the top bar
+    moneyEye: true, // N18: a customer's buyer holds money.price — the eye before Chat
     ...over,
   }
 }
@@ -358,13 +359,13 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
     {
       id: 'supplier',
       label: 'Supplier (unbranded): free for suppliers',
-      model: caseOf((locale) => ({ shell: shell(locale, { brand: null, nav: navFor('SUPPLIER'), partyName: 'Conceria Prova S.p.A.', person: { displayName: 'Luca Prova', email: 'luca@conceria-prova.example' }, freeForSuppliers: true }), page: home(locale, SUPPLIER_TASKS) })),
+      model: caseOf((locale) => ({ shell: shell(locale, { brand: null, nav: navFor('SUPPLIER'), partyName: 'Conceria Prova S.p.A.', person: { displayName: 'Luca Prova', email: 'luca@conceria-prova.example' }, freeForSuppliers: true, moneyEye: false /* N18: never a price */ }), page: home(locale, SUPPLIER_TASKS) })),
       note: 'Supplier areas: Home, Purchase orders, Deliveries, Documents, Profile; the company name in text and the DS colours; the foot says "Free for suppliers".',
     },
     {
       id: 'workshop',
       label: 'Subcontractor: Home, Jobs, Documents, Profile',
-      model: caseOf((locale) => ({ shell: shell(locale, { nav: navFor('SUBCONTRACTOR'), partyName: 'Laboratorio Esempio', freeForSuppliers: true }), page: home(locale, []) })),
+      model: caseOf((locale) => ({ shell: shell(locale, { nav: navFor('SUBCONTRACTOR'), partyName: 'Laboratorio Esempio', freeForSuppliers: true, moneyEye: false /* N18: never a price */ }), page: home(locale, []) })),
       note: 'A workshop: four areas, no More on a phone. Nothing waits: the empty words.',
     },
     {
@@ -388,7 +389,7 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
     {
       id: 'preview',
       label: 'Office preview (read-only)',
-      model: caseOf((locale) => ({ shell: shell(locale, { preview: true, notice: notice({ preview: { viewer: 'Marco Prova', company: 'Pelletteria Esempio', party: 'Brand Alpha S.r.l.' } }) }), page: { kind: 'home', tasks: { ...tasksModel(locale, CUSTOMER_TASKS), groups: tasksModel(locale, CUSTOMER_TASKS).groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, held: words(locale)('preview.held') })) })) } } })),
+      model: caseOf((locale) => ({ shell: shell(locale, { preview: true, moneyEye: false /* N18: the preview holds no grain */, notice: notice({ preview: { viewer: 'Marco Prova', company: 'Pelletteria Esempio', party: 'Brand Alpha S.r.l.' } }) }), page: { kind: 'home', tasks: { ...tasksModel(locale, CUSTOMER_TASKS), groups: tasksModel(locale, CUSTOMER_TASKS).groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, held: words(locale)('preview.held') })) })) } } })),
       note: 'Staff support: the preview notice, every verb held with its reason, no E-mail settings in the menu.',
     },
     {
@@ -491,6 +492,19 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
           popup: { kind: 'access', model: { open: true, state: 'ready', role: t('role.customer-buyer'), prices: true, capabilities: [t('access.capability.comment'), t('access.capability.approve')], allows: ['portal_home_view', 'portal_salesOrders_view', 'portal_customerDocuments_view', 'portal_search', 'portal_comment'].map((key) => t(`access.permission.${key}`)), until: null, admins: ['Giorgio Esempio'], preview: false } },
         }
       }),
+    },
+    {
+      id: 'access-admin',
+      label: 'Pop-up: My access, read by an admin',
+      model: caseOf((locale) => {
+        const t = words(locale)
+        return {
+          shell: shell(locale),
+          page: home(locale),
+          popup: { kind: 'access', model: { open: true, state: 'ready', role: t('role.customer-admin'), prices: true, capabilities: [t('access.capability.comment'), t('access.capability.upload'), t('access.capability.approve')], allows: ['portal_home_view', 'portal_salesOrders_view', 'portal_colleagues_view', 'portal_colleagues_manage'].map((key) => t(`access.permission.${key}`)), until: null, admins: [], adminOn: 'people', preview: false } },
+        }
+      }),
+      note: 'Video look CUS-00: an admin is not told "Your admin: <their own name>". They read that they change their colleagues\' access on Your people, and who changes their own.',
     },
     { id: 'display', label: 'Pop-up: Language and theme', model: caseOf((locale) => ({ shell: shell(locale), page: home(locale), popup: { kind: 'display', model: { open: true, locale, theme: 'system', preview: false } } })), note: 'The language is the person’s own (the portal and our mails speak it); the theme is this device’s.' },
     { id: 'search', label: 'Pop-up: Search by their PO number', model: caseOf((locale) => ({ shell: shell(locale), page: home(locale), popup: searchPopup(locale) })), note: 'Grouped as the portal shows them; their reference first, the typed words marked; Enter opens; ⌘-click a new tab.' },

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, GitBranch, MoreHorizontal, Search, ShieldCheck } from 'lucide-react'
-import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, GitBranch, Search, ShieldCheck } from 'lucide-react'
+import { EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -13,7 +13,10 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import type { LotRow } from '../../../../_shared/stock/api'
 import { CR_VI_TONE, daysSince, lotWaitKey, movesHref, quantity } from '../../../../_shared/stock/model'
 import { Dual, NoAccess, QualityPill, Qty } from '../../../../_shared/stock/parts'
-import { LOT_MENU_VIEWS, LOT_TILES, type LotsListActions, type LotsListModel, type LotView } from '../../model'
+// N33: the filter bar.
+import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter } from '../../../../../list-frame/filters/model'
+import { LOT_BAR, LOT_MENU_VIEWS, LOT_TILES, lotsBesideBar, type LotsListActions, type LotsListModel, type LotView } from '../../model'
 import { KeysModal, LotsMessages, useWords } from '../../shared/parts'
 import { ReleaseDialog } from '../../release/ReleaseDialog'
 import { TraceDialog } from '../../trace/TraceDialog'
@@ -164,22 +167,6 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<LotRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lt.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('rec.open'), href: href(data) },
-            { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'trace', label: t('lt.tab.trace'), href: `${href(data)}?tab=trace` },
-            ...(model.can.lotsView ? [{ id: 'decide', label: t('lt.decide'), href: `${model.prefix}/compliance/tests/${encodeURIComponent(data.id)}?tab=release` }] : []),
-            { id: 'moves', label: t('lt.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.id }) },
-            ...(data.receipt ? [{ id: 'receipt', label: t('lt.openReceipt', { number: data.receipt.number }), href: `${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}` }] : []),
-          ]}
-        />
-      ) : null
     return [
       // owr-gh-s2-s4v-warehouse (V12-P08): at 1440 almost every text was cut and the header "Wor…". The table is wider than its card
       // (the pinned Actions and a scroll), so the room is moved, never added: the first nine columns still end where they ended (1,185
@@ -196,7 +183,17 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       { colId: 'onHand', headerName: t('lt.col.onHand'), minWidth: 135, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
       { colId: 'issued', headerName: t('lt.col.issued'), minWidth: 120, flex: 0.6, type: 'rightAligned', cellRenderer: IssuedCell },
       { colId: 'lifecycle', headerName: td('ld.list.col'), minWidth: 130, flex: 0.9, cellRenderer: LifecycleCell },
-      { colId: 'more', headerName: t('rec.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<LotRow>({
+        items: (data) => [
+          { id: 'open', label: t('rec.open'), href: href(data) },
+          { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'trace', label: t('lt.tab.trace'), href: `${href(data)}?tab=trace` },
+          ...(model.can.lotsView ? [{ id: 'decide', label: t('lt.decide'), href: `${model.prefix}/compliance/tests/${encodeURIComponent(data.id)}?tab=release` }] : []),
+          { id: 'moves', label: t('lt.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.id }) },
+          ...(data.receipt ? [{ id: 'receipt', label: t('lt.openReceipt', { number: data.receipt.number }), href: `${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}` }] : []),
+        ],
+        menuLabel: (data) => t('lt.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, td, facts, locale, model.prefix, model.can.lotsView, model.timeZone])
 
@@ -211,15 +208,17 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
   const tileView = LOT_TILES.find((tile) => tile.view === model.view)?.view ?? null
   const picked = (model.rows.items ?? []).filter((row) => selected.includes(row.id))
   const releaseHeld = !model.daily.lotsRelease ? t('lt.rel.held.noRight') : picked.length === 0 ? t('lt.rel.held.pick') : null
-  const filtered = model.q.trim() !== '' || model.view !== 'all'
+  // N33: the bar; a view that is one quality is in it.
+  const term = LOT_BAR.term(model)
+  const filtered = lotsBesideBar(model)
+  const onView = (view: LotView) => actions?.onAddress?.(LOT_BAR.view(model, view))
   const ownKeys: ListKey[] = []
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('all')
+        actions?.onAddress?.({ q: '', view: 'all', siteId: null, f: '' })
       }}
     >
       {t('stock:common.clearFilters')}
@@ -227,7 +226,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('lt.list.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('rec.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !term) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     filtered ? (
       <EmptyState title={t('lt.list.noMatch')} description={t('stock:common.noMatch')} action={clearFilters} />
     ) : (
@@ -260,25 +259,13 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
     />
   )
   const tools = (
-    <>
-      <Select size="sm" aria-label={t('lt.list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as LotView)}>
-        {LOT_MENU_VIEWS.map((view) => (
-          <option key={view} value={view}>
-            {isDepthView(view) ? td(`ld.view.${view}`) : t(`lt.view.${view}`)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('stock:common.site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('stock:common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-    </>
+    <Select size="sm" aria-label={t('lt.list.viewLabel')} value={model.view} onChange={(event) => onView(event.target.value as LotView)}>
+      {LOT_MENU_VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {isDepthView(view) ? td(`ld.view.${view}`) : t(`lt.view.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   return (
@@ -307,7 +294,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
               label: t(`lt.tile.${tile.id}`),
               value: count === null ? '—' : String(count),
               hint: t(`lt.tileHint.${tile.id}`),
-              onClick: () => actions?.onView?.(model.view === tile.view ? 'all' : tile.view),
+              onClick: () => onView(model.view === tile.view ? 'all' : tile.view),
               active: tileView === tile.view,
             }
           }),
@@ -316,7 +303,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
             label: td('ld.list.tile'),
             value: model.depth?.counts ? String(model.depth.counts.documentsExpiring) : '—',
             hint: td('ld.list.tileHint'),
-            onClick: () => actions?.onView?.(model.view === 'expiring' ? 'all' : 'expiring'),
+            onClick: () => onView(model.view === 'expiring' ? 'all' : 'expiring'),
             active: model.view === 'expiring',
           },
         ]}
@@ -330,6 +317,12 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
         count={model.rows.items ? t(model.rows.more ? 'lt.list.countMore' : 'lt.list.count', { count: model.rows.items.length }) : '—'}
         search={search}
         tools={tools}
+        filter={listFilter(LOT_FILTERS, {
+          term,
+          onTerm: (next) => actions?.onAddress?.(LOT_BAR.change(model, next)),
+          hide: model.sites.length === 1 ? ['site'] : [],
+          words: { quality: (status) => t(`stock:quality.${status}`) },
+        })}
         selection={{
           selected,
           onChange: setSelected,

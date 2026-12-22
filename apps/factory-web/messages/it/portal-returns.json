@@ -2,73 +2,29 @@
   "list": {
     "title": "Resi e reclami",
     "cases": "I vostri resi e reclami",
-    "label": "I vostri resi e reclami",
-    "search": "Cerca nei vostri resi e reclami",
-    "searchHint": "Numero pratica, vostro riferimento, articolo o matricola",
-    "count_one": "{count} pratica",
-    "count_other": "{count} pratiche",
     "failed": "Non è stato possibile leggere i vostri resi e reclami.",
-    "failedBody": "Non si è perso nulla. Riprovate tra un momento.",
     "empty": "Nessun reso o reclamo.",
     "emptyBody": "Se qualcosa che vi abbiamo consegnato non va, aprite qui un reso o un reclamo di qualità e seguite ogni passaggio.",
-    "emptyOpenTitle": "Nessun reso o reclamo aperto.",
-    "emptyOpen": "Nessuna pratica aperta. Le pratiche chiuse sono in Chiuse e Tutte.",
-    "noMatch": "Nessuna pratica corrisponde a questi filtri.",
-    "noMatchSearch": "Nessun risultato per «{q}». Provate con il vostro riferimento o con il nostro numero di pratica.",
-    "noMatchChip": "Nessuna pratica con questo filtro.",
-    "clear": "Azzera i filtri",
-    "yourMove": "Tocca a voi:",
     "fileName": "resi-e-reclami"
   },
-  "chips": {
-    "label": "Quali pratiche",
-    "chip": "{name}: {count}",
-    "clear": "Azzera i filtri"
-  },
-  "chip": {
-    "OPEN": "Aperte",
-    "WAITING": "In attesa di voi",
-    "CLOSED": "Chiuse",
-    "ALL": "Tutte"
-  },
   "col": {
-    "case": "Pratica",
     "yourRef": "Vostro riferimento",
-    "type": "Tipo",
-    "item": "Articolo",
-    "opened": "Aperta il",
-    "status": "Stato",
-    "next": "Prossimo passo",
+    "opened": "Aperto",
     "updated": "Ultimo aggiornamento",
-    "actions": "Azioni"
+    "size": "Taglia",
+    "currency": "Valuta"
   },
   "row": {
     "status": "Stato",
     "request": "Richiesta",
-    "messages": "Messaggi",
-    "menu": "Azioni per {number}"
+    "messages": "Messaggi"
   },
   "ref": {
     "yours": "Vostro rif.",
     "ours": "Nostro rif."
   },
-  "type": {
-    "RETURN": "Reso",
-    "COMPLAINT": "Reclamo di qualità"
-  },
-  "typeShort": {
-    "RETURN": "Reso",
-    "COMPLAINT": "Reclamo"
-  },
   "item": {
-    "size": "taglia {size}",
-    "serial": "matricola {serial}",
-    "more_one": "+ {count} altro articolo",
-    "more_other": "+ altri {count} articoli"
-  },
-  "bulk": {
-    "export_one": "Esporta {count}",
-    "export_other": "Esporta {count}"
+    "size": "taglia {size}"
   },
   "state": {
     "retry": "Riprova",
@@ -100,7 +56,6 @@
     "home": "Vai alla Home"
   },
   "band": {
-    "start": "Apri un reso o un reclamo",
     "updated": "Aggiornato alle {time}",
     "photos": "Aggiungi foto",
     "label": "Stampa l'etichetta di reso",
@@ -109,7 +64,6 @@
     "cancel": "Annulla questa richiesta…"
   },
   "keys": {
-    "search": "Cerca",
     "open": "Apri la pratica",
     "tabs": "Scheda precedente / successiva",
     "close": "Chiudi una finestra"
@@ -175,7 +129,6 @@
     "labelComplaint": "Messaggi sul reclamo di qualità {number}"
   },
   "unsaved": {
-    "start": "Il vostro reso o reclamo non è ancora stato inviato.",
     "photos": "Le vostre foto non sono ancora state inviate."
   },
   "problem": {
@@ -361,101 +314,33 @@
     "alt": "Foto {name}"
   },
   "start": {
-    "title": "Apri un reso o un reclamo",
-    "stepOf": "Passo {n} di {of} · {name}",
-    "step": {
-      "type": "Cosa vi serve",
-      "details": "Dettagli",
-      "review": "Controllate e inviate"
-    },
-    "what": "Cosa vi serve?",
-    "type": {
-      "RETURN": "Rendere degli articoli",
-      "COMPLAINT": "Segnalare un problema di qualità"
-    },
-    "typeBody": {
-      "RETURN": "Rispedire qualcosa che vi abbiamo consegnato: taglia sbagliata, danneggiato durante il trasporto, non quello che avete ordinato.",
-      "COMPLAINT": "Un difetto da analizzare. Ricevete la nostra risposta e, quando lo facciamo, il nostro rapporto 8D."
-    },
-    "items": "Quali articoli rendete",
-    "itemsHint": "Quello che vi abbiamo consegnato e che può ancora tornare. Scegliete ogni articolo, poi indicate quanti pezzi e perché.",
-    "noItems": "Niente di quanto consegnato può tornare adesso. Per un problema di qualità, tornate indietro e segnalatelo.",
     "orderLine": "vostro ordine {seq}, riga {line}",
     "orderRefLine": "vostro ordine d’acquisto {ref}, riga {line}",
     "orderLineOnly": "un vostro ordine, riga {line}",
     "invoice": "fattura {number}",
-    "canReturn": "{count} su {received} possono tornare",
-    "nothingLeft": "già tornati o già richiesti",
-    "window": "Fuori dal periodo di reso: consegnato il {date}. Lo valutiamo comunque.",
-    "windowNoDate": "Fuori dal periodo di reso. Lo valutiamo comunque.",
-    "pieces": "Pezzi",
-    "piecesHint_one": "Fino a {count}",
-    "piecesHint_other": "Fino a {count}",
-    "reason": "Motivo",
-    "reasonPick": "Scegliete un motivo",
-    "reasonNote": "Qualche parola in più (facoltativo)",
-    "reasonNoteNeeded": "Raccontateci di più",
     "serial": "Matricola",
     "serialHint": "Sull'etichetta interna, se c'è.",
-    "outcome": "Cosa preferiresti?",
     "outcomeNone": "Decidete voi",
-    "yourRef": "Vostro riferimento",
-    "yourRefHint": "Il vostro numero per questa pratica, se ne usate uno.",
-    "note": "Una nota per noi",
-    "noteHint": "Tutto ciò che ci aiuta a decidere.",
-    "item": "Quale articolo",
-    "itemHint": "Sceglietelo tra quelli consegnati, oppure lasciatelo vuoto.",
-    "itemNone": "Non riguarda un solo articolo",
-    "batch": "Lotto",
-    "batchHint": "Come stampato sull'etichetta, se lo avete.",
-    "description": "Cosa è successo",
-    "descriptionHint": "Cosa avete trovato, quando e come si vede.",
-    "review": {
-      "return": "La vostra richiesta di reso",
-      "items": "Articoli che tornano",
-      "item": "Articolo",
-      "complaint": "Il vostro reclamo di qualità"
-    },
-    "photosLater": "Dopo l'invio, aggiungete le foto nella scheda Richiesta della pratica.",
-    "readFailed": "Non è stato possibile leggere cosa potete rendere.",
+    "readFailed": "Non è stato possibile leggere cosa vi abbiamo consegnato.",
     "readFailedBody": "Non si è perso nulla. Riprovate tra un momento.",
-    "next": "Avanti",
-    "back": "Indietro",
     "cancel": "Annulla",
     "sending": "Invio in corso…",
-    "sendReturn": "Invia la richiesta di reso",
-    "sendComplaint": "Invia il reclamo",
     "discardTitle": "Eliminare quanto avete scritto?",
-    "discardBody": "Il vostro reso o reclamo non è ancora stato inviato.",
     "discard": "Elimina",
     "stay": "Resta",
-    "held": {
-      "problems": "Alcuni campi vanno controllati: tornate a Dettagli."
-    },
-    "problem": {
-      "type": "Scegliete cosa vi serve.",
-      "lines": "Scegliete almeno un articolo da rendere.",
-      "tooManyLines": "Al massimo 50 articoli in una richiesta.",
-      "quantity": "Uno o più pezzi, un numero intero.",
-      "tooMany": "Più di quanti possono tornare.",
-      "tooManyNow": "Nel frattempo alcuni pezzi sono già stati richiesti: abbiamo riletto cosa può tornare. Controllate i pezzi.",
-      "reason": "Scegliete un motivo.",
-      "reasonNote": "Questo motivo richiede qualche parola in più.",
-      "long": "Troppo lungo: accorciatelo.",
-      "description": "Raccontateci cosa è successo."
-    },
     "sent": {
-      "return": "Richiesta di reso {number} aperta",
-      "complaint": "Reclamo {number} aperto",
       "answerBy": "Rispondiamo entro il {date}.",
       "answerSoon": "Rispondiamo entro 2 giorni lavorativi.",
-      "photos": "Aggiungete le foto nella pratica: ci aiutano a decidere prima.",
-      "nextReturn": "Quando lo approviamo, stampate l'etichetta di reso e rispedite gli articoli.",
-      "nextComplaint": "Lo analizziamo e vi avvisiamo qui quando rispondiamo.",
       "reference": "Numero pratica",
-      "openReturn": "Apri la richiesta",
-      "openComplaint": "Apri il reclamo",
       "close": "Chiudi"
     }
+  },
+  "bar": {
+    "kind": {
+      "RETURN": "Reso",
+      "COMPLAINT": "Reclamo"
+    },
+    "claimState": "Reclamo: {state}",
+    "kindLabel": "Reso o reclamo"
   }
 }

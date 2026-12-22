@@ -18,24 +18,23 @@ import { ActionCell, ChangedCell, EntryDetail, TimeCell } from './view/AuditView
 import {
   ACTION_AREAS,
   AUDIT_MODES,
-  AUDIT_PERIODS,
   changedRows,
   changeRows,
   deviceTimeDiffers,
   didKey,
   entryHref,
   fieldWords,
-  filterCount,
   findOnPage,
   hiddenGrains,
+  narrowed,
   NO_FILTERS,
   paramsOf,
-  periodFrom,
   queryOf,
   RECORD_TYPES,
   recordHref,
   recordLabel,
   stateFromParams,
+  tilesQueryOf,
   type AuditViewModel,
   valueText,
   whereOf,
@@ -51,46 +50,45 @@ const entry = (over: Partial<AuditEntry> = {}): AuditEntry => ({ ...AUDIT_ENTRIE
 const ID = '0190f0e2-5555-7000-8000-000000000001'
 
 describe('the address holds the filters, the mode and the open entry', () => {
-  it('reads what it knows and drops what is malformed', () => {
-    const state = stateFromParams(new URLSearchParams(`view=roles&who=${ID}&surface=FLOOR&type=NumberSeries&record=${ID}&area=numbering&company=${ID}&period=7d&mode=table&open=${ID}`))
+  const NOW = new Date('2026-10-29T09:42:00.000Z')
+  it('reads an older link into the bar (N33) and drops what is malformed', () => {
+    const state = stateFromParams(new URLSearchParams(`view=roles&who=${ID}&surface=FLOOR&type=NumberSeries&record=${ID}&area=numbering&company=${ID}&period=7d&mode=table&open=${ID}`), NOW)
     expect(state).toEqual({
-      filters: { view: 'roles', actorId: ID, audience: 'FLOOR', recordType: 'NumberSeries', recordId: ID, area: 'numbering', companyId: ID, period: '7d', ip: null, from: null, to: null },
+      filters: { view: 'roles', recordType: 'NumberSeries', recordId: ID, ip: null, f: `who:${ID};surface:FLOOR;area:numbering;company:${ID};when>=2026-10-22` },
       mode: 'table',
       open: ID,
     })
+    expect(stateFromParams(new URLSearchParams('type=NumberSeries&f=surface:LINK')).filters).toEqual({ ...NO_FILTERS, f: 'surface:LINK;recordType:NumberSeries' })
     expect(stateFromParams(new URLSearchParams('view=all&who=nobody&surface=MOON&type=drop table&area=x&period=2y&mode=grid&open=1'))).toEqual({ filters: NO_FILTERS, mode: 'story', open: null })
     expect(stateFromParams(null)).toEqual({ filters: NO_FILTERS, mode: 'story', open: null })
   })
 
   it('writes the address back, leaving the defaults out, and round-trips', () => {
     expect(paramsOf(NO_FILTERS, 'story')).toBe('')
-    const filters = { ...NO_FILTERS, view: 'settings' as const, companyId: ID, period: '30d' as const }
+    const filters = { ...NO_FILTERS, view: 'settings' as const, f: `company:${ID};when:last-30-days` }
     const query = paramsOf(filters, 'table', ID)
-    expect(query).toBe(`view=settings&company=${ID}&period=30d&mode=table&open=${ID}`)
     expect(stateFromParams(new URLSearchParams(query))).toEqual({ filters, mode: 'table', open: ID })
     expect(entryHref('/w/DEMO', { filters: NO_FILTERS, mode: 'story' }, ID)).toBe(`/w/DEMO/admin/audit?open=${ID}`)
   })
 
-  it('turns the filters into the API query: an area is an action prefix, a period a start from now', () => {
-    const now = new Date('2026-10-29T09:42:00.000Z')
-    expect(queryOf({ ...NO_FILTERS, area: 'numbering', period: '24h', audience: 'OFFICE' }, now)).toMatchObject({ action: 'numbering.', from: '2026-10-28T09:42:00.000Z', audience: 'OFFICE' })
-    expect(queryOf(NO_FILTERS, now)).toMatchObject({ action: null, from: null })
-    expect(periodFrom('30d', now)).toBe('2026-09-29T09:42:00.000Z')
-    expect(filterCount(NO_FILTERS)).toBe(0)
-    expect(filterCount({ ...NO_FILTERS, recordType: 'Company', recordId: ID, period: '7d' })).toBe(2)
+  it('N33: the rows and the tiles ask the bar; the tiles count 30 days unless the bar asks other days, and nothing under an address', async () => {
+    const seen: string[] = []
+    const api = createApiClient({ baseUrl: '/api', fetch: (async (url: string) => (seen.push(String(url)), new Response(JSON.stringify({ entries: [], nextBefore: null, counts: null }), { status: 200, headers: { 'content-type': 'application/json' } }))) as never })
+    const filters = { ...NO_FILTERS, f: 'area:numbering' }
+    await listAudit(api, queryOf(filters))
+    await listAudit(api, tilesQueryOf(filters, NOW)!)
+    expect(seen.map((url) => new URL(url, 'http://x').searchParams.get('f'))).toEqual(['area:numbering', 'area:numbering'])
+    expect(tilesQueryOf(filters, NOW)).toMatchObject({ from: '2026-09-29T09:42:00.000Z', withCounts: true })
+    expect(tilesQueryOf({ ...NO_FILTERS, f: 'when:today' }, NOW)).toMatchObject({ from: null })
+    expect(tilesQueryOf({ ...NO_FILTERS, ip: '192.0.2.10' }, NOW)).toBeNull()
+    expect([NO_FILTERS, filters, { ...NO_FILTERS, recordType: 'Company', recordId: ID }, { ...NO_FILTERS, ip: '192.0.2.10' }].map(narrowed)).toEqual([false, false, true, true])
   })
 
-  it('B-W2b-413: an address typed and a window between two days, in the address and the API query', () => {
-    const from = '2026-10-26T23:00:00.000Z'
-    const to = '2026-10-29T23:00:00.000Z'
-    const state = stateFromParams(new URLSearchParams(`period=range&from=${from}&to=${to}&ip=192.0.2.10`))
-    expect(state.filters).toMatchObject({ period: 'range', from, to, ip: '192.0.2.10' })
-    expect(paramsOf(state.filters, 'table')).toBe(`period=range&ip=192.0.2.10&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&mode=table`)
-    expect(queryOf(state.filters, new Date('2026-10-30T00:00:00.000Z'))).toMatchObject({ from, to, ip: '192.0.2.10' })
-    // A window only with "between two days"; a malformed address or time is left out.
-    expect(stateFromParams(new URLSearchParams(`period=7d&from=${from}&ip=not-an-address`)).filters).toMatchObject({ from: null, to: null, ip: null })
-    expect(stateFromParams(new URLSearchParams('period=range&from=yesterday')).filters.from).toBeNull()
-    expect(filterCount({ ...NO_FILTERS, ip: '192.0.2.10' })).toBe(1)
+  it('B-W2b-413: an address typed and an older link’s window between two days (its last day inclusive in the bar)', () => {
+    const state = stateFromParams(new URLSearchParams('period=range&from=2026-10-26T23:00:00.000Z&to=2026-10-29T23:00:00.000Z&ip=192.0.2.10'))
+    expect(state.filters).toEqual({ ...NO_FILTERS, ip: '192.0.2.10', f: 'when>=2026-10-27;when<=2026-10-29' })
+    expect(queryOf(state.filters)).toMatchObject({ f: 'when>=2026-10-27;when<=2026-10-29', ip: '192.0.2.10' })
+    expect(stateFromParams(new URLSearchParams('period=range&from=yesterday&ip=not-an-address')).filters).toEqual(NO_FILTERS)
   })
 })
 
@@ -229,7 +227,6 @@ describe('every Audit log string exists in it and en', () => {
       ...AUDIT_VIEWS.flatMap((view) => [`audit.tile.${view}`, `audit.tileHint.${view}`]),
       ...AUDIT_SURFACES.map((surface) => `audit.surface.${surface}`),
       ...ACTION_AREAS.map((area) => `audit.area.${area}`),
-      ...AUDIT_PERIODS.map((period) => `audit.period.${period}`),
       ...AUDIT_MODES.map((mode) => `audit.mode.${mode}`),
       ...RECORD_TYPES.map((type) => `audit.type.${type}`),
       'audit.change.more',
@@ -329,7 +326,9 @@ describe('every SCR-018 design case draws in both languages with no key left on 
     const html = render(designScreen.cases.find((item) => item.id === 'table')!.model, 'en').replace(/<!-- -->/g, '')
     expect(html).toContain('class="nds-gridcard nds-grid-card"><div class="nds-toolbar wrap"')
     expect(html).toMatch(/class="nds-toolbar wrap".*placeholder="Find in the entries shown/s)
-    expect(html).toMatch(/class="nds-toolbar wrap".*aria-label="Who"/s)
+    // N33: the filters are the bar, once, above both the Story and the Table (a design case has no host, so it draws none).
+    expect(html).not.toContain('aria-label="Who"')
+    expect(readFileSync(join(SRC, 'view/AuditView.tsx'), 'utf8').match(/<ListFilterBar filter=\{bar\} \/>/g)).toHaveLength(1)
     expect(html).toContain('Show older')
     expect(html).toContain('aria-label="Keyboard keys of this list"')
     // The Story is a feed: no frame.

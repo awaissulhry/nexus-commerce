@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronUp, ExternalLink, ShieldAlert } from 'lucide-react'
@@ -152,8 +153,8 @@ export function TriageModal({ model, prefix, actions }: { model: TriageModel; pr
 
 function garmentHint(complaint: Complaint, t: ReturnType<typeof useWords>, locale: ReturnType<typeof useLocale>): string | undefined {
   const garment = complaint.garment
-  if (!garment) return complaint.serial ? t('garment.unknownSerial') : undefined
-  return t('garment.found', { day: formatDate(dayAt(garment.madeOn), { locale }), workOrder: garment.workOrderNumber, batch: garment.batchNumber ?? '—' })
+  if (!garment) return complaint.serial ? (complaint.garmentHidden ? t(`garment.hidden.${complaint.garmentHidden}`, { serial: complaint.serial }) : t('garment.unknownSerial')) : undefined // FR-1
+  return t('garment.found', { day: formatDate(dayAt(garment.madeOn), { locale }), workOrder: garment.workOrderNumber ?? '—', batch: garment.batchNumber ?? '—' })
 }
 
 function TriagePhotos({ model }: { model: TriageModel }) {
@@ -164,7 +165,7 @@ function TriagePhotos({ model }: { model: TriageModel }) {
       {model.photos.map((photo, at) =>
         photo.src ? (
           <a key={photo.id} role="listitem" className="fw-cmp-photo" href={photo.src} target="_blank" rel="noreferrer" aria-label={t('photos.open', { n: at + 1 })}>
-            <img src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
+            <StoreImage src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
           </a>
         ) : (
           <span key={photo.id} role="listitem" className="fw-q-hint">

@@ -48,13 +48,13 @@ describe('owr-s1-r5-4: the design that waits for you on a Draft / Sent order', (
   })
 
   it('the Overview: the confirmed order’s notice with "Look at the design" (only with the window’s act); the row’s door too', () => {
-    const text = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, written: null, actions: { onDesign: () => undefined } })))
+    const text = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null, actions: { onDesign: () => undefined } })))
     expect(text).toContain('The designer waits for your approval of the design.')
     expect(text.match(/Look at the design/g)?.length).toBe(2) // the notice and the Asks row
-    const without = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, written: null })))
+    const without = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null })))
     expect(without).not.toContain('The designer waits for your approval of the design.')
     expect(without).not.toContain('Look at the design')
-    expect(textOf(render(createElement(RequestOverview, { frame, look: look(false), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, written: null, actions: { onDesign: () => undefined } })))).not.toContain('Look at the design')
+    expect(textOf(render(createElement(RequestOverview, { frame, look: look(false), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null, actions: { onDesign: () => undefined } })))).not.toContain('Look at the design')
   })
 
   it('the page opens the confirmed order’s ONE window with its rules; the receipt in its words; the read again', () => {

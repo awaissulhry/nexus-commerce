@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Camera, ImageOff, Upload } from 'lucide-react'
 import { Drawer } from '@nexus/ui/components'
@@ -158,7 +159,7 @@ export function DefectDrawer({
           <DrawerBlock title={t('drawer.picture')} sub={t('drawer.pictureHint')}>
             <div className="fw-df-picture">
               {code.pictureFileId && pictureSrc ? (
-                <img className="fw-df-picture-img" src={pictureSrc} alt={t('picture.alt', { code: code.code })} />
+                <StoreImage className="fw-df-picture-img" src={pictureSrc} alt={t('picture.alt', { code: code.code })} />
               ) : code.pictureFileId ? (
                 <span className="fw-df-picture-empty">
                   <Spinner size={14} /> {t('picture.reading')}

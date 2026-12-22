@@ -370,6 +370,7 @@
     "addresses": "Indirizzi",
     "addressesInfo": "L'indirizzo segnato “Consegna” serve per una consegna diretta.",
     "noAddress": "Ancora nessun indirizzo.",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "address": "Indirizzo",
     "delivery": "Consegna",
     "links": "Altri link",
@@ -418,5 +419,11 @@
     "part.address": "Indirizzo · {field}",
     "part.link": "Link · {field}",
     "inUse": "In uso"
+  },
+  "bar": {
+    "owes": "Vi deve ancora",
+    "openOrder": "Ordine non ancora consegnato",
+    "pay": "Pagato",
+    "endCustomer": "Vostro cliente"
   }
 }

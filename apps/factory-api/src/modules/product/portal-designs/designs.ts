@@ -1,9 +1,13 @@
+import { randomInt } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { NEW_DESIGN_FACTS } from '@nexus/factory-domain/product/portal-designs/rules'
-import { CODE_TRIES, codeFromName, codeTry } from '@nexus/factory-domain/product/styles/code'
+import { ConflictError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { isPictureType } from '@nexus/factory-domain/product/images/rules'
+import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_PICTURE_WORDS } from '@nexus/factory-domain/product/portal-designs/rules'
 import type { CreateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
-import { command } from '../../../core/command'
+import { CODE_DRAWS, productCode } from '@nexus/factory-domain/sales/other-products/rules' // s2-lines-tabs: the brand's letters and random digits
+import { command, type CommandCaller } from '../../../core/command'
+import { carryFiles } from '../../sales/inquiries/carry'
 import { systemCallerOf } from '../../../platform/files/files'
 import { isDraftKeeper, portalReader } from '../../sales/portal-orders/access'
 import { createRevisionInCommand } from '../styles/revisions'
@@ -18,43 +22,61 @@ import type { NewDesignBody, NewDesignView } from './contract'
  *   POST /portal/catalogue/designs  {name, kind} → a Style DRAFT: the name; the kind's product type (and the factory's own type of the
  *                                   kind's name, when it has one: its defaults); the brand = the session's OWN party (never from the
  *                                   body); the portal's company; no size yet (a suit made to measure); PPE category II for a protective
- *                                   kind; a code made from the name (the office's rule, factory-domain product/styles/code: taken, the
- *                                   next try); revision 1 DRAFT ("Asked from the portal."). The answer names it; its page opens next.
+ *                                   kind; a code of the brand's letters and random digits (s2-lines-tabs, plan review 6: a code made
+ *                                   from the name got "-2" when ANOTHER brand had that name, and so told of it); revision 1 DRAFT ("Asked from the portal."). The answer names it; its page opens next.
+ *
+ * s2-grid (session 2 PR 1, the Owner's plan item 3: "New… (name + kind + picture if you want)"): the kind may instead be one of the
+ * factory's OWN product types (`productTypeId`, GET /portal/catalogue/design-kinds: its product type, PPE category and size scale), and
+ * `pictureFileId` a picture of one of the customer's own drafts — copied onto the design as its main picture after it is made (the
+ * design stands when the copy fails: `pictureWords` says why).
  *
  * Who: a person who keeps the customer's drafts (portal.orderDrafts.edit over its own party: the manifest and isDraftKeeper), never in an
  * office preview. The partner role writes no style (ownership/product.json): the tenant's system writes it after these checks, so it has
  * no office creator; the audit names the portal person. One press, one design: the Idempotency-Key. WALL: the draft is the customer's
  * own design (brandPartyId); its "Your designs" and product page show it to that customer only (sales/portal-ordering/browse.ts
  * ownDesignsOf), never to another customer, and the office reads it in Products › Drafts ("Made for …").
+ *
+ * D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): EVERY customer may make its own design — a brand or a plain
+ * customer (a shop, a club, a single person): the style is made for the session's own party with any customer role
+ * (`ownCustomer`, product/styles/store.ts brandProblems), so a customer without the BRAND role is no longer refused. The wall stays:
+ * the brand is still the session's own party, never one the body names.
  */
 export async function askNewDesign(app: FastifyInstance, request: FastifyRequest, body: NewDesignBody, idempotencyKey: string | undefined): Promise<NewDesignView> {
   const reader = portalReader(app, request)
   const it = reader.session.person.locale === 'it'
+  const locale = it ? 'it' : 'en'
   if (reader.session.preview === true) throw new ForbiddenError(it ? 'In un’anteprima non si chiede un nuovo design.' : 'A preview asks for no new design.')
   if (!isDraftKeeper(reader)) throw new ForbiddenError(it ? 'Il tuo ruolo non chiede nuovi design.' : 'Your role does not ask for new designs.')
-  const facts = NEW_DESIGN_FACTS[body.kind]
   const name = body.name.trim()
   const companyId = reader.session.company.id
   const partyId = reader.session.partyId
   const caller = systemCallerOf(request)(reader.session.tenantId)
 
-  // The factory's own type of the kind's name (its size scale), else the first size scale the company may use: a draft's sizes come later.
-  const { typeId, scaleId } = await caller.withClient(async (client) => {
+  // s2-grid (the Owner's plan item 3): the kind is one of the window's six, or one of the factory's OWN product types (its defaults).
+  if ((body.kind === undefined) === (body.productTypeId === undefined)) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NO_KIND[locale], [{ path: 'body/kind', message: NEW_DESIGN_PICTURE_WORDS.NO_KIND[locale] }])
+  // s2-grid: the picture asked is one of the customer's own drafts' pictures (checked before anything is made: 400, nothing written).
+  const picture = body.pictureFileId === undefined ? null : await draftPictureOf(request, partyId, body.pictureFileId)
+  if (body.pictureFileId !== undefined && picture === null) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale], [{ path: 'body/pictureFileId', message: NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale] }])
+
+  // The factory's own type of the kind (its size scale), else the first size scale the company may use: a draft's sizes come later.
+  const { facts, typeId, scaleId } = await caller.withClient(async (client) => {
+    const fixed = body.kind !== undefined ? NEW_DESIGN_FACTS[body.kind] : null
     const type = await client.productTypeProfile.findFirst({
-      where: { status: 'ACTIVE', productType: facts.productType, name: { equals: facts.typeName, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] },
-      select: { id: true, defaultSizeScaleId: true },
+      where: fixed ? { status: 'ACTIVE', productType: fixed.productType, name: { equals: fixed.typeName, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] } : { id: body.productTypeId!, status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] },
+      select: { id: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
       orderBy: { code: 'asc' },
     })
+    if (!fixed && !type) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.KIND_NOT_FOUND[locale], [{ path: 'body/productTypeId', message: NEW_DESIGN_PICTURE_WORDS.KIND_NOT_FOUND[locale] }])
     const scale = type?.defaultSizeScaleId
       ? { id: type.defaultSizeScaleId }
       : await client.sizeScale.findFirst({ where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] }, select: { id: true }, orderBy: { code: 'asc' } })
-    return { typeId: type?.id ?? null, scaleId: scale?.id ?? null }
+    return { facts: fixed ?? designFactsOfType(type!), typeId: type?.id ?? null, scaleId: scale?.id ?? null }
   })
   if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.')
 
-  const base = codeFromName(name) || 'DESIGN'
+  const party = await caller.withClient((client) => client.party.findUniqueOrThrow({ where: { id: partyId }, select: { legalName: true, tradeName: true } }))
   for (let attempt = 1; ; attempt += 1) {
-    const code = codeTry(base, attempt)
+    const code = productCode(party.tradeName ?? party.legalName, randomInt(1_000_000))
     const style: CreateStyleBody = {
       companyId,
       code,
@@ -72,19 +94,76 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
       const prepared = await prepareStyleFacts(caller, style)
       const { result } = await command(
         caller,
-        { name: 'portal.product.newDesign', idempotencyKey: idempotencyKey === undefined ? undefined : attempt === 1 ? idempotencyKey : `${idempotencyKey}:${attempt}`, input: { partyId, personId: reader.session.userId, name, kind: body.kind } },
+        { name: 'portal.product.newDesign', idempotencyKey: idempotencyKey === undefined ? undefined : attempt === 1 ? idempotencyKey : `${idempotencyKey}:${attempt}`, input: { partyId, personId: reader.session.userId, name, kind: body.kind ?? null, productTypeId: body.productTypeId ?? null, pictureFileId: body.pictureFileId ?? null } },
         async (tools) => {
-          const made = await makeStyleInCommand(tools, style, prepared)
+          const made = await makeStyleInCommand(tools, style, prepared, { ownCustomer: true }) // D1 = A: any customer's own design
           await createRevisionInCommand(tools, made.id, { changeNote: 'Asked from the portal.' })
-          tools.audit({ recordType: 'Style', recordId: made.id, companyId, after: { raisedFrom: 'PORTAL', partyId, personId: reader.session.userId, kind: body.kind } })
+          tools.audit({ recordType: 'Style', recordId: made.id, companyId, after: { raisedFrom: 'PORTAL', partyId, personId: reader.session.userId, kind: body.kind ?? null, productTypeId: typeId } })
           return { styleId: made.id, code: made.code }
         },
       )
-      return result
+      if (picture === null) return result
+      return { ...result, ...(await carryDesignPicture(caller, result, companyId, picture, idempotencyKey)) }
     } catch (error) {
       const taken = isUniqueViolation(error) || (error instanceof ConflictError && error.message === `The style code ${code} is taken.`)
-      if (taken && attempt < CODE_TRIES) continue
+      if (taken && attempt < CODE_DRAWS) continue
       throw error
     }
   }
+}
+
+// ---- s2-grid (session 2 PR 1, the Owner's plan item 3) ----------------------------------------------------------------------------
+
+/**
+ * A picture of one of the customer's own drafts: its file AVAILABLE, of its party, on one of its draft orders or their lines, a JPEG, PNG
+ * or WebP, never a measurement sheet (body data). Read in the portal's own scope (another customer's file is not found). Null: not one.
+ */
+async function draftPictureOf(request: FastifyRequest, partyId: string, fileId: string): Promise<{ id: string; originalName: string; visibility: string[] } | null> {
+  if (!isUuid(fileId)) return null
+  const file = await request.withClient((client) =>
+    client.storedFile.findFirst({ where: { id: fileId, partyId, status: 'AVAILABLE', recordType: { in: ['PortalOrderRequest', 'PortalOrderRequestLine'] }, NOT: { category: 'MEASUREMENTS' } }, select: { id: true, originalName: true, visibility: true, contentType: true, recordType: true, recordId: true } }),
+  )
+  if (!file || !isPictureType(file.contentType)) return null
+  const own =
+    file.recordType === 'PortalOrderRequest'
+      ? await request.withClient((client) => client.portalOrderRequest.count({ where: { id: file.recordId, partyId } }))
+      : await request.withClient((client) => client.portalOrderRequestLine.count({ where: { id: file.recordId, partyId } }))
+  return own > 0 ? { id: file.id, originalName: file.originalName ?? '', visibility: [...file.visibility] } : null
+}
+
+/**
+ * After the design is made: the draft's picture copied onto it (Use on…, sales/inquiries/carry: the brand wall, the bytes checked) and
+ * made its main picture (a PHOTO of the style itself), written by the tenant's system. A retried call finds its copy and picture again.
+ * The design stands when the picture cannot be carried: the answer says why in words.
+ */
+async function carryDesignPicture(caller: CommandCaller, made: { readonly styleId: string; readonly code: string }, companyId: string, picture: { id: string; originalName: string; visibility: string[] }, idempotencyKey: string | undefined): Promise<Pick<NewDesignView, 'picture' | 'pictureWords'>> {
+  const carried = await carryFiles(caller, [picture], { recordType: 'Style', recordId: made.styleId }, idempotencyKey)
+  const copy = carried.carried[0]
+  if (!copy) {
+    const reason = carried.notCarried[0]?.reason ?? ''
+    return { picture: null, pictureWords: { it: `Il design è fatto; l’immagine non è stata copiata: ${reason}`, en: `The design is made; the picture was not copied: ${reason}` } }
+  }
+  await command(caller, { name: 'product.pictures.add', idempotencyKey: idempotencyKey === undefined ? undefined : `${idempotencyKey}:picture`, input: { styleId: made.styleId, fileId: copy.fileId, fromDraftFileId: picture.id } }, async (tools) => {
+    const { tx, now } = tools
+    const there = await tx.styleImage.findFirst({ where: { styleId: made.styleId, fileId: copy.fileId }, select: { id: true } })
+    if (there) return null
+    const pictures = await tx.styleImage.count({ where: { styleId: made.styleId } })
+    const id = newId()
+    await tx.styleImage.create({ data: { id, styleId: made.styleId, revisionId: null, colourwayId: null, fileId: copy.fileId, kind: 'PHOTO', seq: pictures, isMain: pictures === 0, caption: null, createdAt: now, updatedAt: now, createdById: null }, select: { id: true } })
+    tools.audit({ recordType: 'StyleImage', recordId: id, companyId, after: { styleId: made.styleId, kind: 'PHOTO', fileId: copy.fileId, isMain: pictures === 0, fromDraftFileId: picture.id, raisedFrom: 'PORTAL' } })
+    tools.emit({ type: 'style.pictures_changed', subject: made.styleId, companyId, payload: { styleId: made.styleId, code: made.code, change: 'ADDED', pictureIds: [id] } })
+    return null
+  })
+  return { picture: { fileId: copy.fileId }, pictureWords: null }
+}
+
+/** GET /portal/catalogue/design-kinds: the factory's own product types (ACTIVE; tenant-wide or of the portal's company), by name. */
+export async function designKinds(app: FastifyInstance, request: FastifyRequest) {
+  const reader = portalReader(app, request)
+  const companyId = reader.session.company.id
+  const caller = systemCallerOf(request)(reader.session.tenantId)
+  const rows = await caller.withClient((client) =>
+    client.productTypeProfile.findMany({ where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, name: true, nameI18n: true, productType: true }, orderBy: [{ name: 'asc' }, { code: 'asc' }] }),
+  )
+  return { kinds: rows.map((row) => ({ id: row.id, code: row.code, name: row.name, nameI18n: (row.nameI18n ?? null) as { it?: string; en?: string } | null, productType: row.productType })) }
 }

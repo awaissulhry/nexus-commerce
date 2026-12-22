@@ -1,3 +1,4 @@
+import { pinRuleBroken, type PinRule } from '@nexus/factory-domain/auth/floor/pin-rules'
 import { FLOOR_LOCALES, floorLocaleOf, isFloorLocale, type FloorLocale } from '../lib/i18n/locales'
 
 /**
@@ -288,24 +289,27 @@ export function noticePages(body: string): string[] {
 
 export const IDLE_WARN_MS = 30_000
 
-/** When the overlay starts: the site's idle minutes less the countdown (at least one minute of quiet). */
+/**
+ * When the overlay starts: the site's idle minutes less the countdown, so the sign-out comes exactly the site's idle minutes
+ * after the last touch. Fix round 21 Dec (FR-8, R3 #10): at least 30 s of quiet (was a minute: a 1-minute site signed out
+ * after 90 s).
+ */
 export function idleWarnAfterMs(idleMinutes: number): number {
   const minutes = Number.isFinite(idleMinutes) && idleMinutes > 0 ? idleMinutes : 10
-  return Math.max(60_000, minutes * 60_000 - IDLE_WARN_MS)
+  return Math.max(IDLE_WARN_MS, minutes * 60_000 - IDLE_WARN_MS)
 }
 
-// ---- the new PIN (factory-domain pinProblems decides; the pad says the two rules first and catches a mismatch) ----
+// ---- the new PIN (fix round 21 Dec, FR-5 / R3 #13: the API's own rules, factory-domain auth/floor/pin-rules) ----
 
-export type NewPinProblem = 'length' | 'repeat' | 'run' | null
+/** Why a new PIN is refused: the first rule it breaks (the API's rules, the same order); null: it passes. */
+export type NewPinProblem = PinRule | null
 
-/** The two rules the screen says before typing (not one digit six times, not digits in a row); the API checks the rest. */
-export function newPinProblem(pin: string): NewPinProblem {
-  if (!/^\d{6}$/.test(pin)) return 'length'
-  if (new Set(pin).size === 1) return 'repeat'
-  const steps = new Set<number>()
-  for (let index = 1; index < pin.length; index++) steps.add((Number(pin[index]) - Number(pin[index - 1]) + 10) % 10)
-  if (steps.size === 1 && (steps.has(1) || steps.has(9))) return 'run'
-  return null
+/**
+ * The rules the API checks, run on the FIRST typing of the new PIN, so the pad names the reason at once (it was found only after the PIN
+ * was typed twice, then said "too easy to guess"). `employeeCode`: the worker's own (GET /floor/me); none known: the API still checks it.
+ */
+export function newPinProblem(pin: string, employeeCode?: string | null): NewPinProblem {
+  return pinRuleBroken(pin, { employeeCode })
 }
 
 // ---- sign-in by name (design floor.signin "pick-name": a letter strip jumps the names; no keyboard) ----

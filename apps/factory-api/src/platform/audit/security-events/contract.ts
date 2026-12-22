@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -60,6 +61,8 @@ export const securityEventsQuery = {
   ip: z.string().trim().min(2).max(45).optional(),
   recordType: z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/).optional(),
   recordId: id().optional(),
+  /** N33: the filter bar. */
+  f: filterTerm(),
   from: instant().optional(),
   to: instant().optional(),
 }

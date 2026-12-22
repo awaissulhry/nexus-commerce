@@ -58,7 +58,7 @@
     "LEATHER": "Pellame",
     "ARTWORK": "Grafica",
     "PROTO": "Prototipo",
-    "FIT": "Fit",
+    "FIT": "Vestibilità",
     "SALESMAN": "Campionario vendita",
     "PRE_PRODUCTION": "Pre-produzione",
     "CERTIFICATION": "Campione per prova CE",
@@ -74,7 +74,7 @@
   "stage": {
     "IN_DEVELOPMENT": "In sviluppo",
     "PROTO": "Prototipo",
-    "FIT": "Fit",
+    "FIT": "Vestibilità",
     "SALESMAN": "Campionario vendita",
     "PRE_PRODUCTION": "Pre-produzione",
     "CERTIFICATION": "Prova CE",
@@ -172,6 +172,9 @@
     "emptyBody": "Quando facciamo un campione per voi, compare qui con la sua spedizione.",
     "only": "Giri di {code}"
   },
+  "bar": {
+    "needsYou": "Attende la vostra decisione"
+  },
   "decide": {
     "loading": "Lettura del campione…",
     "title": "Decidete su {what}",
@@ -232,7 +235,7 @@
         "comments": "Firma e approva con commenti",
         "reject": "Firma e rifiuta"
       },
-      "choose": "Scegli una decisione",
+      "choose": "Scegliete una decisione",
       "busy": "Invio…"
     },
     "problem": {

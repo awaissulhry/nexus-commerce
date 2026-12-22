@@ -21,6 +21,8 @@ export interface PortalUpload {
   readonly name: string
   readonly contentType: string
   readonly durationSeconds?: number
+  /** PR-20: "This is a measurement sheet" (the API files it MEASUREMENTS: body data). */
+  readonly measurementSheet?: boolean
 }
 
 /** Uploads each file, then posts ONE message carrying them (the box's words with them, or none). Throws the API's refusal. */
@@ -29,7 +31,7 @@ export async function sendPortalFiles(api: ApiClient, type: string, id: string, 
   for (const upload of uploads) {
     const bytes = await upload.blob.arrayBuffer()
     const announced = await api.post(filesPath(type, id), {
-      body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}) },
+      body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}), ...(upload.measurementSheet ? { measurementSheet: true } : {}) },
       schema: z.object({ file: portalFile, upload: presigned }),
       idempotencyKey: newIdempotencyKey(),
     })
@@ -46,7 +48,7 @@ export function portalMediaPort(api: ApiClient): ThreadMediaPort {
   return {
     // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
     thumbnails: async (fileIds) =>
-      (await api.post('/portal/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items.map(
+      (await api.post('/portal/chat/thumbnails', { reread: true /* PR-14: a read */, body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items.map(
         (item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) }),
       ),
     link: async (fileId) => `/api/files/${enc(fileId)}/download`,

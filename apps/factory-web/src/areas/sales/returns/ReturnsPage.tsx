@@ -3,123 +3,229 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useLocale } from '../../../lib/i18n/provider'
+import { useNewReturnWindow, useReturnsGrid, type ColumnId, type SheetCase } from '../../../lib/returns-grid'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { useBrowserNetwork } from '../../../shell/office/use-network'
 import { downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { problemKey } from '../../quality/_shared/model'
-import {
-  createRepair,
-  getReturn,
-  listCustomers,
-  listPeople,
-  listRepairs,
-  listReturns,
-  previewRepair,
-  repairCounts,
-  returnCounts,
-  type Person,
-  type RepairCounts,
-  type RepairRow,
-  type ReturnCounts,
-  type ReturnRow,
-} from './api'
-import {
-  BLANK_REPAIR,
-  LIVE_TYPES,
-  mergedRows,
-  newRepairBody,
-  newRepairProblems,
-  queryOf,
-  addressOf,
-  refusalOf,
-  repairHref,
-  returnHref,
-  returnsCan,
-  romeToday,
-  rowHref,
-  rowStatusWords,
-  rowsCsv,
-  sourcesOf,
-  type AfterSalesRow,
-  type ListAddress,
-} from './model'
-import type { CloseModel, NewRepairModel, Notice, ReturnsListModel } from './view-model'
-import { ReturnsMessages, say, useWords } from './view/parts'
-import { ReturnsView } from './view/ReturnsView'
+import { createRepair, getReturn, listCustomers, listPeople, listRepairs, listReturns, previewRepair, repairCounts, returnCounts, type Person, type RepairRow } from './api'
 import { finishReturn, getOutcomes, listArrivedLate } from './depth/api'
-import { getParty } from '../quotes/api'
-import { useNewReturn } from './use-new-return' // F-OS-303
-import { finishOptionsOf, lateRowsOf } from './depth/model'
+import { finishOptionsOf } from './depth/model'
+import { BLANK_REPAIR, LIVE_TYPES, newRepairBody, newRepairProblems, refusalOf, repairHref, returnsCan, romeToday, type ReturnsCan } from './model'
+import { addressOf, barMoved, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, hiddenKeyOf, lateOf, movedTo, NO_REPAIRS, queryOf, returnsBar, repairCaseOf, repairsIn, shownRead, type ListAddress, type NamedReturns, type SheetRepairs, type TileCounts } from './sheet'
+import type { CloseModel, NewRepairModel, Notice, ReturnsListModel } from './view-model'
+import { ReturnsMessages, useWords } from './view/parts'
+import { ReturnsShut, ReturnsView } from './view/ReturnsView'
 
 /**
- * `/w/<company>/sales/returns` (SCR-111): reads the view of the address from both sources — `GET /sales/returns` and
- * `GET /sales/repairs` with their own views (two sources, one grid; the repairs only with sales.repairs.view) — the tiles
- * (`…/counts` of each), the office people (owners' names) and listens to the live stream: a new or changed return or
- * repair waits behind "N updates · Show" (rows never move under the cursor) while the tiles read at once. `?new=return`
- * and `?new=repair` open the dialogs; every create sends an Idempotency-Key and opens the new record. B-W2b-352: the tile
- * "Arrived after the deadline" (`GET /sales/returns/arrived-late`; its view keeps the open returns it names) and the close
- * through `POST …/finish` with the reasons the return's outcomes allow.
+ * `/w/<company>/sales/returns?tab=&view=&q=&party=&f=` (SCR-111), on THE RETURNS SHEET since s4 (N28). The sheet's own read and writer are
+ * lib/returns-grid's `useReturnsGrid` (the returns with their rows and both amounts); this page adds the repairs (`GET /sales/repairs`,
+ * only with sales.repairs.view) as read-only lines, the tiles (`…/counts` of each, `…/arrived-late`), the returns a view names, the
+ * people's names; every one of them under the filter bar (N33: its term, the tiles' without its states), and listens to the live stream: rows change in place and flash, the tiles read again. `?new=return` and `?new=repair`
+ * open their windows; a new repair opens its page, a new return stays here and flashes. Close goes through `POST …/finish` with the
+ * reasons the return's outcomes allow (B-W2b-352).
  */
 export function ReturnsPage() {
   return (
     <ReturnsMessages>
-      <ReturnsContainer />
+      <Door />
     </ReturnsMessages>
   )
 }
 
-function useOnline(): boolean {
-  const [online, setOnline] = useState(true)
-  useEffect(() => {
-    const update = () => setOnline(typeof navigator === 'undefined' ? true : navigator.onLine !== false)
-    update()
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
-    return () => {
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
-    }
-  }, [])
-  return online
+function Door() {
+  const session = useOfficeSession()
+  const can = useMemo(() => returnsCan(session.permissions), [session.permissions])
+  return can.view ? <ReturnsContainer can={can} /> : <ReturnsShut />
 }
 
 const DISMISSED_KEY = 'fw.returns.notices'
+/** The address follows Find this long after the last key. */
+const SEARCH_MS = 300
+/** A burst of live changes reads once. */
+const LIVE_MS = 400
 
-function ReturnsContainer() {
+type RepairsRead = { readonly of: string; readonly open: readonly RepairRow[]; readonly closed: readonly RepairRow[]; readonly truncated: boolean; readonly people: readonly Person[] }
+
+function ReturnsContainer({ can }: { can: ReturnsCan }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
   const t = useWords()
-  const can = useMemo(() => returnsCan(session.permissions), [session.permissions])
+  const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const me = session.user.id
-  const address = useMemo(() => addressOf(params), [params])
-  const offline = !useOnline()
+  const address = useMemo(() => addressOf(params, can.price, can.repairsView), [params, can.price, can.repairsView])
+  // N33: the filter bar's term (its one customer too: B-TH-201's `?party=`), and the tiles' (without its states).
+  const term = returnsBar.term(address)
+  const counted = countedUnder(address)
+  const offline = useBrowserNetwork() === 'offline'
   const today = romeToday()
   const asked = params?.get('new') ?? null
 
-  const go = useCallback((patch: Partial<ListAddress>, extra: Record<string, string | null> = {}) => router.replace(`${pathname}${queryOf({ ...address, ...patch }, extra)}`, { scroll: false }), [router, pathname, address])
+  const go = useCallback((patch: Partial<ListAddress>, extra: Record<string, string | null> = {}) => router.replace(`${pathname}${queryOf(movedTo(address, patch), extra)}`, { scroll: false }), [router, pathname, address])
 
-  // ---- the rows (both sources) and the tiles --------------------------------------------------------------------------------
-  const [returns, setReturns] = useState<{ items: ReturnRow[] | null; truncated: boolean }>({ items: null, truncated: false })
-  const [repairs, setRepairs] = useState<{ items: RepairRow[] | null; truncated: boolean; people: Person[] }>({ items: null, truncated: false, people: [] })
-  const [rowsProblem, setRowsProblem] = useState<string | null>(null)
-  const [counts, setCounts] = useState<{ returns: ReturnCounts | null; repairs: RepairCounts | null; failed: boolean }>({ returns: null, repairs: null, failed: false })
-  // B-W2b-352: the open returns that arrived after their deadline (undefined: not read yet; null: couldn't count).
-  const [late, setLate] = useState<{ ids: string[]; count: number; truncated: boolean } | null | undefined>(undefined)
-  const [people, setPeople] = useState<Person[]>([])
-  const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  // ---- Find: typed here, the address a moment later; a link or Back that changes the address changes what stands here ----------
+  const [q, setQ] = useState(address.q)
+  const written = useRef(address.q)
+  useEffect(() => {
+    if (address.q === written.current) return
+    written.current = address.q
+    setQ(address.q)
+  }, [address.q])
+  useEffect(() => {
+    if (q.trim() === written.current.trim()) return
+    const timer = setTimeout(() => {
+      written.current = q.trim()
+      go({ q })
+    }, SEARCH_MS)
+    return () => clearTimeout(timer)
+  }, [q, go])
+
+  // ---- the tiles, and the returns a filter names --------------------------------------------------------------------------------
+  const [counts, setCounts] = useState<Pick<TileCounts, 'returns' | 'repairs'>>({ returns: null, repairs: null })
+  // B-W2b-352: the open returns that arrived after their deadline (undefined: not read yet; null: the read failed).
+  const [late, setLate] = useState<(NamedReturns & { readonly count: number }) | null | undefined>(undefined)
+  const countsTurn = useRef(0)
+  const loadCounts = useCallback(async () => {
+    // Only the newest read counts: the answer of other filters may come late.
+    const turn = ++countsTurn.current
+    const newest = () => turn === countsTurn.current
+    listArrivedLate(api, 'open', counted)
+      .then((answer) => newest() && setLate({ ids: answer.rows.map((row) => row.id), count: answer.count, truncated: answer.truncated }))
+      .catch(() => newest() && setLate(null))
+    try {
+      const [returnsAnswer, repairsAnswer] = await Promise.all([returnCounts(api, undefined, counted), can.repairsView ? repairCounts(api, undefined, counted) : Promise.resolve(null)])
+      if (newest()) setCounts({ returns: returnsAnswer.counts, repairs: repairsAnswer?.counts ?? null })
+    } catch {
+      // Not counted now: "—", never an old number as if it were today's.
+      if (newest()) setCounts({ returns: null, repairs: null })
+    }
+  }, [api, can.repairsView, counted])
+  useEffect(() => {
+    void loadCounts()
+  }, [loadCounts])
+
+  const name = address.view
+  const listed = name === 'toInspect' || name === 'replacement' ? name : null
+  const listedOf = `${listed ?? ''}|${term}`
+  // The returns of "to inspect" and "replacement to send", as the server's own list names them (value null: the read failed). Under the
+  // bar: a view has no states of the bar, so its term is the tiles' one.
+  const [byName, setByName] = useState<{ readonly view: string; readonly of: string; readonly value: NamedReturns | null } | null>(null)
+  const loadNamed = useCallback(async () => {
+    if (listed === null) return
+    try {
+      const answer = await listReturns(api, { view: listed, f: term })
+      setByName({ view: listed, of: listedOf, value: { ids: answer.returns.map((row) => row.id), truncated: answer.truncated } })
+    } catch {
+      setByName({ view: listed, of: listedOf, value: null })
+    }
+  }, [api, listed, listedOf, term])
+  useEffect(() => {
+    void loadNamed()
+  }, [loadNamed])
+  /** The view's named returns: undefined until they are first read, null when that failed. While the bar changes, the last ones stand. */
+  const named = name === null ? undefined : name === 'arrivedLate' ? late : byName?.view === listed ? byName.value : undefined
+  const namedNow = name === null || name === 'arrivedLate' || byName?.of === listedOf
+
+  // ---- the repairs: both lists, so every tab and its count has them ------------------------------------------------------------------
+  const [repairRows, setRepairRows] = useState<RepairsRead | null>(null)
+  const [repairsFailed, setRepairsFailed] = useState(false)
+  const repairsTurn = useRef(0)
+  const searched = address.q.trim()
+  const loadRepairs = useCallback(async () => {
+    if (!can.repairsView) return
+    const turn = ++repairsTurn.current
+    const of = `${searched}|${term}`
+    try {
+      const [open, closed] = await Promise.all([listRepairs(api, { view: 'open', q: searched, f: term }), listRepairs(api, { view: 'closed', q: searched, f: term })])
+      if (turn !== repairsTurn.current) return
+      setRepairRows({ of, open: open.repairs, closed: closed.repairs, truncated: open.truncated || closed.truncated, people: [...open.people, ...closed.people] })
+      setRepairsFailed(false)
+    } catch {
+      if (turn !== repairsTurn.current) return
+      // What was read for the same search and filters stays under the words.
+      setRepairRows((current) => (current?.of === of ? current : null))
+      setRepairsFailed(true)
+    }
+  }, [api, can.repairsView, searched, term])
+  useEffect(() => {
+    void loadRepairs()
+  }, [loadRepairs])
+
+  // ---- the people's names (owners), the repairs' own among them, and the reader's -------------------------------------------------------
+  const [people, setPeople] = useState<readonly Person[]>([])
+  useEffect(() => {
+    if (!can.people) return
+    listPeople(api)
+      .then(setPeople)
+      .catch(() => setPeople([]))
+  }, [api, can.people])
+  const names = useMemo<ReadonlyMap<string, string>>(() => new Map([...(repairRows?.people ?? []), ...people, { id: me, name: session.user.displayName }].map((person) => [person.id, person.name])), [people, repairRows, me, session.user.displayName])
+
+  // ---- the sheet ----------------------------------------------------------------------------------------------------------------------------
+  const repairs = useMemo<SheetRepairs>(() => {
+    if (repairRows === null) return NO_REPAIRS
+    const casesOf = (rows: readonly RepairRow[]) => rows.map((row) => repairCaseOf(row, { prefix, people: names, t }))
+    return { open: casesOf(repairRows.open), closed: casesOf(repairRows.closed), truncated: repairRows.truncated }
+  }, [repairRows, prefix, names, t])
+  // The repairs go with the read on screen: a new tab's repairs never stand between the old tab's returns.
+  const [readTab, setReadTab] = useState(address.tab)
+  const more = useMemo(() => repairsIn(readTab, repairs), [readTab, repairs])
+  const sheet = useReturnsGrid({ door: 'office', api, prefix, can, people: names, f: term, more }, address.tab, q)
+  if (sheet.read && sheet.read.tab !== readTab) setReadTab(sheet.read.tab)
+  const read = useMemo(() => (sheet.read === null ? null : shownRead(sheet.read, { view: address.view, named: named ?? null, q: address.q, repairs })), [sheet.read, address.view, address.q, named, repairs])
+  const problem = sheet.state === 'failed' || (listed !== null && named === null) ? 'list.failed' : name === 'arrivedLate' && named === null ? 'depth:late.failed' : repairsFailed ? 'list.repairsFailed' : null
+
+  const readAgain = useCallback(() => {
+    sheet.retry()
+    void loadCounts()
+    void loadNamed()
+    void loadRepairs()
+  }, [sheet.retry, loadCounts, loadNamed, loadRepairs])
+
+  // ---- live: the sheet reads its rows again and flashes them; the page reads its own parts again, a burst once ------------------------------
+  const ownReads = useRef({ loadCounts, loadNamed, loadRepairs })
+  ownReads.current = { loadCounts, loadNamed, loadRepairs }
+  const due = useRef({ returns: false, repairs: false })
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
+  const soon = (what: 'returns' | 'repairs') => {
+    due.current[what] = true
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const { returns: ofReturns, repairs: ofRepairs } = due.current
+      due.current = { returns: false, repairs: false }
+      void ownReads.current.loadCounts()
+      if (ofReturns) void ownReads.current.loadNamed()
+      if (ofRepairs) void ownReads.current.loadRepairs()
+    }, LIVE_MS)
+  }
+  const live = useLive(
+    (change) => {
+      sheet.onLive(change)
+      if (liveMatches(change, LIVE_TYPES)) soon(change.type.startsWith('repair.') ? 'repairs' : 'returns')
+    },
+    () => {
+      sheet.onReconnect()
+      soon('returns')
+      soon('repairs')
+    },
+  )
+
+  // ---- notices: one at a time, the most serious first; dismissed by value -------------------------------------------------
   const [receipt, setReceipt] = useState<ReturnsListModel['receipt']>(null)
   const [dismissed, setDismissed] = useState<readonly string[]>([])
-  const readId = useRef(0)
-  const sources = sourcesOf(address.view)
-  const party = address.party ?? null // B-TH-201: one customer's returns and repairs (Sales › Reports' drill)
-  const listKey = JSON.stringify({ sources, q: address.q.trim(), repairs: can.repairsView, party })
-
   useEffect(() => {
     try {
       setDismissed(JSON.parse(window.sessionStorage.getItem(DISMISSED_KEY) ?? '[]') as string[])
@@ -127,109 +233,37 @@ function ReturnsContainer() {
       setDismissed([])
     }
   }, [])
-
-  const loadCounts = useCallback(async () => {
-    if (!can.view) return
-    listArrivedLate(api, 'open')
-      .then((answer) => {
-        // B-TH-201: one customer's late returns (their count only when the answer holds them all).
-        const rows = party ? answer.rows.filter((row) => row.party?.id === party) : answer.rows
-        setLate({ ids: rows.map((row) => row.id), count: party ? rows.length : answer.count, truncated: answer.truncated })
-      })
-      .catch(() => setLate(null))
-    try {
-      const [returnsAnswer, repairsAnswer] = await Promise.all([returnCounts(api, undefined, party), can.repairsView ? repairCounts(api, undefined, party) : Promise.resolve(null)])
-      setCounts({ returns: returnsAnswer.counts, repairs: repairsAnswer?.counts ?? null, failed: false })
-    } catch {
-      setCounts((current) => ({ ...current, failed: true }))
-    }
-  }, [api, can.view, can.repairsView, party])
-
-  const load = useCallback(async () => {
-    if (!can.view) return
-    const id = ++readId.current
-    const { sources: wanted, q, repairs: withRepairs, party: partyId } = JSON.parse(listKey) as { sources: ReturnType<typeof sourcesOf>; q: string; repairs: boolean; party: string | null }
-    try {
-      const [returnsAnswer, repairsAnswer] = await Promise.all([
-        wanted.returns ? listReturns(api, { view: wanted.returns, q, partyId }) : Promise.resolve({ returns: [], truncated: false }),
-        wanted.repairs && withRepairs ? listRepairs(api, { view: wanted.repairs, q, partyId }) : Promise.resolve({ repairs: [], truncated: false, people: [], asOf: '' }),
-      ])
-      if (id !== readId.current) return
-      setReturns({ items: returnsAnswer.returns, truncated: returnsAnswer.truncated })
-      setRepairs({ items: repairsAnswer.repairs, truncated: repairsAnswer.truncated, people: repairsAnswer.people })
-      setRowsProblem(null)
-      setAsOf(new Date().toISOString())
-      setUpdates(0)
-    } catch (error) {
-      if (id !== readId.current) return
-      setRowsProblem(`quality:${problemKey(error)}`)
-    }
-  }, [api, can.view, listKey])
-
-  useEffect(() => {
-    setReturns({ items: null, truncated: false })
-    void load()
-  }, [load])
-  useEffect(() => {
-    void loadCounts()
-  }, [loadCounts])
-  useEffect(() => {
-    if (!can.people) return
-    listPeople(api)
-      .then(setPeople)
-      .catch(() => setPeople([]))
-  }, [api, can.people])
-
-  const live = useLive(
-    (change) => {
-      if (!liveMatches(change, LIVE_TYPES)) return
-      setUpdates((count) => count + 1)
-      void loadCounts()
-    },
-    () => {
-      void load()
-      void loadCounts()
-    },
-  )
-
-  const lateView = address.view === 'arrivedLate'
-  const lateRows = useMemo(() => (lateView && returns.items && late ? lateRowsOf(returns.items, { rows: late.ids.map((id) => ({ id })), truncated: late.truncated }) : null), [lateView, returns.items, late])
-  const items = useMemo(() => {
-    if (returns.items === null || repairs.items === null) return null
-    if (!lateView) return mergedRows(returns.items, repairs.items)
-    return late === undefined ? null : mergedRows(lateRows?.rows ?? [], [])
-  }, [returns.items, repairs.items, lateView, late, lateRows])
-
-  // ---- notices: one at a time, the most serious first; dismissed by value -------------------------------------------------
   const notices = useMemo<Notice[]>(() => {
     const out: Notice[] = []
-    if (counts.returns && counts.returns.late > 0) out.push({ id: `late:${counts.returns.late}`, tone: 'warning', words: { key: 'notice.late', params: { count: counts.returns.late } }, href: `${prefix}/sales/returns?view=late`, linkWords: { key: 'notice.lateLink' } })
+    if (counts.returns && counts.returns.late > 0) out.push({ id: `late:${counts.returns.late}`, tone: 'warning', words: { key: 'notice.late', params: { count: counts.returns.late } }, href: `${prefix}/sales/returns${queryOf(lateOf(address))}`, linkWords: { key: 'notice.lateLink' } })
     if (counts.repairs && counts.repairs.toCheck > 0) out.push({ id: `check:${counts.repairs.toCheck}`, tone: 'warning', words: { key: 'notice.toCheck', params: { count: counts.repairs.toCheck } } })
     if (counts.returns && counts.returns.toDecide > 0) out.push({ id: `decide:${counts.returns.toDecide}`, tone: 'info', words: { key: 'notice.toDecide', params: { count: counts.returns.toDecide } } })
     if (counts.repairs && counts.repairs.toShip > 0) out.push({ id: `ship:${counts.repairs.toShip}`, tone: 'info', words: { key: 'notice.toShip', params: { count: counts.repairs.toShip } } })
-    if (returns.truncated || repairs.truncated) out.push({ id: 'truncated', tone: 'info', words: { key: 'notice.truncated' } })
-    if (lateView && late === null) out.push({ id: 'lateFailed', tone: 'warning', words: { key: 'depth:late.failed' } })
     if (!can.repairsView) out.push({ id: 'noRepairs', tone: 'info', words: { key: 'notice.noRepairs' } })
     return out.filter((notice) => !dismissed.includes(notice.id))
-  }, [counts, returns.truncated, repairs.truncated, can.repairsView, dismissed, prefix, lateView, late])
+  }, [counts, can.repairsView, dismissed, prefix, address])
 
-  // ---- New return -------------------------------------------------------------------------------------------------------------
-  // F-OS-303: its state is the extracted hook (the order's Shipments tab opens the same window); created, the new return opens.
-  const { model: newReturn, open: openReturnDoor, actions: newReturnActions } = useNewReturn({ api, companyId, today, can: { partiesView: can.partiesView, price: can.price }, onCreated: (made) => router.push(returnHref(prefix, made.id, '?created=1')) })
-  // Blank on this page (an event handed to it is never a seed).
-  const openNewReturn = useCallback(() => openReturnDoor(), [openReturnDoor])
+  // ---- New return or claim (s4, N29: lib/returns-grid's one window) ----------------------------------------------------------
+  const ask = useNewReturnWindow({ door: 'office', api, person: me, seesPrices: can.price, offline, companyId, readsCustomers: can.partiesView }, (sent) => {
+    sheet.loadNew(sent.id)
+    void loadCounts()
+  })
+  /** Not now: the receipt line says why (a key pressed, a button the sheet draws without a reason). */
+  const sayHeld = useCallback((key: string) => setReceipt({ tone: 'warning', words: { key } }), [])
+  const openNewReturn = () => (can.manage ? ask.open() : sayHeld('held.right.manage'))
 
   // ---- New repair -------------------------------------------------------------------------------------------------------------
   const [newRepair, setNewRepair] = useState<NewRepairModel | null>(null)
   const repairKey = useRef<string | null>(null)
   const openNewRepair = useCallback(() => {
+    if (!can.repairsManage || offline) return sayHeld(can.repairsManage ? 'held.offline' : 'held.right.repairsManage')
     repairKey.current = newIdempotencyKey()
-    setNewRepair({ draft: BLANK_REPAIR, fromLine: null, customers: { items: null, problem: can.partiesView ? null : 'newReturn.customerNoRight' }, preview: null, previewing: false, showProblems: false, busy: false, problem: null, today })
+    setNewRepair({ draft: BLANK_REPAIR, fromLine: null, customers: { items: null, problem: can.partiesView ? null : 'newRepair.customerNoRight' }, preview: null, previewing: false, showProblems: false, busy: false, problem: null, today })
     if (can.partiesView)
       listCustomers(api)
         .then((items) => setNewRepair((current) => (current ? { ...current, customers: { items, problem: null } } : current)))
         .catch((error) => setNewRepair((current) => (current ? { ...current, customers: { items: null, problem: `quality:${problemKey(error)}` } } : current)))
-  }, [api, can.partiesView, today])
+  }, [api, can.partiesView, can.repairsManage, offline, sayHeld, today])
 
   const lookUpRepair = useCallback(async () => {
     const current = newRepair
@@ -291,63 +325,81 @@ function ReturnsContainer() {
       const rma = await getReturn(api, current.id)
       const answer = await finishReturn(api, rma, { finishReason: current.reason, reason: current.note.trim() || null }, closeKey.current ?? newIdempotencyKey())
       setClose({ ...current, busy: false, warnings: answer.warnings.length })
-      void load()
+      sheet.load(true)
       void loadCounts()
     } catch (error) {
       setClose((latest) => (latest ? { ...latest, busy: false, problem: refusalOf(error) } : latest))
     }
-  }, [api, close, load, loadCounts])
+  }, [api, close, sheet.load, loadCounts])
 
-  // `?new=return|repair` (a link from elsewhere, the empty state) opens a dialog once; then the address forgets it.
+  const openClose = (item: SheetCase) => {
+    closeKey.current = newIdempotencyKey()
+    // B-W2b-16: what the close would leave behind is read from the record and said before the click; B-W2b-352: the
+    // finish reasons the outcomes allow (the suggested one picked).
+    setClose({ id: item.id, number: item.number, reason: '', note: '', busy: false, problem: null, warnings: null, pending: null, options: null })
+    void Promise.all([getReturn(api, item.id), getOutcomes(api, item.id)])
+      .then(([rma, outcomes]) => {
+        const options = finishOptionsOf(outcomes, rma)
+        const suggested = options.find((option) => option.reason === outcomes.finish.suggested && option.held === null)?.reason ?? ''
+        setClose((current) => (current && current.id === item.id ? { ...current, pending: rma.closeWarnings, options, reason: current.reason || suggested } : current))
+      })
+      .catch((error) => setClose((current) => (current && current.id === item.id ? { ...current, pending: [], options: [], problem: refusalOf(error) } : current)))
+  }
+
+  // `?new=return|repair` (a link from elsewhere) opens its window once; then the address forgets it.
   useEffect(() => {
-    if (asked === 'return' && can.manage && !newReturn) openNewReturn()
-    if (asked === 'repair' && can.repairsManage && !newRepair) openNewRepair()
+    if (asked === 'return' && !ask.isOpen) openNewReturn()
+    if (asked === 'repair' && !newRepair) openNewRepair()
     if (asked) go({}, { new: null })
     // Only when the address asks.
   }, [asked])
 
-  const exportRows = useCallback(
-    (list: readonly AfterSalesRow[]) => {
-      const headers = ['number', 'type', 'customer', 'order', 'units', 'status', 'received', 'deadline', 'credit'].map((key) => t(`csv.${key}`))
-      downloadText(t('csv.file', { day: today }), rowsCsv(list, headers, (row) => t(`kind.${row.kind}`), (row) => `${t(row.status.kind === 'RETURN' ? `status.${row.status.status}` : `stagePill.${row.status.stage}`)} · ${say(t, rowStatusWords(row, today))}`, can.price))
+  // ---- the columns this person hid, kept in this browser --------------------------------------------------------------------------
+  const [hidden, setHidden] = useState<ReadonlySet<ColumnId>>(() => new Set())
+  const hiddenNow = useRef(hidden)
+  useEffect(() => {
+    try {
+      hiddenNow.current = hiddenFromStore(window.localStorage.getItem(hiddenKeyOf(me)))
+      setHidden(hiddenNow.current)
+    } catch {
+      // No storage here (a private window): every column.
+    }
+  }, [me])
+  // Called once per column that changed: each from the last one.
+  const customise = useCallback(
+    (column: ColumnId, shown: boolean) => {
+      hiddenNow.current = hiddenAfter(hiddenNow.current, column, shown)
+      setHidden(hiddenNow.current)
+      try {
+        window.localStorage.setItem(hiddenKeyOf(me), JSON.stringify([...hiddenNow.current]))
+      } catch {
+        // Kept for this visit only.
+      }
     },
-    [can.price, t, today],
+    [me],
   )
 
-  // ── B-TH-201: the customer's name for the chip — from the rows read, else the customer's record (404 when the person may
-  // not open it: then the chip names no one). ──
-  const nameInRows = useMemo(() => (party ? ([...(returns.items ?? []), ...(repairs.items ?? [])].find((row) => row.party?.id === party)?.party?.legalName ?? null) : null), [party, returns.items, repairs.items])
-  const [looked, setLooked] = useState<{ id: string; name: string | null } | null>(null)
-  useEffect(() => {
-    if (!party || nameInRows || looked?.id === party) return
-    let gone = false
-    getParty(api, party)
-      .then((found) => !gone && setLooked({ id: party, name: found.legalName }))
-      .catch(() => !gone && setLooked({ id: party, name: null }))
-    return () => {
-      gone = true
-    }
-  }, [api, party, nameInRows, looked?.id])
-  const customer = party ? { id: party, name: nameInRows ?? (looked?.id === party ? looked.name : undefined) } : null
-  // ── end B-TH-201 ──
 
   const model: ReturnsListModel = {
     prefix,
     can,
-    me,
     address,
-    customer, // B-TH-201
-    rows: { items, problem: rowsProblem, truncated: returns.truncated || repairs.truncated || (lateView && (lateRows?.truncated ?? false)) },
-    counts: { ...counts, arrivedLate: late === undefined ? undefined : late === null ? null : late.count },
-    people: [...people, ...repairs.people.filter((person) => !people.some((known) => known.id === person.id))],
-    asOf,
-    live,
+    sheet: {
+      read,
+      loading: sheet.state === 'loading' || (name !== null && (named === undefined || !namedNow)),
+      reloading: sheet.reloading,
+      problem,
+      acts: sheet.acts,
+      flashKeys: sheet.flashKeys,
+      offline: offline || live === 'offline',
+    },
+    q,
+    hidden,
+    counts: { ...counts, arrivedLate: late?.count ?? null },
     offline,
-    updates,
-    today,
     notices,
     receipt,
-    newReturn,
+    newReturn: ask,
     newRepair,
     close,
   }
@@ -357,20 +409,21 @@ function ReturnsContainer() {
       model={model}
       actions={{
         onAddress: (patch) => go(patch),
-        onClearFilters: () => router.replace(pathname, { scroll: false }),
-        onRetry: () => {
-          void load()
-          void loadCounts()
-        },
-        onShowUpdates: () => void load(),
-        onOpen: (row) => router.push(rowHref(prefix, row)),
+        onBar: (next) => router.replace(`${pathname}${queryOf(barMoved(address, next))}`, { scroll: false }),
+        onQ: setQ,
+        onRetry: readAgain,
+        onNewReturn: openNewReturn,
+        onNewRepair: openNewRepair,
+        onClose: openClose,
         onCopy: (text) => {
           void navigator.clipboard?.writeText(text).then(
             () => setReceipt({ tone: 'success', words: { key: 'done.copied' } }),
             () => undefined,
           )
         },
-        onExport: exportRows,
+        onExport: (cases) => downloadText(t('csv.file', { day: today }), casesCsv(cases, can.price, t, locale)),
+        onCustomise: customise,
+        onPictureFailed: sheet.renewPictures,
         onDismissNotice: (id) =>
           setDismissed((current) => {
             const next = [...current, id]
@@ -382,26 +435,10 @@ function ReturnsContainer() {
             return next
           }),
         onDismissReceipt: () => setReceipt(null),
-        onNewReturn: openNewReturn,
-        ...newReturnActions, // F-OS-303: the draft, a line, create, close — the extracted hook's
-        onNewRepair: openNewRepair,
         onNewRepairDraft: (patch) => setNewRepair((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current)),
         onNewRepairLookUp: () => void lookUpRepair(),
         onNewRepairSubmit: () => void submitNewRepair(),
         onNewRepairClose: () => setNewRepair(null),
-        onClose: (row) => {
-          closeKey.current = newIdempotencyKey()
-          // B-W2b-16: what the close would leave behind is read from the record and said before the click; B-W2b-352: the
-          // finish reasons the outcomes allow (the suggested one picked).
-          setClose({ id: row.id, number: row.number, reason: '', note: '', busy: false, problem: null, warnings: null, pending: null, options: null })
-          void Promise.all([getReturn(api, row.id), getOutcomes(api, row.id)])
-            .then(([rma, outcomes]) => {
-              const options = finishOptionsOf(outcomes, rma)
-              const suggested = options.find((option) => option.reason === outcomes.finish.suggested && option.held === null)?.reason ?? ''
-              setClose((current) => (current && current.id === row.id ? { ...current, pending: rma.closeWarnings, options, reason: current.reason || suggested } : current))
-            })
-            .catch((error) => setClose((current) => (current && current.id === row.id ? { ...current, pending: [], options: [], problem: refusalOf(error) } : current)))
-        },
         onCloseDraft: (patch) => setClose((current) => (current ? { ...current, ...patch } : current)),
         onCloseSubmit: () => void submitClose(),
         onCloseDismiss: () => setClose(null),

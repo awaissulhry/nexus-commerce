@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
-import { ChatPeopleHostProvider, chatPeopleHostOf } from '../../../lib/chat-panel/profile'
+import { ChatPeopleHostProvider, chatPeopleHostOf, NO_PEOPLE_HOST } from '../../../lib/chat-panel/profile'
 import { chatKeyOf, keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
 import { MentionPicker } from '../../../lib/chat-panel/search'
 import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
@@ -53,15 +53,17 @@ export function OfficeChatPanelHost({ prefix, children }: { readonly prefix: str
   const session = useSessionOrNull()
   if (!session) return <>{children}</>
   // A person who may read no thread gets no panel and no top-bar Chat (a door to nothing); every frame keeps today's dock.
-  if (!session.permissions.includes('threads.read')) return <>{children}</>
+  // PR-23: still the SAME host around the page (it then gives no context and reads nothing): threads.read comes or goes with a refresh
+  // (the roles wait for two-factor until its code is proved), and another wrapper around the page would mount the page afresh — its
+  // state lost (the first recovery codes on My profile vanished before the person could save them).
   return (
-    <Host session={session} prefix={prefix}>
+    <Host session={session} prefix={prefix} reads={session.permissions.includes('threads.read')}>
       {children}
     </Host>
   )
 }
 
-function Host({ session, prefix, children }: { readonly session: OfficeSession; readonly prefix: string; readonly children: ReactNode }) {
+function Host({ session, prefix, reads, children }: { readonly session: OfficeSession; readonly prefix: string; readonly reads: boolean; readonly children: ReactNode }) {
   const company = session.company?.code ?? null
   const client = useMemo(() => browserApi({ company }), [company])
   const api = useMemo(() => officeChatApi(client), [client])
@@ -73,7 +75,7 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   // before, this host read the office layout's session, whose company is null in a tenant of several — the owner's link was never drawn.
   const pageCompany = splitOfficePath(prefix).company ?? company
   const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: pageCompany, client }), [session.permissions, pageCompany, client])
-  const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
+  const enabled = reads // without threads.read: no read, no live, no context (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
   const coreRef = useRef(core)
@@ -143,15 +145,16 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   )
   const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
   // owr-s1-7b (7.2): the @ of the chat the open panel shows, around the whole office (the frame portals the page's own thread into the panel).
-  const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null
+  const mentionChat = reads && core.isOpen && core.shown ? chatKeyOf(core.shown) : null
   // owr-b-33: the person's companies ride along — "Open the order" of another company's row opens in ITS company (host.ts chatPrefixOf).
   const companies = session.companies
   const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies }), [core, api, prefix, panelId, offered, pictures, companies])
+  // PR-23: without threads.read every context below is the one of no host (each context's default): no panel, no Chat, today's dock.
   return (
-    <OfficeChatStateContext.Provider value={state}>
-      <ChatPanelContext.Provider value={value}>
-        <PanelHostContext.Provider value={hosted}>
-          <ChatPeopleHostProvider value={peopleHost}>
+    <OfficeChatStateContext.Provider value={reads ? state : null}>
+      <ChatPanelContext.Provider value={reads ? value : null}>
+        <PanelHostContext.Provider value={reads ? hosted : null}>
+          <ChatPeopleHostProvider value={reads ? peopleHost : NO_PEOPLE_HOST}>
             <MentionPicker door="office" api={api} {...(mentionChat ? { chat: mentionChat } : {})} refresh={core.refreshSeq}>
               {children}
             </MentionPicker>

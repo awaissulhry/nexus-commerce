@@ -15,6 +15,7 @@ import {
   acceptsCoverage,
   acceptsPdf,
   coverageGrid,
+  coversUnnamed,
   draftProblems,
   firstProblem,
   GATE_STOPS,
@@ -163,7 +164,7 @@ function Ready({ certificate, model, actions, thread, back }: { certificate: Cer
     label: t(`tab.${tab}`),
     count:
       tab === 'coverage'
-        ? certificate.coverage.filter((entry) => entry.status === 'ACTIVE').length
+        ? certificate.coverageCount
         : tab === 'renewals'
           ? // W2a: the changes to the approved type still waiting (null while unread: nothing drawn).
             model.renewals?.reviews.value
@@ -360,7 +361,8 @@ function CoverageTab({ certificate, model, actions }: { certificate: Certificate
           </Button>
         }
       >
-        {active.length === 0 ? (
+        {coversUnnamed(certificate) && <p className="fw-q-hint">{t('coverage.unnamed', { covers: t('list.covers', { count: certificate.coverageCount }) })}</p>}
+        {active.length === 0 && coversUnnamed(certificate) ? null : active.length === 0 ? (
           <EmptyState title={t('coverage.empty.title')} description={t(certificate.status === 'DRAFT' ? 'coverage.empty.draft' : 'coverage.empty.body')} />
         ) : (
           <div className="fw-ce-coverages">
@@ -546,7 +548,7 @@ function DetailsCard({ certificate, model, actions }: { certificate: Certificate
           </>
         }
       >
-        <CertificateFields model={{ draft: edit.draft, touched: edit.touched, companies: model.companies, brands: model.brands }} onDraft={actions?.onEditDraft} onTouch={actions?.onEditTouch} />
+        <CertificateFields model={{ draft: edit.draft, touched: edit.touched, companies: model.companies, brands: model.brands, modelHidden: certificate.modelHidden }} onDraft={actions?.onEditDraft} onTouch={actions?.onEditTouch} />
         {edit.problem && (
           <Banner tone="danger" title={t(edit.problem)}>
             {edit.lines.length > 0 && (
@@ -582,7 +584,7 @@ function DetailsCard({ certificate, model, actions }: { certificate: Certificate
           { label: t('field.number'), value: certificate.number },
           { label: t('field.holder'), value: dash(holder.name), hint: t(`holder.${holder.kind}`) },
           { label: t('field.bodyName'), value: certificate.notifiedBodyName, hint: certificate.notifiedBodyNumber },
-          { label: t('field.model'), value: dash(certificate.modelReference) },
+          { label: t('field.model'), value: certificate.modelHidden ? t('field.modelHidden') : dash(certificate.modelReference) },
           { label: t('field.validFrom'), value: day(certificate.validFrom) },
           { label: t('field.validTo'), value: day(certificate.validTo), hint: <LeftTag certificate={certificate} today={model.today} /> },
           ...(certificate.note ? [{ label: t('field.note'), value: certificate.note }] : []),
@@ -755,7 +757,7 @@ function FilesTab({ certificate, model, actions }: { certificate: CertificateDet
       cells: [
         <span key="n" className="fw-q-cell">
           <span className="fw-q-code">{file.originalName}</span>
-          <span className="nds-summary-sub">{t(`fileStatus.${file.status === 'AVAILABLE' ? 'AVAILABLE' : file.status === 'QUARANTINED' ? 'QUARANTINED' : 'PENDING'}`)}</span>
+          <span className="nds-summary-sub">{t(`fileStatus.${file.status === 'AVAILABLE' ? 'AVAILABLE' : file.status === 'QUARANTINED' ? 'QUARANTINED' : file.status === 'REMOVED' /* s3-files */ ? 'REMOVED' : 'PENDING'}`)}</span>
         </span>,
         t('files.size', { kb: Math.max(1, Math.round(file.sizeBytes / 1024)) }),
         <Since key="d" at={file.createdAt} />,

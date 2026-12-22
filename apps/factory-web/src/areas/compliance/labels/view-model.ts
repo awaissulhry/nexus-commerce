@@ -2,7 +2,7 @@ import type { LiveState, Notice, Read } from '../../quality/_shared/model'
 import type { Artwork, LabelChecks, Phrases, TextileChecks } from './depth/api'
 import type { DepthCan, MarkingDraft } from './depth/model'
 import type { LabelDetail, LabelTemplate, Preview, PreviewAsk, PrintJob, Printer, Rendered, StyleRow } from './api'
-import type { LabelDraft, LabelsCan, LabelView, NewLabelDraft } from './model'
+import type { LabelDraft, LabelFilters, LabelsCan, NewLabelDraft } from './model'
 import type { ListDepth } from './depth/model'
 
 /** The models the Labels & marking views draw (SCR-053): one per screen, built by the containers or the design fixtures. */
@@ -25,9 +25,8 @@ export interface NewLabelModel {
 export interface LabelsListModel {
   prefix: string
   can: LabelsCan
-  view: LabelView
-  query: string
-  /** Every label the person may see (the API answers at most 500; the view filters on the page). */
+  filters: LabelFilters
+  /** Every label the person may see (the view, the filter bar and the search work on the page). */
   rows: Read<LabelTemplate[]>
   asOf: string | null
   live: LiveState
@@ -42,9 +41,8 @@ export interface LabelsListModel {
 }
 
 export interface LabelsListActions {
-  onQuery?: (query: string) => void
-  onView?: (view: LabelView) => void
-  onClearAll?: () => void
+  /** The view, the filter bar or the search changed: the page writes its address. */
+  onFilters?: (filters: LabelFilters) => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onSelect?: (ids: readonly string[]) => void

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs' // B-TH-276
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { GUEST_REFUSALS, PURCHASE_SOURCES, SALES_SDI_STATES } from '@nexus/factory-domain/accounting/guest/files'
+import { GUEST_REFUSALS, INVOICE_KINDS, PURCHASE_SOURCES, SALES_SDI_STATES } from '@nexus/factory-domain/accounting/guest/files'
+import { PORTAL_ACCOUNTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
@@ -51,10 +52,10 @@ const inBand = (html: string, label: string) => {
 
 describe('the address and the period picker', () => {
   it('reads a month, a quarter or a year from ?period=, and nothing else', () => {
-    expect(addressOf(new URLSearchParams('period=2026-10'))).toEqual({ period: '2026-10' })
-    expect(addressOf(new URLSearchParams('period=2026-Q4'))).toEqual({ period: '2026-Q4' })
-    expect(addressOf(new URLSearchParams('period=2026-13'))).toEqual({ period: null })
-    expect(addressOf(null)).toEqual({ period: null })
+    expect(addressOf(new URLSearchParams('period=2026-10'))).toEqual({ period: '2026-10', f: '' })
+    expect(addressOf(new URLSearchParams('period=2026-Q4'))).toEqual({ period: '2026-Q4', f: '' })
+    expect(addressOf(new URLSearchParams('period=2026-13'))).toEqual({ period: null, f: '' })
+    expect(addressOf(null)).toEqual({ period: null, f: '' })
     expect(accountingHref('/p/STUDIO', '2026-Q4')).toBe('/p/STUDIO/accounting?period=2026-Q4')
     expect(accountingHref('/p/STUDIO', null)).toBe('/p/STUDIO/accounting')
   })
@@ -242,3 +243,32 @@ describe('B-TH-276 — Ask finance docked like every portal record page', () => 
   })
 })
 // ---- end B-TH-276
+
+describe('N33 F4 — the accountant’s e-invoices filter bar', () => {
+  it('the term is in the address beside the period, and stays when the period changes', () => {
+    expect(addressOf(new URLSearchParams('period=2026-10&f=kind:CREDIT_NOTE'))).toEqual({ period: '2026-10', f: 'kind:CREDIT_NOTE' })
+    expect(accountingHref('/p/STUDIO', '2026-Q4', 'state:EMAIL')).toBe('/p/STUDIO/accounting?period=2026-Q4&f=state%3AEMAIL')
+    expect(accountingHref('/p/STUDIO', null, 'kind:DEPOSIT')).toBe('/p/STUDIO/accounting?f=kind%3ADEPOSIT')
+    const page = readFileSync(new URL('./AccountantPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('accountingHref(frame.prefix, next, f)')
+    expect(page).toContain('fetchPeriod(api, key, control.signal, f)')
+  })
+
+  it('only the e-invoices carry the bar; "All XML of the period" still says the whole period under a filter', () => {
+    const page = readFileSync(new URL('./AccountantPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('listFilter(PORTAL_ACCOUNTING_FILTERS, {')
+    expect(page).toContain('xmlTotal: f && period.value ? period.value.counts.xml : null')
+    const lists = readFileSync(new URL('./view/Lists.tsx', import.meta.url), 'utf8')
+    expect(lists.match(/filter=\{model\.filter \?\? null\}/g)).toHaveLength(1)
+    expect(lists).toContain('rows.length === 0 && !model.filter?.term')
+    expect(lists).toContain('const xmlCount = model.xmlTotal ?? rows?.filter((row) => row.xml).length ?? 0')
+  })
+
+  it('fixed values only, every one with its words in both languages: never the other party', () => {
+    expect(PORTAL_ACCOUNTING_FILTERS.fields.map((field) => field.key)).toEqual(['kind', 'state', 'issued'])
+    for (const locale of ['it', 'en'] as const) {
+      const say = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
+      for (const key of [...INVOICE_KINDS.map((kind) => `kind.${kind}`), ...[...SALES_SDI_STATES, ...PURCHASE_SOURCES].map((state) => `state.${state}`), 'col.state', 'col.date']) expect(say(key), `${locale} ${key}`).not.toBe(key)
+    }
+  })
+})

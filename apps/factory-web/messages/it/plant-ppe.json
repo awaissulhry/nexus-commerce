@@ -72,8 +72,6 @@
       "replace": "Sostituzioni dovute",
       "all": "Tutti"
     },
-    "role": "Ruolo",
-    "allRoles": "Tutti i ruoli",
     "col": {
       "person": "Persona",
       "role": "Ruolo",
@@ -143,11 +141,6 @@
     "personChip": "Persona: {name}",
     "onePerson": "una persona",
     "clearPerson": "Mostra tutte le persone",
-    "itemChip": "DPI: {item}",
-    "oneItem": "un DPI",
-    "clearItem": "Mostra tutti i DPI",
-    "datesChip": "Dal {from} al {to}",
-    "clearDates": "Mostra tutte le date",
     "failed": "Non è stato possibile leggere le consegne.",
     "noneFiltered": "Nessuna riga corrisponde a questi filtri",
     "emptyTitle": "Ancora nessuna consegna",

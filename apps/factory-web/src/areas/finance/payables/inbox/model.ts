@@ -7,10 +7,11 @@ import type { InboxItem, InboxList, InboxStatus } from './api'
  * no section).
  */
 
-export const INBOX_ROWS = ['open', 'dismissed', 'recorded', 'all'] as const
+/** N33: the rows the list opens with, and every delivery; the states are in the filter bar. */
+export const INBOX_ROWS = ['open', 'all'] as const
 export type InboxRows = (typeof INBOX_ROWS)[number]
 
-export const statusOfInboxRows = (rows: InboxRows): InboxStatus | null => (rows === 'open' ? 'OPEN' : rows === 'dismissed' ? 'DISMISSED' : rows === 'recorded' ? 'RECORDED' : null)
+export const statusOfInboxRows = (rows: InboxRows): InboxStatus | null => (rows === 'open' ? 'OPEN' : null)
 
 export interface InboxCan {
   readonly view: boolean
@@ -48,5 +49,5 @@ export function reasonProblem(reason: string): Phrase | null {
   return null
 }
 
-/** Whether the section is drawn: something waits, was dismissed, or the person chose other rows. */
-export const inboxShown = (list: InboxList | null, rows: InboxRows, problem: string | null): boolean => problem !== null || (list !== null && (rows !== 'open' || list.items.length > 0 || list.counts.dismissed > 0))
+/** Whether the section is drawn: something waits, was dismissed, or the person chose other rows or filters. */
+export const inboxShown = (list: InboxList | null, rows: InboxRows, problem: string | null, filter = ''): boolean => problem !== null || filter !== '' || (list !== null && (rows !== 'open' || list.counts.open > 0 || list.items.length > 0 || list.counts.dismissed > 0))

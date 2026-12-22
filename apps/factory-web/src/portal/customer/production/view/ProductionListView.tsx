@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { Lock, MoreHorizontal, PackageSearch, WifiOff } from 'lucide-react'
-import { Banner, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Lock, PackageSearch, WifiOff } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { HealthPill } from '../../../../lib/production/view/HealthPill'
@@ -18,6 +18,13 @@ import { groupOf, groupsOf, healthInputOf, markActionOf, plainStageOf, rowHref, 
 import { useProductionPageWords } from '../words'
 import { UrgentOrderDialog, type UrgentOrderDialogActions, type UrgentOrderDialogModel } from './UrgentOrderDialog'
 import '../production.css'
+// ---- N20: the Board view
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import type { ProductionBoard } from '../api'
+import type { ProductionView } from '../model'
+import { ProductionBoardView } from '../board/view/ProductionBoardView'
+import { ViewSwitch } from '../board/view/ViewSwitch'
+// ---- end N20
 // ---- F-PR-24: "Report a problem" on a row and the chip of the problems the customer reported
 import { problemChipOf } from '../problem/model'
 import { ReportProblemDialog, type ReportProblemActions, type ReportProblemModel } from '../problem/view/ReportProblemDialog'
@@ -97,6 +104,20 @@ export interface ProductionListModel {
   /** Ask N, open. */
   ask?: AskManyReviewModel | null
   // ---- end F-PR-23b
+  // ---- N20
+  /** The list (absent) or the board. */
+  view?: ProductionView
+  /** The board's answer; null: being read. */
+  board?: ProductionBoard | null
+  /** The page's one picture reader (the board's cards). */
+  pictures?: ReadPictures | null
+  /** A phone: "List | Board" stands in the page (on a PC the band holds it). */
+  phone?: boolean
+  // ---- end N20
+  /** N33: the filter bar, drawn once above the List and the Board. */
+  filterSlot?: ReactNode
+  /** N33: in place of the rows when the bar finds none ("No rows with these filters" and its Clear). */
+  noRows?: ReactNode
 }
 
 export interface ProductionListActions {
@@ -125,6 +146,8 @@ export interface ProductionListActions {
   // F-PR-23b
   approve?: BulkApproveActions
   ask?: AskManyReviewActions
+  // N20
+  onView?: (view: ProductionView) => void
 }
 
 export function ProductionListView({ model, actions }: { model: ProductionListModel; actions?: ProductionListActions }) {
@@ -257,23 +280,6 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<ProductionRow>) => {
-      if (!data) return null
-      const current = latest.current
-      const mark = markActionOf(data, facts(data), locale, t)
-      // F-PR-23b: over the limit or from Cutting, "Ask us" opens the order's own Ask dialog at Urgent (its need-by date there).
-      const askUs = askUsHrefOf(current.model.prefix, data, { urgencyOn: current.model.read?.urgencyOn ?? false, mayAsk: current.model.mayAsk ?? false, use: current.model.read?.urgentUse ?? null })
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: rowHref(current.model.prefix, data) },
-        ...(mark
-          ? [{ id: 'mark', label: t(mark.urgency === 'URGENT' ? 'row.markUrgent' : 'row.markRegular'), disabled: mark.held !== null, description: mark.held ?? undefined, onSelect: () => current.actions?.onMark?.(data, mark.urgency) }]
-          : []),
-        ...(askUs ? [{ id: 'askUs', label: t('row.askUs'), href: askUs }] : []),
-        // F-PR-24: one message in the order's thread; we answer there.
-        ...(current.model.report ? [{ id: 'problem', label: t('row.report'), disabled: current.model.report.held !== null, description: current.model.report.held ?? undefined, onSelect: () => current.actions?.onReport?.(data) }] : []),
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { name: rowName(data, locale, t) }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<ProductionRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<ProductionRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     // Minimum widths fit a 1440 screen without the grid scrolling sideways; the flex shares the rest at 1920.
     return [
@@ -287,7 +293,24 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
       // 26; it was cut at "Waiting on us · 2…" in 165 px). Sent ("03/10/2026", 73 + 26) and Styles (its name says all on hover) give 15 px.
       { ...column('waiting', t('col.waiting'), WaitingCell, { flex: 1, minWidth: 180 }), valueGetter: ({ data }) => (data ? data.waiting.words[locale] : '') },
       { ...column('expected', t('col.expected'), ExpectedCell, { flex: 0.9, minWidth: 140 }), valueGetter: ({ data }) => (data?.promiseDate ? day(data.promiseDate) : '') },
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
+      actionsColumn<ProductionRow>({
+        items: (data) => {
+          const current = latest.current
+          const mark = markActionOf(data, facts(data), locale, t)
+          // F-PR-23b: over the limit or from Cutting, "Ask us" opens the order's own Ask dialog at Urgent (its need-by date there).
+          const askUs = askUsHrefOf(current.model.prefix, data, { urgencyOn: current.model.read?.urgencyOn ?? false, mayAsk: current.model.mayAsk ?? false, use: current.model.read?.urgentUse ?? null })
+          return [
+            { id: 'open', label: t('row.open'), href: rowHref(current.model.prefix, data) },
+            ...(mark
+              ? [{ id: 'mark', label: t(mark.urgency === 'URGENT' ? 'row.markUrgent' : 'row.markRegular'), disabled: mark.held !== null, description: mark.held ?? undefined, onSelect: () => current.actions?.onMark?.(data, mark.urgency) }]
+              : []),
+            ...(askUs ? [{ id: 'askUs', label: t('row.askUs'), href: askUs }] : []),
+            // F-PR-24: one message in the order's thread; we answer there.
+            ...(current.model.report ? [{ id: 'problem', label: t('row.report'), disabled: current.model.report.held !== null, description: current.model.report.held ?? undefined, onSelect: () => current.actions?.onReport?.(data) }] : []),
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { name: rowName(data, locale, t) }),
+      }),
     ]
   }, [t, locale, day, ds.refPair, urgencyOn])
 
@@ -322,7 +345,9 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
         }
       />
     ) : rows !== null && rows.length === 0 ? (
-      filtered ? (
+      (model.noRows ?? null) !== null ? (
+        model.noRows
+      ) : filtered ? (
         <EmptyState
           title={t('list.noMatch')}
           description={searching ? t('list.noMatchSearch', { q: model.q.trim() }) : t('list.noMatchChip')}
@@ -410,6 +435,13 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
           ) : null}
         </div>
       ) : null}
+      {/* N33: the filter bar, one for both views */}
+      {model.filterSlot}
+      {/* N20: the same orders as a list or as a board */}
+      {model.phone ? <ViewSwitch wide view={model.view ?? 'list'} words={{ label: t('board.switch'), list: t('board.asList'), board: t('board.asBoard') }} onView={actions?.onView} /> : null}
+      {model.view === 'board' ? (
+        (state ?? <ProductionBoardView model={{ board: model.board ?? null, prefix: model.prefix, q: model.q, updates: model.updates, pictures: model.pictures ?? null }} actions={{ onOpen: (row) => actions?.onOpen?.(row), onShowUpdates: () => actions?.onShowUpdates?.() }} />)
+      ) : (
       <ListFrame<ProductionRow>
         label={t('list.label')}
         title={t('list.title')}
@@ -447,6 +479,7 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
         /* F-PR-23a: the boxes and the bar on the first pick (the frame draws "3 selected" and Clear) */
         {...(model.selected ? { selection: { selected: model.selected, onChange: (ids: string[]) => actions?.onSelect?.(ids), actions: model.bulk ? <BulkBarButtons bar={model.bulk} actions={actions?.bulk} /> : null } } : {})}
       />
+      )}
       {/* F-PR-23a */}
       {model.review ? <BulkReview model={model.review} actions={actions?.review} /> : null}
       {/* F-PR-23b */}

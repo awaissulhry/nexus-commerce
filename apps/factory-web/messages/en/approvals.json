@@ -1,5 +1,5 @@
 {
-  "intro": "Requests that wait for your yes, your own requests and recent decisions. In this release: quote approvals.",
+  "intro": "Requests that wait for your yes, your own requests and recent decisions.",
   "updated": "Updated {time}",
   "notYet": "Not read yet",
   "dismiss": "Dismiss",
@@ -146,7 +146,7 @@
     },
     "held": {
       "reading": "Reading the request…",
-      "withdrawn": "The customer withdrew this request.",
+      "withdrawn": "This request is withdrawn.",
       "answered": "This request is answered already.",
       "waitsOnCustomer": "Our counter-offer waits for the customer’s answer: they answer it first.",
       "team": {
@@ -157,7 +157,7 @@
       },
       "counterLapsed": "Our counter-offer lapsed: refuse the request with words; it cannot be accepted without the customer’s yes.",
       "noAccept": "It cannot be accepted now.",
-      "counterAgreed": "The customer said yes to our counter-offer: accept the request to carry it out.",
+      "counterAgreed": "The customer said yes to our counter-offer: accept the request to carry it out. Only a person who may decide for the customer can refuse it.",
       "noRefuse": "It cannot be refused now.",
       "noCounterResume": "A resume is accepted or refused: the pause is the customer’s to end.",
       "counteredOnce": "A request is countered once: answer it now.",
@@ -298,6 +298,18 @@
       "TOP_OF_PRODUCTION": "Top of production (the first pieces)",
       "BRAND": "A sample for their brand"
     },
+    "stepUp": {
+      "title": "Confirm with your authenticator app",
+      "sentence": "The customer agreed to this. Refusing it takes their yes back, so it needs a fresh code.",
+      "confirm": "Confirm",
+      "problem": {
+        "wrong": "That code was not accepted. Type the newest code.",
+        "locked": "Too many wrong codes. Wait a few minutes.",
+        "noAuthenticator": "Your account has no authenticator app yet: set it up in your profile.",
+        "tooMany": "Too many tries: wait a moment.",
+        "failed": "The code could not be checked. Try again."
+      }
+    },
     "refusal": {
       "NO_WORK": "The order has no open work order yet: nothing to pause. Refuse with words, or accept once its work orders are made.",
       "MIXED": "A work order of the order was made before the one-customer rule and makes other customers’ pieces too: answer by hand.",
@@ -307,11 +319,11 @@
       "SALES_ASK": "Sales accepts this kind of request.",
       "PRODUCTION_ASK": "Production answers this kind of request here.",
       "RESUME": "A resume is accepted or refused: the pause is the customer’s to end.",
-      "WITHDRAWN": "The customer withdrew this request.",
+      "WITHDRAWN": "This request is withdrawn.",
       "ACCEPTED": "This request is answered already.",
       "REFUSED": "This request is answered already.",
       "COUNTER_WAITING": "Our counter-offer waits for the customer’s answer.",
-      "COUNTER_AGREED": "The customer said yes to our counter-offer: accept the request to carry it out.",
+      "COUNTER_AGREED": "The customer said yes to our counter-offer: accept the request to carry it out, or refuse it with words.",
       "COUNTER_REFUSED": "The customer said no to our counter-offer: the request is withdrawn.",
       "COUNTER_LAPSED": "Our counter-offer lapsed: refuse the request with words.",
       "EXTRA_OUTCOME": "Pieces are already cut beyond the new quantity: choose what happens to the extra pieces first (keep and charge the customer, keep as leftover, or scrap).",
@@ -321,6 +333,8 @@
       "NOT_OPEN": "The order is not in production any more.",
       "URGENCY_OFF": "The customer’s urgent orders are switched off: switch them on in their limits card, or refuse.",
       "LOCKED": "We locked this order at Regular: unlock it on the work order first, or refuse.",
+      "SECOND_PERSON": "This customer’s answers are only changed by a second person: ask a colleague in Home › Approvals first.",
+      "PENDING": "A colleague already decides about this answer of the customer: wait for that in Home › Approvals.",
       "other": "It was refused as it stands: open the order to see why.",
       "moved": "It changed since you read it: it was read again.",
       "gone": "This request is not there any more."

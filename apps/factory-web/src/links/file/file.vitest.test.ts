@@ -149,7 +149,7 @@ describe('the password (5 tries, then held 15 minutes)', () => {
   it('Open the files is held while checking, while held (until it passes) and with nothing typed', () => {
     const lockedPage = page({ password: { asked: true, unlocked: false, heldUntil: null }, files: [] })
     expect(locked(lockedPage)).toBe(true)
-    const typed = { ...emptyModel(), password: { value: 'x', shown: false, busy: false, problem: null } }
+    const typed = { ...emptyModel(), password: { value: 'x', busy: false, problem: null } }
     expect(unlockHeld(typed, lockedPage, NOW)).toBeNull()
     expect(unlockHeld({ ...typed, password: { ...typed.password, value: '' } }, lockedPage, NOW)?.key).toBe('password.held.empty')
     expect(unlockHeld({ ...typed, password: { ...typed.password, busy: true } }, lockedPage, NOW)?.key).toBe('password.held.busy')

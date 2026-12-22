@@ -3,17 +3,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Ban, Download, FilePlus2, MoreHorizontal, Play, RotateCcw, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, InfoTip, Input, Pill, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
-import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { dayAt, money, quantity } from '../../../_shared/buying/model'
+import { dayAt, money, quantity, todayIn } from '../../../_shared/buying/model'
 import type { PlanLine } from '../api'
-import { decisionPhrase, draftHeld, draftReach, heldByReason, heldReason, MRP_NAMESPACE, PLAN_VIEWS, planState, runSeconds, shortWorkOrders, TILES, unfirmHeld /* W1-BGF */, visibleLines, type PlanActions, type PlanModel, type PlanView as PlanViewName } from '../model'
+// N33: the filter bar over the plan's lines.
+import { MRP_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
+import { decisionPhrase, draftHeld, draftReach, heldByReason, heldReason, lineFilter, MRP_NAMESPACE, PLAN_BAR, planState, ROW_VIEWS, runSeconds, shortWorkOrders, tileCount, TILES, unfirmHeld /* W1-BGF */, visibleLines, visibleShortages, type PlanActions, type PlanModel, type PlanView as PlanViewName } from '../model'
 import { PlanDialogs } from './PlanDialogs'
 import { ShortList } from './ShortList'
 import { WhyModal } from './WhyModal'
@@ -70,7 +73,10 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
 
   const plan = model.plan.status === 'ready' ? model.plan.value : null
-  const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q) : null), [plan, model.view, model.q])
+  // N33: the bar's term, and the lines inside it.
+  const here = { view: model.view, q: model.q, f: model.f ?? '', f2: model.f2 ?? '' }
+  const today = model.today ?? todayIn(DEFAULT_TIME_ZONE)
+  const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q, lineFilter(model.f, today)) : null), [plan, model.view, model.q, model.f, today])
   const linesKey = lines?.map((line) => line.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => linesKey.includes(id))), [linesKey])
   const picked = (lines ?? []).filter((line) => selected.includes(line.id))
@@ -226,25 +232,17 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       const held = unfirmHeld(data, !!model.canFirm)
       return { id: 'unfirm', label: w('unfirm.menu'), description: held ? w(held) : w('unfirm.hint', { quantity: quantity(data.suggestedQuantity, locale), unit: t(`uom.${data.suggestedUom}`) }), disabled: !!held, onSelect: () => actions?.onUnfirm?.(data.id) }
     }
-    const MoreCell = ({ data }: ICellRendererParams<PlanLine>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('plan.rowMenu', { material: data.item.code }) }}
-          items={[
-            { id: 'why', label: t('plan.explain'), onSelect: () => actions?.onWhy?.(data.id) },
-            // B-W2b-335 (design pop:item-profile, "Material cell ⋯ › Projected stock").
-            ...(model.depth ? [{ id: 'profile', label: d('profile.menu'), onSelect: () => actions?.depth?.onProfile?.(data.id) }] : []),
-            ...(data.decision === 'OPEN' ? [{ id: 'aside', label: t('plan.setAside'), onSelect: () => actions?.onSetAside?.([data.id]), disabled: !model.can.planDecide }] : []),
-            ...(data.decision === 'IGNORED' ? [{ id: 'back', label: t('plan.putBack'), onSelect: () => actions?.onReopen?.([data.id]), disabled: !model.can.planDecide }] : []),
-            // W1-BGF: a firm line (a firm planned order, carried or set here) planned again: Draft PO then buys what the plan suggests.
-            ...(data.firm ? [unfirmItem(data)] : []),
-            ...(data.purchaseOrder ? [{ id: 'po', label: t('plan.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
-            ...(data.supplier ? [{ id: 'supplier', label: t('plan.openSupplier'), href: `${model.prefix}/purchasing/suppliers/${data.supplier.id}` }] : []),
-          ]}
-        />
-      ) : null
+    const rowItems = (data: PlanLine): MenuItemDef[] => [
+      { id: 'why', label: t('plan.explain'), onSelect: () => actions?.onWhy?.(data.id) },
+      // B-W2b-335 (design pop:item-profile, "Material cell ⋯ › Projected stock").
+      ...(model.depth ? [{ id: 'profile', label: d('profile.menu'), onSelect: () => actions?.depth?.onProfile?.(data.id) }] : []),
+      ...(data.decision === 'OPEN' ? [{ id: 'aside', label: t('plan.setAside'), onSelect: () => actions?.onSetAside?.([data.id]), disabled: !model.can.planDecide }] : []),
+      ...(data.decision === 'IGNORED' ? [{ id: 'back', label: t('plan.putBack'), onSelect: () => actions?.onReopen?.([data.id]), disabled: !model.can.planDecide }] : []),
+      // W1-BGF: a firm line (a firm planned order, carried or set here) planned again: Draft PO then buys what the plan suggests.
+      ...(data.firm ? [unfirmItem(data)] : []),
+      ...(data.purchaseOrder ? [{ id: 'po', label: t('plan.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
+      ...(data.supplier ? [{ id: 'supplier', label: t('plan.openSupplier'), href: `${model.prefix}/purchasing/suppliers/${data.supplier.id}` }] : []),
+    ]
     return [
       { colId: 'material', headerName: t('plan.col.material'), minWidth: 220, flex: 1.5, cellRenderer: MaterialCell },
       // owr-gh-s2-s4v-planning (visual review V09-P01): "order by 28/11/2026 · 14 days lead time" whole (~205 px of words + 28), never
@@ -255,7 +253,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       { colId: 'supplier', headerName: t('plan.col.supplier'), minWidth: 190, flex: 1.3, cellRenderer: SupplierCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('plan.col.value'), minWidth: 104, flex: 0.6, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<PlanLine>] : []),
       { colId: 'decision', headerName: t('plan.col.decision'), minWidth: 170, flex: 1.1, cellRenderer: DecisionCell },
-      { colId: 'more', headerName: t('plan.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlanLine>({ items: rowItems, menuLabel: (data: PlanLine) => t('plan.rowMenu', { material: data.item.code }) }),
     ]
   }
 
@@ -279,7 +277,8 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
         }
       />
     )
-  } else if (plan && lines && lines.length === 0) {
+  } else if (plan && lines && lines.length === 0 && !(model.f && model.q.trim() === '')) {
+    // N33: no line because of the bar alone: the frame's own words, with its Clear.
     listState =
       model.q.trim() !== '' || (model.view !== 'open' && model.view !== 'all') ? (
         <EmptyState
@@ -289,9 +288,9 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
             <Button
               size="sm"
               onClick={() => {
+                typed.current = false
                 setQuery('')
-                actions?.onSearch?.('')
-                actions?.onView?.('open')
+                actions?.onClear?.()
               }}
             >
               {t('common.clearFilters')}
@@ -319,13 +318,25 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   )
   const viewSelect = (
     <Select size="sm" aria-label={t('plan.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as PlanViewName)}>
-      {PLAN_VIEWS.map((view) => (
+      {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
         <option key={view} value={view}>
           {viewName(view)}
         </option>
       ))}
     </Select>
   )
+
+  // N33: the plan is read whole, so its own lines say the choices.
+  const bar = listFilter(MRP_FILTERS, {
+    term: PLAN_BAR.term(here),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { action: (value) => t(`plan.action.${value}`), decision: (value) => t(value === 'OPEN' ? 'decision.open' : value === 'DRAFT' ? 'plan.view.inDraft' : value === 'ORDERED' ? 'plan.view.ordered' : 'plan.view.setAside') },
+    own: {
+      supplier: rowChoices(plan?.lines, (line) => line.supplier && { value: line.supplier.id, label: line.supplier.name }),
+      material: rowChoices(plan?.lines, (line) => ({ value: line.item.id, label: `${line.item.code} · ${line.item.name}` })),
+      order: rowChoices(plan?.lines, (line) => line.orders.map((order) => ({ value: order.id, label: order.number }))),
+    },
+  })
 
   return (
     <div className="fw-by">
@@ -469,7 +480,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           tone="info"
           title={d('msg.notice', { count: openMessageCount(model.depth.messages) ?? 0 })}
           action={
-            <Button size="sm" onClick={() => actions?.onView?.('toMake')}>
+            <Button size="sm" onClick={() => actions?.depth?.onMessages?.()}>
               {d('msg.noticeShow')}
             </Button>
           }
@@ -490,7 +501,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
                 }
               : {
                   label: t(`plan.tile.${tile.id}`),
-                  value: plan?.run ? String(tile.count(plan.summary)) : '—',
+                  value: plan?.run ? String(tileCount(plan.lines, here, tile.view, today)) : '—', // N33: under the bar and the search
                   onClick: () => actions?.onView?.(model.view === tile.view ? 'open' : tile.view),
                   active: tileView === tile.view,
                 },
@@ -498,7 +509,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           // B-W2a-70: Short on open work orders, its own view (counted now from the live plan, not the run).
           {
             label: w('tile.shortWo'),
-            value: model.shortages?.status === 'ready' ? String(shortWorkOrders(model.shortages.value)) : '—',
+            value: model.shortages?.status === 'ready' ? String(shortWorkOrders({ ...model.shortages.value, rows: visibleShortages(model.shortages.value.rows, model.q, model.f2 ?? '', today) })) : '—', // N33: under the list's own bar and the search
             hint: w('tile.shortWoHint'),
             onClick: () => actions?.onView?.(model.view === 'shortWo' ? 'open' : 'shortWo'),
             active: model.view === 'shortWo',
@@ -518,6 +529,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           columns={columns}
           count={lines ? t('plan.count', { count: lines.length }) : '—'}
           search={searchField}
+          filter={bar}
           tools={viewSelect}
           selection={{
             selected,

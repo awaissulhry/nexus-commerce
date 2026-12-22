@@ -1,4 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
+// N33: the filter bar.
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { STOP_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -72,13 +76,25 @@ const STATE_WHERE = (state: StopState, onDay: BusinessDate): Prisma.ReminderStop
   return {}
 }
 
+/** N33: exported for the filter bar's choices: the stops this person may see. */
+export const stopWall = (actor: Actor): Prisma.ReminderStopWhereInput => scopeWhere(actor, RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.ReminderStopWhereInput
+/** N33: the filter bar, beside the wall. A stop whose last day passed is `over`, never "late". */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.ReminderStopWhereInput =>
+  filterWhere<typeof STOP_FILTERS, Prisma.ReminderStopWhereInput>(STOP_FILTERS, asksOf(actor, STOP_FILTERS, term), {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    reason: ({ values }) => ({ reason: { in: [...values] as StopReason[] } }),
+    state: ({ values }) => ({ OR: values.map((state) => STATE_WHERE(state as StopState, today())) }),
+    until: (ask) => dayWhere<Prisma.ReminderStopWhereInput>(ask, { today: today(), column: (range) => ({ until: range }) }),
+  })
+
 /** GET /receivables/stops (receivables.view). */
-export async function listStops(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined; readonly invoiceId?: string | undefined; readonly state: StopState; readonly limit: number }) {
+export async function listStops(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined; readonly invoiceId?: string | undefined; readonly state: StopState; readonly f?: string | undefined; readonly limit: number }) {
   const context = officeContextOf(caller)
-  const scope = scopeWhere(actorOf(context), RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.ReminderStopWhereInput
+  const scope = stopWall(actorOf(context))
+  const bar = barWhere(actorOf(context), query.f) // N33
   return caller.withClient(async (db) => {
     const rows = await db.reminderStop.findMany({
-      where: { AND: [scope, STATE_WHERE(query.state, today()), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.invoiceId ? { invoiceId: query.invoiceId } : {}] },
+      where: { AND: [scope, bar, STATE_WHERE(query.state, today()), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.invoiceId ? { invoiceId: query.invoiceId } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit,
       select: STOP_COLUMNS,

@@ -1,5 +1,7 @@
 import { formatExpiry } from '../email/compose'
 import type { Locale } from '../email/rules'
+import { customerOrderRefOf } from '../sales/customer-numbers'
+import { customerPaperNumber } from '../sales/quotes/document'
 
 /**
  * The mail that brings the customer its deposit page (DEPOSIT_INFO link; Q12 (a): an acconto paid by bank transfer;
@@ -7,14 +9,37 @@ import type { Locale } from '../email/rules'
  * its subject and text, in Italian or English. The text is a message on the quote's thread, so the stored text never
  * holds the link (a bearer key): `url` null writes the line the thread keeps. The mail with the link is composed in
  * memory and sent at once.
+ *
+ * Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): the mail names the quote and the order as the customer knows
+ * them — the quote by its own number and version ("#3 v1", sales/quotes/document customerPaperNumber), the order by its PO, else
+ * its own number ("#12", sales/customer-numbers customerOrderRefOf: the rule of every paper and mail to a customer) — never the
+ * office's QT-… or SO-…: the input holds no office number. The bank's reference on the page keeps the office number (unique).
  */
+
+/** The customer's own facts of a quote version: its running number (Quote.customerSeq) and the version. */
+export interface CustomerQuoteRef {
+  readonly customerSeq: number | null
+  readonly revision: number
+}
+
+/** The customer's own facts of an order: its PO (SalesOrder.customerRef) and its running number (SalesOrder.customerSeq). */
+export interface CustomerOrderFacts {
+  readonly customerRef: string | null
+  readonly customerSeq: number | null
+}
+
+/** The quote as the deposit page and its mail name it ("#3 v1"); null for none. */
+export const depositQuoteWords = (quote: CustomerQuoteRef | null): string | null => (quote ? customerPaperNumber('QUOTE', quote.customerSeq, quote.revision) : null)
+
+/** The order as the deposit page and its mail name it (its PO, else "#12", else "—"); null for none. */
+export const depositOrderWords = (order: CustomerOrderFacts | null): string | null => (order ? (customerOrderRefOf(order) ?? '—') : null)
 
 export interface DepositLinkMail {
   readonly locale: Locale
-  /** The quote document the deposit is asked for, "QT-2026-00001 v1"; null (B-W2b-16) for a request made on an order. */
-  readonly quoteDocument: string | null
-  /** The sales order the acceptance made, when there is one. */
-  readonly orderNumber: string | null
+  /** The quote version the deposit is asked for; null (B-W2b-16) for a request made on an order. */
+  readonly quote: CustomerQuoteRef | null
+  /** The sales order the acceptance made (or the request was made on), when there is one. */
+  readonly order: CustomerOrderFacts | null
   readonly expiresAt: Date
   /** A note of the sender, after the standard text. */
   readonly message: string | null
@@ -47,9 +72,11 @@ const TEXT = {
 export function depositLinkMail(input: DepositLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]
   const note = input.message?.trim() ?? ''
+  const quote = depositQuoteWords(input.quote)
+  const order = depositOrderWords(input.order)
   // B-W2b-16: a request made on an order without a quote (a typed order's deposit, a balance before shipping).
-  const typed = input.quoteDocument === null && input.orderNumber !== null
-  const lead = typed ? words.orderBody(input.orderNumber!) : words.body(input.quoteDocument ?? '', input.orderNumber ? words.order(input.orderNumber) : '')
+  const typed = quote === null && order !== null
+  const lead = typed ? words.orderBody(order) : words.body(quote ?? '', order ? words.order(order) : '')
   const body = [words.hello, `${lead}\n${url ?? `[${words.kept}]`}`, words.expires(formatExpiry(input.expiresAt, input.locale)), note].filter((part) => part !== '').join('\n\n')
-  return { subject: typed ? words.orderSubject(input.orderNumber!) : words.subject(input.quoteDocument ?? ''), body }
+  return { subject: typed ? words.orderSubject(order) : words.subject(quote ?? ''), body }
 }

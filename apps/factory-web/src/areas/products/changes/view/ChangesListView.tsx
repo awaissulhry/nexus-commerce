@@ -4,17 +4,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, Copy, MoreHorizontal, Plus, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { CHANGE_FILTERS, RELEASED_FILTERS } from '@nexus/factory-domain/views/filters/lists/products' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { LiveState } from '../../../../shell/live/use-live'
 import type { ReleasedList, ReleasedRow } from '../api'
 import {
   approvalsPhrase,
-  CHANGE_KINDS,
-  CHANGE_ROWS,
+  CHANGE_BAR,
   CHANGE_TILES,
+  changesBar,
   decideHeldOfRow,
   effectivePhrase,
   isComplete,
@@ -26,14 +28,15 @@ import {
   PRIORITY_TONE,
   raisedByPhrase,
   recordHref,
+  releasedBar,
+  releasedTerm,
   rowsOf,
   statusOf,
   styleHref,
   stylesOf,
   tileCounts,
-  type ChangeKind,
+  tilePressed,
   type ChangeRow,
-  type ChangeRows,
   type ChangesCan,
   type ChangesRead,
   type ChangeTile,
@@ -163,18 +166,6 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       const priority = data.kind === 'request' ? data.request.priority : data.order.priority
       return <Tag tone={PRIORITY_TONE[priority]}>{t(`priority.${priority}`)}</Tag>
     }
-    const MoreCell = ({ data }: ICellRendererParams<ChangeRow>) => {
-      if (!data) return null
-      const held = say(decideHeldOfRow(data, model.can, model.me, offline))
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: hrefOf(model.prefix, data) },
-        { id: 'tab', label: t('row.openNewTab'), href: hrefOf(model.prefix, data), target: '_blank' },
-        { id: 'approve', label: data.kind === 'request' ? t('decide.accept') : t('decide.approve'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'APPROVED') },
-        { id: 'reject', label: t('row.reject'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'REJECTED') },
-        ...(data.number ? [{ id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number!]) }] : []),
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('row.menu', { number: say(numberPhrase(data)) ?? '' }) }} items={items} />
-    }
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? say(numberPhrase(params.data)) : ''), cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
@@ -186,7 +177,19 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       { colId: 'approvals', headerName: t('col.approvals'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data ? (say(approvalsPhrase(params.data)) ?? '—') : '') },
       { colId: 'effective', headerName: t('col.effective'), minWidth: 140, flex: 0.6, valueGetter: (params) => (params.data ? (say(effectivePhrase(params.data)) ?? '—') : '') },
       { colId: 'priority', headerName: t('col.priority'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data && params.data.kind !== 'smv' ? t(`priority.${params.data.kind === 'request' ? params.data.request.priority : params.data.order.priority}`) : ''), cellRenderer: PriorityCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ChangeRow>({
+        items: (data) => {
+          const held = say(decideHeldOfRow(data, model.can, model.me, offline))
+          return [
+            { id: 'open', label: t('row.open'), href: hrefOf(model.prefix, data) },
+            { id: 'tab', label: t('row.openNewTab'), href: hrefOf(model.prefix, data), target: '_blank' },
+            { id: 'approve', label: data.kind === 'request' ? t('decide.accept') : t('decide.approve'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'APPROVED') },
+            { id: 'reject', label: t('row.reject'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'REJECTED') },
+            ...(data.number ? [{ id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number!]) }] : []),
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: say(numberPhrase(data)) ?? '' }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, model.prefix, model.me, model.can, offline])
@@ -269,11 +272,11 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
     ) : (
       <EmptyState title={t(empty)} description={t(emptyBody)} action={withNew && model.can.request ? newButton : undefined} />
     )
-  const state = model.problem ? failed(model.problem, t('list.failed')) : rows !== null && rows.length === 0 ? nothing('list.empty', 'list.emptyBody', true) : undefined
+  const state = model.problem ? failed(model.problem, t('list.failed')) : rows !== null && rows.length === 0 && (filtered || !CHANGE_BAR.term(model.address)) ? nothing('list.empty', 'list.emptyBody', true) : undefined
   const releasedRows = model.released?.rows ?? null
   const releasedState = model.releasedProblem
     ? failed(model.releasedProblem, t('released.failed'))
-    : releasedRows !== null && releasedRows.length === 0
+    : releasedRows !== null && releasedRows.length === 0 && (filtered || !releasedTerm(model.address))
       ? nothing('released.empty', 'released.emptyBody', false)
       : undefined
 
@@ -282,16 +285,11 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
     label: t(`tile.${id}`),
     value: model.problem ? '—' : counts[id] === null ? '—' : String(counts[id]),
     hint: model.problem ? t('tile.failed') : t(`tile.hint.${id}`),
-    onClick: () => actions?.onAddress?.({ view: 'changes', tile: model.address.tile === id ? null : id }),
+    onClick: () => actions?.onAddress?.(tilePressed(model.address, id)),
     active: model.address.tile === id && !released,
   })
 
   const notices: PageNotice[] = noticesOf(model.read, model.address, model.can).filter((one) => !model.dismissed.includes(one.id))
-  const styleFilter = model.address.style
-    ? ((rows ?? []).map((row) => (row.kind === 'request' ? row.request.style : row.kind === 'order' ? row.order.style : null)).find((style) => style?.id === model.address.style)?.code ??
-      model.released?.rows.find((row) => row.style.id === model.address.style)?.style.code ??
-      t('list.thisStyle'))
-    : null
   const searchBox = (
     <Input
       size="sm"
@@ -307,31 +305,16 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       onBlur={() => search !== model.address.q && actions?.onAddress?.({ q: search })}
     />
   )
-  const styleChip = styleFilter && (
-    <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ style: null })} aria-label={t('list.clearStyle', { style: styleFilter })}>
-      {t('list.styleChip', { style: styleFilter })} <X size={12} aria-hidden />
-    </Button>
-  )
-  const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.rowsLabel')} value={model.address.tile ?? 'ALL'} onChange={(event) => actions?.onAddress?.({ tile: event.target.value === 'ALL' ? null : (event.target.value as ChangeRows) })}>
-        {CHANGE_ROWS.map((one) => (
-          <option key={one} value={one}>
-            {t(`rows.${one}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as ChangeKind | null })}>
-        <option value="">{t('list.allKinds')}</option>
-        {CHANGE_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      {styleChip}
-    </>
-  )
+  // N33: one bar per list; the same status words as the column's.
+  const changesFilter = listFilter(CHANGE_FILTERS, {
+    term: CHANGE_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(changesBar(model.address, term)),
+    words: {
+      kind: (value) => t(`kind.${value}`),
+      status: (value) => t(value === 'WAITING' ? 'order.SUBMITTED' : ['OPEN', 'IN_REVIEW', 'ACCEPTED', 'DONE'].includes(value) ? `request.${value}` : `order.${value}`),
+    },
+  })
+  const releasedFilter = listFilter(RELEASED_FILTERS, { term: releasedTerm(model.address), onTerm: (term) => actions?.onAddress?.(releasedBar(model.address, term)), words: {} })
   const first = notices[0]
   const shownNotices = showAll ? notices : first ? [first] : []
   const decideOne = (choice: DecideChoice) => {
@@ -387,15 +370,18 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
         </div>
       )}
       <MetricStrip metrics={CHANGE_TILES.map(tile)} />
+      {/* vid-8: changes and released versions each their own grid (gridKey) — one grid kept drew the released versions with the
+          changes' columns, and Styles threw (the page broke). */}
       {released ? (
         <ListFrame<ReleasedRow>
+          gridKey="released"
           label={t('released.tableLabel')}
           rows={releasedState ? [] : releasedRows}
           rowId={(row) => row.revision.id}
           columns={releasedColumns}
           count={model.released ? (model.released.complete ? t('list.count', { count: releasedRows?.length ?? 0 }) : t('list.countMore', { count: releasedRows?.length ?? 0 })) : t('list.countReading')}
           search={searchBox}
-          tools={styleChip || undefined}
+          filter={releasedFilter}
           state={releasedState}
           title={t('released.tableLabel')}
           listKey="products.changes.released"
@@ -404,13 +390,14 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
         />
       ) : (
         <ListFrame<ChangeRow>
+          gridKey="changes"
           label={t('list.tableLabel')}
           rows={state ? [] : rows}
           rowId={(row) => row.id}
           columns={columns}
           count={model.read ? (isComplete(model.read) ? t('list.count', { count: rows?.length ?? 0 }) : t('list.countMore', { count: rows?.length ?? 0 })) : t('list.countReading')}
           search={searchBox}
-          tools={tools}
+          filter={changesFilter}
           selection={{
             selected,
             onChange: setSelected,

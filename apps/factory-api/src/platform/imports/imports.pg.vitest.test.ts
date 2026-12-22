@@ -479,6 +479,27 @@ describe('the tenant wall', () => {
     expect(await system(tenantA).withClient((client) => client.importRow.count({ where: { jobId: job.id } }))).toBe(5)
   })
 
+  it('N33: the list of imports under its bar: the state as the list says it, the rest of the list after `nextBefore`, nothing of an importer the reader may not see', async () => {
+    const job = await planned('owner', csv(SHEET))
+    const ids = async (query: string, session = 'owner') => {
+      const answer = (await call(session, 'GET', `/imports?${query}`)).json() as { jobs: Job[]; nextBefore: string | null }
+      return { ids: answer.jobs.map((entry) => entry.id), nextBefore: answer.nextBefore }
+    }
+    const all = await ids('limit=100')
+    expect((await ids(`limit=100&f=${encodeURIComponent('state:planned;refused:yes')}`)).ids).toContain(job.id)
+    expect((await ids(`limit=100&f=${encodeURIComponent('state:planFailed')}`)).ids).not.toContain(job.id)
+    expect((await ids(`limit=100&f=${encodeURIComponent('importer:nope.nothing')}`)).ids).toEqual([])
+    const seen: string[] = []
+    for (let before: string | null = ''; before !== null; ) {
+      const page: { ids: string[]; nextBefore: string | null } = await ids(`limit=1${before ? `&before=${before}` : ''}`)
+      seen.push(...page.ids)
+      before = page.nextBefore
+    }
+    expect(seen).toEqual(all.ids)
+    expect((await ids('limit=100', 'ownerB')).ids).toEqual([])
+    expect((await call('owner', 'GET', '/imports?f=nope:X')).statusCode).toBe(400)
+  })
+
   it('the importers list shows only what the caller may use', async () => {
     expect((await call('owner', 'GET', '/imports/importers')).json().importers).toEqual([
       expect.objectContaining({ key: 'test.companies', keyColumns: ['code'], columns: expect.arrayContaining([expect.objectContaining({ name: 'shareCapital', grain: 'cost', describe: 'a number with up to 2 decimals' })]) }),

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Fragment, useId, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Ban, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
 import { INTL_LOCALE } from '../../../i18n/locales'
@@ -9,7 +10,7 @@ import type { RunPlace } from '../../feed/runs'
 import { Avatar } from '../../parts/Avatar'
 import { timeOf } from '../../parts/time'
 import type { SenderTone } from '../../parts/tones'
-import { fileExtTagOf, longFold, sizeWords, type CardAction, type CardFiles, type CardLink } from '../model'
+import { fileExtTagOf, longFold, sizeWords, type CardAction, type CardFile, type CardFiles, type CardLink } from '../model'
 import { Bubble, BubbleFoot } from './Bubble'
 import { MessageMenu, opensOnRightClick } from './MessageMenu' // tw- W2.2
 import { QuoteBlock } from './QuoteBlock'
@@ -87,6 +88,8 @@ export interface RowActions {
    * absent: the face and the name are no buttons.
    */
   onFace?: ((messageId: string) => void) | undefined
+  /** Session 5 N23: the host's own small button at the end of a file row ("Show to the floor"); null or absent: the plain row. */
+  fileEnd?: ((file: CardFile) => ReactNode) | undefined
 }
 
 /** The row's ONE menu: its rows in ONE order (the host's), the pick, and Answer…'s own address (null: a plain row). */
@@ -94,6 +97,8 @@ export interface RowMenu {
   readonly rows: readonly CardAction[]
   readonly onPick: (action: CardAction) => void
   readonly answerHref?: string | null
+  /** Session 5 N24 (the floor's reply): only the quick Reply button beside the bubble — no arrow menu, no right-click menu; absent: both. */
+  readonly quickOnly?: boolean
 }
 
 /** tw- W1.3: the row lights up after a jump (FLASH_MS), then says it ended. */
@@ -331,12 +336,12 @@ export function MessageRow({
     menu && rows.length > 0 ? (
       <>
         {quick}
-        <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />
+        {menu.quickOnly ? null : <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />}
       </>
     ) : null
   // tw- W2.2 (W-060): a right-click on the message opens the same menu (a link or selected text keeps the browser's own).
   const onContextMenu =
-    rows.length > 0
+    rows.length > 0 && !menu?.quickOnly
       ? (event: MouseEvent<HTMLElement>) => {
           if (!opensOnRightClick(event, typeof window === 'undefined' ? '' : (window.getSelection()?.toString() ?? ''))) return
           event.preventDefault()
@@ -379,20 +384,22 @@ export function MessageRow({
                 // owr-s1-5 (5.2): a voice note plays in its bubble; owr-s1-23: its kept length first, else the file's own.
                 <VoiceBubble key={file.id} fileId={file.id} seconds={file.seconds} />
               ) : (
-              <button key={file.id} type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
-                <FileTagIcon tag={fileTagOf(file)} />
-                <span className="fw-rt-file-name">
-                  <b>{file.name}</b>
-                  <small>{`${tagWord(fileExtTagOf(file), t)} · ${sizeWords(file.sizeBytes, intl)}`}</small>
-                </span>
-              </button>
+                <WithEnd key={file.id} end={actions?.fileEnd?.(file) ?? null}>
+                  <button type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
+                    <FileTagIcon tag={fileTagOf(file)} />
+                    <span className="fw-rt-file-name">
+                      <b>{file.name}</b>
+                      <small>{`${tagWord(fileExtTagOf(file), t)} · ${sizeWords(file.sizeBytes, intl)}`}</small>
+                    </span>
+                  </button>
+                </WithEnd>
               ),
             )}
             {files.held.map((file) => (
               <p key={file.id} className="fw-rt-held-file">
-                {file.status === 'DELETED' ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
+                {file.status === 'DELETED' || file.status === 'REMOVED' /* s3-files */ ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
                 <span>
-                  <b>{file.name}</b> · {t(file.status === 'DELETED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
+                  <b>{file.name}</b> · {t(file.status === 'DELETED' || file.status === 'REMOVED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
                 </span>
               </p>
             ))}
@@ -403,6 +410,18 @@ export function MessageRow({
         ))}
       </Bubble>
     </article>
+  )
+}
+
+/** Session 5 N23: a file row with the host's small button at its end, in one frame; no button: the row alone (as before, node for node). */
+function WithEnd({ end, children }: { end: ReactNode; children: ReactNode }): ReactNode {
+  return end === null ? (
+    <>{children}</>
+  ) : (
+    <span className="fw-rt-filerow">
+      {children}
+      {end}
+    </span>
   )
 }
 
@@ -510,7 +529,7 @@ function PhotoTile({ file, label, onOpen }: { file: { readonly id: string; reado
   return (
     <button type="button" className={url ? 'fw-rt-tile is-photo' : 'fw-rt-tile'} aria-label={label} onClick={onOpen}>
       {url ? (
-        <img src={url} alt="" loading="lazy" />
+        <StoreImage src={url} alt="" loading="lazy" />
       ) : (
         <>
           <ImageIcon size={18} aria-hidden />

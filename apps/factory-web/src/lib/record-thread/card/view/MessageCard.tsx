@@ -29,10 +29,13 @@ import {
 } from '../model'
 import { bodyKind, skippedLine } from '../model' // B-TH-255
 import { askChip, changeChip, type CardAsk, type CardChange } from '../model' // F-SA-244
-import { FootIcon, MessageRow, rowFlash, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
+import { FootIcon, MessageRow, rowFlash, type RowActions, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
 import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
 import { History, Users } from 'lucide-react' // owr-s1-14 (look r10): the quiet pill's icon in the chat panel
 import { usePanelPlace } from '../../head/panel-place' // owr-s1-14
+import { KindTag } from '../../parts/FloorMarks' // session 5 N23 N24
+import { FLOOR_KIND_WORDS } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
+import { isFloorFaceKey, PAPER_WAITS_WORDS } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { basketRefOf } from '../../../production/basket-name' // owr-s5-f4 (row 8): the floor tag's basket
 import '../card.css'
 
@@ -87,6 +90,10 @@ export interface CardActions {
   onEmailDetails?: (messageId: string) => void
   /** tw- W2.5: a read-only card (All of <Customer>): "Answer in its thread" — the dock switches to the message's own thread. */
   onAnswerThere?: (messageId: string) => void
+  /** Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor the reader may show (`mayShow`). Absent: no button. */
+  onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
+  /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
+  onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
 }
 
 /** tw- W2.2: a row whose door the host does not give is not drawn. */
@@ -137,12 +144,16 @@ export function MessageCard({
 
   const party = context.partyName || t('side.theParty')
   const who = authorWords(message)
-  const author = 'text' in who ? who.text : t(who.key)
+  // Session 5 N23 (picture office-bridge): in a chat with the floor the office reads the floor person's real name, and what the customer sees.
+  const panelPlace = usePanelPlace()
+  const bridge = panelPlace?.bridge ?? null
+  const real = (message.authorFaceKey ? bridge?.names.get(message.authorFaceKey) : undefined) ?? null
+  const author = real ? real.name : 'text' in who ? who.text : t(who.key)
   const time = timeOf(message.at, locale)
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
   const quiet = officeQuietLineOf(message.event, t, message.mine === true, locale) // owr-s1-4: "You added a line: …" (look r10); owr-s1-c6: its days
-  const inPanel = usePanelPlace() !== null // owr-s1-14
+  const inPanel = panelPlace !== null // owr-s1-14
   const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
   const body = bodyKind(message)
@@ -159,7 +170,7 @@ export function MessageCard({
   const failed = message.outbox?.state === 'failed'
   const sending = message.outbox?.state === 'sending'
   const label = t('label', { author, audience: t(audienceKey(message), { party }), time })
-  const tone = (message.senderKey ? context.tones?.get(message.senderKey) : undefined) ?? senderTone(message.senderKey) // tw- fx2 (G-7)
+  const tone = (message.senderKey ? context.tones?.get(message.senderKey) : undefined) ?? senderTone((real ? message.authorFaceKey : null) ?? message.senderKey) // tw- fx2 (G-7); session 5 N23: a floor person by their face key
   const cls = ['fw-rt-msg', `is-${message.kind}`, body === 'erased' ? 'is-erased' : '', sending ? 'is-pending' : '', failed ? 'is-failed' : '', system ? 'is-system' : `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
   // tw- W1.3: the jump's flash on the whole row — the one named constant, cleared when its animation ends (pt-w1: MessageRow's rowFlash).
   const lit = rowFlash(flash)
@@ -186,7 +197,18 @@ export function MessageCard({
   }
 
   // ── the name line: the person, and their company when it is not the reader's own (P3) ────────────────────────────────
-  const org = message.authorHidden ? null : message.authorKind === 'PARTY' ? context.partyName : message.authorKind === 'WORKER' ? t('org.floor') : null
+  const hidden = message.authorHidden && !real // session 5 N23: the chat with the floor gives its floor person's real name to the office that keeps it
+  const org = hidden
+    ? null
+    : message.authorKind === 'PARTY'
+      ? bridge
+        ? t('org.customer')
+        : context.partyName
+      : message.authorKind === 'WORKER' && !message.room
+        ? real
+          ? t('org.shownAs', { name: real.shownName })
+          : t('org.floor')
+        : null
   const names = message.mentions.filter((one): one is string => one !== null)
 
   // ── the office's own lines under the words (pt-w1 W1.1: the row draws the words, what is counted, and the foot in the last line) ──
@@ -223,6 +245,19 @@ export function MessageCard({
         <p className="fw-rt-bline is-quiet fw-rt-skipped" role="note">
           <FileX size={13} aria-hidden />
           <span>{t('skipped.line', { count: skipped.count, files: skipped.items.map((item) => t('skipped.item', { name: item.name, reason: t(item.reasonKey) })).join(', ') })}</span>
+          {foot}
+        </p>
+      ),
+    })
+  }
+  // Session 5 N23 (B2 § 9): a floor paper the customer is not given yet, said in words under it.
+  if (!readOnly && message.files.some((file) => file.waits === 'brand')) {
+    end.push({
+      key: 'waits',
+      draw: (foot) => (
+        <p className="fw-rt-bline is-quiet is-waits" role="note">
+          <Clock size={13} aria-hidden />
+          <span>{PAPER_WAITS_WORDS.office[locale === 'it' ? 'it' : 'en']}</span>
           {foot}
         </p>
       ),
@@ -284,16 +319,43 @@ export function MessageCard({
     else if (action === 'whatItSaid') actions?.onWhatItSaid?.(message.id) // owr-s1-5
   }
 
+  // Session 5 N23: a waiting paper's button at the end of its row; a floor person has no profile (the server answers 404), so no face button.
+  const noProfile = message.authorKind === 'WORKER' && (message.room === true || isFloorFaceKey(message.authorFaceKey ?? ''))
+  const fileDoor = !readOnly && actions?.onShowFile && message.files.some((file) => file.waits && file.mayShow) ? actions.onShowFile : null
+  // Next round PR-11 (D2 = A): the way back — a paper Show let through, for the same people (the server's `mayHide` on each file).
+  const hideDoor = !readOnly && actions?.onHideFile && message.files.some((file) => file.mayHide) ? actions.onHideFile : null
+  const rowActions: RowActions | undefined =
+    noProfile || fileDoor || hideDoor
+      ? {
+          ...actions,
+          ...(noProfile ? { onFace: undefined } : {}),
+          ...(fileDoor || hideDoor
+            ? {
+                fileEnd: (file) =>
+                  fileDoor && file.waits && file.mayShow ? (
+                    <Button size="sm" className="fw-rt-filedoor" onClick={() => fileDoor(file.id, file.waits!)}>
+                      {t(`show.${file.waits}`)}
+                    </Button>
+                  ) : hideDoor && file.mayHide ? (
+                    <Button size="sm" className="fw-rt-filedoor" onClick={() => hideDoor(file.id, file.mayHide!)}>
+                      {t(`hide.${file.mayHide}`)}
+                    </Button>
+                  ) : null,
+              }
+            : {}),
+        }
+      : actions
+
   // pt-w1 W1.1: the row both doors draw — the message's OWN links (R1), its files as this reader sees them, the office's lines in its slots.
   return (
     <MessageRow
       message={{
         id: message.id,
         at: message.at,
-        kindClass: `is-${message.kind}${message.floor ? ' is-floor' : ''}`,
+        kindClass: message.room ? 'is-room' : `is-${message.kind}${message.floor ? ' is-floor' : ''}${real ? ' is-bridged' : ''}`,
         ariaLabel: label,
         who: author,
-        face: message.authorHidden ? null : message.author,
+        face: hidden ? null : real ? real.name : message.author,
         org,
         tone,
         words: body === 'erased' ? 'erased' : body === 'text' ? { text, quoted } : null,
@@ -311,7 +373,7 @@ export function MessageCard({
         system: system || delivery !== null,
       }}
       context={context}
-      actions={actions}
+      actions={rowActions}
       run={place}
       flash={flash}
       readOnly={readOnly}
@@ -328,12 +390,14 @@ export function MessageCard({
             </span>
           ) : null}
           {/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62 `waud`): an office note's yellow tag "Office note" with its lock. */}
-          {message.kind === 'note' && !message.floor && !message.forFloor ? (
+          {message.kind === 'note' && !message.floor && !message.forFloor && !message.room ? (
             <span className="fw-rt-waud is-yellow">
               <Lock size={11} aria-hidden />
               {t('mark.noteTag')}
             </span>
           ) : null}
+          {/* Session 5 N24: what a floor post is — "Update" · "Question", over its words. */}
+          {message.floorKind ? <KindTag kind={message.floorKind} label={FLOOR_KIND_WORDS[message.floorKind][locale === 'it' ? 'it' : 'en']} /> : null}
           {!readOnly && message.about && actions?.onShowOnPage && (
             <button type="button" className="fw-rt-about" onClick={() => actions.onShowOnPage?.(message.id)}>
               <Layers size={12} aria-hidden />

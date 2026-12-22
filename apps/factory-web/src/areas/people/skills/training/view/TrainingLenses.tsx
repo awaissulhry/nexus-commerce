@@ -4,13 +4,16 @@ import { useMemo, useRef, useState } from 'react'
 import { BookOpen, ClipboardList, FilePlus2, ListChecks, Plus, Settings2, Signature } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { COURSE_FILTERS, INSTRUCTION_FILTERS, TRAINING_NEED_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../../list-frame/model'
-import type { Course, Courses, InstructionEntry, InstructionList, InstructionView, Requirements } from '../api'
+import type { Course, Courses, InstructionEntry, InstructionList, Requirements } from '../api'
 import { LAWS } from '../constants'
-import { archiveHeld, COURSE_LIST_STATUSES, courseName, entryState, hoursText, INSTRUCTION_VIEWS, needRowsOf, type CourseListStatus, type NeedRow, type TrainingAddress, type TrainingCan } from '../model'
+import { archiveHeld, courseName, COURSES_BAR, ENTRIES_BAR, entryState, hoursText, needRowsOf, needsUnder, type NeedRow, type TrainingAddress, type TrainingCan } from '../model'
 import type { Section } from '../use-training'
 import { Law, SectionFailed, SectionHead, SectionLoading, useDay, useLanguage, useTrainingWords } from './parts'
 
@@ -95,6 +98,14 @@ export function CoursesLens({ section, can, address, actions }: { section: Secti
     ]
   }, [t, locale, address.status, open])
 
+  // N33: the catalogue's filter bar; with no status in it the list shows the active courses, as it opens.
+  const bar = listFilter(COURSE_FILTERS, {
+    term: COURSES_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(COURSES_BAR.change(address, term)),
+    words: { type: (value) => t(`type.${value}`), status: (value) => t(`status.${value}`) },
+    labels: { inPerson: t('courses.col.inPerson') },
+    drawn: true,
+  })
   const head = (
     <SectionHead id="fw-tr-courses" title={t('courses.title')} note={<Law law={answer?.law.training ?? LAWS.training} plain="law.training" />}>
       <Button size="sm" heldReason={manage ? null : t('held.manage')} onClick={() => actions?.onStandard?.()}>
@@ -105,14 +116,21 @@ export function CoursesLens({ section, can, address, actions }: { section: Secti
       </Button>
     </SectionHead>
   )
-  if (section.status === 'error') return <>{head}<SectionFailed title={t('courses.failed')} problem={section.problem} onRetry={actions?.onRetry} /></>
-  if (!answer || !rows) return <>{head}<SectionLoading rows={6} /></>
-
-  const picked = rows.filter((row) => selected.includes(row.id))
-  const filtered = address.status !== 'ACTIVE' || address.q !== ''
-  return (
+  // It stays while the list reads again or fails: a pick never closes the bar.
+  const top = (
     <>
       {head}
+      <ListFilterBar filter={bar} />
+    </>
+  )
+  if (section.status === 'error') return <>{top}<SectionFailed title={t('courses.failed')} problem={section.problem} onRetry={actions?.onRetry} /></>
+  if (!answer || !rows) return <>{top}<SectionLoading rows={6} /></>
+
+  const picked = rows.filter((row) => selected.includes(row.id))
+  const filtered = address.q !== ''
+  return (
+    <>
+      {top}
       <ListFrame<Course>
         label={t('courses.label')}
         title={t('courses.title')}
@@ -123,15 +141,7 @@ export function CoursesLens({ section, can, address, actions }: { section: Secti
         rowKind="text"
         count={t('courses.count', { count: rows.length })}
         search={<Input key={address.q} type="search" size="sm" aria-label={t('courses.search')} placeholder={t('courses.search')} defaultValue={address.q} onKeyDown={(event) => event.key === 'Enter' && actions?.onAddress?.({ q: event.currentTarget.value })} onBlur={(event) => event.currentTarget.value !== address.q && actions?.onAddress?.({ q: event.currentTarget.value })} />}
-        tools={
-          <Select size="sm" aria-label={t('courses.statusFilter')} value={address.status} onChange={(event) => actions?.onAddress?.({ status: event.target.value as CourseListStatus })}>
-            {COURSE_LIST_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t(`courses.status.${status}`)}
-              </option>
-            ))}
-          </Select>
-        }
+        filter={bar}
         selection={
           manage
             ? {
@@ -151,7 +161,7 @@ export function CoursesLens({ section, can, address, actions }: { section: Secti
         onOpen={(row) => actions?.onCourse?.(row.id)}
         more={answer.complete ? null : { label: t('common.more'), onMore: () => undefined, held: t('courses.moreHeld') }}
         state={
-          rows.length === 0 ? (
+          rows.length === 0 && !bar.term ? (
             filtered ? (
               <EmptyState icon={<BookOpen size={22} aria-hidden />} title={t('courses.noneFiltered')} />
             ) : (
@@ -177,11 +187,12 @@ export function CoursesLens({ section, can, address, actions }: { section: Secti
 
 // ---- Who needs what --------------------------------------------------------------------------------------------------------
 
-export function NeedsLens({ section, actions }: { section: Section<Requirements>; actions?: LensActions | undefined }) {
+export function NeedsLens({ section, address, actions }: { section: Section<Requirements>; address: TrainingAddress; actions?: LensActions | undefined }) {
   const t = useTrainingWords()
   const locale = useLocale()
   const answer = section.status === 'ready' ? section.value : null
-  const rows = useMemo(() => (answer ? needRowsOf(answer, locale) : null), [answer, locale])
+  const all = useMemo(() => (answer ? needRowsOf(answer, locale) : null), [answer, locale])
+  const rows = useMemo(() => (all ? needsUnder(all, address.f2) : null), [all, address.f2])
   const names = useMemo(() => new Map((answer?.courses ?? []).map((course) => [course.id, courseName(course, locale)])), [answer, locale])
   const open = useRef(actions?.onNeed)
   open.current = actions?.onNeed
@@ -231,7 +242,15 @@ export function NeedsLens({ section, actions }: { section: Section<Requirements>
     </SectionHead>
   )
   if (section.status === 'error') return <>{head}<SectionFailed title={t('needs.failed')} problem={section.problem} onRetry={actions?.onRetry} /></>
-  if (!answer || !rows) return <>{head}<SectionLoading rows={5} /></>
+  if (!answer || !all || !rows) return <>{head}<SectionLoading rows={5} /></>
+  // N33: the page reads every role and machine type, so the bar names the courses of the rows itself.
+  const bar = listFilter(TRAINING_NEED_FILTERS, {
+    term: address.f2,
+    onTerm: (f2) => actions?.onAddress?.({ f2 }),
+    words: { kind: (value) => t(`needs.kind.${value}`), state: (value) => t(`needs.state.${value}`) },
+    labels: { kind: t('needs.col.kind'), state: t('needs.col.state'), course: t('courses.col.course') },
+    own: { course: rowChoices(all, (row) => row.courses.map((line) => ({ value: line.courseId, label: names.get(line.courseId) ?? '—' }))) },
+  })
   return (
     <>
       {head}
@@ -244,10 +263,11 @@ export function NeedsLens({ section, actions }: { section: Section<Requirements>
         columns={columns}
         rowKind="text"
         count={t('needs.count', { count: rows.length })}
+        filter={bar}
         keys={TRAINING_KEYS(t)}
         onHelp={actions?.onHelp}
         onOpen={(row) => actions?.onNeed?.(row.id)}
-        state={rows.length === 0 ? <EmptyState icon={<ClipboardList size={22} aria-hidden />} title={t('needs.emptyTitle')} description={t('needs.empty')} /> : undefined}
+        state={all.length === 0 ? <EmptyState icon={<ClipboardList size={22} aria-hidden />} title={t('needs.emptyTitle')} description={t('needs.empty')} /> : undefined}
         cards={{ fields: { who: { role: 'title' }, kind: { role: 'subtitle' }, people: { role: 'field', label: t('needs.col.people') }, state: { role: 'field', label: t('needs.col.state'), draw: (row: NeedRow) => t('needs.cardState', { met: row.met, due: row.due, overdue: row.overdue }) }, courses: { role: 'hidden' }, site: { role: 'hidden' } } }}
       />
       <p className="fw-tr-muted">
@@ -259,7 +279,7 @@ export function NeedsLens({ section, actions }: { section: Section<Requirements>
 
 // ---- Instruction register ---------------------------------------------------------------------------------------------------
 
-export function InstructionLens({ section, can, address, today, actions }: { section: Section<InstructionList>; can: TrainingCan; address: TrainingAddress; today: string; actions?: LensActions | undefined }) {
+export function InstructionLens({ section, can, address, today, allSites = false, actions }: { section: Section<InstructionList>; can: TrainingCan; /** The top bar shows every site: the bar then names the site. */ allSites?: boolean; address: TrainingAddress; today: string; actions?: LensActions | undefined }) {
   const t = useTrainingWords()
   const locale = useLocale()
   const day = useDay()
@@ -305,6 +325,15 @@ export function InstructionLens({ section, can, address, today, actions }: { sec
     ]
   }, [t, locale, day, language, open])
 
+  // N33: the register's filter bar: no person in it, the search finds a name.
+  const bar = listFilter(INSTRUCTION_FILTERS, {
+    term: ENTRIES_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(ENTRIES_BAR.change(address, term)),
+    words: { state: (value) => t(`entries.view.${value}`) },
+    labels: { state: t('entries.col.signed'), machine: t('needs.kind.class') },
+    hide: allSites ? [] : ['site'],
+    drawn: true,
+  })
   const head = (
     <SectionHead id="fw-tr-instruction" title={t('entries.title')} note={<Law law={answer?.law.instruction ?? LAWS.instruction} plain="law.instruction" />}>
       <Button size="sm" variant="primary" heldReason={add ? null : t('held.instruct')} onClick={() => actions?.onInstruction?.()}>
@@ -312,14 +341,21 @@ export function InstructionLens({ section, can, address, today, actions }: { sec
       </Button>
     </SectionHead>
   )
-  if (section.status === 'error') return <>{head}<SectionFailed title={t('entries.failed')} problem={section.problem} onRetry={actions?.onRetry} /></>
-  if (!answer || !rows) return <>{head}<SectionLoading rows={6} /></>
+  // It stays while the list reads again or fails: a pick never closes the bar.
+  const top = (
+    <>
+      {head}
+      <ListFilterBar filter={bar} />
+    </>
+  )
+  if (section.status === 'error') return <>{top}<SectionFailed title={t('entries.failed')} problem={section.problem} onRetry={actions?.onRetry} /></>
+  if (!answer || !rows) return <>{top}<SectionLoading rows={6} /></>
 
   const picked = rows.filter((row) => selected.includes(row.id))
   const paperable = picked.filter((row) => row.canChange && !row.signed && !row.voided)
   return (
     <>
-      {head}
+      {top}
       <ListFrame<InstructionEntry>
         label={t('entries.label')}
         title={t('entries.title')}
@@ -330,15 +366,7 @@ export function InstructionLens({ section, can, address, today, actions }: { sec
         rowKind="text"
         count={t('entries.count', { count: rows.length })}
         search={<Input key={address.q} type="search" size="sm" aria-label={t('entries.search')} placeholder={t('entries.search')} defaultValue={address.q} onKeyDown={(event) => event.key === 'Enter' && actions?.onAddress?.({ q: event.currentTarget.value })} onBlur={(event) => event.currentTarget.value !== address.q && actions?.onAddress?.({ q: event.currentTarget.value })} />}
-        tools={
-          <Select size="sm" aria-label={t('entries.viewFilter')} value={address.entries} onChange={(event) => actions?.onAddress?.({ entries: event.target.value as InstructionView })}>
-            {INSTRUCTION_VIEWS.map((view) => (
-              <option key={view} value={view}>
-                {t(`entries.view.${view}`)}
-              </option>
-            ))}
-          </Select>
-        }
+        filter={bar}
         selection={
           can.instruct
             ? {
@@ -357,7 +385,7 @@ export function InstructionLens({ section, can, address, today, actions }: { sec
         onHelp={actions?.onHelp}
         onOpen={(row) => actions?.onEntry?.(row)}
         more={answer.complete ? null : { label: t('common.more'), onMore: () => undefined, held: t('entries.moreHeld') }}
-        state={rows.length === 0 ? <EmptyState icon={<Signature size={22} aria-hidden />} title={address.entries !== 'all' || address.q ? t('entries.noneFiltered') : t('entries.empty')} /> : undefined}
+        state={rows.length === 0 && !bar.term ? <EmptyState icon={<Signature size={22} aria-hidden />} title={address.q ? t('entries.noneFiltered') : t('entries.empty')} /> : undefined}
         cards={{ fields: { person: { role: 'title' }, date: { role: 'subtitle' }, task: { role: 'field', label: t('entries.col.task') }, signed: { role: 'field', label: t('entries.col.signed') } } }}
       />
       <p className="fw-tr-muted">{t('entries.foot', { date: day(today) })}</p>

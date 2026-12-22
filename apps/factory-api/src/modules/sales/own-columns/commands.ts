@@ -19,6 +19,7 @@ import {
   type NewColumn,
   type OwnColumnKind,
   type UseRefusal,
+  type ValueFields, // s2-grid: writeOwnValueInCommand
 } from '@nexus/factory-domain/sales/own-columns/rules'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
@@ -264,25 +265,48 @@ async function setValue(door: ColumnsDoor, place: ValuePlace, body: ValueBody, i
   const kind = column.kind as OwnColumnKind
   const parsed = ownValueFields(kind, column.choices, body.value)
   if (!parsed.ok) throw new ValidationError(said(parsed.words, door.locale), [{ path: 'body/value', message: said(parsed.words, door.locale) }])
-  const valueWhere = { columnId: column.id, ...(place.record.requestId ? { portalOrderRequestLineId: place.lineId } : { salesOrderLineId: place.lineId }) }
   const { result } = await commandOn(door.app, door.request, { name: 'ownColumns.setValue', idempotencyKey, input: { ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     await lockParty(tx, door.partyId)
     const on = (await readRecordUses(tx, place.record)).some((use) => use.columnId === column.id && isUseOn(use.seq))
     if (!on) throw new DomainError('conflict', said(OWN_COLUMN_WORDS.NOT_USED, door.locale), [{ path: 'refusal/NOT_USED', message: said(OWN_COLUMN_WORDS.NOT_USED, door.locale) }])
-    const current = await tx.orderLineOwnValue.findFirst({ where: valueWhere, select: VALUE_SELECT })
-    if (current && body.version !== undefined && body.version !== current.version) throw new StaleVersionError('OrderLineOwnValue', current.id, current.version, body.version)
-    const fields = { valueText: parsed.fields.valueText, valueNumber: parsed.fields.valueNumber, valueDate: parsed.fields.valueDate === null ? null : new Date(`${parsed.fields.valueDate}T00:00:00.000Z`), valueBool: parsed.fields.valueBool }
-    const saved = current
-      ? await tx.orderLineOwnValue.update({ where: { id: current.id }, data: { ...fields, version: { increment: 1 } }, select: VALUE_SELECT })
-      : await tx.orderLineOwnValue.create({ data: { id: newId(), partyId: door.partyId, ...valueWhere, ...fields, createdById: door.userId, createdAt: now, updatedAt: now }, select: VALUE_SELECT })
-    const before = current ? valueView(kind, current).value : null
-    const after = valueView(kind, saved).value
-    tools.audit({ action: 'ownColumns.setValue', recordType: place.record.requestId ? 'PortalOrderRequest' : 'SalesOrder', recordId: place.record.requestId ?? place.record.orderId!, companyId: place.record.companyId, before: { lineId: place.lineId, columnId: column.id, name: column.name, value: before }, after: { lineId: place.lineId, columnId: column.id, name: column.name, value: after } })
+    const saved = await writeOwnValueInCommand(tools, { partyId: door.partyId, userId: door.userId, record: place.record, lineId: place.lineId, column, fields: parsed.fields, version: body.version })
     if (place.draft && place.record.requestId) tools.emit({ type: 'portal_order_request.draft_changed', subject: place.record.requestId, companyId: place.record.companyId, payload: { requestId: place.record.requestId, partyId: place.partyId } })
-    return valueView(kind, saved)
+    return saved
   })
   return result
+}
+
+/**
+ * Inside a command already running (setValue; s2-grid: the lines grid's batch write, requests' rows.ts): one own value of a column the
+ * caller checked (the customer's, open, ON the record) written on one line — created, changed or cleared (its fields all null) — and the
+ * record's audit row with from → to. A stale `version` is a 409.
+ */
+export async function writeOwnValueInCommand(
+  tools: CommandTools,
+  input: {
+    readonly partyId: string
+    readonly userId: string
+    readonly record: { readonly requestId?: string; readonly orderId?: string; readonly companyId: string }
+    readonly lineId: string
+    readonly column: { readonly id: string; readonly name: string; readonly kind: string }
+    readonly fields: ValueFields
+    readonly version?: number | undefined
+  },
+): Promise<OwnValueView> {
+  const { tx, now } = tools
+  const kind = input.column.kind as OwnColumnKind
+  const valueWhere = { columnId: input.column.id, ...(input.record.requestId ? { portalOrderRequestLineId: input.lineId } : { salesOrderLineId: input.lineId }) }
+  const current = await tx.orderLineOwnValue.findFirst({ where: valueWhere, select: VALUE_SELECT })
+  if (current && input.version !== undefined && input.version !== current.version) throw new StaleVersionError('OrderLineOwnValue', current.id, current.version, input.version)
+  const fields = { valueText: input.fields.valueText, valueNumber: input.fields.valueNumber, valueDate: input.fields.valueDate === null ? null : new Date(`${input.fields.valueDate}T00:00:00.000Z`), valueBool: input.fields.valueBool }
+  const saved = current
+    ? await tx.orderLineOwnValue.update({ where: { id: current.id }, data: { ...fields, version: { increment: 1 } }, select: VALUE_SELECT })
+    : await tx.orderLineOwnValue.create({ data: { id: newId(), partyId: input.partyId, ...valueWhere, ...fields, createdById: input.userId, createdAt: now, updatedAt: now }, select: VALUE_SELECT })
+  const before = current ? valueView(kind, current).value : null
+  const after = valueView(kind, saved).value
+  tools.audit({ action: 'ownColumns.setValue', recordType: input.record.requestId ? 'PortalOrderRequest' : 'SalesOrder', recordId: input.record.requestId ?? input.record.orderId!, companyId: input.record.companyId, before: { lineId: input.lineId, columnId: input.column.id, name: input.column.name, value: before }, after: { lineId: input.lineId, columnId: input.column.id, name: input.column.name, value: after } })
+  return valueView(kind, saved)
 }
 
 /** A stale value said in words (the record guard's message names only the version). */

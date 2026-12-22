@@ -26,6 +26,7 @@ import {
 } from './api'
 import {
   addressOf,
+  barForType,
   draftOfField,
   faultOf,
   fieldChangeOf,
@@ -387,6 +388,7 @@ export function FieldsPage() {
     recordType: address.type ?? editor?.recordType ?? null,
     tab: address.tab,
     archived: address.archived,
+    f: address.f ?? '',
     listId: address.list,
     readAt,
     now,
@@ -407,10 +409,11 @@ export function FieldsPage() {
       actions={{
         onType: (type) => {
           setNotice(null)
-          go({ type, field: null })
+          go({ type, field: null, f: barForType(addressRef.current.f) })
         },
         onTab: (tab) => go({ tab, field: null }),
         onArchived: (archived) => go({ archived }),
+        onBar: (f) => go({ f }), // N33
         onRetry: () => void read(),
         onDialog: (next) => {
           if (next === null) return closeDialog()

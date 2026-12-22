@@ -49,6 +49,9 @@
     "buyer": "In attesa del vostro buyer"
   },
   "askedBy": "Chiesto da {name}",
+  "order": {
+    "open": "Aprite l'ordine"
+  },
   "amount": "{amount} da pagare",
   "done": {
     "pending": {
@@ -78,7 +81,8 @@
     "loading": "Lettura di ciò che aspetta la vostra risposta…",
     "failed": "Non è stato possibile leggere ciò che aspetta la vostra risposta.",
     "none": "Su questi ordini non c'è nulla che aspetta la vostra risposta.",
-    "hint": "Spuntate ogni approvazione che date; aprite prima la sua foto o il suo PDF.",
+    "hint": "Spuntate ogni approvazione che date; dove c’è una foto o un PDF, apritelo prima.",
+    "hintNoFiles": "Spuntate ogni approvazione che date.",
     "listLabel": "Approvazioni in attesa sugli ordini che avete scelto",
     "dueBy": "Entro {date}",
     "orders": "Ordini",

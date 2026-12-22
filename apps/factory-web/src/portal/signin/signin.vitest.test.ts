@@ -74,6 +74,10 @@ describe('where a signed-in person goes', () => {
     expect(safeNext('/p/SEED-C1/open/Quote/x#task:t1')).toBe('/p/SEED-C1/open/Quote/x#task:t1')
     expect(safeNext('/p/SEED-C1?tab=2')).toBe('/p/SEED-C1?tab=2')
     for (const bad of ['//evil.example/p/x', 'https://evil.example/p/x', '/w/SCA', '/p/signin', '/p/SIGNIN/continue', '/p/unsubscribe', '/p/', '/p/x\\y', '/p/a\nb', null, '']) expect(safeNext(bad), String(bad)).toBeNull()
+    // the box a label's QR names, and only that shape
+    expect(safeNext('/box/SH-48213-2')).toBe('/box/SH-48213-2')
+    for (const bad of ['/box/', '/box/a/b', '//evil.example/box/SH-1-1', '/box/SH-1-1?next=//evil.example']) expect(safeNext(bad), bad).toBeNull()
+    expect(destinationOf('/box/SH-48213-2', { id: 'p1', code: 'SEED-C1' })).toBe('/box/SH-48213-2')
     expect(destinationOf('/p/SEED-C1/orders', { id: 'p1', code: 'SEED-C1' })).toBe('/p/SEED-C1/orders')
     expect(destinationOf(null, { id: 'p1', code: 'SEED C1' })).toBe('/p/SEED%20C1')
     expect(destinationOf('//evil', { id: 'p1' })).toBe('/p/p1')

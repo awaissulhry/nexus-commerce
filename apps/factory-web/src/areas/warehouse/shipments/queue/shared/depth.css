@@ -147,6 +147,11 @@
   color: var(--nds-warning-text);
 }
 
+/* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
+.fw-shd-problems > li > svg {
+  flex: none;
+}
+
 .fw-shd-ok {
   display: flex;
   align-items: center;

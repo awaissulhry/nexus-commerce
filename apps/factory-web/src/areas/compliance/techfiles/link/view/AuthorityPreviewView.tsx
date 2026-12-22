@@ -3,7 +3,8 @@
 import { BookOpen, FileArchive, FileText, KeyRound, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
-import { Button, Input, Pill, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { Button, Pill, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { PasswordInput } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
@@ -144,7 +145,7 @@ function Preview({ model, actions }: { model: AuthorityPreviewModel; actions?: A
                 </h3>
                 <p>{link('password.lead', { count: files.length, sender: model.sender })}</p>
                 <Field label={link('password.label')} hint={link('password.hint')}>
-                  <Input size="sm" type="password" value="" readOnly aria-readonly placeholder="••••••••" />
+                  <PasswordInput size="sm" value="" readOnly aria-readonly placeholder="••••••••" />
                 </Field>
                 <Button variant="primary" heldReason={t('preview.held')}>
                   {link('password.open')}

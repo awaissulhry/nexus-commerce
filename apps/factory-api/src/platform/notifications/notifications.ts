@@ -1,9 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   BULK_MAX,
+  NOTIFICATION_STATES,
   NOTIFICATION_TABS,
   paramsFor,
   peopleOf,
@@ -15,9 +16,11 @@ import {
   type NotificationState,
   type NotificationTab,
 } from '@nexus/factory-domain/notifications/rules'
+import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { latestPerRecord, NOTIFICATION_COLUMNS, ownNotifications, type NotificationRow } from './store'
 import { goneGroupIds, notOnGoneGroups } from '../threads/chat/gone-groups' // owr-s1-l48b
 
@@ -48,7 +51,8 @@ export function officeOf(caller: Pick<CommandCaller, 'factoryContext'>): OfficeC
 
 export interface ListQuery {
   readonly tab: NotificationTab
-  readonly state: NotificationState
+  readonly state: NotificationState | 'ALL'
+  readonly f?: string | undefined
   readonly unread?: boolean | undefined
   readonly cursor?: string | undefined
   readonly limit: number
@@ -71,33 +75,31 @@ function parseCursor(cursor: string | undefined): { at: Date; id: string } | nul
 }
 
 /**
- * The person's rows of a state, newest first, after the cursor: SQL keeps what is surely in the state; a snooze "until
+ * The person's rows of some states (N33: one, or several), each with its state, newest first, after the cursor: SQL keeps what is surely in the state; a snooze "until
  * new activity" is decided against the newest notification of its record (they are few).
  */
-async function rowsIn(caller: CommandCaller, context: OfficeContext, tab: NotificationTab, state: NotificationState, extra: Prisma.NotificationWhereInput, take: number, after: { at: Date; id: string } | null, now: Date) {
+async function rowsIn(caller: CommandCaller, context: OfficeContext, tab: NotificationTab, states: readonly NotificationState[], extra: Prisma.NotificationWhereInput, take: number, after: { at: Date; id: string } | null, now: Date) {
   const categories = [...TAB_CATEGORIES[tab]]
   const keyset: Prisma.NotificationWhereInput = after ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] } : {}
   return caller.withClient(async (client) => {
     // owr-s1-l48b: an item of a deleted chat group leaves the lists and the counts (its door opens nothing; the row stays).
     const base: Prisma.NotificationWhereInput = { AND: [{ userId: context.actorId, category: { in: categories } }, extra, keyset, notOnGoneGroups(await goneGroupIds(client))] }
     const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
-    let sure: Prisma.NotificationWhereInput
-    let maybe: Prisma.NotificationWhereInput | null
-    if (state === 'DONE') {
-      sure = { doneAt: { not: null } }
-      maybe = null
-    } else if (state === 'OPEN') {
-      sure = { doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: now } }] }
-      maybe = { doneAt: null, snoozedAt: { not: null }, snoozedUntil: null }
-    } else {
-      sure = { doneAt: null, snoozedUntil: { gt: now } }
-      maybe = { doneAt: null, snoozedAt: { not: null }, snoozedUntil: null }
+    const SURE: Readonly<Record<NotificationState, Prisma.NotificationWhereInput>> = {
+      DONE: { doneAt: { not: null } },
+      OPEN: { doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: now } }] },
+      SNOOZED: { doneAt: null, snoozedUntil: { gt: now } },
     }
-    const rows = await client.notification.findMany({ where: { AND: [base, sure] }, orderBy: order, take, select: NOTIFICATION_COLUMNS })
+    const sure: Prisma.NotificationWhereInput = { OR: states.map((state) => SURE[state]) }
+    const maybe: Prisma.NotificationWhereInput | null = states.some((state) => state !== 'DONE') ? { doneAt: null, snoozedAt: { not: null }, snoozedUntil: null } : null
+    const rows = (await client.notification.findMany({ where: { AND: [base, sure] }, orderBy: order, take, select: NOTIFICATION_COLUMNS })).map((row) => ({ ...row, state: stateOf(row, now, null) }))
     if (maybe) {
       const waiting = await client.notification.findMany({ where: { AND: [base, maybe] }, orderBy: order, take: 500, select: NOTIFICATION_COLUMNS })
       const latest = await latestPerRecord(client, context.actorId, waiting.map((row) => row.recordId))
-      for (const row of waiting) if (stateOf(row, now, latest.get(keyOf(row)) ?? null) === state) rows.push(row)
+      for (const row of waiting) {
+        const state = stateOf(row, now, latest.get(keyOf(row)) ?? null)
+        if (states.includes(state)) rows.push({ ...row, state })
+      }
       rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
     }
     return rows.slice(0, take)
@@ -141,13 +143,23 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
   const context = officeOf(caller)
   const now = serverClock.now()
   const after = parseCursor(query.cursor)
-  const extra: Prisma.NotificationWhereInput = query.unread ? { readAt: null } : {}
+  // N33: what the bar asks, beside the person's own rows; the state is the read's own (a snooze "until new activity" is decided in code).
+  const asks = asksOf(actorOf(context), NOTIFICATION_FILTERS, query.f)
+  const bar = filterWhere<typeof NOTIFICATION_FILTERS, Prisma.NotificationWhereInput>(NOTIFICATION_FILTERS, asks, {
+    kind: (ask) => ({ category: { in: [...ask.values] as NotificationRow['category'][] } }),
+    state: () => ({}),
+    unread: (ask) => ({ OR: ask.values.map((value) => ({ readAt: value === 'yes' ? null : { not: null } })) }),
+    recordType: (ask) => ({ recordType: { in: [...ask.values] } }),
+    when: (ask) => dayWhere<Prisma.NotificationWhereInput>(ask, { today: businessDate(now), column: (createdAt) => ({ createdAt: createdAt as never }), zone: BUSINESS_TIME_ZONE }),
+  })
+  const extra: Prisma.NotificationWhereInput = { AND: [bar, query.unread ? { readAt: null } : {}] }
+  const states = (choiceOf(asks, 'state') as readonly NotificationState[] | undefined) ?? (query.state === 'ALL' ? NOTIFICATION_STATES : [query.state])
   // Read one page more than asked so groups fold inside it; a group cut by the page end goes on in the next one.
-  const rows = await rowsIn(caller, context, query.tab, query.state, extra, query.limit * 3 + 1, after, now)
-  const groups = new Map<string, NotificationRow[]>()
+  const rows = await rowsIn(caller, context, query.tab, states, extra, query.limit * 3 + 1, after, now)
+  const groups = new Map<string, typeof rows>()
   const order: string[] = []
   for (const row of rows) {
-    const key = row.groupKey ?? row.id
+    const key = `${row.groupKey ?? row.id}:${row.state}` // N33: rows of two states never fold into one
     if (!groups.has(key)) {
       if (order.length === query.limit) break
       groups.set(key, [])
@@ -165,7 +177,7 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
     state: query.state,
     counts: await countsFor(caller, context, now),
     // B-TH-045: a batch group spans several records — how many of the reader's own (its rows are made only where they may read).
-    items: shown.map((group) => viewOf(group[0]!, names, query.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
+    items: shown.map((group) => viewOf(group[0]!, names, group[0]!.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
     nextCursor: rows.length > consumed && last ? cursorOf(last) : null,
     live: { events: ['notification.created'] },
   }
@@ -173,7 +185,7 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
 
 /** Unread OPEN notifications per tab (the bell and the tabs; 0 is an answer). */
 async function countsFor(caller: CommandCaller, context: OfficeContext, now: Date) {
-  const rows = await rowsIn(caller, context, 'ALL', 'OPEN', { readAt: null }, 1000, null, now)
+  const rows = await rowsIn(caller, context, 'ALL', ['OPEN'], { readAt: null }, 1000, null, now)
   const tabs = NOTIFICATION_TABS.map((tab) => ({ tab, unread: rows.filter((row) => (TAB_CATEGORIES[tab] as readonly string[]).includes(row.category)).length }))
   return { unread: rows.length, complete: rows.length < 1000, tabs }
 }

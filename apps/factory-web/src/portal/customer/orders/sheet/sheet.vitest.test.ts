@@ -3,8 +3,11 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
-import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
+import { productsOf } from '../../../../lib/orders-sheet/rows'
+import { productFaceOf } from '../../../../lib/product-cell/model'
+import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds, withdrawnInquiries } from './adapter'
 import { requestRowSchema, type RequestRow } from '../../requests/api'
+import { nextOffsetOf } from '../list-view-model' // PR-16
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
@@ -136,10 +139,10 @@ describe('owb-po7.2: drafts and Send', () => {
     // owb-po-lm2 (look match): the bar holds the drafts, their bins and "Not sent…" only, as the prototype draws it.
     expect(text).not.toContain('Delete the drafts')
     expect(text).not.toContain('Send…')
-    expect(text).toContain('Not sent. The factory does not see a draft.')
+    expect(text).toContain('Not sent: the factory does not work on a draft.')
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
-    expect(text).not.toContain('The factory never saw') // the question comes only after the press
+    expect(text).not.toContain('It was not sent') // the question comes only after the press
     expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
     // owr-s2-31 (look S2-23b, moved on purpose): ONE word for a row with no subject on Home, the Sheet, the List and its asks.
     expect(html).toContain('aria-label="Delete the draft “No subject yet”"')
@@ -239,6 +242,24 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(order.lines[0]).toMatchObject({ key: 'order-1:l-1', text: 'Alpha race suit', material: 'Cowhide black', own: [{ columnId: 'c-remake', name: 'Remake', kind: 'YES_NO', value: true }] })
     expect(lineIdOfKey(order.lines[0]!.key)).toBe('l-1')
     expect(order.chips).toEqual([{ tone: 'info', icon: 'message-circle', words: '1 new', door: { kind: 'page', target: 'chat:order-1' } }])
+  })
+
+  it('session 2 PR 2 (N13): a line that names a product is that product (its name and kind), never "Other"; own words stay words', () => {
+    const line = { seq: 1, material: null, sizes: null, pieces: 2, ownValues: {} }
+    const draft = sheetOrderOf(
+      row('DRAFT', {
+        lines: [
+          { ...line, id: 'l-1', model: { kind: 'OWN', words: 'ST-0011 Race suit No. 27', garmentType: null }, product: { code: 'ST-0011', name: 'Race suit No. 27', productType: 'SUIT' } },
+          { ...line, id: 'l-2', seq: 2, model: { kind: 'TEXT', words: 'Cardboard tags', garmentType: null }, product: null },
+        ],
+      }),
+      ctx,
+    )
+    expect(draft.lines.map((entry) => productFaceOf({ product: entry.product ? { name: entry.product.name, type: entry.product.productType ?? null } : null, words: entry.text }))).toMatchObject([
+      { kind: 'product', name: 'Race suit No. 27', type: 'SUIT' },
+      { kind: 'other', words: 'Cardboard tags' },
+    ])
+    expect(productsOf(draft).names).toEqual(['Race suit No. 27', 'Cardboard tags'])
   })
 
   it('no price key in anything the part is given, even from a price holder\u2019s read; a withdrawn row only behind its chip', () => {
@@ -428,7 +449,8 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
 
   it('every door of such a row opens the request\u2019s page; typing refuses; its picture is never read', () => {
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\)\)\)\s*return\s*\}/)
+    // FR-10 (R2 #3) moved the pin: the door says it opens an e-mail request (`?k=email`), so the request's page reads only that one.
+    expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\), \{ email: true \}\)\)[^\n]*\s*return\s*\}/)
     // owr-s2-3 (pin moved): a row that is neither an order (an ask) nor a draft refuses in the page's words
     expect(page).toContain("if (!order) return refused('ordersSheet.typeDraftOnly')")
     expect(page).toContain('const asked = ids.filter((id) => !isInquiryKey(id))')
@@ -453,6 +475,15 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
     ])
     expect(sheetOrderOf(row('ORDER'), ctx).chips.map((chip) => chip.words)).toEqual(['1 new']) // an older answer: as before
     expect(page).toContain("else if (act === 'remake' && row.remakeOf) router.push(recordHref(frame.prefix, row.remakeOf.id))")
+  })
+
+  // Next round 2026-12-18 (PR-2's leftover): the P row's pieces are what stays — the pieces closed short taken off (ONE rule with the List).
+  it('an order closed short in part: its P row counts the pieces that stay, in the part and in the rows; an older answer: every piece', () => {
+    const short = row('ORDER', { pieces: { ordered: 6, shipped: 2, open: 0, closedShort: 4 } })
+    expect(orderRowSchema.parse(short).pieces).toEqual({ ordered: 6, shipped: 2, open: 0, closedShort: 4 })
+    expect(sheetOrderOf(short, ctx).pieces).toBe(2)
+    expect((sheetRowsOfOrder(short, 'en')[0] as { pieces: number }).pieces).toBe(2)
+    expect(sheetOrderOf(row('ORDER'), ctx).pieces).toBe(6)
   })
 
   it('P14: a confirmed order\'s lines carry their open asks ("⌛ to"), its cells are asked (ASK), its "x" asks the factory to cancel', () => {
@@ -543,5 +574,57 @@ describe('owr-s2-21 — share level "Status": the server sends departments null 
     expect(workNowOf(shared)).toBe(3)
     // A draft or a sent order at "Status": no strip either.
     for (const kind of ['REQUEST', 'DRAFT'] as const) expect(sheetOrderOf(row(kind, { departments: null }), ctx).departments, kind).toEqual([])
+  })
+})
+
+// ── PR-16 (video build 2026-12-20, CUS-04): "Withdraw … It is kept under ‹Withdrawn›" — the chip counts and shows what it keeps ────────────
+describe('PR-16 — a withdrawn or refused request is kept under ‹Withdrawn› (the sheet read with withdrawn=true), never acted on again', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [], mayOrder: true, keepsDrafts: true }
+  // As the API answers it (sheet-rows closedRows): kind REQUEST, status CANCELLED, life WITHDRAWN, nothing to do.
+  const gone = row('REQUEST', { id: 'gone-1', status: 'CANCELLED', words: { it: 'Ritirata', en: 'Withdrawn' }, life: 'WITHDRAWN', may: { edit: false, send: false, delete: false, takeBack: false, picture: false } })
+  const sent = row('REQUEST', { id: 'sent-1', status: 'REQUESTED' })
+  const cancelled = row('ORDER', { id: 'order-9', status: 'CANCELLED', life: 'WITHDRAWN' })
+
+  it('hidden until the chip is on, then a row that only opens: no ✕ (withdraw), no Send, no bin; a sent one keeps its ✕', () => {
+    expect(sheetOrdersOf([sent, gone], ctx, false).map((order) => order.key)).toEqual(['sent-1'])
+    const shown = new Map(sheetOrdersOf([sent, gone], ctx, true).map((order) => [order.key, order]))
+    expect(shown.get('gone-1')).toMatchObject({ life: 'WITHDRAWN', may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null } })
+    expect(shown.get('sent-1')!.may.withdraw).toBe(true)
+  })
+
+  it('the chip counts it — and the closed requests written like an e-mail it shows again (where its group lists them, under the search)', () => {
+    expect(withdrawnCount([sent, gone, cancelled])).toBe(2)
+    const inquiry = (id: string, code: string, subject: string): RequestRow =>
+      requestRowSchema.parse({ id, number: 'INQ-2026-0001', yourNumber: null, customerRef: null, subject, state: { code, words: { it: code, en: code }, open: code !== 'WITHDRAWN' && code !== 'DECLINED', needsYou: false }, wantedDate: null, receivedAt: '2026-11-20T09:00:00.000Z', updatedAt: '2026-11-21T09:00:00.000Z', pieces: 1 })
+    const requests = [inquiry('inq-1', 'WITHDRAWN', 'Rain jackets'), inquiry('inq-2', 'DECLINED', 'Gloves'), inquiry('inq-3', 'BEING_REVIEWED', 'Boots')]
+    // Under Closed requests (the group that lists them) the chip shows them again — and counts them; everything open lists none of them.
+    expect(withdrawnInquiries('CLOSED_REQUESTS', '', requests, 'en')).toBe(2)
+    expect(withdrawnInquiries('CLOSED_REQUESTS', 'rain', requests, 'en')).toBe(1)
+    expect(withdrawnInquiries(null, '', requests, 'en')).toBe(0)
+    for (const group of [null, 'CLOSED_REQUESTS'] as const) expect(sheetOrdersOfInquiries(group, '', requests, ctx, true).filter((order) => order.life === 'WITHDRAWN'), String(group)).toHaveLength(withdrawnInquiries(group, '', requests, 'en'))
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')}")
+    // The page asks the read for them (Home never does: its read stays as it was).
+    expect(page).toMatch(/fetchSheet\(api, \{ chip: chipNow, q, f, \.\.\.\(ordersNow \? \{\} : \{ limit: 1 \}\), .*withdrawn: true \}, control\.signal\)/)
+  })
+
+  it('"Show more" asks from the server\u2019s own offset: a withdrawn request is no counted row (a cancelled order is)', () => {
+    expect(nextOffsetOf([row('DRAFT'), sent, gone, cancelled, row('ORDER')])).toBe(3)
+  })
+
+  it('the green line after Send forgets an order withdrawn meanwhile (the factory no longer has it): no title, no Take it back', () => {
+    const line = sentLineOf([gone, sent], ['gone-1', 'sent-1'])!
+    expect(line.titles).toEqual([null, 'Race suits 2027'])
+    expect(line.takeBack).toEqual(['sent-1'])
+    expect(sentLineOf([gone], ['gone-1'])!.page).toBeNull()
+  })
+
+  it('fetchSheet sends withdrawn=true only when asked', async () => {
+    const asked: Record<string, unknown>[] = []
+    const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), { items: [] }) } as never
+    await fetchSheet(api, { chip: 'ALL', withdrawn: true }).catch(() => undefined)
+    await fetchSheet(api, { chip: 'ALL' }).catch(() => undefined)
+    expect(asked.map((query) => query.withdrawn)).toEqual(['true', undefined])
   })
 })

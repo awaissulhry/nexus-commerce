@@ -135,7 +135,8 @@ export function BulkApproveDialog({ model, actions }: { model: BulkApproveDialog
           <Banner tone="info" title={t('bulk.none')} />
         ) : (
           <>
-            <p className="fw-pwait-bulk-sub">{t('bulk.hint')}</p>
+            {/* FR-3 (R1 CUS-07): "open its photo or PDF first" only when one of the approvals has one (a file shows only then, above). */}
+            <p className="fw-pwait-bulk-sub">{t(model.rows.some((row) => row.files.length > 0) ? 'bulk.hint' : 'bulk.hintNoFiles')}</p>
             <ChangeReview label={t('bulk.listLabel')} items={items} selectedIds={[...model.ticked]} disabled={sending} onSelectionChange={(ids) => actions?.onTick?.(ids)} />
             {model.more ? (
               <p className="fw-pwait-bulk-sub">

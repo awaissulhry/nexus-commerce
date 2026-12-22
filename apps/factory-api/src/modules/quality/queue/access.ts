@@ -8,6 +8,7 @@ import type { Person } from '@nexus/factory-domain/quality/queue/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { inspectorOf, mayOn, signerOf, type Inspector } from '../final/access'
+import { incomingLotWhere } from '../incoming/lot-wall'
 import { workOrderWhere } from '../../production/work-orders/scope'
 
 /**
@@ -42,13 +43,14 @@ export function viewerOf(caller: Pick<CommandCaller, 'factoryContext'>): Viewer 
 
 /**
  * B-PR-06 (the brand wall): a final inspection follows its work order's customer; an in-process check on a work order too (a
- * check of a line names no customer); an incoming inspection judges a supplier's goods and names no customer.
+ * check of a line names no customer); an incoming inspection judges a supplier's goods and names no customer — FR-1g: unless
+ * its lot is a customer's own material (Lot.ownerPartyId): then it follows that customer, as incomingFor does.
  */
 function wallOf(viewer: Viewer, permission: Permission): object {
   const reach = { workOrder: { is: workOrderWhere(actorOf(viewer.context), permission) } }
   if (permission === PERMISSIONS.final.view) return reach
   if (permission === PERMISSIONS.inprocess.view) return { OR: [{ workOrderId: null }, reach] }
-  return {}
+  return incomingLotWhere(actorOf(viewer.context), permission)
 }
 
 /** The rows of a table the viewer may see with the permission (a tablet: its own site), narrowed to a company or site asked. */

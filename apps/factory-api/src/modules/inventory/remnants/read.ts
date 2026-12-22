@@ -1,16 +1,21 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addArea, isAreaUom, noArea, twoNumbersWords, withOtherUnit, type AreaUom, type TwoNumbers } from '@nexus/factory-domain/inventory/hides/area'
 import { INVENTORY_ISSUE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { MINIMUM_REMNANT, minimumRemnantIn, type RemnantState } from '@nexus/factory-domain/inventory/remnants/rules'
 import { minimumRemnantFor } from './size'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayAt, officeContextOf, stockContextOf, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, stockContextOf, assertWholeWarehouse, assertWholeAnywhere, assertWholeWarehouseList } from '../ledger/access'
 import { REMNANT_SELECT, type RemnantRow } from './lifecycle'
+// N33: the filter bar (the Hides page's, on its Remnants view).
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
+import { pickedColours } from '../stock/read-kit'
 
 /**
  * The remnants' reads (B-W2b-100; SCM-254; design warehouse.hides "Remnants" view and tile, floor.scan "remnant"): the list
@@ -77,19 +82,41 @@ export interface RemnantsQuery {
   readonly state?: RemnantState | 'all' | undefined
   /** A tag, or its start. */
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly cursor?: string | undefined
 }
 
+const sameWord = (value: string) => ({ equals: value, mode: 'insensitive' as const })
+
+/** N33: the bar of the Hides page as a where of the pieces, each field as a piece's row says it. */
+const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereInput =>
+  filterWhere<typeof HIDE_FILTERS, Prisma.RemnantWhereInput>(HIDE_FILTERS, asksOf(actor, HIDE_FILTERS, term), {
+    material: ({ values }) => ({ hide: { itemId: { in: [...values] } } }),
+    colour: ({ values }) => ({ hide: { lot: { itemColour: pickedColours(values) } } }),
+    lot: ({ values }) => ({ lotId: { in: [...values] } }),
+    // Its own grade when it has one, else the hide's.
+    grade: ({ values }) => ({ OR: values.flatMap((grade) => [{ grade: { code: sameWord(grade) } }, { gradeId: null, hide: { grade: sameWord(grade) } }]) }),
+    shade: ({ values }) => ({ OR: values.flatMap((shade) => [{ hide: { shadeGroup: { label: sameWord(shade) } } }, { hide: { shadeGroupId: null, shade: sameWord(shade) } }]) }),
+    place: ({ values }) => ({ locationId: { in: [...values] } }),
+    // A piece is a remnant: it has no state of a hide (full, partly cut …), so no piece answers it.
+    state: () => ({ id: { in: [] } }),
+    received: (ask) => dayWhere<Prisma.RemnantWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ hide: { lot: { receivedAt } } }), zone: BUSINESS_TIME_ZONE }),
+    thickness: (ask) => ({ hide: { thicknessMm: numberRange(ask) } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+
 /** GET /inventory/remnants: the site's tagged pieces, newest first, with the two numbers of the whole selection. */
 export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const state = query.state ?? 'IN_STOCK'
   const where: Prisma.RemnantWhereInput = {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.RemnantWhereInput,
       query.siteId ? { siteId: query.siteId } : {},
+      pieceBar(actorOf(context), query.f), // N33
       state === 'all' ? {} : { state },
       query.lotId ? { lotId: query.lotId } : {},
       query.hideId ? { hideId: query.hideId } : {},
@@ -122,9 +149,10 @@ export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) 
 /** GET /inventory/remnants/:remnantId: one piece, its history (audit rows, newest first). */
 export async function remnantRecord(caller: CommandCaller, remnantId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const row = isUuid(remnantId) ? await caller.withClient((client) => client.remnant.findUnique({ where: { id: remnantId }, select: PIECE_SELECT })) : null
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row)) throw new NotFoundError('Remnant not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, row) // FR-1f: at the piece's site
   return caller.withClient(async (client) => {
     const names = await namesOf(client, [row])
     const audit = await client.auditLog.findMany({
@@ -163,9 +191,10 @@ export async function remnantRecord(caller: CommandCaller, remnantId: string) {
 /** GET /inventory/remnants/lookup?code=: a scanned RM tag (office, or the floor at its own site), with its hide's tag. */
 export async function lookupRemnant(caller: CommandCaller, code: string): Promise<{ remnant: ReturnType<typeof pieceView> }> {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_ISSUE) // B-PR-10: the warehouse needs every customer
   const row = await caller.withClient((client) => client.remnant.findFirst({ where: { code: code.trim().toUpperCase() }, select: PIECE_SELECT }))
   if (!row || !mayAt(context, INVENTORY_ISSUE, row)) throw new NotFoundError('No remnant has this tag at your sites.')
+  assertWholeWarehouse(context, INVENTORY_ISSUE, row) // FR-1f: at the piece's site
   const names = await caller.withClient((client) => namesOf(client, [row]))
   return { remnant: pieceView(row, names.colours, names.workOrders) }
 }

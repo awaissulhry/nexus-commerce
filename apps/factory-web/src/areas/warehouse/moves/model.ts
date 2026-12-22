@@ -8,6 +8,11 @@ import type { DailyCan, SiteChoice } from '../stock/model'
 // B-W2b-327: the balance bridge (GET /inventory/why), posting days against entry days, adjustments waiting for a yes.
 import type { PostedLedgerQuery, PostedLedgerRow, WaitingAdjustment, Why } from '../stock/depth/api'
 import { periodFromDay } from '../stock/depth/model'
+// N33: the filter bar.
+import { MOVE_FILTERS, MOVE_TILE_FIELDS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 
 /** A ledger row with its posting day (B-W2b-314's fields; absent in older fixtures). */
 export type MoveRow = LedgerRow & Partial<Pick<PostedLedgerRow, 'postingDate' | 'postingDay'>>
@@ -18,7 +23,8 @@ export type MoveRow = LedgerRow & Partial<Pick<PostedLedgerRow, 'postingDate' | 
  * move open in its detail), the API's query, the tiles as saved filters, the running balance (the balance now less the
  * deltas of the newer rows above), and what a reversal shows before it is posted (the mirror move). B-W2a-64: the text
  * search across the ledger (`?q=`), write-offs as their own saved filter (`?writeOffs=yes`, the Write-offs tile), the
- * ledger's whole count, and when Write off… may start (one stock key, inventory.scrap).
+ * ledger's whole count, and when Write off… may start (one stock key, inventory.scrap). N33: the bar above the moves
+ * (`?f=`); one material, lot, place or site of it is the stock key itself, in the address term it always had.
  */
 
 export const PERIODS = ['7d', '30d', '90d', '365d', 'all'] as const
@@ -50,6 +56,8 @@ export interface MovesAddress {
   dated: 'back' | 'same' | null
   /** B-W2b-327 (design mv-approval): the adjustments waiting for a yes open (`?waiting=all`, or one request's id). */
   waiting: string | null
+  /** N33: what the bar asks beside the terms above (several materials, the day it happened …). */
+  f: string
 }
 
 /** A stock key is named (material, lot, hide or place): the ledger of that stock, whole by default. */
@@ -57,17 +65,66 @@ export const hasKey = (address: Pick<MovesAddress, 'item' | 'lot' | 'hide' | 'lo
 /** The key is one figure "why is it this number" explains: the site and the material at least. */
 export const explainsFigure = (address: Pick<MovesAddress, 'site' | 'item'>) => !!(address.site && address.item)
 
+const asks = (term: string, fields: readonly string[]) => parseTerm(term).clauses.some((clause) => fields.includes(clause.key))
+/** The period a ledger opens with: the last 30 days; the whole ledger once a stock key or the days themselves (N33) are asked. */
+export const openPeriod = (address: Pick<MovesAddress, 'item' | 'lot' | 'hide' | 'location' | 'f'>): Period => (hasKey(address) || asks(address.f, ['date']) ? 'all' : '30d')
+
+/** One value of these stays the address term it always had: the stock key, and the words the tiles and the links say. */
+const KEY_BAR = addressBar<typeof MOVE_FILTERS, MovesAddress>(MOVE_FILTERS, {
+  single: { site: 'site', material: 'item', lot: 'lot', place: 'location', note: 'note', reversed: 'reversed', dated: 'dated' },
+})
+const barTerm = (address: MovesAddress): string => {
+  const term = KEY_BAR.term(address)
+  return address.reasons.length > 0 && !asks(term, ['reason']) ? withAsk(term, 'reason', { kind: 'choice', values: address.reasons }) : term
+}
+/** A term as the address says it. Several reasons always had their own term (`?reasons=A,B`). */
+const addressed = (address: MovesAddress, term: string): Partial<MovesAddress> => {
+  const reasons = valuesIn(MOVE_FILTERS, term, 'reason') as readonly MoveReason[]
+  return { ...KEY_BAR.change(address, reasons.length > 0 ? withoutField(term, 'reason') : term), reasons: [...reasons] }
+}
+
+export const MOVE_BAR = {
+  /** What the bar shows: the stock key and the older words of the address are fields of it. */
+  term: barTerm,
+  /**
+   * The bar changed. Another material takes the colour of the one before out (another lot, its hide). Its days and the period never
+   * cut each other in silence: days asked open the whole ledger, days taken out open the period again.
+   */
+  change(address: MovesAddress, next: string): Partial<MovesAddress> {
+    const said = addressed(address, next)
+    const item = !!address.item && said.item !== address.item
+    const lot = !!address.lot && said.lot !== address.lot
+    const days = asks(next, ['date'])
+    return {
+      ...said,
+      ...(item ? { colour: null } : {}),
+      ...(lot || (item && said.item) ? { hide: null } : {}),
+      ...(days === asks(address.f, ['date']) ? {} : { period: days ? 'all' : openPeriod({ ...address, ...said }) }),
+    }
+  },
+  /** A tile pressed: its own filter, without what the bar says of the same fields. Pressed again: without it. */
+  tile(address: MovesAddress, tile: MoveTile): Partial<MovesAddress> {
+    const f = MOVE_TILE_FIELDS.reduce<string>((term, field) => withoutField(term, field), address.f)
+    return tileActive(tile, address) ? { reasons: [], reversed: null, writeOffs: null, period: openPeriod(address) } : { ...tileFilter(tile), f }
+  },
+}
+
+/** What the tiles count under: the stock the list shows, and the bar (the API leaves out the fields the tiles pick themselves). */
+export const underTiles = (address: MovesAddress) => ({ itemColourId: address.colour, hideId: address.hide, f: MOVE_BAR.term(address) || null })
+
 export function movesAddressOf(params: { get(name: string): string | null } | null): MovesAddress {
   const get = (name: string) => params?.get(name) || null
   const reasons = (get('reasons') ?? '').split(',').filter((reason): reason is MoveReason => (MOVE_REASONS as readonly string[]).includes(reason))
-  const key = { item: get('item'), lot: get('lot'), hide: get('hide'), location: get('location') }
   const period = get('period')
-  return {
+  const read: MovesAddress = {
     site: get('site'),
-    ...key,
+    item: get('item'),
+    lot: get('lot'),
+    hide: get('hide'),
+    location: get('location'),
     colour: get('colour'),
     reasons,
-    period: period && (PERIODS as readonly string[]).includes(period) ? (period as Period) : hasKey(key) ? 'all' : '30d',
+    period: '30d',
     note: get('note') === 'with' ? 'with' : get('note') === 'without' ? 'without' : null,
     reversed: get('reversed') === 'yes' ? 'yes' : get('reversed') === 'no' ? 'no' : null,
     q: (get('q') ?? '').trim().slice(0, 80),
@@ -76,14 +133,19 @@ export function movesAddressOf(params: { get(name: string): string | null } | nu
     by: get('by') === 'posting' ? 'posting' : 'entry',
     dated: get('dated') === 'back' ? 'back' : get('dated') === 'same' ? 'same' : null,
     waiting: get('waiting'),
+    f: termOfAddress(params),
   }
+  // N33: one material, lot … said in the bar's term is the stock key, however the link was written.
+  const address: MovesAddress = read.f ? { ...read, ...addressed(read, barTerm(read)) } : read
+  return { ...address, period: period && (PERIODS as readonly string[]).includes(period) ? (period as Period) : openPeriod(address) }
 }
 
 export function movesQueryString(address: MovesAddress): string {
   const query = new URLSearchParams()
   for (const name of ['site', 'item', 'colour', 'lot', 'hide', 'location'] as const) if (address[name]) query.set(name, address[name]!)
   if (address.reasons.length > 0) query.set('reasons', address.reasons.join(','))
-  if (address.period !== (hasKey(address) ? 'all' : '30d')) query.set('period', address.period)
+  if (address.f) query.set('f', address.f)
+  if (address.period !== openPeriod(address)) query.set('period', address.period)
   if (address.note) query.set('note', address.note)
   if (address.reversed) query.set('reversed', address.reversed)
   if (address.q.trim()) query.set('q', address.q.trim())
@@ -120,6 +182,7 @@ export function ledgerQueryOf(address: MovesAddress, now: Date, cursor: string |
     limit,
     q: address.q.trim() || null,
     writeOffs: address.writeOffs === 'yes' ? true : null,
+    f: address.f || null,
   }
 }
 
@@ -142,7 +205,8 @@ export function tileFilter(tile: MoveTile): Partial<MovesAddress> | null {
 export function tileActive(tile: MoveTile, address: MovesAddress): boolean {
   const filter = tileFilter(tile)
   if (!filter) return false
-  return filter.period === address.period && (filter.reasons ?? []).join(',') === address.reasons.join(',') && (filter.reversed ?? null) === address.reversed && (filter.writeOffs ?? null) === address.writeOffs
+  if (asks(address.f, MOVE_TILE_FIELDS)) return false // N33: the bar says more of the tile's own fields
+  return filter.period === address.period && (filter.reasons ?? []).join(',') === address.reasons.join(',') && (filter.reversed ?? null) === address.reversed && address.note === null && (filter.writeOffs ?? null) === address.writeOffs
 }
 
 export function tileCount(tile: MoveTile, counts: LedgerCounts | null): number | null {

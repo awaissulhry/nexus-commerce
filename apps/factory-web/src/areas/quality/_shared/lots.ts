@@ -51,6 +51,9 @@ export interface LotQuery {
   readonly status?: LotStatus | null
   /** QUARANTINE or BLOCKED (not usable). */
   readonly onHold?: boolean
+  /** N33: any of these suppliers; at any of these sites. */
+  readonly supplierIds?: readonly string[]
+  readonly siteIds?: readonly string[]
   readonly q?: string | null
   readonly limit?: number
 }
@@ -61,6 +64,8 @@ export async function listLots(api: ApiClient, query: LotQuery, signal?: AbortSi
     query: {
       ...(query.status ? { status: query.status } : {}),
       ...(query.onHold ? { onHold: 'true' } : {}),
+      ...(query.supplierIds ? { supplierIds: query.supplierIds.join(',') } : {}),
+      ...(query.siteIds ? { siteIds: query.siteIds.join(',') } : {}),
       ...(query.q?.trim() ? { q: query.q.trim() } : {}),
       limit: query.limit ?? 50,
     },

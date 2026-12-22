@@ -110,6 +110,13 @@ describe('the search', () => {
     expect(await ids_('view=roles')).toEqual([ids.late])
     expect(await ids_('from=2026-11-02T10:30:00Z&to=2026-11-02T11:00:00Z')).toEqual([ids.price, ids.sibling].sort())
     expect(await ids_(`companyId=${companyTwo}`)).toEqual([ids.other])
+    // N33: the bar asks the same on the server, beside the older terms.
+    const bar = (f: string) => ids_(`f=${encodeURIComponent(f)}`)
+    expect(await bar(`who:${lucia}`)).toEqual([ids.lucia])
+    expect(await bar('area:quotes')).toEqual([ids.price, ids.sibling, ids.lucia].sort())
+    expect(await bar(`company:${companyTwo}`)).toEqual([ids.other])
+    expect(await bar('recordType:RoleAssignment;when>=2026-11-02;when<=2026-11-02')).toEqual([ids.late])
+    expect((await get('auditor', '/audit/search?f=nope:X')).statusCode).toBe(400)
   })
 
   it('an address: the rows of the people signed in from it while their session lived', async () => {
@@ -166,7 +173,9 @@ describe('the timeline shows the field lines between the comments', () => {
 describe('the export of a search', () => {
   it('reads the same rows as the screen, from the page’s address', async () => {
     const query = auditSearchExport.query(new URLSearchParams('area=quotes&who=' + marco))
-    expect(query).toEqual({ action: 'quotes.', actorId: marco })
+    // N33: the page's older `who` and `area` reach the export as the bar's term (who → actorId, area → action starts with "quotes."):
+    // the same rows as before, as the next lines read them.
+    expect(query).toEqual({ f: `who:${marco};area:quotes` })
     const caller = callerFor(database, { ...SESSIONS.auditor!, requestId: 'test-export' } as never)
     const page = await auditSearchExport.read(caller, query, null, 10)
     expect((page.rows as Entry[]).map((entry) => entry.id).sort()).toEqual([ids.price, ids.sibling].sort())

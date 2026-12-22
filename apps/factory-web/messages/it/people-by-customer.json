@@ -83,5 +83,10 @@
   "role": {
     "SALES": "Vendite",
     "DESIGNER": "Designer"
+  },
+  "filter": {
+    "OTHER": "Altro ruolo",
+    "nobody": "Non lavora per nessuno",
+    "work": "Tipo di lavoro"
   }
 }

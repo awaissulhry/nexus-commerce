@@ -98,6 +98,8 @@ export interface ProjectQuery {
   readonly seasonCode?: string | null
   readonly target?: ApiTarget | null
   readonly q?: string | null
+  /** N33: the list's filter bar. */
+  readonly f?: string | null
   readonly sort?: ApiSort | null
   readonly cursor?: string | null
   readonly limit?: number
@@ -115,6 +117,7 @@ export function listProjects(api: ApiClient, query: ProjectQuery, signal?: Abort
       seasonCode: query.seasonCode?.trim() || undefined,
       target: query.target ?? undefined,
       q: query.q?.trim() || undefined,
+      f: query.f || undefined,
       sort: query.sort ?? undefined,
       cursor: query.cursor ?? undefined,
       limit: query.limit ?? 50,

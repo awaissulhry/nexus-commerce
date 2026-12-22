@@ -34,11 +34,12 @@ export const STATE_TONE: Readonly<Record<JobState, Tone>> = {
   CANCELLED: 'neutral',
 }
 
-/** The list's address: `?chip=` (left out for the API's own default) and `?q=`. */
-export function listQuery(chip: JobChip | null, q: string): string {
+/** The list's address: `?chip=` (left out for the API's own default), `?q=` and the filter bar's `?f=` (N33 F3). */
+export function listQuery(chip: JobChip | null, q: string, f = ''): string {
   const search = new URLSearchParams()
   if (chip) search.set('chip', chip)
   if (q.trim()) search.set('q', q.trim())
+  if (f.trim()) search.set('f', f.trim())
   const text = search.toString()
   return text ? `?${text}` : ''
 }

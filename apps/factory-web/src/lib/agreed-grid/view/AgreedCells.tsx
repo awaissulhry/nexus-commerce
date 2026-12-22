@@ -1,9 +1,10 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Check, Hourglass, Lock, MessageSquare, Plus, Send, X } from 'lucide-react'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
+
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -65,7 +66,7 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
   if (!row) return null
   return (
     <span className="fw-agr-id">
-      <Thumbnail src={row.product.picture?.url ?? null} alt={row.product.name} hoverPreview={false} />
+      <StoreThumbnail src={row.product.picture?.url ?? null} alt={row.product.name} hoverPreview={false} />
       <span className="fw-agr-strong fw-agr-ell" title={`${row.product.code} · ${row.product.name}`}>
         {row.product.name}
       </span>
@@ -262,7 +263,7 @@ function WishField({ ctx, row, cell, busy }: { ctx: AgreedContext; row: AgreedRo
         size="xs"
         affix="outside"
         prefix="€"
-        className="fw-agr-num"
+        className="fw-agr-num fw-money-input"
         fieldClassName="fw-agr-field"
         value={text}
         placeholder={t('cell.wish')}
@@ -328,7 +329,7 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
       size="xs"
       affix="outside"
       prefix="€"
-      className="fw-agr-num"
+      className="fw-agr-num fw-money-input"
       fieldClassName="fw-agr-field"
       value={text}
       placeholder={placeholder}

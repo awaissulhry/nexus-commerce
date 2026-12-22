@@ -307,9 +307,12 @@ describe('split one order into several shipments (LOG-005)', () => {
     await promise(ids.blkLine, '54', plusDays(today(), 10))
     const preview = await ok('viewer', 'GET', `/shipping/shipments/${ids.s1}/split`)
     expect(preview.rules[0]).toMatchObject({ rule: 'PROMISE_DATE', stays: plusDays(today(), 3), shipments: [expect.objectContaining({ shipBy: plusDays(today(), 10), garments: 1 })] })
+    // Box labels (2026-12-22): the values typed for its label go with the garments, by the rule too.
+    await admin(`UPDATE "Shipment" SET "markValues" = '{"season": "SS27"}' WHERE id = $1`, [ids.s1])
     const split = await ok('warehouse', 'POST', `/shipping/shipments/${ids.s1}/split-by-rule`, { rule: 'PROMISE_DATE' }, 201)
     expect(split.shipments).toHaveLength(1)
     ids.s1b = split.shipments[0].id
+    expect(await admin(`SELECT "markValues" FROM "Shipment" WHERE id = ANY($1::uuid[])`, [[ids.s1, ids.s1b]])).toEqual([{ markValues: { season: 'SS27' } }, { markValues: { season: 'SS27' } }])
     expect(split.shipments[0].lines.map((line: Json) => line.size)).toEqual(['54'])
     expect(split.from.lines.map((line: Json) => line.size)).toEqual(['52'])
     await refusedFor('warehouse', 'POST', `/shipping/shipments/${ids.s1}/split-by-rule`, { rule: 'PROMISE_DATE' }, 'ONE_DAY')
@@ -416,6 +419,71 @@ describe('search and history (LOG-120)', () => {
     const shipped = (await admin<{ day: string }>(`SELECT to_char("shippedAt" AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS day FROM "Shipment" WHERE id = $1`, [shippingA.shipmentId]))[0]!.day
     const history = await ok('viewer', 'GET', `/shipping/queue/search?shippedFrom=${shipped}&shippedTo=${shipped}`)
     expect(history.shipments.map((row: Json) => row.id)).toEqual([shippingA.shipmentId])
+  })
+})
+
+describe('N33: the filter bar above every grid of Shipments (`?f=`) and its choices', () => {
+  const term = (f: string) => encodeURIComponent(f)
+  const idsOf = (answer: Json) => (answer.shipments as Json[]).map((row) => row.id)
+
+  it('asks the worked-out ship-by day, the carrier and the order of every shipment; Ship today\'s cards count what their press shows', async () => {
+    const late = idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term('shipBy:late')}`))
+    expect(late).toContain(ids.s2)
+    expect(late).not.toContain(ids.s2b)
+    // What left has no ship-by day any more.
+    expect(late).not.toContain(shippingA.shipmentId)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term('carrier:SENDER')}`))).toContain(ids.s2b)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term(`order:${shippingA.quality.production.salesOrderId};status:SHIPPED`)}`))).toEqual([shippingA.shipmentId])
+    const whole = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}`)
+    const own = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term('carrier:SENDER')}`)
+    expect(own.shipments.every((row: Json) => row.carrierKey === 'SENDER')).toBe(true)
+    // The bar's carriers leave the cards (each is one); every other field narrows them, and a card's number is the rows of its press.
+    expect(own.carriers).toEqual(whole.carriers)
+    expect(own.tiles).toEqual(whole.tiles)
+    const bar = `shipBy:late;customer:${ids.party}`
+    const late2 = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term(bar)}`)
+    expect(late2.tiles.dueToday).toBe(late2.shipments.length)
+    expect(late2.tiles.dueToday).toBeLessThanOrEqual(whole.tiles.dueToday)
+    for (const card of late2.carriers as Json[]) {
+      const pressed = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term(`${bar};carrier:${card.key}`)}`)
+      expect(pressed.shipments).toHaveLength(card.shipments)
+    }
+    expect((await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term('status:SHIPPED')}`)).carriers).toEqual([])
+    expect((await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('shipBy:late')}`)).truncated).toBe(false)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('shipBy:late')}`))).toContain(ids.s2)
+    expect((await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('carrier:none')}`)).notPlanned).toEqual([])
+    expect((await refused('viewer', 'GET', `/shipping/shipments?f=${term('colour:red')}`, undefined, 400)).issues[0].path).toContain('query/f')
+  })
+
+  it('Ready to ship: the day promised, the site and the order are asked before the page is cut; a carrier finds no order on no shipment', async () => {
+    const all = (await ok('viewer', 'GET', '/shipping/ready')).orders as Json[]
+    const late = all.filter((order) => order.shipBy && order.shipBy.day < today()).map((order) => order.salesOrderId)
+    expect(late.length).toBeGreaterThan(0)
+    const asked: string[] = []
+    let cursor: string | null = null
+    // One order a page: the late ones come one after another, never an empty page before the last.
+    do {
+      const page: Json = await ok('viewer', 'GET', `/shipping/ready?limit=1&f=${term('shipBy:late')}${cursor ? `&cursor=${cursor}` : ''}`)
+      asked.push(...page.orders.map((order: Json) => order.salesOrderId))
+      cursor = page.nextCursor
+    } while (cursor)
+    expect(asked).toEqual(late)
+    expect((await ok('viewer', 'GET', `/shipping/ready?f=${term(`order:${late[0]};site:${A.siteA1}`)}`)).orders.map((order: Json) => order.salesOrderId)).toEqual([late[0]])
+    expect((await ok('viewer', 'GET', `/shipping/ready?f=${term('carrier:SENDER')}`)).orders).toEqual([])
+    const orders = ((await ok('viewer', 'GET', '/list-filters/warehouse.ready-to-ship/order')).choices as Json[]).map((choice) => choice.value)
+    expect(orders).toEqual(expect.arrayContaining(all.map((order) => order.salesOrderId)))
+    expect(((await ok('companyB', 'GET', '/list-filters/warehouse.ready-to-ship/order')).choices as Json[]).map((choice) => choice.value)).not.toContain(late[0])
+  })
+
+  it('offers only the customers, orders, carriers and sites of the shipments the person reads', async () => {
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/warehouse.shipments/${field}`)).choices as Json[]).map((choice) => choice.value)
+    expect(await choices('viewer', 'order')).toContain(shippingA.quality.production.salesOrderId)
+    expect(await choices('viewer', 'carrier')).toContain('SENDER')
+    expect(await choices('viewer', 'site')).toContain(A.siteA1)
+    // Company A's order and site are no choice for company B's reader.
+    expect(await choices('companyB', 'order')).not.toContain(shippingA.quality.production.salesOrderId)
+    expect(await choices('companyB', 'site')).not.toContain(A.siteA1)
+    expect(idsOf(await ok('companyB', 'GET', `/shipping/shipments?f=${term('shipBy:late')}`))).toEqual([])
   })
 })
 

@@ -289,6 +289,8 @@ model Team {
   // owb-fl-lm4 baskets.prisma, andon.prisma (S5 LM round): its leader's "People missing today" per day, its asks to the office.
   dayMissing           TeamDayMissing[]     @relation("TeamDayMissingTeam")
   helpCalls            HelpCall[]           @relation("HelpCallTeam")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N24): its own room (one per team).
+  rooms                TeamRoom[]           @relation("TeamRoomTeam")
 
   @@unique([tenantId, siteId, code])
   // The target of the members' and loans' tenant- and site-safe references.

@@ -195,6 +195,8 @@ export function useAskMany(setup: AskSetup): {
   const impactPending = !!state && rulesRead && !formProblem && possibleIds.length > 0 && state.impactKey !== formKey
   const commonFacts = { ...facts, busy: state?.phase === 'saving' }
   const held = live && state ? (impactPending ? t('bulk.ask.held.reading') : askHeldOf(live, formProblem ? formProblem : null, commonFacts, (key, params) => t(key, { max: BULK_REASON_MAX, ...(params ?? {}) }))) : null
+  // PR-6: while a read runs (the rules, or the impact of what was just typed) the review says so in its own line, not only on Send.
+  const reading = !!live && (impactPending || live.reading)
 
   const save = () => {
     if (!state || state.phase !== 'ready' || !live || held) return
@@ -263,6 +265,7 @@ export function useAskMany(setup: AskSetup): {
           doneLine: state.counts ? (state.undoLine ? { line: state.undoLine, tone: state.undo === 'done' ? 'success' : 'warning' } : doneLineOf({ done: 0, asked: state.counts.asked, not: state.counts.not }, t)) : null,
           save: askSaveOf(shown, t),
           held: state.phase === 'ready' ? held : null,
+          reading: state.phase === 'ready' && reading,
           problem: state.phase === 'done' ? null : state.problem,
           undo: state.phase === 'done' && state.batchId && state.undo !== 'done' && (state.counts?.asked ?? 0) > 0 ? { busy: state.undo === 'busy' } : null,
         }

@@ -232,7 +232,7 @@ export async function handover(app: FastifyInstance, request: FastifyRequest, us
     assigned,
     alone: alone.map((task) => {
       const words = labels.get(task.id)?.words
-      const view = taskView({ ...task, recordLabel: words ? words[locale] : task.recordLabel }, now, undefined, words)
+      const view = taskView({ ...task, recordLabel: words ? words[locale] : task.recordLabel }, now, undefined, words, 'PORTAL') // PR-5: the partner's "voi"
       return { id: view.id, kind: view.kind, words: view.words, record: view.record, dueAt: view.dueAt }
     }),
     colleagues,

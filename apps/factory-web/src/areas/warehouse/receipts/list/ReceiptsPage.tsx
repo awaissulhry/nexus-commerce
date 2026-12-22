@@ -10,8 +10,8 @@ import { buyingCan, csvOf, part, phrase, readProblem, startOfDayIn, type Part } 
 import { EVERY_COMPANY, useSheetImport } from '../../../products/styles/import/sheet-import'
 import { hideListSummary, type HideListSummary } from '../daily-api'
 import { dailyCan, hideListHeld, NAMESPACE, readSay } from '../daily-model'
-import { countReceipts, expectedLines, listReceipts, type ReceiptCounts } from '../api'
-import { receiptQuery, receiptViewOf, type ReceiptsListModel, type ReceiptView } from '../model'
+import { countReceipts, expectedPage, listReceipts, type ReceiptCounts } from '../api'
+import { addressOf, addressText, RECEIPT_BAR, receiptQuery, type ReceiptsAddress, type ReceiptsListModel } from '../model'
 import { ReceiptsListView } from './view/ReceiptsListView'
 // B-W2b-182 (SCM-110): the inbound board and its switch.
 import { InboundBoard, useInboundOn } from '../inbound/InboundBoard'
@@ -21,7 +21,7 @@ const TIME_ZONE = 'Europe/Rome'
 
 /**
  * `/w/<company>/warehouse/receipts` (SCR-063): the view (`?view=expected|posted|today|waiting|reversed|all`, the API's
- * `?status=` too) and the search (`?q=`) in the address; the receipts 50 a page with "Show more", the order lines still
+ * `?status=` too), the search (`?q=`) and the filter bars (N33: `?f=` of the receipts, `?f2=` of the expected lines) in the address; the receipts 50 a page with "Show more", the order lines still
  * to receive (inventory.receive), the tiles' counts, and live inventory.receipt_* and purchase_order.* events behind
  * "N updates · Show". Receive opens the receiving page (`/warehouse/receipts/new?order=…`).
  */
@@ -44,43 +44,48 @@ function ReceiptsContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/warehouse\/receipts\/?$/, '')
   const can = useMemo(() => buyingCan(session.permissions), [session.permissions])
-  const view = receiptViewOf(params, can.receive)
-  const q = params?.get('q') ?? ''
+  const asked = params?.toString() ?? ''
+  const address = useMemo(() => addressOf(new URLSearchParams(asked), can.receive), [asked, can.receive])
+  const { view, q, f2 } = address
+  // N33: the receipts' filter bar, and without its status for the tiles (each picks its own); `f2` is the expected lines' bar.
+  const f = RECEIPT_BAR.term(address)
+  const countsTerm = RECEIPT_BAR.counts(address)
   const postedFrom = useMemo(() => startOfDayIn(TIME_ZONE), [])
 
   const [rows, setRows] = useState<ReceiptsListModel['rows']>({ items: null, more: false, problem: null })
   const [expected, setExpected] = useState<ReceiptsListModel['expected']>({ items: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
+  const [expectedCursor, setExpectedCursor] = useState<string | null>(null)
   const [counts, setCounts] = useState<ReceiptCounts | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<ReceiptsListModel['notice']>(null)
   const readId = useRef(0)
+  const countsId = useRef(0)
+  const expectedId = useRef(0)
 
-  const address = useCallback(
-    (next: { view?: ReceiptView; q?: string }) => {
-      const query = new URLSearchParams()
-      const nextView = next.view ?? view
-      const nextQ = next.q ?? q
-      query.set('view', nextView)
-      if (nextQ.trim()) query.set('q', nextQ.trim())
-      return `${pathname}?${query.toString()}`
-    },
-    [pathname, view, q],
-  )
+  const go = (next: Partial<ReceiptsAddress>) => router.replace(addressText(pathname, { ...address, ...next }), { scroll: false })
 
   const loadCounts = useCallback(() => {
-    countReceipts(api, postedFrom)
-      .then(setCounts)
-      .catch(() => setCounts(null))
-  }, [api, postedFrom])
+    const id = ++countsId.current
+    countReceipts(api, postedFrom, q, countsTerm)
+      .then((next) => id === countsId.current && setCounts(next))
+      .catch(() => id === countsId.current && setCounts(null))
+  }, [api, postedFrom, q, countsTerm])
 
+  // N33: the search and the bar ask every open order (the screen searched the first orders read); an older answer is never shown.
   const loadExpected = useCallback(() => {
     if (!can.receive) return
-    expectedLines(api, {})
-      .then((items) => setExpected({ items, problem: null }))
-      .catch((error: unknown) => setExpected({ items: null, problem: readProblem(error) }))
-  }, [api, can.receive])
+    const id = ++expectedId.current
+    expectedPage(api, { q, f: f2, cursor: null })
+      .then((page) => {
+        if (id !== expectedId.current) return
+        setExpected({ items: page.lines, more: page.nextCursor !== null, problem: null })
+        setExpectedCursor(page.nextCursor)
+      })
+      .catch((error: unknown) => id === expectedId.current && setExpected({ items: null, problem: readProblem(error) }))
+  }, [api, can.receive, q, f2])
+  useEffect(() => setExpected({ items: null, problem: null }), [q, f2])
 
   const load = useCallback(async () => {
     if (!can.stockView) return
@@ -93,7 +98,7 @@ function ReceiptsContainer() {
       return
     }
     try {
-      const page = await listReceipts(api, receiptQuery(view, q, postedFrom))
+      const page = await listReceipts(api, receiptQuery(view, q, postedFrom, null, f))
       if (id !== readId.current) return
       setRows({ items: page.receipts, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -103,7 +108,7 @@ function ReceiptsContainer() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, can.stockView, view, q, postedFrom, loadCounts, loadExpected])
+  }, [api, can.stockView, view, q, f, postedFrom, loadCounts, loadExpected])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -111,15 +116,27 @@ function ReceiptsContainer() {
   }, [load])
 
   const more = useCallback(async () => {
-    if (!cursor) return
+    const at = view === 'expected' ? expectedCursor : cursor
+    if (!at) return
+    const read = view === 'expected' ? expectedId : readId
+    const id = read.current // N33: a page of the old filter never comes under the new one
     try {
-      const page = await listReceipts(api, receiptQuery(view, q, postedFrom, cursor))
+      if (view === 'expected') {
+        const page = await expectedPage(api, { q, f: f2, cursor: at })
+        if (id !== read.current) return
+        setExpected((current) => ({ items: [...(current.items ?? []), ...page.lines], more: page.nextCursor !== null, problem: null }))
+        setExpectedCursor(page.nextCursor)
+        return
+      }
+      const page = await listReceipts(api, receiptQuery(view, q, postedFrom, at, f))
+      if (id !== read.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.receipts.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== read.current) return
       setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
     }
-  }, [api, cursor, view, q, postedFrom])
+  }, [api, cursor, expectedCursor, view, q, f, f2, postedFrom])
 
   // Live: a receipt posted or reversed, or an order's state moved: the tiles and the expected lines follow at once, the
   // receipts wait behind "N updates · Show" (rows never move under the cursor).
@@ -202,6 +219,7 @@ function ReceiptsContainer() {
     q,
     rows,
     expected,
+    term: view === 'expected' ? f2 : f,
     counts,
     asOf,
     live,
@@ -216,8 +234,10 @@ function ReceiptsContainer() {
       model={model}
       inbound={{ menu: <InboundMenu on={inbound.on !== false} onToggle={inbound.toggle} />, section: can.stockView && inbound.on === true ? <InboundBoard on prefix={prefix} /> : null }}
       actions={{
-        onView: (next) => router.replace(address({ view: next })),
-        onSearch: (next) => router.replace(address({ q: next })),
+        onView: (next) => go(RECEIPT_BAR.view(address, next)),
+        onFilter: (term) => go(view === 'expected' ? { f2: term } : RECEIPT_BAR.change(address, term)), // N33
+        onClear: () => go(view === 'expected' ? { q: '', f2: '' } : { view: 'all', q: '', f: '' }),
+        onSearch: (next) => go({ q: next }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

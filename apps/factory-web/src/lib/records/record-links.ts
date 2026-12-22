@@ -256,7 +256,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   TechnicalFile: '/compliance/techfiles/[id]',
   EvidencePack: '/compliance/techfiles/pack?pack=[id]',
   // B-W2b-307 Home › Approvals (SCR-030): a request of the approval engine opens its review in the inbox (Today, the bell).
-  ApprovalTask: '/home/approvals?open=[id]',
+  // FR-6 (R2 #11): it says it is one (`&as=task`): the inbox asks it as a task only, never as a customer request or a change.
+  ApprovalTask: '/home/approvals?open=[id]&as=task',
   // B-W2b-377: a supplier's bank change request opens the supplier's Bank details tab (the request's parent: its party).
   SupplierBank: '/purchasing/suppliers/[id]?tab=bank',
   // B-W2b-322 Sales › Inquiries (SCR-105): an inquiry opens its full page (the list opens it in its DetailModal, `?open=`).
@@ -295,7 +296,7 @@ export const LIST_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // The quote list (SCR-034) reads `status` and `q` as the API does; the approvals queue (SCR-030) reads `view`.
   '/sales/quotes': '/sales/quotes',
   '/sales/quote-approvals': '/home/approvals',
-  // The order list (SCR-038) reads the API's own filters from the address (`?late=true`, `?deposit=OPEN`, `?status=`).
+  // Sales › Orders is the office's Orders sheet: it reads its own terms only — an API filter becomes one of them (PAGE_TERMS).
   '/sales/orders': '/sales/orders',
   // B-W2a-79: the report library (SCR-104).
   '/reports': '/home/reports',
@@ -502,15 +503,70 @@ export function recordAddress(record: RecordRef, built: ReadonlySet<string>): st
   return `/records/${encodeURIComponent(record.type)}/${encodeURIComponent(record.id)}${qs ? `?${qs}` : ''}`
 }
 
+// ---- Video fix PR-1 (O2): the Orders sheet's own terms --------------------------------------------------------------------------
+
+/** The sheet's tabs that keep exactly one state of an order (office-sheet SHEET_LIFE_KEEPS: confirmed, production, ready). */
+const SHEET_TABS: Readonly<Record<string, string>> = Object.freeze({ CONFIRMED: 'confirmed', IN_PRODUCTION: 'production', READY: 'ready' })
+
 /**
- * The web page of an API list with its query (`/sales/orders` + `{ late: 'true' }`), or null while no page shows that
- * list (a link to a page that does not exist is never drawn).
+ * FR-11 (fix round 2026-12-21, R2 #4–#5): the doors that count orders by their FACTS (Today's flow strip and deposit panel, Sales reports'
+ * backlog) → the sheet's door terms (factory-domain views/filters/lists/sales ORDER_SHEET_FILTERS `deposit` and `stage`), which the API asks
+ * of the same facts: each opens exactly the orders it counted. Exact queries only: a query with anything more opens no page.
+ */
+const SHEET_DOORS: ReadonlyArray<readonly [Readonly<Record<string, string>>, string]> = [
+  [{ status: 'CONFIRMED', deposit: 'OPEN' }, 'stage:deposit'], // the flow's "Waiting for deposit"
+  [{ deposit: 'OPEN' }, 'deposit:open'], // Today's "Which orders wait for their deposit?" (any step)
+  [{ status: 'PARTLY_SHIPPED' }, 'stage:partly'],
+  [{ status: 'SHIPPED' }, 'stage:shipped'],
+  [{ open: 'true' }, 'stage:open'], // the open orders (OPEN_STATUSES): Sales reports' backlog
+]
+
+const sameQuery = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean => {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => b[key] === a[key])
+}
+
+/**
+ * Sales › Orders is the office's Orders sheet (areas/sales/orders/list/office-sheet): it reads only its own terms — `life` (a tab), `q`,
+ * `view`, `withdrawn`, `party`, `new` and the filter bar's `f` (use-office-sheet.ts) — never GET /sales/orders' own filters. A door made
+ * from that list (Today's "See all", the flow strip's stages, a number's list) opens the sheet with the term that shows those orders; a
+ * filter the sheet has nothing for opens no page (null: never a "See all" that shows other orders than it names).
+ *   late=true                                  → f=promised:late (the bar's Promised · Late: the API's same rule, orders.ts lateWhere)
+ *   status=CONFIRMED · IN_PRODUCTION · READY   → life=confirmed · production · ready (the sheet's tabs)
+ *   status=CONFIRMED & deposit=OPEN            → f=stage:deposit (FR-11: Confirmed by the facts, its deposit open)
+ *   deposit=OPEN                               → f=deposit:open (FR-11: an open deposit, at any step)
+ *   status=PARTLY_SHIPPED · SHIPPED            → f=stage:partly · stage:shipped (FR-11: by the facts, under All)
+ *   open=true                                  → f=stage:open (FR-11: the open orders by the facts)
+ *   any other, or one of these with more       → null
+ */
+export function orderSheetTermsOf(query: Readonly<Record<string, string>>): Readonly<Record<string, string>> | null {
+  const entries = Object.entries(query)
+  if (entries.length === 0) return {}
+  const door = SHEET_DOORS.find(([asked]) => sameQuery(asked, query))
+  if (door) return { f: door[1] }
+  if (entries.length > 1) return null
+  const [name, value] = entries[0]!
+  if (name === 'late' && value === 'true') return { f: 'promised:late' }
+  const tab = name === 'status' ? SHEET_TABS[value] : undefined
+  return tab ? { life: tab } : null
+}
+
+/** API list → the web page's own terms of its filter (null: the page has no filter for it); a list not here reads the API's own terms. */
+const PAGE_TERMS: Readonly<Record<string, (query: Readonly<Record<string, string>>) => Readonly<Record<string, string>> | null>> = Object.freeze({ '/sales/orders': orderSheetTermsOf })
+
+/**
+ * The web page of an API list with its query (`/sales/quotes` + `{ status: 'SENT' }`), or null while no page shows that list (a link to
+ * a page that does not exist is never drawn). Video fix PR-1 (O2): a page with terms of its own gets them (`/sales/orders` + `{ late:
+ * 'true' }` → `/sales/orders?f=promised%3Alate`), or null when it has no filter for the query.
  */
 export function listAddress(apiList: string | null, query: Readonly<Record<string, string>> | null, built: ReadonlySet<string>): string | null {
   if (apiList === null) return null
   const page = LIST_PAGES[apiList]
   if (!page || !isBuilt(page, built)) return null
-  const qs = new URLSearchParams(query ?? {}).toString()
+  const own = PAGE_TERMS[apiList]
+  const terms = own ? own(query ?? {}) : (query ?? {})
+  if (terms === null) return null
+  const qs = new URLSearchParams(terms).toString()
   return `${page}${qs ? `?${qs}` : ''}`
 }
 

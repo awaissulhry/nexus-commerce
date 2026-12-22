@@ -14,14 +14,15 @@ import {
 } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
 import { retainFilesInCommand } from '../../../platform/files/files'
-import type { CertificateDetail, CertificateView, CoverageView } from './contract'
+import type { CertificateDetail, CertificateView, CoverageView, ListedCertificate } from './contract'
+import { itemBrandWhere, optionalStyleWall } from '../../product/styles/store'
 import { bodyNumberKept, inWords } from '../certificates-depth/guarded'
 
 /**
@@ -96,6 +97,22 @@ export const COVERAGE_SELECT = {
 } as const satisfies Prisma.CertificateCoverageSelect
 export type CoverageRow = Prisma.CertificateCoverageGetPayload<{ select: typeof COVERAGE_SELECT }>
 
+/**
+ * The brand wall on what a certificate covers: our own certificate may cover a customer's private-label style (or its finished item), and
+ * its name is only for who reaches that customer. How many it covers is said as it is (`coverageCount`), in the list and on its page.
+ */
+export function coverageWall(actor: Actor, permission: Permission = CERTIFICATES_VIEW): Prisma.CertificateCoverageWhereInput {
+  const items = itemBrandWhere(actor, permission)
+  return { AND: [optionalStyleWall(actor, permission) as Prisma.CertificateCoverageWhereInput, Object.keys(items).length === 0 ? {} : { OR: [{ itemId: null }, { item: { is: items } }] }] }
+}
+
+/**
+ * The brand wall on what a certificate names in typed words: our own certificate (no holder) may name a customer's product as its model.
+ * A person who does not reach every customer reads that there is a text, never the text.
+ */
+export const keepsModelBack = (actor: Actor, row: Pick<CertificateRow, 'companyId' | 'holderPartyId' | 'modelReference'>): boolean =>
+  row.modelReference !== null && row.holderPartyId === null && !reachesEveryParty(actor, CERTIFICATES_VIEW, { companyId: row.companyId })
+
 /** A @db.Date column as a calendar day, and back. */
 export const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 export const dateColumn = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
@@ -129,7 +146,8 @@ export const fieldsOf = (row: CertificateRow): CertificateFields => ({
 /** What the audit rows record of a certificate. */
 const audited = (row: CertificateRow) => ({ ...fieldsOf(row), status: row.status, statusReason: row.statusReason, note: row.note })
 
-export function certificateView(row: CertificateRow, coverageCount: number, today: BusinessDate = todayOf()): CertificateView {
+export function certificateView(row: CertificateRow, coverageCount: number, actor: Actor, today: BusinessDate = todayOf()): CertificateView {
+  const modelHidden = keepsModelBack(actor, row)
   return {
     id: row.id,
     companyId: row.companyId,
@@ -139,7 +157,8 @@ export function certificateView(row: CertificateRow, coverageCount: number, toda
     number: row.number,
     notifiedBodyName: row.notifiedBodyName,
     notifiedBodyNumber: row.notifiedBodyNumber,
-    modelReference: row.modelReference,
+    modelReference: modelHidden ? null : row.modelReference,
+    modelHidden,
     validFrom: dayOf(row.validFrom),
     validTo: dayOf(row.validTo),
     status: row.status,
@@ -204,13 +223,14 @@ export async function certificateFacts(tx: CommandTx, certificateId: string, tod
   return { certificate: fieldsOf(row), today, pdfAvailable: await hasCertificatePdf(tx, certificateId), reason }
 }
 
-/** The certificate with its coverage, as SCR-051 shows it. */
-export async function certificateDetail(client: FactoryClient | CommandTx, certificateId: string, today: BusinessDate = todayOf()): Promise<CertificateDetail> {
+/** The certificate with its coverage, as SCR-051 shows it to this person (`coverageWall`; `coverageCount` counts every active one, as the list does). */
+export async function certificateDetail(client: FactoryClient | CommandTx, actor: Actor, certificateId: string, today: BusinessDate = todayOf()): Promise<CertificateDetail> {
   const row = await client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT })
   if (!row) throw new NotFoundError('Certificate not found.')
-  const coverage = await client.certificateCoverage.findMany({ where: { certificateId }, select: COVERAGE_SELECT, orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] })
+  const covered = await client.certificateCoverage.count({ where: { certificateId, status: 'ACTIVE' } })
+  const coverage = await client.certificateCoverage.findMany({ where: { AND: [{ certificateId }, coverageWall(actor)] }, select: COVERAGE_SELECT, orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] })
   return {
-    ...certificateView(row, coverage.filter((entry) => entry.status === 'ACTIVE').length, today),
+    ...certificateView(row, covered, actor, today),
     coverage: coverage.map(coverageView),
     hasPdf: await hasCertificatePdf(client, certificateId),
   }
@@ -227,7 +247,7 @@ export async function readCertificate(caller: CommandCaller, certificateId: stri
 
 export async function getCertificate(caller: CommandCaller, certificateId: string): Promise<CertificateDetail> {
   await readCertificate(caller, certificateId)
-  return caller.withClient((client) => certificateDetail(client, certificateId))
+  return caller.withClient((client) => certificateDetail(client, actorOf(officeOf(caller)), certificateId))
 }
 
 export interface ListQuery {
@@ -237,8 +257,11 @@ export interface ListQuery {
   readonly itemId?: string | undefined
 }
 
-/** SCR-050: the certificates the caller may view, by last valid day; "expiring soon" = VALID and ending within N days. */
-export async function listCertificates(caller: CommandCaller, query: ListQuery): Promise<{ certificates: CertificateView[]; today: BusinessDate }> {
+/**
+ * SCR-050: the certificates the caller may view, by last valid day; "expiring soon" = VALID and ending within N days. The WHOLE register
+ * (N33: the page counts, searches and filters what it read, so nothing may be cut before), each with what it covers.
+ */
+export async function listCertificates(caller: CommandCaller, query: ListQuery): Promise<{ certificates: ListedCertificate[]; today: BusinessDate }> {
   const context = officeOf(caller)
   const today = todayOf()
   const covering = query.styleId || query.itemId ? { coverage: { some: { status: 'ACTIVE' as const, ...(query.styleId ? { styleId: query.styleId } : {}), ...(query.itemId ? { itemId: query.itemId } : {}) } } } : {}
@@ -253,12 +276,15 @@ export async function listCertificates(caller: CommandCaller, query: ListQuery):
   const rows = await caller.withClient((client) =>
     client.certificate.findMany({
       where,
-      select: { ...CERTIFICATE_SELECT, _count: { select: { coverage: { where: { status: 'ACTIVE' } } } } },
+      select: { ...CERTIFICATE_SELECT, _count: { select: { coverage: { where: { status: 'ACTIVE' } } } }, coverage: { where: { AND: [{ status: 'ACTIVE' }, coverageWall(actorOf(context))] }, select: { style: { select: { id: true, code: true, name: true } }, item: { select: { id: true, code: true, name: true } } } } },
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }, { id: 'asc' }],
-      take: 500,
     }),
   )
-  return { certificates: rows.map(({ _count, ...row }) => certificateView(row, _count.coverage, today)), today }
+  const refs = (found: readonly ({ readonly id: string; readonly code: string; readonly name: string } | null)[]) => [...new Map(found.flatMap((ref) => (ref ? [[ref.id, ref] as const] : []))).values()]
+  return {
+    certificates: rows.map(({ coverage, _count, ...row }) => ({ ...certificateView(row, _count.coverage, actorOf(context), today), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
+    today,
+  }
 }
 
 export interface CertificateInput {
@@ -349,7 +375,7 @@ export async function createCertificate(caller: CommandCaller, input: Certificat
       })
       audit({ recordType: 'Certificate', recordId: id, companyId: row.companyId, after: audited(row) })
       certificateChanged(emit, row, 'CREATED')
-      return certificateDetail(tx, id, businessDate(now))
+      return certificateDetail(tx, actorOf(officeOf(caller)), id, businessDate(now))
     })
     return result
   } catch (error) {
@@ -373,7 +399,9 @@ export async function updateCertificate(caller: CommandCaller, certificateId: st
   // A field left out keeps its value; null clears an optional one.
   const { version: _version, note: newNote, ...changes } = input
   const sent = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<CertificateInput>
-  const fields = fieldsFrom({ ...fieldsOf(before), ...sent })
+  const typed = fieldsFrom({ ...fieldsOf(before), ...sent })
+  // A text this person cannot read stays while the certificate stays ours: their form shows it empty, so an empty field is no wish to clear it.
+  const fields = keepsModelBack(actorOf(officeOf(caller)), before) && typed.modelReference === null && typed.holderPartyId === null ? { ...typed, modelReference: before.modelReference } : typed
   const note = newNote === undefined ? before.note : newNote?.trim() || null
   const problems = certificateProblems(fields)
   if (problems.length > 0) throw new ValidationError('The certificate is not valid.', atBody(problems))
@@ -395,7 +423,7 @@ export async function updateCertificate(caller: CommandCaller, certificateId: st
         const row = await tx.certificate.update({ where: { id: certificateId }, data: columns(fields, note), select: CERTIFICATE_SELECT })
         audit({ recordType: 'Certificate', recordId: certificateId, companyId: row.companyId, before: audited(before), after: audited(row) })
         certificateChanged(emit, row, 'EDITED')
-        return certificateDetail(tx, certificateId, businessDate(now))
+        return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, businessDate(now))
       },
     ))
     return result
@@ -462,7 +490,7 @@ export async function moveCertificate(caller: CommandCaller, certificateId: stri
         ...(reason ? { reason } : {}),
       })
       certificateChanged(emit, row, MOVE_CHANGES[move])
-      return certificateDetail(tx, certificateId, businessDate(now))
+      return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, businessDate(now))
     },
   )
   return result

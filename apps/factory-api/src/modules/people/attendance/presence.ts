@@ -29,8 +29,8 @@ interface InNow extends PersonIn {
   readonly name: string
 }
 
-/** The people in now at a site, with their line and area (optionally only a team's or a line's). */
-export async function presenceAt(db: Client, site: SiteRow, now: Date, filters: { readonly teamId?: string | undefined; readonly lineId?: string | undefined } = {}): Promise<InNow[]> {
+/** The people in now at a site, with their line and area (optionally only a team's or a line's; N33: and only those of the bar's teams and lines). */
+export async function presenceAt(db: Client, site: SiteRow, now: Date, filters: { readonly teamId?: string | undefined; readonly lineId?: string | undefined; readonly teams?: readonly string[] | undefined; readonly lines?: readonly string[] | undefined } = {}): Promise<InNow[]> {
   const since = new Date(now.getTime() - CLOCK_RULES.readBackHours * 3_600_000)
   const rows = await db.clockEvent.findMany({ where: { siteId: site.id, occurredAt: { gte: since, lte: now } }, select: EVENT_SELECT, orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] })
   const byPerson = new Map<string, EventRow[]>()
@@ -52,12 +52,13 @@ export async function presenceAt(db: Client, site: SiteRow, now: Date, filters: 
   const personOf = new Map(people.map((person) => [person.id, person]))
   const loanOf = new Map(loans.map((loan) => [loan.employeeId, loan.toLineId]))
   const deviceLineOf = new Map(deviceLines.map((device) => [device.id, device.lineId]))
-  let teamPeople: Set<string> | null = null
-  if (filters.teamId) {
+  const peopleOfTeams = async (teams: readonly string[]): Promise<Set<string>> => {
     const today = new Date(`${businessDate(now, site.timezone)}T00:00:00.000Z`)
-    const members = await db.teamMember.findMany({ where: { teamId: filters.teamId, since: { lte: today }, OR: [{ until: null }, { until: { gte: today } }] }, select: { employeeId: true } })
-    teamPeople = new Set(members.map((row) => row.employeeId))
+    const members = await db.teamMember.findMany({ where: { teamId: { in: [...teams] }, since: { lte: today }, OR: [{ until: null }, { until: { gte: today } }] }, select: { employeeId: true } })
+    return new Set(members.map((row) => row.employeeId))
   }
+  const teamPeople = filters.teamId ? await peopleOfTeams([filters.teamId]) : null
+  const barPeople = filters.teams ? await peopleOfTeams(filters.teams) : null
   return inside
     .map((entry) => {
       const person = personOf.get(entry.employeeId)
@@ -66,7 +67,7 @@ export async function presenceAt(db: Client, site: SiteRow, now: Date, filters: 
       const lineId = loanOf.get(entry.employeeId) ?? home ?? deviceLine ?? null
       return { employeeId: entry.employeeId, lineId, areaId: lineId ? (areaOf.get(lineId) ?? null) : null, onBreak: entry.onBreak, name: person ? fullName(person) : '—' }
     })
-    .filter((entry) => (filters.lineId ? entry.lineId === filters.lineId : true) && (teamPeople ? teamPeople.has(entry.employeeId) : true))
+    .filter((entry) => (filters.lineId ? entry.lineId === filters.lineId : true) && (filters.lines ? entry.lineId !== null && filters.lines.includes(entry.lineId) : true) && (teamPeople ? teamPeople.has(entry.employeeId) : true) && (barPeople ? barPeople.has(entry.employeeId) : true))
 }
 
 async function placeNames(db: Client, siteId: string) {

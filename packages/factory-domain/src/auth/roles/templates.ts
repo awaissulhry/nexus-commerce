@@ -234,6 +234,8 @@ import { PORTAL_PAYMENT_NOTICES_ADDS } from '../../sales/portal-orders/permissio
 // Compliance tab rides PRODUCT_COMPLIANCE_ADDS, the floor's take-back PRODUCTION_BASKETS_FLOOR_ADDS (both above).
 import { PORTAL_CHAT_ADDS, THREADS_CHAT_ADDS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_ADDS } from '../../brand-book/permissions'
+import { BRAND_PRIVACY_ADDS } from '../../brand-privacy/permissions'
+import { PORTAL_BOXES_ADDS } from '../../shipping/box-receipt/permissions'
 // ---- end owr-
 
 /**
@@ -473,13 +475,14 @@ const GUARDS_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Objec
 /**
  * B-W2b-47 (more on the tablet, MES-099, MES-086; design floor.supervisor "Scan on behalf"): the team leader records work
  * for someone who could not scan and adds an unplanned operation on the tablet; the production office adds one to a work
- * order too. The owner from every().
+ * order too. The owner from every(). S5 (the Owner's answer of 2026-12-17): the production manager enters a Start for and a Done for
+ * for a person in the office too (production.scan.behalf), with its Undo.
  */
 const TABLET_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   team_leader: ['production.scan.behalf', 'production.extraops.add'],
 })
 const TABLET_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  production_manager: ['production.extraops.add'],
+  production_manager: ['production.extraops.add', 'production.scan.behalf'],
   floor_supervisor: ['production.extraops.add'],
 })
 /**
@@ -1941,7 +1944,8 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   PRODUCTION_PARTNER_ADDS,
   // B-TH-066: the projects the person was added to, to every goods role of a customer, supplier or workshop (not Finance, Invoices).
   PORTAL_PROJECTS_ADDS,
-  // owb- (plan.md § 5 D): "I paid" — the customer Buyer tells the factory a payment was made (the customer Admin follows).
+  // owb- (plan.md § 5 D): "I paid" — the customer Buyer tells the factory a payment was made (the customer Admin follows); video fix
+  // PR-1 (P10, the Owner's yes 2026-12-20): + the customer Finance.
   PORTAL_PAYMENT_NOTICES_ADDS,
   // owr- (plan.md § 3 D2 a, D11 line 6; R25): the customer Buyer starts and keeps its organisation's chat groups and adds people to
   // its orders (the customer Admin follows).
@@ -1949,6 +1953,11 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   // owr- (plan.md § 3 D10, D11 line 5; R3 decision 5 a): the brand's own customer book — the customer Buyer, Finance and Designer
   // (money only with the price grain: the Designer sees no amount); the customer Admin follows. Quality, Production, Viewer never.
   BRAND_BOOK_ADDS,
+  // N22 (the Owner, 2026-12-17): addresses and the brand's customers' contact details, to every customer role but the Designer; the
+  // sharing with the designers to the customer Admin alone.
+  BRAND_PRIVACY_ADDS,
+  // Box labels with a QR (2026-12-22): the customer Buyer, Quality and Production say which of their boxes arrived; the Admin follows.
+  PORTAL_BOXES_ADDS,
 ]
 export const PARTNER_ROLE_TEMPLATES: readonly PartnerRoleTemplate[] = partnerRoleTemplates(PARTNER_ADDS)
 const partnerProblems = partnerTemplateProblems(PARTNER_ROLE_TEMPLATES)

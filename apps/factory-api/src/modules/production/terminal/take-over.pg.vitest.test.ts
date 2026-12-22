@@ -244,6 +244,15 @@ describe('the team leader takes over a basket another worker paused', () => {
     expect(await auditOf(rows[2]!.id)).toEqual([])
     expect(await admin(`SELECT id FROM "AuditLog" WHERE action IN ('production.startOperation', 'production.handBackOperation') AND "recordId" IN ($1, $2)`, [rows[2]!.id, rows[3]!.id])).toEqual([])
 
+    // S5 N26: who had which basket — ONE history row, written by the floor in the START's command: taken over, from the operator to the
+    // leader, by the leader on the leader's phone, its source the START; the order and the basket's team (L1-A) read before the command.
+    expect(
+      await admin(
+        `SELECT act::text AS act, "operationId"::text AS step, "fromWorkerId"::text AS "from", "workerId"::text AS "to", "byWorkerId"::text AS "by", "deviceId"::text AS device, "sourceType", "sourceId"::text AS source, "salesOrderId"::text AS "order", "teamId"::text AS team FROM "BasketTrack" WHERE "bundleId" = $1`,
+        [one.id],
+      ),
+    ).toEqual([{ act: 'TAKEN_OVER', step: A.cut, from: A.operator, to: A.lead, by: A.lead, device: A.leadPhone, sourceType: 'OperationScan', source: answer.scan.id, order: orderId, team: A.teamA }])
+
     // The live events: the HAND_BACK, then the START (as every timing row) — ids and the kind, never a person, a station or minutes.
     const timed = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.operation_timed' AND payload ->> 'bundleId' = $1 ORDER BY "occurredAt", id`, [one.id])
     expect(timed.map((event) => event.payload.kind)).toEqual(['START', 'PAUSE', 'HAND_BACK', 'START'])

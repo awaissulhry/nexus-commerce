@@ -1,14 +1,17 @@
+import { WORK_ORDER_COST_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { olderWindow, termOfAddress, valuesIn, withOlder } from '../../../list-frame/filters/model' // N33
+import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
-import type { BridgeReason, CostedStatus, CostingMethod, LedgerEntry, MethodView, WorkOrderCost, WorkOrderCostRow, WorkOrderCostsQuery } from './api'
+import type { BridgeReason, CostingMethod, LedgerEntry, MethodView, WorkOrderCost, WorkOrderCostRow, WorkOrderCostsQuery } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 
 /**
  * Finance › Costing › Standard vs actual (SCR-154) and the work order's Labour & cost tab: the pure rules — who may see
  * what (the page with costing.view, every amount only with the cost grain, a reversal with costing.ledger.manage), the
- * page's address (`?site=&rows=&q=&month=&open=`), the period's days, the method in words (the accountant's choice:
+ * page's address (the filter bars' `?f=` to `?f5=` and `&site=&q=&month=&open=`), the period's days, the method in words (the accountant's choice:
  * "not decided yet" while UNDECIDED — the screen names what the data has and never picks one), the variance's tone, the
  * figures in the person's language, why a reversal is held, the CSV of a view and the API's errors and live events in
  * this page's words. No fetching, no React: the tests hold them. Never a person: labour is per work order and operation.
@@ -55,13 +58,18 @@ export function costingCanOf(permissions: readonly string[]): CostingCan {
 
 // ---- the address ----------------------------------------------------------------------------------------------------------
 
-/** Rows ▾ (design "Over standard · Closed this month"): every costed work order, those over standard, those done in the period. */
-export const ROW_VIEWS = ['all', 'over', 'closed'] as const
-export type RowView = (typeof ROW_VIEWS)[number]
-
 export interface CostingAddress {
+  /**
+   * N33: the filter bars — the work orders, the standards, the cost ledger, the purchase price variance, the variances by work order.
+   * "Over standard" and "Closed in <month>" (`?rows=over`, `?rows=closed&month=`) are fields of the first one: the older links are read
+   * into it.
+   */
+  readonly f: string
+  readonly f2: string
+  readonly f3: string
+  readonly f4: string
+  readonly f5: string
   readonly site: string | null
-  readonly rows: RowView
   readonly q: string | null
   /** The period (YYYY-MM); null: this month. */
   readonly month: string | null
@@ -72,25 +80,31 @@ export interface CostingAddress {
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function addressOf(params: { get(name: string): string | null } | null): CostingAddress {
+export function addressOf(params: { get(name: string): string | null } | null, today: string = romeToday()): CostingAddress {
   const site = params?.get('site') ?? null
-  const rows = params?.get('rows') ?? null
   const q = params?.get('q')?.trim() ?? ''
   const month = params?.get('month') ?? null
   const open = params?.get('open') ?? null
+  const period = month && MONTH.test(month) ? month : null
+  const rows = params?.get('rows') ?? null
+  const days = period ? periodOf(period, today) : null
   return {
+    f: withOlder(WORK_ORDER_COST_FILTERS, termOfAddress(params), { over: rows === 'over' ? 'yes' : null, closed: rows === 'closed' ? (days ? olderWindow(days.from, days.to) : 'this-month') : null }),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
+    f4: termOfAddress(params, 'f4'),
+    f5: termOfAddress(params, 'f5'),
     site: site && UUID.test(site) ? site : null,
-    rows: (ROW_VIEWS as readonly string[]).includes(rows ?? '') ? (rows as RowView) : 'all',
     q: q.length > 0 ? q.slice(0, 100) : null,
-    month: month && MONTH.test(month) ? month : null,
+    month: period,
     open: open && UUID.test(open) ? open : null,
   }
 }
 
 function queryString(address: CostingAddress): string {
   const query = new URLSearchParams()
+  for (const key of ['f', 'f2', 'f3', 'f4', 'f5'] as const) if (address[key]) query.set(key, address[key])
   if (address.site) query.set('site', address.site)
-  if (address.rows !== 'all') query.set('rows', address.rows)
   if (address.q) query.set('q', address.q)
   if (address.month) query.set('month', address.month)
   if (address.open) query.set('open', address.open)
@@ -142,23 +156,12 @@ export function recentMonths(today: string, count = 12): string[] {
   })
 }
 
-// ---- B-W2b-GB02 (G053; B-W2b-424's gap 3): "Closed in <month>" is the work orders CLOSED in the period, by the day of the
-// close that stands (the API's closedFrom / closedTo), no longer the ones completed in it.
-/** The list's API query for its rows view (the API's own filters; "closed" asks the period's closes). */
-export function rowsQuery(address: CostingAddress, companyId: string | null, cursor: string | null = null, period: { readonly from: string; readonly to: string } | null = null): WorkOrderCostsQuery {
-  const status: CostedStatus[] | null = address.rows === 'closed' ? ['CLOSED'] : null
-  const closed = address.rows === 'closed' && period ? { closedFrom: period.from, closedTo: period.to } : {}
-  return { companyId, siteId: address.site, status, over: address.rows === 'over' ? true : null, q: address.q, ...closed, cursor, limit: 50 }
-}
+/** The work orders' API query. */
+export const rowsQuery = (address: CostingAddress, companyId: string | null, cursor: string | null = null, limit = 50): WorkOrderCostsQuery => ({ companyId, siteId: address.site, q: address.q, f: address.f, cursor, limit })
 
-/** "Closed in <month>": a work order whose close that stands was made in the period (Europe/Rome). */
-export function closedIn(row: Pick<WorkOrderCostRow, 'workOrder'>, period: { from: string; to: string }): boolean {
-  const day = row.workOrder.status === 'CLOSED' && row.workOrder.closedAt ? romeDay(row.workOrder.closedAt) : null
-  return day !== null && day >= period.from && day <= period.to
-}
-// ---- end B-W2b-GB02
-
-export const romeDay = (instant: string): string => romeToday(new Date(instant))
+/** N33: the tile "Over standard" and the bar's own field are one filter: pressed while the bar asks exactly that. */
+export const overOnly = (address: Pick<CostingAddress, 'f'>): boolean => valuesIn(WORK_ORDER_COST_FILTERS, address.f, 'over').join() === 'yes'
+export const withOver = (address: Pick<CostingAddress, 'f'>, over: boolean): string => withAsk(address.f, 'over', over ? { kind: 'choice', values: ['yes'] } : null)
 
 // ---- words --------------------------------------------------------------------------------------------------------------
 
@@ -221,7 +224,7 @@ export const reasonHeld = (reason: string): Phrase | null => (reason.trim().leng
 /** Minor units with the currency (`1.234,50 €`); '—' when unknown. */
 export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (!currency) return formatBareMoney(minor / 100, locale) // N18: noted, so the eye hides it
   return formatNumber(minor / 100, locale, { style: 'currency', currency })
 }
 

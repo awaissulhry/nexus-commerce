@@ -335,7 +335,7 @@
     "linkTo": "Pick the record type it links to.",
     "nothingChanged": "Nothing changed yet.",
     "pick": "Select rows first.",
-    "moveSearching": "Clear the search to move rows.",
+    "moveSearching": "Clear the search and the filters to move rows.",
     "moveArchived": "Archived fields have no place.",
     "moveSections": "Pick fields of one section.",
     "moveTop": "Already at the top.",

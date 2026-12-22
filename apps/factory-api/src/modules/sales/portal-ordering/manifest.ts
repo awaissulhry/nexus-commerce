@@ -33,11 +33,15 @@ export const manifest = defineManifest({
   'POST /portal/order-requests/:requestId/files': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/files/:fileId/complete': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'DELETE /portal/order-requests/:requestId/files/:fileId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-request-files: the small pictures of its files, a read in one call (./request-previews.ts): who keeps the customer's drafts.
+  'POST /portal/order-requests/:requestId/files/previews': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   // od-ts t.6: a file moved between the draft's logos and references (the handler also asks portal.upload, as the upload).
   'PATCH /portal/order-requests/:requestId/files/:fileId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   // B-CP-075: described and made-to-measure lines, and the people of a by-person line (a draft's: portal.orderDrafts.edit).
   'POST /portal/order-requests/:requestId/custom-lines': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'PUT /portal/order-requests/:requestId/custom-lines/:lineId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-grid (session 2 PR 1): many grid rows in one write — the same right as every single-row write of the draft.
+  'PUT /portal/order-requests/:requestId/rows': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/lines/:lineId/people': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'PUT /portal/order-requests/:requestId/lines/:lineId/people/:personId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'DELETE /portal/order-requests/:requestId/lines/:lineId/people/:personId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
@@ -78,6 +82,7 @@ export const manifest = defineManifest({
   'POST /sales/order-requests/:requestId/discard': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // owr-s2-ov1a
   'POST /sales/order-requests/:requestId/custom-lines': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'PUT /sales/order-requests/:requestId/custom-lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  'PUT /sales/order-requests/:requestId/rows': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // s2-grid
   'PUT /sales/order-requests/:requestId/lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'DELETE /sales/order-requests/:requestId/lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owb- po1.3: the office's twins (orders.manage over the draft's company and customer: the office writer).
@@ -89,11 +94,15 @@ export const manifest = defineManifest({
   'POST /sales/order-requests/:requestId/files': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/order-requests/:requestId/files/:fileId/complete': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'DELETE /sales/order-requests/:requestId/files/:fileId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // s2-request-files: the small pictures of its files: who reads the draft (as GET …/draft), files.read over it asked by the handler.
+  'POST /sales/order-requests/:requestId/files/previews': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
   // od-ts t.6: the office's twin (orders.manage + files.upload over the draft's company and customer: the handler).
   'PATCH /sales/order-requests/:requestId/files/:fileId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/order-requests/:requestId/style-draft': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   // od-s s.4 (Owner yes 2a): Confirm = send (if still a draft) + the accept, in ONE command (quotes.manage too for a quote: the handler).
   'POST /sales/order-requests/:requestId/confirm': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // s2-lines-tabs (session 2 PR 3, D3, N13): the rows with no product yet, for the Confirm window.
+  'GET /sales/order-requests/:requestId/other-rows': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // B-CQ-030 (customer page › Quotes & incoming): the small pictures of a page of portal orders, drafts too (each one's orders.view).
   'POST /sales/order-requests/pictures': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   // B-W2b-F13b: the delivery addresses customers add wait for the office's check (whoever takes the customer's orders).

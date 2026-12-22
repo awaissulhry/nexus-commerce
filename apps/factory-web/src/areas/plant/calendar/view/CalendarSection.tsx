@@ -2,18 +2,21 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarDays, CheckCheck, List, X } from 'lucide-react'
+import { CalendarDays, CheckCheck, List } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { Button, SegmentedControl } from '@nexus/ui/primitives'
+import { SAFETY_CALENDAR_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices, type ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { CalendarView, DueState } from '../../_shared/calendar/CalendarView'
 import type { CalendarViewItem } from '../../_shared/calendar/model'
 import type { CalendarItem } from '../api'
-import { evidenceKey, failedKey, itemSelectHeld, itemWords, listRows, openTargetOf, pageKey, type OpenTarget } from '../model'
+import { CALENDAR_BAR, evidenceKey, failedKey, itemSelectHeld, itemsUnder, itemWords, listRows, openTargetOf, pageKey, type OpenTarget } from '../model'
 import type { CalendarPageActions, CalendarPageModel } from '../view-model'
 import { PAGE_KEYS, say, SectionFailed, SectionHead, useDay, useWords } from './parts'
 
@@ -44,7 +47,18 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
   const day = useDay()
   const { address, scope } = model
   const answer = model.calendar.status === 'ready' ? model.calendar.value : null
-  const items = useMemo(() => answer?.items ?? null, [answer])
+  const term = CALENDAR_BAR.term(address)
+  const items = useMemo(() => (answer ? itemsUnder(answer.items, term, model.today) : null), [answer, term, model.today])
+  // The days are read whole, so their own items name the sites. One bar for the Month and the List; never an owner (a person).
+  const bar = listFilter(SAFETY_CALENDAR_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(CALENDAR_BAR.change(address, next)),
+    labels: { due: t('col.dueOn') },
+    words: { kind: (value) => t(`calendar.kind.${value}`), state: (value) => t(`state.${value}`) },
+    own: { site: rowChoices(answer?.items ?? null, (item) => (item.siteId && item.site ? { value: item.siteId, label: `${item.site.code} · ${item.site.name}` } : null)) },
+    hide: scope.allSites ? [] : ['site'],
+    drawn: true,
+  })
   const failed = answer?.failed ?? []
   const sentence = (item: CalendarItem) => say(t, itemWords(item, locale))
 
@@ -69,7 +83,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
         size="sm"
         ariaLabel={t('calendar.mode')}
         value={address.view}
-        onChange={(view) => actions?.onAddress?.({ view: view === 'list' ? 'list' : 'month', ...(view === 'month' ? { tile: null } : {}) })}
+        onChange={(view) => actions?.onAddress?.({ view: view === 'list' ? 'list' : 'month' })}
         options={[
           { value: 'month', label: t('calendar.month'), icon: <CalendarDays size={13} aria-hidden /> },
           { value: 'list', label: t('calendar.list'), icon: <List size={13} aria-hidden /> },
@@ -94,12 +108,13 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
     return (
       <>
         {head}
+        <ListFilterBar filter={bar} />
         <SectionFailed title={t('calendar.failed')} problem={model.calendar.problem} onRetry={actions?.onRetryCalendar} />
       </>
     )
   }
 
-  const empty = items !== null && items.length === 0 && failed.length === 0
+  const empty = items !== null && items.length === 0 && failed.length === 0 && !term
   const emptyState = (
     <EmptyState
       icon={<CalendarDays size={22} aria-hidden />}
@@ -119,6 +134,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
     <>
       {head}
       {failedBanner}
+      <ListFilterBar filter={bar} />
       {address.view === 'month' ? (
         empty ? (
           emptyState
@@ -146,7 +162,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
         )
       ) : (
         <>
-          <CalendarList model={model} actions={actions} items={items} empty={empty ? emptyState : null} onHelp={onHelp} say={cv} />
+          <CalendarList model={model} actions={actions} items={items} bar={bar} empty={empty ? emptyState : null} onHelp={onHelp} say={cv} />
           {model.calendar.status === 'loading' && <span className="fw-hs-slow">{t('common.stillLoading')}</span>}
         </>
       )}
@@ -154,14 +170,14 @@ export function CalendarSection({ model, actions, onHelp }: { model: CalendarPag
   )
 }
 
-function CalendarList({ model, actions, items, empty, onHelp, say: cv }: { model: CalendarPageModel; actions?: CalendarPageActions | undefined; items: readonly CalendarItem[] | null; empty: ReactNode; onHelp: () => void; say: (key: string, params?: Record<string, string | number>) => string }) {
+function CalendarList({ model, actions, items, bar, empty, onHelp, say: cv }: { model: CalendarPageModel; actions?: CalendarPageActions | undefined; items: readonly CalendarItem[] | null; bar: ListFilter; empty: ReactNode; onHelp: () => void; say: (key: string, params?: Record<string, string | number>) => string }) {
   const t = useWords()
   const locale = useLocale()
   const day = useDay()
-  const { address, scope } = model
+  const { scope } = model
   const [selected, setSelected] = useState<string[]>(() => [...(model.selected ?? [])])
-  const rows = useMemo(() => (items ? listRows(items, address.tile) : null), [items, address.tile])
-  // A chosen row that left the list (a new read, another tile) is no longer chosen.
+  const rows = useMemo(() => (items ? listRows(items) : null), [items])
+  // A chosen row that left the list (a new read, another filter) is no longer chosen.
   useEffect(() => {
     if (rows) setSelected((current) => current.filter((id) => rows.some((row) => row.key === id)))
   }, [rows])
@@ -224,15 +240,6 @@ function CalendarList({ model, actions, items, empty, onHelp, say: cv }: { model
     return columnsBuilt
   }, [t, cv, locale, day, scope.allSites, model.prefix, model.today, actions])
 
-  const tools = address.tile ? (
-    <span className="fw-hs-tools">
-      <Tag tone={address.tile === 'overdue' ? 'danger' : 'warning'}>{t(`tile.${address.tile}.label`)}</Tag>
-      <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ tile: null, view: 'list' })}>
-        <X size={13} aria-hidden /> {t('list.clearTile')}
-      </Button>
-    </span>
-  ) : null
-
   return (
     <ListFrame<CalendarItem>
       label={t('list.label')}
@@ -242,7 +249,7 @@ function CalendarList({ model, actions, items, empty, onHelp, say: cv }: { model
       rowId={(row) => row.key}
       columns={columns}
       count={rows ? t('list.count', { count: rows.length }) : '—'}
-      tools={tools}
+      filter={bar}
       selection={
         canBulk
           ? {
@@ -268,7 +275,7 @@ function CalendarList({ model, actions, items, empty, onHelp, say: cv }: { model
       keys={PAGE_KEYS(t)}
       onHelp={onHelp}
       onOpen={(row) => openItem(row, actions)}
-      state={rows && rows.length === 0 ? (empty ?? <EmptyState title={t('list.noneTitle')} description={t('list.none')} />) : undefined}
+      state={rows && rows.length === 0 && !bar.term ? (empty ?? <EmptyState title={t('list.noneTitle')} description={t('list.none')} />) : undefined}
       cards={{ fields: { what: { role: 'title' } } }}
       today={model.today}
     />

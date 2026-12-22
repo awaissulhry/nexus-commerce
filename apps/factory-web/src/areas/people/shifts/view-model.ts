@@ -80,7 +80,6 @@ export interface ShiftsModel {
   readonly dates: readonly string[]
   readonly choices: readonly ShiftChoice[]
   readonly lines: readonly Ref[]
-  readonly teams: ReadonlyArray<Ref & { lineId: string | null }>
   /** Save marks by `cellId`. */
   readonly marks: Readonly<Record<string, Mark>>
   readonly save: SaveStatusState
@@ -110,8 +109,8 @@ export interface ShiftsActions {
   onMove(step: -1 | 1): void
   onToday(): void
   onRange(from: string, to: string): void
-  onLine(lineId: string | null): void
-  onTeam(teamId: string | null): void
+  /** A filter bar changed (N33): the address terms that say it. */
+  onAddress(next: Partial<ShiftsAddress>): void
   onRetryRead(): void
   /** Edits the grid gathered in one tick (a key on a range, the fill handle, a paste, the cell's list). */
   onEdits(edits: ReadonlyArray<CellRef & { value: unknown }>): void

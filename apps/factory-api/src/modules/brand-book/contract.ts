@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { BOOK_AMOUNT_MAX, BOOK_LIMITS, BRAND_CUSTOMER_KINDS, BRAND_PAYMENT_METHODS } from '@nexus/factory-domain/brand-book/rules'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Your customers — the routes of the brand's own book (owr-s3-1), in the shapes of `LF2/plan/S3-book-contract.md` (W1's contract: the
@@ -105,6 +106,8 @@ export const customer = output({
   archivesOnDelete: z.boolean(),
   contacts: z.array(contact),
   addresses: z.array(address),
+  /** N22 (session 6): true — a designer who does not see the contact details: no phone, e-mail, address or delivery in this answer. */
+  detailsHidden: z.boolean().optional(),
   links: z.array(link),
   orders: z.array(customerOrder),
   /** The payments received (not the ones taken out), oldest first — money only. */
@@ -134,15 +137,48 @@ export const acceptAgreementContract = defineContract({ body: input({ textVersio
 
 // ---- the book (both grids) and one customer -----------------------------------------------------------------------------------
 
+const count = z.number().int().min(0)
+/**
+ * N33 F2 (next round PR-9): what the chips (and Payments' four tiles and its Totals row) stand under — the bar's term WITHOUT the chip's
+ * own field, as the office's tiles count: a chip never changes them, every other field of the bar does.
+ */
+const bookCounts = output({
+  /** Your customers' kind chips: the customers of each kind under `f` without `kind` (All = their sum). */
+  kinds: output({ RIDER: count, TEAM: count, SHOP: count, COMPANY: count }),
+  /** Payments under `f2` without `pay`, only with the price grain: how many customers, in each paid state, and their money (minor units). */
+  pay: money.price(
+    output({
+      customers: count,
+      NO_SALE: count,
+      NOT_PAID: count,
+      PART_PAID: count,
+      PAID: count,
+      sold: z.number().int(),
+      received: z.number().int(),
+      /** What the customers who owe still owe: one customer's overpayment never hides another's debt. */
+      owed: z.number().int(),
+      over: z.number().int(),
+      owing: count,
+    }),
+  ),
+})
+
 export const bookContract = defineContract({
-  querystring: input({ archive: z.enum(['0', '1']).default('0') }),
+  querystring: input({
+    archive: z.enum(['0', '1']).default('0'),
+    /** N33 F2: Your customers' filter bar (PORTAL_CUSTOMERS_FILTERS); kept over the views, after every wall. */
+    f: filterTerm(),
+    /** N33 F2: Payments' filter bar (PORTAL_PAYMENTS_FILTERS, every field the price grain's). */
+    f2: filterTerm(),
+  }),
   response: {
     200: output({
       currency: z.string(),
       /** How many customers are in the archive (the chip's count). */
       archived: z.number().int(),
-      /** archive=0: the customers in use; archive=1: the archive. By name. */
+      /** archive=0: the customers in use; archive=1: the archive. By name. N33 F2: only those the bars keep (`f`, `f2`). */
       customers: z.array(customer),
+      counts: bookCounts,
       /** The brand's orders no customer has yet ("Link an order…"): confirmed orders and Sent orders, never a draft or a gone one. */
       free: z.array(orderRef),
       may,
@@ -252,6 +288,9 @@ export const exportContract = defineContract({
     payments: z.enum(['0', '1']).default('0'),
     format: z.enum(['CSV', 'XLSX']).default('CSV'),
     locale: z.enum(['it', 'en']).optional(),
+    /** N33 F2: the file holds the rows of the screen: the bars' terms as the book's read takes them (the selected ones under them too). */
+    f: filterTerm(),
+    f2: filterTerm(),
   }),
   response: {},
 })

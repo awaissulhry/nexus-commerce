@@ -1,12 +1,14 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { ApiClient } from '../../../../lib/api/client'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { RECORD_PAGES } from '../../../../lib/records/record-links'
 import { ROLE_PERMISSIONS } from '../../../quality/_shared/fixtures'
+import { listRequests } from '../declarations/api'
 import { designScreen as declarationsScreen } from '../declarations/fixtures'
 import { designScreen as declarationScreen } from '../declarations/record/fixtures'
 import {
@@ -29,13 +31,14 @@ import {
   suggestedKinds,
   writeProblemKey,
 } from '../declarations/model'
+import { listProfiles } from '../profiles/api'
 import { designScreen as cardScreen } from '../profiles/card/fixtures'
 import { designScreen as profilesScreen } from '../profiles/fixtures'
 import { gapKeys, profileChanges, profileDraftProblems, profilesAddressOf, profilesAddressText, toAsk } from '../profiles/model'
 import { demoAskReview, demoDetail, demoProfileRecord, PLANS, PROFILES, REQUESTS, RULES, SUBSTANCES, VERSIONS } from './_demo/fixtures'
 import { designScreen as substancesScreen } from './fixtures'
 import { activeDepthTile, depthViewOf, tileHref, viewHref, viewOfKey } from './frame/views'
-import { blankPlan, blankVersion, limitOf, offReasonProblem, planChanges, planDraftOf, planDraftProblems, sourceKeys, substancesAddressOf, substancesAddressText, versionProblems } from './model'
+import { blankPlan, blankVersion, limitOf, offReasonProblem, planChanges, planDraftOf, planDraftProblems, shownPlans, shownRules, shownSubstances, sourceKeys, substancesAddressOf, substancesAddressText, versionProblems } from './model'
 import { ApiError } from '../../../../lib/api/errors'
 
 const params = (text: string) => new URLSearchParams(text)
@@ -56,10 +59,12 @@ describe('the views of Tests & substances (sec:ts-views)', () => {
   })
 
   it('a tile is a filter on its view, pressed while the address shows it', () => {
-    expect(tileHref('/w/DEMO', 'declarationsOverdue')).toBe('/w/DEMO/compliance/tests?view=declarations&shown=OVERDUE')
-    expect(tileHref('/w/DEMO', 'profilesIncomplete')).toBe('/w/DEMO/compliance/tests?view=profiles&state=INCOMPLETE')
+    expect(tileHref('/w/DEMO', 'declarationsOverdue')).toBe('/w/DEMO/compliance/tests?view=declarations&f=due%3Alate')
+    expect(tileHref('/w/DEMO', 'profilesIncomplete')).toBe('/w/DEMO/compliance/tests?view=profiles&f=state%3AINCOMPLETE')
     expect(activeDepthTile(params('view=declarations&shown=REREQUEST_NEEDED'))).toBe('rerequest')
     expect(activeDepthTile(params('view=declarations'))).toBeNull()
+    expect(activeDepthTile(params('view=profiles&f=state:INCOMPLETE'))).toBe('profilesIncomplete')
+    expect(activeDepthTile(params('view=profiles&f=state:INCOMPLETE;materialKind:LEATHER'))).toBeNull() // N33: its number is of every material
   })
 
   it('a supplier declaration opens its DetailModal; a profile the material’s Compliance tab', () => {
@@ -69,11 +74,11 @@ describe('the views of Tests & substances (sec:ts-views)', () => {
 })
 
 describe('Supplier declarations (sec:ts-decl, the record, pop:ts-request)', () => {
-  it('the address round-trips: the API’s filters, the record and its tab, the dialog with its prefill', () => {
+  it('the address round-trips: the filter bar (an older link’s status and kind are read into it, N33), the record and its tab, the dialog with its prefill', () => {
     const address = declarationsAddressOf(params('view=declarations&shown=OVERDUE&kind=NICKEL&q=zip&open=r1&tab=decision&ask=1&items=a,b&kinds=RSL,BOGUS'))
-    expect(address).toMatchObject({ shown: 'OVERDUE', kind: 'NICKEL', q: 'zip', open: 'r1', tab: 'decision', ask: true, items: ['a', 'b'], kinds: ['RSL'] })
-    expect(declarationsAddressText(address)).toBe('?view=declarations&shown=OVERDUE&kind=NICKEL&q=zip&open=r1&tab=decision&ask=1&items=a%2Cb&kinds=RSL')
-    expect(declarationsAddressOf(params('shown=NOPE&tab=nope')).shown).toBeNull()
+    expect(address).toMatchObject({ f: 'status:OVERDUE;kind:NICKEL', q: 'zip', open: 'r1', tab: 'decision', ask: true, items: ['a', 'b'], kinds: ['RSL'] })
+    expect(declarationsAddressText(address)).toBe('?view=declarations&f=status%3AOVERDUE%3Bkind%3ANICKEL&q=zip&open=r1&tab=decision&ask=1&items=a%2Cb&kinds=RSL')
+    expect(declarationsAddressOf(params('shown=NOPE&tab=nope')).f).toBe('')
   })
 
   it('every verb waits with its reason: the right, the state, the lines, the supplier’s document', () => {
@@ -136,10 +141,10 @@ describe('Supplier declarations (sec:ts-decl, the record, pop:ts-request)', () =
 })
 
 describe('Material profiles (sec:ts-profiles) and the card', () => {
-  it('the address keeps the API’s own filters', () => {
+  it('the address keeps the filter bar; an older link’s state and kind are read into it (N33)', () => {
     const address = profilesAddressOf(params('view=profiles&state=INCOMPLETE&kind=LEATHER&q=demo'))
-    expect(profilesAddressText(address)).toBe('?view=profiles&state=INCOMPLETE&kind=LEATHER&q=demo')
-    expect(profilesAddressOf(params('state=bogus&kind=x1')).state).toBeNull()
+    expect(profilesAddressText(address)).toBe('?view=profiles&f=state%3AINCOMPLETE%3BmaterialKind%3ALEATHER&q=demo')
+    expect(profilesAddressOf(params('state=bogus&kind=x1')).f).toBe('')
   })
 
   it('what keeps a profile from complete comes from its flags, never from the evaluator’s sentence', () => {
@@ -161,6 +166,28 @@ describe('the Substance list, its rules and the test plan rules (sec:ts-rsl)', (
     expect(address).toMatchObject({ part: 'plans', plan: 'new' })
     expect(substancesAddressText(address)).toBe('?view=substances&part=plans&plan=new')
     expect(substancesAddressOf(params('part=nope')).part).toBe('substances')
+  })
+
+  it('N33: the bar, the search and the archived ones hold together in the page; an older link’s list is read into the bar', () => {
+    expect(substancesAddressOf(params('view=substances&list=SVHC')).f).toBe('list:SVHC')
+    expect(substancesAddressOf(params('view=substances&part=rules&list=SVHC')).f).toBe('')
+    const rows = SUBSTANCES.map((row, index) => (index === 0 ? { ...row, status: 'ARCHIVED' as const } : row))
+    const shown = (ask: { f?: string; q?: string; all?: boolean }) => shownSubstances(rows, { f: '', q: '', all: false, ...ask }).length
+    expect(shown({})).toBe(rows.length - 1)
+    expect(shown({ all: true })).toBe(rows.length)
+    expect(shown({ f: 'status:ARCHIVED' })).toBe(1)
+    expect(shown({ f: 'list:SVHC' })).toBe(rows.filter((row) => row.status === 'ACTIVE' && row.lists.includes('SVHC')).length)
+    expect(shown({ q: rows[1]!.name.toUpperCase() })).toBeGreaterThan(0)
+    expect(shownRules(RULES, { f: 'on:no', q: '', all: false }).every((rule) => !rule.switchedOn)).toBe(true)
+    expect(shownPlans(PLANS, { f: 'on:no', q: 'left over', all: false })).toHaveLength(PLANS.filter((plan) => !plan.switchedOn && plan.status === 'ACTIVE').length)
+  })
+
+  it('N33: the two lists asked on the server send their bar', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: object }) => void asked.push([path, Object.fromEntries(Object.entries(options.query).filter(([, value]) => value !== undefined))]) } as unknown as ApiClient
+    await listRequests(api, { f: 'status:EXPIRED', q: ' A ' })
+    await listProfiles(api, { f: 'state:NONE', q: '' })
+    expect(asked).toEqual([['/compliance/declarations-asked', { f: 'status:EXPIRED', q: 'A' }], ['/compliance/material-profiles', { f: 'state:NONE' }]])
   })
 
   it('a limit is said from its figure, unit and bound; a ban without a figure; the source from the entries', () => {

@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Plus, Printer, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import { CUT_VIEWS, type CutTiles, type CutView, type YieldFigures } from '../api'
-import { cutHref as workOrderCutHref, CUTTING_NAMESPACE, lotLine, materialLine, percent, STATE_TONE, TILES, tileValue, ticketsHeld, usedText, varianceTone, type CutAddress, type CuttingCan, type Phrase } from '../model'
+import { CUT_BAR, cutHref as workOrderCutHref, CUTTING_NAMESPACE, lotLine, materialLine, percent, STATE_TONE, TILES, tileValue, ticketsHeld, usedText, varianceTone, type CutAddress, type CuttingCan, type Phrase } from '../model'
 import type { CutOrderTiles } from '../orders/api'
 import { fabricTiles, ORDER_TONE, orderDate, orderHref, orderMaterial, ORDERS_NAMESPACE, planPhrase, sheetHref, type ListRow, type OrdersCan } from '../orders/model'
 import { NewCutOrderDialog, type NewOrderActions, type NewOrderModel } from '../orders/view/NewCutOrderDialog'
@@ -22,10 +22,13 @@ import { AllocateHidesDialog, say, type AllocModel } from './CutDialogs'
 import '../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
-// F-PR-02: the customer filter and the Customer column.
+// N33: the filter bar above the list.
+import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
+// F-PR-02: the Customer column.
 import { useProductionWords } from '../../../../lib/production/words'
 import { customersText, type CustomerFilterState } from '../../_shared/customer/model'
-import { CustomerFilter, useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
+import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 
 export interface CuttingModel {
   readonly prefix: string
@@ -57,13 +60,15 @@ export interface CuttingModel {
   readonly selected?: readonly string[]
   readonly focusRow?: number
   readonly helpOpen?: boolean
-  /** F-PR-02: the customer filter (`?party=`); absent: none drawn. */
+  /** F-PR-02: the customer of the address (`?party=`) and whether a cell names customers (N33: picked in the filter bar). */
   readonly customers?: CustomerFilterState
 }
 
 export interface CuttingActions extends NewOrderActions {
-  /** F-PR-02: a customer picked (null: every customer). */
-  onCustomer?: (party: string | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
+  /** Search, rows and filters off, in one step. */
+  onClear?: () => void
   onView?: (view: CutView) => void
   onSearch?: (q: string) => void
   onMore?: () => void
@@ -381,41 +386,26 @@ function CutsList({
         <span className="fw-ct-hint">—</span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<ListRow>) => {
-      if (!data) return null
+    const menu = (data: ListRow): MenuItemDef[] => {
       if (data.order) {
         const order = data.order
-        return (
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': t('list.rowMenu', { number: order.number }) }}
-            items={[
-              { id: 'open', label: t('common.open'), href: orderHref(model.prefix, order.id) },
-              { id: 'tab', label: t('common.openNewTab'), href: orderHref(model.prefix, order.id), target: '_blank' as const },
-              { id: 'sheet', label: o('record.sheet'), href: sheetHref(model.prefix, order.id), target: '_blank' as const },
-              { id: 'tickets', label: o('tab.tickets'), href: orderHref(model.prefix, order.id, 'tickets') },
-            ]}
-          />
-        )
+        return [
+          { id: 'open', label: t('common.open'), href: orderHref(model.prefix, order.id) },
+          { id: 'tab', label: t('common.openNewTab'), href: orderHref(model.prefix, order.id), target: '_blank' as const },
+          { id: 'sheet', label: o('record.sheet'), href: sheetHref(model.prefix, order.id), target: '_blank' as const },
+          { id: 'tickets', label: o('tab.tickets'), href: orderHref(model.prefix, order.id, 'tickets') },
+        ]
       }
       const cut = data.cut
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: cut.workOrder.number }) }}
-          items={[
-            ...(model.can.workOrders
-              ? [
-                  { id: 'open', label: t('common.open'), href: cutHref(cut.workOrder.id) },
-                  { id: 'tab', label: t('common.openNewTab'), href: cutHref(cut.workOrder.id), target: '_blank' as const },
-                ]
-              : []),
-            { id: 'alloc', label: t('alloc.open'), onSelect: () => actions?.onAllocate?.(cut.workOrder.id) },
-          ]}
-        />
-      )
+      return [
+        ...(model.can.workOrders
+          ? [
+              { id: 'open', label: t('common.open'), href: cutHref(cut.workOrder.id) },
+              { id: 'tab', label: t('common.openNewTab'), href: cutHref(cut.workOrder.id), target: '_blank' as const },
+            ]
+          : []),
+        { id: 'alloc', label: t('alloc.open'), onSelect: () => actions?.onAllocate?.(cut.workOrder.id) },
+      ]
     }
     // owr-s5-gh-visual-2 (V11-P07): at 1440 a header shrank to "T…" and the others were cut ("Material and co…", "Hides or …"),
     // the values too ("on the rec…", "3 lays · 2 pli…", "0 of 7 garme…", "SEED-LIN-200 · …"). Long headers wrap; the texts wrap and
@@ -435,14 +425,20 @@ function CutsList({
       { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: YieldCell },
       { colId: 'table', headerName: t('col.table'), minWidth: 90, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.order ? (params.data.order.station?.code ?? '—') : params.data.cut!.stations.map((station) => station.code).join(', ') || '—') : '') },
       { colId: 'date', headerName: o('col.date'), minWidth: 100, flex: 0.7, cellRenderer: WhenCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ListRow>({ items: menu, menuLabel: (data) => t('list.rowMenu', { number: data.order ? data.order.number : data.cut.workOrder.number }) }),
     ]
   }, [t, o, locale, model.prefix, model.can.workOrders, model.timeZone, actions, words, names, customerCell])
 
-  const filtered = model.address.q.trim() !== '' || model.address.view !== 'open' || !!model.customers?.party
+  // N33: the filter bar (the one customer and the one state of an older link are read into it).
+  const bar = listFilter(CUTTING_FILTERS, {
+    term: CUT_BAR.term(model.address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { state: (value) => (value === 'CANCELLED' ? o('status.CANCELLED') : t(`state.${value}`)), kind: (value) => t(`kind.${value}`) },
+  })
+  const filtered = model.address.q.trim() !== '' || (model.address.view !== 'open' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !(bar.term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -452,9 +448,7 @@ function CutsList({
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('open')
-              if (model.customers?.party) actions?.onCustomer?.(null)
+              actions?.onClear?.()
             }}
           >
             {t('common.clearFilters')}
@@ -478,6 +472,7 @@ function CutsList({
     <>
       <ListFrame<ListRow>
         label={t('list.tableLabel')}
+        filter={bar /* N33 */}
         rows={state ? [] : items}
         rowId={(row) => row.key}
         columns={columns}
@@ -499,13 +494,13 @@ function CutsList({
         tools={
           <>
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as CutView)}>
-              {CUT_VIEWS.map((view) => (
+              {/* N33: the states are the filter bar's; the view of one state (a tile) is named here while it is on. */}
+              {CUT_VIEWS.filter((view) => view === 'open' || view === 'all' || view === model.address.view).map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
                 </option>
               ))}
             </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={actions?.onCustomer} />}
           </>
         }
         selection={{

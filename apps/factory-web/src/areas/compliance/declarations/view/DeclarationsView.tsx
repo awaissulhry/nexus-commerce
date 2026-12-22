@@ -3,34 +3,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Languages, MoreHorizontal, Plus, ScrollText } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
+import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
+import { COVERAGE_FILTERS, DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { isListKey } from '../../../../list-frame/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { Freshness } from '../../../quality/_shared/parts'
 import type { CoverageRow } from '../api'
 import {
   cellAction,
+  coverageChoices,
   coverageRows,
+  DECLARATIONS_BAR,
   gapsOf,
   isFiltered,
-  KINDS,
   LAW,
   languageCheck,
   mayGenerate,
   mayGenerateAny,
-  ORIGINS,
   pdfHref,
   recordHref,
   rowKey,
-  STATUSES,
   tileChange,
-  tileOf,
+  tileOn,
   TILES,
+  tileValue,
   treeRows,
   type TileId,
   type TreeRow,
@@ -101,20 +104,21 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
   }
 
   const coverage = model.coverage.status === 'ready' ? model.coverage.value : null
-  const active = tileOf(address)
+  const list = model.list.status === 'ready' ? model.list.value : null
   const onTile = (tile: TileId) => {
     actions?.onAddress?.(tileChange(tile, address))
     if (tile === 'languagesMissing') goTo(coverageRef)
     else if (tile !== 'batchesShippedWithoutVersion') goTo(gridRef)
   }
   const metrics: Metric[] = TILES.map((tile): Metric => {
-    const value = coverage ? coverage.tiles[tile] : null
+    const value = tileValue(tile, address, coverage, list)
+    const reading = (tile === 'languagesMissing' || tile === 'batchesShippedWithoutVersion' ? model.coverage : model.list).status === 'loading'
     return {
       label: t(`tile.${tile}.label`),
-      value: value === null ? model.coverage.status === 'loading' ? <Skeleton width={40} height={24} /> : '—' : String(value),
+      value: value === null ? reading ? <Skeleton width={40} height={24} /> : '—' : String(value),
       hint: t(`tile.${tile}.hint`),
       onClick: () => onTile(tile),
-      active: active === tile,
+      active: tileOn(tile, address),
       ...((tile === 'languagesMissing' || tile === 'batchesShippedWithoutVersion') && (value ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : {}),
       ...(tile === 'drafts' && (value ?? 0) > 0 ? { accent: 'var(--nds-info)' } : {}),
     }
@@ -280,12 +284,20 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
     ]
   }, [coverage, t, language, listRows, can, model.prefix, model.online, actions])
 
-  const head = (
+  const sectionHead = (
     <SectionHead id="fw-dc-coverage" title={t('coverage.title')} note={t('coverage.note')}>
       <Button size="sm" variant={address.gaps ? 'tonal' : 'secondary'} aria-pressed={address.gaps} onClick={() => actions?.onAddress?.({ gaps: !address.gaps })}>
         {t('coverage.gapsOnly')}
       </Button>
     </SectionHead>
+  )
+  const choices = useMemo(() => coverageChoices(coverage), [coverage]) // N33: the page reads the coverage whole
+  const bar = listFilter(COVERAGE_FILTERS, { term: address.f2, onTerm: (f2) => actions?.onAddress?.({ f2 }), words: { kind: (value) => t(`kind.${value}`) }, labels: { language: t('coverage.col.missingLanguage') }, own: choices, drawn: true })
+  const head = (
+    <>
+      {sectionHead}
+      <ListFilterBar filter={bar} />
+    </>
   )
   if (model.coverage.status === 'error')
     return (
@@ -337,7 +349,7 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
                 title={t('coverage.noneFiltered')}
                 description={t('coverage.noneFilteredHint')}
                 action={
-                  <Button size="sm" onClick={() => actions?.onAddress?.({ gaps: false, q: '', kind: null })}>
+                  <Button size="sm" onClick={() => actions?.onAddress?.({ gaps: false, q: '', f2: '' })}>
                     {t('common.clearFilters')}
                   </Button>
                 }
@@ -402,25 +414,18 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
           <span className="fw-dc-muted">—</span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<TreeRow>) => {
-      if (!data) return null
+    const rowMenu = (data: TreeRow) => {
       const current = currentOf.get(data.styleId) ?? null
       const newRevisionHeld = !mayGenerate(can, data.kind) ? t(data.kind === 'USER_INFORMATION' ? 'held.uiGenerate' : 'held.generate') : current === null || data.revision >= current ? t('held.currentRevision') : null
       const translateHeld = !mayGenerate(can, data.kind) ? t(data.kind === 'USER_INFORMATION' ? 'held.uiGenerate' : 'held.generate') : data.origin !== 'GENERATED' ? t('held.signedTranslate') : data.translationOfId ? t('held.translateOriginal') : data.status !== 'DRAFT' ? t('held.notDraft') : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('grid.rowMenu', { number: data.number ?? data.style.code }) }}
-          items={[
-            { id: 'open', label: t('grid.open'), href: recordHref(model.prefix, data.id) },
-            { id: 'pdf', label: t('grid.pdf'), href: pdfHref(model.prefix, data.id), target: '_blank' },
-            { id: 'revision', label: t('grid.newRevision'), disabled: !!newRevisionHeld, description: newRevisionHeld ?? undefined, onSelect: () => actions?.onAddress?.({ add: true, newStyle: data.styleId, newKind: data.kind, newLanguage: data.language }) },
-            { id: 'translate', label: t('grid.translate'), disabled: !!translateHeld, description: translateHeld ?? undefined, onSelect: () => actions?.onTranslateRow?.(data.id) },
-            { id: 'copy', label: t('grid.copyAddress'), description: formatPublicDocCode(publicDocCodeOf(data.styleId)), onSelect: () => actions?.onCopy?.(publicAddress(data.styleId), 'address') },
-          ]}
-        />
-      )
+      const items: MenuItemDef[] = [
+        { id: 'open', label: t('grid.open'), href: recordHref(model.prefix, data.id) },
+        { id: 'pdf', label: t('grid.pdf'), href: pdfHref(model.prefix, data.id), target: '_blank' },
+        { id: 'revision', label: t('grid.newRevision'), disabled: !!newRevisionHeld, description: newRevisionHeld ?? undefined, onSelect: () => actions?.onAddress?.({ add: true, newStyle: data.styleId, newKind: data.kind, newLanguage: data.language }) },
+        { id: 'translate', label: t('grid.translate'), disabled: !!translateHeld, description: translateHeld ?? undefined, onSelect: () => actions?.onTranslateRow?.(data.id) },
+        { id: 'copy', label: t('grid.copyAddress'), description: formatPublicDocCode(publicDocCodeOf(data.styleId)), onSelect: () => actions?.onCopy?.(publicAddress(data.styleId), 'address') },
+      ]
+      return items
     }
     return [
       { colId: 'style', headerName: t('grid.col.style'), minWidth: 170, flex: 1.3, valueGetter: (params) => params.data?.style.code ?? '', cellRenderer: StyleCell },
@@ -438,49 +443,26 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       { colId: 'batches', headerName: t('grid.col.batches'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t('grid.batchesCount', { count: params.data.batches, shipments: params.data.shipments }) : '') },
       { colId: 'public', headerName: t('grid.col.public'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? (params.data.kind === 'DECLARATION_OF_CONFORMITY' && params.data.origin === 'SIGNED' && params.data.status === 'ISSUED' ? t('grid.publicLive') : t('grid.publicNot')) : '') },
       { colId: 'markets', headerName: t('grid.col.markets'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.marketsNeeding.join(', ') || '—' },
-      { colId: 'more', headerName: t('grid.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TreeRow>({ items: rowMenu, menuLabel: (data) => t('grid.rowMenu', { number: data.number ?? data.style.code }) }),
     ]
   }, [t, day, language, model.prefix, can, currentOf, actions])
 
   const search = <Input size="sm" type="search" value={address.q} placeholder={t('grid.search')} aria-label={t('grid.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-  const tools = (
-    <span className="fw-dc-row">
-      <Select size="sm" value={address.kind ?? ''} aria-label={t('grid.filterKind')} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as never })}>
-        <option value="">{t('grid.allKinds')}</option>
-        {KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" value={address.status ?? ''} aria-label={t('grid.filterStatus')} onChange={(event) => actions?.onAddress?.({ status: (event.target.value || null) as never })}>
-        <option value="">{t('grid.allStatuses')}</option>
-        {STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {t(`status.${status}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" value={address.origin ?? ''} aria-label={t('grid.filterOrigin')} onChange={(event) => actions?.onAddress?.({ origin: (event.target.value || null) as never })}>
-        <option value="">{t('grid.allOrigins')}</option>
-        {ORIGINS.map((origin) => (
-          <option key={origin} value={origin}>
-            {t(`origin.${origin}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" value={address.language ?? ''} aria-label={t('grid.filterLanguage')} onChange={(event) => actions?.onAddress?.({ language: event.target.value || null })}>
-        <option value="">{t('grid.allLanguages')}</option>
-        {(coverage?.languages ?? []).map((tag) => (
-          <option key={tag} value={tag}>
-            {language(tag)}
-          </option>
-        ))}
-      </Select>
-    </span>
-  )
+  // N33: one bar above the list, its loading and its failure.
+  const bar = listFilter(DECLARATION_FILTERS, {
+    term: DECLARATIONS_BAR.term(address),
+    onTerm: (next) => actions?.onAddress?.(DECLARATIONS_BAR.change(address, next)),
+    words: { kind: (value) => t(`kind.${value}`), status: (value) => t(`status.${value}`), origin: (value) => t(`origin.${value}`) },
+    labels: { origin: t('grid.col.origin'), certificate: t('grid.col.certificate') },
+    drawn: true,
+  })
 
-  const head = <SectionHead id="fw-dc-grid" title={t('grid.title')} note={<LawRef law={LAW.doc} plain={t('law.doc')} href={LAW.href} labels={ds.lawRef} />} />
+  const head = (
+    <>
+      <SectionHead id="fw-dc-grid" title={t('grid.title')} note={<LawRef law={LAW.doc} plain={t('law.doc')} href={LAW.href} labels={ds.lawRef} />} />
+      <ListFilterBar filter={bar} />
+    </>
+  )
   if (model.list.status === 'error')
     return (
       <>
@@ -507,7 +489,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
         columns={columns}
         count={t('grid.count', { count: rows.length })}
         search={search}
-        tools={tools}
+        filter={bar}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         selection={{
           selected,
@@ -530,12 +512,12 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
                 title={t('grid.noneFiltered')}
                 description={t('grid.noneFilteredHint')}
                 action={
-                  <Button size="sm" onClick={() => actions?.onAddress?.({ kind: null, status: null, origin: null, language: null, q: '' })}>
+                  <Button size="sm" onClick={() => actions?.onAddress?.({ f: '', tile: 'all', q: '' })}>
                     {t('common.clearFilters')}
                   </Button>
                 }
               />
-            ) : (
+            ) : bar.term ? undefined : (
               <EmptyState
                 icon={<ScrollText size={22} aria-hidden />}
                 title={t('grid.emptyTitle')}

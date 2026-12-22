@@ -3,6 +3,7 @@ import { officeQuietLineOf, quietLineOf } from '../record-thread/partner/quiet' 
 import type { Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import { dayOf, dayWord, timeOf } from '../record-thread/parts/time'
+import { orderTitleWith } from '../order-cells/order-title' // FR-12 (R2 #8): the ONE order title rule, both doors
 import type { ChatDoor } from './door'
 import type { chatCountSchema, chatKeySchema, chatPictureSchema, chatTitleSchema, conversationRowSchema, conversationsSchema, faceSchema, lastLineSchema } from './schemas'
 
@@ -92,13 +93,18 @@ export interface ChatWords {
   readonly quiet?: Translate | undefined
 }
 
-/** The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before Confirm, D7); General; the group's name. */
+/**
+ * The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before
+ * Confirm, D7: "Your order"); General; the group's name. FR-12 (R2 #8): an order is named by the ONE rule of its band and windows
+ * (lib/order-cells/order-title.ts `orderTitleWith`, PR-22): with no subject the number alone — office "SEED-SO-0002", portal "Your
+ * order 3" — never "<number> · New order" (a placeholder read as the subject); "New order" only with no number and no subject. The
+ * panel's head, the chat list, search and the chat's info all take their title from here.
+ */
 export function titleOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party'>, door: ChatDoor, t: Translate): string {
   if (row.kind === 'GENERAL') return door === 'portal' ? t('general.portal', { company: row.title.companyName ?? '' }) : t('general.office', { customer: row.title.customerName ?? row.party?.name ?? '' })
   if (row.kind === 'GROUP') return row.title.groupName ?? ''
-  const subject = row.title.subject?.trim() || t('order.untitled')
   const number = door === 'portal' ? (row.title.customerSeq !== null ? t('order.portalTitle', { n: row.title.customerSeq }) : t('order.portalNew')) : row.title.ref
-  return number ? `${number} · ${subject}` : subject
+  return number ? orderTitleWith(number, row.title.subject) : row.title.subject?.trim() || t('order.untitled')
 }
 
 /** The head's sub line: office "Brand Alpha · In production", portal "In production"; General "Anything that is not one order"; a group "Group · 4 people (· Brand Alpha)". */
@@ -123,7 +129,8 @@ export interface Preview {
   readonly text: string
 }
 
-const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
+// Session 5 N23: a floor person's shown name ("Team leader · Sewing") is said whole: its first word is nobody's name.
+const firstName = (name: string): string => (name.includes(' · ') ? name.trim() : (name.trim().split(/\s+/)[0] ?? name))
 
 /** owr-s1-c4b: the words of a quiet line in this door (the office: the card's words; the portal: the portal's, THE face rule's who). */
 export interface QuietWords {
@@ -133,7 +140,7 @@ export interface QuietWords {
   readonly locale?: Locale | undefined
 }
 
-export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Preview {
+export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords, paperMayWait = false): Preview {
   // owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf → sysLine): a quiet line reads as the chat's quiet line —
   // "Sam Sales added a line: Race suit, 1 piece" (history icon), "Bianca Brand added Sam Sales" (people icon) — never the stored English.
   if (last.event && quiet) {
@@ -148,6 +155,8 @@ export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Pre
   if (last.kind === 'VOICE') return { who, icon: 'mic', text: t('row.voice') }
   if (last.kind === 'PHOTO') return { who, icon: 'camera', text: t('row.photo') }
   if (last.kind === 'FILE') return { who, icon: 'paperclip', text: last.fileName ?? last.excerpt ?? '' }
+  // Session 5 N23 (B2 § 9): in a customer's group, a floor paper without words that waits for the office — said, never an empty line.
+  if (paperMayWait && last.kind === 'TEXT' && !last.event && (last.excerpt ?? '').trim() === '') return { who, icon: 'paperclip', text: t('row.fileWaits') }
   return { who, icon: null, text: last.excerpt ?? '' }
 }
 
@@ -191,7 +200,7 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     sub: subOf(row, door, words),
     time: rowTimeOf(row.last?.at, words),
     timeOn: unread > 0,
-    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet, locale: words.locale } : undefined) : null,
+    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet, locale: words.locale } : undefined, door === 'portal' && row.kind === 'GROUP') : null,
     unread,
     mentioned: row.mentioned === true,
     picture: row.picture,

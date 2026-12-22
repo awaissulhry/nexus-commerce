@@ -35,7 +35,7 @@ import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, ord
  */
 
 export const BASKETS_MAX = 600
-const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+export const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 /**
  * owr-s5-f3 (FLOOR finish plan row 19; S2's walk of 0106 / 0111; P core.js:218, :227 + rec.js productionTab): work that is done. An
  * ORDER's own read (`finished`) still shows its baskets — every one at Ready to ship, all its steps done — so a ready or delivered order

@@ -36,6 +36,23 @@
     "search": "Cerca",
     "open": "Apri l'ordine"
   },
+  "board": {
+    "switch": "Mostra i vostri ordini come",
+    "asList": "Elenco",
+    "asBoard": "Bacheca",
+    "label": "Dove sono ora i vostri pezzi",
+    "lanes": "Dove sono ora i vostri pezzi",
+    "loading": "Leggiamo dove sono i vostri pezzi…",
+    "here": "{count} di {of} pz qui",
+    "none": "Nessun ordine qui",
+    "searching": "Ordini che corrispondono a “{q}”",
+    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è in una delle cinque fasi.",
+    "notStarted_one": "{count} ordine non ancora iniziato:",
+    "notStarted_other": "{count} ordini non ancora iniziati:",
+    "elsewhere_one": "{count} ordine in lavorazione, senza un reparto da mostrare ora:",
+    "elsewhere_other": "{count} ordini in lavorazione, senza un reparto da mostrare ora:",
+    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli."
+  },
   "use": {
     "hint": "Gli ordini urgenti passano per primi tra i vostri ordini quando pianifichiamo di nuovo."
   },
@@ -323,7 +340,7 @@
       "action_one": "Approvate {count}",
       "action_other": "Approvate {count}",
       "actionNone": "Approvate",
-      "heldRole": "Il vostro ruolo legge le approvazioni; per rispondere serve il ruolo Acquisti o Produzione.",
+      "heldRole": "Il vostro accesso vi permette di vedere le approvazioni, non di rispondere: chiedete al vostro amministratore il diritto di approvare.",
       "heldNone": "Spuntate prima almeno un'approvazione.",
       "heldOther": "Apritela per rispondere: si risponde nella sua pagina.",
       "notFound": "Non è tra ciò che aspetta la vostra risposta.",
@@ -413,6 +430,13 @@
       "save_other": "Chiedete per {count}",
       "forbidden": "Il vostro ruolo non può chiederci nulla: chiedete a un collega con il ruolo Acquisti o Produzione.",
       "invalid": "La richiesta non è completa: controllate i campi e inviate di nuovo."
+    }
+  },
+  "bar": {
+    "problem": {
+      "WAITING_ON_US": "In attesa della nostra risposta",
+      "ANSWERED": "Risposto",
+      "NONE": "Nessun problema segnalato"
     }
   }
 }

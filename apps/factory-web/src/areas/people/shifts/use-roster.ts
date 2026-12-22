@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { Notice } from '../_shared/parts'
 import { readRoster, writeCells, type Ref, type Roster, type RosterCell } from './api'
-import { cellId, draftsOf, echoOf, filterOptions, heldCells, ownWriteOf, piecesOf, planOf, problemOf, readProblem, refusalOf, replayOf, setOfEdit, setOfKey, setOfOption, sheetIndex, sheetRowsOf, writesOf, type CellRef, type DayRange, type OwnWrite, type PlannedCell, type Words } from './model'
+import { cellId, draftsOf, echoOf, heldCells, linesSeen, ownWriteOf, piecesOf, planOf, problemOf, readProblem, refusalOf, replayOf, setOfEdit, setOfKey, setOfOption, sheetIndex, sheetRowsOf, writesOf, type CellRef, type DayRange, type OwnWrite, type PlannedCell, type Words } from './model'
 import type { Mark, RosterState } from './view-model'
 
 /** After a save the sheet reads again, so a neighbour's warning and the foot rows follow. */
@@ -19,19 +19,19 @@ export interface RosterArgs {
   readonly enabled: boolean
   readonly siteId: string | null
   readonly range: DayRange
-  readonly lineId: string | null
-  readonly teamId: string | null
+  /** N33: the sheet's filter bar. */
+  readonly term: string
   readonly say: (words: Words) => string
   readonly onNotice: (notice: Notice | null) => void
 }
 
 /**
- * The roster's container: one read per range, line and team (a quiet read keeps the rows on screen), and one write path —
+ * The roster's container: one read per range and filter bar (a quiet read keeps the rows on screen), and one write path —
  * a keystroke, the fill handle, Set shift and ⌘Z all come here as planned cells and go out in order, the version each cell
  * has when its turn comes. A cell shows "saving" until the server answered, "refused" with its reason, nothing once saved;
  * a write that never reached the server may be sent again. Undo keeps the batches of this range.
  */
-export function useRoster({ api, enabled, siteId, range, lineId, teamId, say, onNotice }: RosterArgs) {
+export function useRoster({ api, enabled, siteId, range, term, say, onNotice }: RosterArgs) {
   const [state, setState] = useState<RosterState>({ status: 'loading' })
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -40,9 +40,9 @@ export function useRoster({ api, enabled, siteId, range, lineId, teamId, say, on
   const [unsent, setUnsent] = useState<PlannedCell[]>([])
   const [stacks, setStacks] = useState<{ past: PlannedCell[][]; future: PlannedCell[][] }>({ past: [], future: [] })
   const [elsewhere, setElsewhere] = useState<{ cells: number; at: string } | null>(null)
-  const [known, setKnown] = useState<ReturnType<typeof filterOptions>>({ lines: [], teams: [] })
+  const [known, setKnown] = useState<readonly Ref[]>([])
 
-  const query = useMemo(() => ({ siteId, from: range.from, to: range.to, lineId, teamId }), [siteId, range.from, range.to, lineId, teamId])
+  const query = useMemo(() => ({ siteId, from: range.from, to: range.to, f: term }), [siteId, range.from, range.to, term])
   const queryRef = useRef(query)
   queryRef.current = query
   const stamp = useRef(0)
@@ -57,7 +57,7 @@ export function useRoster({ api, enabled, siteId, range, lineId, teamId, say, on
         if (ticket !== stamp.current) return
         setState({ status: 'ready', value })
         setAsOf(new Date().toISOString())
-        setKnown((before) => filterOptions(value.rows, before))
+        setKnown((before) => linesSeen(value.rows, before))
       } catch (error) {
         if (ticket !== stamp.current) return
         if (!quiet) setState({ status: 'error', problem: readProblem(error) })
@@ -286,8 +286,7 @@ export function useRoster({ api, enabled, siteId, range, lineId, teamId, say, on
     drafts,
     elsewhere,
     asOf,
-    lines: known.lines as readonly Ref[],
-    teams: known.teams,
+    lines: known,
     read,
     onEdits,
     onKey,

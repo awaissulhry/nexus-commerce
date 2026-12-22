@@ -198,6 +198,17 @@ describe('escalate to CAPA and the record (QHS-087, QHS-093)', () => {
     expect((await refused('quality', 'PATCH', `/quality/capa/${capaId}`, { version: changed.record.capa.version, customerId: idIn('party:S1') }, 400)).issues[0].path).toBe('body/customerId')
   })
 
+  it('FR-25: the same change again writes nothing: 200 with the CAPA as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const before = await capaOf(capaId)
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [capaId]))[0]!.n
+    const [auditsBefore, eventsBefore] = [await audits(), (await events('capa.changed', capaId)).length]
+    const same = await ok('quality', 'PATCH', `/quality/capa/${capaId}`, { version: before.capa.version, problemWhere: 'Cutting table, plant A1', problemHowMany: 'Two hides' })
+    expect(same.record.capa).toMatchObject({ version: before.capa.version, problem: { where: 'Cutting table, plant A1', howMany: 'Two hides' } })
+    expect((await capaOf(capaId)).capa.version).toBe(before.capa.version)
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('capa.changed', capaId)).toHaveLength(eventsBefore)
+  })
+
   it('moves along its own stages only', async () => {
     let record = await capaOf(capaId)
     expect((await refused('quality', 'POST', `/quality/capa/${capaId}/stage`, { version: record.capa.version, to: 'D2' }, 400)).issues[0].path).toBe('body/to')
@@ -381,5 +392,69 @@ describe('B-PR-10 the wall asks whose records a CAPA answers, with the CAPA perm
     expect(listed).toContain(capaId)
     expect((await call('capaP2', 'GET', `/quality/capa/${capaId}`)).status).toBe(200)
   })
+
+  it('N33: the filter bar of Corrective actions narrows the list and its tiles; its choices stop at the same wall', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const ids = async (session: string, term: string) => ((await ok(session, 'GET', `/quality/capa?view=all&${f(term)}`)).capas as Json[]).map((row) => row.id)
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.capa/${field}`)).choices as Json[]).map((choice) => choice.value)
+    expect(await ids('viewer', `customer:${seeded.customerId}`)).toContain(seeded.eightDId)
+    expect(await ids('viewer', `customer:${seeded.customerId};type:CAPA`)).not.toContain(seeded.eightDId)
+    expect(await ids('viewer', 'source:Nonconformance')).toEqual(expect.arrayContaining([ofP1, capaId]))
+    const all = (await ok('viewer', 'GET', `/quality/capa/counts?${f('type:CAPA')}`)).tiles.open + (await ok('viewer', 'GET', `/quality/capa/counts?${f('type:EIGHT_D')}`)).tiles.open
+    expect(all).toBe((await ok('viewer', 'GET', '/quality/capa/counts')).tiles.open)
+    expect(await ids('capaP2', `customer:${seeded.customerId}`)).toEqual([])
+    expect(await choices('viewer', 'customer')).toContain(seeded.customerId)
+    expect(await choices('capaP2', 'customer')).not.toContain(seeded.customerId)
+    expect((await call('viewer', 'GET', `/quality/capa?${f('colour:NERO')}`)).status).toBe(400)
+  })
+
+  // ── PR-1c (next round 2026-12-18, the thread wall; P2 hard review claim 1 a) ───────────────────────────────────────────────
+  it("PR-1c: the thread of a CAPA of no customer answering P1's NCR is read as its page: P1 and the factory, never P2", async () => {
+    const reads: Permission[] = ['quality.capa.view', 'threads.read', 'files.read']
+    SESSIONS.wallP1 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P1')] }] })
+    SESSIONS.wallP2 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P2')] }] })
+    await ok('quality', 'POST', `/threads/Capa/${ofP1}/notes`, { body: 'MADE-UP-PR1C-CAPA: the collar of the brand jacket.' }, 201)
+    for (const url of [`/threads/Capa/${ofP1}`, `/threads/Capa/${ofP1}/timeline?kinds=message`]) {
+      const refused = await call('wallP2', 'GET', url)
+      expect(refused.status, url).toBe(404)
+      expect(JSON.stringify(refused.body)).not.toContain('MADE-UP-PR1C-CAPA')
+      for (const session of ['wallP1', 'quality']) {
+        const read = await call(session, 'GET', url)
+        expect(read.status, `${session} ${url}`).toBe(200)
+        expect(JSON.stringify(read.body)).toContain('MADE-UP-PR1C-CAPA')
+      }
+    }
+    expect((await ok('wallP2', 'GET', `/files?recordType=Capa&recordId=${ofP1}`)).files).toEqual([])
+    // A CAPA answering NCRs of no customer stays every CAPA reader's, its thread too.
+    expect((await call('wallP2', 'GET', `/threads/Capa/${capaId}`)).status).toBe(200)
+  })
+  // ── end PR-1c ──
+
+  // ── PR-1d (next round 2026-12-18, cross-brand records): written for the end check, not run in the PR ─────────────────────────
+  it("PR-1d: a CAPA written for customer P3 answering P1's NCR is every customer's: neither P1's nor P3's people read its page, thread or files", async () => {
+    const reads: Permission[] = ['quality.capa.view', 'threads.read', 'files.read']
+    SESSIONS.onlyP1 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P1')] }] })
+    SESSIONS.onlyP3 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P3')] }] })
+    const [seededNcr] = await admin<{ workOrderId: string; siteId: string }>('SELECT n."workOrderId", o."siteId" FROM "Nonconformance" n JOIN "WorkOrder" o ON o.id = n."workOrderId" WHERE n.id = $1', [seeded.openNcrId])
+    const ncr = (await ok('quality', 'POST', '/quality/ncr', { siteId: seededNcr!.siteId, title: 'MADE-UP-PR1D: a hem lifts', quantityAffected: '2', uom: 'PCS', severity: 'MINOR', foundAt: 'FINAL', workOrderId: seededNcr!.workOrderId }, 201)).record.ncr
+    const ofP3 = (await ok('quality', 'POST', '/quality/capa', { type: 'CAPA', title: 'MADE-UP-PR1D hem', dueOn: addDays(TODAY, 20), customerId: idIn('party:P3'), sources: [{ recordType: 'Nonconformance', recordId: ncr.id }] }, 201)).record.capa.id
+    await ok('quality', 'POST', `/threads/Capa/${ofP3}/notes`, { body: 'MADE-UP-PR1D-CAPA-NOTE: the hem of the brand jacket.' }, 201)
+    for (const session of ['onlyP1', 'onlyP3']) {
+      expect((await call(session, 'GET', `/quality/capa/${ofP3}`)).status, session).toBe(404)
+      for (const url of [`/threads/Capa/${ofP3}`, `/threads/Capa/${ofP3}/timeline?kinds=message`]) {
+        const refusedRead = await call(session, 'GET', url)
+        expect(refusedRead.status, `${session} ${url}`).toBe(404)
+        expect(JSON.stringify(refusedRead.body)).not.toContain('MADE-UP-PR1D-CAPA-NOTE')
+      }
+      expect((await ok(session, 'GET', `/files?recordType=Capa&recordId=${ofP3}`)).files, session).toEqual([])
+    }
+    expect(JSON.stringify(await ok('quality', 'GET', `/threads/Capa/${ofP3}/timeline?kinds=message`))).toContain('MADE-UP-PR1D-CAPA-NOTE')
+    // A CAPA of P1 answering P1's own NCR stays P1's (its own customer and what it answers agree).
+    const ncrOwn = (await ok('quality', 'POST', '/quality/ncr', { siteId: seededNcr!.siteId, title: 'MADE-UP-PR1D: a cuff frays', quantityAffected: '1', uom: 'PCS', severity: 'MINOR', foundAt: 'FINAL', workOrderId: seededNcr!.workOrderId }, 201)).record.ncr
+    const ofP1Own = (await ok('quality', 'POST', '/quality/capa', { type: 'CAPA', title: 'MADE-UP-PR1D own', dueOn: addDays(TODAY, 20), customerId: idIn('party:P1'), sources: [{ recordType: 'Nonconformance', recordId: ncrOwn.id }] }, 201)).record.capa.id
+    expect((await call('onlyP1', 'GET', `/threads/Capa/${ofP1Own}`)).status).toBe(200)
+    expect((await call('onlyP3', 'GET', `/threads/Capa/${ofP1Own}`)).status).toBe(404)
+  })
+  // ── end PR-1d ──
 })
 // ── end fix-pr-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

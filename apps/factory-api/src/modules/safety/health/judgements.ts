@@ -6,9 +6,13 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_HEALTH_MANAGE, SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/safety/health/permissions'
 import { HEALTH_LIMITS, healthRefusalOf, judgementProblems, type FitnessOutcome, type JudgementState, type VisitStatus, type VoidReason } from '@nexus/factory-domain/safety/health/rules'
+import { JUDGEMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { asksOf } from '../../../platform/list-filters/where'
 import { askedPeople, assertMay, assertMayWrite, assertVersion, dateOf, MANAGE_WORDS, may, officeOf, peopleScope, placeCaller, problemsError, refuse, todayOf } from './access'
 import { currentIdsOf, judgementRow } from './protected'
 import { copiesOf, doctorFor, readPerson, visitChanged } from './store'
@@ -31,19 +35,32 @@ import { copiesOf, doctorFor, readPerson, visitChanged } from './store'
  * Never changed, never deleted: the guard holds it for every login.
  */
 
+/** A judgement's state is worked out with the person's others (is it the one in force?), so the list reads its rows this many at a time until its page is full. */
+const BATCH = 2000
+
 /** GET /safety/health/judgements. */
-export async function listJudgements(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly employeeId?: string | undefined; readonly state?: JudgementState | 'current' | 'all' | undefined; readonly offset?: number | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
+export async function listJudgements(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly employeeId?: string | undefined; readonly state?: JudgementState | 'current' | 'all' | undefined; /** N33: the filter bar. */ readonly f?: string | undefined; readonly offset?: number | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
   const limit = query.limit ?? HEALTH_LIMITS.list
+  const passes = rowTest<typeof JUDGEMENT_FILTERS, ReturnType<typeof judgementRow>>(
+    JUDGEMENT_FILTERS,
+    asksOf(actorOf(context), JUDGEMENT_FILTERS, query.f),
+    { state: (row) => row.state, expiry: (row) => ({ day: row.expiresOn, open: row.state !== 'SUPERSEDED' && row.state !== 'VOIDED' }) },
+    today,
+  )
   const where: Prisma.FitnessJudgementWhereInput = { employee: { AND: [peopleScope(context, SAFETY_HEALTH_VIEW), askedPeople(query)] }, ...(query.state === 'VOIDED' ? { voidedAt: { not: null } } : query.state && query.state !== 'all' ? { voidedAt: null } : {}) }
   return caller.withClient(async (client) => {
-    const rows = await client.fitnessJudgement.findMany({ where, orderBy: [{ judgedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: 2000, select: { id: true, companyId: true, employeeId: true, visitId: true, judgedOn: true, expiresOn: true, voidedAt: true, version: true } })
-    const currentIds = await currentIdsOf(client, rows.map((row) => row.employeeId))
-    const copies = new Set((await copiesOf(client, rows.map((row) => row.id))).map((file) => file.recordId))
-    const states = rows.map((row) => judgementRow(row, currentIds, copies, today))
-    const wanted = states.filter((row) => (query.state === undefined || query.state === 'all' ? true : query.state === 'current' ? row.state === 'IN_FORCE' || row.state === 'EXPIRING' || row.state === 'EXPIRED' : row.state === query.state))
     const offset = query.offset ?? 0
+    const wanted: ReturnType<typeof judgementRow>[] = []
+    for (let skip = 0; wanted.length <= offset + limit; skip += BATCH) {
+      const rows = await client.fitnessJudgement.findMany({ where, orderBy: [{ judgedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip, take: BATCH, select: { id: true, companyId: true, employeeId: true, visitId: true, judgedOn: true, expiresOn: true, voidedAt: true, version: true } })
+      const currentIds = await currentIdsOf(client, rows.map((row) => row.employeeId))
+      const copies = new Set((await copiesOf(client, rows.map((row) => row.id))).map((file) => file.recordId))
+      const states = rows.map((row) => judgementRow(row, currentIds, copies, today))
+      wanted.push(...states.filter((row) => passes(row) && (query.state === undefined || query.state === 'all' ? true : query.state === 'current' ? row.state === 'IN_FORCE' || row.state === 'EXPIRING' || row.state === 'EXPIRED' : row.state === query.state)))
+      if (rows.length < BATCH) break
+    }
     return { today, judgements: wanted.slice(offset, offset + limit), more: wanted.length > offset + limit }
   })
 }

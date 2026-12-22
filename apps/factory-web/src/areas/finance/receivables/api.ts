@@ -259,6 +259,8 @@ export interface AgeingQuery {
   readonly asOf?: string | null
   readonly q?: string | null
   readonly bucket?: AgeingFilter | null
+  /** N33: the filter bar's term (the tiles count under it, without its age and its overdue). */
+  readonly f?: string | null
   readonly limit?: number
   readonly cursor?: number | null
 }
@@ -272,6 +274,7 @@ export function getAgeing(api: ApiClient, query: AgeingQuery, signal?: AbortSign
       asOf: query.asOf,
       q: query.q,
       bucket: query.bucket,
+      f: query.f,
       limit: query.limit ?? 100,
       cursor: query.cursor,
     }),
@@ -333,9 +336,9 @@ export function sendStatement(api: ApiClient, partyId: string, body: StatementQu
 }
 
 /** GET /receivables/reminders/counts: the header's "Reminders to approve (n)". */
-export function getReminderCounts(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<ReminderCounts> {
+export function getReminderCounts(api: ApiClient, companyId: string | null, signal?: AbortSignal, /** N33: the filter bar's term (its state is left out: a count is of one state). */ f?: string): Promise<ReminderCounts> {
   return api.get('/receivables/reminders/counts', {
-    query: clean({ companyId }),
+    query: clean({ companyId, f }),
     schema: reminderCountsSchema,
     signal,
   })
@@ -348,6 +351,8 @@ export function listReminders(
     readonly companyId?: string | null
     readonly partyId?: string | null
     readonly view?: ReminderView
+    /** N33: the filter bar's term. */
+    readonly f?: string
     readonly cursor?: string | null
     readonly limit?: number
   },
@@ -358,6 +363,7 @@ export function listReminders(
       companyId: query.companyId,
       partyId: query.partyId,
       view: query.view ?? 'toApprove',
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit ?? 50,
     }),

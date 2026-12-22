@@ -30,6 +30,7 @@ export const dayOrNull = (value: Date | null): BusinessDate | null => (value ? d
 export const asDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
 
 export const ORDER_COLUMNS = {
+  lineLayout: true, // s2-grid (session 2 PR 1, D4): the lines grid's layout, carried from the draft at Confirm
   id: true,
   companyId: true,
   partyId: true,
@@ -94,6 +95,9 @@ export async function lockOrder(tx: CommandTx, orderId: string, expectedVersion?
 }
 
 export const LINE_COLUMNS = {
+  // s2-grid (session 2 PR 1, D8): the line's own delivery address (a copy, the order's shipTo shape) and its address-book entry.
+  shipTo: true,
+  shipToAddressId: true,
   id: true,
   orderId: true,
   seq: true,
@@ -127,6 +131,11 @@ export const LINE_COLUMNS = {
   closeShortReason: true,
   // B-W2b-16: the CANCEL reason code of the close (kept as text; cleared on reopen).
   closedShortReasonCode: true,
+  // s2-lines-tabs: the customer's words on the line.
+  customerNote: true,
+  materialText: true,
+  sizeText: true,
+  takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: in no total
   version: true,
 } as const satisfies Prisma.SalesOrderLineSelect
 export type LineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_COLUMNS }>
@@ -266,6 +275,7 @@ export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /*
     closedShort: new Set(lines.filter((line) => line.closedShortQuantity !== null).map((line) => line.id)),
     // B-W2b-330 (SAL-181): a fee is never made or shipped: it never holds the order back.
     fees: new Set(feeIds),
+    takenOut: new Set(lines.filter((line) => line.takenOut).map((line) => line.id)), // s2-lines-tabs (R6)
   })
   return { lines, progress, workOrders, shipments, invoices }
 }

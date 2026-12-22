@@ -35,7 +35,7 @@ import { processFiles } from '../../../platform/files/service'
 import { reasonWords } from '../../../platform/reasons/service'
 import { partnerOrder, portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { namesOf, readLines, type PortalLine } from '../../sales/portal-orders/store'
-import { GOODS_LINE_KINDS, isKeptState } from '../brand/facts'
+import { GOODS_LINE_KINDS, hasProductionPart } from '../brand/facts'
 import { PRODUCTION_HOLD_WORDS, QUALITY_HOLD_WORDS, readProductionRows, readProductionSettings, type ProductionSettings } from './access'
 import { NOT_IN_PRODUCTION } from './read'
 
@@ -82,7 +82,7 @@ async function qualityOrder(app: FastifyInstance, request: FastifyRequest, order
   const order = await partnerOrder(request, reader, orderId)
   const own = await request.withClient(async (client) => ({ row: (await readProductionRows(client, [order.id])).get(order.id), lines: await readLines(client, [order.id]) }))
   // A shipped order keeps its state as history (its row); one that never was in production is not found here.
-  if (!isKeptState(order.status) && !own.row) throw new NotFoundError(NOT_IN_PRODUCTION)
+  if (!hasProductionPart(order.status, own.row)) throw new NotFoundError(NOT_IN_PRODUCTION) // next round D3: the ONE rule
   const partyId = reader.session.partyId
   const settings = await reader.inTenant((client) => readProductionSettings(client, partyId))
   if (!shares(settings.level, 'quality')) throw new NotFoundError(QUALITY_NOT_SHARED)

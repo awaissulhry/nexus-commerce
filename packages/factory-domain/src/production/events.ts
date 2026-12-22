@@ -835,7 +835,8 @@ export const events = [
       pieces: z.number().int().min(0),
       /** A team operation's members on its START, RESUME or PARTIAL (0: one person, or a station). */
       team: z.number().int().min(0),
-      postedBy: z.enum(['FLOOR', 'SYSTEM']),
+      /** OFFICE: a Start for, its Undo, or the pause a give makes, entered in the office for the person (S5 N25). */
+      postedBy: postedBy(),
     }),
     live: scanLive,
   }),

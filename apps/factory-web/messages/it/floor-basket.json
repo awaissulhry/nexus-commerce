@@ -15,7 +15,7 @@
       "done": "{code} → {dept}",
       "moved": "{code}: passato a {dept}",
       "ready": "{code} è pronto da spedire",
-      "saved": "{code}: salvato su questo telefono. Parte quando torna la rete."
+      "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
     "openBasket": "Apri il cesto {code}"
   },
@@ -41,13 +41,16 @@
     "rush": "Urgente",
     "mine": "Mio",
     "restricted": "Riservato",
-    "onHold": "In sospeso"
+    "onHold": "In sospeso",
+    "given": "Dato",
+    "givenToYou": "Dato a te"
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
     "none": "Scegli un reparto",
+    "all": "Tutti i reparti",
     "title": "Reparto",
-    "note": "Questo telefono sta in un reparto. Tocca per cambiarlo.",
+    "note": "Questo dispositivo sta in un reparto. Tocca per cambiarlo.",
     "noteWorker": "L'ufficio stabilisce il reparto di questo dispositivo. Qui puoi toccare per provare ogni reparto.",
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
@@ -93,7 +96,7 @@
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
-    "askLeader": "Chiedi al caposquadra",
+    "askLeader": "Chiedi al capo squadra",
     "helpTake": "Aiuta: prendilo",
     "pickDepartment": "Scegli prima il tuo reparto.",
     "asked": "Chiesto",
@@ -229,22 +232,34 @@
     "baskets_other": "{count} cesti",
     "moved": "Qualcuno ha spostato questo cesto dopo di te. Il tuo passo resta com'è.",
     "failed": "L'annullamento non è andato a buon fine.",
-    "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
-    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
-    "late": "Troppo tardi per annullare. Dai il cesto alla persona giusta.",
-    "notYours": "Solo il telefono che ha dato il cesto può annullarlo.",
-    "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra."
+    "kept": "Annullamento salvato qui. Parte quando torna la rete.",
+    "waiting": "Questo spostamento è ancora salvato qui. Annulla funziona quando è partito.",
+    "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra.",
+    "lateFor": "Troppo tardi per annullare. Cambia invece il passo del cesto.",
+    "way": {
+      "takenBack": "Ripreso",
+      "startedFor": "Iniziato per",
+      "doneFor": "Fatto per"
+    },
+    "float": {
+      "takenBack": "{code}: ripreso da {name}",
+      "startedFor": "{code}: iniziato per {name}",
+      "doneFor": "{code}: fatto per {name}"
+    }
   },
   "give": {
     "whom": "A chi lo dai?",
     "free": "Libero",
-    "elsewhere": "Cesta di un'altra squadra",
+    "elsewhere": "Cesto di un'altra squadra",
     "nobody": "Ancora nessuno nella squadra.",
     "noneToGive": "Nessun cesto aspetta qui.",
     "person": "Persona {n}",
     "title": "Dai a… · {code}",
     "titlePerson": "Dai un cesto · {name}",
-    "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona."
+    "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona.",
+    "whomOrder": "A chi dai l'ordine?",
+    "leftOut_one": "Dato. {count} cesto escluso: è già finito al suo passo.",
+    "leftOut_other": "Dato. {count} cesti esclusi: sono già finiti al loro passo."
   },
   "late": {
     "title": "Sarà in ritardo · {code}",
@@ -275,12 +290,14 @@
     "today": "La mia squadra oggi",
     "number": {
       "working": "In lavorazione: {count}",
+      "given": "Dati: {count}",
       "waiting": "In attesa: {count}",
       "late": "In ritardo: {count}",
       "problem": "Problema: {count}"
     },
     "filter": {
       "working": "In lavoro",
+      "given": "Dati",
       "waiting": "In attesa",
       "late": "In ritardo",
       "problem": "Problema"
@@ -290,13 +307,26 @@
     "noTeam": "Non guidi ancora una squadra. L'ufficio crea le squadre.",
     "orderBaskets_one": "{count} cesto",
     "orderBaskets_other": "{count} cesti",
-    "changeAll": "Cambia tutti",
+    "changeAll": "Cambia tutti {count}",
     "firstOf": "Fai prima questo: {code}",
     "missing": "Persone assenti: {count}",
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
     "handover": "Nota di passaggio turno",
-    "seen": "Visto"
+    "seen": "Visto",
+    "giveOrder": "Dai l'ordine…",
+    "more": "La squadra ha più di 600 cesti: questo elenco mostra i primi 600.",
+    "tapPerson": "Tocca una persona: dai, riprendi, inizia o finisci il suo lavoro. Solo nomi, mai un conteggio di una persona.",
+    "you": "Tu",
+    "away": "Nessun accesso oggi",
+    "hasWorking": "In lavorazione: {codes}",
+    "hasPaused": "In pausa: {codes}",
+    "hasGiven": "Dati: {codes}",
+    "teamOrders_one": "{count} ordine",
+    "teamOrders_other": "{count} ordini",
+    "teamPeople_one": "{count} persona",
+    "teamPeople_other": "{count} persone",
+    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso."
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
@@ -351,25 +381,47 @@
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
     "other": "Ora non si può fare. Chiedi al capo squadra.",
     "CUSTOMER_PAUSE": "Il cliente ha messo in pausa questo ordine. Chiedi al tuo capo squadra.",
-    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione. Porta il cesto a una postazione di quel lavoro."
+    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione. Porta il cesto a una postazione di quel lavoro.",
+    "RESTRICTED_OTHER_TEAM": "Questo cesto è riservato alla sua squadra. Chiedi al suo capo squadra o all’ufficio.",
+    "NOT_GIVEN": "Oggi questo cesto non è dato a questa persona. Non c’è niente da riprendere.",
+    "WHOLE_STEP_ROW": "A questa persona è stata data tutta la fase. Riprendila per intero.",
+    "WHOLE_STEP_SHARED": "Questa persona ha un'intera fase che contiene anche un altro ordine. Riprendila da sola.",
+    "NO_TEAM": "Qui non guidi nessuna squadra. Chiedi all'ufficio di impostarla.",
+    "NOTHING_TO_GIVE": "Non resta nessun cesto di questo ordine da dare: ognuno è pronto da spedire, o questa persona lo ha già.",
+    "NOTHING_TO_TAKE_BACK": "Oggi questa persona non ha nessun cesto di questo ordine.",
+    "GROUP_UNKNOWN": "Qui non c’è più niente da annullare.",
+    "PAUSE_FOR_NOTICE": "Chi ci lavora non ha ancora letto l’avviso per chi lavora, quindi il suo lavoro non si può mettere in pausa al suo posto. Prima lo legge su un tablet.",
+    "BEHALF_STATION_UNKNOWN": "Scegli prima il reparto e la postazione.",
+    "BEHALF_PERSON_NEEDED": "Scegli la persona che fa il lavoro.",
+    "BEHALF_PERSON_UNKNOWN": "Questa persona non lavora in questo sito.",
+    "BEHALF_SELF": "Il tuo lavoro si registra con i tuoi Inizia e Fatto, non per conto di altri.",
+    "BEHALF_NAMES_NOBODY": "Questo sito registra la postazione, non la persona.",
+    "BEHALF_NO_NOTICE": "Questa persona non ha ancora letto l’avviso per chi lavora. Prima lo legge su un tablet.",
+    "BEHALF_NOTE_MISSING": "Scrivi il motivo in poche parole.",
+    "CHECKLIST_OPEN": "Un punto del controllo qualità non è ancora spuntato. Spunta ogni punto e scatta ogni foto, poi tocca di nuovo.",
+    "CHECKLIST_REPORTED": "Questa fase è già fatta: i suoi punti di controllo sono chiusi. Se qualcosa non va, chiedi al capo squadra.",
+    "CHECKLIST_STEP_UNKNOWN": "Questo punto non fa più parte di questa fase. Apri di nuovo il cesto."
   },
   "anyway": {
     "QUALITY_HOLD": "Questo cesto è in blocco qualità.",
     "WORK_ORDER_ON_HOLD": "L’ufficio ha messo in sospeso il lavoro di questo cesto.",
     "FIRST_PIECE_PENDING": "Il primo pezzo attende il suo controllo.",
     "TAKE_OVER_OTHER_TEAM": "Questo cesto è di un’altra squadra.",
-    "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima viene messo in pausa per lui.",
+    "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima il suo lavoro viene messo in pausa.",
     "OTHER_RUNNING": "Stai lavorando su un altro cesto: prima viene messo in pausa.",
     "NOT_QUALIFIED": "Questa persona non è ancora abilitata per questa fase.",
     "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione: si fa qui, con un motivo.",
+    "BASKET_OTHER_TEAM": "Questo cesto è di un’altra squadra: lo assegna il suo capo squadra.",
+    "PERSON_OTHER_TEAM": "Oggi questa persona è in un’altra squadra.",
     "NO_PHOTO": "{step}: questo passaggio si prova con una foto. Foto impossibile? Scegli il motivo; lo firma il tuo PIN.",
     "act": {
       "pass": "Lavoralo comunque",
       "runOn": "Vai avanti",
       "takeOver": "Prendilo tu",
-      "takeOverRunning": "Metti in pausa per lui e prendilo tu",
+      "takeOverRunning": "Metti in pausa il suo lavoro e prendilo tu",
       "readyToShip": "Pronto da spedire comunque",
       "give": "Dallo a {name}",
+      "giveRunning": "Metti in pausa e dallo a {name}",
       "noPhoto": "Firma: nessuna foto"
     }
   },

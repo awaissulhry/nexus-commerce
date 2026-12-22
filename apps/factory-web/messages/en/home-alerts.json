@@ -89,10 +89,7 @@
     }
   },
   "filter": {
-    "severity": "Severity",
-    "anySeverity": "Any severity",
-    "kind": "What it watches",
-    "anyKind": "Any rule"
+    "kind": "What it watches"
   },
   "table": {
     "title": "Open alerts",
@@ -136,7 +133,8 @@
     "ACKNOWLEDGED": "Acknowledged",
     "RESOLVED": "Resolved",
     "CLEARED": "Cleared",
-    "snoozed": "Snoozed until {date}"
+    "snoozed": "Snoozed until {date}",
+    "snoozedOnly": "Snoozed"
   },
   "bulk": {
     "acknowledge_one": "Acknowledge {count}",

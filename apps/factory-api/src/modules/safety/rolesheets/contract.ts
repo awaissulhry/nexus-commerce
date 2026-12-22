@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { IMPACT_KINDS, ROLE_CHANGES, ROLE_SHEET_ITEM_KINDS, ROLE_SHEET_LIMITS, ROLE_SHEET_STATUSES, VISIT_CONSEQUENCES } from '@nexus/factory-domain/safety/rolesheets/rules'
@@ -80,7 +81,7 @@ export const sheetOut = sheetRowOut.extend({
 const placeQuery = { companyId: id().optional(), siteId: id().optional() }
 
 export const listSheetsContract = defineContract({
-  querystring: input({ ...placeQuery, status: z.enum(['ACTIVE', 'ARCHIVED', 'all']).optional(), q: z.string().trim().max(100).optional() }),
+  querystring: input({ ...placeQuery, status: z.enum(['ACTIVE', 'ARCHIVED', 'all']).optional(), f: filterTerm(), q: z.string().trim().max(100).optional() }),
   response: { 200: output({ roleSheets: z.array(sheetRowOut), complete: z.boolean(), canAdd: z.boolean(), law, today: z.string() }) },
 })
 

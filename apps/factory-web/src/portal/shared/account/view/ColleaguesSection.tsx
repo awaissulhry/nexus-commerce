@@ -1,11 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { MoreHorizontal, UserMinus, UserPlus, Users } from 'lucide-react'
+import { UserMinus, UserPlus, Users } from 'lucide-react'
 // F-CP-153: the team's other acts (pause, give back, add to a project).
 import { FolderPlus, PauseCircle, PlayCircle } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useT } from '../../../../lib/i18n/provider'
@@ -107,21 +107,6 @@ export function ColleaguesSection({ model, slow, actions, inviteHeld, prices = t
       else if (act === 'addToProject') actions?.onAddToProject?.([row])
       else actions?.onDeactivate?.([row])
     }
-    const MoreCell = ({ data }: ICellRendererParams<ColleagueLine>) => {
-      if (!data) return null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('users.rowMenu', { name: data.name }) }}
-          items={(['role', 'resend', 'revoke', 'pause', 'giveBack', 'addToProject', 'deactivate'] as const).map((act) => {
-            const held = teamActHeld(act, data, facts)
-            const words = held ? (held === 'team.seatsFull' ? t(held, { max: model.seats?.max ?? 0 }) : t(held)) : null
-            return { id: act, label: ACT_LABEL[act], ...(act === 'deactivate' ? { tone: 'danger' as const } : {}), disabled: words !== null, ...(words ? { description: words } : {}), onSelect: () => run(act, data) }
-          })}
-        />
-      )
-    }
     const ProjectsCell = ({ data }: ICellRendererParams<ColleagueLine>) => (data ? <span className="fw-pacc-muted">{(projects?.[data.id] ?? []).join(', ') || '—'}</span> : null)
     const list: ColDef<ColleagueLine>[] = [
       { colId: 'name', headerName: t('users.col.name'), minWidth: 200, flex: 1.4, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
@@ -134,7 +119,18 @@ export function ColleaguesSection({ model, slow, actions, inviteHeld, prices = t
     list.push({ colId: 'status', headerName: t('users.col.status'), minWidth: 150, flex: 0.9, valueGetter: (params) => (params.data ? t(`users.status.${params.data.status}`) : ''), cellRenderer: StatusCell })
     // F-CP-153: the reader's own projects each colleague is in (a customer's admin only; no column otherwise).
     if (projects) list.push({ colId: 'projects', headerName: t('team.col.projects'), minWidth: 160, flex: 1, valueGetter: (params) => (params.data ? (projects[params.data.id] ?? []).join(', ') : ''), cellRenderer: ProjectsCell })
-    if (manage) list.push({ colId: 'more', headerName: t('users.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell })
+    if (manage)
+      list.push(
+        actionsColumn<ColleagueLine>({
+          items: (data) =>
+            (['role', 'resend', 'revoke', 'pause', 'giveBack', 'addToProject', 'deactivate'] as const).map((act) => {
+              const held = teamActHeld(act, data, facts)
+              const words = held ? (held === 'team.seatsFull' ? t(held, { max: model.seats?.max ?? 0 }) : t(held)) : null
+              return { id: act, label: ACT_LABEL[act], ...(act === 'deactivate' ? { tone: 'danger' as const } : {}), disabled: words !== null, ...(words ? { description: words } : {}), onSelect: () => run(act, data) }
+            }),
+          menuLabel: (data) => t('users.rowMenu', { name: data.name }),
+        }),
+      )
     return list
     // roleOf reads `roles` only.
   }, [t, roles, manage, actions, prices, does, facts.customer, facts.seatsFull, facts.projects, facts.readOnly, projects, model.seats?.max])

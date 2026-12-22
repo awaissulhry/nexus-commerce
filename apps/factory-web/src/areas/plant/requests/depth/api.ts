@@ -130,6 +130,8 @@ export interface DeepRequestsQuery {
   status?: readonly RequestStatus[] | null
   open?: boolean
   tile?: RequestTile | null
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -137,7 +139,7 @@ export interface DeepRequestsQuery {
 /** GET /plant/requests with the depth fields (routing, escalation, voice notes, progress). */
 export const listDeepRequests = (api: ApiClient, query: DeepRequestsQuery, signal?: AbortSignal) =>
   api.get('/plant/requests', {
-    query: clean({ siteId: query.siteId, status: query.status?.length ? query.status.join(',') : undefined, open: query.open ? 'true' : undefined, tile: query.tile, cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, status: query.status?.length ? query.status.join(',') : undefined, open: query.open ? 'true' : undefined, tile: query.tile, f: query.f, cursor: query.cursor, limit: query.limit }),
     schema: z.object({ requests: z.array(deepRequestSchema), nextCursor: z.string().nullable(), truncated: z.boolean() }),
     signal,
   })

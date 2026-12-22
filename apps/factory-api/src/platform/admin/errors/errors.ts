@@ -3,14 +3,17 @@ import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { dismissHeldOf, fixPlaceOf, retryHeldOf, type ErrorSource, type RetryHeld } from '@nexus/factory-domain/integration-health/errors'
 import { INTEGRATIONS_ERRORS_MANAGE } from '@nexus/factory-domain/integration-health/permissions'
+import type { IntegrationProviderCode } from '@nexus/factory-domain/ports/provider' // N33
+import { ERROR_QUEUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { openQueues, type QueueKit } from '../../../core/queue'
+import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { requeueDeadEvent } from '../../outbox/requeue'
 import { processHealthRedis, type HealthRedis } from '../jobs/redis'
 import type { ErrorDetail, ErrorItemView } from './contract'
@@ -117,8 +120,32 @@ const STATES_OF: Readonly<Record<ErrorView, ReadonlyArray<'OPEN' | 'RETRIED' | '
   all: ['OPEN', 'RETRIED', 'DISMISSED'],
 }
 
+// ── N33: the filter bar of the queue ──
+export const errorsDoor = (caller: CommandCaller): OfficeContext => officeOf(caller)
+/** The items the reader may see, and the companies they were for. */
+export const errorsWall = (who: Actor): Prisma.IntegrationErrorItemWhereInput => scopeWhere(who, INTEGRATIONS_VIEW, SCOPE) as Prisma.IntegrationErrorItemWhereInput
+export const errorCompanies = (who: Actor): Prisma.CompanyWhereInput => scopeWhere(who, INTEGRATIONS_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput
+
+/** The bar's where, beside the scope: the rows and the counts per state. */
+function barWhere(who: Actor, f: string | undefined): Prisma.IntegrationErrorItemWhereInput {
+  return filterWhere<typeof ERROR_QUEUE_FILTERS, Prisma.IntegrationErrorItemWhereInput>(ERROR_QUEUE_FILTERS, asksOf(who, ERROR_QUEUE_FILTERS, f), {
+    provider: (ask) => {
+      const named = ask.values.filter((provider) => provider !== 'NONE')
+      return { OR: [...(named.length > 0 ? [{ provider: { in: named as IntegrationProviderCode[] } }] : []), ...(ask.values.includes('NONE') ? [{ provider: null }] : [])] }
+    },
+    source: (ask) => ({ source: { in: [...ask.values] as ErrorSource[] } }),
+    operation: (ask) => ({ operation: { in: [...ask.values] } }),
+    reason: (ask) => ({ reasonCode: { in: [...ask.values] } }),
+    company: (ask) => ({ companyId: { in: [...ask.values] } }),
+    lastFailed: (ask) => dayWhere<Prisma.IntegrationErrorItemWhereInput>(ask, { today: businessDate(new Date()), column: (at) => ({ lastFailedAt: at as never }), zone: BUSINESS_TIME_ZONE }),
+  })
+}
+// ── end N33 ──
+
 export interface ListQuery {
   readonly view: ErrorView
+  /** The filter bar's term (N33). */
+  readonly f?: string | undefined
   readonly source?: ErrorSource | undefined
   readonly before?: string | undefined
   readonly limit: number
@@ -134,10 +161,10 @@ export async function listErrors(caller: CommandCaller, query: ListQuery): Promi
       if (!anchor) throw new ValidationError('No such item to page from.', [{ path: 'querystring/before', message: 'Not an item of the queue.' }])
       page = { OR: [{ lastFailedAt: { lt: anchor.lastFailedAt } }, { lastFailedAt: anchor.lastFailedAt, id: { lt: anchor.id } }] }
     }
-    const where: Prisma.IntegrationErrorItemWhereInput = { AND: [scope, { state: { in: [...STATES_OF[query.view]] } }, query.source ? { source: query.source } : {}, page] }
+    const where: Prisma.IntegrationErrorItemWhereInput = { AND: [scope, { state: { in: [...STATES_OF[query.view]] } }, query.source ? { source: query.source } : {}, barWhere(actor(caller), query.f), page] }
     const [rows, grouped] = await Promise.all([
       client.integrationErrorItem.findMany({ where, select: ITEM, orderBy: [{ lastFailedAt: 'desc' }, { id: 'desc' }], take: query.limit + 1 }),
-      client.integrationErrorItem.groupBy({ by: ['state'], where: { AND: [scope, query.source ? { source: query.source } : {}] }, _count: { _all: true } }),
+      client.integrationErrorItem.groupBy({ by: ['state'], where: { AND: [scope, query.source ? { source: query.source } : {}, barWhere(actor(caller), query.f)] }, _count: { _all: true } }),
     ])
     const counts = { open: 0, retried: 0, dismissed: 0 }
     for (const row of grouped) counts[row.state.toLowerCase() as keyof typeof counts] = row._count._all

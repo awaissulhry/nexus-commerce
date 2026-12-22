@@ -2,7 +2,10 @@
  * DS — CodeInput (B-W2b-155). The boxes are drawn from the one input's value; the input lies over them, its text and
  * caret transparent, so a tap anywhere on the boxes focuses it and the phone's code suggestion lands in it. The active
  * box shows the caret bar while the field has the focus. At least 16 px type in the input (a phone never zooms into it).
- * Colours are semantic tokens; sizes read `--nds-density-*` (the portal's comfortable tier: 44 px boxes).
+ * Colours are semantic tokens; sizes read `--nds-density-*`. A box is as tall as the tier's main action
+ * (`--nds-density-control-h-primary`: the 48 px main button under the boxes on the portal's comfortable tier; ds-look-end 4.3,
+ * 2026-12-19: × 1.1 drew 52.8 px boxes over a 48 px button), never under 40 px (the console's 30 px tier). In a phone-touch
+ * area the box is at least 44 px tall (patterns.css "Phone touch").
  */
 .nds-code {
   display: flex;
@@ -43,7 +46,7 @@
   justify-content: center;
   width: calc(var(--nds-density-control-h-primary) * 0.86);
   min-width: var(--nds-space-32);
-  height: calc(var(--nds-density-control-h-primary) * 1.1);
+  height: var(--nds-density-control-h-primary);
   min-height: var(--nds-space-40);
   border: 1px solid var(--nds-border-strong);
   border-radius: var(--nds-density-radius);

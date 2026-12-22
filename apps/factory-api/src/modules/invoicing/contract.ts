@@ -4,6 +4,7 @@ import { businessDate, defineContract, id, input, instant, output, overrideField
 import { CHARGE_KINDS, TYPED_CHARGE_KINDS } from '@nexus/factory-domain/invoicing/charges/charges'
 import { INVOICE_DOC_TYPES, INVOICE_LINE_KINDS, INVOICE_STATUSES, MAX_CAUSALE, MAX_DESCRIPTION, MAX_INVOICE_LINES, PRICE_BASES } from '@nexus/factory-domain/invoicing/invoices'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * The invoicing routes' contracts (B-W1-28; A2 SCR-080 "Invoices", SCR-081 "Invoice record", SCR-083): drafts (generic
@@ -130,6 +131,7 @@ export const listInvoicesContract = defineContract({
     /** The issue date's period (drafts have none). */
     from: businessDate().optional(),
     to: businessDate().optional(),
+    f: filterTerm(), // N33: the filter bar (INVOICE_FILTERS)
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

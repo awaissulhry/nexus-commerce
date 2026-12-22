@@ -31,68 +31,66 @@ const LOCALES = ['en', 'it'] as const
 const flow = (locale: (typeof LOCALES)[number]) => createTranslator(locale, catalogueFor(locale, 'order-record-flow', 'office'))
 
 describe('owr-s2-39a step 1 — no-subject titles through the ONE rule (P/rec.js:80 `${officeNo(o)} · ${o.subject || "New order"}`)', () => {
-  it('the Draft / Sent order\'s title: "<number> · <subject>", no subject "· New order", a draft "Draft order · …" (D7) — never the first line\'s style', () => {
+  // PR-22 (video helper 12-21): no subject → the number alone, never "· New order" (a placeholder read as the subject).
+  it('the Draft / Sent order\'s title: "<number> · <subject>", no subject the number alone, a draft "Draft order · …" (D7) — never the first line\'s style', () => {
     const f = flow('en')
-    const words = { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') }
-    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: null }, words)).toBe('SEED-RQ-0001 · New order')
-    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: '  ' }, words)).toBe('SEED-RQ-0001 · New order')
+    const words = { draft: f('owr.band.draft') }
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: null }, words)).toBe('SEED-RQ-0001')
+    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: '  ' }, words)).toBe('SEED-RQ-0001')
     expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: 'Race suits 2027' }, words)).toBe('SEED-RQ-0001 · Race suits 2027')
     expect(requestTitleOf({ number: null, subject: 'Race kit' }, words)).toBe('Draft order · Race kit')
-    expect(requestTitleOf({ number: null }, words)).toBe('Draft order · New order')
+    expect(requestTitleOf({ number: null }, words)).toBe('Draft order')
     const it_ = flow('it')
-    expect(requestTitleOf({ number: 'SEED-RQ-0001', subject: null }, { draft: it_('owr.band.draft'), newOrder: it_('owr.band.newOrder') })).toBe('SEED-RQ-0001 · Nuovo ordine')
+    expect(requestTitleOf({ number: null }, { draft: it_('owr.band.draft') })).toBe('Bozza d’ordine')
     // The ONE rule underneath, never a copy.
     expect(read('./draft/request-title.ts')).toContain("import { orderTitleWith } from '../../../../lib/order-cells/order-title'")
   })
 
   it('the Sent page band and the Confirm window\'s card go through it (no `${number} · ${title}`, no first line\'s style)', () => {
     const band = read('./draft/view/OfficeDraftView.tsx')
-    expect(band).toContain("const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })")
+    expect(band).toContain("const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft') })")
     expect(band).toContain('title: bandTitle,')
     expect(band).not.toContain("title: number ? `${number} · ${title ?? ''}`")
     // its picture window: the order's own subject, never the draft title
-    expect(band).toContain("number={number ?? f('owr.band.draft')}")
+    expect(band).toContain("number={headNumber ?? f('owr.band.draft')}")
     expect(band).not.toContain('subject={title}')
     const confirm = read('./draft/view/ConfirmOrderWindowView.tsx')
-    expect(confirm).toContain("<strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>")
+    expect(confirm).toContain("<strong>{requestTitleOf(record.request, { draft: f('owr.band.draft') })}</strong>")
     expect(confirm).not.toContain("[record.request.number, title].filter(Boolean).join(' · ')")
   })
 
   it('W-14a\'s order line and the sheet\'s picture window: the ONE rule; a draft (no number) is "Draft", never its subject twice', () => {
     const asks = read('./list/office-sheet/windows/AsksWindow.tsx')
-    expect(asks).toContain("const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))")
+    expect(asks).toContain("const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject)")
     expect(asks).not.toContain("t('part.noSubject')")
     const sheetPicture = read('./list/office-sheet/windows/SheetPictureWindow.tsx')
     expect(sheetPicture).toContain("number={row.number ?? t('part.noNumber')}")
     expect(sheetPicture).not.toContain('row.number ?? row.subject')
-    const t = createTranslator('en', catalogueFor('en', 'orders-sheet', 'office'))
-    expect(orderTitleWith('SEED-SO-0002', null, t('office.review.newOrder'))).toBe('SEED-SO-0002 · New order')
+    expect(orderTitleWith('SEED-SO-0002', null)).toBe('SEED-SO-0002')
   })
 
   it('the picture window (M-115, both doors: office and the portal\'s draft) and Add a file say the ONE title, never the number alone', () => {
     const picture = read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')
-    expect(picture).toContain("subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}")
+    expect(picture).toContain("subtitle={orderTitleWith(model.number, model.subject)}")
     expect(picture).not.toContain("t('window.subtitle'")
     const add = read('../../../lib/record-thread/files-view/view/AddFileWindow.tsx')
-    expect(add).toContain("orderTitleWith(number, subject, t('add.newOrder'))")
+    expect(add).toContain("orderTitleWith(number, subject)")
     expect(add).not.toContain('subject ? `${number} · ${subject}` : number')
-    const pictureWords = createTranslator('en', catalogueFor('en', 'record-picture', 'office'))
-    expect(orderTitleWith('SEED-SO-0001', null, pictureWords('window.newOrder'))).toBe('SEED-SO-0001 · New order')
-    const portalWords = createTranslator('en', catalogueFor('en', 'record-picture', 'outside'))
-    expect(orderTitleWith('Your order', null, portalWords('window.newOrder'))).toBe('Your order · New order')
+    expect(orderTitleWith('SEED-SO-0001', null)).toBe('SEED-SO-0001')
+    expect(orderTitleWith('Your order', null)).toBe('Your order')
   })
 
   it('the words in en AND it; the old picture subtitle key is gone (nothing unused stays)', () => {
     for (const locale of LOCALES) {
       const flowWords = json(`../../../../messages/${locale}/order-record-flow.json`)
       expect(flowWords.owr.band.draft, `${locale} owr.band.draft`).toBeTruthy()
-      expect(flowWords.owr.band.newOrder, `${locale} owr.band.newOrder`).toBeTruthy()
+      // PR-22: the title's "New order" words are gone with the placeholder (nothing unused stays).
+      expect(flowWords.owr.band.newOrder, `${locale} owr.band.newOrder`).toBeUndefined()
       const picture = json(`../../../../messages/${locale}/record-picture.json`)
-      expect(picture.window.newOrder, `${locale} window.newOrder`).toBeTruthy()
+      expect(picture.window.newOrder, `${locale} window.newOrder`).toBeUndefined()
       expect(picture.window.subtitle).toBeUndefined()
-      expect(json(`../../../../messages/${locale}/record-thread-files-view.json`).add.newOrder, `${locale} add.newOrder`).toBeTruthy()
+      expect(json(`../../../../messages/${locale}/record-thread-files-view.json`).add.newOrder, `${locale} add.newOrder`).toBeUndefined()
     }
-    expect(json('../../../../messages/it/record-picture.json').window.newOrder).toBe('Nuovo ordine')
   })
 })
 
@@ -254,27 +252,14 @@ describe('owr-s2-39a step 5b — Margin (the S2 lead after owr-s4-27; P/rec.js:6
   })
 })
 
-describe('owr-s2-39a step 6 — S2-13 Lines: the answer line without the pencil and the "⋯", no pattern chip in the card head (P/rec.js linesTab, :376)', () => {
-  it('the promised day is words ("promised <b>dd/mm/yyyy</b>"), never a pencil door; "More ▾" only for a reader on the read table (owr-s4-f7c-more: no act without a door)', () => {
-    const look = read('./record/view/lines/LinesLook.tsx')
-    expect(look).toContain("{f('lm.lines.promised')} <b>{date}</b>")
-    expect(look).not.toMatch(/PencilLine|onPromise|mayPromise|readyByChange/)
-    const head = read('./record/view/lines/LinesHead.tsx')
-    const flowFace = head.slice(head.indexOf('if (model.flow) {'), head.indexOf('if (model.flow) {') + 1600)
-    // owr-s4-f7c → owr-s4-f7c-more (pin moved; the lead's rule: keep it only if its acts live nowhere else; pick A: no function lost): the
-    // design face's answer line draws "More ▾" only for a reader on the read table (the planner's Make work orders…), never for who changes lines.
-    expect(flowFace).toContain('more={showMore && headMoreShown(reader) ?')
-    expect(flowFace).toContain('Who changes lines gets no More: each line\'s ⋯ has')
-    expect(flowFace).not.toMatch(/MoreHorizontal|onPromise|mayPromise/)
-    // The promise keeps its doors: the band's More, Production › Dates, Overview › Next dates (one window).
+describe('owr-s2-39a step 6 — S2-13 Lines: the promised day and the pattern are read and changed in their own places', () => {
+  it('the promise keeps its doors: the band\'s More, Production › Dates (one window)', () => {
     expect(read('./record/view/OrderRecordView.tsx')).toContain("onSelect: () => actions?.onDialog?.({ kind: 'promise' })")
     expect(read('./record/view/production/DatesSection.tsx')).toContain("onOpen={() => actions?.onDialog?.({ kind: 'promise' })}")
   })
-
-  it('the card head on the design face: name · material · pieces — the pattern version is Production\'s ("What we make it to")', () => {
-    const table = read('./record/view/lines/StyleTable.tsx')
-    expect(table).toContain("{model.flow ? null : pattern.kind === 'none' ? <Tag tone=\"neutral\">{t('lines.pattern.none')}</Tag>")
+  it('the pattern version is Production\'s ("What we make it to"), never the Lines tab\'s', () => {
     expect(read('./record/view/production/MakeToSection.tsx')).toContain("return t('lines.pattern.none')")
+    expect(read('./record/view/LinesTab.tsx')).not.toContain('lines.pattern')
   })
 })
 
@@ -287,11 +272,12 @@ describe('owr-s2-39a step 7 — a file card\'s day as dd/mm on both doors (P/fil
   })
   it('the cards of the ONE files view (the office order\'s Files tab and the portal\'s: OrderFilesBody) write it', () => {
     const view = read('../../../lib/record-thread/files-view/view/FilesView.tsx')
-    expect(view).toContain('ddmmOf(file.at, locale)].filter(Boolean).join(\' · \')')
+    // s3-files (pin moved): the tile's line is "from <who> · day · size"
+    expect(view).toContain('ddmmOf(file.at, locale), sizeWords(file.sizeBytes, locale)].filter(Boolean).join(\' · \')')
     expect(view).toContain('ddmmOf(held.at, locale)')
     expect(view).toContain('ddmmOf(sheet.createdAt, locale)')
     expect(view).not.toContain('dayWords(file.at, locale)')
-    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toContain("import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'")
+    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toMatch(/import \{[^}]*\bOrderFilesBody\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/lib\/record-thread\/files-view\/view\/FilesView'/) // s3-files: with AddFilesButton
   })
 })
 
@@ -346,7 +332,7 @@ describe('owr-s2-39a step 8 — W-14f the design\'s claim rows on Shipments (P/s
   })
 })
 
-describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER page (LF2/shared-asks.md 2026-12-01 09:19)', () => {
+describe('owr-s2-39a step 9 — S1\'s look ask L9 on the office ORDER page (LF2/shared-asks.md 2026-12-01 09:19)', () => {
   it('L9: the design face draws no waiting banner over a tab (P/rec.js orderBody "ONE notice, and only on Overview"); the band chip is the design\'s', () => {
     const page = read('./record/view/OrderRecordView.tsx')
     expect(page).toContain('{model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner')
@@ -359,20 +345,6 @@ describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER pag
     expect(f('tag.DESIGN_CHANGE')).toBe('The customer asks a change')
     expect(f('tag.DESIGN_APPROVED')).toBe('Design approved')
     expect(flow('it')('tag.DESIGN_WAITS')).toBe('Attende l’approvazione del cliente')
-  })
-
-  it('L10: the Lines table turns into cards whenever its box is narrower than the table needs (P/app.js fitTables), not only on a phone', async () => {
-    const { stackOf } = await import('./record/view/lines/StyleTable')
-    expect(stackOf(580, 910)).toBe(true) // a 614 px page with the chat docked: cards
-    expect(stackOf(343, 652)).toBe(true) // a phone: cards
-    expect(stackOf(1100, 910)).toBe(false) // room enough: the table
-    expect(stackOf(0, 910)).toBe(false) // not measured yet: the table
-    const css = read('./record/view/lines/lines.css')
-    expect(css).not.toContain('@media (max-width: 639px) {\n  .fw-lt-scroll')
-    expect(css).toContain('.fw-lt-scroll.is-stack .fw-lt-table colgroup,\n.fw-lt-scroll.is-stack .fw-lt-table thead {')
-    const table = read('./record/view/lines/StyleTable.tsx')
-    expect(table).toContain('<StackBox min={tableMinWidth(columns)}>')
-    expect(table).toContain("<div ref={ref} className={`fw-lt-scroll${stack ? ' is-stack' : ''}`}>")
   })
 })
 

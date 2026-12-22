@@ -6,6 +6,7 @@ import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { addDays, piecesOf, priceBasisOf, priceText, versionTaxModeOf, type DepositKind, type SalesLineKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
+import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { usableTerms } from '../terms/store'
@@ -114,8 +115,17 @@ async function activeAddress(db: Reader, partyId: string, addressId: string | nu
   return row && row.partyId === partyId && row.status === 'ACTIVE' && usableForOrders(row.approvalStatus) ? addressId : null
 }
 
-/** Inside the copy's command: the new quote with its first DRAFT version and the source's lines (B-W2b-190: exported for a portal request). */
-export async function duplicateInto(tools: CommandTools, source: Source, body: DuplicateBody): Promise<{ quoteId: string; dropped: Dropped[]; warnings: string[] }> {
+const BASIS = Object.freeze({ NET: { it: 'senza IVA', en: 'without VAT' }, GROSS: { it: 'IVA inclusa', en: 'with VAT included' } })
+const basisWarning = (from: PriceBasis, to: PriceBasis): Words => ({
+  it: `I prezzi di partenza erano ${BASIS[from].it}; questo cliente compra ${BASIS[to].it}: controlla i prezzi tenuti come scritti.`,
+  en: `The source was priced ${BASIS[from].en}; this customer buys ${BASIS[to].en}: check the prices kept as typed.`,
+})
+
+/**
+ * Inside the copy's command: the new quote with its first DRAFT version and the source's lines (B-W2b-190: exported for a portal request).
+ * s2-lines-tabs: `warnings` in both languages (a draft's Confirm says them); the quote copies' own answers keep the English.
+ */
+export async function duplicateInto(tools: CommandTools, source: Source, body: DuplicateBody): Promise<{ quoteId: string; dropped: Dropped[]; warnings: Words[] }> {
   const { tx, now } = tools
   const today = businessDate(now)
   const targetPartyId = body.partyId ?? source.partyId
@@ -184,10 +194,10 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   if (chain.keptVersionId !== null) await tx.quoteVersion.update({ where: { id: versionId }, data: { priceListVersionId: chain.keptVersionId }, select: { id: true } })
 
   const dropped: Dropped[] = []
-  const warnings: string[] = []
+  const warnings: Words[] = []
   // B-W2b-374: the lines copied and the lines they came from (their options travel once every line is written).
   const copies: LineCopy[] = []
-  if (source.basis !== priceBasisOf(taxMode)) warnings.push(`The source was priced ${source.basis === 'NET' ? 'without VAT' : 'with VAT included'}; this customer buys ${priceBasisOf(taxMode) === 'NET' ? 'without VAT' : 'with VAT included'}: check the prices kept as typed.`)
+  if (source.basis !== priceBasisOf(taxMode)) warnings.push(basisWarning(source.basis, priceBasisOf(taxMode)))
   let seq = 0
   for (const line of [...source.lines].sort((a, b) => a.seq - b.seq)) {
     if (line.kind === 'MADE_TO_MEASURE') {
@@ -314,7 +324,7 @@ export async function duplicateQuote(caller: CommandCaller, quoteId: string, bod
       },
       body,
     )
-    return { ...(await detailInCommand(tools, made.quoteId)), dropped: made.dropped, warnings: made.warnings }
+    return { ...(await detailInCommand(tools, made.quoteId)), dropped: made.dropped, warnings: made.warnings.map((words) => words.en) }
   })
   return forCaller(result, grainsOf(context))
 }
@@ -332,7 +342,7 @@ export async function copyOrderAsQuote(caller: CommandCaller, order: { readonly 
     const row = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { id: true, companyId: true, partyId: true, taxMode: true, language: true, promiseDate: true, paymentTermsId: true, paymentTerms: true, quoteVersionId: true } })
     const version = row.quoteVersionId ? await tx.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { billToAddressId: true, shipToAddressId: true, termsText: true, termsVersion: true, quoteId: true } }) : null
     const sourceQuote = version ? await tx.quote.findUnique({ where: { id: version.quoteId }, select: { contactId: true } }) : null
-    const lines = await tx.salesOrderLine.findMany({ where: { orderId: row.id }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, note: true, unitPrice: true }, orderBy: { seq: 'asc' } })
+    const lines = await tx.salesOrderLine.findMany({ where: { takenOut: false, orderId: row.id }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, note: true, unitPrice: true }, orderBy: { seq: 'asc' } })
     const sizes = lines.length > 0 ? await tx.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { lineId: true, size: true, quantity: true, unitPrice: true } }) : []
     const made = await duplicateInto(
       tools,
@@ -369,7 +379,7 @@ export async function copyOrderAsQuote(caller: CommandCaller, order: { readonly 
       },
       body,
     )
-    return { ...(await detailInCommand(tools, made.quoteId)), dropped: made.dropped, warnings: made.warnings }
+    return { ...(await detailInCommand(tools, made.quoteId)), dropped: made.dropped, warnings: made.warnings.map((words) => words.en) }
   })
   return forCaller(result, grainsOf(context))
 }

@@ -131,7 +131,7 @@ const TWO_FACTOR: TwoFactorList = { roles: ROLES, canChange: true }
 const ok = <T>(value: T): Read<T> => ({ state: 'ok', value })
 // B-W2b-413: Session lengths, Actions that ask for a fresh code, Security events (made-up, sessions/fixtures.ts).
 const IDLE_CARD: CardState<never> = { draft: null, busy: false, problem: null, fields: {}, notice: null }
-const EVENTS: SecurityEventsModel = { filters: { view: null, surface: null, ip: null }, events: DEMO_EVENTS, problem: null, nextBefore: DEMO_EVENTS[9]!.id, older: { loading: false, problem: null }, open: null }
+const EVENTS: SecurityEventsModel = { filters: { view: null, ip: null, f: '' }, events: DEMO_EVENTS, problem: null, nextBefore: DEMO_EVENTS[9]!.id, older: { loading: false, problem: null }, open: null }
 const depth = (over: Partial<SecurityDepthModel> = {}): SecurityDepthModel => ({
   lengths: { prefix: PREFIX, read: ok(DEMO_SETTINGS), card: IDLE_CARD },
   stepUp: { read: ok(DEMO_SETTINGS), card: IDLE_CARD },
@@ -284,10 +284,10 @@ export const designScreen = defineDesignScreen<Case>({
     },
     { id: 'w2b-413-settings-loading', label: 'Settings: loading', model: { model: model({ depth: depth({ lengths: { prefix: PREFIX, read: LOADING, card: IDLE_CARD }, stepUp: { read: LOADING, card: IDLE_CARD } }) }) } },
     { id: 'w2b-413-settings-error', label: 'Settings: not available', model: { model: model({ depth: depth({ lengths: { prefix: PREFIX, read: { state: 'failed', problem: 'problem.unavailable' }, card: IDLE_CARD }, stepUp: { read: { state: 'failed', problem: 'problem.unavailable' }, card: IDLE_CARD } }) }) } },
-    { id: 'w2b-413-events-failed', label: 'Security events: Failed sign-ins', model: { model: model({ depth: depth({ events: { ...EVENTS, filters: { view: 'failed-sign-ins', surface: null, ip: null }, events: DEMO_EVENTS.filter((item) => ['SIGN_IN_FAILED', 'LOCKOUT', 'STEP_UP_LOCKED'].includes(item.kind)), nextBefore: null } }) }) } },
+    { id: 'w2b-413-events-failed', label: 'Security events: Failed sign-ins', model: { model: model({ depth: depth({ events: { ...EVENTS, filters: { view: 'failed-sign-ins', ip: null, f: '' }, events: DEMO_EVENTS.filter((item) => ['SIGN_IN_FAILED', 'LOCKOUT', 'STEP_UP_LOCKED'].includes(item.kind)), nextBefore: null } }) }) } },
     { id: 'w2b-413-event', label: 'Failed sign-in (one event)', model: { model: model({ depth: depth({ events: { ...EVENTS, open: { id: DEMO_EVENTS[1]!.id, event: DEMO_EVENTS[1]!, related: RELATED.filter((item) => item.id !== DEMO_EVENTS[1]!.id), problem: null } } }) }) }, note: 'The full event; other events from the same address (never the address). J / K move.' },
     { id: 'w2b-413-event-worker', label: 'A floor worker’s failed PIN', model: { model: model({ depth: depth({ events: { ...EVENTS, open: { id: DEMO_EVENTS[7]!.id, event: DEMO_EVENTS[7]!, related: [], problem: null } } }) }) }, note: 'Never named: "A floor worker".' },
-    { id: 'w2b-413-events-ip', label: 'Security events: one address typed, nothing', model: { model: model({ depth: depth({ events: { ...EVENTS, filters: { view: null, surface: null, ip: '192.0.2.10' }, events: [], nextBefore: null } }) }) } },
+    { id: 'w2b-413-events-ip', label: 'Security events: one address typed, nothing', model: { model: model({ depth: depth({ events: { ...EVENTS, filters: { view: null, ip: '192.0.2.10', f: '' }, events: [], nextBefore: null } }) }) } },
     { id: 'w2b-413-events-empty', label: 'Security events: none yet', model: { model: model({ depth: depth({ events: { ...EVENTS, events: [], nextBefore: null } }) }) } },
     { id: 'w2b-413-events-loading', label: 'Security events: loading', model: { model: model({ depth: depth({ events: { ...EVENTS, events: null } }) }) } },
     { id: 'w2b-413-events-error', label: 'Security events: refused (one company only)', model: { model: model({ depth: depth({ events: { ...EVENTS, events: [], problem: 'problem.forbidden' } }) }) } },

@@ -58,16 +58,26 @@
     "failedTitle": "Some deadlines could not be read",
     "failedNote": "What these sources hold is not shown here; it does not mean nothing is due. Try again later or check their own page.",
     "emptyTitle": "No deadlines yet",
-    "empty": "Fills itself from the other pages; 'Add deadline' for anything else."
+    "empty": "Fills itself from the other pages; 'Add deadline' for anything else.",
+    "kind": {
+      "APPOINTMENT_END": "Appointment ending",
+      "DEADLINE": "Deadline typed here",
+      "DVR_REVIEW": "Risk assessment review",
+      "HEALTH_VISIT": "Health visits",
+      "INAIL_REPORT": "INAIL report",
+      "MACHINE_CHECK": "Machine check",
+      "RLS_NOTICE": "RLS notice to INAIL",
+      "RLS_TRAINING": "RLS training",
+      "TRAINING_REFRESHER": "Training refresher"
+    }
   },
   "list": {
     "label": "Safety deadlines",
     "title": "Safety calendar",
     "count_one": "1 deadline",
     "count_other": "{count} deadlines",
-    "clearTile": "Show all",
     "noneTitle": "Nothing here",
-    "none": "No deadline matches this tile in the window shown."
+    "none": "No deadline in the days shown."
   },
   "col": {
     "dueOn": "Due",
@@ -361,6 +371,11 @@
       "letter": "Letter",
       "signed": "Signed",
       "training": "Training valid"
+    },
+    "status": {
+      "ENDED": "Ended",
+      "IN_FORCE": "In force",
+      "LATER": "Starts later"
     }
   },
   "training": {
@@ -567,7 +582,9 @@
     "title": "Safety calendar",
     "window": "Window",
     "note": "For the periodic safety meeting. Health visits are counts; names stay on their own pages.",
-    "tableLabel": "Deadlines of {month}"
+    "tableLabel": "Deadlines of {month}",
+    "filters": "Filters",
+    "filtered": "Only the deadlines that the filters of the list show"
   },
   "keys": {
     "title": "Keyboard shortcuts",

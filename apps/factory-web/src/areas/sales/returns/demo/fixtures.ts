@@ -4,7 +4,7 @@ import { permissionCheck } from '../../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER } from '../../../../shell/design-data'
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
-import type { CreditNotes, PartyOption, Person, ReasonOption, Repair, RepairCounts, RepairRow, ReturnableLine, ReturnCounts, ReturnLine, ReturnRow, Rma } from '../api'
+import type { CreditNotes, PartyOption, Person, ReasonOption, Repair, RepairCounts, RepairRow, ReturnableLine, ReturnCounts, ReturnLine, Rma } from '../api'
 import { returnsCan, type ReturnsCan } from '../model'
 
 /**
@@ -108,44 +108,7 @@ const PANTS = { id: uid('7704', 2), code: 'PT-DEMO-200', name: 'Demo touring pan
 const RED = { id: uid('7705', 1), code: 'RED', name: 'Red' }
 const BLACK = { id: uid('7705', 2), code: 'BLK', name: 'Black' }
 
-// ---- the list ------------------------------------------------------------------------------------------------------------
-
-const returnRow = (n: number, over: Partial<ReturnRow>): ReturnRow => ({
-  id: uid('7710', n),
-  number: `RMA-DEMO-000${n}`,
-  companyId: COMPANY_ID,
-  siteId: SITE.id,
-  site: { id: SITE.id, code: SITE.code },
-  partyId: CUSTOMER.id,
-  party: CUSTOMER,
-  customerRef: null,
-  salesOrder: { id: uid('7711', n), number: `SO-DEMO-00${n}` },
-  invoiceNumbers: [`FT-DEMO-00${n}`],
-  units: 2,
-  receivedUnits: 0,
-  reasonCodes: ['DEFECT'],
-  reason: { code: 'DEFECT', labelIt: 'Difetto', labelEn: 'Defect' },
-  status: 'AUTHORISED',
-  dispositions: [],
-  receivedAt: null,
-  goodsDueBy: '2026-11-14',
-  late: false,
-  currency: 'EUR',
-  creditTotal: 0,
-  replacementOrder: null,
-  ownerId: ME,
-  requestedAt: at(30 - n),
-  updatedAt: at(30 - n),
-  ...over,
-})
-
-export const RETURN_ROWS: ReturnRow[] = [
-  returnRow(1, {}),
-  returnRow(2, { status: 'RECEIVED', units: 1, receivedUnits: 1, receivedAt: at(28, 15), party: CUSTOMER_2, partyId: CUSTOMER_2.id, customerRef: 'RET-DEMO-7', reasonCodes: ['WRONG_SIZE'], reason: { code: 'WRONG_SIZE', labelIt: 'Taglia sbagliata', labelEn: 'Wrong size' }, ownerId: PEOPLE[1]!.id }),
-  returnRow(3, { status: 'INSPECTED', units: 3, receivedUnits: 3, receivedAt: at(25), dispositions: ['CREDIT_ONLY', 'REPLACE'], creditTotal: 25000, reasonCodes: ['DEFECT', 'NOT_AS_ORDERED'] }),
-  returnRow(4, { status: 'AUTHORISED', goodsDueBy: '2026-10-20', late: true, ownerId: null }),
-]
-export const CLOSED_RETURN = returnRow(5, { status: 'CLOSED', units: 1, receivedUnits: 1, receivedAt: at(10), dispositions: ['CREDIT_ONLY'], creditTotal: 12000, goodsDueBy: '2026-10-15' })
+// ---- the list: the repairs and the counts (its returns are the sheet's own, lib/returns-grid/fixtures) ----------------------
 
 const repairRow = (n: number, over: Partial<RepairRow>): RepairRow => ({
   id: uid('7720', n),
@@ -180,7 +143,7 @@ export const REPAIR_ROWS: RepairRow[] = [
   repairRow(4, { kind: 'ALTERATION', stage: 'AWAITING_GOODS', receivedAt: null, style: PANTS, size: '50', problem: 'Shorten the legs by 3 cm (made-up).', safety: 'NOT_REQUIRED' }),
 ]
 
-export const RETURN_COUNTS: ReturnCounts = { waiting: 2, late: 1, toInspect: 1, toDecide: 1, replacement: 1, open: 4 }
+export const RETURN_COUNTS: ReturnCounts = { waiting: 1, late: 1, toInspect: 1, toDecide: 1, replacement: 1, open: 4, asked: 2 }
 export const REPAIR_COUNTS: RepairCounts = { awaiting: 1, received: 1, inRepair: 1, toCheck: 1, toShip: 0, open: 4 }
 
 // ---- an RMA --------------------------------------------------------------------------------------------------------------

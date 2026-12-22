@@ -5,6 +5,8 @@ import { BookOpenCheck } from 'lucide-react'
 import { LayoutDashboard } from 'lucide-react'
 // owb- (order workflow): Baskets board, Chains, Teams, Order structures.
 import { LayoutGrid, Route, Users, Workflow } from 'lucide-react'
+// S5 N26: Who had what.
+import { History } from 'lucide-react'
 // owr- (order workflow, the rest): Tell the office.
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
@@ -17,7 +19,8 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 export const officeArea: OfficeAreaNav = {
   // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
   // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 7.
-  order: 4,
+  // N21 (2026-12-17): 3, with Design (4) right under it.
+  order: 3,
   area: {
     id: 'production',
     label: 'shell:nav.production.area',
@@ -52,6 +55,8 @@ export const officeArea: OfficeAreaNav = {
           { id: 'production-work-orders', label: 'shell:nav.production.workOrders', href: '/production/work-orders', icon: ClipboardList, permission: 'workorders.view' },
           // B-W2b-56: Dispatch (SCR-138, design production.dispatch): load against minutes, lanes by line and station, assign and move.
           { id: 'production-dispatch', label: 'shell:nav.production.dispatch', href: '/production/dispatch', icon: Kanban, permission: 'production.dispatch.view' },
+          // S5 N26 (owner round 2026-12-17): Who had what — every give, take back, start for, done for and move (GET /production/history).
+          { id: 'production-history', label: 'shell:nav.production.history', href: '/production/history', icon: History, permission: 'production.dispatch.view' },
         ],
       },
       {

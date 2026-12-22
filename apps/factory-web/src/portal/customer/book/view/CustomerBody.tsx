@@ -1,5 +1,6 @@
 'use client'
 
+import { isContactDetail } from '@nexus/factory-domain/brand-book/rules' // N22 (session 6)
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banknote, BarChart3, Check, ChevronRight, Clock, ExternalLink, FileText, Mail, MapPin, Pencil, Plus, Route, ShoppingBag, Truck, Users, X } from 'lucide-react'
@@ -12,6 +13,7 @@ import { useCellWords } from '../../../../lib/order-cells/words'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BookChange, BookCustomer, CustomerOrder, OrderRef, Payment } from '../api'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { PAY_TONE, addressLine, cellPatch, deliveryAddress, isWebLink, mainContact, minorToTyped, orderHref, payStateOf, type CellField } from '../model'
 import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
@@ -151,7 +153,7 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
             </div>
             <div className="is-wide">
               <dt>{t('ov.delivery')}</dt>
-              <dd>{addressLine(deliveryAddress(record)) || <span className="fw-bk-muted">{t('ov.notGiven')}</span>}</dd>
+              <dd>{record.detailsHidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : addressLine(deliveryAddress(record)) || <span className="fw-bk-muted">{t('ov.notGiven')}</span>}</dd>
             </div>
           </dl>
         </Section>
@@ -199,11 +201,13 @@ function ChangeLine({ change, model }: { change: BookChange; model: CustomerBody
   const { t, words } = model
   const what = changeWords(t, change.what)
   const value = (raw: BookChange['before']): string => changeValue(t, change, raw, words.money)
+  // N22 (session 6): a contact detail that changed — what changed is said, its values are hidden from this reader.
+  const hidden = model.record.detailsHidden === true && change.before === null && change.after === null && isContactDetail(change.what)
   return (
     <div className="fw-bk-log">
       <span className="fw-bk-small is-muted">{words.at(change.at)}</span>
       <b>{what}</b>
-      <span className="fw-bk-small">{`${value(change.before)} → ${value(change.after)}`}</span>
+      <span className="fw-bk-small">{hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : `${value(change.before)} → ${value(change.after)}`}</span>
       <span className="fw-bk-small is-muted">{(change.byName ?? '').split(/\s+/)[0] ?? ''}</span>
     </div>
   )
@@ -295,7 +299,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
               {money ? (
                 model.mayManage ? (
                   <span className="fw-bk-sale">
-                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
+                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
                   </span>
                 ) : link.saleAmount != null ? (
                   <span>{words.money(link.saleAmount)}</span>
@@ -308,6 +312,9 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
                     {t('work.delivered')}
                   </span>
                 ) : null
+              ) : record.detailsHidden ? (
+                // N22 (session 6): whether it goes straight to the customer, and where, is hidden from this reader
+                <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
               ) : model.mayManage ? (
                 <FilterChip pressed={on} onClick={() => actions.onDeliver(link)} title={t('work.directTip')}>
                   {on ? <Check size={12} aria-hidden /> : <Truck size={12} aria-hidden />} {t('work.direct')}
@@ -404,8 +411,11 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
 function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: CustomerBodyActions }) {
   const { t, record } = model
   const manage = model.mayManage
+  // N22 (session 6): the contact details are hidden from this reader — the names stay, nothing of a contact or an address is added or typed.
+  const hidden = record.detailsHidden === true
+  const mayChange = (part: PartKind) => manage && (part === 'links' || !hidden)
   const cell = (part: PartKind, partId: string, version: number, field: CellField, value: string | null, label: string, max: number, mode?: 'tel' | 'email' | 'url') =>
-    manage ? (
+    mayChange(part) ? (
       <BookInput
         key={field}
         size="sm"
@@ -422,7 +432,7 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
       </span>
     )
   const add = (part: PartKind, words: string) =>
-    manage
+    mayChange(part)
       ? [
           <Button key="add" size="sm" onClick={() => actions.onAddPart(part)}>
             <Plus size={14} aria-hidden />
@@ -437,13 +447,13 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
           <div key={contact.id} className="fw-bk-cc-row is-c4">
             {cell('contacts', contact.id, contact.version, 'name', contact.name, t('field.name'), 120)}
             {cell('contacts', contact.id, contact.version, 'role', contact.role, t('field.role'), 60)}
-            {cell('contacts', contact.id, contact.version, 'phone', contact.phone, t('field.phone'), 40, 'tel')}
-            {cell('contacts', contact.id, contact.version, 'email', contact.email, t('field.email'), 254, 'email')}
+            {hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : cell('contacts', contact.id, contact.version, 'phone', contact.phone, t('field.phone'), 40, 'tel')}
+            {hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : cell('contacts', contact.id, contact.version, 'email', contact.email, t('field.email'), 254, 'email')}
             <TalkButtons customer={record} person={contact} text="" subject="" />
           </div>
         ))}
       </Section>
-      <Section id="addresses" title={t('people.addresses')} icon={<MapPin size={16} />} tone="emerald" count={record.addresses.length || null} buttons={add('addresses', t('people.address'))} answer={record.addresses.length ? undefined : t('people.noAddress')} info={t('people.addressesInfo')}>
+      <Section id="addresses" title={t('people.addresses')} icon={<MapPin size={16} />} tone="emerald" count={record.addresses.length || null} buttons={add('addresses', t('people.address'))} answer={hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : record.addresses.length ? undefined : t('people.noAddress')} info={t('people.addressesInfo')}>
         {record.addresses.map((address) => (
           <div key={address.id} className="fw-bk-cc-row is-a5">
             {cell('addresses', address.id, address.version, 'label', address.label, t('field.label'), 60)}

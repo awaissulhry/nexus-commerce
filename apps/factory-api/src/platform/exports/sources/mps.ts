@@ -1,17 +1,18 @@
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { PRODUCTION_STRATEGIES, STRATEGY_ITEM_KINDS, STRATEGY_LIMITS, STRATEGY_WORDS, type ProductionStrategy } from '@nexus/factory-domain/planning/strategy/rules'
+import { STRATEGY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { officeContextOf } from '../../../modules/planning/access'
 import { listSettings } from '../../../modules/planning/settings/settings'
 import { listStrategy, type ListStrategyQuery } from '../../../modules/planning/strategy/strategy'
-import { defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
+import { barTermWith, defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
 
 /**
  * Planning › Long range › Master schedule & S&OP, its production strategy per item (SCR-202 sec:strategy, `/planning/mps`, the
  * list frame's key `planning.mps`; B-W2b-339's screen on B-W2b-319's read, B-W2b-383 follow-up XF8:06): the list as the screen
  * shows it, through the module's own listStrategy (planning.view over the site), by item code, a page at a time. The address
  * is the page's (apps/factory-web areas/planning/mps model.ts controlsOf): `?site=` (a site of the screen's company the person
- * plans, else the first by code, as the screen picks it from GET /planning/settings), `?q=`, `?kind=FINISHED|COMPONENT`,
- * `?strategy=`, `?set=set|default`. "Last changed" is the change's moment (a date and time of the file); who made it stays
+ * plans, else the first by code, as the screen picks it from GET /planning/settings), `?q=`, the filter bar's `?f=` (N33) with the
+ * older `?kind=FINISHED|COMPONENT`, `?strategy=`, `?set=set|default` read into it. "Last changed" is the change's moment (a date and time of the file); who made it stays
  * on the screen. Pieces of planning only: no money.
  */
 
@@ -32,13 +33,15 @@ export const mps = defineExportSource<Query, Row>({
   refusal: everyCustomerRefusal(PLANNING_VIEW),
   query(address) {
     const q = address.get('q')?.trim().slice(0, 100)
-    const set = address.get('set')
+    const f = barTermWith(address, STRATEGY_FILTERS, {
+      kind: oneOf(STRATEGY_ITEM_KINDS, address.get('kind')),
+      strategy: oneOf(PRODUCTION_STRATEGIES, address.get('strategy')),
+      set: oneOf(['set', 'default'], address.get('set')),
+    })
     return {
       site: address.get('site') || null,
       ...(q ? { q } : {}),
-      ...(oneOf(STRATEGY_ITEM_KINDS, address.get('kind')) ? { kind: oneOf(STRATEGY_ITEM_KINDS, address.get('kind')) } : {}),
-      ...(oneOf(PRODUCTION_STRATEGIES, address.get('strategy')) ? { strategy: oneOf(PRODUCTION_STRATEGIES, address.get('strategy')) } : {}),
-      ...(set === 'set' || set === 'default' ? { set: set === 'set' } : {}),
+      ...(f ? { f } : {}),
     }
   },
   async read(caller, query, cursor, limit) {

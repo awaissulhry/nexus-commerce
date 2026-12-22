@@ -7,14 +7,16 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Toggle } from '@nexus/ui/primitives'
 import { ORGANISATION_LAW } from '@nexus/factory-domain/safety/organisation/rules'
+import { SAFETY_ORGANISATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { DateField, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Appointment } from '../api'
-import { appointmentSelectHeld, atField, endHeld, missingPlaces, trainingWords } from '../model'
+import { appointmentSelectHeld, atField, endHeld, missingPlaces, ORGANISATION_BAR, termsUnder, trainingWords } from '../model'
 import type { CalendarPageActions, CalendarPageModel, EndTermsState } from '../view-model'
-import { PAGE_KEYS, problemText, RoleLaw, say, SectionFailed, SectionHead, SectionLoading, useDay, useWords } from './parts'
+import { failedIn, PAGE_KEYS, problemText, RoleLaw, say, SectionHead, useDay, useWords } from './parts'
 
 /** The holder's training in words, its day written in the page's language. */
 export function trainingText(t: Translate, day: (value: string) => string, training: Appointment['training']): string {
@@ -33,7 +35,8 @@ export const placeText = (t: Translate, row: Pick<Appointment, 'company' | 'site
  * The safety organisation (design sec org; QHS-224): who holds each role per company and site, in role order, as the list
  * frame (Role with its law, Person or contact, Company / Site, Shift, From, Until, Letter, Signed, Training valid);
  * above it the roles nobody holds, each with Appoint; End term N over the terms in force. A person's name only here, in
- * the organisation register (safety.view); never a figure, ranking or filter about a person.
+ * the organisation register (safety.view); never a figure, ranking or filter about a person (N33: the bar asks the role, the
+ * state of the term, its last day and the site).
  */
 export function OrganisationSection({ model, actions, onHelp }: { model: CalendarPageModel; actions?: CalendarPageActions | undefined; onHelp: () => void }) {
   const t = useWords()
@@ -44,7 +47,17 @@ export function OrganisationSection({ model, actions, onHelp }: { model: Calenda
   const canManage = model.can.manageOrganisation && (answer?.canManage ?? true)
   const appointHeld = canManage ? (model.companyId ? null : t('held.company')) : t('held.organisation')
   const [selected, setSelected] = useState<string[]>(() => [...(model.orgSelected ?? [])])
-  const rows = answer?.appointments ?? null
+  const term = ORGANISATION_BAR.term(address)
+  const rows = useMemo(() => (answer ? termsUnder(answer.appointments, term, model.today) : null), [answer, term, model.today])
+  // The register is read whole, so its own rows name the sites.
+  const bar = listFilter(SAFETY_ORGANISATION_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(ORGANISATION_BAR.change(address, next)),
+    labels: { role: t('org.col.role'), until: t('org.col.until') },
+    words: { role: (value) => t(`role.${value}`), status: (value) => t(`org.status.${value}`) },
+    own: { site: rowChoices(answer?.appointments ?? null, (row) => (row.siteId && row.site ? { value: row.siteId, label: `${row.site.code} · ${row.site.name}` } : null)) },
+    hide: scope.allSites ? [] : ['site'],
+  })
   useEffect(() => {
     if (rows) setSelected((current) => current.filter((id) => rows.some((row) => row.id === id)))
   }, [rows])
@@ -112,23 +125,6 @@ export function OrganisationSection({ model, actions, onHelp }: { model: Calenda
     </SectionHead>
   )
 
-  if (model.organisation.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('org.failed')} problem={model.organisation.problem} onRetry={actions?.onRetryOrganisation} />
-      </>
-    )
-  }
-  if (!answer) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={5} />
-      </>
-    )
-  }
-
   return (
     <>
       {head}
@@ -154,7 +150,8 @@ export function OrganisationSection({ model, actions, onHelp }: { model: Calenda
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('org.count', { count: answer.appointments.length })}
+        count={rows ? t('org.count', { count: rows.length }) : '—'}
+        filter={bar}
         selection={
           canManage
             ? {
@@ -173,7 +170,8 @@ export function OrganisationSection({ model, actions, onHelp }: { model: Calenda
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ appoint: row.id })}
         state={
-          answer.appointments.length === 0 ? (
+          failedIn(model.organisation, t('org.failed'), actions?.onRetryOrganisation) ??
+          (rows?.length === 0 && !bar.term ? (
             <EmptyState
               icon={<Users size={22} aria-hidden />}
               title={t('org.emptyTitle')}
@@ -186,7 +184,7 @@ export function OrganisationSection({ model, actions, onHelp }: { model: Calenda
                 ) : undefined
               }
             />
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { person: { role: 'title' }, role: { role: 'subtitle' } } }}
       />

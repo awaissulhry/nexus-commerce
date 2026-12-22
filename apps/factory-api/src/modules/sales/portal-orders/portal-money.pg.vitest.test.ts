@@ -126,7 +126,8 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, never money).
     expect(Object.keys(money.totals).sort()).toEqual(['invoiced', 'order', 'paid', 'payments', 'stillToPay'])
     expect(Number.isInteger(money.totals.payments) && money.totals.payments >= 0).toBe(true)
-    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'])
+    // Next round 2026-12-18 (A4): every part of the ONE still-to-pay rule is a row (cancelled pieces, written off, paid too much too).
+    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'])
     for (const step of money.plan as Json[]) expect(PLAN_STATES).toContain(step.state)
     expect(money.may.notify).toBe(money.totals.stillToPay > 0)
     // No cost, no margin, no office person, no office series in the answer.
@@ -171,6 +172,77 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
       expect(after.notices.map((entry: Json) => entry.id)).toContain(notice.id)
       return
     }
+  })
+
+  // Next round 2026-12-18 (A4, walk T13): pieces cancelled (closed short) made "How it adds up" miss still to pay, and the Overview's "paid"
+  // said total − still to pay (the cancelled pieces' value as paid). Now the rows come to still to pay, and the record's `paid` is Money's.
+  it('A4: "How it adds up" comes to still to pay with a line closed short; the record\'s paid is the Money tab\'s paid; no price: no paid', async () => {
+    const sumOf = (rows: Json[]) => rows.reduce((sum, row) => sum + (row.amount as number), 0)
+    const [line] = await admin<{ id: string; quantity: number }>(`SELECT id, quantity FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND quantity >= 2 AND "closedShortQuantity" IS NULL AND NOT "takenOut" ORDER BY seq LIMIT 1`, [theirs])
+    expect(line, 'a goods line of at least 2 pieces on the first order').toBeDefined()
+    const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}/money`)
+    expect(sumOf(before.addsUp)).toBe(before.totals.stillToPay)
+    // A customer's cancel of one piece closes the line short (the database's rules off: a made-up row, as the office's close would leave it).
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = 1, "closedShortAt" = now(), "closeShortReason" = 'Made up: the customer cancelled one piece' WHERE id = $1`, [line!.id])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    forgetProgress()
+    const money = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}/money`)
+    const neverBilled = money.addsUp.find((entry: Json) => entry.key === 'NEVER_BILLED')
+    expect(neverBilled.amount).toBeLessThan(0)
+    expect(sumOf(money.addsUp)).toBe(money.totals.stillToPay)
+    // The record's paid IS the Money tab's paid — never the total less still to pay.
+    const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}`)
+    expect(record.order.paid).toBe(money.totals.paid)
+    expect(record.order.stillToPay).toBe(money.totals.stillToPay)
+    // Next round 2026-12-18 (Owner Q1 = A): the total stays the agreed one; the line under it, "Cancelled pieces − € X", is the Money tab's
+    // NEVER_BILLED row (a positive amount here) — so total − cancelled − paid comes to still to pay (no credit note, no write-off here).
+    // Next round (Q1 = A, the words are the number): never billed is two rows — pieces (NEVER_BILLED) and credited charges
+    // (CANCELLED_CHARGES); together the record's figure. No charge is credited here: its row is 0.
+    const cancelledCharges = money.addsUp.find((entry: Json) => entry.key === 'CANCELLED_CHARGES')
+    expect(cancelledCharges.amount).toBe(0)
+    expect(record.order.neverBilled).toBe(-(neverBilled.amount + cancelledCharges.amount))
+    expect(record.order.grossAmount).toBe(money.totals.order)
+    // Lead's follow-up (the words are the number): the page names the parts of that figure — a credited charge is "Cancelled charges", by
+    // its line's `feeCredited` (price grain). Here no charge is credited, so all of it is pieces: every line says false.
+    expect(record.lines.length).toBeGreaterThan(0)
+    for (const row of record.lines as Json[]) expect(row.feeCredited, `line ${row.seq}`).toBe(false)
+    // B11: the order's pieces less what was closed short, as the office's.
+    expect(record.pieces.closedShort).toBeGreaterThanOrEqual(1)
+    // The money wall: a reader without the price grain reads no paid at all, and no cancelled amount.
+    const viewer = await ok(browsers.viewer, 'GET', `/portal/sales-orders/${theirs}`)
+    expect(viewer.order).not.toHaveProperty('paid')
+    expect(viewer.order).not.toHaveProperty('stillToPay')
+    expect(viewer.order).not.toHaveProperty('neverBilled')
+    for (const row of viewer.lines as Json[]) expect(row, `line ${row.seq}`).not.toHaveProperty('feeCredited')
+  })
+
+  it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {
+    const today = businessDate(h.clock.now())
+    let checked = 0
+    for (const orderId of orders) {
+      const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
+      const step = before.plan.find((entry: Json) => entry.state !== 'PAID' && entry.id !== 'REST' && entry.noticeOpen === false)
+      if (!step || before.totals.stillToPay <= 0) continue
+      const notice = await ok(browsers.buyer, 'POST', `/portal/sales-orders/${orderId}/payment-notices`, { stepId: step.id, amount: 1, paidOn: today })
+      expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)).plan.find((entry: Json) => entry.id === step.id)).toMatchObject({ noticeOpen: true })
+      // The office records it: that books no payment (orders/notices.ts), so the step is still not paid and still told.
+      const office = newId()
+      await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, 'money.office@example.com', 'Made-up office person', 'ACTIVE', 'OFFICE')`, [office, T])
+      await admin(`UPDATE "PaymentNotice" SET state = 'RECORDED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, [notice.id, office])
+      const after = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
+      expect(after.notices.find((entry: Json) => entry.id === notice.id)).toMatchObject({ state: 'RECORDED' })
+      expect(after.plan.find((entry: Json) => entry.id === step.id)).toMatchObject({ state: step.state, noticeOpen: true })
+      checked += 1
+      break
+    }
+    expect(checked).toBe(1)
   })
 })
 
@@ -234,5 +306,74 @@ describe('the brand wall on the portal shipments read (owb-po2c)', { timeout: SL
       expect(JSON.stringify(read)).not.toMatch(/\bSH-\d|SEED-SH-\d/)
     }
     expect(seen).toBeGreaterThan(0)
+  })
+})
+
+// FR-13 (fix round 2026-12-21, R2 #9): the Money tab read credit notes only for the goods invoices, so a credit note against the
+// order's DEPOSIT invoice (TD04 on a TD02) was never listed and the deposit invoice still showed its whole amount open. Made-up facts
+// past the API (the database's rules off, as the A4 test does): a deposit request of each of two orders of P1, its issued TD02, then a
+// TD04 against that TD02. Each order lists its own credit note only (another order's never), and the other customer finds neither.
+describe('FR-13 (R2 #9): a credit note against a deposit invoice is in the Money tab', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const INVOICE = `INSERT INTO "Invoice" (id, "tenantId", "companyId", "buyerPartyId", "partyId", "docType", status, number, year, "issueDate", "issuedAt", "billTo", "netTotal", "vatTotal", "grossTotal", "vatSummary", "salesOrderId", "depositRequestId", "creditOfId")
+                   VALUES ($1, $2, $3, $4, $4, $5, 'ISSUED', $6, 2026, '2026-12-21', '2026-12-21T09:00:00Z', '{}'::jsonb, $7, $8, $9, '[]'::jsonb, $10, $11, $12)`
+  async function replica(statements: readonly { readonly sql: string; readonly values: readonly unknown[] }[]): Promise<void> {
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      for (const statement of statements) await h.db.admin.query(statement.sql, [...statement.values])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  const row = (money: Json, number: string) => (money.invoices as Json[]).find((entry) => entry.number === number)
+
+  it('a TD04 against the order\'s TD02 is listed and the deposit invoice\'s open drops by it; another order\'s credit note never shows', async () => {
+    expect(orders.length, 'two orders of P1').toBeGreaterThanOrEqual(2)
+    const a = orders[orders.length - 1]!
+    const b = orders[0]!
+    const companyOf = new Map((await admin<{ id: string; companyId: string }>(`SELECT id, "companyId" FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[a, b]])).map((entry) => [entry.id, entry.companyId]))
+    const made = { A: { order: a, request: newId(), deposit: newId(), credit: newId() }, B: { order: b, request: newId(), deposit: newId(), credit: newId() } }
+    const depositOf = (tag: 'A' | 'B') => {
+      const ids = made[tag]
+      const companyId = companyOf.get(ids.order)!
+      return [
+        { sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, '2026-12-21', 'TD02', 'test.fr13.deposit')`, values: [ids.request, T, companyId, P1, ids.order] },
+        { sql: INVOICE, values: [ids.deposit, T, companyId, P1, 'TD02', `FR13-TD02-${tag}`, 24590, 5410, 30000, ids.order, ids.request, null] },
+      ]
+    }
+    const creditOf = (tag: 'A' | 'B') => {
+      const ids = made[tag]
+      return [{ sql: INVOICE, values: [ids.credit, T, companyOf.get(ids.order)!, P1, 'TD04', `FR13-TD04-${tag}`, 8197, 1803, 10000, ids.order, null, ids.deposit] }]
+    }
+
+    // The deposit invoice alone: listed, its whole amount open (nothing was paid on its request), no credit note.
+    await replica(depositOf('A'))
+    forgetProgress()
+    const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${a}/money`)
+    expect(row(before, 'FR13-TD02-A')).toMatchObject({ kind: 'DEPOSIT_INVOICE', amount: 30000, open: 30000 })
+    expect(row(before, 'FR13-TD04-A')).toBeUndefined()
+
+    // A credit note of 100.00 against it: listed as the order's credit note, and the deposit invoice's open is 300.00 − 100.00.
+    await replica([...creditOf('A'), ...depositOf('B'), ...creditOf('B')])
+    forgetProgress()
+    const money = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${a}/money`)
+    expect(row(money, 'FR13-TD04-A')).toMatchObject({ id: made.A.credit, kind: 'CREDIT_NOTE', date: '2026-12-21', amount: 10000, open: 0 })
+    expect(row(money, 'FR13-TD02-A')).toMatchObject({ id: made.A.deposit, kind: 'DEPOSIT_INVOICE', amount: 30000, open: 20000 })
+    // The answer names no credited document (no creditOfId): only the fields every row carries.
+    expect(Object.keys(row(money, 'FR13-TD04-A')!).sort()).toEqual(['amount', 'date', 'documentId', 'id', 'kind', 'number', 'open'])
+
+    // Another order's deposit invoice and credit note never show on this one — and this one's never on the other.
+    expect(JSON.stringify(money)).not.toMatch(/FR13-TD0[24]-B/)
+    expect(JSON.stringify(money)).not.toContain(made.B.credit)
+    const other = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${b}/money`)
+    expect(row(other, 'FR13-TD04-B')).toMatchObject({ kind: 'CREDIT_NOTE', amount: 10000 })
+    expect(row(other, 'FR13-TD02-B')).toMatchObject({ kind: 'DEPOSIT_INVOICE', open: 20000 })
+    expect(JSON.stringify(other)).not.toMatch(/FR13-TD0[24]-A/)
+
+    // The brand wall: another customer's buyer finds neither order's money.
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${a}/money`)).status).toBe(404)
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${b}/money`)).status).toBe(404)
   })
 })

@@ -48,6 +48,11 @@ export interface MultiSelectProps {
    * the Button's `heldReason`.
    */
   heldReason?: string | null
+  /**
+   * The list is too long to pass whole: called with what the person types, and with '' when the list closes, so the host can
+   * pass the options that match. The "Select all" row is not offered: it would tick only the options read so far.
+   */
+  onSearch?: (query: string) => void
   /** B-W2b-F41: the trigger's and the list's words in the person's language; a word left out stays English. */
   labels?: Partial<MultiSelectLabels>
 }
@@ -60,7 +65,7 @@ export interface MultiSelectProps {
  * control and not two files that agree today. See `OptionList` for why.
  */
 export function MultiSelect({ options, value, onChange, placeholder, className,
-  ariaLabel, searchable, searchPlaceholder, size = 'md', width, minSelected = 0, formatLabel, id, labelledBy, heldReason, labels }: MultiSelectProps) {
+  ariaLabel, searchable, searchPlaceholder, size = 'md', width, minSelected = 0, formatLabel, id, labelledBy, heldReason, onSearch, labels }: MultiSelectProps) {
   const words = mergeLabels(MULTI_SELECT_LABELS, labels)
   const [open, setOpen] = useState(false)
   const phoneTouch = usePhoneTouch()
@@ -90,6 +95,10 @@ export function MultiSelect({ options, value, onChange, placeholder, className,
     const pop = popRef.current
     if (pop && !pop.contains(document.activeElement)) pop.querySelector<HTMLElement>('input')?.focus()
   }, [open, popRef])
+  // The search box empties when the list closes, so a host that reads the options goes back to the whole list with it.
+  const search = useRef(onSearch)
+  useEffect(() => { search.current = onSearch })
+  useEffect(() => (open ? () => search.current?.('') : undefined), [open])
   const close = () => { setOpen(false); triggerRef.current?.focus() }
   const onPopKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab') return
@@ -128,6 +137,8 @@ export function MultiSelect({ options, value, onChange, placeholder, className,
               searchable={searchable}
               searchPlaceholder={searchPlaceholder}
               minSelected={minSelected}
+              selectAll={!onSearch}
+              onSearch={onSearch}
               labels={labels}
             />
           </div>,

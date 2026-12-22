@@ -1,17 +1,20 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useMemo, useRef, type ReactNode } from 'react'
-import { Download, ImageOff, MoreHorizontal, RotateCcw, Search, XCircle } from 'lucide-react'
-import { EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, ImageOff, RotateCcw, Search, XCircle } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { REASON_ICONS } from '@nexus/factory-domain/reasons/rules'
+import { DEFECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { zoneWords } from '../zones/zones'
-import { addUnderHeld, bulkActiveHeld, deleteHeld, LIBRARY_VIEWS, markKey, stagesOf, type LibraryRow, type LibraryView, type Mark } from '../model'
+import { addUnderHeld, bulkActiveHeld, deleteHeld, markKey, stagesOf, type LibraryRow, type Mark } from '../model'
 import { SaveMark } from './parts'
 
 export interface LibraryTableActions {
@@ -22,8 +25,11 @@ export interface LibraryTableActions {
   onSelect?: (ids: readonly string[]) => void
   onBulkActive?: (active: boolean) => void
   onExport?: (ids: readonly string[]) => void
-  onView?: (view: LibraryView) => void
+  /** N33: the filter bar changed; `term` is all it asks now. */
+  onFilter?: (term: string) => void
   onSearch?: (q: string) => void
+  /** Every code again: no search, no filter. */
+  onClear?: () => void
   onShowUpdates?: () => void
   onKeys?: () => void
   onStarter?: () => void
@@ -55,7 +61,7 @@ export function LibraryTable({
   marks,
   thumbs,
   selected,
-  view,
+  term,
   q,
   updates,
   starterMissing,
@@ -69,7 +75,7 @@ export function LibraryTable({
   marks: Readonly<Record<string, Mark>>
   thumbs: Readonly<Record<string, string>>
   selected: readonly string[]
-  view: LibraryView
+  term: string
   q: string
   updates: number
   starterMissing: number
@@ -126,7 +132,7 @@ export function LibraryTable({
           </span>
         )
       }
-      return src ? <img className="fw-df-thumb" src={src} alt={t('picture.alt', { code: data.code.code })} /> : <span className="fw-df-sub">{t('picture.has')}</span>
+      return src ? <StoreImage className="fw-df-thumb" src={src} alt={t('picture.alt', { code: data.code.code })} /> : <span className="fw-df-sub">{t('picture.has')}</span>
     }
     const SeverityCell = ({ data }: ICellRendererParams<LibraryRow>) => {
       if (!data) return null
@@ -179,28 +185,6 @@ export function LibraryTable({
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<LibraryRow>) => {
-      if (!data) return null
-      const held = deleteHeld(data, can)
-      const under = data.kind === 'category' ? addUnderHeld(data.code, can) : null
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
-        {
-          id: 'active',
-          label: t(data.code.active ? 'row.retire' : 'row.restore'),
-          disabled: !can,
-          description: can ? undefined : t('held.noManage'),
-          onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.code.active),
-        },
-        ...(data.kind === 'category'
-          ? [{ id: 'under', label: t('row.addUnder'), disabled: under !== null, description: under ? t(under) : undefined, onSelect: () => latest.current.actions?.onAddUnder?.(data) }]
-          : []),
-        { id: 'delete', label: t('row.delete'), disabled: held !== null, description: held ? t(held.key, held.params) : undefined, onSelect: () => latest.current.actions?.onDelete?.(data) },
-        { id: 'sep', separator: true },
-        { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code.code) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code.code }) }} items={items} />
-    }
     const editable = (field: 'labelIt' | 'labelEn'): ColDef<LibraryRow> => ({
       colId: field,
       headerName: t(field === 'labelIt' ? 'col.it' : 'col.en'),
@@ -234,7 +218,29 @@ export function LibraryTable({
           ? (params: { event: KeyboardEvent; editing: boolean; data?: LibraryRow }) => cellKeys(() => params.data && latest.current.actions?.onCell?.(params.data, 'active', !params.data.code.active))(params)
           : cellKeys(),
       },
-      { colId: 'actions', headerName: t('col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<LibraryRow>({
+        items: (data) => {
+          const held = deleteHeld(data, can)
+          const under = data.kind === 'category' ? addUnderHeld(data.code, can) : null
+          return [
+            { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
+            {
+              id: 'active',
+              label: t(data.code.active ? 'row.retire' : 'row.restore'),
+              disabled: !can,
+              description: can ? undefined : t('held.noManage'),
+              onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.code.active),
+            },
+            ...(data.kind === 'category'
+              ? [{ id: 'under', label: t('row.addUnder'), disabled: under !== null, description: under ? t(under) : undefined, onSelect: () => latest.current.actions?.onAddUnder?.(data) }]
+              : []),
+            { id: 'delete', label: t('row.delete'), disabled: held !== null, description: held ? t(held.key, held.params) : undefined, onSelect: () => latest.current.actions?.onDelete?.(data) },
+            { id: 'sep', separator: true },
+            { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code.code) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { code: data.code.code }),
+      }),
     ]
     // The cells read the marks and pictures through `latest`; a change of either redraws them.
   }, [t, tr, locale, canManage, marksKey, thumbsKey])
@@ -256,10 +262,6 @@ export function LibraryTable({
       </Button>
     </>
   )
-  const viewItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('library.rowsHeading') },
-    ...LIBRARY_VIEWS.map((entry) => ({ id: entry, label: t(`library.view.${entry}`), checked: view === entry, onSelect: () => actions?.onView?.(entry) })),
-  ]
   const search = (
     <span className="fw-df-search">
       <Search size={14} aria-hidden />
@@ -291,17 +293,11 @@ export function LibraryTable({
         </span>
       }
     />
-  ) : read.loaded && rows.length === 0 ? (
+  ) : read.loaded && rows.length === 0 && (term === '' || q.trim() !== '') ? (
     <EmptyState
       title={t('library.none')}
       action={
-        <Button
-          size="sm"
-          onClick={() => {
-            actions?.onSearch?.('')
-            actions?.onView?.('all')
-          }}
-        >
+        <Button size="sm" onClick={() => actions?.onClear?.()}>
           {t('library.clear')}
         </Button>
       }
@@ -321,7 +317,12 @@ export function LibraryTable({
       columns={columns}
       count={!read.loaded ? t('library.countReading') : t('library.count', { count: rows.filter((row) => row.kind === 'defect').length, categories: rows.filter((row) => row.kind === 'category').length })}
       search={search}
-      tools={<Menu label={t('library.rows', { view: t(`library.view.${view}`) })} items={viewItems} />}
+      filter={listFilter(DEFECT_FILTERS, {
+        term,
+        onTerm: (next) => actions?.onFilter?.(next),
+        words: { severity: (value) => t(`severity.${value}`), stage: (value) => t(`stage.${value}`), status: (value) => t(`status.${value}`) },
+        labels: { severity: t('col.severity'), stage: t('col.stages') },
+      })}
       selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
       updates={updates > 0 ? { count: updates, onShow: () => actions?.onShowUpdates?.() } : null}
       keys={keys}

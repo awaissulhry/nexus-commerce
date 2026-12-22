@@ -98,7 +98,7 @@ function ComposeContainer() {
   const fileWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc]) // glitch hunt C8: + closed
   const files = useRequestFiles(api, fileWords)
   // ---- end B-TH-282
-  const [addresses, setAddresses] = useState<Async<ShipToChoice[]>>({ state: can('portal.addresses.view') ? 'loading' : 'none', value: [] })
+  const [addresses, setAddresses] = useState<Async<ShipToChoice[]> | { state: 'hidden' /* N22 (session 6) */; value: ShipToChoice[] }>({ state: can('portal.addresses.view') ? 'loading' : 'none', value: [] })
   const [requests, setRequests] = useState<Async<RequestRow[]>>({ state: can('portal.salesOrders.view') ? 'loading' : 'none', value: [] })
   const [draft, setDraft] = useState<ComposeDraft>(EMPTY_COMPOSE)
   const [loaded, setLoaded] = useState(false)
@@ -130,7 +130,8 @@ function ComposeContainer() {
   const readAddresses = useCallback(async () => {
     if (!can('portal.addresses.view')) return
     try {
-      setAddresses({ state: 'ready', value: shipToChoices((await fetchAddresses(api)).addresses) })
+      const answer = await fetchAddresses(api)
+      setAddresses(answer.hidden ? { state: 'hidden', value: [] } /* N22 (session 6) */ : { state: 'ready', value: shipToChoices(answer.addresses) })
     } catch {
       setAddresses((current) => ({ ...current, state: 'error' }))
     }
@@ -471,7 +472,7 @@ function ComposeContainer() {
           phase === 'compose'
             ? { open: open.files.open, closedWords: open.files.words, held: files.held, leftOut: files.leftOut, when: 'hold', readOnly: preview, heldReason: preview ? tc('held.preview') : null }
             : null,
-        receiptFiles: answer && files.held.length > 0 ? { held: files.held, openHref: requestHref(frame.prefix, answer.answer.request.id) } : null,
+        receiptFiles: answer && files.held.length > 0 ? { held: files.held, openHref: requestHref(frame.prefix, answer.answer.request.id, { email: true }) /* FR-10 (R2 #3) */ } : null,
         aside: {
           open: { state: requests.state, items: openItems(requests.value, frame.prefix, locale, at) },
           allHref: pageBuilt('orders.list') ? `${frame.prefix}/orders?chip=REQUESTED` : null,

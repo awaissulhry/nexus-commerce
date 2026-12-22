@@ -8,6 +8,7 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { serverClock } from '../../../core/time'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
@@ -50,7 +51,11 @@ async function as(name: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: s
 }
 const paths = (body: Json): string[] => (body.error?.issues ?? []).map((issue: Json) => issue.path)
 const codes = (checks: Json[]): string[] => checks.map((check) => check.code).filter((code: string) => code.startsWith('COMPLIANCE_'))
-const today = () => businessDate(h.clock.now())
+// FR-13 (fix round 2026-12-21, R4 B): "today" is read from the clock the values checked are dated by — the office commands and reads run
+// on core/time serverClock (the system's: a qualification's validFrom, the vault's expiries, the send check's need dates), per call. The
+// harness clock stays 15 minutes behind (beforeAll: the guards refuse a time more than 5 minutes ahead of the database); a day taken from
+// it was yesterday's between 00:00 and 00:15 Rome, so `validFrom: today()` failed in that quarter hour.
+const today = () => businessDate(serverClock.now())
 const sha256 = (body: Buffer): string => createHash('sha256').update(body).digest('hex')
 
 /** A draft PO of P2 with one line of the material. */

@@ -2,7 +2,7 @@ import type { Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import { addDays, type QuoteVersionStatus } from '../quotes/quotes'
-import { quoteDocumentNumber } from '../quotes/document'
+import { customerPaperNumber } from '../quotes/document'
 
 /**
  * A quote's delivery terms, its delivery schedule per line and its validity (B-W2b-294; SAL-145, SAL-151, SAL-162; design
@@ -279,10 +279,14 @@ export interface ReminderMail {
   withLink(url: string): string
 }
 
-/** The reminder to the customer (on the quote's thread, the record's mail): the thread keeps it without the link; no amount. */
-export function reminderMail(input: { readonly language: 'it' | 'en'; readonly number: string; readonly revision: number; readonly validUntil: BusinessDate; readonly sentOn: BusinessDate; readonly firmOffer: boolean; /** The new link's last day. */ readonly linkUntil: BusinessDate }): ReminderMail {
+/**
+ * The reminder to the customer (on the quote's thread, the record's mail): the thread keeps it without the link; no amount. Q2 = A
+ * (next round PR-12, D6): it names the quote by the customer's OWN number and the version ("#3 v2", Quote.customerSeq), never the
+ * office's QT-…: the input has no office number to print.
+ */
+export function reminderMail(input: { readonly language: 'it' | 'en'; readonly customerSeq: number | null; readonly revision: number; readonly validUntil: BusinessDate; readonly sentOn: BusinessDate; readonly firmOffer: boolean; /** The new link's last day. */ readonly linkUntil: BusinessDate }): ReminderMail {
   const words = REMINDER_WORDS[input.language]
-  const number = quoteDocumentNumber(input.number, input.revision)
+  const number = customerPaperNumber('QUOTE', input.customerSeq, input.revision)
   const linkUntil = formatDate(input.linkUntil, input.language)
   const opening = [words.hello, words.body(number, formatDate(input.validUntil, input.language), formatDate(input.sentOn, input.language))].join('\n\n')
   const closing = [...(input.firmOffer ? [words.firm] : []), words.close].join('\n\n')

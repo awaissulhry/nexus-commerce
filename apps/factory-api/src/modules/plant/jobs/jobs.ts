@@ -23,7 +23,11 @@ import {
 } from '@nexus/factory-domain/plant/rules'
 import { closeFacts, handBackProblems, minutesSpentOf, workDoneOf, type HandBackAction } from '@nexus/factory-domain/plant/jobs/close'
 import { depthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
+import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
+import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, contextOf, may, officeOf, problemsError, refused, scopeOf, type PlantContext } from '../access'
 import { assignedEvent, checkAssignee, makeJobInCommand, type Assignee } from '../making'
 import { mediaOf } from '../requests/files'
@@ -47,12 +51,32 @@ import { JOB_COLUMNS, jobViews, lockJob, lockMachine, locksOf, machineCard, mach
  * events. Handed back RUNNING only once the machine is signed safe (H1); the …_quality_plant_w2a_guards hold it too.
  */
 
+/** A job still to do: a machine handed back waits for the office only. */
+const TO_DO = OPEN_JOB_STATUSES.filter((status) => status !== 'HANDED_BACK')
+
 const NEWEST: Prisma.MaintenanceJobOrderByWithRelationInput[] = [{ id: 'desc' }]
 
 // ---- reads ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * N33: the filter bar's question of the jobs. Late: due before today and still to do (the Overdue tile's own states). `without`: the
+ * Overdue tile speaks about the due day itself, so its count does not ask it (pressing the tile takes the field out of the bar).
+ */
+export const jobBar = (context: OfficeContext, term: string | undefined, without?: 'due'): Prisma.MaintenanceJobWhereInput =>
+  filterWhere<typeof REPAIR_JOB_FILTERS, Prisma.MaintenanceJobWhereInput>(REPAIR_JOB_FILTERS, new Map([...asksOf(actorOf(context), REPAIR_JOB_FILTERS, term)].filter(([key]) => key !== without)), {
+    machine: (ask) => ({ machineId: { in: [...ask.values] } }),
+    machineType: (ask) => ({ machine: { is: { classId: { in: [...ask.values] } } } }),
+    status: (ask) => ({ status: { in: ask.values as JobStatus[] } }),
+    priority: (ask) => ({ priority: { in: ask.values as MaintenancePriority[] } }),
+    kind: (ask) => ({ type: { in: ask.values as MaintenanceJobType[] } }),
+    due: (ask) => dayWhere<Prisma.MaintenanceJobWhereInput>(ask, { today: businessDate(new Date()), zone: BUSINESS_TIME_ZONE, open: { status: { in: [...TO_DO] } }, column: (value) => ({ dueAt: value }) }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
+
 export interface ListQuery {
   readonly siteId?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly status?: readonly JobStatus[] | undefined
   readonly open?: boolean | undefined
   readonly tile?: JobTile | undefined
@@ -67,7 +91,7 @@ async function tileWhere(client: Pick<CommandTools['tx'], 'maintenanceRequest'>,
     case 'OPEN':
       return { status: { in: [...OPEN_JOB_STATUSES] } }
     case 'OVERDUE':
-      return { status: { in: OPEN_JOB_STATUSES.filter((status) => status !== 'HANDED_BACK') }, dueAt: { lt: now } }
+      return { status: { in: [...TO_DO] }, dueAt: { lt: now } }
     case 'UNSAFE': {
       const locked = await client.maintenanceRequest.findMany({ where: { unsafe: true, signedSafeAt: null }, distinct: ['machineId'], select: { machineId: true } })
       return { AND: [base, { status: { in: [...OPEN_JOB_STATUSES] } }, { machineId: { in: locked.map((row) => row.machineId) } }] }
@@ -84,8 +108,9 @@ export async function listJobs(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const now = new Date()
   const base: Prisma.MaintenanceJobWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceJobWhereInput, query.siteId ? { siteId: query.siteId } : {}, query.machineId ? { machineId: query.machineId } : {}] }
+  const bar = jobBar(context, query.f)
   return caller.withClient(async (client) => {
-    const filters: Prisma.MaintenanceJobWhereInput[] = [base]
+    const filters: Prisma.MaintenanceJobWhereInput[] = [base, bar]
     if (query.tile) filters.push(await tileWhere(client, base, query.tile, now))
     if (query.open) filters.push({ status: { in: [...OPEN_JOB_STATUSES] } })
     if (query.status && query.status.length > 0) filters.push({ status: { in: [...query.status] } })
@@ -98,13 +123,13 @@ export async function listJobs(caller: CommandCaller, query: ListQuery) {
   })
 }
 
-/** GET /plant/jobs/counts. */
-export async function jobCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
+/** GET /plant/jobs/counts: the tiles, under the filter bar (N33). */
+export async function jobCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
   const now = new Date()
   const base: Prisma.MaintenanceJobWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceJobWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
   return caller.withClient(async (client) => {
-    const count = async (tile: JobTile) => client.maintenanceJob.count({ where: { AND: [base, await tileWhere(client, base, tile, now)] } })
+    const count = async (tile: JobTile) => client.maintenanceJob.count({ where: { AND: [base, jobBar(context, query.f, tile === 'OVERDUE' ? 'due' : undefined), await tileWhere(client, base, tile, now)] } })
     return { tiles: { OPEN: await count('OPEN'), OVERDUE: await count('OVERDUE'), UNSAFE: await count('UNSAFE'), WAITING_PARTS: await count('WAITING_PARTS'), CLOSED_THIS_WEEK: await count('CLOSED_THIS_WEEK') } }
   })
 }
@@ -367,7 +392,7 @@ export async function moveJob(caller: CommandCaller, jobId: string, move: JobMov
     if (refusal) refused(refusal)
     // B-W2b-96: a confirmation the office's line lead gave is taken back by the office only (the floor writes no office column).
     if (move === 'reopen' && context.audience === 'floor' && job.leadConfirmedById !== null) {
-      refused(depthRefusal('LEAD_CONFIRMED', `The line lead confirmed job ${job.number} in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
+      refused(depthRefusal('LEAD_CONFIRMED', `Job ${job.number} was confirmed working in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
     }
     const person = context.audience === 'floor' ? { handedBackById: null, handedBackByWorkerId: context.actorId } : { handedBackById: context.actorId, handedBackByWorkerId: null }
     const data: Prisma.MaintenanceJobUncheckedUpdateInput = { status: rule.to, version: { increment: 1 }, updatedAt: now }

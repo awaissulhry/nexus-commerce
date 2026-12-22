@@ -321,7 +321,7 @@
       "buyer": "Buyer’s dashboard",
       "quality": "Quality dashboard",
       "finance": "Finance dashboard",
-      "line-leader": "Line leader’s dashboard"
+      "line-leader": "Floor supervisor’s dashboard"
     },
     "alert": {
       "ORDER_LATE_RISK": "Orders at risk of being late",
@@ -726,7 +726,9 @@
       "category": "Category",
       "dueDay": "Due",
       "posted": "Posted"
-    }
+    },
+    "waitedDays": "Waited, days",
+    "filtered": "The figures are of the records the filter shows; the KPI itself counts them all."
   },
   "priority": {
     "LOW": "Low",

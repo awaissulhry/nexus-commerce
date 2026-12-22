@@ -157,6 +157,20 @@ describe('GET /email/delivery', () => {
     expect((await call('nobody', 'GET', '/email/delivery')).statusCode).toBe(403)
   })
 
+  it('N33: the bar and the tiles say the same rows: a mail carried a link when the list marks it so, with or without a record', async () => {
+    const ask = async (f: string, session = 'admin') => (await call(session, 'GET', `/email/delivery?f=${encodeURIComponent(f)}&limit=200`)).json() as { mails: Mail[]; counts: Record<string, number> }
+    const all = (await ask('')).mails
+    expect((await ask('link:yes')).mails.map((row) => row.id)).toEqual(all.filter((row) => row.link !== null).map((row) => row.id))
+    expect((await ask('link:no')).mails.map((row) => row.id)).toEqual(all.filter((row) => row.link === null).map((row) => row.id)) // the queued mail of the same shipment went to another address
+    expect((await ask('recordType:Invoice;state:PROBLEM')).mails.map((row) => row.id)).toEqual([mail.bounced])
+    expect((await ask(`company:${companyTwo}`)).mails.map((row) => row.id)).toEqual([mail.two])
+    expect((await ask(`company:${companyTwo}`, 'viewer')).mails).toEqual([])
+    const days = 'when>=2026-10-01;when<=2026-10-31'
+    const tiles = (await ask(`${days};state:PROBLEM`)).counts
+    for (const state of ['WAITING', 'SENT', 'DELIVERED', 'PROBLEM', 'FAILED']) expect((await ask(`${days};state:${state}`)).mails, state).toHaveLength(tiles[state]!)
+    expect((await call('admin', 'GET', '/email/blocked?f=reason:COMPLAINT')).json().addresses.map((row: Blocked) => row.address)).toEqual(['spam@altro.example'])
+  })
+
   it('pages newest first', async () => {
     const first = (await call('admin', 'GET', '/email/delivery?limit=4')).json() as { mails: Mail[]; nextBefore: string }
     expect(first.mails).toHaveLength(4)

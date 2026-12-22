@@ -1,9 +1,9 @@
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
-import { answerHeld, decidedForPartyPageWords, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
+import { answerHeld, decidedForPartyPageWords, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../core/command'
-import { sameWords, type ApprovalContent } from './adapter'
+import { sameWords, type ApprovalContent, type Fact } from './adapter'
 import { adapterOf } from './records'
 import { filesOf, refOf, type PartnerRow } from './store'
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // F-PR-16, fix-pr-10
@@ -14,7 +14,8 @@ import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label
  * link and the portal. The request itself is read in the session's own scope (the partner role reads its party's requests);
  * the record's content, the request's files and the sender's name in the tenant's system scope after that (the partner role
  * reads neither an amendment nor an NCR): only what the adapter chose to show, never a cost, a margin or an office person.
- * Prices only on a revised order (the contract's price grain: the link's, or the portal person's).
+ * Prices only on a revised order (the contract's price grain: the link's, or the portal person's) — owr-s3-asks: its facts that say
+ * an amount too (`priceFacts`), and the order by the customer's own name ("Your order 12"), never the office's number.
  *
  * B-PR-30a/30b: a request we decided FOR the party reads "Decided by us for you: <why>" (`decided`, `decidedForYou`), signed with
  * our company's name — never who of us (the typed name of the office person stays the office's); an answer we put back reads
@@ -37,9 +38,12 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     // order and why it is held. Only this request's party's rows are read. The office's reads (office.ts) keep the office's numbers.
     const refs = await partnerRefsOf(client, row.partyId, [{ type: row.recordType, id: row.recordId }], row.recordType === COUNTER_OFFER_RECORD ? [row.recordId] : [])
     const label = record?.label ?? sameWords('')
+    // owr-s3-asks (wall fix): the request's own order by the customer's name of it, in the page's language.
+    const yours = refs.partsOf(row.recordType, row.recordId)?.yours ?? null
+    const factOf = (fact: Fact) => ({ label: fact.label, value: fact.ownOrder && yours ? yours.words[locale] : refs.own(fact.value) })
     return {
       label: partnerRecordWords(refs, { type: row.recordType, id: row.recordId }, label), // fix-pr-10: a concession without our NCR number
-      content: { facts: content.facts.map((fact) => ({ ...fact, value: refs.own(fact.value) })), revisedOrder: content.revisedOrder ? { ...content.revisedOrder, orderNumber: refs.own(content.revisedOrder.orderNumber) } : null },
+      content: { facts: content.facts.map(factOf), priceFacts: (content.priceFacts ?? []).map(factOf), revisedOrder: content.revisedOrder ? { ...content.revisedOrder, orderNumber: refs.own(content.revisedOrder.orderNumber) } : null },
       company,
       files,
       recordHeld: recordHeld === null ? null : refs.own(recordHeld),
@@ -73,6 +77,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     },
     content: {
       facts: facts.content.facts.map((fact) => ({ ...fact })),
+      ...priceFactsPart(facts.content.priceFacts.map((fact) => ({ ...fact }))), // owr-s3-asks; only a record that says an amount has the key
       revisedOrder: order
         ? {
             orderNumber: order.orderNumber,

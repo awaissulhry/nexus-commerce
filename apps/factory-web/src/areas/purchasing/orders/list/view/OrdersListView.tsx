@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, Mail, MoreHorizontal, Plus, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Mail, Plus, Search, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, money } from '../../../../_shared/buying/model'
 import type { OrderRow } from '../../api'
-import { cancelHeld, confirmationPhrase, ORDER_TILES, ORDER_VIEWS, STATUS_TONE, type OrdersListActions, type OrdersListModel, type OrderView } from '../../model'
+import { cancelHeld, confirmationPhrase, ORDER_TILES, ROW_VIEWS, STATUS_TONE, type OrdersListActions, type OrdersListModel, type OrderView } from '../../model'
 import { SendManyDialog } from './SendManyDialog'
 // B-W2b-333: Confirmed later than needed (tile and view), What it blocks, the row verbs Resend link · Chase · Duplicate.
 import { blocksByOrder, CHASE_STATUSES, chaseVerbHeld, DEPTH } from '../../depth/model'
@@ -27,6 +27,10 @@ import '../../../../_shared/buying/buying.css'
 import { LAST_MESSAGE_NS, LastMessageCell } from '../../../../../lib/last-message-cell/view/LastMessageCell'
 import { unreadValue } from '../../../../../lib/last-message-cell/model'
 import { newMessagesHref, REPLIES_VIEW, replyCell, repliesEmpty, repliesLine, repliesValue, tilesFor, viewsFor } from '../supplier-replies'
+// N33: the filter bar above the list (and above the lines confirmed later than needed).
+import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 /** B-W2a-69's tiles and views: their words are in this step's catalogue (`purchasing-orders`); B-TH-240's Supplier replies too. */
 const DAILY_IDS: ReadonlySet<string> = new Set(['dueThisWeek', 'deliveryLate', 'pastConfirmBy', REPLIES_VIEW])
@@ -220,27 +224,6 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       ? [{ colId: 'newMessages', headerName: lm('column'), headerTooltip: lm('columnHint'), minWidth: 116, flex: 0.6, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => unreadValue(params.data ? model.unread?.[params.data.id] : undefined), cellRenderer: ({ data }: ICellRendererParams<OrderRow>) => (data ? <LastMessageCell unread={model.unread?.[data.id]} href={newMessagesHref(model.prefix, data.id)} record={data.number} /> : null) }]
       : []
     // ---- end B-TH-240
-    const MoreCell = ({ data }: ICellRendererParams<OrderRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('po.list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'answer', label: t('po.tab.answer'), href: `${href(data)}?tab=answer` },
-            { id: 'receipts', label: t('po.tab.receipts'), href: `${href(data)}?tab=receipts` },
-            // B-W2a-69: row verbs Send (drafts) and Cancel (with its reach, on the record).
-            ...(data.status === 'DRAFT' && model.can.poSend ? [{ id: 'send', label: td('list.send'), onSelect: () => actions?.onSendMany?.([data.id]) }] : []),
-            // B-W2b-333: Resend link (a sent order waiting), Chase (sent, not all received), Duplicate (a new draft from its lines).
-            ...(data.status === 'SENT' && model.can.poSend ? [{ id: 'newLink', label: tw('list.resendLink'), href: `${href(data)}?newLink=1` }] : []),
-            ...(model.depthCan && chaseVerbHeld(data.status, model.depthCan) === null ? [{ id: 'chase', label: tw('chase.open'), onSelect: () => actions?.chase?.onOpen?.({ orderId: data.id, number: data.number, supplier: data.supplierName }) }] : []),
-            ...(model.can.poManage ? [{ id: 'duplicate', label: tw('duplicate.open'), href: `${href(data)}?duplicate=1` }] : []),
-            ...(cancelHeld(data, model.can) === null ? [{ id: 'cancel', label: t('po.record.cancel'), tone: 'danger' as const, href: `${href(data)}?cancel=1` }] : []),
-          ]}
-        />
-      ) : null
     return [
       // owr-s5-gh-visual-1 (V09-P20): at 1440 the facts were cut so four rows read the same ("Seed Customer One …", "Confirmed,
       // recorded in th…", "Sent 33 days ago, no ans…"): the supplier, the answer and the dates' second line wrap and the row grows
@@ -257,7 +240,22 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       { colId: 'lines', headerName: t('po.col.lines'), field: 'lineCount', minWidth: 92, flex: 0.4, type: 'rightAligned' },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('po.col.value'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<OrderRow>] : []),
       { colId: 'site', headerName: t('po.col.site'), minWidth: 80, flex: 0.5, valueGetter: (params) => (params.data ? siteName(params.data.siteId) : '') },
-      { colId: 'more', headerName: t('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OrderRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'answer', label: t('po.tab.answer'), href: `${href(data)}?tab=answer` },
+          { id: 'receipts', label: t('po.tab.receipts'), href: `${href(data)}?tab=receipts` },
+          // B-W2a-69: row verbs Send (drafts) and Cancel (with its reach, on the record).
+          ...(data.status === 'DRAFT' && model.can.poSend ? [{ id: 'send', label: td('list.send'), onSelect: () => actions?.onSendMany?.([data.id]) }] : []),
+          // B-W2b-333: Resend link (a sent order waiting), Chase (sent, not all received), Duplicate (a new draft from its lines).
+          ...(data.status === 'SENT' && model.can.poSend ? [{ id: 'newLink', label: tw('list.resendLink'), href: `${href(data)}?newLink=1` }] : []),
+          ...(model.depthCan && chaseVerbHeld(data.status, model.depthCan) === null ? [{ id: 'chase', label: tw('chase.open'), onSelect: () => actions?.chase?.onOpen?.({ orderId: data.id, number: data.number, supplier: data.supplierName }) }] : []),
+          ...(model.can.poManage ? [{ id: 'duplicate', label: tw('duplicate.open'), href: `${href(data)}?duplicate=1` }] : []),
+          ...(cancelHeld(data, model.can) === null ? [{ id: 'cancel', label: t('po.record.cancel'), tone: 'danger' as const, href: `${href(data)}?cancel=1` }] : []),
+        ],
+        menuLabel: (data) => t('po.list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, td, tw, locale, model.prefix, model.can.cost, model.can.poSend, model.can.poManage, model.sites, model.depthCan, model.worklist, blocks, worklist, now, lm, model.replies, model.unread /* B-TH-240 */])
 
@@ -271,10 +269,40 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     )
   }
 
+  // N33: ONE bar above both grids (a pick of a status may change which one is drawn), so a pick never closes its menu.
+  const bar = listFilter(PURCHASE_ORDER_FILTERS, {
+    term: model.filter ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`poStatus.${value}`), confirmation: (value) => td(`bar.confirmation.${value}`) },
+    hide: model.sites.length === 1 ? ['site'] : [],
+    drawn: true,
+  })
+  // With only the bar on, the frame says "No rows with these filters" itself.
+  const filtered = model.q.trim() !== '' || (model.view !== 'all' && !bar.term)
+  const searchBox = (
+    <Input
+      size="sm"
+      type="search"
+      leadingIcon={<Search size={13} aria-hidden />}
+      aria-label={t('po.list.search')}
+      placeholder={t('po.list.search')}
+      value={query}
+      onChange={(event) => {
+        typed.current = true
+        setQuery(event.target.value)
+      }}
+    />
+  )
+  const clearAll = () => {
+    setQuery('')
+    actions?.onClear?.()
+  }
+
   const tileView = ORDER_TILES.find((tile) => tile.view === model.view)?.view ?? null
   const rowsMenu = (
     <Select size="sm" aria-label={t('po.list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as OrderView)}>
-      {viewsFor(ORDER_VIEWS, model.can).map((view) => (
+      {/* N33: one status is the bar's; the saved row of one status (an old link, a pressed tile) is named here while it is on. */}
+      {viewsFor(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view], model.can).map((view) => (
         <option key={view} value={view}>
           {viewWords(view)}
         </option>
@@ -283,23 +311,16 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('po.list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 && model.view === REPLIES_VIEW && repliesEmpty(model.can, model.q.trim() !== '') ? (
+  ) : items && items.length === 0 && bar.term && !filtered ? undefined /* N33 */ : items && items.length === 0 && model.view === REPLIES_VIEW && repliesEmpty(model.can, model.q.trim() !== '') ? (
     // B-TH-240: nothing waits on us — not an error, and not "no match": the view's own words (or why a reader cannot have it).
     <EmptyState title={td(repliesEmpty(model.can, false)!.title.key)} description={td(repliesEmpty(model.can, false)!.body.key)} action={<Button size="sm" onClick={() => actions?.onView?.('all')}>{td('replies.empty.all')}</Button>} />
   ) : items && items.length === 0 ? (
-    model.q.trim() !== '' || model.view !== 'all' ? (
+    filtered ? (
       <EmptyState
         title={t('po.list.noMatch.title')}
         description={t('po.list.noMatch.body')}
         action={
-          <Button
-            size="sm"
-            onClick={() => {
-              setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('all')
-            }}
-          >
+          <Button size="sm" onClick={clearAll}>
             {t('common.clearFilters')}
           </Button>
         }
@@ -374,7 +395,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           },
           // B-W2b-333 (design sec:tiles "Confirmed later than needed (W2b)"): after "Not confirmed after 48 h"; a saved view.
           ...(tile.id === 'late' && model.worklist !== undefined
-            ? [{ label: tw('tile.confirmedLate'), value: confirmedLateTile(model.worklist, tw), onClick: () => actions?.onView?.(model.view === 'confirmedLate' ? 'all' : 'confirmedLate'), active: model.view === 'confirmedLate' }]
+            ? [{ label: tw('tile.confirmedLate'), value: confirmedLateTile(model.lateTile ?? model.worklist, tw), onClick: () => actions?.onView?.(model.view === 'confirmedLate' ? 'all' : 'confirmedLate'), active: model.view === 'confirmedLate' }]
             : []),
         ])}
       />
@@ -389,8 +410,12 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         </p>
       )}
 
+      <ListFilterBar filter={bar} />
       {model.view === 'confirmedLate' && model.confirmedLate ? (
         <ConfirmedLateSection
+          filter={bar}
+          search={searchBox}
+          onClearSearch={model.q.trim() ? clearAll : undefined}
           part={model.confirmedLate}
           more={model.confirmedLate.more}
           can={model.depthCan ?? { send: model.can.poSend }}
@@ -412,20 +437,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         rowId={(row) => row.id}
         columns={columns}
         count={items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: items.length }) : '—'}
-        search={
-          <Input
-            size="sm"
-            type="search"
-            leadingIcon={<Search size={13} aria-hidden />}
-            aria-label={t('po.list.search')}
-            placeholder={t('po.list.search')}
-            value={query}
-            onChange={(event) => {
-              typed.current = true
-              setQuery(event.target.value)
-            }}
-          />
-        }
+        search={searchBox}
+        filter={bar}
         tools={rowsMenu}
         selection={{
           selected,

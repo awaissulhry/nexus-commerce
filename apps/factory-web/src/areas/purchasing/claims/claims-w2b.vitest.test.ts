@@ -33,7 +33,7 @@ describe('New claim (design page.h#1, W2b)', () => {
   })
 
   it('opens from the address (?new=1)', () => {
-    expect(claimsAddress('/w/DEMO/purchasing/claims', 'open', { q: '', kind: null, receipt: null, lot: null }, { newOpen: true })).toBe('/w/DEMO/purchasing/claims?new=1')
+    expect(claimsAddress('/w/DEMO/purchasing/claims', 'open', { q: '', f: '', receipt: null, lot: null }, { newOpen: true })).toBe('/w/DEMO/purchasing/claims?new=1')
   })
 })
 

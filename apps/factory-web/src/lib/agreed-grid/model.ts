@@ -1,7 +1,7 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 import { isApiError } from '../api/errors'
-import { decimalOf, decimalSumOf } from '../prices-sheet/decimal-sum'
+import { decimalOf, decimalSumOf, type Unclear } from '../prices-sheet/decimal-sum'
 import type { AgreedCell, AgreedChoice, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from './schema'
 
 /**
@@ -119,7 +119,7 @@ export const mayAccept = (cell: AgreedCell): boolean => cell.ask !== null && cel
 
 // ---- what a person types ------------------------------------------------------------------------------------------------------
 
-export type Typed<V> = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'value'; readonly value: V }
+export type Typed<V> = { readonly kind: 'empty' } | { readonly kind: 'bad' } | Unclear | { readonly kind: 'value'; readonly value: V }
 
 /** In range for a price: more than 0, at most 999,999 (Decimal compare, never a JavaScript number). */
 function priceInRange(value: string): boolean {
@@ -129,13 +129,11 @@ function priceInRange(value: string): boolean {
 
 /**
  * A typed price (office): empty takes the price out; a number or a sum like `=500+20` is the price; anything else, 0, a negative or more
- * than 6 digits is refused ("Type a number, or a sum like =500+20.") and the typed text stays (prototype `plSet` → 'bad').
+ * than 6 digits is refused ("Type a number, or a sum like =500+20.") and the typed text stays (prototype `plSet` → 'bad'); so is a number that can be read two ways.
  */
 export function priceTyped(text: string): Typed<string> {
   const sum = decimalSumOf(text)
-  if (sum.kind === 'empty') return { kind: 'empty' }
-  if (sum.kind === 'bad' || !priceInRange(sum.value)) return { kind: 'bad' }
-  return { kind: 'value', value: sum.value }
+  return sum.kind === 'value' && !priceInRange(sum.value) ? { kind: 'bad' } : sum
 }
 
 /** A typed wish (portal "your wish"): empty asks with no price ("price asked"); else a price as above ("Type a number, or leave it empty."). */
@@ -145,10 +143,11 @@ export const wishTyped = priceTyped
  * A typed step (office head "1 – [50] pieces"): a whole number of pieces more than the step before it and less than the next one (the
  * open last step sets no upper limit). Same as now: nothing to save (prototype `plBreak`).
  */
-export function stepTyped(text: string, steps: readonly AgreedStep[], index: number): { readonly kind: 'bad' } | { readonly kind: 'same' } | { readonly kind: 'value'; readonly upTo: number } {
+export function stepTyped(text: string, steps: readonly AgreedStep[], index: number): { readonly kind: 'bad' } | { readonly kind: 'same' } | Unclear | { readonly kind: 'value'; readonly upTo: number } {
   const step = steps[index]
   const sum = decimalSumOf(text)
-  if (!step || step.upTo === null || sum.kind !== 'value') return { kind: 'bad' }
+  if (!step || step.upTo === null || sum.kind === 'bad' || sum.kind === 'empty') return { kind: 'bad' }
+  if (sum.kind === 'unclear') return sum
   const upTo = Number.parseInt(new Dec(sum.value).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toFixed(0), 10)
   const lo = index === 0 ? 0 : (steps[index - 1]?.upTo ?? 0)
   const hi = steps[index + 1]?.upTo ?? null

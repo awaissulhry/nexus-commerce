@@ -6,7 +6,7 @@ import { Trash2 } from 'lucide-react'
 import { Banner, ChangeReview, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
-import { ActionConfirm, DateField, JobProgress, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { ActionConfirm, DateField, JobProgress, Modal, PasswordInput, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -399,7 +399,7 @@ function SendModal({ can, dialog, actions }: { can: PayrollCan; dialog: SendDial
               </Field>
             </div>
             <Field label={t('sendDialog.password')} hint={t('sendDialog.passwordHint')}>
-              <Input type="password" autoComplete="new-password" value={draft.password} maxLength={LINK_PASSWORD.maxLength} onChange={(event) => actions?.onSendDraft?.({ password: event.target.value })} />
+              <PasswordInput autoComplete="new-password" value={draft.password} maxLength={LINK_PASSWORD.maxLength} onChange={(event) => actions?.onSendDraft?.({ password: event.target.value })} />
             </Field>
             <Field label={t('sendDialog.message')} hint={t('sendDialog.messageHint')}>
               <Textarea value={draft.message} limit={PAYROLL_LIMITS.message} rows={3} onChange={(event) => actions?.onSendDraft?.({ message: event.target.value })} />

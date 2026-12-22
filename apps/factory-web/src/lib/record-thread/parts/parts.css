@@ -149,3 +149,16 @@
   background: var(--nds-surface);
   overflow: hidden;
 }
+
+/* Session 5 (N23 N24; FloorMarks.tsx): the DS Tag with its mark before the words; a dashed line for what waits or is closed. */
+.fw-rt-mark.nds-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fw-rt-mark.nds-tag.is-dashed {
+  border: 1px dashed var(--nds-border-strong);
+  background: transparent;
+  color: var(--nds-text-2);
+}

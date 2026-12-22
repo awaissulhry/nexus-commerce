@@ -72,8 +72,6 @@
     "search": "Cerca numero, organismo, modello",
     "rows": "Righe: {view}",
     "rowsHeading": "Viste salvate",
-    "kindFilter": "Tipo di certificato",
-    "allKinds": "Ogni tipo",
     "activeFilters": "Filtri attivi",
     "removeFilter": "Togli il filtro {name}",
     "clearAll": "Togli tutti",
@@ -84,7 +82,6 @@
     "exportNothing": "Niente da esportare in questa vista",
     "bulkExport_one": "Esporta {count} (CSV)",
     "bulkExport_other": "Esporta {count} (CSV)",
-    "moreCapped": "Mostra altri",
     "failedTitle": "Il registro non è stato letto",
     "noMatch": "Nessun certificato con questi filtri",
     "empty": {
@@ -155,7 +152,6 @@
     "drafts": "Non coprono nulla finché non registrate"
   },
   "held": {
-    "registerMax": "Il registro mostra i primi {max} certificati: restringi con una vista o una ricerca.",
     "manage": "Il tuo ruolo non modifica i certificati.",
     "upload": "Il tuo ruolo non carica file.",
     "busy": "In corso…",
@@ -240,6 +236,8 @@
     "bodyNumberHint": "Quattro cifre, come in NANDO.",
     "model": "Riferimento modello",
     "modelHint": "Il tipo che il certificato nomina.",
+    "modelHidden": "Non visibile per te",
+    "modelKept": "Qui c’è un testo che non puoi vedere. Lascia vuoto per conservarlo.",
     "validFrom": "Valido dal",
     "validTo": "Valido fino al",
     "validToHint": "Al massimo cinque anni dopo il primo giorno.",
@@ -363,7 +361,7 @@
         "name": "PDF",
         "ok": "Il PDF dell’organismo notificato è sul certificato.",
         "open": "Manca il PDF dell’organismo notificato.",
-        "fix": "Aggiungilo nella scheda File."
+        "fix": "Aggiungilo nella scheda Organismo notificato e PDF."
       },
       "data": {
         "name": "Dati",
@@ -423,6 +421,7 @@
     "title": "Cosa copre",
     "intro": "Per modello: varianti colore × taglie. Una parte (un protettore) è elencata sotto.",
     "add": "Aggiungi copertura",
+    "unnamed": "Copre {covers}. Alcuni sono di clienti fuori dal tuo ruolo: i loro nomi non si vedono.",
     "empty": {
       "title": "Non copre ancora nulla",
       "draft": "Aggiungi i modelli (o il protettore) che l’organismo notificato ha esaminato, con varianti e taglie.",
@@ -573,7 +572,8 @@
   "fileStatus": {
     "AVAILABLE": "Disponibile",
     "QUARANTINED": "Trattenuto dal controllo antivirus",
-    "PENDING": "In invio"
+    "PENDING": "In invio",
+    "REMOVED": "Rimosso"
   },
   "write": {
     "conflict": "Qualcuno ha cambiato il certificato nel frattempo: è stato riletto.",

@@ -29,6 +29,7 @@ import {
   type OrderDepthModel,
 } from '../model'
 import { useDepthSay } from './words'
+import { approvalsOpenHref } from '../../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /** The laws the gate names (factory-domain purchasing/qualification/gate LAW) and their official texts. */
 const LAWS: Readonly<Record<Exclude<Requirement['kind'], 'RULE'>, { law: string; href: string }>> = Object.freeze({
@@ -249,7 +250,7 @@ export function ApprovalBanner({ order, model, actions, prefix }: { order: Purch
         <span className="fw-by-actions">
           {task && (
             <Button size="sm" asChild>
-              <Link href={`${prefix}/home/approvals?open=${encodeURIComponent(task.id)}`}>{t('approval.open')}</Link>
+              <Link href={approvalsOpenHref(prefix, task.id, 'task')}>{t('approval.open')}</Link>
             </Button>
           )}
           {approval.state === 'WAITING' && (

@@ -242,6 +242,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
         factoryPeople={factoryPeople ? factoryPeople.people : null}
         byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}
         model={people.model}
+        detailsHidden={record.party?.detailsHidden === true /* N22 (session 6) */}
         actions={people.actions}
         portal={people.portal}
         recordHref={`${prefix}/sales/customers/${encodeURIComponent(partyId)}`}

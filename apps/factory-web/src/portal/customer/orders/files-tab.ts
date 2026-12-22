@@ -2,8 +2,10 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model'
+import { uploadTurns } from '../../../lib/record-thread/files-view/upload-turns' // s3-files
 import { acceptFileAsk, announcePortalOrderFile, askFactoryForFile, askFileAgain, ASK_AGAIN_WHY_MAX, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
 import { saveBytes } from './hooks'
+import type { PortalTasksValue } from '../../shell/PortalShell' // PR-20: the frame's ONE window for a request asked for by hand
 
 /**
  * owb-po-lm4 (LOOK MATCH; prototype files.js `filesTab('portal', …)`) — the Files tab's sentence and its doors:
@@ -99,6 +101,12 @@ export interface AgainWindow {
 /** owr-s2-17: "Accept" and "Ask again…" are the asker's: the customer's OWN ask (from YOU) that ARRIVED, with its version, for who may add files. */
 export const mayAnswerAsk = (ask: PortalFileAsk, may: { readonly ask?: boolean }, held: string | null): boolean => ask.from === 'YOU' && ask.state === 'ARRIVED' && ask.version !== undefined && may.ask === true && held === null
 
+/**
+ * PR-20: the factory's open asks to you whose file the frame's window sends here — an UPLOAD_DOCUMENT the office asked for by hand on the
+ * order (the ask's id is its request's: portal-orders/files.ts), found in the frame's list as one this person closes (`askAct` 'UPLOAD').
+ */
+export const uploadForOf = (asks: readonly PortalFileAsk[], askAct: (taskId: string) => string | null): string[] => asks.filter((ask) => ask.from === 'FACTORY' && ask.state === 'OPEN' && askAct(ask.id) === 'UPLOAD').map((ask) => ask.id)
+
 /** The ask's words: 1–200 (the server's limit). */
 export const ASK_WHAT_MAX = 200
 export const askProblemOf = (window: Pick<AskWindow, 'what'>): 'needWhat' | null => (window.what.trim() === '' ? 'needWhat' : null)
@@ -113,6 +121,45 @@ export function addNameOf(typed: string, file: { readonly name: string }): strin
   return ext && !/\.[A-Za-z0-9]{1,8}$/.test(name) ? `${name}${ext}` : name
 }
 
+/** s3-files: what the last act's outcome (`said`) is — one that failed, or a file that still waits, stays as a line until the next act; one that worked is a short message (a toast). */
+export const saidStays = (said: string): boolean => /(failed|waits)$/i.test(said)
+
+/** s3-files: what adding files came to — how many are on the order; by name: those not added, those the virus check still holds. */
+export interface AddOutcome {
+  readonly added: number
+  readonly failed: readonly string[]
+  readonly waits: readonly string[]
+}
+
+/** Each file in turn; one that fails never stops the others. On the order is only what the store says is AVAILABLE (else the virus check holds it). */
+export async function addEach(files: readonly File[], add: (file: File) => Promise<{ readonly status: string }>): Promise<AddOutcome> {
+  let added = 0
+  const failed: string[] = []
+  const waits: string[] = []
+  for (const file of files) {
+    try {
+      if ((await add(file)).status === 'AVAILABLE') added += 1
+      else waits.push(file.name)
+    } catch {
+      failed.push(file.name)
+    }
+  }
+  return { added, failed, waits }
+}
+
+/** The outcome's key of `filesTab.*`: every file is on the order, or one failed, or one waits. */
+export const addSaidKey = (outcome: AddOutcome): 'add.done' | 'add.failed' | 'add.waits' => (outcome.failed.length > 0 ? 'add.failed' : outcome.waits.length > 0 ? 'add.waits' : 'add.done')
+
+/** The sentences (keys of `filesTab.*`): "1 file was not added: X.pdf." · "Y.pdf waits for the virus check." · "The others are on the order." */
+export function addSaidOf(outcome: AddOutcome): readonly { readonly key: string; readonly params: Readonly<Record<string, string | number>> }[] {
+  const { added, failed, waits } = outcome
+  return [
+    ...(failed.length > 0 ? [{ key: 'add.notAdded', params: { count: failed.length, names: failed.join(', ') } }] : []),
+    ...(waits.length > 0 ? [{ key: 'add.waits', params: { count: waits.length, names: waits.join(', ') } }] : []),
+    ...(added > 0 && failed.length + waits.length > 0 ? [{ key: 'add.others', params: { count: added } }] : []),
+  ]
+}
+
 export interface FilesActsModel {
   readonly window: AddWindow | null
   /** owr-s2-12 P10: the ask window, or null. */
@@ -123,15 +170,28 @@ export interface FilesActsModel {
   readonly againWindow?: AgainWindow | null
   readonly accepting?: readonly string[]
   readonly zipping: boolean
+  /** s3-files (N31): files dropped, pasted or chosen are being added (at once, nothing to fill in). */
+  readonly adding?: boolean
   /** The last act's outcome (a key of `filesTab.*`: add.done, zipFailed), or null. */
   readonly said: string | null
+  /** s3-files: what adding files came to, when `said` is of an add (the files by name). */
+  readonly addOutcome?: AddOutcome | null
   /** Why a door waits (a preview, offline: words), or null. */
   readonly held: string | null
   readonly may: { readonly add: boolean; readonly zip: boolean; /** owr-s2-12 P10: the read's `may.ask` (portal.upload). */ readonly ask?: boolean }
+  /**
+   * PR-20 (prototype files.js askRow: "Upload for this ask…" on an open ask to you): the factory's open asks whose file you may send here —
+   * the frame's window (PR-16's) sends it on the order with one message, then the ask is done and leaves Waiting for files. Absent: none.
+   */
+  readonly uploadFor?: readonly string[]
 }
 
 export interface FilesActs {
   readonly onAddFile: () => void
+  /** s3-files: the outcome was said as a toast — it is forgotten (the tab drawn again does not say it again). */
+  readonly onFilesSaid?: () => void
+  /** s3-files (N31; picture 15): files dropped, pasted or chosen — each goes at once on your order (nothing to fill in). */
+  readonly onAddFiles?: (files: File[]) => void
   readonly onDownloadAll: () => void
   readonly onAddPick: (file: File | null) => void
   /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" on a line that waits — the add window, set to that line, the file its mockup. */
@@ -154,6 +214,16 @@ export interface FilesActs {
   readonly onAgainWhy?: (why: string) => void
   readonly onAgainSend?: () => void
   readonly onAgainClose?: () => void
+  /** PR-20: "Upload for this ask…" on the factory's open ask (`uploadFor`): the frame's window for it. */
+  readonly onUploadForAsk?: (ask: PortalFileAsk) => void
+}
+
+/** Where a file goes: your order, or one of its lines. */
+export interface AddPlace {
+  readonly group: 'ORDER' | 'LINES'
+  readonly lineId: string | null
+  /** owr-s1-p4: the line's mockup. */
+  readonly mockup?: boolean
 }
 
 /**
@@ -163,7 +233,8 @@ export interface FilesActs {
  */
 export interface FilesTabPort {
   readonly ask: (body: { what: string; dueOn?: string }, idempotencyKey: string) => Promise<unknown>
-  readonly add: (file: File, place: { readonly group: 'ORDER' | 'LINES'; readonly lineId: string | null; /** owr-s1-p4: the line's mockup. */ readonly mockup?: boolean }, name: string) => Promise<void>
+  /** s3-files: the answer's status (AVAILABLE: on the order; else the virus check holds it). */
+  readonly add: (file: File, place: AddPlace, name: string) => Promise<{ readonly status: string }>
   readonly zip: (() => Promise<{ bytes: Uint8Array; fileName: string | null }>) | null
 }
 
@@ -172,12 +243,24 @@ export interface FilesTabPort {
  *   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
  *   model: { …, filesActs: filesActs.model } · actions: { …, ...filesActs.actions }
  */
-export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: PortalFilesSide | null; held: string | null; reload: () => void; port?: FilesTabPort | null }): { readonly model: FilesActsModel; readonly actions: FilesActs } {
+export function useFilesTabActs(input: {
+  api: ApiClient
+  orderId: string
+  side: PortalFilesSide | null
+  held: string | null
+  reload: () => void
+  port?: FilesTabPort | null
+  /** PR-20: the frame's task list — which of the factory's asks its window sends a file for (the ask's id is its request's). */
+  asked?: Pick<PortalTasksValue, 'askAct' | 'onAsk'> | null
+}): { readonly model: FilesActsModel; readonly actions: FilesActs } {
   const { api, orderId, side, held, reload } = input
   const port = input.port ?? null
+  const asked = input.asked ?? null
+  const uploadFor = uploadForOf(side?.asks ?? [], (id) => asked?.askAct?.(id) ?? null)
   const [win, setWin] = useState<AddWindow | null>(null)
   const [zipping, setZipping] = useState(false)
-  const [said, setSaid] = useState<string | null>(null)
+  const [spoken, setSpoken] = useState<{ readonly said: string | null; readonly outcome: AddOutcome | null }>({ said: null, outcome: null })
+  const setSaid = useCallback((said: string | null, outcome: AddOutcome | null = null) => setSpoken({ said, outcome }), [])
   const picked = useRef<File | null>(null)
   const may = useMemo(() => ({ add: side?.may?.add === true, zip: side?.may?.zip === true, ask: side?.may?.ask === true }), [side])
   const [askWin, setAskWin] = useState<AskWindow | null>(null)
@@ -224,6 +307,43 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     }
   }, [api, orderId, askWin, reload, port])
 
+  // One file on the order (or a Draft / Sent order's own way: `port`): announced, its bytes PUT, completed — the answer says whether it is
+  // there (AVAILABLE) or the virus check holds it.
+  const addOne = useCallback(
+    async (file: File, place: AddPlace, name: string): Promise<{ readonly status: string }> => {
+      if (port) return port.add(file, place, name)
+      const bytes = await file.arrayBuffer()
+      const contentType = file.type || 'application/octet-stream'
+      const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: place.group, ...(place.group === 'LINES' && place.lineId ? { lineId: place.lineId } : {}), ...(place.mockup ? { mockup: true } : {}) /* owr-s1-p3 */ })
+      await putToStore(upload, new Blob([bytes], { type: contentType }))
+      return completePortalOrderFile(api, orderId, announced.id)
+    },
+    [api, orderId, port],
+  )
+
+  // s3-files (N31): files dropped, pasted or chosen — each on your order at once, under its own name; more that come while they go wait
+  // their turn. Which were not added, and which wait for the virus check, is said by name.
+  const [adding, setAdding] = useState(false)
+  const [turns] = useState(() => uploadTurns<() => Promise<AddOutcome>>())
+  const addNow = useCallback(
+    async (files: readonly File[]) => {
+      if (held || !may.add || files.length === 0) return
+      const turn = () => addEach(files, (file) => addOne(file, { group: 'ORDER', lineId: null }, file.name))
+      if (turns.join(turn)) return
+      setAdding(true)
+      setSaid(null)
+      let outcome: AddOutcome = { added: 0, failed: [], waits: [] }
+      await turns.run(turn, async (next) => {
+        const part = await next()
+        outcome = { added: outcome.added + part.added, failed: [...outcome.failed, ...part.failed], waits: [...outcome.waits, ...part.waits] }
+      })
+      setAdding(false)
+      setSaid(addSaidKey(outcome), outcome)
+      reload()
+    },
+    [held, may.add, turns, addOne, setSaid, reload],
+  )
+
   const send = useCallback(async () => {
     if (!win || win.busy) return
     const file = picked.current
@@ -231,24 +351,21 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     if (problem || !file) return setWin({ ...win, problem: problem ?? 'needFile' })
     setWin({ ...win, busy: true, problem: null, failed: false })
     try {
-      if (port) await port.add(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null, ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p4 */ }, addNameOf(win.name, file))
-      else {
-        const bytes = await file.arrayBuffer()
-        const contentType = file.type || 'application/octet-stream'
-        const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}), ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p3 */ })
-        await putToStore(upload, new Blob([bytes], { type: contentType }))
-        await completePortalOrderFile(api, orderId, announced.id)
-      }
+      const name = addNameOf(win.name, file) // owr-s2-13: "Its name"
+      const done = await addOne(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null, ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p4 */ }, name)
+      const outcome: AddOutcome = done.status === 'AVAILABLE' ? { added: 1, failed: [], waits: [] } : { added: 0, failed: [], waits: [name] }
       picked.current = null
       setWin(null)
-      setSaid('add.done')
+      setSaid(addSaidKey(outcome), outcome)
       reload()
     } catch {
       setWin((current) => (current ? { ...current, busy: false, failed: true } : current))
     }
-  }, [api, orderId, win, reload, port])
+  }, [win, addOne, setSaid, reload])
 
   const actions: FilesActs = {
+    onFilesSaid: () => setSaid(null),
+    onAddFiles: (files) => void addNow(files),
     onAddFile: () => {
       if (held || !may.add) return
       picked.current = null
@@ -323,6 +440,12 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     onAgainWhy: (why) => setAgainWin((current) => (current && !current.busy ? { ...current, why, problem: null } : current)),
     onAgainSend: () => void sendAgain(),
     onAgainClose: () => setAgainWin((current) => (current?.busy ? current : null)),
+    // PR-20: the factory's open ask — its file through the frame's window (PR-16's), then the ask is done; the tab reads again after.
+    onUploadForAsk: (ask) => {
+      if (held || !uploadFor.includes(ask.id) || !asked?.onAsk) return
+      setSaid(null)
+      asked.onAsk(ask.id, reload)
+    },
   }
-  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, said, held, may }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said: spoken.said, addOutcome: spoken.outcome, held, may, uploadFor }, actions }
 }

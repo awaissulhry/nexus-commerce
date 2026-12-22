@@ -26,6 +26,10 @@ import type { ProtoContext } from './_proto'
  * Rule 2: every row is found by its pack id and kept, or created (`ctx.put`) — never an UPDATE on a second run; a state moves
  * by `updateMany` from the state before it.
  *
+ * FR-14 (fix round 2026-12-21, R4 row I c): 0107 carries ONE fee line — the development of the new race suit design, €500, a FEE line
+ * (no sizes, no leather, no page; 40-floor never makes work for it) counted in the order's totals and money plan. Written only with
+ * its order: where 0107 was written by an earlier run, its stored totals hold no fee, so no fee line is added there.
+ *
  * Round 2 (design/data-like-prototype-2026-12-02/GAPS-1.md, S2's rows): #1 the order HISTORY (`history`, AuditLog rows as the app's
  * commands write them), #4 the customer's portal people on 0107 / 0104 (OrderPortalPerson), #11 0108 sent from the portal by Volta's
  * buyer 20 minutes ago (Volta's portal on), #12 no people on 0100 0101 0102 0106 0109, #14b 0104's "Standard size". A second apply on
@@ -72,6 +76,8 @@ interface OrderSpec {
   readonly lines: readonly LineSpec[]
   /** The people on the order (P core.js:279; none: P shows "Add people" — round 2, GAPS-1 #12). */
   readonly people: readonly Person[]
+  /** FR-14: a FEE line after the goods (one charge: no sizes, no leather, no page, no work), for one of the order's styles. */
+  readonly fee?: { readonly kind: 'DEVELOPMENT'; readonly style: string; readonly palette: string; readonly price: number; readonly description: string }
 }
 
 const ORDERS: readonly OrderSpec[] = [
@@ -122,6 +128,7 @@ const ORDERS: readonly OrderSpec[] = [
       { style: 'suit-gold', palette: 'gold', mtm: { rider: 'Rider 3 (made-up)' }, leather: 'COW', price: 520, source: 'AGREED' },
       { style: 'suit-blueWhite', palette: 'blueWhite', sizes: {}, leather: null, price: null, source: null },
     ],
+    fee: { kind: 'DEVELOPMENT', style: 'suit-blueWhite', palette: 'blueWhite', price: 500, description: 'Development of the new race suit design (made-up)' },
   },
   {
     id: '0109', number: 'SEED-SO-0109', party: 'apex', subject: 'Club jackets — riders 4 and 7', status: 'READY', confirmedDaysAgo: 12, promiseIn: 6, printed: true, sentBy: 'sam', people: [],
@@ -265,8 +272,10 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
     const net = cents((line.price ?? 0) * pieces)
     return { pieces, net, vat: Math.round((net * vatPct) / 100) }
   })
-  const net = lineMoney.reduce((sum, line) => sum + line.net, 0)
-  const vat = lineMoney.reduce((sum, line) => sum + line.vat, 0)
+  // FR-14: the fee line's money (one charge), in the order's totals with the goods'.
+  const feeMoney = spec.fee ? { net: cents(spec.fee.price), vat: Math.round((cents(spec.fee.price) * vatPct) / 100) } : null
+  const net = lineMoney.reduce((sum, line) => sum + line.net, 0) + (feeMoney?.net ?? 0)
+  const vat = lineMoney.reduce((sum, line) => sum + line.vat, 0) + (feeMoney?.vat ?? 0)
   const gross = net + vat
   const money = MONEY_OF[spec.party]
   const deposit = money.depositPct > 0 ? Math.round((gross * money.depositPct) / 100) : 0
@@ -282,7 +291,7 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
   const { customerSeq } = must(await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { customerSeq: true } }), `request:${spec.id}`)
 
   // 2. The order, CONFIRMED (its lines are written while it is; then it moves on).
-  await ctx.put(client, 'SalesOrder', `order:${spec.id}`, (id) =>
+  const order = await ctx.put(client, 'SalesOrder', `order:${spec.id}`, (id) =>
     client.salesOrder.create({
           data: {
             id,
@@ -378,6 +387,42 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
       await ctx.put(client, 'SalesOrderLineOption', `line:${spec.id}:${seq}:leather`, (id) =>
         client.salesOrderLineOption.create({ data: { id, lineId, partyId: party.id, groupId: facts.leather.groupId, valueId: facts.leather.values[leather], createdAt: confirmedAt, updatedAt: confirmedAt, createdById: people.sam }, select: ID }),
       )
+  }
+
+  // 3b. FR-14: the fee line, after the goods (seq after the last), the order's own charge: kind FEE with its fee kind, one charge, no
+  //     sizes, options, schedule or revision (a fee has no cost sheet). Only with its order (its totals above hold it): on a database
+  //     where the order was written before without it, nothing is added; found there by its id, it is kept (rule 2).
+  const fee = spec.fee
+  if (fee && feeMoney && (order.created || (await client.salesOrderLine.findUnique({ where: { id: ctx.key(`line:${spec.id}:fee`) }, select: ID })))) {
+    const style = must(await client.style.findUnique({ where: { id: ctx.key(`style:${fee.style}`) }, select: ID }), `style:${fee.style} (20-products)`)
+    await ctx.put(client, 'SalesOrderLine', `line:${spec.id}:fee`, (id) =>
+      client.salesOrderLine.create({
+        data: {
+          id,
+          companyId: ctx.companyA,
+          orderId,
+          partyId: party.id,
+          seq: spec.lines.length + 1,
+          kind: 'FEE',
+          feeKind: fee.kind,
+          styleId: style.id,
+          colourwayId: ctx.key(`cw:${fee.style}:${fee.palette}`),
+          description: fee.description,
+          quantity: 1,
+          unitPrice: decimal(fee.price),
+          netAmount: feeMoney.net,
+          vatRatePct: vatPct.toFixed(2),
+          vatNature: vatPct === 0 ? 'N3.2' : null,
+          vatAmount: feeMoney.vat,
+          requestedDate: promiseDay,
+          promiseDate: promiseDay,
+          createdAt: confirmedAt,
+          updatedAt: confirmedAt,
+          createdById: people.sam,
+        },
+        select: ID,
+      }),
+    )
   }
 
   // 4. Confirm decided the request: ACCEPTED, the order it became.
@@ -498,14 +543,16 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
 async function history(ctx: ProtoContext, client: FactoryClient, facts: Facts, spec: OrderSpec, orderId: string, requestId: string): Promise<void> {
   const request = must(await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { number: true, sentAt: true, sentById: true, decidedAt: true } }), `request:${spec.id}`)
   const order = must(await client.salesOrder.findUnique({ where: { id: orderId }, select: { number: true, partyId: true, taxMode: true, currency: true, paymentTermsId: true, promiseDate: true, depositRequired: true } }), `order:${spec.id}`)
-  const lines = await client.salesOrderLine.findMany({ where: { orderId }, select: { quantity: true } })
+  const lines = await client.salesOrderLine.findMany({ where: { orderId }, select: { quantity: true, kind: true } })
   const sentAt = must(request.sentAt, `request:${spec.id} sentAt`)
   const decidedAt = must(request.decidedAt, `request:${spec.id} decidedAt`)
   const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
   const sam = facts.people.sam
   const rows: AuditRow[] = []
+  // FR-14: what the customer sent is the goods; a fee line is the office's own, added with the order.
+  const sent = lines.filter((line) => line.kind !== 'FEE')
   if (spec.id === '0107' && request.sentById === facts.people.bianca)
-    rows.push({ key: 'send', at: sentAt, actorId: request.sentById, action: 'portalOrdering.send', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'DRAFT' }, after: { status: 'SENT', number: request.number, lines: lines.length, pieces, byPartner: true } })
+    rows.push({ key: 'send', at: sentAt, actorId: request.sentById, action: 'portalOrdering.send', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'DRAFT' }, after: { status: 'SENT', number: request.number, lines: sent.length, pieces: sent.reduce((sum, line) => sum + line.quantity, 0), byPartner: true } })
   rows.push({ key: 'confirm', at: decidedAt, actorId: sam, action: 'portalOrdering.confirm', recordType: 'PortalOrderRequest', recordId: requestId, before: { status: 'SENT' }, after: { status: 'ACCEPTED', as: 'ORDER', salesOrderId: orderId, quoteId: null, number: order.number } })
   rows.push({
     key: 'make',

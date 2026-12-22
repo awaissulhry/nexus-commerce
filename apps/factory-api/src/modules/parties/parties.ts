@@ -23,6 +23,18 @@ import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { afterCodeCursor, decodeCodeCursor, encodeCodeCursor } from './cursor'
+// N33: the filter bar of Customers.
+import type { PartyWorkGroup } from '@nexus/factory-domain/parties/contracts'
+import type { PartyKind } from '@nexus/factory-domain/parties/rules'
+import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
+import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf, filterWhere } from '../../platform/list-filters/where'
+import { SUPPLIER_FILTERS, type SupplierDocumentState } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { hasSupplierRole, type SupplierKind } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { documentCountsOf } from '../purchasing/qualification/vault'
+import { overduePartyIds } from '../receivables/ageing'
+import { partyFor, partyRowFor } from '../brand-privacy/party' // N22 (session 6)
 import {
   ADDRESS_COLUMNS,
   assertMayWrite,
@@ -74,6 +86,33 @@ export interface PartyListAnswer {
 }
 
 /**
+ * N33: the customers' filter bar as one where. The tax mode is a first cut here and its own rule (the identity in force today) in
+ * memory; the work groups and who owes late are worked out, not stored: the memory path reads them (listInMemory).
+ */
+const partyBarWhere = (asks: ReadonlyMap<string, Ask>): Prisma.PartyWhereInput =>
+  filterWhere<typeof CUSTOMER_FILTERS, Prisma.PartyWhereInput>(CUSTOMER_FILTERS, asks, {
+    status: ({ values }) => ({ status: { in: values as PartyStatus[] } }),
+    kind: ({ values }) => ({ kind: { in: values as PartyKind[] } }),
+    country: ({ values }) => ({ country: { in: [...values] } }),
+    taxMode: ({ values }) => ({ taxIdentities: { some: { taxMode: { in: values as PartyTaxMode[] } } } }),
+    language: ({ values }) => ({ language: { in: [...values] } }),
+    work: null,
+    overdue: null,
+  })
+
+/** N33: the suppliers' bar, the same way. The documents are counted, not stored: the memory path reads them. */
+const supplierBarWhere = (asks: ReadonlyMap<string, Ask>): Prisma.PartyWhereInput =>
+  filterWhere<typeof SUPPLIER_FILTERS, Prisma.PartyWhereInput>(SUPPLIER_FILTERS, asks, {
+    status: ({ values }) => ({ status: { in: values as PartyStatus[] } }),
+    supplierKind: ({ values }) => ({ supplierKinds: { hasSome: values as SupplierKind[] } }),
+    documents: null,
+    country: ({ values }) => ({ country: { in: [...values] } }),
+    taxMode: ({ values }) => ({ taxIdentities: { some: { taxMode: { in: values as PartyTaxMode[] } } } }),
+    language: ({ values }) => ({ language: { in: [...values] } }),
+    kind: ({ values }) => ({ kind: { in: values as PartyKind[] } }),
+  })
+
+/**
  * The parties the caller may see, by code, one page at a time (SCR-032 with role=CUSTOMER,BRAND; SCR-056 with the
  * supplier roles). Each row says what the record still lacks (`attention`, `invoiceBlocked`). With `attention` the
  * filter needs every candidate's facts (its warnings are worked out here, not stored): the candidates are read whole,
@@ -91,9 +130,13 @@ export async function listParties(caller: CommandCaller, query: ListPartiesQuery
   const band = query.band === 'true'
   if ((query.work !== undefined || sort === 'needs' || band) && grantsFor(actorOf(context), ORDERS_VIEW).length === 0) throw new ForbiddenError(PARTY_WORK_REFUSAL.en)
   // ── end B-CL-002 ──
+  // N33: one read, two lists: the roles asked say whose filter bar it is.
+  const ofSuppliers = query.role !== undefined && query.role.length > 0 && query.role.every((role) => hasSupplierRole([role]))
+  const asks = asksOf(actorOf(context), ofSuppliers ? SUPPLIER_FILTERS : CUSTOMER_FILTERS, query.f)
   const search = query.q?.trim()
   const number = search ? compactTaxNumber(search) : ''
-  const statuses = query.status?.includes('ALL') ? null : ((query.status as PartyStatus[] | undefined) ?? ['PROSPECT', 'ACTIVE', 'BLOCKED'])
+  // N33: a status picked in the bar looks in every row (Archived too), as the view does when it names one.
+  const statuses = query.status?.includes('ALL') || (query.status === undefined && asks.has('status')) ? null : ((query.status as PartyStatus[] | undefined) ?? ['PROSPECT', 'ACTIVE', 'BLOCKED'])
   const filters: Prisma.PartyWhereInput[] = [
     scopeWhere(actorOf(context), PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput,
     statuses ? { status: { in: statuses } } : {},
@@ -112,11 +155,15 @@ export async function listParties(caller: CommandCaller, query: ListPartiesQuery
     query.kind ? { kind: query.kind } : {},
     query.taxMode ? { taxIdentities: { some: { taxMode: query.taxMode } } } : {},
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
+    ofSuppliers ? supplierBarWhere(asks) : partyBarWhere(asks), // N33
   ]
   const now = serverClock.now()
 
   // B-CL-002 / B-CL-008: attention, the tax mode in force, the work terms and another order are read in memory (one path).
-  if (query.attention || query.taxMode || query.work !== undefined || band || sort !== 'code') return listInMemory(caller, query, filters, now, { work: query.work, sort, band })
+  // N33: so are the bar's tax mode, work groups, who owes late and a supplier's documents.
+  const groups = choiceOf(asks, 'work') as readonly PartyWorkGroup[] | undefined
+  if (query.attention || query.taxMode || query.work !== undefined || band || sort !== 'code' || groups || asks.has('taxMode') || asks.has('overdue') || asks.has('documents'))
+    return listInMemory(caller, query, filters, now, { work: query.work, groups, sort, band }, asks)
 
   const cursor = decodeCodeCursor(query.cursor)
   const [rows, count] = await caller.withClient((client) =>
@@ -142,9 +189,10 @@ const codeKeyOf = (cursor: CodeCursor | null): readonly KeyPart[] | null => (cur
  * `attention` by today's rule (every candidate's row); (3) `taxMode` by the identity IN FORCE today (C1-B2: the Tax mode column's
  * own rule — an old identity never matches); (4) the work facts, only for `work`, `band` or `sort=needs` (the sales module's reader);
  * (5) the band over the rows of (1)–(3), before (6) `work`; (7) the order (work.ts arrangeParties: needs, name or code; capped);
- * (8) the cursor (the order's key), the page, its rows. `count` counts the rows after (6).
+ * (8) the cursor (the order's key), the page, its rows. `count` counts the rows after (6). N33: the bar's tax mode and work groups with
+ * (3) and (6), and who owes late (the Overdue column's own rule) before the band: a band number is the rows its press shows.
  */
-async function listInMemory(caller: CommandCaller, query: ListPartiesQuery, filters: readonly Prisma.PartyWhereInput[], now: Date, ask: WorkAsk): Promise<PartyListAnswer> {
+async function listInMemory(caller: CommandCaller, query: ListPartiesQuery, filters: readonly Prisma.PartyWhereInput[], now: Date, ask: WorkAsk, asks: ReadonlyMap<string, Ask>): Promise<PartyListAnswer> {
   const day = dayOf(now)
   let candidates: Candidate[]
   let known: ReadonlyMap<string, PartyRow> | null = null
@@ -158,14 +206,30 @@ async function listInMemory(caller: CommandCaller, query: ListPartiesQuery, filt
   } else {
     candidates = await caller.withClient((client) => client.party.findMany({ where: { AND: [...filters] }, select: CANDIDATE_COLUMNS }))
   }
-  if (query.taxMode && candidates.length > 0) {
-    const mode = query.taxMode
+  const modes = [...(query.taxMode ? [[query.taxMode as string]] : []), ...(asks.has('taxMode') ? [choiceOf(asks, 'taxMode') ?? []] : [])] // N33: the bar's beside the older term
+  if (modes.length > 0 && candidates.length > 0) {
     const ids = candidates.map((row) => row.id)
     const found = await caller.withClient((client) => client.partyTaxIdentity.findMany({ where: { partyId: { in: ids }, validFrom: { lte: dateValue(day) } }, select: { partyId: true, validFrom: true, taxMode: true } }))
     const inForce = currentIdentities(found, day)
-    candidates = candidates.filter((row) => inForce.get(row.id)?.taxMode === mode)
+    candidates = candidates.filter((row) => {
+      const mode = inForce.get(row.id)?.taxMode
+      return mode !== undefined && modes.every((asked) => asked.includes(mode))
+    })
   }
-  const facts = ask.work !== undefined || ask.band || ask.sort === 'needs' ? await caller.withClient((client) => partyWorkOf(caller, client)) : null
+  // N33: who owes late.
+  if (asks.has('overdue') && candidates.length > 0) {
+    const late = await overduePartyIds(caller)
+    candidates = candidates.filter((row) => late.has(row.id))
+  }
+  // N33: a supplier's documents, by the Documents column's own counts.
+  const documents = choiceOf(asks, 'documents') as readonly SupplierDocumentState[] | undefined
+  if (documents && candidates.length > 0) {
+    const ids = candidates.map((row) => row.id)
+    const counts = await caller.withClient(async (client) => documentCountsOf(client, await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, supplierKinds: true } }), day))
+    const fieldOf = { EXPIRING: 'expiring', EXPIRED: 'expired', MISSING: 'missing' } as const
+    candidates = candidates.filter((row) => documents.some((state) => (counts.get(row.id)?.[fieldOf[state]] ?? 0) > 0))
+  }
+  const facts = ask.work !== undefined || ask.groups || ask.band || ask.sort === 'needs' ? await caller.withClient((client) => partyWorkOf(caller, client)) : null
   const arranged = arrangeParties(candidates, facts, ask)
   const sortedBy = arranged.sortedBy
   const cursorKey = sortedBy === 'code' ? codeKeyOf(decodeCodeCursor(query.cursor)) : decodeKeyCursor(query.cursor, sortedBy)
@@ -215,7 +279,7 @@ async function rowsOf(caller: CommandCaller, parties: readonly PartyRowData[], n
     const current = identities.get(row.id) ?? null
     const standing = viesStanding(current ? taxFieldsOf(current) : null, checks.filter((check) => check.taxIdentityId === current?.id).map(viesFactsOf), now)
     const own = addressesOf.get(row.id) ?? []
-    return partyRowOf(row, current, standing, own, warningsOf(row, current, standing, own, contactsOf.get(row.id) ?? []))
+    return partyRowFor(contextOf(caller), partyRowOf(row, current, standing, own, warningsOf(row, current, standing, own, contactsOf.get(row.id) ?? []))) // N22 (session 6)
   })
 }
 
@@ -233,7 +297,7 @@ function currentIdentities<Row extends { readonly partyId: string; readonly vali
 /** One party with its addresses, contacts, tax identities, VIES checks and warnings (SCR-033, SCR-057). */
 export async function getParty(caller: CommandCaller, partyId: string): Promise<PartyView> {
   await readParty(caller, partyId)
-  return caller.withClient((client) => readRecord(client, partyId, serverClock.now()))
+  return caller.withClient(async (client) => partyFor(client, contextOf(caller), await readRecord(client, partyId, serverClock.now()))) // N22 (session 6)
 }
 
 /** The record as the command left it (its answer), read inside the command. */

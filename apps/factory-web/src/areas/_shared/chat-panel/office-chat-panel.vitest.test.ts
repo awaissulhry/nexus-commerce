@@ -1,14 +1,18 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { OFFICE_ROWS } from '../../../lib/chat-panel/fixtures'
 import { chatCountOf } from '../../../lib/chat-panel/model'
+import { ChatPeopleHostContext, NO_PEOPLE_HOST } from '../../../lib/chat-panel/profile/host' // PR-23
 import { peopleByCustomerHref } from '../../../lib/chat-panel/profile/model' // owr-s1-19
-import { splitOfficePath } from '../../../lib/session/session' // owr-s1-19
+import { ChatPanelContext } from '../../../lib/record-frame/chat-panel' // PR-23
+import { PanelHostContext } from '../../../lib/record-thread/head/panel-place' // PR-23
+import { OfficeSessionProvider } from '../../../lib/session/context' // PR-23
+import { splitOfficePath, type OfficeSession } from '../../../lib/session/session' // owr-s1-19; PR-23: OfficeSession
 import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host' // owr-b-33: chatPrefixOf, rowOf
 import { OfficeChatPanel, OfficeChatPanelHost } from './OfficeChatPanel'
-import { chatReadsOf } from './state' // gh-b-17
+import { chatReadsOf, OfficeChatStateContext } from './state' // gh-b-17; PR-23: OfficeChatStateContext
 
 /**
  * owr-s1-4 step 4.3 — the office's chat panel: a list row → the docked thread's host (record, words, customer, company); General =
@@ -99,6 +103,47 @@ describe('the count and no session', () => {
   })
   it('drafts are never listed (the office list is the server\'s: no draft has an office chat) — the panel adds no row of its own', () => {
     expect(source).not.toMatch(/DRAFT/)
+  })
+})
+
+// ---- PR-23 (video helper at 3231b090ce): the first recovery codes on My profile vanished — the refresh after the authenticator's code
+// brought threads.read in, the host went from a bare fragment to <Host> around the page, and the page MOUNTED again (areas/me
+// first-codes-stay.vitest.test.ts runs that flow). Now ONE host whatever the person may read; without threads.read it gives no context. ----
+describe('PR-23 — one host around the page with or without threads.read', () => {
+  const SESSION: OfficeSession = {
+    user: { id: 'u1', email: 'alex.demo@example.com', displayName: 'Alex Demo', locale: 'en-GB' },
+    tenant: { id: 't1', slug: 'demo', name: 'Officina Demo' },
+    company: COMPANY_A,
+    companies: [COMPANY_A],
+    sites: [],
+    permissions: ['home.view'],
+    mfa: { enabled: true, required: true, satisfied: true },
+  }
+  // What a page under the host sees: the frame's panel, the shell's chat state, the panel's host place, the people's host extras.
+  const seen = (permissions: readonly string[]) => {
+    let read: unknown[] = []
+    function Probe() {
+      read = [useContext(ChatPanelContext), useContext(OfficeChatStateContext), useContext(PanelHostContext), useContext(ChatPeopleHostContext)]
+      return null
+    }
+    renderToStaticMarkup(createElement(OfficeSessionProvider, { session: { ...SESSION, permissions } }, createElement(OfficeChatPanelHost, { prefix: '/w/DEMO', children: createElement(Probe) })))
+    return read
+  }
+
+  it('without threads.read: no context at all — no panel, no top-bar Chat, every frame keeps today\'s dock (as before)', () => {
+    expect(seen(['home.view'])).toEqual([null, null, null, NO_PEOPLE_HOST])
+  })
+  it('with threads.read: the host\'s panel, state and place', () => {
+    const [panel, state, place] = seen(['home.view', 'threads.read'])
+    expect(panel).not.toBeNull()
+    expect(state).not.toBeNull()
+    expect(place).not.toBeNull()
+  })
+  it('the same host either way (another wrapper around the page would mount the page afresh); without threads.read it reads nothing', () => {
+    expect(source).toContain("<Host session={session} prefix={prefix} reads={session.permissions.includes('threads.read')}>")
+    expect(source).not.toContain("if (!session.permissions.includes('threads.read')) return <>{children}</>")
+    expect(source).toContain('const enabled = reads //')
+    expect(source).toContain('<OfficeChatStateContext.Provider value={reads ? state : null}>')
   })
 })
 

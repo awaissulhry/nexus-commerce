@@ -378,7 +378,7 @@
     "title": "Paghe e cedolini",
     "purpose": "Chi elabora le paghe, il codice con cui il suo programma conosce l'azienda e dove si stampano i prospetti dei lavoratori.",
     "consultant": "Consulente del lavoro",
-    "consultantHint": "Il file paghe va a lui; il suo indirizzo è proposto in Invia.",
+    "consultantHint": "Il file paghe va a questa persona; il suo indirizzo è proposto in Invia.",
     "consultantMail": "Il file va a {email}.",
     "consultantNoMail": "Nessun indirizzo in anagrafica: Invia lo chiederà.",
     "consultantNone": "Nessuno indicato",
@@ -395,7 +395,7 @@
     "noPrinters": "L'azienda non ha stampanti A4 attive: aggiungine una in Sistema › Dispositivi e stampanti.",
     "consultantProblem": {
       "NOT_CONSULTANT": "{name} non ha più il ruolo di consulente: scegli di nuovo il consulente.",
-      "NOT_ACTIVE": "{name} non è più attivo: scegli di nuovo il consulente.",
+      "NOT_ACTIVE": "{name} non ha più un accesso attivo: scegli di nuovo il consulente.",
       "OTHER_COMPANY": "{name} appartiene a un'altra azienda: scegli di nuovo il consulente.",
       "GONE": "Il consulente indicato qui non si trova: scegline uno di nuovo."
     },

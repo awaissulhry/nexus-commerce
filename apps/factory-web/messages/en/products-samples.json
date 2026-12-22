@@ -366,14 +366,8 @@
     "noMatchBody": "Clear the filters to see every round.",
     "empty": "No sample rounds yet",
     "emptyBody": "A round asks for a proto, fit, salesman or CE test sample of a product revision.",
-    "thisStyle": "This product",
-    "kindLabel": "Type",
-    "allKinds": "Every type",
-    "customerLabel": "Customer",
-    "allCustomers": "Every customer",
-    "internalOnly": "Internal rounds",
-    "clearStyle": "Show every product, not only {style}",
-    "styleChip": "Product {style}",
+    "clearRevision": "Show every revision of this product",
+    "thisRevision": "One revision of this product",
     "styleRevisionChip": "Product {style} · revision {revision}",
     "tableLabel": "Sample rounds",
     "count_one": "{count} round",
@@ -387,7 +381,8 @@
     "copied_one": "{count} number copied",
     "copied_other": "{count} numbers copied",
     "foot": "Earliest due first. A cancelled round is in the list, not on the board.",
-    "footMore": "Showing the first 200 rounds: narrow the filters to see the rest."
+    "footMore": "Showing the first 200 rounds: narrow the filters to see the rest.",
+    "nobody": "Nobody"
   },
   "col": {
     "number": "Round",

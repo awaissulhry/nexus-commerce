@@ -96,6 +96,7 @@ describe('the permission and its roles (B-W2b-183)', () => {
     expect(KIND_RULES.ORDER_CHANGE_REQUEST).toMatchObject({ category: 'APPROVAL', view: 'orders.view', act: ['orders.manage', 'production.brand.manage', 'sales.samples.manage'], decide: 'OPEN' })
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 3, lines: 1 }).sentence.text).toBe('Demo Racing asks to change 3 sizes of order SO-1.')
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 0, lines: 0 }).sentence.text).toBe('Demo Racing asks to change the delivery of order SO-1.')
+    expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 0, lines: 1 }).sentence.text).toBe('Demo Racing asks to change 1 line of order SO-1.') // s2-lines-tabs
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CANCEL', sizes: 0, lines: 0 }).sentence.text).toBe('Demo Racing asks to cancel order SO-1.')
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CANCEL', sizes: 0, lines: 1 }).sentence.text).toBe('Demo Racing asks to cancel 1 line of order SO-1.')
   })
@@ -187,7 +188,7 @@ describe('what is asked, at the click (SAL-077, SAL-078)', () => {
     expect(changeProblems({ cells: [], requestedDate: '2026-11-06' }, changeFacts())[0]!.path).toBe('body/requestedDate')
     expect(changeProblems({ cells: [], requestedDate: '2026-12-01' }, changeFacts())[0]!.message).toBe('The order already asks for this date.')
     expect(changeProblems({ cells: [], shipToAddressId: L1 }, changeFacts({ addressOk: false }))[0]!.path).toBe('body/shipToAddressId')
-    expect(changeProblems({ cells: [] }, changeFacts())[0]!.message).toBe('Say what should change: sizes, a colour, the date or the delivery address.') // B-PR-27a: a colour too
+    expect(changeProblems({ cells: [] }, changeFacts())[0]!.message).toBe('Say what should change: sizes, a colour, a note, the material, the date or the delivery address.') // B-PR-27a: a colour too
     expect(changeProblems({ cells: [] }, changeFacts({ cutoffs: cutoffs({ changeStatus: 'CONFIRMED' }) }))[0]!.path).toBe('body/STATUS')
   })
 
@@ -582,16 +583,18 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     expect(officeAnswersOf({ kind: 'RESUME', status: 'OPEN' }, null)).toMatchObject({ accept: true, refuse: true, counter: false })
     expect(officeAnswerProblem('COUNTERED', { kind: 'RESUME', status: 'OPEN' }, null)?.path).toBe('request/RESUME')
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'WAITING')).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: 'CUSTOMER' })
-    expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'AGREED')).toMatchObject({ accept: true, refuse: false, counter: false, waitingOn: 'US' })
+    expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'AGREED')).toMatchObject({ accept: true, refuse: true, counter: false, waitingOn: 'US' }) // owr-s3-asks (N14 item 10): refused in one step too
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'LAPSED')).toMatchObject({ accept: false, refuse: true, counter: false, waitingOn: 'US' })
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'REFUSED')).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: null })
     for (const status of ['ACCEPTED', 'REFUSED', 'WITHDRAWN'] as const) expect(officeAnswersOf({ kind: 'RUSH', status }, null)).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: null })
     // Refused in words, by path: the request's state, or the counter's.
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'WAITING')).toEqual({ path: 'request/COUNTER_WAITING', message: 'Our counter-offer waits for the customer’s answer: they answer it first.' })
-    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
+    // owr-s3-asks (N14 item 10): a counter the customer agreed is refused in one step; never countered again.
+    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')).toBeNull()
+    expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.message).toMatch(/^A request is countered once/)
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.path).toBe('request/COUNTER_LAPSED')
-    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'The customer withdrew this request.' })
+    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'This request is withdrawn.' })
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'ACCEPTED' }, null)?.path).toBe('request/ACCEPTED')
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'OPEN' }, null)).toBeNull()
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')).toBeNull()

@@ -81,7 +81,7 @@ export const designScreen = defineDesignScreen<FileLinkDesignModel>({
     },
     { id: 'newer-no-number', label: 'Replaced, the version number unknown', model: model({ page: shared({ count: 1, files: [{ ...DOC_V3, newer: { versionNo: null, replacedAt: '2026-11-12T10:00:00.000Z', sharedFileId: null } }] }) }) },
     { id: 'password', label: 'A password guards the share (sent apart)', model: model({ page: shared({ password: { asked: true, unlocked: false, heldUntil: null }, files: [] }) }) },
-    { id: 'password-wrong', label: 'Wrong password: 4 tries left', model: model({ page: shared({ password: { asked: true, unlocked: false, heldUntil: null }, files: [] }), password: { value: 'wrong-guess', shown: false, busy: false, problem: { kind: 'wrong', triesLeft: 4 } } }) },
+    { id: 'password-wrong', label: 'Wrong password: 4 tries left', model: model({ page: shared({ password: { asked: true, unlocked: false, heldUntil: null }, files: [] }), password: { value: 'wrong-guess', busy: false, problem: { kind: 'wrong', triesLeft: 4 } } }) },
     { id: 'downloaded', label: 'Two downloaded (logged, no use counted)', model: model({ downloads: { [LEAFLET.id]: 'done', [DRAWINGS.id]: 'done' } }) },
     { id: 'one-document', label: 'One document (a single file shared by link)', model: model({ page: shared({ count: 1, files: [LEAFLET] }) }) },
     { id: 'file-gone', label: 'A document no longer available', model: model({ page: shared({ files: [DOC_V3, DOC_V4, { ...LEAFLET, available: false }, LABEL, DRAWINGS] }) }) },

@@ -1,6 +1,7 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { TaskRow } from '../../../home/approvals/api'
 import type { Receipt, ReceiptLine } from '../api'
+import { approvalsOpenHref } from '../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * A goods receipt that waits for a yes (B-W2b-382, the screen gap B-W2b-377 left; SCM-061). The office records a receipt whose
@@ -48,8 +49,8 @@ export function requestWordsOf(request: HeldRequests[string] | undefined): { key
 export const taskOf = (lineId: string, held: readonly { readonly lineId: string; readonly taskId: string }[], requests: HeldRequests | null): string | null =>
   held.find((entry) => entry.lineId === lineId)?.taskId ?? requests?.[lineId]?.id ?? null
 
-/** Home › Approvals opened on one request. */
-export const requestHref = (prefix: string, taskId: string): string => `${prefix}/home/approvals?open=${encodeURIComponent(taskId)}`
+/** Home › Approvals opened on one request. FR-6: an engine request, asked as a task only. */
+export const requestHref = (prefix: string, taskId: string): string => approvalsOpenHref(prefix, taskId, 'task')
 
 /** Why Cancel or Post waits, or null. */
 export function heldActionHeld(input: { readonly receive: boolean; readonly offline: boolean; readonly busy: boolean }): string | null {

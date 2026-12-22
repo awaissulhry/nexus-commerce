@@ -776,40 +776,25 @@
       "missing_other": "{count} mancanti"
     },
     "request_one": "Richiedi documenti ({count})",
-    "request_other": "Richiedi documenti ({count})"
+    "request_other": "Richiedi documenti ({count})",
+    "documentsState": {
+      "EXPIRING": "Uno scade entro 30 giorni",
+      "EXPIRED": "Uno è scaduto",
+      "MISSING": "Ne manca uno richiesto"
+    }
   },
   "tile": {
     "expiring": "Documenti in scadenza entro 30 giorni",
     "expiringHint": "Fornitori con un documento che scade a breve",
     "unknown": "Impossibile contare"
   },
-  "expiring": {
-    "title": "Fornitori con documenti in scadenza entro 30 giorni",
-    "intro": "Chiedi loro i nuovi prima che l’invio di un ordine sia trattenuto.",
-    "close": "Torna all’elenco",
-    "count_one": "{count} fornitore",
-    "count_other": "{count} fornitori",
-    "empty": "Nessun documento scade nei prossimi 30 giorni",
-    "emptyBody": "La casella li conta man mano che si avvicinano.",
-    "export_one": "Esporta {count}",
-    "export_other": "Esporta {count}",
-    "col": {
-      "code": "Codice",
-      "supplier": "Fornitore",
-      "kinds": "Tipi",
-      "expiring": "In scadenza",
-      "expired": "Scaduti",
-      "missing": "Mancanti",
-      "valid": "Validi"
-    }
-  },
   "portalBank": {
     "title": "Coordinate bancarie",
     "hint": "Si cambiano solo con la nostra richiamata e un secondo controllo.",
     "change": "Cambia coordinate bancarie",
     "reading": "Lettura…",
-    "failedRead": "Impossibile caricare le tue coordinate bancarie.",
-    "none": "Nessun conto bancario presso di noi: aggiungilo con Cambia coordinate bancarie.",
+    "failedRead": "Impossibile caricare le vostre coordinate bancarie.",
+    "none": "Nessun conto bancario presso di noi: aggiungetelo con Cambia coordinate bancarie.",
     "state": {
       "USABLE": "In uso",
       "WAITING": "In attesa del nostro controllo",
@@ -825,17 +810,17 @@
     "sentOn": "Inviato il",
     "refusedOn": "Rifiutato il",
     "why": "Perché: {reason}",
-    "waitingWords": "In attesa: ti chiamiamo al numero registrato prima che un pagamento usi il nuovo conto. Fino ad allora i pagamenti vanno al vecchio conto.",
+    "waitingWords": "In attesa: vi chiamiamo al numero registrato prima che un pagamento usi il nuovo conto. Fino ad allora i pagamenti vanno al vecchio conto.",
     "held": {
       "preview": "Questa è un’anteprima del portale: qui non si può cambiare nulla.",
-      "admin": "Solo il tuo amministratore cambia le coordinate bancarie.",
+      "admin": "Solo il vostro amministratore cambia le coordinate bancarie.",
       "waiting": "Un cambio attende già il nostro controllo.",
-      "offline": "Sei offline: riprova quando torna la connessione."
+      "offline": "Siete offline: riprovate quando torna la connessione."
     },
     "formTitle": "Nuove coordinate bancarie",
-    "formBody": "Scrivi il nuovo conto come sulla lettera della tua banca.",
-    "ibanHint": "Gli spazi vanno bene. Si controlla mentre scrivi.",
-    "letter": "Tieni a portata di mano la lettera della banca: te la chiediamo quando ti chiamiamo.",
+    "formBody": "Scrivete il nuovo conto come sulla lettera della vostra banca.",
+    "ibanHint": "Gli spazi vanno bene. Si controlla mentre scrivete.",
+    "letter": "Tenete a portata di mano la lettera della banca: ve la chiediamo quando vi chiamiamo.",
     "cancel": "Annulla",
     "review": "Controlla",
     "fix_one": "Correggi prima {count} campo",
@@ -847,22 +832,22 @@
     "back": "Indietro",
     "send": "Invia per il nostro controllo",
     "sending": "Invio…",
-    "sent": "Inviato per il nostro controllo: ti chiamiamo al numero registrato prima che un pagamento lo usi.",
+    "sent": "Inviato per il nostro controllo: vi chiamiamo al numero registrato prima che un pagamento lo usi.",
     "problem": {
-      "ibanEmpty": "Scrivi l’IBAN.",
+      "ibanEmpty": "Scrivete l’IBAN.",
       "ibanShape": "Due lettere del paese, due cifre di controllo, poi da 11 a 30 lettere o cifre.",
       "ibanLength": "Un IBAN di {country} ha {length} caratteri; questo ne ha {typed}.",
       "ibanDigits": "Le cifre di controllo non tornano: un carattere è sbagliato.",
-      "holder": "Scrivi l’intestatario del conto.",
+      "holder": "Scrivete l’intestatario del conto.",
       "bic": "Un BIC ha 8 o 11 lettere e cifre.",
       "currency": "Tre lettere, es. EUR."
     },
     "failed": {
       "clash": "Un cambio di queste coordinate attende già, oppure è il conto in uso.",
-      "invalid": "Qualcosa di scritto non va: controlla l’IBAN.",
-      "forbidden": "Solo il tuo amministratore cambia le coordinate bancarie.",
-      "wait": "Troppi tentativi: aspetta un minuto.",
-      "network": "Non è stato inviato: controlla la connessione e riprova."
+      "invalid": "Qualcosa di scritto non va: controllate l’IBAN.",
+      "forbidden": "Solo il vostro amministratore cambia le coordinate bancarie.",
+      "wait": "Troppi tentativi: aspettate un minuto.",
+      "network": "Non è stato inviato: controllate la connessione e riprovate."
     }
   },
   "uom": {

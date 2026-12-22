@@ -7,7 +7,8 @@ import { saveBrandPrices } from '../../orders/price-check'
 
 /**
  * owr-s4-4 step 4.2 — Orders › Prices' calls (server A, build/briefs/owr-s4-server-A.md § "Shape", portal routes; the session's own party):
- *   GET  /portal/pricing/prices?tab=&q=          portal.salesOrders.view + the partner price grain (else 403 "Prices are not part of your access.")
+ *   GET  /portal/pricing/prices?tab=&q=&f=       portal.salesOrders.view + the partner price grain (else 403 "Prices are not part of your access.");
+ *                                                N33 F1: `f` the filter bar (asked before the newest 500 are taken; `cut` says there are more)
  *   POST /portal/pricing/prices/take-factory     one or many lines → { taken }: the server writes each with today's writer
  *   PUT  /portal/pricing/prices/own              the own price of a SENT request line (D6, BASE wave 2)
  *   GET  /portal/pricing/prices/not-equal        the ONE red count of the party's lines ({ notEqual }), for the menu's Prices row
@@ -17,8 +18,8 @@ import { saveBrandPrices } from '../../orders/price-check'
  * (neworder `discardDraft`, the call S2's drafts bar makes: OrdersPage `deleteDrafts`) at the draft's own version (`order.version`).
  */
 
-export const readPortalPrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string }, signal?: AbortSignal): Promise<PricesRead> =>
-  api.get('/portal/pricing/prices', { query: { tab: query.tab, q: query.q.trim() || undefined }, schema: pricesReadSchema, signal })
+export const readPortalPrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string; /** N33 F1: the filter bar's term. */ readonly f?: string }, signal?: AbortSignal): Promise<PricesRead> =>
+  api.get('/portal/pricing/prices', { query: { tab: query.tab, q: query.q.trim() || undefined, f: query.f || undefined }, schema: pricesReadSchema, signal })
 
 /** The ONE red count (owr-s4-2 `notEqualCount`): the party's lines whose own price is not the factory's. */
 export const readPortalNotEqual = (api: ApiClient, signal?: AbortSignal): Promise<number> =>

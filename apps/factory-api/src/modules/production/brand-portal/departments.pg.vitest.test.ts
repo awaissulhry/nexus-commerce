@@ -68,7 +68,7 @@ async function replica(statements: readonly { readonly sql: string; readonly val
   }
 }
 
-const people = { alpha: 'anna.buyer@tiles-alpha.example.com', beta: 'bruno.production@tiles-beta.example.com' }
+const people = { alpha: 'anna.buyer@tiles-alpha.example.com', beta: 'bruno.production@tiles-beta.example.com', /* N20 */ finance: 'franca.finance@tiles-alpha.example.com' }
 const browsers = {} as Record<keyof typeof people, Browser>
 const A = { order: '', line: '', style: '', colourway: '', store: '', bundles: [] as { id: string; code: string }[], workOrder: { id: '', number: '' }, site: '' }
 
@@ -176,6 +176,7 @@ beforeAll(async () => {
   freshGuard(h)
   await partnerPerson(people.alpha, ids.a, ['customer-buyer'])
   await partnerPerson(people.beta, ids.b, ['customer-production'])
+  await partnerPerson(people.finance, ids.a, ['customer-finance']) // N20
   for (const person of Object.keys(people) as (keyof typeof people)[]) browsers[person] = await signedIn(people[person])
 }, 360_000)
 
@@ -288,5 +289,67 @@ describe('owr-s2-where-tiles — the order’s departments in the portal’s pro
       await replica([{ sql: 'UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', values: [A.style, brand.brandPartyId] }])
       await dropPicture(walled)
     }
+  })
+})
+
+/**
+ * N20 (owner round 2026-12-17, session 6) — GET /portal/production/board, on the same world: A's SEED-SO-0002 in work with its baskets at
+ * + Progress, B another customer of the same factory at Quality & photos.
+ */
+describe('N20 — My production as a board', () => {
+  const LANE_KEYS = ['cards', 'department', 'key', 'stage']
+  const cardsOf = (board: Json): Json[] => (board.lanes as Json[]).flatMap((lane) => lane.cards as Json[])
+
+  it('(1) the list\'s own orders, in lanes by the department their baskets are at; nothing of the other customer', async () => {
+    const list = await get('alpha', '/portal/production')
+    const board = await get('alpha', '/portal/production/board')
+    expect(board.items.map((row: Json) => row.id)).toEqual(list.items.map((row: Json) => row.id))
+    expect([board.level, board.chips, board.count]).toEqual([list.level, list.chips, list.count])
+    // every order of the answer is in a lane or named as in none, and no card is of another order
+    const ids = board.items.map((row: Json) => row.id) as string[]
+    expect(ids).toContain(A.order)
+    expect([...new Set([...cardsOf(board).map((card) => card.orderId), ...board.unplaced])].sort()).toEqual([...ids].sort())
+    // a lane only with a card in it, each card with pieces, never more than the order has
+    const pieces = new Map<string, number>(board.items.map((row: Json) => [row.id, row.pieces]))
+    for (const lane of board.lanes as Json[]) expect(lane.cards.length, lane.key).toBeGreaterThan(0)
+    for (const card of cardsOf(board)) expect(card.pieces > 0 && card.pieces <= pieces.get(card.orderId)!, card.orderId).toBe(true)
+    // the departments are the order page's own tiles that hold a piece
+    const tiles = (await get('alpha', `/portal/production/${A.order}`)).departments as Json[]
+    const mine = (board.lanes as Json[]).filter((lane) => lane.department && lane.cards.some((card: Json) => card.orderId === A.order)).map((lane) => lane.department.name.en)
+    expect(mine.sort()).toEqual(tiles.filter((tile) => tile.pieces > 0).map((tile) => tile.name.en).sort())
+
+    const theirs = await get('beta', '/portal/production/board')
+    const text = JSON.stringify(theirs)
+    for (const secret of [...ids, 'SEED-SO-0002', ...A.bundles.flatMap((bundle) => [bundle.id, bundle.code])]) expect(text, secret).not.toContain(secret)
+    for (const row of theirs.items as Json[]) expect(JSON.stringify(board)).not.toContain(row.id)
+  })
+
+  it('(2) the keys are exactly those: never a basket, work order, worker, team, site, time of waiting or department number', async () => {
+    const board = await get('alpha', '/portal/production/board')
+    for (const lane of board.lanes as Json[]) {
+      expect(Object.keys(lane).sort()).toEqual(LANE_KEYS)
+      if (lane.department) expect(Object.keys(lane.department).sort()).toEqual(['icon', 'name', 'shortName', 'tone'])
+      for (const card of lane.cards) expect(Object.keys(card).sort()).toEqual(['orderId', 'pieces'])
+    }
+    expect(forbiddenKeysIn(board)).toEqual([])
+    const text = JSON.stringify(board)
+    for (const secret of [...A.bundles.flatMap((bundle) => [bundle.id, bundle.code]), A.workOrder.id, A.workOrder.number, A.site]) expect(text, secret).not.toContain(secret)
+  })
+
+  it('(3) at Status: the five plain stages, no department and no count', async () => {
+    await setLevel(ids.a, 'STATUS')
+    try {
+      const board = await get('alpha', '/portal/production/board')
+      expect(board.lanes.map((lane: Json) => lane.key)).toEqual(['PREPARING', 'CUTTING', 'SEWING', 'QUALITY', 'READY'])
+      expect(board.lanes.every((lane: Json) => lane.department === null)).toBe(true)
+      expect(cardsOf(board).every((card) => card.pieces === null)).toBe(true)
+      expect(board.more).toBe(false)
+    } finally {
+      await setLevel(ids.a, 'PROGRESS')
+    }
+  })
+
+  it('(4) a role that does not read production is refused', async () => {
+    await get('finance', '/portal/production/board', 403)
   })
 })

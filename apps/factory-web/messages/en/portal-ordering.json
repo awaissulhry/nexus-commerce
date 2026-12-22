@@ -155,7 +155,7 @@
   },
   "closed": {
     "titleNone": "This request",
-    "SENT": "This request was sent: our answer comes under Orders. To change it, withdraw it in Orders or ask us.",
+    "SENT": "This request was sent: our answer comes under Orders. To change it, take it back in Orders or ask us.",
     "ACCEPTED": "We confirmed this request as an order: open it to follow it.",
     "REFUSED": "We did not accept this request: the reason is in Orders.",
     "WITHDRAWN": "This request was withdrawn.",
@@ -287,6 +287,7 @@
   },
   "refusal": {
     "conflict": "Someone changed this draft at the same time: read it again, then try once more.",
+    "draftsFull": "You already have {max} drafts, the most we keep. Send or delete one of them first.",
     "invalid": "That was not accepted as it is: check the line and try again.",
     "forbidden": "This is not part of your access.",
     "notFound": "This draft or line no longer exists.",
@@ -416,7 +417,7 @@
   },
   "ordersSheet": {
     "noSubject": "No subject yet",
-    "deleteOne": "Delete the draft “{title}”? It was not sent. The factory never saw it.",
+    "deleteOne": "Delete the draft “{title}”? It was not sent: the factory does not work on it.",
     "cancel": "Cancel",
     "delete": "Delete",
     "drafts_one": "{count} draft of a new order",
@@ -424,7 +425,7 @@
     "openDraft": "Open this draft",
     "deleteThis": "Delete the draft “{title}”",
     "more": "and {count} more in the New order window",
-    "notSent": "Not sent. The factory does not see a draft.",
+    "notSent": "Not sent: the factory does not work on a draft.",
     "deleteDrafts": "Delete the drafts",
     "busy": "Working on it…",
     "sentOne": "Sent: {number} · {title}.",
@@ -433,6 +434,9 @@
     "sentBody": "The factory has it.",
     "takeBack": "Take it back",
     "takeBackAll": "Take them back",
+    "takeBackSome": "Take back {count} of {total}",
+    "notTakenBack_one": "Not taken back: {why}",
+    "notTakenBack_other": "{count} not taken back: {why}",
     "ok": "OK",
     "withdrawn": "Withdrawn {count}",
     "withdrawnHint": "Withdrawn orders are kept, but hidden",
@@ -448,8 +452,8 @@
       "NEW_MESSAGES_other": "{count} new",
       "DESIGN_APPROVAL": "Design: your yes?",
       "SEND_LABEL": "Send the shipping label",
-      "ASKED_one": "{count} asked",
-      "ASKED_other": "{count} asked",
+      "ASKED_one": "{count} asked by you",
+      "ASKED_other": "{count} asked by you",
       "OPEN_DETAILS_one": "{count} open",
       "OPEN_DETAILS_other": "{count} open",
       "LATE": "Late"
@@ -509,10 +513,25 @@
     "del": {
       "title_one": "Delete this draft?",
       "title_other": "Delete the selected drafts?",
-      "body_one": "The draft was never sent. The factory has no record of it. You cannot get it back.",
+      "body_one": "The draft was never sent: the factory does not work on it. You cannot get it back.",
       "body_other": "Only drafts are deleted. They were never sent. Sent orders stay.",
       "go_one": "Delete the draft",
       "go_other": "Delete the drafts"
-    }
+    },
+    "news": {
+      "confirmed": "Order confirmed",
+      "confirmedTip": "The factory confirmed this order",
+      "files_one": "{count} new file",
+      "files_other": "{count} new files",
+      "filesTip_one": "A new file from the factory: open the files",
+      "filesTip_other": "{count} new files from the factory: open the files",
+      "messages_one": "{count} new",
+      "messages_other": "{count} new",
+      "messagesTip_one": "A new message: open the chat",
+      "messagesTip_other": "{count} new messages: open the chat"
+    },
+    "markRead": "Mark as read",
+    "markUnread": "Mark as not read",
+    "markMany": "At most {max} at once."
   }
 }

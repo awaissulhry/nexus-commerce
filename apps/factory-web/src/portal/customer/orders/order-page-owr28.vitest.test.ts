@@ -16,7 +16,6 @@ import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutP
 import { withGroupWords } from './files-tab'
 import { orderBandOf } from './band'
 import { overviewOf } from './overview/model'
-import { linesAnswerOf } from './overview/look'
 import { waitingHrefOf } from '../production/model'
 import { askStoriesOf, AsksChangesBody } from './view/AsksChangesWindow'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
@@ -70,20 +69,16 @@ describe('M-40 Files — an invoice of the order sits in "Invoices & credit note
     expect(sections.find((section) => section.key === 'INVOICES')!.words).toBeNull()
   })
 
-  it('drawn in both languages: the group heads in the design’s words, the invoice under its own head', () => {
+  // s3-files (owner round 12-17, N31 "Files like Gmail"; pin moved on purpose): ONE list of tiles, no group heads — the walk keeps the
+  // sections' order (the order's file, the DDT, then the invoice).
+  it('drawn in both languages: one list in the sections\' order, no group heads', () => {
     for (const locale of ['en', 'it'] as const) {
       const named = withGroupWords(read, (key) => (key === 'ORDER' ? (locale === 'en' ? 'Your order' : 'Il vostro ordine') : key))
       const html = render(createElement(OrderFilesBody, { model: { read: named, problem: null, selected: [], canShare: false, face: 'customer' }, party: null, actions: {} }), locale)
       const text = textOf(html)
-      const shipments = text.indexOf(locale === 'en' ? 'Shipments' : 'Spedizioni')
-      const invoices = text.indexOf(locale === 'en' ? 'Invoices & credit notes' : 'Fatture e note di credito')
-      expect(shipments, 'Shipments head').toBeGreaterThan(-1)
-      expect(invoices, 'Invoices head').toBeGreaterThan(shipments)
-      // The invoice comes after its own head, the DDT before it.
-      expect(text.indexOf('IT00000000001_00001.xml')).toBeGreaterThan(invoices)
-      expect(text.indexOf('DDT-2026-0144.pdf')).toBeGreaterThan(shipments)
-      expect(text.indexOf('DDT-2026-0144.pdf')).toBeLessThan(invoices)
-      expect(text).not.toContain(locale === 'en' ? 'Shipments & invoices' : 'Spedizioni e fatture')
+      for (const head of locale === 'en' ? ['Shipments', 'Invoices & credit notes', 'Shipments & invoices'] : ['Spedizioni', 'Fatture e note di credito', 'Spedizioni e fatture']) expect(text, head).not.toContain(head)
+      expect([...html.matchAll(/data-card-id="([^"]+)"/g)].map((match) => match[1])).toEqual(['f1', 'f2', 'f3'])
+      expect(text.indexOf('DDT-2026-0144.pdf')).toBeLessThan(text.indexOf('IT00000000001_00001.xml'))
     }
   })
 })
@@ -217,7 +212,7 @@ describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windo
 
   it('the due day and "Wanted for" show the design’s empty date words in both languages', () => {
     expect(read('./view/DocumentsTab.tsx')).toContain("placeholder={page('filesTab.ask.duePh')}")
-    expect(read('../../../lib/order-draft/view/DraftWindow.tsx')).toContain("placeholder={t('window.wantedPh')")
+    expect(read('../../../lib/order-draft/view/OrderTop.tsx')).toContain("placeholder={t('window.wantedPh')")
     expect(CATALOGUE.en['portal-order-page']!['filesTab.ask.duePh']).toBe('dd/mm/yyyy')
     expect(CATALOGUE.it['portal-order-page']!['filesTab.ask.duePh']).toBe('gg/mm/aaaa')
     expect(CATALOGUE.en['order-draft']!['window.wantedPh']).toBe('dd/mm/yyyy')
@@ -225,24 +220,13 @@ describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windo
   })
 })
 
-// ── S2-5 the New order window: the side panel is a column on the window's edge (P/v2.css:1253-1255, :1269, :1276) ────────────────────
-describe('S2-5 — the New order side panel: a 280 px column on the window’s right edge, one line before it, not a card on the grey', () => {
+// ── S2-5 the New order window (Session 2 PR 2, design 1: no side panel; the lines edge to edge) ──────────────────────────────────────────
+describe('S2-5 — the New order window: the mail part on top, the lines under it edge to edge, nothing beside them', () => {
   const css = read('../../../lib/order-draft/order-draft.css')
-  it('the body fills the window edge to edge; the order scrolls on the grey ground; the side is white with one line before it', () => {
+  it('the body fills the window without its own padding and scrolls as one; the lines have no side gutters', () => {
     expect(css).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-b:has(> .fw-wsh-body > .fw-odw) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }')
-    expect(css).toContain('.fw-odw-main { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 0; align-items: stretch; }')
-    expect(css).toContain('.fw-odw-main > .fw-odw-body { overflow-y: auto; padding: var(--nds-space-14) var(--nds-space-16); gap: var(--nds-space-14); background: var(--nds-surface-sunken); }')
-    expect(css).toContain('.fw-odw-main > .fw-odw-side { overflow-y: auto; padding: var(--nds-space-14); background: var(--nds-surface); border-inline-start: 1px solid var(--nds-border-subtle); }')
-    // The old grey box with its own padding and corners around both columns is gone.
-    expect(css).not.toContain('.fw-odw-main { background: var(--nds-surface-sunken); padding: var(--nds-space-12); border-radius: var(--nds-radius-md); }')
-  })
-
-  it('under 900 px of room (and on a phone) the panel goes under the order with one line above it — the twins', () => {
-    expect(css).toMatch(/@container fwroom \(max-width: 899px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
-    expect(css.match(/border-inline-start: 0; border-top: 1px solid var\(--nds-border-subtle\);/g)).toHaveLength(2)
-    // No raw colour in the new rules.
-    expect(css.slice(css.indexOf('owr-s2-28 (look round 3 S2-5'))).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
+    expect(css).toContain('.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-14) 18px 0; }')
+    expect(css).not.toMatch(/fw-odw-(main|side|panel)\b/)
   })
 })
 
@@ -264,7 +248,7 @@ describe('M-47 — at the share level Status the design draws neither PROGRESS B
 
 // ── step 5 · C-P3 "The order as it was written" + a Sent order has no promise yet (P/ui.js orderTextCard, P/rec.js:84 + datesRows) ──────
 describe('C-P3 — the order page draws what the customer wrote, and a Sent order says "No promised date yet."', () => {
-  const WRITTEN = { subject: 'Look test order', text: 'Four race suits, sizes 50 to 54, black kangaroo.', lines: [{ seq: 1, words: 'Race suit as in the photo' }], files: [{ id: 'f-1', name: 'team-logo.pdf' }] }
+  const WRITTEN = { subject: 'Look test order', text: 'Four race suits, sizes 50 to 54, black kangaroo.', lines: [{ seq: 1, words: 'Race suit as in the photo' }] }
   const draw = (record: ReturnType<typeof orderRecord>, over: Partial<OrderRecordViewModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null }, ...over }), record, actions: {} }), locale))
 
   it('Sent (REQUESTED) with a promise in the read: Next dates "No promised date yet." · "Set when the order is confirmed"; NEXT STEP "—"', () => {
@@ -277,34 +261,23 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
     expect(draw(sent, {}, 'it')).toContain('Ancora nessuna data promessa.')
     // Once confirmed the promise is the factory's: drawn as before.
     expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }))).toContain(`Promised for ${orderWords('en').day('2031-03-17')}`)
-    // The Lines tab's answer says no "promised" either while Sent.
-    expect(linesAnswerOf(sent, orderWords('en')).promised).toBeNull()
-    expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }), orderWords('en')).promised).toBe(orderWords('en').day('2031-03-17'))
   })
 
-  it('the written card after the two columns: its text, the lines in the customer’s words, the files (names only); none without a request', () => {
+  // N32 (owner round 2026-12-17, Session 3; pin moved): the ONE message card, right under "Where your order is", from the read's own `message`.
+  it('"Your message" under "Where your order is", before the facts; no message: no card', () => {
     const record = orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED })
-    const text = draw(record, { written: WRITTEN })
-    expect(text).toContain('The order as it was written')
-    for (const words of [WRITTEN.text, 'Race suit as in the photo', 'team-logo.pdf']) expect(text, words).toContain(words)
-    expect(text.indexOf('The order as it was written')).toBeGreaterThan(text.indexOf('Order facts'))
-    expect(text.indexOf('The order as it was written')).toBeGreaterThan(text.indexOf('Next dates'))
-    expect(draw(record, { written: null })).not.toContain('The order as it was written')
-    expect(draw(record, { written: WRITTEN }, 'it')).toContain("L'ordine come è stato scritto")
-    // A remake with nothing written still draws it, with "Remake of …" in its head (P/ui.js orderTextCard).
-    const remake = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, remakeOf: { id: 'o-old', yourNumber: { seq: 13, words: { en: 'Your order 13', it: 'Il vostro ordine 13' } } } })
-    const again = draw(remake, { written: null })
-    expect(again).toContain('The order as it was written')
-    expect(again).toContain('No text. Only a subject.')
+    const message = { subject: WRITTEN.subject, text: WRITTEN.text, lines: WRITTEN.lines, sentAt: '2026-12-02T09:00:00Z', sentBy: { side: 'CUSTOMER' as const, name: 'Bea Esempio' }, files: [] }
+    const page = (model: unknown) => ({ page: { message: { model, actions: {} }, mark: null, unread: false, waits: { rows: null, open: false } } }) as unknown as Partial<OrderRecordViewModel>
+    const text = draw(record, page({ door: 'portal', customer: null, factory: null, you: true, message, files: [], previews: {}, viewer: null, problem: false }))
+    for (const words of ['Your message', WRITTEN.text, 'Race suit as in the photo']) expect(text, words).toContain(words)
+    expect(text.indexOf('Your message')).toBeLessThan(text.indexOf('Order facts'))
+    expect(text.indexOf('Your message')).toBeLessThan(text.indexOf('Next dates'))
+    expect(draw(record, page(null))).not.toContain('Your message')
+    expect(draw(record)).not.toContain('Your message')
   })
 
-  it('the page reads it from the request the order was confirmed from (the read’s requestId), by the ONE model of both doors', () => {
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('const requestId = record?.order.requestId ?? null')
-    expect(page).toContain('fetchRequestRecord(api, requestId, controller.signal)')
-    expect(page).toContain('.then((answer) => setWritten(textCardOf(answer?.request)))')
-    expect(page).toContain('written, // owr-s2-28 step 5 (look C-P3)')
-    // The read keeps the field; an older answer without it parses (absent).
+  it('the page asks no second read for it (the order’s own read carries the message); the request’s id still parses', () => {
+    expect(read('./OrderPage.tsx')).not.toContain('fetchRequestRecord(')
     const base = orderRecord()
     expect(orderRecordSchema.parse({ ...base, order: { ...base.order, requestId: 'r-1' } }).order.requestId).toBe('r-1')
     expect(orderRecordSchema.parse(base).order.requestId).toBeUndefined()

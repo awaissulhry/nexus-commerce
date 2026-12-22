@@ -53,9 +53,7 @@
     "label": "Requests to buy",
     "search": "Search material, supplier, order…",
     "viewLabel": "Rows",
-    "kindLabel": "Kind",
     "groupLabel": "Group",
-    "siteLabel": "Site",
     "count_one": "{count} request",
     "count_other": "{count} requests",
     "countOf_one": "{count} of {total} request",
@@ -79,10 +77,10 @@
     "converted": "In a purchase order",
     "setAside": "Rejected",
     "all": "All",
-    "waiting": "Waiting for a yes"
+    "waiting": "Waiting for a yes",
+    "convertedToday": "Converted today"
   },
   "kind": {
-    "all": "Every kind",
     "PLAN": "Plan",
     "REORDER": "Reorder point",
     "ASKED": "Asked in the office"
@@ -91,9 +89,6 @@
     "none": "No groups",
     "supplier": "By supplier",
     "week": "By need week"
-  },
-  "site": {
-    "all": "Every site"
   },
   "col": {
     "source": "Source",

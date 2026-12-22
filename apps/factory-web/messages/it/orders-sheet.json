@@ -112,9 +112,7 @@
   "tile": "{label} · {name}",
   "chips": {
     "label": "Cosa restringe il foglio",
-    "customer": "{name}",
     "status": "Stato: {status}",
-    "brand": "Marchio: {name}",
     "company": "Azienda: {name}",
     "remove": "Togli “{name}”",
     "clearAll": "Togli tutti",
@@ -604,7 +602,7 @@
       "promised": "Promesso",
       "where": "Dove si trova",
       "news": "Attese · novità",
-      "material": "Pelle",
+      "material": "Prodotti",
       "sizes": "Taglie",
       "pieces": "Pezzi",
       "details": "Dettagli"
@@ -660,7 +658,9 @@
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
-      "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
+      "askCancel": "Chiedete alla fabbrica di annullare questo ordine",
+      "step": "Sposta a una fase…",
+      "more": "Altro per {number}"
     },
     "held": {
       "readOnly": "Questo ordine non si può più cambiare qui"
@@ -674,7 +674,6 @@
     "problem": "Problema",
     "openProduction": "Apri la produzione di {number}",
     "notDecided": "Non ancora deciso",
-    "notDecidedOrder": "Non deciso",
     "otherWords": "Altro…",
     "pickProduct": "Prima scegli il prodotto",
     "asText": "Come testo",
@@ -731,7 +730,14 @@
       "asked": "Chiesto: cambia dopo il sì della fabbrica"
     },
     "bulkCount": "{words} · {count}",
-    "bulkNone": "Nessuno degli ordini scelti può farlo."
+    "bulkNone": "Nessuno degli ordini scelti può farlo.",
+    "byHand": "a mano",
+    "byHandHint": "Impostata a mano. I fatti dicono: {facts}.",
+    "unread": "C'è qualcosa di nuovo: non ancora letto",
+    "mark": {
+      "unread": "Segna come non letto",
+      "read": "Segna come letto"
+    }
   },
   "office": {
     "chip": {
@@ -753,6 +759,8 @@
       "printHint": "Stampa le pagine e le schede dei cesti: il lavoro parte",
       "printAgain": "Stampa di nuovo",
       "printAgainHint": "Il reparto ha perso una pagina: stampala di nuovo",
+      "fileAfterPrint": "File cambiato dopo la stampa",
+      "fileAfterPrintHint": "Il cliente ha cambiato un file dopo la stampa: apri i file",
       "designWaits": "Grafica: in attesa",
       "designWaitsHint": "La grafica aspetta il sì del cliente",
       "designApproved": "Grafica approvata",
@@ -770,7 +778,13 @@
       "openHint_other": "{count} dettagli ancora aperti",
       "late": "In ritardo",
       "paid": "{count} “Ho pagato”",
-      "paidHint": "Il cliente dice di aver pagato: apri Pagamenti"
+      "paidHint": "Il cliente dice di aver pagato: apri Pagamenti",
+      "newOrder": "Nuovo ordine",
+      "newOrderHint": "Un ordine nuovo: non lo hai ancora aperto",
+      "files_one": "{count} file nuovo",
+      "files_other": "{count} file nuovi",
+      "filesHint_one": "Un file nuovo: apri i file",
+      "filesHint_other": "{count} file nuovi: apri i file"
     },
     "filter": {
       "all": "Tutti",
@@ -780,7 +794,8 @@
       "production": "In produzione",
       "ready": "Pronti da spedire",
       "shipped": "Spediti",
-      "delivered": "Consegnati"
+      "delivered": "Consegnati",
+      "withdrawn": "Ritirati"
     },
     "tile": {
       "incoming": "In arrivo",
@@ -841,7 +856,10 @@
       "skippedNotOrder_other": "{count} saltati: già limitati, ritirati o decisi",
       "designer": "Dai la grafica al grafico",
       "left_one": "{count} rimasto: confermalo dopo",
-      "left_other": "{count} rimasti: confermali dopo"
+      "left_other": "{count} rimasti: confermali dopo",
+      "markRead": "Segna come letti",
+      "markUnread": "Segna come non letti",
+      "markMany": "Al massimo {max} alla volta."
     },
     "asks": {
       "title": "Il cliente chiede una modifica",
@@ -878,12 +896,16 @@
       "withSubject": "La bozza “{subject}” viene fatta per questo cliente.",
       "search": "Trova un cliente…",
       "none": "Nessun cliente trovato.",
-      "started": "La bozza per {customer} è fatta. È il primo ordine del foglio."
+      "started": "La bozza per {customer} è fatta. È sotto “Bozze”.",
+      "chosen": "Cliente",
+      "start": "Inizia l'ordine",
+      "another": "Scegli un altro cliente",
+      "notRead": "Il cliente di questo link non si può leggere: scegline uno."
     },
     "delete": {
       "title_one": "Eliminare questa bozza?",
       "title_other": "Eliminare le bozze selezionate?",
-      "body_one": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non puoi recuperarla.",
+      "body_one": "La bozza non è mai stata inviata: il lavoro non è mai partito. Non puoi recuperarla.",
       "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
       "go_one": "Elimina la bozza",
       "go_other": "Elimina le bozze",
@@ -929,7 +951,28 @@
       "hint": "Qui scegli le colonne che vuoi vedere.",
       "act": "Prossimo passo"
     },
-    "prices": "Prezzi"
+    "prices": "Prezzi",
+    "bar": {
+      "waits": {
+        "you": "Noi",
+        "other": "Il cliente"
+      },
+      "kind": {
+        "CATALOGUE": "Prodotto del catalogo",
+        "DESCRIBED": "Descritto a parole",
+        "CUSTOM": "Su misura"
+      },
+      "deposit": {
+        "open": "Aperto, non ancora pagato"
+      },
+      "stage": {
+        "deposit": "Confermato, in attesa di acconto",
+        "partly": "Spedito in parte",
+        "shipped": "Spedito, da chiudere",
+        "open": "Aperto, non tutto spedito"
+      },
+      "person": "Persona sull'ordine"
+    }
   },
   "incoming": {
     "sentAsText": "Inviato come testo · prodotto non scelto",

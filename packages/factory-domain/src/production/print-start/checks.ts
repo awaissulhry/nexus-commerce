@@ -22,6 +22,14 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *              product.release.override), else STRUCTURE
  *   WARN       SIZES_TO_FOLLOW (owr-s2-ov2b, BLOCKS A11, A13): "Line N: N pieces still follow" — its KNOWN sizes print now, the rest
  *              take a later work order when their sizes come; no reason asked (never in `overrideCodes`); the print's audit keeps it
+ *   STRUCTURE  vid PR-17 — why the print cannot make a work order, each cause its own code (before: ONE WORK_ORDERS, which the window
+ *              said as "a making site or a number series is missing" whatever the cause): MAKING_SITE (lines with no site where the
+ *              company has several plants), WORK_ORDER_SERIES (no active work order number series), SAME_SIZE_TWICE (two lines of one
+ *              style, colour and size: one cell per colour and size), and WORK_ORDERS for any other refusal, in its own words (`cause`).
+ *              A size out of the style's range is no refusal: the print makes the cell and its release warns SIZE_RANGE (B14).
+ *              FR-2 (R2 #16): the two rare causes have their own codes too, picked by the refusal's path (never by its English):
+ *              MAKING_SITE_INACTIVE (the lines' making site is not an active plant: `body/siteId`) and REVISION_OBSOLETE (the lines are
+ *              ordered to a revision that is OBSOLETE now: `body/styleRevisionId`). WORK_ORDERS stays the last fallback.
  *
  * owr-print-override and owr-ov-b1 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a problem
  * of a BLOCKED release check that this person may pass with a reason (work-orders/release-overrides: a cell line the BOM does not cover,
@@ -34,11 +42,12 @@ export const CHECK_CLASSES = ['STRUCTURE', 'LAW', 'MONEY', 'HOLD', 'WARN'] as co
 export type CheckClass = (typeof CHECK_CLASSES)[number]
 
 /**
- * The print's own checks beside today's release checks: the compliance gate, the customer's credit, (owr-s3-27) WORK_ORDERS — the
- * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words —
- * and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it, the preview never said it).
+ * The print's own checks beside today's release checks: the compliance gate, the customer's credit, (owr-s3-27) WORK_ORDERS — a work
+ * order the print makes cannot be made, in the press's own words (vid PR-17: its known causes each their own code — MAKING_SITE,
+ * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
+ * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
@@ -60,6 +69,13 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   BASKETS: 'STRUCTURE',
   PRODUCT_RELEASE: 'STRUCTURE', // owr-ov-b3 (B9): WARN when the extra names the product's own code it may pass (`override`)
   SIZES_TO_FOLLOW: 'WARN', // owr-s2-ov2b (BLOCKS A11, A13): its known sizes print, the rest follow
+  // vid PR-17: why a work order the print makes cannot be made, each cause its own code (WORK_ORDERS: any other, in its own words).
+  MAKING_SITE: 'STRUCTURE',
+  WORK_ORDER_SERIES: 'STRUCTURE',
+  SAME_SIZE_TWICE: 'STRUCTURE',
+  // FR-2 (R2 #16): the two rare causes, each its own code (before: WORK_ORDERS with the create's English inside the Italian words).
+  MAKING_SITE_INACTIVE: 'STRUCTURE',
+  REVISION_OBSOLETE: 'STRUCTURE',
   // owr-ov-b1: the release's stops passed with a reason (work-orders/release-overrides).
   BOM_GAP: 'WARN',
   SIZE_RANGE: 'WARN',
@@ -81,15 +97,26 @@ export interface PrintProblem {
   /**
    * owr-gh-s2-print-words (glitch hunt T8): the numbers of the words, so a window says them in its own language by the code (the
    * words stay the API's English). SIZES_TO_FOLLOW: `line`, `count`; BASKETS: `count`, `max`. Absent: the code alone says it.
+   * vid PR-17: and the names in them — SIZE_RANGE: `line`, `size`, `range` (the style's sizes, ", " between; "" none yet);
+   * MAKING_SITE: `style`; SAME_SIZE_TWICE: `style`, `lines` ("2, 3"), `size`; WORK_ORDERS: `style`, `cause` (the API's own words).
+   * FR-2: MAKING_SITE_INACTIVE: `style`; REVISION_OBSOLETE: `style`, `revision` (its number).
    */
-  readonly params?: Readonly<Record<string, number>> | undefined
+  readonly params?: ProblemParams | undefined
 }
+
+/** owr-gh-s2-print-words, vid PR-17: the numbers and names a problem's words carry. */
+export type ProblemParams = Readonly<Record<string, string | number>>
 
 /** One work order's checklist (today's checklistOf, with no override), by its number. */
 export interface WorkOrderChecks {
   /** owr-s3-27: null — a work order the print WILL make (the preview's dry run): it has no number yet. */
   readonly workOrderNumber: string | null
   readonly checklist: ReleaseChecklist
+  /**
+   * vid PR-17: the words' numbers and names of a problem of the checklist, by its path — a cell out of the style's range
+   * (`cells/<id>/size`): its order line, size and the range (SIZE_RANGE's `params`). Absent: none.
+   */
+  readonly params?: Readonly<Record<string, ProblemParams>> | undefined
 }
 
 /** An extra problem of the print (the credit, the compliance gate), already in words. */
@@ -103,7 +130,7 @@ export interface ExtraProblem {
    */
   readonly override?: string | undefined
   /** owr-gh-s2-print-words (T8): the numbers of the words (PrintProblem `params`). */
-  readonly params?: Readonly<Record<string, number>> | undefined
+  readonly params?: ProblemParams | undefined
 }
 
 export interface PrintCheckAnswer {
@@ -133,7 +160,8 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
       if (check.state !== 'BLOCKED') continue
       for (const issue of check.problems) {
         const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? check.code
-        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue) })
+        const params = entry.params?.[issue.path] // vid PR-17
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue), ...(params ? { params } : {}) })
       }
     }
   }
@@ -160,3 +188,51 @@ export const MATERIAL_REASON_WORDS = Object.freeze({
   en: 'Material is short: say why the work starts anyway (the reason is kept on the release).',
   it: 'Manca del materiale: scrivi perché il lavoro parte comunque (il motivo resta sul rilascio).',
 })
+
+// ── vid PR-17: why the print cannot make a work order, in its own words (the press's 409 and the preview; the window by the code) ──
+
+/** MAKING_SITE: the lines of one style name no site and the company has several plants ("Make work orders…" chooses it). */
+export const makingSiteWords = (style: string): string => `Choose the making site of ${style} in Make work orders… first: its lines name no site and the company has several plants.`
+
+/** WORK_ORDER_SERIES: the company has no active WORK_ORDER number series (the create's own refusal, in the place the admin sets it). */
+export const WORK_ORDER_SERIES_WORDS = 'The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.'
+
+/** SAME_SIZE_TWICE: two lines (or more) of one style, colour and size would share a work order, which holds one cell per colour and size. */
+export const sameSizeTwiceWords = (style: string, lines: readonly number[], size: string): string =>
+  `Lines ${lines.join(', ')} are the same colour and size ${size} of ${style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.`
+
+/** FR-2 (R2 #16) MAKING_SITE_INACTIVE: the making site the lines of one style name is not an active plant ("Make work orders…" chooses another). */
+export const makingSiteInactiveWords = (style: string): string => `The making site of ${style} is not an active plant: choose another one in Make work orders… first.`
+
+/** FR-2 (R2 #16) REVISION_OBSOLETE: the lines of one style are ordered to a revision that is obsolete now; who manages the products decides. */
+export const revisionObsoleteWords = (style: string, revision: number): string =>
+  `The order lines of ${style} are made to revision ${revision}, which is obsolete: a person who manages the products decides which revision they are made to.`
+
+/** WORK_ORDERS: any other refusal of the work order of a style, the cause in the create's own words. */
+export const workOrderRefusedWords = (style: string, cause: string): string => `The work order of ${style} cannot be made: ${cause}`
+
+/** One order line as the print groups it into one work order: its number on the order, colour and the sizes still open. */
+export interface GroupLine {
+  readonly seq: number
+  readonly colourwayId: string
+  readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
+}
+
+/**
+ * The colour and size two lines (or more) of ONE work order would both make — a work order holds one cell per colour and size
+ * (production/work-orders/cells clashProblems) — each with its lines in order, by size as the lines name them. Empty: none.
+ */
+export function sameSizeTwice(lines: readonly GroupLine[]): { readonly lines: readonly number[]; readonly size: string }[] {
+  const owners = new Map<string, { size: string; lines: number[] }>()
+  for (const line of [...lines].sort((a, b) => a.seq - b.seq)) {
+    for (const entry of line.sizes) {
+      if (entry.quantity <= 0) continue
+      const key = `${line.colourwayId}\u0000${entry.size}`
+      const found = owners.get(key) ?? { size: entry.size, lines: [] }
+      if (!found.lines.includes(line.seq)) found.lines.push(line.seq)
+      owners.set(key, found)
+    }
+  }
+  return [...owners.values()].filter((entry) => entry.lines.length > 1).map((entry) => ({ lines: entry.lines, size: entry.size }))
+}
+// ── end vid PR-17 ──

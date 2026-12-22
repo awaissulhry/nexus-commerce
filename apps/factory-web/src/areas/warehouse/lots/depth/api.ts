@@ -88,6 +88,8 @@ export interface DepthQuery {
   /** The rows of a W1 page (B-W2b-320's read: the W2b facts of the lots a W1 view shows). */
   ids?: readonly string[] | null
   q?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -107,6 +109,7 @@ export const listLotsDepth = (api: ApiClient, query: DepthQuery, signal?: AbortS
       parentLotId: query.parentLotId,
       ids: query.ids && query.ids.length > 0 ? query.ids.join(',') : undefined,
       q: query.q?.trim(),
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit,
     }),
@@ -268,6 +271,9 @@ export type TraceReportRow = z.infer<typeof reportRowSchema>
 export const traceReports = (api: ApiClient, kind: TraceStartKind, id: string, signal?: AbortSignal) =>
   api.get('/inventory/trace/reports', { query: { kind, id }, schema: z.object({ reports: z.array(reportRowSchema) }), signal }).then((answer) => answer.reports)
 
-/** A stored file (the report, a lot document): its presigned link, opened in a new tab (files.read). */
-export const fileLink = (api: ApiClient, fileId: string): Promise<Presigned> =>
-  api.get(`/files/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
+/**
+ * A trace report's file: its presigned link, opened in a new tab (files.read). FR-1c (the brand wall): only through the trace
+ * report's own route — the generic files routes do not reach it (its maker, or a person who reaches every customer).
+ */
+export const reportFileLink = (api: ApiClient, fileId: string): Promise<Presigned> =>
+  api.get(`/inventory/trace/reports/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)

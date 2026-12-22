@@ -1,19 +1,24 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { BOOK_WORDS, CHANGE_KEYS, textOrNull, type BrandCustomerKind } from '@nexus/factory-domain/brand-book/rules'
+import { BOOK_WORDS, CHANGE_KEYS, isContactDetail, textOrNull, type BrandCustomerKind } from '@nexus/factory-domain/brand-book/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, type BookReader, type BookTx, type ChangeValue } from './access'
+import { asMoney } from '@nexus/factory-domain/money/marked'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { appClock } from '../../platform/portal/tasks/clock'
+import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, withShares, type BookReader, type BookTx, type ChangeValue } from './access'
 import { customerViewOf, factsOf, freeOrdersOf, namesOfPeople, readCustomer, readCustomers, type CustomerRow, type RecordType } from './views'
+import { bookShown, bookTerms, cityIndex } from './bar' // N33 F2
 
 /**
  * Your customers (owr-s3-1, steps 1 and 3; plan/S3-book-contract.md § 2–4, § 6; prototype crm.js custPage, payPage, ccNew, ccSet,
  * ccBin, ccBack, ccBulkKind; rec.js ccBody):
  *
- *   GET  /portal/brand-book?archive=0|1               the book: the customers in use (or the archive) with their contacts, addresses,
+ *   GET  /portal/brand-book?archive=0|1&f=&f2=        the book: the customers in use (or the archive) with their contacts, addresses,
  *                                                     links, orders and (price grain) payments and money; the archive's count; the
- *                                                     orders no customer has yet ("Link an order…") — ONE read for both grids
+ *                                                     orders no customer has yet ("Link an order…") — ONE read for both grids. N33 F2:
+ *                                                     only the customers Your customers' bar (`f`) and Payments' (`f2`) keep, and what
+ *                                                     their chips, tiles and Totals row count (./bar.ts)
  *   GET  /portal/brand-book/customers/:id             one customer (its page), the free orders, its own history (newest first, ≤ 50)
  *   GET  /portal/brand-book/for-order                 "For your customer" of one order (S2's doors)
  *   POST /portal/brand-book/customers                 "Type a name to add a customer" (its first contact carries the name, as ccNew)
@@ -37,6 +42,10 @@ const HISTORY_SHOWN = 50
 
 const jsonValue = (value: Prisma.JsonValue | null): ChangeValue => (typeof value === 'string' || typeof value === 'number' ? value : null)
 
+/** A history line's values; N22: a line about a contact, an address or a delivery says what changed, not the details, to who does not see them. */
+const valuesShown = (reader: BookReader, change: { readonly what: string; readonly before: Prisma.JsonValue | null; readonly after: Prisma.JsonValue | null }) =>
+  !reader.seesEndCustomers && isContactDetail(change.what) ? { before: null, after: null } : { before: jsonValue(change.before), after: jsonValue(change.after) }
+
 /** The currency of the book's amounts: its orders' (the first link's), else euro. */
 const currencyOf = (rows: readonly CustomerRow[]): string => rows.flatMap((row) => row.orders)[0]?.currency ?? 'EUR'
 
@@ -44,7 +53,7 @@ const currencyOf = (rows: readonly CustomerRow[]): string => rows.flatMap((row) 
 export async function customerOut(reader: BookReader, client: Client, customerId: string) {
   const row = isUuid(customerId) ? await readCustomer(client, customerId) : null
   if (!row) throw new NotFoundError(reader.say(BOOK_WORDS.notFound))
-  return customerViewOf(row, await factsOf(client, [row]), reader.seesPrices)
+  return customerViewOf(row, await factsOf(client, [row]), reader)
 }
 
 /** `{ customer }`: the answer of most writes. */
@@ -54,17 +63,29 @@ const mayOf = (reader: BookReader) => ({ manage: reader.mayManage, money: reader
 
 // ---- reads ------------------------------------------------------------------------------------------------------------------
 
-/** GET /portal/brand-book?archive=0|1 (see the module's head). */
-export async function readBook(app: FastifyInstance, request: FastifyRequest, query: { readonly archive: '0' | '1' }) {
+/** GET /portal/brand-book?archive=0|1&f=&f2= (see the module's head). */
+export async function readBook(app: FastifyInstance, request: FastifyRequest, query: { readonly archive: '0' | '1'; readonly f?: string | undefined; readonly f2?: string | undefined }) {
   const reader = await openBook(app, request)
+  // N33 F2: the bars' terms first (400 a field the list does not know; 403 a money field without the price grain), before any row is read.
+  const terms = bookTerms(reader.actor, query)
+  const today = businessDate(appClock(app).now())
   return reader.scoped(async (client) => {
     const all = await readCustomers(client)
     const shown = all.filter((row) => (query.archive === '1' ? row.archivedAt !== null : row.archivedAt === null))
     const facts = await factsOf(client, shown)
+    // The bars keep the VIEWS: every wall (money, contact details) is applied before a row is tested.
+    const bar = bookShown(
+      shown.map((row) => customerViewOf(row, facts, reader)),
+      terms,
+      today,
+      cityIndex(all, reader.seesEndCustomers),
+      reader.seesPrices,
+    )
     return {
       currency: currencyOf(all),
       archived: all.filter((row) => row.archivedAt !== null).length,
-      customers: shown.map((row) => customerViewOf(row, facts, reader.seesPrices)),
+      customers: bar.rows,
+      counts: { kinds: bar.counts.kinds, pay: bar.counts.pay ? asMoney('price', bar.counts.pay) : undefined },
       free: await freeOrdersOf(client, reader.companyId),
       may: mayOf(reader),
     }
@@ -86,9 +107,9 @@ export async function readOneCustomer(app: FastifyInstance, request: FastifyRequ
     const names = await namesOfPeople(client, changes.map((change) => change.byId))
     return {
       currency: currencyOf([row]),
-      customer: customerViewOf(row, await factsOf(client, [row]), reader.seesPrices),
+      customer: customerViewOf(row, await factsOf(client, [row]), reader),
       free: await freeOrdersOf(client, reader.companyId),
-      history: changes.map((change) => ({ id: change.id, what: change.what, before: jsonValue(change.before), after: jsonValue(change.after), isMoney: change.isMoney, byName: names.get(change.byId) ?? null, at: toUtcIso(change.at) })),
+      history: changes.map((change) => ({ id: change.id, what: change.what, ...valuesShown(reader, change), isMoney: change.isMoney, byName: names.get(change.byId) ?? null, at: toUtcIso(change.at) })),
       may: mayOf(reader),
     }
   })
@@ -102,7 +123,8 @@ export async function readOneCustomer(app: FastifyInstance, request: FastifyRequ
  * (the book page shows the acceptance screen). The right, the partner scope and the office preview's refusal are bookReader's, as before.
  */
 export async function customerForOrder(app: FastifyInstance, request: FastifyRequest, query: { readonly salesOrderId?: string | undefined; readonly requestId?: string | undefined }) {
-  const reader = bookReader(app, request)
+  // N22 (session 6): a designer's card names the customer; its contact details when the Admin shares them always or with this order.
+  const reader = await withShares(bookReader(app, request), query)
   if (!(await agreementAccepted(reader))) return { open: false, customer: null, linkId: null, may: mayOf(reader) }
   return reader.scoped(async (client) => {
     // The records that stand for this order: the order and the Draft or Sent order it came from (a link may name either).

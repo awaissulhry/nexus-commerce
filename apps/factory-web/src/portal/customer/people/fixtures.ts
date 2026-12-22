@@ -10,6 +10,10 @@ import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { Colleague } from '../../shared/account/api'
 import { colleagueRows, inviteProblems, type InviteDraft } from '../../shared/account/model'
 import type { PeopleDialog, RoleChoice } from '../../shared/account/view/PeopleDialogs'
+import type { DesignerShares } from '../designers/api' // N22 (session 6)
+import { SHARED, sharesOf } from '../designers/fixtures' // N22
+import { heldOf, shareRowsOf } from '../designers/model' // N22
+import type { DesignerSharesCardModel } from '../designers/view/DesignerSharesCard' // N22
 import { factoryRowsOf } from './model'
 import { PeopleCase, type PeopleCaseBuilder } from './view/PeopleCase'
 import type { PeopleViewModel } from './view/PeopleView'
@@ -127,6 +131,21 @@ const FACTORY = {
   ],
 }
 
+// N22 (session 6): the card "What designers see", as the Admin and as a colleague reads it.
+const designersOf = (admin: boolean, shares: DesignerShares): DesignerSharesCardModel => {
+  const admins = admin ? [] : ['Anna Esempio']
+  return {
+    state: 'ready',
+    rows: shareRowsOf(shares),
+    names: { yours: ['Dario Finto'], factory: ['Dina Prova'] },
+    admins,
+    mayManage: admin,
+    held: heldOf({ mayManage: admin, preview: false, offline: false, saving: false, admins }),
+    failed: null,
+    history: shares.history,
+  }
+}
+
 /** The organisation's admin, everything read. */
 function page(locale: Locale, over: Partial<PeopleViewModel> = {}): PeopleViewModel {
   return {
@@ -156,6 +175,10 @@ export const designScreen = defineDesignScreen<PeopleCaseBuilder>({
     { id: 'change-invited', label: 'The Change window of an invited person: send again, withdraw', model: people((locale) => page(locale, { change: id(5) })) },
     { id: 'change-yourself', label: 'Your own Change window: every act held ("not for yourself")', model: people((locale) => page(locale, { change: ME })) },
     { id: 'colleague', label: 'A colleague (not the admin)', model: people((locale) => page(locale, { colleagues: colleaguesOf(locale, PEOPLE, false), inviteHeld: words(locale)('held.adminInvites', { names: 'Anna Esempio' }) }), (locale) => words(locale)('held.adminInvites', { names: 'Anna Esempio' })), note: 'Names, roles and what each does only; "Your admin is Anna Esempio"; Invite held with who can.' },
+    // N22 (session 6): "What designers see" above the lists.
+    { id: 'designers', label: 'What designers see: everything hidden (the Admin)', model: people((locale) => page(locale, { designers: designersOf(true, sharesOf()) })), note: 'Prices · delivery and billing addresses · the customers’ details, each with “Always share”.' },
+    { id: 'designers-shared', label: 'What designers see: addresses always shared', model: people((locale) => page(locale, { designers: designersOf(true, SHARED) })) },
+    { id: 'designers-colleague', label: 'What designers see, as a colleague reads it', model: people((locale) => page(locale, { colleagues: colleaguesOf(locale, PEOPLE, false), designers: designersOf(false, sharesOf({ mayManage: false })) })), note: 'Read only: the switches keep their place and say who can.' },
     { id: 'loading', label: 'Loading', model: people((locale) => page(locale, { colleagues: { ...colleaguesOf(locale, PEOPLE, true), state: 'loading', rows: [] }, inviteHeld: words(locale)('held.loading'), factory: null }), (locale) => words(locale)('held.loading')) },
     { id: 'error', label: 'The list failed', model: people((locale) => page(locale, { colleagues: { ...colleaguesOf(locale, PEOPLE, true), state: 'error', rows: [] } })), note: 'The problem in our words + Try again; a failed read is never drawn as empty.' },
     { id: 'empty', label: 'Only you so far', model: people((locale) => page(locale, { colleagues: colleaguesOf(locale, [PEOPLE[0]!], true) })), note: '"Only you so far." + Invite a colleague.' },
@@ -200,7 +223,7 @@ export const designScreen = defineDesignScreen<PeopleCaseBuilder>({
           { id: id(5), name: 'Sara Campione' },
         ],
         state: 'ready',
-        summary: { open: 1, assigned: 0, alone: [{ label: 'INV-2026-0042', words: locale === 'it' ? 'Paga la fattura INV-2026-0042' : 'Pay invoice INV-2026-0042' }], options: [] },
+        summary: { open: 1, assigned: 0, alone: [{ label: 'INV-2026-0042', words: locale === 'it' ? 'Pagate la fattura INV-2026-0042' : 'Pay invoice INV-2026-0042' }], options: [] },
         choice: '',
         busy: false,
         failed: null,

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
+import { DRAFT_NS, DraftDoorProvider } from '../../../../lib/order-draft/words' // N22 (session 6)
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import type { FrameDoor } from '../../../_shared/record-frame/model'
@@ -50,8 +51,8 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
   // designer does not follow it (the band's withDesigner).
   it('the People head draws the order page\'s ONE PeopleDoors (+ Add people, the designer button until the designer is on), before the card\'s ⓘ', () => {
     const view = read('./view/DraftOverview.tsx')
-    // owr-s2-fl4 (pin moved): + RestrictDoor (full list row 10)
-    expect(view).toContain("import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts'")
+    // owr-s2-fl4 (pin moved): + RestrictDoor (full list row 10); N32 (owner round 2026-12-17, pin moved): the text card went (MessageSection)
+    expect(view).toContain("import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts'")
     // owr-s2-42 item 3 (pin moved): a Sent order in the office's chat panel opens the confirmed order's door (the chat info); a Draft, the Followers.
     expect(view).toContain('const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))')
     // owr-s2-f1 (pin moved, finish row 3): + the ONE press (onGive) and its state (give)
@@ -84,6 +85,17 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
 
 // owr-s2-fl4 (pins moved; the full list row 10, the Owner's yes 2026-12-02; prototype rec.js:117): a Draft / Sent order has its own
 // restriction now (POST /sales/order-requests/:id/restrict, carried at Confirm) — the door only where the page gives `restrict`.
+// N22 (owner round 2026-12-17, session 6): the brand does not share its addresses with the designers.
+describe('N22 — a Draft / Sent order whose addresses are hidden from this reader', () => {
+  it('Order facts says "Hidden by the customer" at Ship to; without the mark nothing is said', () => {
+    // the page draws it inside the office's door (OfficeDraftPage): the words are the office's
+    const html = (node: ReactElement) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'orders', DRAFT_NS]) }, node))
+    const office = (children: ReactElement) => createElement(DraftDoorProvider, { door: 'office', children })
+    expect(html(office(createElement(DraftOverview, { ...base, record: { ...record, addresses: [], addressesHidden: true }, people: [] })))).toContain('Hidden by the customer')
+    expect(html(office(createElement(DraftOverview, { ...base, people: [] })))).not.toContain('Hidden by')
+  })
+})
+
 describe('owr-s2-38 step 1 → owr-s2-fl4 — "Restrict on the floor" on a Draft / Sent order', () => {
   it('no `restrict` given (not read, or not this reader\'s): no door, and On the floor says the department sees it', () => {
     const out = html(createElement(DraftOverview, { ...base, people: [] }))

@@ -1,5 +1,8 @@
-import { RULE_KINDS, type AlertSeverity, type RuleKind } from '@nexus/factory-domain/alerts/kinds'
+import { RULE_KINDS, type AlertSeverity } from '@nexus/factory-domain/alerts/kinds'
 import { ALERT_TILES, type AlertTile, type AlertVerb } from '@nexus/factory-domain/alerts/rules'
+import { ALERT_FILTERS, ALERT_TILE_SAYS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, withoutField, withOlder } from '../../../list-frame/filters/model'
 import type { ListKey } from '../../../list-frame/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
@@ -13,9 +16,10 @@ import type { AlertDetail, AlertHistoryEntry, AlertItem, AlertPerson, AlertTileC
 /**
  * Home › Alerts (SCR-234; design home.alerts, W2a; ANA-036): the ONE view model the page draws and its pure rules. The
  * alerts, their tiles and what a person may do with each come from the API (B-W2a-33: an alert is behind alerts.view AND its
- * record's own view permission); the web adds the address (`?tile` `?severity` `?kind` `?q` `?open` `?rule`), the
+ * record's own view permission); the web adds the address (`?tile` `?f` `?q` `?open` `?rule`), the
  * selection and its bulk acknowledge, each alert said from its phrase in the reader's language, the keys and where each
- * row opens. "For me" and "unassigned" are the only filters about people (Statuto art. 4: never another person).
+ * row opens. Whose an alert is now is a field of the bar (N33, the Owner's plan: a person
+ * only as the owner of a case); no figure about a person, no count per person (Statuto art. 4).
  */
 
 export const NAMESPACE = 'home-alerts'
@@ -24,8 +28,8 @@ export const SEVERITY_ORDER: readonly AlertSeverity[] = Object.freeze(['CRITICAL
 
 export interface AlertsControls {
   readonly tile: AlertTile | null
-  readonly severity: AlertSeverity | null
-  readonly kind: RuleKind | null
+  /** N33: the filter bar. */
+  readonly f: string
   readonly q: string
   /** The alert whose popup is open (`?open=`). */
   readonly open: string | null
@@ -38,9 +42,8 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null | unde
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): AlertsControls {
   return {
     tile: oneOf(ALERT_TILES, params?.get('tile')),
-    severity: oneOf(SEVERITY_ORDER, params?.get('severity')),
-    // `ruleKind` too: an API list's own filter (lib/records LIST_PAGES '/alerts').
-    kind: oneOf(RULE_KINDS, params?.get('kind') ?? params?.get('ruleKind')),
+    // Older links' `severity`, `kind` (and `ruleKind`, an API list's own filter: lib/records LIST_PAGES '/alerts') are read into the bar.
+    f: withOlder(ALERT_FILTERS, termOfAddress(params), { severity: oneOf(SEVERITY_ORDER, params?.get('severity')), kind: oneOf(RULE_KINDS, params?.get('kind') ?? params?.get('ruleKind')) }),
     q: params?.get('q') ?? '',
     open: params?.get('open') || null,
     rule: params?.get('rule') || null,
@@ -51,8 +54,7 @@ export function controlsOf(params: { get(name: string): string | null } | null |
 export function alertsAddress(controls: AlertsControls): string {
   const query = new URLSearchParams()
   if (controls.tile) query.set('tile', controls.tile)
-  if (controls.severity) query.set('severity', controls.severity)
-  if (controls.kind) query.set('kind', controls.kind)
+  if (controls.f) query.set('f', controls.f)
   if (controls.q.trim()) query.set('q', controls.q.trim())
   if (controls.open) query.set('open', controls.open)
   if (controls.rule) query.set('rule', controls.rule)
@@ -60,8 +62,13 @@ export function alertsAddress(controls: AlertsControls): string {
   return text ? `?${text}` : ''
 }
 
-/** Any filter of the list set (the empty list then offers to clear them). */
-export const filtered = (controls: Pick<AlertsControls, 'tile' | 'severity' | 'kind' | 'q'>): boolean => controls.tile !== null || controls.severity !== null || controls.kind !== null || controls.q.trim() !== ''
+/** N33: the bar changed. A field the pressed tile says itself (Critical: the severity) takes the tile's place. */
+export const barPicked = (tile: AlertTile | null, f: string): Pick<AlertsControls, 'f' | 'tile'> => ({ f, tile: tile && ALERT_TILE_SAYS[tile].some((field) => readTerm(ALERT_FILTERS, f, () => true).asks.has(field)) ? null : tile })
+/** A tile pressed takes what it says itself out of the bar; pressed again, it clears. */
+export const tilePicked = (tile: AlertTile | null, f: string): Pick<AlertsControls, 'f' | 'tile'> => ({ tile, f: tile ? ALERT_TILE_SAYS[tile].reduce(withoutField, f) : f })
+
+/** A tile or a search set (the empty list then offers to clear them; under the bar the frame says it). */
+export const filtered = (controls: Pick<AlertsControls, 'tile' | 'q'>): boolean => controls.tile !== null || controls.q.trim() !== ''
 
 /** A row as the page draws it: the API's alert, its popup's address and its record's. */
 export interface AlertRow extends AlertItem {

@@ -25,7 +25,6 @@ import {
   EMPTY_ADDRESS,
   EMPTY_ISSUE,
   EMPTY_ITEM,
-  gapRowsFor,
   issueBodyOf,
   issuedByText,
   issueHeld,
@@ -59,13 +58,13 @@ const NOW = new Date('2026-11-05T09:12:00.000Z')
 
 describe('ppe: the address, the tiles, who may do what', () => {
   it('keeps the lens, its filters and every dialog in the address; an unknown word falls back', () => {
-    const address = addressOf(params('view=issues&signed=notSigned&person=p1&ppe=i1&from=2026-10-01&to=2026-10-31&q=scarpe&void=l1'))
-    expect(address).toMatchObject({ view: 'issues', signed: 'notSigned', person: 'p1', ppe: 'i1', from: '2026-10-01', to: '2026-10-31', q: 'scarpe', void: 'l1' })
+    const address = addressOf(params('view=issues&signed=notSigned&person=p1&ppe=0f6c1d1e-0000-4000-8000-000000000001&from=2026-10-01&to=2026-10-31&q=scarpe&void=l1'))
+    expect(address).toMatchObject({ view: 'issues', signed: 'notSigned', person: 'p1', f: 'ppe:0f6c1d1e-0000-4000-8000-000000000001;date>=2026-10-01;date<=2026-10-31', q: 'scarpe', void: 'l1' })
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
     expect(addressOf(params('view=x&show=y&signed=z&status=w&from=yesterday'))).toEqual(EMPTY_ADDRESS)
     // Another lens starts without the last lens's words; a lens's own filters are written only for it.
-    expect(withAddress(address, { view: 'catalogue' }).q).toBe('')
-    expect(addressText({ ...EMPTY_ADDRESS, view: 'gaps', signed: 'voided', show: 'replace', role: 'r1' })).toBe('?show=replace&role=r1')
+    expect(withAddress(address, { view: 'catalogue' })).toMatchObject({ q: '', f: '' })
+    expect(addressText({ ...EMPTY_ADDRESS, view: 'gaps', signed: 'voided', show: 'replace', f: 'ppe:i1' })).toBe('?show=replace&f=ppe%3Ai1')
     expect(addressText({ ...EMPTY_ADDRESS, issue: 'new' })).toBe('?issue=new')
   })
 
@@ -101,11 +100,6 @@ describe('ppe: the address, the tiles, who may do what', () => {
 })
 
 describe('ppe: the lenses', () => {
-  it('Gaps: the API answers missing or all; Replacements due are the all rows with a unit past its life', () => {
-    expect(gapRowsFor(GAPS_EVERYONE, 'replace').map((row) => row.employee.id)).toEqual([GAP_SARA.employee.id])
-    expect(gapRowsFor(GAPS_EVERYONE, 'all')).toHaveLength(GAPS_EVERYONE.length)
-  })
-
   it('Issues: the receipts of the chosen lines, each once; the giver hidden behind the gate says "a worker"', () => {
     expect(receiptsOfLines(ISSUES, [ISSUES[1]!.id, ISSUES[2]!.id, ISSUES[3]!.id])).toEqual([ISSUES[1]!.receiptId, ISSUES[3]!.receiptId])
     const words = { worker: 'a worker', none: '—' }

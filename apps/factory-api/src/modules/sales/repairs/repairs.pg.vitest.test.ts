@@ -497,3 +497,44 @@ describe('live: every repair event names its repair’s customer (B-SA-004b)', (
   })
 })
 // ── end B-SA-004b ──
+
+// ── PR-1d (next round 2026-12-18, cross-brand records): a repair of customer P3's garment of P1's private-label style ───────────
+// Written for the end check (not run in the PR): read through its own customer AND its style's brand; both: every customer only.
+describe("PR-1d: a repair for another customer of a garment of P1's private-label style", () => {
+  const P3 = idIn('party:P3')
+  const READS: Permission[] = ['sales.repairs.view', 'threads.read', 'files.read']
+  const styleOfP1 = async () => (await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [T]))[0]!.id
+  let repairId = ''
+
+  it("P1's and P3's limited people neither list nor open it, nor read its thread or files; the office of every customer does", async () => {
+    SESSIONS.onlyP1 = () => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: [P1] }] })
+    SESSIONS.onlyP3 = () => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: [P3] }] })
+    const made = await ok('sales', 'POST', '/sales/repairs', { companyId: companyA, partyId: P3, kind: 'REPAIR', styleId: await styleOfP1(), problem: 'MADE-UP-PR1D: the zip came off.' }, 201)
+    repairId = made.repair.id
+    await ok('sales', 'POST', `/threads/RepairOrder/${repairId}/notes`, { body: 'MADE-UP-PR1D-REPAIR-NOTE' }, 201)
+    for (const session of ['onlyP1', 'onlyP3']) {
+      expect((await call(session, 'GET', `/sales/repairs/${repairId}`)).status, session).toBe(404)
+      expect(((await ok(session, 'GET', '/sales/repairs?view=all')).repairs as Json[]).map((row) => row.id), session).not.toContain(repairId)
+      for (const url of [`/threads/RepairOrder/${repairId}`, `/threads/RepairOrder/${repairId}/timeline?kinds=message`]) {
+        const read = await call(session, 'GET', url)
+        expect(read.status, `${session} ${url}`).toBe(404)
+        expect(JSON.stringify(read.body)).not.toContain('MADE-UP-PR1D-REPAIR-NOTE')
+      }
+      expect((await ok(session, 'GET', `/files?recordType=RepairOrder&recordId=${repairId}`)).files, session).toEqual([])
+    }
+    expect((await ok('sales', 'GET', `/sales/repairs/${repairId}`)).repair.garment.style.code).toBe('SEED-JKT-02')
+    expect(JSON.stringify(await ok('sales', 'GET', `/threads/RepairOrder/${repairId}/timeline?kinds=message`))).toContain('MADE-UP-PR1D-REPAIR-NOTE')
+    // P1's own repairs of its own style stay P1's (the seed's, from its return line).
+    expect((await call('onlyP1', 'GET', `/sales/repairs/${fromRma.repair.id}`)).status).toBe(200)
+  })
+
+  it('a desk limited to P3 makes no repair of a P1 jacket: the preview shows none of it, the make is refused at the garment', async () => {
+    SESSIONS.makerP3 = () => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: REPAIRS, companies: 'all', sites: 'all', parties: [P3] }] })
+    const body = { companyId: companyA, partyId: P3, kind: 'REPAIR', styleId: await styleOfP1(), problem: 'MADE-UP-PR1D: the sleeve.' }
+    const preview = await ok('makerP3', 'POST', '/sales/repairs/preview', body)
+    expect(preview).toMatchObject({ ok: false, draft: null, garment: null, history: [] })
+    expect((preview.problems as Json[]).map((issue) => issue.path)).toContain('body/styleId')
+    expect((await refused('makerP3', 'POST', '/sales/repairs', body, 400)).issues.map((issue: Json) => issue.path)).toContain('body/styleId')
+  })
+})
+// ── end PR-1d ──

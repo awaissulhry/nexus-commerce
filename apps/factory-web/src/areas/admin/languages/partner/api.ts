@@ -29,8 +29,8 @@ export type ContactLanguage = z.infer<typeof contactLanguageSchema>
 const listAnswer = z.object({ contacts: z.array(contactLanguageSchema), nextCursor: z.string().nullable(), languages: z.array(z.enum(TEMPLATE_LANGUAGES)) })
 export type ContactLanguagesAnswer = z.infer<typeof listAnswer>
 
-export const listContactLanguages = (api: ApiClient, query: { q?: string; cursor?: string | null; limit?: number }, signal?: AbortSignal) =>
-  api.get('/templates/languages/contacts', { query: { q: query.q?.trim() || undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: listAnswer, signal })
+export const listContactLanguages = (api: ApiClient, query: { f?: string; q?: string; cursor?: string | null; limit?: number }, signal?: AbortSignal) =>
+  api.get('/templates/languages/contacts', { query: { f: query.f || undefined, q: query.q?.trim() || undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: listAnswer, signal })
 
 /** A contact's own language (null: its party's), at the version read; answers the contact's new version. */
 export async function setContactLanguage(api: ApiClient, contact: Pick<ContactLanguage, 'contactId' | 'version' | 'party'>, language: string | null): Promise<number> {

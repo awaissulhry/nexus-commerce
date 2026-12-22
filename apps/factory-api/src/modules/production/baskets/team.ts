@@ -1,7 +1,7 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
-import { NO_TEAM, NO_TEAM_ORDERS, teamNumbers } from '@nexus/factory-domain/production/baskets/board'
+import { NO_TEAM, NO_TEAM_ORDERS, teamTiles } from '@nexus/factory-domain/production/baskets/board'
 // owr-s5-15: the asks the team leader answers are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
 import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 // owr-s5-15 (W-19 (2)): the asks the team leader answers — sent to the Team leader (HelpCall.askTo), or naming nobody and theirs by the code.
@@ -19,6 +19,9 @@ import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
 import { openWorkOfWorkers } from '../terminal/timing'
+// S5 N25 + N27: today's gives on the rows, the people and the tiles.
+import { givenRowsOf, personDay } from '@nexus/factory-domain/production/dispatch/hand'
+import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -37,7 +40,7 @@ import { voicesOf } from './handover-voice-read'
  *               site (as floornotes/asks.ts reads a worker's team)
  *   baskets     the bundles of the orders the team has an open OrderTeam row of (a row naming baskets: those only); before
  *               the office gives the team an order (S3 fills OrderTeam), an honest-empty answer with a sentence
- *   numbers     Working · Waiting · Late · Problem of the TEAM's baskets (factory-domain production/baskets/board teamNumbers;
+ *   numbers     Working · Given · Waiting · Late · Problem of the TEAM's baskets (factory-domain production/baskets/board teamTiles;
  *               never one person's count)
  *   forYou      the open problems and asks on the team's baskets and the line's newest handover note; owr-s5-14: only the asks the
  *               team leader answers (askTo TEAM_LEADER), each call's line with its call (code, state, minutes, who asked where the site
@@ -46,6 +49,9 @@ import { voicesOf } from './handover-voice-read'
  *               note (the worker's home's rule, ./home.ts) — the leader's home reads only this read, so she never saw it
  *   people      "Who has what": the team's people and the basket they hold now (the open stretch at its step) — a name only
  *               where the site names workers (scanSubject WORKER); a site that records stations names nobody and holds none
+ *               S5 N25 (G7): + the codes they work on and were given today, whether and when they signed in today (never a count)
+ *   givenTo     S5 N25 (G1): each row says who it was given to today (a DispatchAssignment of today naming it, or of the whole step it
+ *               stands at: dispatch/gives.ts) until they or someone works it to the next step
  *   missing     how many of the team are not signed in on any device now (a number, never who); owb-fl-lm4: the leader's own
  *               number for today once set (TeamDayMissing, − / + on the Team card), with `missingSet`
  *   ask         owb-fl-lm4: the team's open "Ask the office for help" (its kind and when), or null — the card then says
@@ -97,7 +103,7 @@ export async function teamHome(caller: CommandCaller) {
   // worker's home reads it.
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db) => {
-    const zero = { working: 0, waiting: 0, late: 0, problem: 0 }
+    const zero = { working: 0, given: 0, waiting: 0, late: 0, problem: 0 }
     const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false }
     const team = await leaderTeam(db, context, now)
     if (!team) return { team: null, empty: NO_TEAM, numbers: zero, ...nothing }
@@ -123,6 +129,12 @@ export async function teamHome(caller: CommandCaller) {
     const signedIn = new Set(
       (await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, endedAt: null, endsAt: { gt: now }, idleExpiresAt: { gt: now } }, select: { workerId: true } })).map((row) => row.workerId),
     )
+    // S5 N25 (G7): signed in on a device today (still or not), only where the site names workers.
+    const sessionsToday = subject === 'WORKER' ? await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, OR: [{ startedAt: { gte: dayStart } }, { endedAt: null, endsAt: { gt: now } }] }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], select: { workerId: true, startedAt: true } }) : null
+    const cameToday = sessionsToday ? new Set(sessionsToday.map((row) => row.workerId)) : null
+    // The first sign-in of today ("signed in 07:58"); a session of before today names no time.
+    const firstIn = new Map<string, Date>()
+    for (const row of sessionsToday ?? []) if (row.startedAt.getTime() >= dayStart.getTime() && !firstIn.has(row.workerId)) firstIn.set(row.workerId, row.startedAt)
     const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
     // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
     const shown = missingShown((await missingTodayOf(db, [team.id], today)).get(team.id), counted)
@@ -139,11 +151,21 @@ export async function teamHome(caller: CommandCaller) {
     // Done today are counted from these.
     const facts = await onlyTeamBaskets(db, team.id, rows, reached)
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
+    // S5 N25 (G1): who each basket was given to today.
+    const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
+    // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
+    const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
-    const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId)]) : new Map<string, string>()
+    const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId), ...[...givenTo.values()].map((row) => row.workerId), ...[...since.values()].map((row) => row.byWorkerId)]) : new Map<string, string>()
     const workerOf = (fact: (typeof facts)[number]) => {
       const name = fact.workerId && fact.state !== 'WAITING' ? (names.get(fact.workerId) ?? null) : null
       return name ? { name, mine: fact.workerId === context.actorId } : null
+    }
+    const givenNameOf = (bundleId: string) => {
+      const row = givenTo.get(bundleId)
+      const name = row?.workerId ? (names.get(row.workerId) ?? null) : null
+      const when = since.get(bundleId)
+      return row && name ? { name, mine: row.workerId === context.actorId, assignmentId: row.id, version: row.version, wholeStep: row.bundleIds.length === 0, at: when ? toUtcIso(when.at) : null, by: when?.byWorkerId ? (names.get(when.byWorkerId) ?? null) : null } : null
     }
     const heads = await orderHeadsOf(db, facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))
     const byOrder = new Map<string | null, typeof facts>()
@@ -152,7 +174,7 @@ export async function teamHome(caller: CommandCaller) {
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
       picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null,
-      baskets: baskets.filter((fact) => !fact.ready).map((fact) => rowOf(fact, pictures, workerOf(fact))),
+      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId) })),
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
       due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,
@@ -235,20 +257,27 @@ export async function teamHome(caller: CommandCaller) {
         if (open.some((entry) => !ours.has(entry.bundleId))) elsewhere.add(worker.id)
       }
     }
+    // S5 N25 (G7): the codes of each person's day (factory-domain dispatch/hand personDay), never a count.
+    const dayBaskets = facts.map((fact) => ({ bundleId: fact.bundleId, code: fact.code, holderId: fact.state === 'WAITING' ? null : fact.workerId, givenTo: givenTo.get(fact.bundleId)?.workerId ?? null }))
     const people = workers.map((worker, index) => {
       const held = heldOf(worker.id)
+      const own = subject === 'WORKER' ? personDay(worker.id, dayBaskets, cameToday?.has(worker.id) ?? false) : null
       return {
         key: subject === 'WORKER' ? worker.id : `member-${index + 1}`,
         name: subject === 'WORKER' ? (names.get(worker.id) ?? null) : null,
         holds: held ? { bundleId: held.bundleId, code: held.code } : null,
         elsewhere: elsewhere.has(worker.id),
+        working: own ? [...own.working] : [],
+        given: own ? [...own.given] : [],
+        signedIn: own ? own.signedIn : null,
+        signedInAt: firstIn.has(worker.id) ? toUtcIso(firstIn.get(worker.id)!) : null,
       }
     })
 
     return {
       team: teamLook,
       empty: facts.length === 0 ? NO_TEAM_ORDERS : null,
-      numbers: teamNumbers(facts.map((fact) => ({ state: fact.state, late: fact.late !== null, problem: fact.problem !== null, ready: fact.ready }))),
+      numbers: teamTiles(facts.map((fact) => ({ state: fact.state, late: fact.late !== null, problem: fact.problem !== null, ready: fact.ready, given: givenTo.has(fact.bundleId) }))),
       forYou,
       orders,
       people,

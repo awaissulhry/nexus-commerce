@@ -735,6 +735,41 @@ describe('GET /parties: the order, the work terms and the tax mode in force (B-C
     const second = await list('sales', `taxMode=EU_B2B&status=ALL&limit=1&cursor=${first.nextCursor}`)
     expect([...codes(first), ...codes(second)]).toEqual(codes(eu).slice(0, 2))
     expect([first.count, second.count, first.sortedBy]).toEqual([eu.count, eu.count, 'code'])
+    // N33: the filter bar says the same of its Tax mode (one or several), on the list and on its count.
+    expect(codes(await list('sales', 'f=taxMode:IT_B2B&status=ALL&limit=200'))).toEqual(codes(italian))
+    const both = await list('sales', 'f=taxMode:IT_B2B,EU_B2B&status=ALL&limit=200')
+    expect(codes(both)).toEqual([...codes(italian), ...codes(eu)].sort())
+    expect(both.count).toBe(both.parties.length)
+  })
+
+  it('N33: the filter bar narrows inside the wall; a status of the bar looks in every row; a field without its right is refused (403), a wrong one is a 400', async () => {
+    const every = await list('viewer', 'role=CUSTOMER,BRAND&status=ALL&limit=200')
+    const german = await list('viewer', 'role=CUSTOMER,BRAND&status=ALL&limit=200&f=country:DE')
+    expect(codes(german)).toEqual((every.parties as Json[]).filter((row) => row.country === 'DE').map((row) => row.code))
+    expect((await list('viewer', 'role=CUSTOMER,BRAND&limit=200&f=status:BLOCKED,ARCHIVED')).parties.map((row: Json) => row.code)).toEqual((every.parties as Json[]).filter((row) => row.status === 'BLOCKED' || row.status === 'ARCHIVED').map((row) => row.code))
+    // Limited to some customers: never a row outside them, whatever the bar asks.
+    const own = codes(await list('oneCustomer', 'status=ALL&limit=200'))
+    expect(codes(await list('oneCustomer', 'f=status:PROSPECT,ACTIVE,BLOCKED,ARCHIVED&limit=200'))).toEqual(own)
+    for (const [term, status] of [['work:NEEDS_US', 403], ['overdue:true', 403], ['status:LOST', 400], ['brand:X', 400]] as const) expect((await call('viewer', 'GET', `/parties?f=${term}`)).statusCode, term).toBe(status)
+  })
+
+  it('N33: the Suppliers list has its own filter bar, by the roles asked: the kind of supplier, its documents, and choices of suppliers only', async () => {
+    const roles = 'role=SUPPLIER,SUBCONTRACTOR,CARRIER&limit=200'
+    const every = await list('viewer', `${roles}&status=ALL`)
+    const kinds = new Map((await admin<{ id: string; kinds: string[] }>(`SELECT id, "supplierKinds"::text[] AS kinds FROM "Party"`)).map((row) => [row.id, row.kinds]))
+    const tanneries = (every.parties as Json[]).filter((row) => kinds.get(row.id)?.includes('TANNERY')).map((row) => row.code)
+    expect(codes(await list('viewer', `${roles}&status=ALL&f=supplierKind:TANNERY`))).toEqual(tanneries)
+    const summary = new Map(((await call('viewer', 'GET', '/purchasing/suppliers/documents-summary')).json().suppliers as Json[]).map((row) => [row.partyId, row]))
+    for (const [state, field] of [['EXPIRING', 'expiring'], ['EXPIRED', 'expired'], ['MISSING', 'missing']] as const) {
+      const found = await list('viewer', `${roles}&status=ALL&f=documents:${state}`)
+      expect(codes(found), state).toEqual((every.parties as Json[]).filter((row) => (summary.get(row.id)?.[field] ?? 0) > 0).map((row) => row.code))
+      expect(found.count).toBe(found.parties.length)
+    }
+    // A customer's field is no field of Suppliers, and the other way round.
+    expect((await call('viewer', 'GET', `/parties?${roles}&f=work:NEEDS_US`)).statusCode).toBe(400)
+    expect((await call('viewer', 'GET', '/parties?role=CUSTOMER,BRAND&f=supplierKind:TANNERY')).statusCode).toBe(400)
+    const countries = (await call('viewer', 'GET', '/list-filters/purchasing.suppliers/country')).json().choices as Json[]
+    expect(countries.map((choice) => choice.value).sort()).toEqual([...new Set((every.parties as Json[]).map((row) => row.country))].sort())
   })
 
   it('sort=name: A–Z by trade name, else legal name (letter case aside), then code; page by page with limit=1 is the one page', async () => {

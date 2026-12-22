@@ -89,10 +89,7 @@
     }
   },
   "filter": {
-    "severity": "Gravità",
-    "anySeverity": "Qualsiasi gravità",
-    "kind": "Cosa controlla",
-    "anyKind": "Qualsiasi regola"
+    "kind": "Cosa controlla"
   },
   "table": {
     "title": "Avvisi aperti",
@@ -136,7 +133,8 @@
     "ACKNOWLEDGED": "Preso in carico",
     "RESOLVED": "Risolto",
     "CLEARED": "Chiuso dal sistema",
-    "snoozed": "Rimandato fino a {date}"
+    "snoozed": "Rimandato fino a {date}",
+    "snoozedOnly": "Rimandato"
   },
   "bulk": {
     "acknowledge_one": "Prendi in carico {count}",
@@ -227,7 +225,7 @@
     "me": "Io ({name})",
     "nobody": "Nessuno (riprendilo)",
     "noPeople": "Nessun altro può ricevere questo avviso.",
-    "told": "Viene avvisato con la campanella.",
+    "told": "Riceve un avviso sulla campanella.",
     "pickFirst": "Scegli prima una persona.",
     "same": "È già suo.",
     "go": "Assegna",

@@ -1,4 +1,6 @@
 import type { z } from 'zod'
+import type { OpenBridgeBody } from './bridge/model'
+import type { Bridge, FloorPick, FloorQuestion, FloorRoom, OpenBridgeAnswer } from './bridge/schemas'
 import type { ChatDoor } from './door'
 import type { ChatCount, ChatKey, ChatTab, ChatTarget, ConversationRow, Conversations, Face } from './model'
 import type { deleteAnswerSchema, groupAnswerSchema, GROUP_ICONS, GROUP_TONES, infoSchema, mediaSchema, peopleSchema, personSchema, searchSchema, thumbnailsSchema } from './schemas'
@@ -62,6 +64,28 @@ export interface ChatPanelApi {
   person(personKey: string, signal?: AbortSignal): Promise<PersonAnswer>
   /** Office only: the New group's Customer select (today's parties list). Absent on the portal. */
   customers?(q: string, signal?: AbortSignal): Promise<{ id: string; name: string }[]>
+  /** Office only (session 5, N23 N24): the chats with the floor, the rooms the floor reads and its questions. Absent on the portal. */
+  readonly floor?: ChatFloorApi
+}
+
+/** Session 5 of the Owner round 2026-12-17: the office's routes about the floor (fa platform/threads/chat/bridges.ts, floor-rooms.ts). */
+export interface ChatFloorApi {
+  /** The floor people of the customer's company, the ones who lead a team first. */
+  pickList(partyId: string, signal?: AbortSignal): Promise<{ people: FloorPick[] }>
+  /** `idempotencyKey`: one for each window, so a second press gets the first chat and never a second one. */
+  open(body: OpenBridgeBody, idempotencyKey: string): Promise<OpenBridgeAnswer>
+  read(groupId: string, signal?: AbortSignal): Promise<Bridge>
+  add(groupId: string, people: readonly { readonly workerId: string; readonly shownName: string }[]): Promise<Bridge>
+  takeOut(groupId: string, memberId: string): Promise<Bridge>
+  /** Close the chat, open it again (who opened it, or the owner). */
+  setStatus(groupId: string, status: 'OPEN' | 'CLOSED', version: number): Promise<void>
+  /** "Show to the brand" · "Show to the floor" on a waiting paper (the file's version as read): this one step, nothing else of its sharing. */
+  showFile(groupId: string, fileId: string, to: 'brand' | 'floor', version: number): Promise<void>
+  /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through: that one step back. */
+  hideFile(groupId: string, fileId: string, from: 'brand' | 'floor', version: number): Promise<void>
+  rooms(signal?: AbortSignal): Promise<{ rooms: FloorRoom[] }>
+  openRoom(body: { readonly teamId: string } | { readonly siteId: string }): Promise<{ recordType: 'FloorRoom' | 'TeamRoom'; recordId: string }>
+  questions(signal?: AbortSignal): Promise<{ rows: FloorQuestion[]; count: number; complete: boolean }>
 }
 
 /** What every slot of cp/slots.ts takes. */

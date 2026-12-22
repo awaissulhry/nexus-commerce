@@ -8,6 +8,7 @@ import {
   attachDocumentContract,
   blockContract,
   clearHoldContract,
+  countLotsContract,
   getLotContract,
   getSettingsContract,
   listLotsContract,
@@ -23,7 +24,7 @@ import {
 import { blockLot, clearHold, rejectLot, releaseLot, unblockLot } from './decisions'
 import { announceDocument, attachDocument } from './documents'
 import { manifest } from './manifest'
-import { listLots } from './lots'
+import { countLots, listLots } from './lots'
 import { getLot, listDocuments, listResults, releaseCheck } from './read'
 import { announceReport, recordResult } from './results'
 import { getQualitySettings, saveQualitySettings } from './settings'
@@ -37,6 +38,8 @@ import { getQualitySettings, saveQualitySettings } from './settings'
  */
 export default defineRoutes('quality.lab', manifest, async (app) => {
   app.get('/quality/lots', { schema: listLotsContract }, async (request) => listLots(request, { ...request.query, onHold: request.query.onHold === 'true' }))
+
+  app.get('/quality/lots/counts', { schema: countLotsContract }, async (request) => countLots(request, request.query))
 
   app.get('/quality/lots/:lotId', { schema: getLotContract }, async (request) => getLot(request, request.params.lotId))
 

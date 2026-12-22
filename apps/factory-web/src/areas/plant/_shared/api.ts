@@ -234,6 +234,8 @@ export interface MachinesQuery {
   tile?: MachineTile | null
   classId?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string
   code?: string | null
   cursor?: string | null
   limit?: number
@@ -241,12 +243,12 @@ export interface MachinesQuery {
 
 export const listMachines = (api: ApiClient, query: MachinesQuery, signal?: AbortSignal) =>
   api.get('/plant/machines', {
-    query: clean({ siteId: query.siteId, status: query.status?.length ? query.status.join(',') : undefined, tile: query.tile, classId: query.classId, q: query.q?.trim(), code: query.code?.trim(), cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, status: query.status?.length ? query.status.join(',') : undefined, tile: query.tile, classId: query.classId, q: query.q?.trim(), f: query.f, code: query.code?.trim(), cursor: query.cursor, limit: query.limit }),
     schema: z.object({ machines: z.array(machineSchema), nextCursor: z.string().nullable() }),
     signal,
   })
 
-export const machineTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/plant/machines/counts', { query: clean({ siteId }), schema: machineTilesSchema, signal })
+export const machineTiles = (api: ApiClient, siteId: string | null, under: { q?: string; f?: string } = {}, signal?: AbortSignal) => api.get('/plant/machines/counts', { query: clean({ siteId, q: under.q?.trim(), f: under.f }), schema: machineTilesSchema, signal })
 
 export const getMachine = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/plant/machines/${seg(id)}`, { schema: machineRecordSchema, signal })
 
@@ -283,6 +285,8 @@ export interface RequestsQuery {
   unsafe?: boolean
   tile?: RequestTile | null
   machineId?: string | null
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -295,6 +299,7 @@ export const listRequests = (api: ApiClient, query: RequestsQuery, signal?: Abor
       open: query.open ? 'true' : undefined,
       unsafe: query.unsafe === undefined ? undefined : String(query.unsafe),
       tile: query.tile,
+      f: query.f,
       machineId: query.machineId,
       cursor: query.cursor,
       limit: query.limit,
@@ -303,7 +308,7 @@ export const listRequests = (api: ApiClient, query: RequestsQuery, signal?: Abor
     signal,
   })
 
-export const requestTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/plant/requests/counts', { query: clean({ siteId }), schema: requestTilesSchema, signal }).then((answer) => answer.tiles)
+export const requestTiles = (api: ApiClient, siteId: string | null, f?: string, signal?: AbortSignal) => api.get('/plant/requests/counts', { query: clean({ siteId, f }), schema: requestTilesSchema, signal }).then((answer) => answer.tiles)
 
 export interface ReportBody {
   machineId?: string
@@ -378,6 +383,8 @@ export interface JobsQuery {
   tile?: JobTile | null
   machineId?: string | null
   mine?: boolean
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -391,6 +398,7 @@ export const listJobs = (api: ApiClient, query: JobsQuery, signal?: AbortSignal)
       tile: query.tile,
       machineId: query.machineId,
       mine: query.mine ? 'true' : undefined,
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit,
     }),
@@ -398,7 +406,7 @@ export const listJobs = (api: ApiClient, query: JobsQuery, signal?: AbortSignal)
     signal,
   })
 
-export const jobTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/plant/jobs/counts', { query: clean({ siteId }), schema: jobTilesSchema, signal }).then((answer) => answer.tiles)
+export const jobTiles = (api: ApiClient, siteId: string | null, f?: string, signal?: AbortSignal) => api.get('/plant/jobs/counts', { query: clean({ siteId, f }), schema: jobTilesSchema, signal }).then((answer) => answer.tiles)
 
 export const getJob = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/plant/jobs/${seg(id)}`, { schema: jobRecordSchema, signal })
 

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_FIRM } from '@nexus/factory-domain/planning/mrp/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -11,9 +11,15 @@ import { PLANNING_PLANNED_EDIT } from '@nexus/factory-domain/planning/actions/pe
 import { lateOf, readPlanValues } from '@nexus/factory-domain/planning/actions/protect'
 import { protectedPlanOf, readRunInputs } from '@nexus/factory-domain/planning/run-log/inputs'
 import { convertProblem, demandOf, needDateOf, PROTECTABLE_FIELDS, sizesOf, type PlannedOrderKind, type PlannedOrderStatus } from '@nexus/factory-domain/planning/planned-orders/rules'
+// N33: the filter bar of To make.
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { MRP_MAKE_FILTERS, MRP_MAKE_VALUES, type PlannedFacts } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf } from '../../../platform/list-filters/where'
+import { lateOrderLines } from '../item-profile/read'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { assertMayAt, mayAt, officeContextOf, siteFor } from '../access'
+import { assertEveryPartyAt, assertMayAt, mayAt, officeContextOf, siteFor } from '../access'
 import { latestDoneRun } from '../inputs'
 import { dayOf, type Reader } from '../store'
 import type { PlannedOrderView } from './contract'
@@ -234,48 +240,113 @@ export interface ListQuery {
   readonly siteId: string
   readonly status?: PlannedOrderStatus | undefined
   readonly kind?: PlannedOrderKind | undefined
+  /** N33: the list's search and its filter bar. */
+  readonly q?: string | undefined
+  readonly f?: string | undefined
 }
 
-/** GET /planning/planned-orders: the site's planned orders (default: still PLANNED, "To make"), soonest start first. */
+// ── N33: the filter bar of To make ──
+/** What the bar, the search, the counts and the choices read of a planned order: every one of the site, so nothing is asked after the cut. */
+const LIGHT_COLUMNS = { id: true, companyId: true, siteId: true, kind: true, status: true, styleId: true, colourwayId: true, startDate: true, dueDate: true, demand: true, lineId: true, partyId: true, firm: true, protectedFields: true } as const satisfies Prisma.PlannedWorkOrderSelect
+type LightRow = Prisma.PlannedWorkOrderGetPayload<{ select: typeof LIGHT_COLUMNS }>
+
+/** What the rows name: their styles, colourways, lines, workshops, the orders behind them and the customers of those. */
+async function namesOf(db: Reader, actor: Actor, rows: readonly LightRow[]) {
+  const once = (ids: readonly (string | null)[]) => [...new Set(ids.filter((id): id is string => id !== null))]
+  const read = async <Row extends { readonly id: string }>(ids: readonly string[], find: (ids: string[]) => Promise<readonly Row[]>) => new Map((ids.length === 0 ? [] : await find([...ids])).map((row) => [row.id, row]))
+  const styles = await read(once(rows.map((row) => row.styleId)), (ids) => db.style.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true } }))
+  const colourways = await read(once(rows.map((row) => row.colourwayId)), (ids) => db.colourway.findMany({ where: { id: { in: ids } }, select: { id: true, code: true } }))
+  const lines = await read(once(rows.map((row) => row.lineId)), (ids) => db.line.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true } }))
+  const orderLines = await read(once(rows.flatMap((row) => demandOf(row.demand).map((entry) => entry.orderLineId))), (ids) => db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, partyId: true, order: { select: { id: true, number: true } } } }))
+  const parties = await read(once([...rows.map((row) => row.partyId), ...[...orderLines.values()].map((line) => line.partyId)]), (ids) => db.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, legalName: true, tradeName: true } }))
+  // A customer by name with parties.view, else by code, as every bar says it (platform/list-filters/source partyChoices); a workshop as its row does.
+  const named = can(actor, PARTIES_VIEW)
+  const nameOf = (id: string) => { const party = parties.get(id); return party ? (party.tradeName ?? party.legalName) : '' }
+  const linesOf = (row: LightRow) => demandOf(row.demand).flatMap((entry) => orderLines.get(entry.orderLineId) ?? [])
+  const laneOf = (row: LightRow) => (row.kind === 'SUBCONTRACT' ? row.partyId : row.lineId)
+  return {
+    /** A row as the bar reads it. */
+    facts: (row: LightRow, late: ReadonlySet<string> | null): PlannedFacts => ({
+      kind: row.kind,
+      open: row.status === 'PLANNED',
+      styleId: row.styleId,
+      orderIds: linesOf(row).map((line) => line.order.id),
+      customerIds: once(linesOf(row).map((line) => line.partyId)),
+      laneId: laneOf(row),
+      firm: row.firm,
+      protectedFields: row.protectedFields,
+      startDate: dayOf(row.startDate),
+      dueDate: dayOf(row.dueDate),
+      materialLate: late ? demandOf(row.demand).some((entry) => late.has(entry.orderLineId)) : null,
+    }),
+    /** What the search reads: the style, the colour, the line or the workshop, the orders. */
+    words: (row: LightRow): string[] => {
+      const line = row.lineId ? lines.get(row.lineId) : undefined
+      const workshop = row.partyId ? parties.get(row.partyId) : undefined
+      return [styles.get(row.styleId)?.code, styles.get(row.styleId)?.name, colourways.get(row.colourwayId)?.code, line?.code, line?.name, workshop?.code, workshop ? nameOf(workshop.id) : undefined, ...linesOf(row).map((entry) => entry.order.number)].flatMap((text) => (text ? [text.toLowerCase()] : []))
+    },
+    choices: (of: readonly LightRow[]) => {
+      const list = (entries: readonly (readonly [string, string])[]) => [...new Map(entries)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+      const behind = of.flatMap(linesOf)
+      return {
+        customer: list(behind.flatMap(({ partyId }) => (partyId && parties.has(partyId) ? [[partyId, named ? nameOf(partyId) : parties.get(partyId)!.code] as const] : []))),
+        order: list(behind.map(({ order }) => [order.id, order.number] as const)),
+        product: list(of.flatMap(({ styleId }) => (styles.has(styleId) ? [[styleId, `${styles.get(styleId)!.code} · ${styles.get(styleId)!.name}`] as const] : []))),
+        lane: list(of.flatMap((row) => {
+          const id = laneOf(row)
+          const line = id ? lines.get(id) : undefined
+          const workshop = id ? parties.get(id) : undefined
+          return id && line ? [[id, `${line.code} · ${line.name}`] as const] : id && workshop ? [[id, `${workshop.code} · ${nameOf(id)}`] as const] : []
+        })),
+      }
+    },
+  }
+}
+// ── end N33 ──
+
+/**
+ * GET /planning/planned-orders: the site's planned orders (default: still PLANNED, "To make"), soonest start first. N33: the bar and the
+ * search are asked of every planned order of the site, then the list is cut; the counts are what they leave.
+ */
 export async function listPlannedOrders(caller: CommandCaller, query: ListQuery) {
   const office = officeContextOf(caller)
+  const actor = actorOf(office)
   const site = await siteFor(caller, query.siteId, PLANNING_VIEW)
+  const asks = asksOf(actor, MRP_MAKE_FILTERS, query.f)
+  // The material plan mixes customers (GET /planning/delays): a person limited to some of them is refused it here too.
+  const asksMaterial = asks.has('materialLate')
+  if (asksMaterial) assertEveryPartyAt(office, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })
+  const inside = rowTest<typeof MRP_MAKE_FILTERS, PlannedFacts>(MRP_MAKE_FILTERS, asks, MRP_MAKE_VALUES, businessDate(serverClock.now(), site.timezone))
+  const needle = query.q?.toLowerCase()
   return caller.withClient(async (db) => {
-    const where: Prisma.PlannedWorkOrderWhereInput = {
-      AND: [
-        scopeWhere(actorOf(office), PLANNING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PlannedWorkOrderWhereInput,
-        { siteId: site.id, status: query.status ?? 'PLANNED' },
-        query.kind ? { kind: query.kind } : {},
-      ],
-    }
     const run = await latestDoneRun(db, site.id)
-    // B-PR-07: a person limited to some customers gets the planned orders of those customers, and counts of them only.
-    if (!reachesEveryParty(actorOf(office), PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })) {
-      const open = await db.plannedWorkOrder.findMany({ where: { siteId: site.id, status: 'PLANNED' }, select: { id: true, companyId: true, siteId: true, demand: true, kind: true, firm: true } })
-      const reachedOpen = await reachedPlanned(db, office, PLANNING_VIEW, open)
-      const mine = open.filter((row) => reachedOpen.has(row.id))
-      const listed = await db.plannedWorkOrder.findMany({ where, select: PLANNED_COLUMNS, orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }] })
-      const reached = await reachedPlanned(db, office, PLANNING_VIEW, listed)
-      const shown = listed.filter((row) => reached.has(row.id))
-      return {
-        siteId: site.id,
-        run: run ? { id: run.id, startedAt: toUtcIso(run.startedAt), finishedAt: run.finishedAt ? toUtcIso(run.finishedAt) : null } : null,
-        counts: { make: mine.filter((row) => row.kind === 'MAKE').length, subcontract: mine.filter((row) => row.kind === 'SUBCONTRACT').length, firm: mine.filter((row) => row.firm).length },
-        plannedOrders: await viewsOf(db, shown.slice(0, PLANNED_PAGE), office),
-        truncated: shown.length > PLANNED_PAGE, // gh-s4 (glitch hunt PL-12)
-      }
+    // B-PR-07: a person limited to some customers gets the planned orders of those customers, and counts and choices of them only.
+    const readRows = async (status: PlannedOrderStatus): Promise<LightRow[]> => {
+      const rows = await db.plannedWorkOrder.findMany({
+        where: { AND: [scopeWhere(actor, PLANNING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PlannedWorkOrderWhereInput, { siteId: site.id, status }] },
+        select: LIGHT_COLUMNS,
+        orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }],
+      })
+      const reached = await reachedPlanned(db, office, PLANNING_VIEW, rows)
+      return rows.filter((row) => reached.has(row.id))
     }
-    // gh-s4 (glitch hunt PL-12): one more than the page, so the answer says when it was cut (the counts are the whole site's).
-    const read = await db.plannedWorkOrder.findMany({ where, select: PLANNED_COLUMNS, orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }], take: PLANNED_PAGE + 1 })
-    const rows = read.slice(0, PLANNED_PAGE)
-    const all = await db.plannedWorkOrder.groupBy({ by: ['kind'], where: { siteId: site.id, status: 'PLANNED' }, _count: { _all: true } })
-    const firm = await db.plannedWorkOrder.count({ where: { siteId: site.id, status: 'PLANNED', firm: true } })
+    const open = await readRows('PLANNED')
+    const listed = query.status === undefined || query.status === 'PLANNED' ? open : await readRows(query.status)
+    const names = await namesOf(db, actor, listed === open ? open : [...open, ...listed])
+    const late = asksMaterial ? await lateOrderLines(db, site) : null
+    const asked = (row: LightRow): boolean => inside(names.facts(row, late)) && (!needle || names.words(row).some((text) => text.includes(needle)))
+    const counted = open.filter(asked)
+    const shown = (listed === open ? counted : listed.filter(asked)).filter((row) => !query.kind || row.kind === query.kind)
+    // gh-s4 (glitch hunt PL-12): the answer says when it was cut (the counts are every planned order's).
+    const ids = shown.slice(0, PLANNED_PAGE).map((row) => row.id)
+    const full = new Map((ids.length === 0 ? [] : await db.plannedWorkOrder.findMany({ where: { id: { in: ids } }, select: PLANNED_COLUMNS })).map((row) => [row.id, row]))
     return {
       siteId: site.id,
       run: run ? { id: run.id, startedAt: toUtcIso(run.startedAt), finishedAt: run.finishedAt ? toUtcIso(run.finishedAt) : null } : null,
-      counts: { make: all.find((row) => row.kind === 'MAKE')?._count._all ?? 0, subcontract: all.find((row) => row.kind === 'SUBCONTRACT')?._count._all ?? 0, firm },
-      plannedOrders: await viewsOf(db, rows, office),
-      truncated: read.length > PLANNED_PAGE,
+      counts: { make: counted.filter((row) => row.kind === 'MAKE').length, subcontract: counted.filter((row) => row.kind === 'SUBCONTRACT').length, firm: counted.filter((row) => row.firm).length },
+      plannedOrders: await viewsOf(db, ids.flatMap((id) => full.get(id) ?? []), office),
+      truncated: shown.length > PLANNED_PAGE,
+      choices: names.choices(open),
     }
   })
 }

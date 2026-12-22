@@ -26,7 +26,11 @@
     "auditRoom": "Sala revisione"
   },
   "top": {
-    "home": "Portale {name}: Home"
+    "home": "Portale {name}: Home",
+    "money": {
+      "hide": "Nascondi gli importi",
+      "tip": "Per la privacy: ogni importo sullo schermo appare come •••• su questo dispositivo finché non lo mostrate di nuovo. Esportazioni e documenti stampati mantengono gli importi."
+    }
   },
   "search": {
     "label": "Cerca ordini, documenti e altro",
@@ -133,6 +137,57 @@
     "askedBySystem": "Richiesto dal sistema",
     "done": "Fatto. Ne siamo informati.",
     "undoing": "Annullamento…",
+    "upload": {
+      "title": "Caricate il documento",
+      "file": "Il file",
+      "needFile": "Scegliete prima il file.",
+      "note": "Una nota per noi (facoltativa)",
+      "notePh": "Che cos'è il file, se aiuta",
+      "where": "Il file ci arriva con la vostra nota, nella conversazione dove l'abbiamo chiesto. Poi la richiesta risulta fatta.",
+      "act": "Carica",
+      "markDone": "Segna come fatta",
+      "sending": "Caricamento…",
+      "failed": "Il file non è stato inviato. Riprovate.",
+      "notDone": "Il file ci è arrivato, ma la richiesta non risulta ancora fatta. Riprovate: il file non viene inviato due volte."
+    },
+    "measurements": {
+      "title": "Inviate le misure",
+      "file": "La scheda delle misure",
+      "needFile": "Scegliete prima la scheda delle misure.",
+      "note": "Una nota per noi (facoltativa)",
+      "notePh": "Di chi sono le misure, se aiuta",
+      "where": "La scheda ci arriva come scheda delle misure, con la vostra nota, nella conversazione dove l'abbiamo chiesta. La aprono solo le persone che lavorano con le misure. Poi la richiesta risulta fatta.",
+      "act": "Invia",
+      "markDone": "Segna come fatta",
+      "sending": "Invio…",
+      "failed": "Le misure non sono state inviate. Riprovate.",
+      "notDone": "Le misure ci sono arrivate, ma la richiesta non risulta ancora fatta. Riprovate: non vengono inviate due volte."
+    },
+    "answer": {
+      "title": "Rispondete al nostro messaggio",
+      "words": "La vostra risposta",
+      "wordsPh": "Scrivete qui la vostra risposta",
+      "needWords": "Scrivete prima la vostra risposta.",
+      "where": "La vostra risposta ci arriva nella conversazione dove l'abbiamo chiesta. Poi la richiesta risulta fatta.",
+      "act": "Invia la risposta",
+      "markDone": "Segna come fatta",
+      "sending": "Invio…",
+      "failed": "La risposta non è stata inviata. Riprovate.",
+      "notDone": "La risposta ci è arrivata, ma la richiesta non risulta ancora fatta. Riprovate: non viene inviata due volte."
+    },
+    "progress": {
+      "title": "Comunicate l'avanzamento",
+      "words": "A che punto è",
+      "wordsPh": "Per esempio: il taglio è finito, la cucitura inizia lunedì",
+      "needWords": "Scrivete prima a che punto è.",
+      "photo": "Una foto (facoltativa)",
+      "where": "La vostra nota, e la foto se la aggiungete, ci arrivano nella conversazione dove l'abbiamo chiesto. Poi la richiesta risulta fatta.",
+      "act": "Invia",
+      "markDone": "Segna come fatta",
+      "sending": "Invio…",
+      "failed": "L'avanzamento non è stato inviato. Riprovate.",
+      "notDone": "L'avanzamento ci è arrivato, ma la richiesta non risulta ancora fatta. Riprovate: non viene inviato due volte."
+    },
     "kind": {
       "CONFIRM_PO": "Ordini da confermare",
       "ACCEPT_QUOTE": "Preventivi da accettare",
@@ -193,6 +248,9 @@
     },
     "mention": {
       "notInChat": "Non è nella lista? Aggiungete prima la persona. Il messaggio non è stato inviato; il testo è ancora qui."
+    },
+    "bridge": {
+      "price": "Le persone del reparto della fabbrica leggono questa chat: i prezzi vanno nella chat dell’ordine. Il messaggio non è stato inviato; il testo è ancora qui."
     }
   },
   "record": {
@@ -320,8 +378,14 @@
     "noEnd": "Nessuna scadenza",
     "allowsTitle": "Cosa vi permette il vostro accesso",
     "allowsNone": "Ancora nulla: accettate prima le condizioni del portale.",
-    "admins": "Il vostro amministratore: {names}. Chiedete a lui di cambiare il vostro accesso.",
+    "admins": "Chiedete al vostro amministratore ({names}) di cambiare il vostro accesso.",
     "noAdmin": "La vostra organizzazione non ha un amministratore nel portale: chiedete a noi di cambiare il vostro accesso.",
+    "youAdmin": "Avete il ruolo di amministratore: l'accesso dei vostri colleghi lo cambiate voi, in {page}. Per il vostro, chiedete a {names} o a noi.",
+    "youOnlyAdmin": "Avete il ruolo di amministratore della vostra organizzazione: l'accesso dei vostri colleghi lo cambiate voi, in {page}. Per il vostro, chiedete a noi.",
+    "adminPage": {
+      "people": "«Le vostre persone»",
+      "profile": "«Profilo», sotto «Utenti del portale»"
+    },
     "capability": {
       "comment": "commentare",
       "upload": "inviare file",
@@ -356,6 +420,9 @@
       "portal_orderPeople_manage": "Aggiungere persone ai vostri ordini e alle richieste d'ordine",
       "portal_brandCustomers_view": "Vedere i vostri clienti (importi solo per i ruoli che vedono i prezzi)",
       "portal_brandCustomers_manage": "Gestire i vostri clienti e i loro pagamenti",
+      "portal_designerShares_manage": "Decidere che cosa vedono i designer",
+      "portal_privateDetails_view": "Vedere gli indirizzi e i contatti dei vostri clienti",
+      "portal_boxes_receive": "Segnare i vostri colli come ricevuti",
       "portal_accounting_view": "Vedere i periodi consegnati dall'amministrazione: esportazioni, fatture elettroniche e registri (solo file)",
       "portal_jobs_view": "Vedere le nostre lavorazioni per il vostro laboratorio",
       "portal_shipNotices_view": "Vedere e annunciare le vostre consegne",

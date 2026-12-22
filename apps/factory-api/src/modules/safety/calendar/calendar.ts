@@ -3,10 +3,13 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_CALENDAR_MANAGE } from '@nexus/factory-domain/safety/calendar/permissions'
-import { addDays, calendarTiles, DUE_SOON_DAYS, itemStateOf, windowProblems } from '@nexus/factory-domain/safety/calendar/rules'
+import { addDays, CALENDAR_BAR_VALUES, calendarTiles, DUE_SOON_DAYS, itemStateOf, windowProblems } from '@nexus/factory-domain/safety/calendar/rules'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
+import { SAFETY_CALENDAR_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf } from '../../../platform/list-filters/where'
 import { userNames } from '../../people/employees/employees'
 import { asked, officeOf, placeScope, problemsError, siteScope, todayOf } from '../organisation/access'
 import { missingCount } from '../organisation/reads'
@@ -98,14 +101,21 @@ export async function readCalendar(caller: CommandCaller, query: { readonly from
 /** How far back the tiles look for what is still late (ten years: anything older is a register's own problem). */
 const LATE_DAYS = 3660
 
-/** GET /safety/calendar/counts. */
-export async function calendarCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }, now: Date = new Date()) {
+/** N33 — the items under the calendar's filter bar (the page filters its own rows the same way); `without` = the field a tile sets itself. */
+export function calendarUnder<Item extends Parameters<typeof CALENDAR_BAR_VALUES.kind>[0]>(context: OfficeContext, items: readonly Item[], term: string | undefined, today: BusinessDate, ...without: readonly string[]): Item[] {
+  const asks = new Map([...asksOf(actorOf(context), SAFETY_CALENDAR_FILTERS, term)].filter(([key]) => !without.includes(key)))
+  return items.filter(rowTest<typeof SAFETY_CALENDAR_FILTERS, Item>(SAFETY_CALENDAR_FILTERS, asks, CALENDAR_BAR_VALUES, today))
+}
+
+/** GET /safety/calendar/counts. N33: overdue and due soon count under the calendar's filter bar without the state (they set it); the roles and the notices are lists of their own. */
+export async function calendarCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly f?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
   const { overdue, dueSoon, failed } = await caller.withClient(async (client) => {
     const from = addDays(today, -LATE_DAYS)
     const { items, failed } = await readItems(client, context, { from, to: addDays(today, DUE_SOON_DAYS), openFrom: from, today, companyId: query.companyId, siteId: query.siteId })
-    return { ...calendarTiles(items.map((item) => ({ state: itemStateOf(item, today) }))), failed }
+    const stated = items.map((item) => ({ kind: item.kind, siteId: item.siteId, dueOn: item.dueOn, state: itemStateOf(item, today) }))
+    return { ...calendarTiles(calendarUnder(context, stated, query.f, today, 'state')), failed }
   })
   const rlsPending = await caller.withClient((client) =>
     client.rlsNotice.count({ where: { status: 'PENDING', ...(query.companyId ? { companyId: query.companyId } : {}), appointment: { AND: [placeScope(context, SAFETY_VIEW), asked(query)] } as never } }),

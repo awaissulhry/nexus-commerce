@@ -355,10 +355,11 @@ describe('the gate ON at A1', () => {
     expect(response.body).not.toContain('Bianchi')
   })
 
-  it('a voice message over 2 minutes is refused (400 refusal/VOICE_TOO_LONG); a file that is neither picture nor sound too', async () => {
+  it('a voice message over 2 minutes is refused (400 refusal/VOICE_TOO_LONG); a file that is neither picture, sound nor paper too', async () => {
     const voice = { originalName: 'note.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: 'b'.repeat(64) }
     expect(refusalOf(await no('worker', 'POST', `/floor/chat/${A.bundle1}/files`, { ...voice, durationSeconds: 121 }, 400))).toBe('refusal/VOICE_TOO_LONG')
-    expect(refusalOf(await no('worker', 'POST', '/floor/chat/everybody/files', { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'c'.repeat(64) }, 409))).toBe('refusal/NOT_A_CHAT_FILE')
+    // Pin moved (session 5 N24, to the new truth): a PDF is a chat file now (platform/threads/floor/team-room.pg); a zip still is not.
+    expect(refusalOf(await no('worker', 'POST', '/floor/chat/everybody/files', { originalName: 'x.zip', contentType: 'application/zip', sizeBytes: 10, sha256: 'c'.repeat(64) }, 409))).toBe('refusal/NOT_A_CHAT_FILE')
   })
 
   it('words that look like a price are refused (the floor never reads money); an empty message too', async () => {
@@ -403,6 +404,31 @@ describe('the gate ON at A1', () => {
       expect((await ok('worker', 'GET', '/floor/chat')).chats[0]).toMatchObject({ key: 'everybody', basketId: null, title: null })
     } finally {
       await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order])
+    }
+  })
+
+  it('S5 N25: a restricted basket\'s chat opens on the day of the give only, in the list too; a basket that is not restricted stays listed after its day', async () => {
+    const order = await orderOfBundle(A.bundle1)
+    const given = newId()
+    const keys = async () => (await ok('worker', 'GET', '/floor/chat')).chats.map((one: Json) => one.key)
+    const restrict = (on: boolean) => replica(`UPDATE "SalesOrder" SET "floorRestricted" = $2, "floorRestrictedAt" = CASE WHEN $2 THEN now() END WHERE id = $1`, [order, on])
+    const onDay = (day: string) => replica(`UPDATE "DispatchAssignment" SET "workDate" = ${day} WHERE id = $1`, [given])
+    await post('lead', A.bundle1, { text: 'Made-up: a line of a restricted basket' })
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date - 1, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    try {
+      // Given yesterday, not restricted: listed and open, as before.
+      expect(await keys()).toContain(A.bundle1)
+      await restrict(true)
+      expect((await no('worker', 'GET', `/floor/chat/${A.bundle1}/messages`, undefined, 404)).message).toBe('Chat not found.')
+      await no('worker', 'POST', `/floor/chat/${A.bundle1}/messages`, { clientEventId: clientId(), text: 'Made-up' }, 404)
+      expect(await keys()).not.toContain(A.bundle1)
+      await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)
+      await onDay('current_date')
+      await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages`)
+      expect(await keys()).toContain(A.bundle1)
+    } finally {
+      await restrict(false)
+      await replica('DELETE FROM "DispatchAssignment" WHERE id = $1', [given])
     }
   })
 
@@ -560,7 +586,9 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
     expect(voices.map((result: Json) => result.messageId)).toContain(ids.voice)
     expect(voices.every((result: Json) => result.kind === 'VOICE')).toBe(true)
     expect((await search('lead', `q=${word}&kind=PHOTO`)).results.map((result: Json) => result.messageId)).toEqual([ids.photo])
-    expect((await call('lead', 'GET', '/floor/chat/search?kind=FILE')).statusCode).toBe(400)
+    // S5 N24 (#3255): a paper shared with the floor is a FILE search kind too; an unknown kind is still refused.
+    expect((await search('lead', 'kind=FILE')).results.every((result: Json) => result.kind === 'FILE')).toBe(true)
+    expect((await call('lead', 'GET', '/floor/chat/search?kind=VIDEO')).statusCode).toBe(400)
     await erase(ids.room)
     expect((await search('lead', `q=${word}`)).results.map((result: Json) => result.messageId)).not.toContain(ids.room)
   })
@@ -747,7 +775,8 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     expect(byId.get(shown)).toMatchObject({ kind: 'PHOTO', file: { id: photo, kind: 'PHOTO', src: expect.any(String), expiresAt: expect.any(String) } })
     // Pin moved (owr-s5-21, to the new truth): the file of a hit says `seconds` since owr-s5-9 (asserted null for this photo below); this
     // line was never reached before (the store refused the link at its rate limit, see beforeAll).
-    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
+    // Session 5 N24: + `type` (a paper's short type; null for a photo).
+    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src', 'type'])
     // The same file the chat's own read gives for that message.
     const inChat = (await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)).messages.find((message: Json) => message.id === shown)
     expect(inChat.files.map((file: Json) => file.id)).toEqual([byId.get(shown)!.file.id])

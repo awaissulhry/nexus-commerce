@@ -14,6 +14,8 @@ import {
   updateMaterialBody,
 } from '@nexus/factory-domain/product/materials/contracts'
 
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+
 /**
  * The material routes' contracts (A2 SCR-047, SCR-048): the bodies and answers are factory-domain's
  * product/materials/contracts; the standard cost and the per-unit costs are marked money.cost there.
@@ -33,6 +35,8 @@ export const listMaterialsFilters = listMaterialsQuery.extend({
   missingCost: notMoney(flag().optional()),
   // B-W2b-238 (PRD-036): named by a draft or released BOM of a style the caller sees (false: the "Not used in any BOM" tile).
   used: flag().optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
 })
 export type ListMaterialsFilters = z.output<typeof listMaterialsFilters>
 

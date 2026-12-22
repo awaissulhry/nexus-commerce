@@ -5,6 +5,10 @@
  * then the radio on the RIGHT (a pick). The card rules moved here from the portal's order-tabs.css (owr-s2-17); the portal's "Ask for a
  * change" (three doors) and "I paid" (owr-s2-31, two picks) draw the same cards and import this file. DS tokens only (light and dark
  * from the tokens).
+ * ds-controls 2026-12-19 (PR-C): the picks are the DS RadioCard (view/ChoiceCard.tsx, `nds-radiocard fw-pord-choice`, picked = `on`): its
+ * radio is the DS's own — no hand-drawn radio here any more. The RadioCard places its parts as the design does (PR-D: the icon tile
+ * as its `leading`, first; the DS radio at the end, `markAt="end"`); these rules keep the card's frame and words; the doors of "Ask
+ * for a change" are links and buttons.
  */
 
 .fw-claim { display: flex; flex-direction: column; justify-content: center; gap: var(--nds-space-8); min-width: 0; line-height: 1.3; }
@@ -14,7 +18,8 @@
 /* owr-s2-42 (item 8, look round 8 M-40; P/v2.css:856 `.choice{…border-radius:12px…}`): the card's corner 12 — the DS's `--nds-radius-2xl` (12 px). */
 .fw-pord-choice { display: flex; align-items: center; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-12) var(--nds-space-14); border: 1.5px solid var(--nds-border); border-radius: var(--nds-radius-2xl); background: var(--nds-surface); color: var(--nds-text); text-align: left; font: inherit; cursor: pointer; min-width: 0; }
 .fw-pord-choice:hover { border-color: var(--nds-border-strong); }
-.fw-pord-choice:focus-visible, .fw-pord-choice:has(.fw-pord-choice-r:focus-visible) { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+/* A door (a link or a button) takes the ring itself; a pick's ring is the DS radio's own. */
+.fw-pord-choice:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-pord-choice[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
 .fw-pord-choice-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
 .fw-pord-choice-i > svg { width: 17px; height: 17px; }
@@ -24,10 +29,13 @@
 .fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 /* owr-s2-40 (M-40; P/v2.css:857 `.ch-t span{font-size:12.5px;color:var(--nds-text-2)}`): the small line 12.5 px. */
 .fw-pord-choice-t > span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
-.fw-pord-choice-r { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: var(--nds-radius-full); border: 2px solid var(--nds-border-strong); background: var(--nds-surface); }
-/* glitch hunt gh-b-26 (VS14): in dark the strong border on the card is 1.87:1 — an unpicked radio is hard to find; its edge takes
-   the DS's quiet control grey (`--nds-placeholder`): 5.94:1. A picked radio keeps the primary. Light as it was. */
-.dark .fw-pord-choice-r { border-color: var(--nds-placeholder); }
-.fw-pord-choice.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
-.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
-.fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }
+/* ds-controls 2026-12-19 (PR-C, PR-D): the DS RadioCard as the design's card — the icon tile (its `leading`) first, the title and its
+   small line (its body: the words of `.fw-pord-choice-t` above), the DS radio last and on the card's middle (its `markAt="end"`): the
+   DS places the tile and the radio, so nothing here moves them; the radio's size, edge, dot and focus ring stay the DS's. The DS's
+   own unpicked radio edge clears 3:1 in dark too (gh-b-26's hand-drawn edge went with it). */
+.fw-pord-choice > .rc-body { gap: 1px; overflow-wrap: anywhere; line-height: 1.45; }
+.fw-pord-choice > .rc-body > .rc-title { font-size: inherit; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.fw-pord-choice > .rc-body > .rc-desc { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+/* Picked: the primary's line and its soft step (the portal's teal there: portal-shell.css re-points both), the icon tile filled. */
+.fw-pord-choice.on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }

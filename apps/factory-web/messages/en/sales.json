@@ -82,7 +82,7 @@
     "NO_BANK_DETAILS": "The company has no bank details yet: the deposit instructions follow separately.",
     "PROOF_NOT_READY": "A proof is still uploading, being checked or was refused (Approval & sending › Proofs): finish it or remove it.",
     "BELOW_MINIMUM": "A line is under a minimum order quantity of its style, kind of garment or material (Lines): add pieces, or ask the customer.",
-    "PRIVATE_LABEL": "A line is another customer's private-label style: it is made and sold for that brand only (Lines).",
+    "PRIVATE_LABEL": "A line is another customer's private-label style, or in a colour made for another customer: it is made and sold for that customer only (Lines).",
     "OUTSIDE_RELEASED_SCOPE": "A line names a colourway or size its style is not released for yet: release it first, or quote what is released (Lines).",
     "STYLE_PHASE_OUT": "A style is being phased out or discontinued: check it can still be made before it is promised.",
     "NOT_SOLD_IN_MARKET": "A style is not sold in the market the goods go to: its labels, declaration and certificates may not cover it.",
@@ -756,8 +756,6 @@
     "onlyMine": "Only mine",
     "activeFilters": "Filters in use",
     "chip": {
-      "status": "State: {status}",
-      "expiring": "Expiring in 7 days",
       "search": "Search: {q}"
     },
     "removeFilter": "Remove this filter",
@@ -841,7 +839,7 @@
       "urgent": "Most urgent first",
       "valid": "Valid until, soonest first",
       "ruleUrgent": "Most urgent first: order waits, waiting for approval, our move, ending soon, waiting longest.",
-      "tooMany": "More than 2,000 quotes: narrow the list (a customer, a state) to sort them by urgency.",
+      "tooMany": "More than 2,000 quotes: narrow the list (a customer, a state) to sort them this way.",
       "tooManyTitle": "Too many quotes for this order"
     },
     "state": {

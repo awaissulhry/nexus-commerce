@@ -8,6 +8,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { useT } from '../../../../lib/i18n/provider'
 import type { ThemeMode } from '../../../../lib/theme/theme'
 import { AccountCard, type CardState } from '../../../shared/account/view/AccountCard'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import type { CompanyRow, ProfileDraft } from '../model'
 
 /**
@@ -123,7 +124,7 @@ export function CompanyCard({ model, slow, onAsk, onRetry }: { model: CompanyCar
         </div>
       }
     >
-      <KeyValue labelCase="sentence" columns={2} items={model.rows.map((row) => ({ label: t(row.label), value: <span className="fw-pacc-value">{row.value}</span>, ...(row.hint ? { hint: t(row.hint) } : {}) }))} />
+      <KeyValue labelCase="sentence" columns={2} items={model.rows.map((row) => ({ label: t(row.label), value: row.hidden ? <HiddenWords>{t(row.hidden)}</HiddenWords> : <span className="fw-pacc-value">{row.value}</span>, ...(row.hint ? { hint: t(row.hint) } : {}) }))} />
     </AccountCard>
   )
 }

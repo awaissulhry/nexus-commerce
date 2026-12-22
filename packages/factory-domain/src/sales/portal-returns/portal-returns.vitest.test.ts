@@ -5,6 +5,7 @@ import { EVENT_CATALOGUE } from '../../events/catalogue'
 import { returnInstructions } from './label'
 import { PORTAL_RETURNS_ADDS, PORTAL_RETURNS_PERMISSIONS } from './permissions'
 import {
+  amountHeld,
   cancelHeld,
   chipOf,
   complaintNextStep,
@@ -16,6 +17,13 @@ import {
   returnNextStep,
   returnRequestProblems,
   returnStateOf,
+  OUTCOME_WANTED_WORDS,
+  RECORDED_OUTCOMES_WANTED,
+  ROW_WISHES,
+  ROW_WISH_WORDS,
+  putBackHeld,
+  rowHeld,
+  rowWishWords,
   sentWords,
   shareHeld,
   stageReachedWords,
@@ -100,6 +108,43 @@ describe('what the customer sends', () => {
     expect(returnRequestProblems({ lines: [{ salesOrderLineId: 'x', quantity: 1, reasonCode: 'WRONG_SIZE' }], note: 'n'.repeat(2001) }).map((problem) => problem.path)).toEqual(['body/note'])
     expect(complaintRequestProblems({ description: '  ' }).map((problem) => problem.path)).toEqual(['body/description'])
     expect(complaintRequestProblems({ description: 'The seam opened after two rides.' })).toEqual([])
+  })
+
+  // s4 (N29): the new window sends picked lines and free rows, each with its own wish.
+  it('takes a free row in the customer’s own words, never with a sold item or a size; a sold row still names what was sold', () => {
+    const free = { kind: 'FREE' as const, description: 'Zip pull missing on the left pocket', quantity: 1, reasonCode: 'DEFECT', wish: 'NOTICE_ONLY' as const }
+    expect(returnRequestProblems({ lines: [free] })).toEqual([])
+    expect(returnRequestProblems({ lines: [{ ...free, description: '   ' }] }).map((problem) => problem.path)).toEqual(['body/lines/0/description'])
+    expect(returnRequestProblems({ lines: [{ ...free, description: 'x'.repeat(301) }] }).map((problem) => problem.path)).toEqual(['body/lines/0/description'])
+    expect(returnRequestProblems({ lines: [{ ...free, salesOrderLineId: 'x', invoiceLineId: 'y', size: '50' }] }).map((problem) => problem.path)).toEqual(['body/lines/0/invoiceLineId', 'body/lines/0/salesOrderLineId', 'body/lines/0/size'])
+    // A sold row (kind left out = SOLD) still needs the item; a free row's words do not stand in for it.
+    expect(returnRequestProblems({ lines: [{ description: 'words', quantity: 1, reasonCode: 'DEFECT' }] }).map((problem) => problem.path)).toEqual(['body/lines/0/salesOrderLineId'])
+    expect(returnRequestProblems({ lines: [free, { kind: 'SOLD', salesOrderLineId: 'x', size: '50', quantity: 2, reasonCode: 'WRONG_SIZE', wish: 'REPLACE' }] })).toEqual([])
+    expect(returnRequestProblems({ lines: [{ ...free, wish: 'SOMETHING' as never }] }).map((problem) => problem.path)).toEqual(['body/lines/0/wish'])
+  })
+
+  it('keeps the row wishes apart from the case wishes (review #22): only a row says "Only tell us"', () => {
+    expect([...RECORDED_OUTCOMES_WANTED]).toEqual(['REPLACE', 'REPAIR', 'CREDIT', 'REMAKE'])
+    expect(Object.keys(OUTCOME_WANTED_WORDS)).toEqual(['REPLACE', 'REPAIR', 'CREDIT', 'REMAKE'])
+    expect([...ROW_WISHES]).toEqual(['REPLACE', 'REPAIR', 'CREDIT', 'REMAKE', 'NOTICE_ONLY'])
+    expect(ROW_WISH_WORDS.NOTICE_ONLY).toEqual({ en: 'Only tell us', it: 'Solo per informarvi' })
+    expect(rowWishWords(null)).toEqual({ en: 'Let us decide', it: 'Decidete voi' })
+    expect(rowWishWords('REMAKE').en).toBe('Remake')
+  })
+
+  it('lets the customer change rows only while asked, and the amount until the row is decided', () => {
+    expect(rowHeld('REQUESTED')).toBeNull()
+    expect(rowHeld('AUTHORISED')?.en).toBe('We have your request: rows no longer change here. Write to us in the messages.')
+    expect(rowHeld('RECEIVED')?.it).toMatch(/Scriveteci nei messaggi/)
+    expect(rowHeld('CANCELLED')?.en).toMatch(/closed already/)
+    // A row the factory took out is put back by the factory only.
+    expect(putBackHeld(true)).toBeNull()
+    expect(putBackHeld(false)).toEqual({ en: 'The factory took this row out: write to us in the messages.', it: 'La fabbrica ha tolto questa riga: scriveteci nei messaggi.' })
+    expect(amountHeld('REQUESTED', false)).toBeNull()
+    expect(amountHeld('AUTHORISED', false)).toBeNull()
+    expect(amountHeld('INSPECTED', true)?.en).toMatch(/decided/)
+    expect(amountHeld('CLOSED', false)?.en).toMatch(/closed/)
+    expect(amountHeld('AUTHORISED', false, true)?.en).toMatch(/taken out/)
   })
 
   it('says what was opened and when we answer', () => {

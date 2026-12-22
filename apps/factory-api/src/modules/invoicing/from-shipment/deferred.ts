@@ -23,7 +23,7 @@ import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
  *   POST /invoicing/invoices/deferred    {companyId, partyId, month}: ONE TD24 draft of every DDT of that month the
  *                                        customer still has to be invoiced for, made as a draft from DDTs is
  *                                        (draft.ts: under their locks, the goods, their freight, the deposits, the terms).
- * Reads only the 500 oldest open DDTs of the reader (the queue's limit); the post reads the month's DDTs of one customer.
+ * Reads every open DDT of the reader (the queue's read; N33); the post reads the month's DDTs of one customer.
  */
 
 export async function deferredDue(caller: CommandCaller, query: QueueQuery) {

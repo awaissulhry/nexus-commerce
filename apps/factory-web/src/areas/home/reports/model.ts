@@ -1,5 +1,7 @@
+import { withAsk, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec' // N33
+import { valuesIn } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
-import { formatDate, formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { REPORT_AREAS, type Grain, type LibraryReport, type ReportAbout, type ReportArea, type ReportColumn, type ResultGroup, type ResultRow } from './api'
 
@@ -92,6 +94,19 @@ export function reportAddressOf(params: Params & { forEach?: (fn: (value: string
   return { tab: (REPORT_TABS as readonly string[]).includes(tab) ? (tab as ReportTab) : 'results', filters, group: params?.get('group') || null }
 }
 
+// ---- N33: the report's own filters, as the filter bar --------------------------------------------------------------------
+/** A report's filters as a bar: one value each, as its run takes them. The sites are the ones the person reaches (the page holds them). */
+export const reportSpec = (about: Pick<ReportAbout, 'key' | 'filters'>): ListFilterSpec => ({
+  list: `home.reports.${about.key}`,
+  fields: about.filters.map((filter) => ({ key: filter.key, kind: 'choice' as const, one: true as const, ...(filter.kind === 'site' ? { codes: true as const } : { values: filter.choices.map((choice) => choice.value) }) })),
+})
+/** What the address asks, as the bar's term; a filter it does not name runs with the report's default (the line above the rows says it). */
+export const reportTerm = (about: Pick<ReportAbout, 'filters'>, filters: Readonly<Record<string, string>>): string =>
+  about.filters.reduce((term, { key }) => (filters[key] ? withAsk(term, key, { kind: 'choice', values: [filters[key]!] }) : term), '')
+/** The address's filters of a term. */
+export const filtersOfTerm = (about: Pick<ReportAbout, 'key' | 'filters'>, term: string): Record<string, string> =>
+  Object.fromEntries(about.filters.flatMap(({ key }) => valuesIn(reportSpec(about), term, key).slice(0, 1).map((value) => [key, value])))
+
 /** Only the filters the report has (an old link's other terms are dropped). */
 export function knownFilters(about: Pick<ReportAbout, 'filters'>, filters: Readonly<Record<string, string>>): Record<string, string | null> {
   return Object.fromEntries(about.filters.map((filter) => [filter.key, filters[filter.key] ?? null]))
@@ -148,7 +163,7 @@ export function cellText(column: Pick<ReportColumn, 'kind'>, value: CellValue, c
     case 'day':
       return formatDate(`${String(value).slice(0, 10)}T12:00:00Z`, { locale })
     case 'money':
-      return currency ? formatNumber(Number(value) / 100, locale, { style: 'currency', currency }) : formatNumber(Number(value) / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      return currency ? formatNumber(Number(value) / 100, locale, { style: 'currency', currency }) : formatBareMoney(Number(value) / 100, locale) // N18: the bare one noted for the eye
     case 'percent':
       return `${formatNumber(Number(value), locale, { maximumFractionDigits: 1 })} %`
     default:

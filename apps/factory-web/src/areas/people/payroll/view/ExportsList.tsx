@@ -2,21 +2,21 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Download, Plus } from 'lucide-react'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { PAYROLL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter, rowChoices, valuesIn } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
 import { TIME_ZONE } from '../../_shared/model'
 import type { ExportRow } from '../api'
-import { fileHref, monthName, monthWords, recordHref, rowCorrectHeld, sealShort, sendRowHeld } from '../model'
+import { EXPORTS_BAR, exportYears, fileHref, monthName, monthWords, recordHref, rowCorrectHeld, sealShort, sendRowHeld } from '../model'
 import type { PayrollActions, PayrollModel } from '../view-model'
 import { LayoutTag, STATUS_TONE, usePayrollWords, useSaid } from './parts'
-
-const YEARS_BACK = 5
 
 /**
  * Exports (design people.payroll sec:past): every file made, with what changed since the previous one: period, company, format,
@@ -89,25 +89,17 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
       return data.changed ? <span>{t('list.changed', { people: data.changed.people, values: data.changed.values })}</span> : <span className="fw-pp-hint">{t('list.firstFile')}</span>
     }
     const SealCell = ({ data }: ICellRendererParams<ExportRow>) => (data ? <span className="fw-pp-code" title={data.seal ?? undefined}>{data.seal ? sealShort(data.seal) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ExportRow>) => {
-      if (!data) return null
+    const rowItems = (data: ExportRow): MenuItemDef[] => {
       const correct = rowCorrectHeld(data, model.can)
       const send = sendRowHeld(data, model.can)
       const exported = data.status === 'EXPORTED'
-      return (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('list.rowMenu', { month: monthWords(data.month, locale), version: data.revision }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(model.prefix, data.id) },
-            exported ? { id: 'summary', label: t('list.summary'), href: fileHref(model.prefix, data.id, 'summary'), target: '_blank' as const } : { id: 'summary', label: t('list.summary'), disabled: true, description: t('held.notExported') },
-            send ? { id: 'send', label: t('list.send'), disabled: true, description: said(send) } : { id: 'send', label: t('list.send'), onSelect: () => act.current?.onOpenSend?.(data) },
-            correct ? { id: 'correct', label: t('list.correct'), disabled: true, description: said(correct) } : { id: 'correct', label: t('list.correct'), onSelect: () => act.current?.onOpenCorrect?.(data) },
-            ...(data.status === 'DRAFT' && model.can.manage ? [{ id: 'cancel', label: t('list.cancel'), tone: 'danger' as const, onSelect: () => act.current?.onOpenCancel?.(data) }] : []),
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('list.open'), href: recordHref(model.prefix, data.id) },
+        exported ? { id: 'summary', label: t('list.summary'), href: fileHref(model.prefix, data.id, 'summary'), target: '_blank' as const } : { id: 'summary', label: t('list.summary'), disabled: true, description: t('held.notExported') },
+        send ? { id: 'send', label: t('list.send'), disabled: true, description: said(send) } : { id: 'send', label: t('list.send'), onSelect: () => act.current?.onOpenSend?.(data) },
+        correct ? { id: 'correct', label: t('list.correct'), disabled: true, description: said(correct) } : { id: 'correct', label: t('list.correct'), onSelect: () => act.current?.onOpenCorrect?.(data) },
+        ...(data.status === 'DRAFT' && model.can.manage ? [{ id: 'cancel', label: t('list.cancel'), tone: 'danger' as const, onSelect: () => act.current?.onOpenCancel?.(data) }] : []),
+      ]
     }
     return [
       { colId: 'period', headerName: t('col.period'), minWidth: 140, flex: 0.9, cellRenderer: PeriodCell },
@@ -118,7 +110,7 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
       { colId: 'sent', headerName: t('col.sent'), minWidth: 195, flex: 1.3, cellRenderer: SentCell },
       { colId: 'changed', headerName: t('col.changed'), minWidth: 140, flex: 0.7, cellRenderer: ChangedCell },
       { colId: 'seal', headerName: t('col.seal'), minWidth: 120, flex: 0.6, cellRenderer: SealCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ExportRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { month: monthWords(data.month, locale), version: data.revision }) }),
     ]
   }, [t, said, locale, place, model.prefix, model.can])
 
@@ -129,26 +121,23 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
       <Plus size={14} aria-hidden /> {month ? t('band.start', { month: monthName(month, locale) }) : t('band.startPlain')}
     </Button>
   )
+  // N33: the list's filter bar. The formats are the ones the page reads for its wizard, archived ones too.
+  const term = EXPORTS_BAR.term(model.address)
+  const bar = listFilter(PAYROLL_FILE_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onBar?.(next),
+    words: { status: (value) => t(`status.${value}`) },
+    labels: { layout: t('col.format'), sent: t('list.sentLabel') },
+    own: {
+      year: exportYears(model.today, valuesIn(PAYROLL_FILE_FILTERS, term, 'year')).map((year) => ({ value: year, label: year })),
+      layout: rowChoices(model.layouts.status === 'ready' ? model.layouts.value.layouts : [], (layout) => ({ value: layout.id, label: layout.name })),
+    },
+  })
   const state = model.exports.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.exports.problem === 'problem.forbidden' ? 'problem.forbidden' : 'problem.unavailable')} action={<Button size="sm" onClick={() => actions?.onRetryExports?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
-    model.address.year ? (
-      <EmptyState title={t('list.noMatch.title', { year: model.address.year })} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onYear?.(null)}>{t('list.allYears')}</Button>} />
-    ) : (
-      <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} action={newButton} />
-    )
+  ) : rows && rows.length === 0 && !bar.term ? (
+    <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} action={newButton} />
   ) : undefined
-  const thisYear = Number(model.today.slice(0, 4))
-  const tools = (
-    <Select size="sm" aria-label={t('list.yearLabel')} value={model.address.year ? String(model.address.year) : ''} onChange={(event) => actions?.onYear?.(event.target.value ? Number(event.target.value) : null)}>
-      <option value="">{t('list.allYears')}</option>
-      {Array.from({ length: YEARS_BACK }, (_, index) => thisYear - index).map((year) => (
-        <option key={year} value={String(year)}>
-          {String(year)}
-        </option>
-      ))}
-    </Select>
-  )
   const keys: ListKey[] = [{ keys: ['c'], does: t('keys.start') }]
 
   return (
@@ -170,7 +159,7 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t(model.exports.more ? 'list.countMore' : 'list.count', { count: rows.length }) : '—'}
-        tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

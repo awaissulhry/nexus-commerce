@@ -9,12 +9,14 @@ import { FREIGHT_RULES, MAX_FREIGHT } from '@nexus/factory-domain/shipping/shipm
 import { CARRIER_RETURN_STATES } from '@nexus/factory-domain/shipping/shipments/stock'
 import { TRANSPORT_MODES } from '@nexus/factory-domain/shipping/shipments/transport'
 import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { freightSchema, oneShipment, shipmentOrdersSchema, shipmentSchema, statusSchema, transportBySchema } from '../views'
 // B-W2b-386: the ready list's ship-by day, cut-off and risk.
 import { businessDate as businessDateSchema } from '@nexus/factory-domain/core/contracts'
 import { AT_RISK_MINUTES_RANGE, QUEUE_RISKS } from '@nexus/factory-domain/shipping/queue/risk'
 import { queueCutOffSchema } from '../queue/contract'
+import { lineShipToView } from '../../sales/portal-ordering/grid-schemas' // s2-lines-tabs (D8)
 
 /**
  * The office's shipments (LOG-001, LOG-002, LOG-039; A2 SCR-066, SCR-067): what is released and not yet shipped, the
@@ -54,6 +56,8 @@ export const readyContract = defineContract({
     limit: z.coerce.number().int().min(1).max(200).default(100),
     // B-W2b-386: minutes before the cut-off from which garments due today and on no shipment are at risk (default 120).
     warnMinutes: z.coerce.number().int().min(AT_RISK_MINUTES_RANGE.min).max(AT_RISK_MINUTES_RANGE.max).optional(),
+    /** N33: the filter bar of Ready to ship. */
+    f: filterTerm(),
   }),
   response: {
     200: output({
@@ -84,6 +88,8 @@ export const readyContract = defineContract({
               siteId: id(),
               salesOrderLineId: id(),
               lineSeq: z.number().int(),
+              /** s2-lines-tabs (D8): its line's own delivery address ("line 2 → Rider 7 Milano"); null: as the order. No split is made by it. */
+              lineShipTo: lineShipToView.nullable().optional(),
               styleCode: z.string(),
               styleName: z.string(),
               colourwayCode: z.string(),
@@ -129,6 +135,8 @@ export const listShipmentsContract = defineContract({
     partyId: id().optional(),
     /** B-W2a-48 (LOG-090): the transport evidence's state; `open` = AWAITED or PARTIAL. */
     evidence: z.enum([...TRANSPORT_EVIDENCE_STATUSES, 'open']).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -358,6 +366,11 @@ export const orderBackorderContract = defineContract({
           colourwayName: z.string(),
           closedShort: z.boolean(),
           closeShortReason: z.string().nullable(),
+          /**
+           * s2-lines-tabs (D8): the line's own delivery address, when it does not go where the order goes ("line 2 → Rider 7 Milano"); null: as
+           * the order. Said only: no shipment is split by it (Split does that by hand).
+           */
+          shipTo: lineShipToView.nullable().optional(),
           sizes: z.array(sizeBackorder),
           totals: notMoney(backorderTotals),
         }),

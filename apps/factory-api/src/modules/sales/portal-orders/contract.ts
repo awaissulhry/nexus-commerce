@@ -1,5 +1,8 @@
 import { z } from 'zod'
+import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
+import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
 import { SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -9,6 +12,7 @@ import { CUSTOMER_SHIPMENT_STATUSES, SHIPMENT_MILESTONES } from '@nexus/factory-
 import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { ORDER_GROUPS } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
+import { boxesView } from '../../shipping/box-receipt/contract' // box labels with a QR
 import { PICTURES_MAX } from '../../product/images/small-pictures' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
 // owb- po1.4 (order workflow): the customer's own columns (the shared answer shapes).
 import { ownColumn, ownValue, recordOwnColumns } from '../own-columns/schemas'
@@ -18,6 +22,7 @@ import { ADDS_UP_KEYS, MONEY_DOCUMENT_KINDS, NOTICE_STATES, PLAN_STATES, PLAN_ST
 import { SHEET_ROW_KINDS, SHEET_WAITS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { LINE_MODEL_KINDS } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 // owr-s2-1 (owr- "orders, both doors"): the open asks' columns (the office sheet's ONE list).
 import { SHEET_ASK_COLUMNS } from '@nexus/factory-domain/sales/orders-sheet/rules'
 // owr-s2-2 (web A's ask, P2 the List's "Last news"): the ONE log's word keys.
@@ -109,13 +114,14 @@ const row = output({
   /** The promise moved in the last 14 days (the "Date moved" chip). */
   movedLately: z.boolean(),
   requestedDate: day.nullable(),
-  pieces,
+  /** Next round 2026-12-18 (PR-2's leftover): + the pieces closed short (not made, not shipped): the list's PIECES keep only what stays. Goods only. */
+  pieces: pieces.extend({ closedShort: z.number().int() }),
   netAmount: money.price(z.number().int().nullable()),
   currency: z.string(),
   nextShipment: nextShipment.nullable(),
   /** With progress=true, for the first 10 rows of the page when the customer shares progress (C1); else null. */
   progressPercent: z.number().int().nullable(),
-  /** pg-s1 (Z4): the row's one mark "Needs your answer" — an OPEN order whose revision waits for their re-confirmation; a request: false. */
+  /** pg-s1 (Z4): the row's one mark "Needs your answer" — an OPEN order whose page has their ACCEPT row (an open ask they may answer); a request: false. */
   needsYou: z.boolean(),
   /**
    * owr-s2-23 (S4's ask; design prod.js:80 `orderPic(o, 28)`): the row's picture, only with `pictures=true` (absent without it) — the
@@ -147,6 +153,8 @@ export const listContract = defineContract({
      * counts and in `count`. The sheet (GET …/sheet) adds its drafts its own way (never counted: ./sheet-rows draftRows).
      */
     drafts: z.enum(['true', 'false']).default('false'),
+    /** N33: the filter bar's term (portal.orders): it keeps the rows before the search, the chips and the page. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   }),
@@ -169,10 +177,23 @@ const milestone = output({ key: z.enum(MILESTONES), words, state: z.enum(MILESTO
 const sizeRow = output({ size: z.string().nullable(), ordered: z.number().int(), shipped: z.number().int(), open: z.number().int(), closedShort: z.number().int(), unitPrice: money.price(z.string().nullable()) })
 
 const line = output({
+  /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
+  shipToAddressId: id().nullable().optional(),
+  /**
+   * s2-lines-tabs (plan item 11): the Status column (sales/orders/line-states.ts) with the values the customer's waiting change asks; its own
+   * note on the line, its material and its size in words when they are none of the product's; how many files of the line it may open.
+   */
+  status: lineStateOut.optional(),
+  customerNote: z.string().nullable().optional(),
+  materialText: z.string().nullable().optional(),
+  sizeText: z.string().nullable().optional(),
+  filesCount: z.number().int().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
-  style: named.nullable(),
+  /** Session 2 PR 4: + the product's id, as the customer's own choice of products names it (the Lines grid finds its colours and sizes by it). */
+  style: output({ id: id().optional(), code: z.string(), name: z.string() }).nullable(),
   colourway: named.nullable(),
   /**
    * owr-b-83 (F16; prototype rec.js:118 Order facts › Material, :378 the Lines chip): the line's LEATHER — its option of a MATERIAL group (the
@@ -193,6 +214,8 @@ const line = output({
   promiseDate: day.nullable(),
   /** Closed short: the pieces that will not be made or shipped, and the day. */
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   sizes: z.array(sizeRow),
   pieces,
   /** owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later (0: none; a fee or a unit: 0). */
@@ -202,6 +225,12 @@ const line = output({
    * the money filter itself drops it for a reader without prices (owr-s1-fx17, check-money-grains).
    */
   priceToFollow: money.price(z.boolean()),
+  /**
+   * Next round 2026-12-18 (Owner Q1 = A): a charge (FEE line) the factory credited — part of what the order never bills (the ONE rule,
+   * factory-domain neverBilledPartsOf), named "Cancelled charges" on the customer's page, never "Cancelled pieces". A goods line: false. A
+   * PRICE fact: marked with the price grain, so the money filter drops it for a reader without prices.
+   */
+  feeCredited: money.price(z.boolean()),
   /**
    * owb-po-lms1 (B-SA-046d's shape, the change rules' lines): the line's small picture (its colourway's, else its style's main) through
    * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
@@ -227,6 +256,8 @@ export const recordContract = defineContract({
       asOf: instant(),
       seesPrices: notMoney(z.boolean()),
       order: output({
+        /** s2-grid (D4): the lines grid's layout of the order (null: the grid's own). */
+        lineLayout: lineLayoutView.nullable().optional(),
         id: id(),
         customerRef: z.string().nullable(),
         /** owb- po2 (S1 lead add): the subject of the Draft/Sent order it was confirmed from (its title); null: none. */
@@ -288,6 +319,17 @@ export const recordContract = defineContract({
         version: z.number().int(),
         /** B-OM-005 (order money tab M1-S4): what is still to pay on the order, by the office's own rule (a cancelled order owes 0). */
         stillToPay: money.price(z.number().int().nullable()),
+        /**
+         * Next round 2026-12-18 (A4): what the customer paid on the order — the ONE rule's `paid` (payments placed on its deposit requests
+         * and its share of its invoices' payments, less refunds), the Money tab's own figure; never the total less still to pay.
+         */
+        paid: money.price(z.number().int().nullable()),
+        /**
+         * Next round 2026-12-18 (Owner Q1 = A): the gross the order will never bill — its pieces cancelled (closed short) and credited fees, the
+         * ONE rule's `neverBilled` (the Money tab's NEVER_BILLED row, as a positive amount). The total stays the agreed one; the customer's
+         * Overview says this under it ("Cancelled pieces − € X").
+         */
+        neverBilled: money.price(z.number().int().nullable()),
       }),
       milestones: z.array(milestone),
       promiseHistory: z.array(
@@ -314,11 +356,21 @@ export const recordContract = defineContract({
        * …/progress answers from PROGRESS on (production-brand/levels shares(level, 'progress')).
        */
       productionLevel: z.enum(PRODUCTION_SHARE_LEVELS),
+      /**
+       * Next round 2026-12-18 (D3): the order has a production part (GET /portal/production/:orderId answers it) — kept by the keeper, or
+       * with its production row (production/brand/facts hasProductionPart, the ONE rule of that read's 404). False: the page asks nothing.
+       */
+      hasProduction: z.boolean(),
       shipments: output({ shown: z.number().int(), onTheWay: z.number().int() }),
       /** owb- po1.4: the customer's own columns ON this order (in order) and their values (lineId → columnId → value). */
       ownColumns: recordOwnColumns,
       /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the customer opens it. */
       picture: output({ fileId: id().nullable(), setAt: instant().nullable(), contentType: z.string().nullable() }),
+      // ---- s3-page (owner round 2026-12-17, Session 3 PR 2): who chose it (N9) · what the customer wrote (N32) · what waits, for whom (N14).
+      ...pictureSet,
+      message: messageCard,
+      waits: orderWaits,
+      // ---- end s3-page
       live,
     }),
   },
@@ -381,6 +433,8 @@ const shipment = output({
   papers: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), versionNo: z.number().int() })),
   /** owb- po2.6 (S3's ss1): "At the factory's warehouse" — where it is there (S3's value as is); null: it goes straight to the customer. */
   atWarehouse: output({ place: z.string(), city: z.string().nullable(), since: instant().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional(),
+  /** Box labels with a QR: what is in each box, which arrived (when, by whom) and whether the reader may say so. Null: it has no boxes. */
+  boxes: boxesView.nullable(),
 })
 
 export const shipmentsContract = defineContract({
@@ -427,6 +481,8 @@ const sheetLine = output({
   seq: z.number().int(),
   /** OWN (the customer's own label) · RANGE (the factory's collection) · NEW (a new design: a garment type) · TEXT (the customer's words). */
   model: output({ kind: z.enum(LINE_MODEL_KINDS), words: z.string().nullable(), garmentType: z.string().nullable() }),
+  /** Session 2 PR 2 (N13): the product the line names (an OWN or RANGE model), its name and kind apart, as the office's sheet sends them; null: the customer's own words. */
+  product: output({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   /**
    * owr-b-83 (F16): the line's LEATHER by name (prototype sheet.js:98) — a confirmed line's MATERIAL option, a Draft / Sent catalogue line's
    * written leather else its material choice (as Confirm reads it); null: not decided yet. A described or made-to-measure line: its
@@ -456,6 +512,16 @@ const sheetFacts = {
   /** "Waits · news": only what waits; SEND_LABEL (owb- po2.6): a shipment arrived at the factory's warehouse waits for the customer's label. */
   waits: z.array(output({ kind: z.enum(SHEET_WAITS), count: z.number().int().nullable() })),
   may: output({ edit: z.boolean(), send: z.boolean(), delete: z.boolean(), takeBack: z.boolean(), picture: z.boolean() }),
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2) — ADDITIVE
+  /** N15: something new the person has not read, or marked not read by hand: the row is bold. */
+  unread: z.boolean(),
+  /** N15: what is new since they last opened it: the order confirmed, the factory's files, the factory's messages. */
+  news: output(newsCounts),
+  /** N32: the first words the order was sent with, on one line; null: none. */
+  snippet: z.string().nullable(),
+  /** N14: how many things wait for the customer and for the factory, as the order's window lists them (beside `waits`, the older chips). */
+  waitCounts,
+  // ---- end s3-page
   /**
    * owr-s2-1 P15 ("Remake of order 13", violet): the past order the row remakes, by the customer's own number — a reorder's (its
    * Draft/Sent order of source REORDER: its lines' copied order lines → their order, the party's own, the most named), else for an
@@ -480,7 +546,16 @@ const sheetFacts = {
 export const sheetContract = defineContract({
   // owb- po1.1: `drafts=true` adds the party's drafts on the first page of OPEN and ALL (an older web asks without it: no DRAFT kind).
   // owr-s2-fl3: the list's own querystring holds `drafts` now; the sheet keeps its own reading of it (./sheet.ts: never counted).
-  querystring: listContract.querystring,
+  querystring: input({
+    ...listContract.querystring.shape,
+    /**
+     * PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): the party's withdrawn requests (the
+     * customer's ✕, or a draft taken back and deleted: it keeps its number) and the ones the factory refused, as rows too — kind REQUEST,
+     * status CANCELLED, life WITHDRAWN (note REFUSED for a refusal), nothing to do but open — on the first page of ALL, last; never counted
+     * in `count`, the chips or the band. The Orders page asks it (its ‹Withdrawn n› chip shows them); Home asks without it (none).
+     */
+    withdrawn: z.enum(['true', 'false']).default('false'),
+  }),
   response: {
     200: output({
       asOf: instant(),
@@ -522,6 +597,8 @@ export const sheetDownloadContract = defineContract({
   querystring: input({
     chip: z.enum(ORDER_CHIPS).default('OPEN'),
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar's term, as the sheet's. */
+    f: filterTerm(),
     format: z.enum(['XLSX', 'CSV']).default('XLSX'),
     /** Default: the person's language. */
     locale: z.enum(['it', 'en']).optional(),
@@ -545,7 +622,7 @@ export const moneyContract = defineContract({
       totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** No tax details yet: the order total is without VAT, and VAT is added later. */
       vatLater: z.boolean(),
-      /** How it adds up: lines, charges, VAT, credit notes (negative), paid (negative). */
+      /** How it adds up: lines, charges, VAT, never billed, credit notes, paid, written off (negative), paid too much (next round A4: it comes to still to pay). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */
       plan: z.array(output({ id: z.string(), kind: z.enum(PLAN_STEP_KINDS), percent: z.number().nullable(), amount: money.price(z.number().int()), due: day.nullable(), state: z.enum(PLAN_STATES), paid: amount, noticeOpen: z.boolean() })),

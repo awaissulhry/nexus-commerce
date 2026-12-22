@@ -3,14 +3,15 @@
 import { useState, type ReactNode } from 'react'
 import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks (owr-s2-27: the answer line's tone is the design's own, files-answer.ts)
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
-import { Download, FileArchive, FileText, Image as ImageIcon, Plus, ShieldAlert } from 'lucide-react'
+import { Download, FileArchive, FileText, Image as ImageIcon, ShieldAlert } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { dayWords } from '../../../../../lib/record-thread/files-view/day' // fx5w (W-11): the app's day words
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { FILES_VIEW_NS, OrderFilesBody, ORDER_FILES_NS, type FilesViewActions } from '../../../../../lib/record-thread/files-view/view/FilesView'
+import { AddFilesButton, FILES_VIEW_NS, OrderFilesBody, ORDER_FILES_NS, type FilesViewActions } from '../../../../../lib/record-thread/files-view/view/FilesView'
+import { OrderAfterPrintNotice } from './AfterPrintNotice' // s3-files (N31): the customer changed a file after the print
 import type { OrderFilesModel } from '../../../../../lib/record-thread/files-view/model'
 // F-OF-101 (order FILES tab, 10-design §1–§5): the tab's one answer, the Files section's answer and its counted line, from the same read.
 import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderSectionsOf, tabAnswerOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
@@ -27,6 +28,7 @@ import { ASKS_NS, AskButton, AsksBody, useAsksAnswer } from '../../../../../lib/
 import type { AsksState } from '../../../../../lib/record-thread/files-view/asks/asks'
 import type { OrderFlowActions, OrderFlowModel } from '../band/model' // owb-of6 step 4: Download all (of1's zip)
 import { useFlowWords } from '../flow-words'
+import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9 (Session 3)
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
@@ -49,7 +51,7 @@ import type { AskWaitLine } from '../../../../../lib/record-thread/files-view/as
  * keys, nowhere else); the counted line, the groups and the upload window are the body's (the same in the order's thread window).
  * Draws its model; reads nothing.
  */
-export function FilesTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: { readonly files?: FilesViewActions; /* owb-of6 */ readonly flow?: OrderFlowActions } }) {
+export function FilesTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: { readonly files?: FilesViewActions; /* owb-of6 */ readonly flow?: OrderFlowActions; /* s3-files: after "Seen" */ readonly onReload?: () => void } }) {
   const frame = useRecordFrame()
   const files: OrderFilesModel = model.files ?? { read: null, problem: null, selected: [], canShare: false }
   const showMessage = (messageId: string) => {
@@ -74,13 +76,16 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   const waits = askWaitLinesOf(order, model.flow?.legs, lineLabels)
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
-      <div className="fw-pt fw-of">
+      <div className="fw-pt fw-of fw-ft-heads">
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} waits={waits.length} />}
+        {/* s3-files (N31; picture 14): the customer changed a file after the print — above "Waiting for files", until Seen. */}
+        <OrderAfterPrintNotice order={order} model={model} actions={actions} />
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} waits={waits} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>
             {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
-            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
+            {/* s3-files: the tile the notice names says "Changed after the print"; the viewer's Download all is the head's ONE zip. */}
+            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null, changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage, ...(actions?.flow?.onZip ? { onDownloadAll: actions.flow.onZip } : {}) }} />
           </FilesSection>
         </div>
       </div>
@@ -96,6 +101,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
           save={picture.save}
           upload={picture.upload ?? null}
           onSaved={() => actions?.flow?.onPictureSaved?.()}
+          changed={pictureChangeOf(order) /* N9 (owner round 2026-12-17, Session 3) */}
         />
       ) : null}
     </WithMessages>
@@ -188,7 +194,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
   const buttons = [
     ...(onPicture
       ? [
-          <Button key="picture" size="sm" variant={plain} onClick={() => onPicture()}>
+          <Button key="picture" size="sm" variant={plain} className="fw-ft-wide" onClick={() => onPicture()}>
             <ImageIcon size={14} aria-hidden /> {t('files.picture')}
           </Button>,
         ]
@@ -200,13 +206,8 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
           </Button>,
         ]
       : []),
-    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
-      ? [
-          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Plus size={14} aria-hidden /> {t('files.add')}
-          </Button>,
-        ]
-      : []),
+    // s3-files (N31; picture 14): "Add files" opens the device's chooser — the files go at once on the order, nothing to fill in.
+    ...(files.may?.upload && actions?.onOrderAdd && !files.problem ? [<AddFilesButton key="add" label={t('tiles.add')} held={files.busy ? t('upload.busy') : null} onFiles={(picked) => actions?.onOrderAdd?.(picked)} />] : []),
   ]
   const info = (
     <>
@@ -216,7 +217,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
     </>
   )
   return (
-    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
+    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files', read?.total || null /* s3-files (picture 14): "Files 7", the answer line's number */)} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
       {zip?.problem ? <Banner tone="danger" title={f(zip.problem) /* gh-s1-money-tab (C6): always a key of ours */} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}

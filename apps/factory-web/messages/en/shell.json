@@ -56,8 +56,8 @@
       "main": "Main",
       "customers": "Customers",
       "incoming": "Incoming",
-      "incomingWaiting_one": "Incoming, {count} waiting on us",
-      "incomingWaiting_other": "Incoming, {count} waiting on us",
+      "incomingWaiting_one": "Incoming, {count} to answer",
+      "incomingWaiting_other": "Incoming, {count} to answer",
       "quotes": "Quotes",
       "orders": "Orders",
       "ordersCount_one": "Orders, {count} order",
@@ -154,6 +154,7 @@
       "floor": "Floor now",
       "workOrders": "Work orders",
       "dispatch": "Dispatch",
+      "history": "Who had what",
       "settings": "Settings",
       "floorRules": "Floor rules & codes",
       "reports": "Reports",
@@ -281,6 +282,7 @@
       "main": "Main",
       "readyToShip": "Ready to ship",
       "ourWarehouses": "Our warehouses",
+      "boxLabels": "Box labels",
       "readyToShipCount_one": "Ready to ship, {count} order",
       "readyToShipCount_other": "Ready to ship, {count} orders",
       "ourWarehousesCount_one": "Our warehouses, {count} shipment at our warehouse",
@@ -319,6 +321,10 @@
       "labelNew_one": "Chat, {count} new message",
       "labelNew_other": "Chat, {count} new messages",
       "open": "Open or close the chat"
+    },
+    "money": {
+      "hide": "Hide amounts",
+      "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
     }
   },
   "banner": {
@@ -483,6 +489,11 @@
         "title": "This link was withdrawn",
         "body": "{sender} withdrew it. Ask them for a new one if you still need it.",
         "bodyAnonymous": "It was withdrawn. If you still need it, ask whoever sent it to you for a new one."
+      },
+      "asked_again": {
+        "title": "The order changed again",
+        "body": "{sender} changed the order after sending you this link, so the link is closed. Use the one in the newest email: if it is not there yet, it comes in about ten minutes.",
+        "bodyAnonymous": "The order changed after this link was sent to you, so the link is closed. Use the one in the newest email: if it is not there yet, it comes in about ten minutes."
       },
       "unavailable": {
         "title": "This link can no longer be opened",

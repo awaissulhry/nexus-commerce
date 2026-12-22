@@ -6,6 +6,7 @@ import { useOfficeSession } from '../../../../lib/session/context'
 import { ReprintCard, useOwnTransport } from '../booking/CarrierDepth'
 import { TransportView } from '../booking/view/TransportView'
 import { CartonsCard } from '../cartons/CartonsCard'
+import { BoxLabelPanel } from '../box-label/BoxLabelPanel' // box labels, 2026-12-22
 import { useShipmentHolds } from '../holds/use-holds'
 import { HoldBanner } from '../holds/view/HoldBanner'
 import { HoldsDialogsView, HoldsPanelView } from '../holds/view/HoldsPanelView'
@@ -115,6 +116,7 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
     held,
     noLabels: transport.arrangement === 'MANUAL_CARRIER',
     cartons: (
+      <>
       <CartonsCard
         shipmentId={shipment.id}
         version={version}
@@ -124,6 +126,8 @@ export function useRecordDepth(input: RecordDepthInput): ShipmentDepthSlots {
         onRemove={input.onRemoveCarton}
         onPackingList={input.onPackingList}
       />
+      <BoxLabelPanel shipmentId={shipment.id} version={version} can={can} onChanged={input.onReload} />
+      </>
     ),
     booking: <TransportView model={transport.model} actions={transport.actions} />,
     labels: can.pack ? <ReprintCard shipmentId={shipment.id} version={version} can={can} /> : null,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useLive } from '../../../_shared/buying/hooks'
+import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { runBulk } from '../../shared/bulk'
 import { problemKey } from '../../shared/model'
 import { dismissError, getError, listErrors, retryError, type ErrorItem, type ErrorView } from './api'
@@ -25,6 +26,8 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
   const params = useSearchParams()
   const openId = params?.get('error') ?? null
   const [view, setView] = useState<ErrorView>('open')
+  const { f, onBar } = useBarTerm('f3') // N33
+  const [openAll, setOpenAll] = useState<number | null>(null)
   const [list, setList] = useState<ErrorQueueModel['list']>({ items: null, counts: null, problem: null, nextBefore: null, loadingMore: false })
   const [canManage, setCanManage] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -41,15 +44,17 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
     const mine = ++seq.current
     setUpdates(0)
     try {
-      const answer = await listErrors(api, { view, limit: PAGE })
+      // N33: the counts beside the views are under the bar; the page head's "Error queue (3)" is every open one.
+      const [answer, whole] = await Promise.all([listErrors(api, { view, f, limit: PAGE }), f ? listErrors(api, { view: 'open', limit: 1 }) : null])
       if (mine !== seq.current) return
+      setOpenAll((whole ?? answer).counts.open)
       setList({ items: answer.items, counts: answer.counts, problem: null, nextBefore: answer.nextBefore, loadingMore: false })
       setCanManage(answer.canManage)
       setSelected((current) => current.filter((id) => answer.items.some((item) => item.id === id)))
     } catch (error) {
       if (mine === seq.current) setList({ items: null, counts: null, problem: problemKey(error), nextBefore: null, loadingMore: false })
     }
-  }, [api, options.canView, view])
+  }, [api, options.canView, view, f])
   useEffect(() => {
     setList((current) => ({ ...current, items: null, problem: null }))
     void load()
@@ -138,7 +143,7 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
     const mine = seq.current
     setList((current) => ({ ...current, loadingMore: true }))
     try {
-      const answer = await listErrors(api, { view, before: list.nextBefore, limit: PAGE })
+      const answer = await listErrors(api, { view, f, before: list.nextBefore, limit: PAGE })
       if (mine !== seq.current) return
       setList((current) => ({ ...current, items: [...(current.items ?? []), ...answer.items], nextBefore: answer.nextBefore, loadingMore: false }))
     } catch (error) {
@@ -148,8 +153,8 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
   }
 
   const model = useMemo<ErrorQueueModel | null>(
-    () => (options.canView ? { prefix: options.prefix, view, list, canManage, selected, open, dismiss, retryMany, busyId, notice, updates } : null),
-    [options.canView, options.prefix, view, list, canManage, selected, open, dismiss, retryMany, busyId, notice, updates],
+    () => (options.canView ? { prefix: options.prefix, view, f, openAll, list, canManage, selected, open, dismiss, retryMany, busyId, notice, updates } : null),
+    [options.canView, options.prefix, view, f, openAll, list, canManage, selected, open, dismiss, retryMany, busyId, notice, updates],
   )
 
   return {
@@ -159,6 +164,7 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
         setSelected([])
         setView(next)
       },
+      onBar,
       onSelect: setSelected,
       onOpen: go,
       onRetry: (item) => void retryOne(item),

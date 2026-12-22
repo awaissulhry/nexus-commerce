@@ -4,6 +4,7 @@ import {
   addNoteContract,
   closeEntryContract,
   completeActionContract,
+  countEntriesContract,
   createEntryContract,
   getEntryContract,
   informDistributorsContract,
@@ -13,7 +14,7 @@ import {
   updateEntryContract,
 } from './contract'
 import { manifest } from './manifest'
-import { addNote, closeEntry, completeAction, createEntry, editEntry, getEntry, informDistributors, listEntries, notifyAuthority, previewTrace } from './register'
+import { addNote, closeEntry, completeAction, countEntries, createEntry, editEntry, getEntry, informDistributors, listEntries, notifyAuthority, previewTrace } from './register'
 
 /**
  * The PPE register of complaints, non-conformities and recalls (B-W1-43; QHS-118; Reg. (EU) 2016/425 art. 8(4), 8(8)):
@@ -24,6 +25,8 @@ import { addNote, closeEntry, completeAction, createEntry, editEntry, getEntry, 
  */
 export default defineRoutes('compliance.register', manifest, async (app) => {
   app.get('/compliance/register', { schema: listEntriesContract }, async (request) => listEntries(request, request.query))
+
+  app.get('/compliance/register/counts', { schema: countEntriesContract }, async (request) => ({ counts: await countEntries(request, request.query) }))
 
   app.post('/compliance/register/trace', { schema: traceContract }, async (request) => previewTrace(request, request.body))
 

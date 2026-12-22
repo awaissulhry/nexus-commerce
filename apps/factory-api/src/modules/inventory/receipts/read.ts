@@ -1,16 +1,18 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
-import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import {
   expectedBaseOf,
   lineDifference,
   lotStateWords,
   reversalBlockers,
   reversalRefusal,
+  REVERSAL_OTHER_CUSTOMER,
+  REVERSAL_OTHER_SITE,
   type HoldReason,
   type ReversalBlockerCode,
 } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -20,8 +22,12 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { workerGateFor, workerGatesFor, workersAmong } from '../../people/privacy/worker-gate'
 import { mayAt, officeContextOf, seesCost, type StockContext } from '../ledger/access'
+// FR-1c (the brand wall): a blocker names a work order only to a reader who reaches it.
+import { workOrderReach } from '../trace/wall'
+import { seesEveryCustomer } from '../../quality/wall'
 // B-W2b-GF5 (G140): the record and what is expected show the tolerance the receipt decides with.
-import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
+import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
+import { expectedLineWhere, expectedOrdersOf, receiptBarWhere, receiptsOf } from './filters' // N33
 import {
   byId,
   ddtPhotosOf,
@@ -141,8 +147,13 @@ export interface Blockers {
  * How the stock a receipt brought was touched since it was posted (factory-domain reversalBlockers): every other move of
  * its lots (lot-tracked) and hides (leather), per place. Untracked material has no key of its own: the ledger's balance
  * check refuses its mirror when the stock is gone.
+ * FR-1c (the brand wall): for `actor` limited to some customers, another customer's work order (trace/wall workOrderReach) is named
+ * REVERSAL_OTHER_CUSTOMER, one of a customer they reach at a site they do not REVERSAL_OTHER_SITE, never by its number (several
+ * read as one); without an actor, or for a person who reaches every customer, as before. The receipt's own lots need no wall here:
+ * a customer's receipt (receipts/customer.ts) is that customer's (supplierId) and its lots are its own (ownerPartyId), and
+ * visibleReceipt already asks for that party.
  */
-export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): Promise<Blockers> {
+export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[], actor: Actor | null = null): Promise<Blockers> {
   const tracked = moves.filter((move) => move.lotId !== null)
   const locationIds = ids(moves.map((move) => move.toLocationId))
   const receiptLocation = locationIds.length > 0 ? ((await db.location.findUnique({ where: { id: locationIds[0]! }, select: { code: true } }))?.code ?? '') : ''
@@ -156,8 +167,15 @@ export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): 
     byId(await db.lot.findMany({ where: { id: { in: ids(tracked.map((move) => move.lotId)) } }, select: { id: true, code: true } })),
     byId(await db.hide.findMany({ where: { id: { in: ids(tracked.map((move) => move.hideId)) } }, select: { id: true, code: true } })),
     byId(await db.location.findMany({ where: { id: { in: ids(others.flatMap((move) => [move.fromLocationId, move.toLocationId])) } }, select: { id: true, code: true } })),
-    byId(await db.workOrder.findMany({ where: { id: { in: ids(others.map((move) => move.workOrderId)) } }, select: { id: true, number: true } })),
+    byId(await db.workOrder.findMany({ where: { id: { in: ids(others.map((move) => move.workOrderId)) } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } })),
   ]
+  const workOrderName = (id: string): string => {
+    const order = workOrders.get(id)
+    if (actor === null) return order?.number ?? id
+    // Not read back (gone meanwhile): another customer's, unless the reader reaches every customer (then its id, as before).
+    const reach = order ? workOrderReach(actor, INVENTORY_STOCK_VIEW, order) : seesEveryCustomer(actor, INVENTORY_STOCK_VIEW) ? 'SEEN' : 'OTHER_CUSTOMER'
+    return reach === 'SEEN' ? (order?.number ?? id) : reach === 'SITE' ? REVERSAL_OTHER_SITE : REVERSAL_OTHER_CUSTOMER
+  }
   const blockers = reversalBlockers(
     tracked.map((move) => ({
       key: move.hideId ?? move.lotId!,
@@ -165,7 +183,7 @@ export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): 
       toLocationId: move.toLocationId!,
     })),
     others.map((move) => ({ key: move.hideId ?? move.lotId!, reason: move.reason, fromLocationId: move.fromLocationId, toLocationId: move.toLocationId, baseQuantity: move.baseQuantity.toString(), workOrderId: move.workOrderId })),
-    { location: (id) => locations.get(id)?.code ?? id, workOrder: (id) => workOrders.get(id)?.number ?? id },
+    { location: (id) => locations.get(id)?.code ?? id, workOrder: workOrderName },
   )
   if (blockers.length === 0) return { receiptLocation, blockers: [], message: null }
   const refusal = reversalRefusal(blockers, receiptLocation)
@@ -205,7 +223,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
   const locationId = moves[0]?.toLocationId ?? null
   const location = locationId ? await db.location.findUnique({ where: { id: locationId }, select: { id: true, code: true, name: true } }) : null
   const values = withCost ? await valueOf(db, moves.map((move) => move.id)) : new Map()
-  const blockers = receipt.status === 'POSTED' ? await blockersOf(db, moves) : null
+  const blockers = receipt.status === 'POSTED' ? await blockersOf(db, moves, actorOf(context)) : null
   // B-W2a-31: the delivery note's photos and the discrepancies by state.
   const ddtPhotos = await ddtPhotosOf(db, receipt.id)
   const discrepancies = (await discrepancyCounts(db, [receipt.id])).get(receipt.id) ?? { count: 0, open: 0, unsent: 0 }
@@ -335,6 +353,8 @@ export interface ListReceiptsQuery {
   readonly waiting?: boolean | undefined
   /** B-W2a-31: `open` — only receipts with a discrepancy not closed yet. */
   readonly discrepancies?: 'open' | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -346,7 +366,8 @@ const WAITING: Prisma.GoodsReceiptWhereInput = { status: 'POSTED', lines: { some
 function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>): Prisma.GoodsReceiptWhereInput[] {
   return [
     // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party (visibleReceipt reads the same).
-    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.GoodsReceiptWhereInput,
+    receiptsOf(actorOf(context)),
+    receiptBarWhere(actorOf(context), query.f), // N33
     query.siteId ? { siteId: query.siteId } : {},
     query.purchaseOrderId ? { purchaseOrderId: query.purchaseOrderId } : {},
     query.supplierId ? { supplierId: query.supplierId } : {},
@@ -361,11 +382,12 @@ function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'l
 
 /**
  * GET /inventory/receipts/counts: the Receipts tiles, in the list's walls — posted, posted since `postedFrom` (the
- * start of the site's day, which the screen knows), posted with a lot still in quarantine, reversed.
+ * start of the site's day, which the screen knows), posted with a lot still in quarantine, reversed. N33: under the search and the
+ * filter bar (without its status: each tile picks its own), so a tile says how many rows it opens.
  */
-export async function countReceipts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly postedFrom?: string | undefined }) {
+export async function countReceipts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly postedFrom?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const walls = receiptsWhere(context, { siteId: query.siteId })
+  const walls = receiptsWhere(context, { siteId: query.siteId, q: query.q, f: query.f })
   return caller.withClient(async (client) => {
     const count = (extra: Prisma.GoodsReceiptWhereInput) => client.goodsReceipt.count({ where: { AND: [...walls, extra] } })
     const [posted, reversed, waiting, postedSince] = await Promise.all([
@@ -501,29 +523,53 @@ export async function receiptLots(caller: CommandCaller, receiptId: string) {
 
 // ---- what is expected --------------------------------------------------------------------------------------------------------------
 
+interface ExpectedQuery {
+  readonly siteId?: string | undefined
+  readonly purchaseOrderId?: string | undefined
+  readonly q?: string | undefined
+  readonly f?: string | undefined
+  readonly cursor?: string | undefined
+  readonly limit: number
+}
+
 /**
  * GET /inventory/receipts/expected: the order lines still open at the caller's sites (SENT, CONFIRMED and PARTLY_RECEIVED
  * orders), with what every posted receipt brought: the "Expected" view and the form a new receipt starts from. No price.
+ * N33: the search and the filter bar ask every order; `limit` orders are read at a time until so many lines are found, and
+ * `nextCursor` is the last order read (it stopped after the first 200 orders and never said so).
  */
-export async function expectedLines(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly purchaseOrderId?: string | undefined; readonly limit: number }) {
+export async function expectedLines(caller: CommandCaller, query: ExpectedQuery) {
+  const lines: Awaited<ReturnType<typeof expectedOfOrders>>['lines'] = []
+  let cursor = query.cursor
+  do {
+    const page = await expectedOfOrders(caller, { ...query, cursor })
+    lines.push(...page.lines)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor && lines.length < query.limit)
+  return { lines, nextCursor: cursor ?? null }
+}
+
+async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
   const context = officeContextOf(caller)
+  const asked = expectedLineWhere(actorOf(context), query)
   return caller.withClient(async (client) => {
-    const orders = await client.purchaseOrder.findMany({
+    const page = await client.purchaseOrder.findMany({
       where: {
         AND: [
-          // op-fx10 (the brand wall): the supplier is the order's party, as the purchase orders' own list scopes it (purchasing/orders.ts):
-          // an order to a customer who also supplies (customer A) is that customer's — a person limited to other customers never meets it.
-          scopeWhere(actorOf(context), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput,
-          // owr-ov-fmig (BLOCKS F13): a revision being changed (a draft, or waiting for its yes) takes goods too.
-          receivingOrderWhere(),
+          // op-fx10 (the brand wall), owr-ov-fmig (BLOCKS F13): ./filters.
+          expectedOrdersOf(actorOf(context)),
+          { lines: { some: asked } }, // N33
+          query.cursor ? { id: { gt: query.cursor } } : {},
           query.siteId ? { siteId: query.siteId } : {},
           query.purchaseOrderId ? { id: query.purchaseOrderId } : {},
         ],
       },
       select: { id: true, number: true, status: true, version: true, siteId: true, companyId: true, partyId: true },
       orderBy: { id: 'asc' },
-      take: query.limit,
+      take: query.limit + 1,
     })
+    const orders = page.slice(0, query.limit)
+    const wanted = new Set((await client.purchaseOrderLine.findMany({ where: { AND: [{ purchaseOrderId: { in: ids(orders.map((order) => order.id)) } }, asked] }, select: { id: true } })).map((line) => line.id))
     const parties = byId(await client.party.findMany({ where: { id: { in: ids(orders.map((order) => order.partyId)) } }, select: { id: true, legalName: true } }))
     // B-W2b-GF5 (G140): every order's lines first, then their tolerances in one read of the rules.
     const read = []
@@ -537,8 +583,8 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
       const items = await readItems(client, lines.map((line) => line.itemId))
       const colours = await readColours(client, lines.map((line) => line.itemColourId))
       for (const line of lines) {
-        // B-W2a-31: a cancelled or closed-short line is no longer expected.
-        if (line.cancelledAt || line.closedShortAt) continue
+        // B-W2a-31: a cancelled or closed-short line is no longer expected; N33: nor one the search and the bar leave out.
+        if (!wanted.has(line.id)) continue
         const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
         const got = received.get(line.id) ?? ZERO
         if (lineDifference({ expected, receivedBefore: got, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) }).complete && got.greaterThan(0)) continue
@@ -574,6 +620,6 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
         })
       }
     }
-    return { lines: result }
+    return { lines: result, nextCursor: page.length > query.limit ? orders.at(-1)!.id : null }
   })
 }

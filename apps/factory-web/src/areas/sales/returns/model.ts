@@ -1,6 +1,6 @@
 import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { problemKey } from '../../quality/_shared/model'
+import { problemKey, type Tone } from '../../quality/_shared/model'
 // F-CP-160: the money wall's hold of a return's credit decision (the API's B-CP-026).
 import { BLIND_PRICE_KEY, isBlindPriceRefusal } from '../_shared/blind-price'
 import type {
@@ -21,26 +21,20 @@ import type {
   Repair,
   RepairAction,
   RepairKind,
-  RepairListView,
-  RepairRow,
   RepairStage,
   ReturnAction,
   ReturnableLine,
   ReturnDisposition,
   ReturnLine,
-  ReturnListView,
-  ReturnRow,
   ReturnStatus,
   Rma,
-  SafetyState,
 } from './api'
 
 /**
- * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, the list's address
- * (one filter model: the tiles and Rows ▾ name the same views), the ONE grid over two sources (the RMAs of B-W2a-43 and
- * the repairs of B-W2a-57), each step held with its reason in OUR words (the API's held sentences are English: the
- * reason is read from the record's own facts), the API's refusals by place, the drafts of every dialog and what they
- * send. Pure: no React, no API client. Words are message keys of `sales-returns` (`quality:` for the shared ones).
+ * The rules of Sales › Returns & repairs without a screen (SCR-111, SCR-112): what a person may do, each step held with its
+ * reason in OUR words (the API's held sentences are English: the reason is read from the record's own facts), the API's
+ * refusals by place, the drafts of every dialog and what they send. The list's own rules are ./sheet.ts (s4, N28). Pure: no
+ * React, no API client. Words are message keys of `sales-returns` (`quality:` for the shared ones).
  */
 
 // ---- what a person may do ------------------------------------------------------------------------------------------------
@@ -79,175 +73,8 @@ export function returnsCan(permissions: readonly string[]): ReturnsCan {
   return Object.fromEntries(Object.entries(RETURNS_PERMISSIONS).map(([name, permission]) => [name, held.has(permission)])) as unknown as ReturnsCan
 }
 
-// ---- the list's address: one filter model -------------------------------------------------------------------------------
+// ---- where a record opens, who a person is -----------------------------------------------------------------------------
 
-/** Rows ▾ (design returns.grid savedRows) and the tiles (returns.tiles): one set of named filters in `?view=`. */
-export const AFTER_SALES_VIEWS = ['open', 'openReturns', 'openRepairs', 'toInspect', 'closed', 'all', 'waiting', 'inRepair', 'replacement', 'late', 'arrivedLate'] as const
-export type AfterSalesView = (typeof AFTER_SALES_VIEWS)[number]
-export const ROW_VIEWS: readonly AfterSalesView[] = ['open', 'openReturns', 'openRepairs', 'toInspect', 'closed', 'all']
-/** B-W2b-352: `arrivedLate` = "Arrived after the deadline" (the open returns whose first receipt came after their deadline). */
-export const TILES = ['waiting', 'toInspect', 'inRepair', 'replacement', 'arrivedLate'] as const
-export type AfterSalesTile = (typeof TILES)[number]
-
-export interface ListAddress {
-  readonly view: AfterSalesView
-  readonly q: string
-  /** B-TH-201: one customer's returns and repairs (`?party=<id>`; Sales › Reports' drill sends it), or null. */
-  readonly party?: string | null
-}
-
-export const DEFAULT_VIEW: AfterSalesView = 'open'
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-export function addressOf(params: { get(name: string): string | null } | null): ListAddress {
-  const view = params?.get('view') ?? ''
-  const party = params?.get('party')?.trim() ?? '' // B-TH-201
-  return { view: (AFTER_SALES_VIEWS as readonly string[]).includes(view) ? (view as AfterSalesView) : DEFAULT_VIEW, q: params?.get('q') ?? '', ...(UUID.test(party) ? { party: party.toLowerCase() } : {}) }
-}
-
-/** The address's query (the default view and an empty search are left out). */
-export function queryOf(address: ListAddress, extra: Readonly<Record<string, string | null | undefined>> = {}): string {
-  const search = new URLSearchParams()
-  if (address.view !== DEFAULT_VIEW) search.set('view', address.view)
-  if (address.party) search.set('party', address.party) // B-TH-201
-  if (address.q.trim()) search.set('q', address.q.trim())
-  for (const [name, value] of Object.entries(extra)) if (value) search.set(name, value)
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
-
-export const isFiltered = (address: ListAddress): boolean => address.view !== DEFAULT_VIEW || address.q.trim() !== '' || !!address.party
-
-/** Which API list each view reads (null: that source has no rows in the view). */
-export function sourcesOf(view: AfterSalesView): { returns: ReturnListView | null; repairs: RepairListView | null } {
-  switch (view) {
-    case 'open':
-      return { returns: 'open', repairs: 'open' }
-    case 'openReturns':
-      return { returns: 'open', repairs: null }
-    case 'openRepairs':
-      return { returns: null, repairs: 'open' }
-    case 'toInspect':
-      return { returns: 'toInspect', repairs: null }
-    case 'closed':
-      return { returns: 'closed', repairs: 'closed' }
-    case 'all':
-      return { returns: 'all', repairs: 'all' }
-    case 'waiting':
-      return { returns: 'waiting', repairs: 'awaiting' }
-    case 'inRepair':
-      return { returns: null, repairs: 'inRepair' }
-    case 'replacement':
-      return { returns: 'replacement', repairs: null }
-    case 'late':
-      return { returns: 'late', repairs: null }
-    case 'arrivedLate':
-      // B-W2b-352: the open returns, kept to those `GET /sales/returns/arrived-late` names (the container filters).
-      return { returns: 'open', repairs: null }
-  }
-}
-
-// ---- one grid, two sources ----------------------------------------------------------------------------------------------
-
-export type RowKind = 'RETURN' | RepairKind
-
-/** One row of the grid: an RMA or a repair (design returns.grid columns). */
-export interface AfterSalesRow {
-  /** Unique across both sources: `rma:<id>` / `rep:<id>`. */
-  readonly key: string
-  readonly id: string
-  readonly kind: RowKind
-  readonly number: string
-  readonly companyId: string
-  readonly party: { readonly code: string; readonly legalName: string } | null
-  readonly customerRef: string | null
-  /** Order and invoice numbers (an RMA), or where a repair came from (an RMA, a complaint). */
-  readonly order: string | null
-  readonly invoices: readonly string[]
-  readonly source: { readonly kind: 'RETURN' | 'COMPLAINT' | 'HAND'; readonly number: string | null } | null
-  readonly units: number
-  readonly receivedUnits: number
-  /** An RMA's first reason; a repair's problem in the customer's words. */
-  readonly reason: { readonly labelIt: string; readonly labelEn: string; readonly more: number } | null
-  readonly problem: string | null
-  readonly status: { readonly kind: 'RETURN'; readonly status: ReturnStatus } | { readonly kind: 'REPAIR'; readonly stage: RepairStage; readonly safety: SafetyState }
-  readonly dispositions: readonly ReturnDisposition[]
-  readonly receivedAt: string | null
-  readonly deadline: string | null
-  readonly late: boolean
-  readonly currency: string | null
-  /** Price grain; undefined without it, null for a repair (no money in W2a). */
-  readonly credit: number | null | undefined
-  readonly ownerId: string | null
-  /** The newest first: an RMA's request, a repair's creation. */
-  readonly at: string
-}
-
-export function returnRowOf(row: ReturnRow): AfterSalesRow {
-  return {
-    key: `rma:${row.id}`,
-    id: row.id,
-    kind: 'RETURN',
-    number: row.number,
-    companyId: row.companyId,
-    party: row.party,
-    customerRef: row.customerRef,
-    order: row.salesOrder?.number ?? null,
-    invoices: row.invoiceNumbers,
-    source: null,
-    units: row.units,
-    receivedUnits: row.receivedUnits,
-    reason: row.reason ? { labelIt: row.reason.labelIt, labelEn: row.reason.labelEn, more: Math.max(0, new Set(row.reasonCodes).size - 1) } : null,
-    problem: null,
-    status: { kind: 'RETURN', status: row.status },
-    dispositions: [...new Set(row.dispositions)],
-    receivedAt: row.receivedAt,
-    deadline: row.goodsDueBy,
-    late: row.late,
-    currency: row.currency,
-    credit: row.creditTotal,
-    ownerId: row.ownerId,
-    at: row.requestedAt,
-  }
-}
-
-export function repairRowOf(row: RepairRow): AfterSalesRow {
-  return {
-    key: `rep:${row.id}`,
-    id: row.id,
-    kind: row.kind,
-    number: row.number,
-    companyId: row.companyId,
-    party: row.party,
-    customerRef: null,
-    order: null,
-    invoices: [],
-    source: { kind: row.source, number: row.source === 'RETURN' ? row.returnNumber : row.source === 'COMPLAINT' ? row.complaintNumber : null },
-    units: 1,
-    receivedUnits: row.receivedAt ? 1 : 0,
-    reason: null,
-    problem: row.problem,
-    status: { kind: 'REPAIR', stage: row.stage, safety: row.safety },
-    dispositions: [],
-    receivedAt: row.receivedAt,
-    deadline: null,
-    late: false,
-    currency: null,
-    credit: null,
-    ownerId: row.ownerId,
-    at: row.createdAt,
-  }
-}
-
-/** Both sources in one list, newest first. */
-export function mergedRows(returns: readonly ReturnRow[], repairs: readonly RepairRow[]): AfterSalesRow[] {
-  return [...returns.map(returnRowOf), ...repairs.map(repairRowOf)].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.number.localeCompare(b.number)))
-}
-
-/** Where a row opens. */
-export const rowHref = (prefix: string, row: Pick<AfterSalesRow, 'kind' | 'id'>): string =>
-  row.kind === 'RETURN' ? `${prefix}/sales/returns/${encodeURIComponent(row.id)}` : `${prefix}/sales/returns/repairs/${encodeURIComponent(row.id)}`
 export const returnHref = (prefix: string, id: string, query = ''): string => `${prefix}/sales/returns/${encodeURIComponent(id)}${query}`
 export const repairHref = (prefix: string, id: string, query = ''): string => `${prefix}/sales/returns/repairs/${encodeURIComponent(id)}${query}`
 
@@ -259,21 +86,17 @@ export function ownerName(people: readonly Person[], id: string | null, me: stri
   return found ? { name: found.name } : null
 }
 
-/** The status in words: a message key with its params. */
-export function rowStatusWords(row: AfterSalesRow, today: string): { key: string; params?: Record<string, string | number> } {
-  if (row.status.kind === 'RETURN') {
-    const status = row.status.status
-    if (status === 'AUTHORISED') return row.deadline ? (row.late ? { key: 'sub.late', params: { date: row.deadline } } : { key: 'sub.waitingBy', params: { date: row.deadline } }) : { key: 'sub.waiting' }
-    if (status === 'RECEIVED') return { key: 'sub.received', params: { received: row.receivedUnits, count: row.units } }
-    void today
-    return { key: `sub.${status}` }
-  }
-  if (row.status.stage === 'REPAIRED') return { key: row.status.safety === 'FAILED' ? 'sub.repairedFailed' : row.status.safety === 'NOT_CHECKED' || row.status.safety === 'OUTDATED' ? 'sub.repairedToCheck' : 'sub.repairedReady' }
-  return { key: `stage.${row.status.stage}` }
+/** A repair's tone by its stage: its pill, and the sheet's status. */
+export const STAGE_TONE: Readonly<Record<RepairStage, Tone | 'neutral'>> = {
+  AWAITING_GOODS: 'info',
+  RECEIVED: 'warning',
+  ESTIMATED: 'warning',
+  APPROVED: 'warning',
+  IN_REPAIR: 'info',
+  REPAIRED: 'success',
+  SHIPPED: 'neutral',
+  CANCELLED: 'neutral',
 }
-
-export const isOpenRow = (row: AfterSalesRow): boolean =>
-  row.status.kind === 'RETURN' ? ['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED'].includes(row.status.status) : !['SHIPPED', 'CANCELLED'].includes(row.status.stage)
 
 // ---- money (price grain) ------------------------------------------------------------------------------------------------
 
@@ -289,35 +112,6 @@ export function minorOf(text: string): number | null {
 
 /** Minor units as typed text ("12.50"). */
 export const minorText = (minor: number | null | undefined): string => (minor === null || minor === undefined ? '' : (minor / 100).toFixed(2))
-
-// ---- CSV of a view (no price without the grain) ---------------------------------------------------------------------------
-
-const csvCell = (value: string | number | null | undefined): string => {
-  const text = value === null || value === undefined ? '' : String(value)
-  return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-export function rowsCsv(rows: readonly AfterSalesRow[], headers: readonly string[], kindWord: (row: AfterSalesRow) => string, statusWord: (row: AfterSalesRow) => string, price: boolean): string {
-  const lines = [headers.map(csvCell).join(',')]
-  for (const row of rows) {
-    lines.push(
-      [
-        row.number,
-        kindWord(row),
-        row.party?.legalName ?? '',
-        [row.order, ...row.invoices].filter(Boolean).join(' '),
-        row.units,
-        statusWord(row),
-        row.receivedAt?.slice(0, 10) ?? '',
-        row.deadline ?? '',
-        price && typeof row.credit === 'number' ? (row.credit / 100).toFixed(2) : '',
-      ]
-        .map(csvCell)
-        .join(','),
-    )
-  }
-  return `${lines.join('\n')}\n`
-}
 
 // ---- the API's refusals in our words --------------------------------------------------------------------------------------
 
@@ -650,44 +444,39 @@ export function outcomeHeldKey(outcome: GoodsOutcome, line: Pick<ReturnLine, 'sa
   return 'decide.held.other'
 }
 
-// ---- New return (design pop:returns.new) ------------------------------------------------------------------------------------
+// ---- Add lines on an open RMA (B-W2b-16; design rma.lines "Add lines by picking from the customer's invoiced lines") ------
 
+/** What is typed for one line that may come back (Add lines; s4: New return has its own window, lib/returns-grid/new). */
 export interface NewReturnLineDraft {
   readonly quantity: string
   readonly reasonCode: string
   readonly note: string
 }
 
-export interface NewReturnDraft {
-  readonly partyId: string
-  readonly salesOrderId: string
-  readonly customerRef: string
-  readonly goodsDueBy: string
-  readonly internalNote: string
-  /** By returnable line key. */
-  readonly lines: Readonly<Record<string, NewReturnLineDraft>>
-}
-
-export const BLANK_RETURN: NewReturnDraft = Object.freeze({ partyId: '', salesOrderId: '', customerRef: '', goodsDueBy: '', internalNote: '', lines: {} })
-
 /** A returnable line's key: its invoice line, else its order line and size. */
 export const returnableKey = (line: Pick<ReturnableLine, 'invoiceLineId' | 'salesOrderLineId' | 'size'>): string => line.invoiceLineId ?? `${line.salesOrderLineId ?? ''}|${line.size ?? ''}`
 
 const pieces = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : null)
 
-export function picked(draft: NewReturnDraft, returnable: readonly ReturnableLine[]): { line: ReturnableLine; draft: NewReturnLineDraft; quantity: number | null }[] {
-  return returnable
-    .map((line) => ({ line, draft: draft.lines[returnableKey(line)] }))
-    .filter((entry): entry is { line: ReturnableLine; draft: NewReturnLineDraft } => !!entry.draft && entry.draft.quantity.trim() !== '' && entry.draft.quantity.trim() !== '0')
-    .map((entry) => ({ ...entry, quantity: pieces(entry.draft.quantity) }))
+/** The lines already on the return, by the key of what may come back: their seq (their pieces change on the Lines tab). */
+export function takenOf(rma: Pick<Rma, 'lines'>): Record<string, number> {
+  return Object.fromEntries(rma.lines.map((line) => [returnableKey(line), line.seq]))
 }
 
-/** What stops New return before the API is asked (keys; the cell's own refusal names the numbers). */
-export function newReturnProblems(draft: NewReturnDraft, returnable: readonly ReturnableLine[] | null): Words[] {
+/** The lines typed, never one already on the return. */
+function picked(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[], taken: Readonly<Record<string, number>>): { line: ReturnableLine; draft: NewReturnLineDraft; quantity: number | null }[] {
+  return returnable.flatMap((line) => {
+    const key = returnableKey(line)
+    const draft = taken[key] === undefined ? lines[key] : undefined
+    return draft && draft.quantity.trim() !== '' && draft.quantity.trim() !== '0' ? [{ line, draft, quantity: pieces(draft.quantity) }] : []
+  })
+}
+
+/** What stops Add lines before the API is asked (keys; the cell's own refusal names the numbers). */
+export function addLinesProblems(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[] | null, taken: Readonly<Record<string, number>>): Words[] {
+  const chosen = picked(lines, returnable ?? [], taken)
+  if (chosen.length === 0) return [{ key: 'newReturn.problem.lines' }]
   const out: Words[] = []
-  if (!draft.partyId) out.push({ key: 'newReturn.problem.customer' })
-  const chosen = returnable ? picked(draft, returnable) : []
-  if (draft.partyId && chosen.length === 0) out.push({ key: 'newReturn.problem.lines' })
   for (const entry of chosen) {
     if (entry.quantity === null || entry.quantity < 1) out.push({ key: 'newReturn.problem.quantity', params: { line: entry.line.description } })
     else if (entry.quantity > entry.line.left) out.push({ key: 'refusal.aboveSoldMax', params: { max: entry.line.left, sold: entry.line.sold } })
@@ -696,43 +485,15 @@ export function newReturnProblems(draft: NewReturnDraft, returnable: readonly Re
   return out
 }
 
-export function newReturnBody(draft: NewReturnDraft, returnable: readonly ReturnableLine[], companyId: string): NewReturnBody {
-  const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  return {
-    companyId,
-    partyId: draft.partyId,
-    ...(draft.salesOrderId ? { salesOrderId: draft.salesOrderId } : {}),
-    customerRef: text(draft.customerRef),
-    internalNote: text(draft.internalNote),
-    ...(draft.goodsDueBy ? { goodsDueBy: draft.goodsDueBy } : {}),
-    lines: picked(draft, returnable).map((entry) => ({
-      ...(entry.line.invoiceLineId ? { invoiceLineId: entry.line.invoiceLineId } : { salesOrderLineId: entry.line.salesOrderLineId, size: entry.line.size }),
-      quantity: entry.quantity ?? 0,
-      reasonCode: entry.draft.reasonCode,
-      reasonNote: text(entry.draft.note),
-      batchNumber: entry.line.batchNumbers.length === 1 ? entry.line.batchNumbers[0]! : null,
-    })),
-  }
-}
-
-// ---- Add lines on an open RMA (B-W2b-16; design rma.lines "Add lines by picking from the customer's invoiced lines") ------
-
-/** The lines already on the return, by the key of what may come back: their seq (their pieces change on the Lines tab). */
-export function takenOf(rma: Pick<Rma, 'lines'>): Record<string, number> {
-  return Object.fromEntries(rma.lines.map((line) => [returnableKey(line), line.seq]))
-}
-
-/** What stops Add lines before the API is asked (the lines picked, their pieces and reasons; lines already on it never). */
-export function addLinesProblems(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[] | null, taken: Readonly<Record<string, number>>): Words[] {
-  const open = (returnable ?? []).filter((line) => taken[returnableKey(line)] === undefined)
-  const problems = newReturnProblems({ ...BLANK_RETURN, partyId: 'picked', lines }, open)
-  return problems
-}
-
 /** The lines Add lines sends (POST /sales/returns/:id/lines). */
 export function addLinesBody(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[], taken: Readonly<Record<string, number>>): NewReturnBody['lines'] {
-  const open = returnable.filter((line) => taken[returnableKey(line)] === undefined)
-  return newReturnBody({ ...BLANK_RETURN, lines }, open, '').lines
+  return picked(lines, returnable, taken).map((entry) => ({
+    ...(entry.line.invoiceLineId ? { invoiceLineId: entry.line.invoiceLineId } : { salesOrderLineId: entry.line.salesOrderLineId, size: entry.line.size }),
+    quantity: entry.quantity ?? 0,
+    reasonCode: entry.draft.reasonCode,
+    reasonNote: entry.draft.note.trim() === '' ? null : entry.draft.note.trim(),
+    batchNumber: entry.line.batchNumbers.length === 1 ? entry.line.batchNumbers[0]! : null,
+  }))
 }
 
 /** Delivered outside the return window: a warning only (the policy check itself is SAL-338, W2b). */

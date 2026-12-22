@@ -146,7 +146,8 @@ describe('W5 — the department dots after the number, and the "+"', () => {
 describe('O6 — the office bulk bar is the design’s: Confirm · Give to the designer · Restrict on the floor · Export', () => {
   it('no "Delete the drafts" in the bar; ONE draft is still deleted through its P row’s bin (Delete this draft)', () => {
     const bar = [...hook.matchAll(/\{ id: '([a-zA-Z]+)', words: t\('office\.bulk\./g)].map((match) => match[1])
-    expect(bar).toEqual(['confirm', 'designer', 'restrict', 'export'])
+    // N15 (owner round 2026-12-17, Session 3; pin moved): + Mark as read · Mark as not read.
+    expect(bar).toEqual(['confirm', 'designer', 'restrict', 'markRead', 'markUnread', 'export'])
     expect(hook).not.toContain('deleteDrafts')
     expect(hook).toContain("if (row.kind === 'REQUEST' && row.life === 'DRAFT' && row.may.deleteDraft) setShown({ kind: 'delete', rows: [row] })")
     const cells = read('../../../../../lib/orders-sheet/view/SheetCells.tsx')

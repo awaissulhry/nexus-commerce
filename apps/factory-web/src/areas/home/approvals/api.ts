@@ -22,7 +22,9 @@ const person = z.object({ id: z.string(), name: z.string(), me: z.boolean() })
 const grain = z.string().nullable()
 const decision = z.object({ allowed: z.boolean(), why: z.string().nullable() })
 
-const factSchema = z.object({ field: z.string(), label: words.nullable(), value: z.unknown(), grain })
+// FR-6 (fix round 21 Dec, R4 D): each value with its words from the API (a code's word, money with its currency, one line for an
+// object, a file's name only with files.read); optional: an older answer without them falls back to valueText's safe words.
+const factSchema = z.object({ field: z.string(), label: words.nullable(), value: z.unknown(), words: words.optional(), grain })
 export type TaskFact = z.infer<typeof factSchema>
 
 export const taskRowSchema = z.object({
@@ -52,13 +54,13 @@ export const taskRowSchema = z.object({
 })
 export type TaskRow = z.infer<typeof taskRowSchema>
 
-const changeSchema = z.object({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), grain })
+const changeSchema = z.object({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), fromWords: words.optional(), toWords: words.optional(), grain })
 export type TaskChange = z.infer<typeof changeSchema>
 
 export const taskDetailSchema = taskRowSchema.extend({
   changes: z.array(changeSchema),
   fingerprint: z.string(),
-  recheckLine: z.object({ checkedAt: z.string(), words: z.string(), changed: z.array(z.object({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), grain })) }).nullable(),
+  recheckLine: z.object({ checkedAt: z.string(), words: z.string(), changed: z.array(z.object({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), wasWords: words.optional(), nowWords: words.optional(), grain })) }).nullable(),
   rules: z.array(z.object({ id: z.string(), name: z.string(), sentence: words })),
   deciders: z.array(z.object({ id: z.string(), name: z.string() })),
   decided: z
@@ -81,9 +83,22 @@ const listSchema = z.object({
 })
 export type TaskList = z.infer<typeof listSchema>
 
-/** The inbox at a tile (at most 200 rows: the page says when there are more). */
+/** The inbox at a tile: every page of 200, at most INBOX_PAGES of them (the page says when there are more). N33: the bar filters whole rows. */
 export async function listTasks(api: ApiClient, tile: ApprovalTile, signal?: AbortSignal): Promise<TaskList> {
-  return api.get('/approvals/tasks', { query: { tile, limit: 200 }, schema: listSchema, signal })
+  return everyPage(
+    (cursor) => api.get('/approvals/tasks', { query: { tile, limit: 200, cursor: cursor ?? undefined }, schema: listSchema, signal }),
+    (first, next) => ({ ...first, notice: { changedSinceAsked: first.notice.changedSinceAsked + next.notice.changedSinceAsked }, rows: [...first.rows, ...next.rows], nextCursor: next.nextCursor }),
+  )
+}
+
+/** Pages of 200 the inbox reads of each source at most. */
+export const INBOX_PAGES = 5
+
+/** A list read page after page until it ends (or INBOX_PAGES pages): one answer, its `nextCursor` says whether more is left. */
+export async function everyPage<Answer extends { readonly nextCursor: string | null }>(read: (cursor: string | null) => Promise<Answer>, join: (sofar: Answer, next: Answer) => Answer): Promise<Answer> {
+  let answer = await read(null)
+  for (let page = 1; page < INBOX_PAGES && answer.nextCursor !== null; page += 1) answer = join(answer, await read(answer.nextCursor))
+  return answer
 }
 
 export async function getTask(api: ApiClient, id: string, signal?: AbortSignal): Promise<TaskDetail> {

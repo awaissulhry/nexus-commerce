@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
-import { DECLINE_REASONS, JOB_CHIPS, JOB_STATES, jobActsOf, NEXT_STEPS, SCRAP_REASONS, type JobFacts } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
+import { DECLINE_REASONS, JOB_CHIPS, JOB_STATES, jobActsOf, JOBS_LIST_MAX, NEXT_STEPS, SCRAP_REASONS, type JobFacts } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
+import { PORTAL_JOBS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
@@ -26,6 +28,7 @@ import {
   kitHeld,
   kitLinesAct,
   KNOWN_SCRAP,
+  listQuery, // N33 F3
   KNOWN_UOM,
   MERGED_TABS, // B-TH-277
   personHeld,
@@ -290,3 +293,33 @@ describe('B-TH-277 — the job on the portal record frame', () => {
   })
 })
 // ---- end B-TH-277
+
+describe('N33 F3 — the workshop’s jobs filter bar', () => {
+  it('the term is in the address beside the chip and the search (Back and a copied link keep it)', () => {
+    expect(listQuery(null, '', '')).toBe('')
+    expect(listQuery('DONE', '', 'dueBack:late')).toBe('?chip=DONE&f=dueBack%3Alate')
+  })
+
+  it('the page sends the term and draws the bar; under a filter the frame says "No rows with these filters"', () => {
+    const page = readFileSync(new URL('./JobsPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const f = termOfAddress(search)')
+    expect(page).toContain('fetchJobs(api, { chip, q, f }, control.signal)')
+    expect(page).toContain('listFilter(PORTAL_JOBS_FILTERS, {')
+    expect(page).toContain('filter: bar,')
+    const view = readFileSync(new URL('./view/JobsListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('filter={model.filter ?? null}')
+    expect(view).toContain('rows.length === 0 && !model.filter?.term')
+  })
+
+  it('a read that was cut says so, with the number the API reads (the filters are asked before the cut and find older jobs)', () => {
+    const view = readFileSync(new URL('./view/JobsListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("{read && !read.complete ? <Banner tone=\"warning\" title={t('list.capped', { count: JOBS_LIST_MAX })} /> : null}")
+    expect(JOBS_LIST_MAX).toBe(300)
+    for (const locale of ['it', 'en'] as const) expect(t(locale)('list.capped', { count: JOBS_LIST_MAX }), locale).toContain('300')
+  })
+
+  it('every state and every field name of the bar has its words in both languages; no fee, customer or brand field', () => {
+    for (const locale of ['it', 'en'] as const) for (const key of [...JOB_STATES.map((state) => `state.${state}`), 'col.status', 'col.due', 'col.style']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    expect(PORTAL_JOBS_FILTERS.fields.map((field) => field.key)).toEqual(['state', 'dueBack', 'product'])
+  })
+})

@@ -2,16 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, MoreHorizontal, Plus, Printer, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { ClipboardList, Plus, Printer, Search } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { PickRow, PickView } from '../../api'
-import { pickedByWords, TILES } from '../../model'
+import { PICKING_BAR, pickedByWords, TILES } from '../../model'
 import { KeysModal, KitPill, NoPickingAccess, PickingMessages, ReadinessButton, say, useWords, type ReadinessLinks } from '../../parts'
 import type { PickingListActions, PickingListModel } from '../../view-model'
 import { CreateDialog } from './CreateDialog'
@@ -178,19 +180,6 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
           </span>
         )
       }
-    const MoreCell = ({ data }: ICellRendererParams<PickRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.workOrder.number }) }}
-          items={[
-            { id: 'open', label: t('list.openList'), onSelect: () => actions?.onOpen?.(data.workOrder.id) },
-            { id: 'print', label: t('list.printOne'), onSelect: () => actions?.onPrint?.([data.workOrder.id]) },
-            ...(model.can.workOrders ? [{ id: 'wo', label: t('list.openWorkOrder'), href: workOrderHref(data) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.workOrder'), minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.3, cellRenderer: StyleCell },
@@ -206,7 +195,14 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell },
       { colId: 'started', headerName: t('col.started'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
       { colId: 'finished', headerName: t('col.finished'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PickRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.openList'), onSelect: () => actions?.onOpen?.(data.workOrder.id) },
+          { id: 'print', label: t('list.printOne'), onSelect: () => actions?.onPrint?.([data.workOrder.id]) },
+          ...(model.can.workOrders ? [{ id: 'wo', label: t('list.openWorkOrder'), href: workOrderHref(data) }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.workOrder.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.workOrders, model.timeZone, links, readiness])
 
@@ -219,7 +215,10 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
   }
 
   const tileView = TILES.find((tile) => tile.view === model.address.view)?.view ?? null
-  const filtered = model.address.q.trim() !== '' || model.address.view !== 'all' || model.address.siteId !== null
+  const filtered = model.address.q.trim() !== '' || model.address.view !== 'all'
+  // N33: the filter bar.
+  const term = PICKING_BAR.term(model.address)
+  const bar = listFilter(PICKING_FILTERS, { term, onTerm: (next) => actions?.onFilter?.(next), words: { readiness: (value) => t(`ready.word.${value}`) }, ...(model.sites.length === 1 ? { hide: ['site'] } : {}) })
   const ownKeys: ListKey[] = [
     { keys: ['c'], does: t('keys.create') },
     { keys: ['p'], does: t('keys.print') },
@@ -229,9 +228,7 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('all')
-        actions?.onSite?.(null)
+        actions?.onClear?.()
       }}
     >
       {t('stock:common.clearFilters')}
@@ -250,7 +247,7 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('stock:problem.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !(term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState title={t('list.noMatch')} description={t('stock:common.noMatch')} action={clearFilters} />
     ) : (
@@ -274,25 +271,13 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
   )
   const views: PickView[] = ['all', 'today', 'waiting', 'complete']
   const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as PickView)}>
-        {views.map((view) => (
-          <option key={view} value={view}>
-            {t(`view.${view}`)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('stock:common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('stock:common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-    </>
+    <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as PickView)}>
+      {views.map((view) => (
+        <option key={view} value={view}>
+          {t(`view.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   const ids = rows.map((row) => row.workOrder.id)
@@ -356,6 +341,7 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
         columns={columns}
         count={model.rows.items ? t(model.rows.more ? 'list.countMore' : 'list.count', { count: model.rows.items.length, total: model.rows.total ?? model.rows.items.length }) : '—'}
         search={search}
+        filter={bar /* N33 */}
         tools={tools}
         selection={{
           selected,

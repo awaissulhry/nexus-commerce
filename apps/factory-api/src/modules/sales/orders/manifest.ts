@@ -86,12 +86,21 @@ export const manifest = defineManifest({
   'GET /sales/order-requests/:requestId/log': ORDER_READ, // owb-of1a
   // owb- (b3.2): the order's picture (orders.picture.set) — the order's own, the request's through the od- writer.
   'POST /sales/orders/:orderId/picture': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  'PUT /sales/orders/:orderId/line-layout': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // s2-grid (D4)
   'POST /sales/order-requests/:requestId/picture': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owb-of1 (order workflow): the office's ONE orders sheet over Draft/Sent requests and orders, and the band of a Draft or Sent
   // order (orders.view or orders.view.own on it, ids in SQL); Restrict on the floor (orders.manage, settle L6); the customer's
   // "I paid" notices (read: orders.view, the amount only with the price grain; answer: payments.record over the order); Download
   // all (the Files tab's walled set as ONE zip); and "Give to the designer" for many orders at once (orders.manage over each).
   'GET /sales/orders/sheet': ORDER_READ,
+  // N15 (owner round 2026-12-17, Session 3 PR 2): not read — a person marks what THEY have opened, of the orders they see (the sheet's own
+  // rule, ids in SQL); the mark is theirs alone, nobody else reads it.
+  'POST /sales/orders/seen-many': ORDER_READ,
+  'POST /sales/orders/unread-many': ORDER_READ,
+  'POST /sales/orders/:orderId/seen': ORDER_READ,
+  'POST /sales/orders/:orderId/unread': ORDER_READ,
+  'POST /sales/order-requests/:requestId/seen': ORDER_READ,
+  'POST /sales/order-requests/:requestId/unread': ORDER_READ,
   'GET /sales/orders/requests/:requestId/band': ORDER_READ,
   'POST /sales/orders/:orderId/restrict': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'GET /sales/orders/:orderId/payment-notices': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
@@ -119,4 +128,11 @@ export const manifest = defineManifest({
   // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does;
   // every amount only with the price grain (money.price-marked: absent for Sales, the designers and the floor).
   'GET /sales/customers/:partyId/order-worth': ORDER_READ,
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D4): the step shown on an order, set by hand — orders.step over each order (the
+  // Owner and the Administrator); the handler checks each order's company and customer (access.ts assertSees: another customer's
+  // order is "not found"; in a move of many it is counted, never named).
+  'POST /sales/orders/:orderId/step': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/:orderId/step/undo': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/step-many': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/step-many/:groupId/undo': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
 })

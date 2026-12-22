@@ -83,22 +83,23 @@ export function ChemicalsPage() {
     )
   }, [])
 
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
-  const { tile, status, use, cabinet, q } = address
+  const { status, f, q } = address
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId, { f, q })) : Promise.resolve()), [api, can.view, settle, siteId, f, q])
   const readRegisterNow = useCallback(
     () =>
       can.view
-        ? settle('register', setRegister, listChemicals(api, { siteId, status, tile, use, cabinet, q }).then((answer) => {
+        ? settle('register', setRegister, listChemicals(api, { siteId, status, f, q }).then((answer) => {
             setReadAt(new Date().toISOString())
             return answer
           }))
         : Promise.resolve(),
-    [api, can.view, settle, siteId, status, tile, use, cabinet, q],
+    [api, can.view, settle, siteId, status, f, q],
   )
   const readLibraryNow = useCallback(() => (can.view ? settle('library', setLibrary, readLibrary(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
 
   useEffect(() => {
-    setCounts({ status: 'loading' })
+    // The figures stay while they are counted again under another filter.
+    setCounts((current) => (current.status === 'ready' ? current : { status: 'loading' }))
     void readCountsNow()
   }, [readCountsNow])
   useEffect(() => {

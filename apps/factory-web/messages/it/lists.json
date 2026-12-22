@@ -206,6 +206,7 @@
         "noRight": "Non hai più il permesso di vedere o esportare questo elenco: non è stato esportato nulla.",
         "tooMany": "Questa vista ha più di 50.000 righe: restringila con un filtro ed esportala di nuovo.",
         "tooLarge": "Il file supererebbe i 25 MB: restringi la vista o mostra meno colonne, ed esportala di nuovo.",
+        "searchTooWide": "Questa ricerca trova troppi ordini o persone per un solo file: scrivi di più del numero o del nome, ed esporta di nuovo.",
         "stopped": "L'esportazione si è fermata prima della fine: esporta di nuovo l'elenco.",
         "other": "Non è stato possibile scrivere l'esportazione: esporta di nuovo l'elenco.",
         "selected": "Nessuna delle righe selezionate è più in questa vista: esporta invece l'intera vista."
@@ -288,7 +289,8 @@
     "builtIn": "Viste di base",
     "viewsTrigger": "Vista: {name}",
     "saveOwn": "Modificata · Salva come tua",
-    "saveOwnHint": "{name} è di un altro: le tue modifiche non la cambiano mai. Salvale come una vista tua."
+    "saveOwnHint": "{name} è di un altro: le tue modifiche non la cambiano mai. Salvale come una vista tua.",
+    "actionsColumn": "Azioni"
   },
   "quick": {
     "trigger": "Filtri rapidi",

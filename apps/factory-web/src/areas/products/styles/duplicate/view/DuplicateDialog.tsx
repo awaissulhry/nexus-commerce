@@ -161,6 +161,11 @@ function Form({ model, actions }: { model: DuplicateModel; actions?: DuplicateAc
       <ul className="fw-st-list">
         <li>{t('duplicate.always')}</li>
         <li>{t('duplicate.linked')}</li>
+        {offer && offer.customerColourways > 0 && (
+          <li className="fw-st-inline">
+            <CircleAlert size={13} aria-hidden /> {t('duplicate.customerColourways', { count: offer.customerColourways })}
+          </li>
+        )}
         {offer && offer.droppedSizes.length > 0 && (
           <li className="fw-st-inline">
             <CircleAlert size={13} aria-hidden /> {t('duplicate.note.sizes', { sizes: offer.droppedSizes.join(', ') })}

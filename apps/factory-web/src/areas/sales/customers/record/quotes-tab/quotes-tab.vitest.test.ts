@@ -528,8 +528,10 @@ describe('cq fx2: the walk\'s gaps', () => {
     const list = src('../drafts/view/CustomerDraftsList.tsx')
     expect(list).toContain('const roomy = model.room === undefined || model.room === null || model.room >= 1000')
     for (const id of ['files', 'wanted']) expect(list.slice(list.indexOf(`colId: '${id}'`)).split('colId:')[1], id).toContain('hide: !roomy')
-    const narrow = ['draft', 'lines', 'ready', 'changed', 'more'].map((id) => Number(list.slice(list.indexOf(`colId: '${id}'`)).match(/minWidth: (\d+)/)![1]))
-    expect(narrow.reduce((sum, width) => sum + width, 0) + 76 /* the Picture */).toBeLessThanOrEqual(779 - 40)
+    const narrow = ['draft', 'lines', 'ready', 'changed'].map((id) => Number(list.slice(list.indexOf(`colId: '${id}'`)).match(/minWidth: (\d+)/)![1]))
+    // N12 (2026-12-17): the Open button is the design system's actionsColumn (it measures its button; 88 px, the old column's widest).
+    expect(list).toContain('actionsColumn<DraftRow>({')
+    expect(narrow.reduce((sum, width) => sum + width, 0) + 88 /* the Open button */ + 76 /* the Picture */).toBeLessThanOrEqual(779 - 40)
     expect(src('../QuotesIncomingTab.tsx')).toContain('room: tab.room /* cq fx2 W-04 */')
     expect(src('./quotes-tab.css')).toContain('.fw-cwd-cell.is-wrap .fw-cwd-sub')
   })
@@ -537,7 +539,9 @@ describe('cq fx2: the walk\'s gaps', () => {
   it('W-05: narrow headers whole — New messages draws its icon (its words its name), ⋯ draws no word and keeps its button whole', () => {
     for (const view of [quotesView, incomingView]) {
       expect(view).toContain('headerComponent: MessagesHeader /* cq fx2 W-05 */')
-      expect(view).toContain('cellClass: MORE_CELL')
+      // N12 (2026-12-17): the ⋯ is the design system's actionsColumn — no word over it, its button measured whole; no hand-made class.
+      expect(view).toContain('actionsColumn<')
+      expect(view).not.toContain('cellClass: MORE_CELL')
     }
     const heads = src('../../../_shared/list-heads/list-heads.css')
     expect(heads).toContain('.ag-header-cell.fw-list-more .ag-header-cell-text')
@@ -581,18 +585,17 @@ describe('cq fx2: the walk\'s gaps', () => {
     for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['before-order'])['before-order']!)('sec.countAll', { count: 7 }), locale).toContain('7')
   })
 
-  it('W-09: the Kind option is short (the why in its title); one customer\'s search names no customer', () => {
-    expect(incomingView).toContain("<option value=\"\" disabled title={t('list.kindNotHereHint')}>")
+  it('W-09: the Kind choice says what is not here, shortly; one customer\'s search names no customer', () => {
+    expect(incomingView).toContain("t('list.kindNotHere')") // N33: in the filter bar
     expect(incomingView).toContain("placeholder={model.locked ? t('list.searchHost') : t('list.search')")
     for (const locale of LOCALES) {
       const inq = createTranslator(locale, messagesFor(locale, ['sales-inquiries'])['sales-inquiries']!)
       expect(inq('list.kindNotHere').length, locale).toBeLessThanOrEqual(32)
-      expect(inq('list.kindNotHereHint'), locale).not.toBe('list.kindNotHereHint')
     }
   })
 
   it('W-10 / W-11: the change request\'s door asks no engine task first; its kind is said once in its chip', () => {
-    expect(src('../../../../home/approvals/Approvals.tsx')).toContain('tasks: can.tasks && controls.kind !== REQUEST_INBOX_KIND')
+    expect(src('../../../../home/approvals/Approvals.tsx')).toContain('tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND')
     expect(incomingView).toContain("if (chip.key === 'where.kindState' && typeof chip.params?.kind === 'string' && own.state")
   })
 
@@ -731,11 +734,10 @@ describe('cq fx5: the last look\'s gaps', () => {
     expect(src('../../../inquiries/view/InquiriesView.tsx')).toContain("replyPortalHeld(m.replyPortal, 'Inquiry',")
   })
 
-  it('W-09: on a phone Kind and How it came fold into More ▾ (a popover, no packages/ui change); its words in both languages', () => {
+  it('W-09: on a phone Kind and How it came take no line of their own: they are in the filter bar (N33: one "Filters (n)" button there)', () => {
     const incoming = src('../../../inquiries/view/InquiriesView.tsx')
-    expect(incoming).toContain('{!repliesView && (phone ? (')
-    expect(incoming).toContain("triggerLabel={t('list.moreTools')} label={t('list.moreTools')} hoverDelay={0}")
-    for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['sales-inquiries'])['sales-inquiries']!)('list.moreTools'), locale).not.toBe('list.moreTools')
+    expect(incoming).toContain('filter={bar /* N33 */}')
+    expect(incoming).not.toContain("t('list.moreTools')")
   })
 })
 // ---- end cq fx5

@@ -1,6 +1,7 @@
 import { browserAddress } from '../api/browser-address'
 import type { ApiClient } from '../api/client'
-import type { ChatPanelApi } from './index'
+import { bridgeSchema, floorPickListSchema, floorQuestionsSchema, floorRoomsSchema, openBridgeSchema, openRoomSchema } from './bridge/schemas'
+import type { ChatFloorApi, ChatPanelApi } from './index'
 import type { ChatKey } from './model'
 import {
   chatCountSchema,
@@ -43,7 +44,7 @@ export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): Ch
     search: (query, signal) => client.get(`${base}/search`, { query: { ...query }, schema: searchSchema, signal }),
     // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
     thumbnails: async (fileIds, signal) => {
-      const answer = await client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal })
+      const answer = await client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal, reread: true /* PR-14: a read */ })
       return { ...answer, items: answer.items.map((item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) })) }
     },
     info: (chat, signal) => client.get(`${chatPath(chat)}/info`, { schema: infoSchema, signal }),
@@ -55,7 +56,32 @@ export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): Ch
             const answer = await client.get('/parties', { query: { role: 'CUSTOMER,BRAND', status: 'ACTIVE', q: q.trim() || undefined }, schema: customersSchema, signal })
             return answer.parties.map((party) => ({ id: party.id, name: party.tradeName ?? party.legalName }))
           },
+          floor: chatFloorApiOf(client), // session 5 N23 N24
         }
       : {}),
+  }
+}
+
+/** Session 5 of the Owner round 2026-12-17 — the office's routes about the floor: a chat with the floor, its floor people, the rooms the floor reads, its questions. */
+export function chatFloorApiOf(client: ApiClient): ChatFloorApi {
+  const bridge = (groupId: string) => `/chat/bridges/${encodeURIComponent(groupId)}`
+  return {
+    pickList: (partyId, signal) => client.get('/chat/floor-pick-list', { query: { partyId }, schema: floorPickListSchema, signal }),
+    open: (body, idempotencyKey) => client.post('/chat/bridges', { body: { ...body, tone: 'violet', icon: 'factory' }, schema: openBridgeSchema, idempotencyKey }),
+    read: (groupId, signal) => client.get(bridge(groupId), { schema: bridgeSchema, signal }),
+    add: (groupId, people) => client.post(`${bridge(groupId)}/floor-people`, { body: { floorPeople: people }, schema: bridgeSchema }),
+    takeOut: (groupId, memberId) => client.request('DELETE', `${bridge(groupId)}/floor-people/${encodeURIComponent(memberId)}`, { schema: bridgeSchema }),
+    setStatus: async (groupId, status, version) => {
+      await client.request('PUT', `${bridge(groupId)}/status`, { body: { status, version } })
+    },
+    showFile: async (groupId, fileId, to, version) => {
+      await client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/show`, { body: { to, version } })
+    },
+    hideFile: async (groupId, fileId, from, version) => {
+      await client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/hide`, { body: { from, version } })
+    },
+    rooms: (signal) => client.get('/chat/floor-rooms', { schema: floorRoomsSchema, signal }),
+    openRoom: (body) => client.post('/chat/floor-rooms', { body, schema: openRoomSchema }),
+    questions: (signal) => client.get('/threads/floor-questions', { schema: floorQuestionsSchema, signal }),
   }
 }

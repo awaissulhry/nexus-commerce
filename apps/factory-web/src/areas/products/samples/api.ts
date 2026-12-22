@@ -15,7 +15,7 @@ import {
   type WorkOrderBody,
 } from '@nexus/factory-domain/sales/samples/contracts'
 import { approvalView, commentView, fitView, swatchView, type ApprovalView, type CommentView, type FitView, type SwatchView } from '@nexus/factory-domain/sales/sample-decisions/contracts'
-import type { ManualStage, RoundTile, SampleDecision, SampleKind } from '@nexus/factory-domain/sales/samples/rules'
+import type { ManualStage, RoundTile, SampleDecision } from '@nexus/factory-domain/sales/samples/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 /**
@@ -40,22 +40,17 @@ const key = (idempotencyKey?: string) => ({ idempotencyKey: idempotencyKey ?? ne
 
 export interface RoundQuery {
   tile?: RoundTile | null
-  kind?: SampleKind | null
-  partyId?: string | null
-  internal?: boolean
-  styleId?: string | null
   revisionId?: string | null
   q?: string
+  /** N33: what the filter bar asks, with the older terms of the address in it (model.ts SAMPLE_BAR). */
+  f: string
 }
 
 export function listRounds(api: ApiClient, query: RoundQuery, signal?: AbortSignal): Promise<RoundList> {
   return api.get(`${base}/rounds`, {
     query: {
       tile: query.tile ?? undefined,
-      kind: query.kind ?? undefined,
-      partyId: query.partyId ?? undefined,
-      internal: query.internal ? 'true' : undefined,
-      styleId: query.styleId ?? undefined,
+      f: query.f || undefined,
       revisionId: query.revisionId ?? undefined,
       q: query.q?.trim() || undefined,
       limit: 200,

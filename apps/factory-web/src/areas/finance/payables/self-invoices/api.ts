@@ -35,12 +35,12 @@ export const selfInvoiceSchema = z.object({
 })
 export type SelfInvoice = z.infer<typeof selfInvoiceSchema>
 
-const listSchema = z.object({ companyId: z.string(), selfInvoices: z.array(selfInvoiceSchema), selfInvoicesOn: z.boolean() })
+const listSchema = z.object({ companyId: z.string(), selfInvoices: z.array(selfInvoiceSchema), /** More than the API reads at once: the rest is not here. */ cut: z.boolean().default(false), selfInvoicesOn: z.boolean() })
 export type SelfInvoices = z.infer<typeof listSchema>
 
-/** The company's self-invoices, soonest deadline first (invoices.view); `status` narrows them. */
-export function listSelfInvoices(api: ApiClient, companyId: string, status: SelfInvoiceStatus | null, signal?: AbortSignal): Promise<SelfInvoices> {
-  return api.get('/invoicing/self-invoices', { query: { companyId, status: status ?? undefined }, schema: listSchema, signal })
+/** The company's self-invoices, soonest deadline first (invoices.view); `status` and the filter bar's term `f` (N33) narrow them. */
+export function listSelfInvoices(api: ApiClient, query: { companyId: string; status: SelfInvoiceStatus | null; f: string }, signal?: AbortSignal): Promise<SelfInvoices> {
+  return api.get('/invoicing/self-invoices', { query: { companyId: query.companyId, status: query.status ?? undefined, f: query.f || undefined }, schema: listSchema, signal })
 }
 
 export const candidateSchema = z.object({

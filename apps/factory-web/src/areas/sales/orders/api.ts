@@ -3,6 +3,8 @@ import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317: a line picture's local-store path through /api
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owr-s2-f2a (finish row 5): the order's own columns
+import { gridLineShape } from '../../../lib/lines-grid/order/schema' // session 2 PR 4: what the Lines grid reads of a line
+import { lineLayoutSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 // B-W2b-374: a typed line's options.
 import type { PickBody } from '../quotes/record/configurator/api'
 // F-OP-107 (B2): the three outcomes of pieces already cut beyond the new figures.
@@ -12,9 +14,10 @@ import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
 import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
 import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
-import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
+import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
+import { waitsField } from '../../../lib/order-waits/schema' // N14
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -149,6 +152,8 @@ export const orderRowSchema = z.object({
   deposit: z.object({ state: z.enum(DEPOSIT_STATES), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable().optional() }),
   /** F-CW-102 (the API's B-CW-011): a change waits for the customer's new yes; absent from an older answer. */
   reaccept: z.boolean().optional(),
+  /** N16 (owner round 2026-12-17, Session 3): the step shown, set by hand while it stands (the Status cell says it); absent: the facts. */
+  stepByHand: z.object({ step: z.enum(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED']) }).nullable().optional(),
   lineCount: z.number(),
   units: z.number(),
   shippedUnits: z.number(),
@@ -318,6 +323,8 @@ export interface OrderQuery {
   // F-CW-105 (lead settle S40; the API's B-CL-005): the orders at ONE of our priority levels (`?priority=`) — the list, its totals
   // and its file read it (a wrong value is refused: the sheet only ever sends a known level). Never the board. Office only.
   priority?: OrderPriorityLevel | null
+  /** N33: the filter bar's term (the list, the board's counts and the totals read it). */
+  f?: string
   q?: string
   cursor?: string | null
   limit?: number
@@ -373,12 +380,15 @@ export const boardSchema = z.object({
   tiles: z.array(z.object({ key: z.enum(TILE_KEYS), count: z.number(), filter: z.record(z.string(), z.string()) })),
   /** owr-s2-32 step 3b (the API's additive count): the customer's "I paid" notices still open on these orders; absent: an older answer. */
   saysPaid: z.number().optional(),
+  /** N16 (owner round 2026-12-17, Session 3 PR 2; contract § 9.8): the open orders by the FACTS (the rows `open=true` lists), while byStatus,
+   * byPhase and the tiles count the step shown. Absent: an older answer (then byStatus's open states). */
+  open: z.number().optional().catch(undefined),
   asOf: instant,
 })
 export type OrderBoard = z.infer<typeof boardSchema>
 
 /** The counts by state and the tiles (each the list's total under its filter), under the search. */
-export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyId?: string | null, narrow: { brand?: string | null; companyId?: string | null; cf?: string | null /* B-TH-057 */ } & Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* F-SA-221 */ | 'profile' /* F-SA-222 */ | 'waiting' /* F-SA-276 */> = {}): Promise<OrderBoard> {
+export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyId?: string | null, narrow: { brand?: string | null; companyId?: string | null; cf?: string | null /* B-TH-057 */ } & Pick<OrderQuery, 'f' /* N33 */ | 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* F-SA-221 */ | 'profile' /* F-SA-222 */ | 'waiting' /* F-SA-276 */> = {}): Promise<OrderBoard> {
   return api.get('/sales/orders/board', {
     query: { q: q.trim() || undefined, partyId: partyId ?? undefined /* B-TH-201 */, brand: narrow.brand ?? undefined, companyId: narrow.companyId ?? undefined /* B-TH-225 */, cf: narrow.cf?.trim() || undefined /* B-TH-057 */, ...doorQueryOf(narrow) /* B-TH-244 */, kind: narrow.kind ?? undefined /* F-SA-221 */, profile: narrow.profile ?? undefined /* F-SA-222 */, waiting: narrow.waiting ?? undefined /* F-SA-276 */ },
     schema: boardSchema,
@@ -388,13 +398,14 @@ export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyI
 
 // ── B-TH-244 (threads plan TH-4, SHEET-G08; features SHEET.overall-F02, -F03, -F08, -F11): the overall view's honest totals ──
 /** The door terms of a query, as the API names them (an absent one never reaches it). */
-function doorQueryOf(query: Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced'>): Record<string, string | undefined> {
+function doorQueryOf(query: Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' | 'f'>): Record<string, string | undefined> {
   return {
     invoiced: query.invoiced ?? undefined,
     atRisk: query.atRisk ? 'true' : undefined,
     currency: query.currency ?? undefined,
     customerUrgency: query.customerUrgency ?? undefined,
     shippedNotInvoiced: query.shippedNotInvoiced ? 'true' : undefined,
+    f: query.f || undefined, // N33
   }
 }
 
@@ -541,6 +552,8 @@ export const orderLineSchema = z.object({
   /** B-W2a-30 (SAL-210): closed short — the pieces that will not be made or shipped, when, by whom, why; null: open. */
   /** B-W2b-16: `reasonCode` = the CANCEL reason code chosen at the close (null for a line closed before W2b). */
   closedShort: z.object({ quantity: z.number(), at: instant.nullable(), byId: z.string().nullable(), reason: z.string().nullable(), reasonCode: z.string().nullable().default(null) }).nullable().default(null),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count. */
+  takenOut: z.boolean().optional(),
   version: z.number(),
   sizes: z.array(z.object({ size: z.string().nullable(), quantity: z.number(), unitPrice: z.string().nullable().optional(), progress: progressSchema })),
   progress: progressSchema,
@@ -567,6 +580,7 @@ export const orderLineSchema = z.object({
   priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
   // owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0 until a price holder sets it; not invoiced before); absent: no.
   priceToFollow: z.boolean().optional(),
+  ...gridLineShape, // session 2 PR 4: the line's state, the customer's note, its material, size and address in words
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -624,6 +638,8 @@ const orderMoneySchema = z.object({
   stillToPay: z.number().optional(),
   paid: z.number().optional(),
   neverBilled: z.number().optional(),
+  /** Next round 2026-12-18 (Q1 = A): the credited charges' part of `neverBilled`; the rest is pieces closed short. Absent: an older answer (0). */
+  neverBilledFees: z.number().optional(),
   credited: z.number().optional(),
   /** This order's share of the small differences written off on its invoices (no longer owed). */
   writtenOff: z.number().optional(),
@@ -796,6 +812,8 @@ export const orderSchema = z.object({
   // owr-s2-f2a (finish row 5; prototype rec.js:372): the customer's own columns on the order and their values by line. Optional:
   // absent in an older answer (no column then).
   ownColumns: recordOwnColumnsSchema.optional(),
+  /** Session 2 PR 4: the Lines grid's columns as they were left on this order (null: as they start; absent: an older answer). */
+  lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
   // ---- end owb-of5
   // ---- owr-buildc-f5f6s (OFFICE-ORDERS row 13; the server's orders/contract.ts `remakeOf`): the past order of the same customer this order
   // remakes, by its office number — only when this reader may see that order; null: none, or not seen (no door then). Absent: an older answer.
@@ -804,6 +822,32 @@ export const orderSchema = z.object({
   // Absent: an older answer.
   confirmedAt: instant.nullable().optional(),
   // ---- end owr-buildc-f5f6s
+  // s3-files (N31; contract § 5): the customer changed a file after the print (its act, the file, when) — the Files tab's ONE notice until
+  // "Seen" (`POST /sales/orders/:orderId/file-change-seen`); null: none. Absent or unreadable (an older server): no notice.
+  customerFileChangedAfterPrint: z
+    .object({ at: z.string(), act: z.string(), fileId: z.string(), fileName: z.string().nullable().optional(), by: z.string().nullable().optional() })
+    .nullable()
+    .optional()
+    .catch(null),
+  // N16 (owner round 2026-12-17, Session 3): the step shown, set by hand while it stands (the server's ./step-read stepByHandView): the
+  // header chip "✋ Shipped · set by hand", its Undo, "The facts say: …". null: the order shows its facts. Absent: an older answer.
+  stepByHand: z
+    .object({
+      id: z.string(),
+      step: z.enum(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED']),
+      factStatus: z.string(),
+      setAt: instant,
+      setBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+      reason: z.string(),
+      showCustomer: z.boolean(),
+      group: z.object({ id: z.string(), standing: z.number() }).nullable(),
+    })
+    .nullable()
+    .optional(),
+  // N32 · N9 · N14 (owner round 2026-12-17, Session 3 PR 2; contract § 9.1): the customer's message (null: no card), who chose the order's
+  // picture and when, what waits on the order and for whom. Absent: an older answer.
+  ...messageFields,
+  ...waitsField,
 })
 export type Order = z.infer<typeof orderSchema>
 export type ChainInvoice = Order['chain']['invoices'][number]
@@ -1099,7 +1143,13 @@ export async function createManualOrder(api: ApiClient, body: ManualOrderBody, i
  * An existing line as an amendment keeps it (its whole size grid; none: unchanged), or a new line. F-OP-109: its description and note
  * for production (none: unchanged; empty: cleared).
  */
-export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null } | NewLineInput) & { description?: string | null; note?: string | null }
+export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null; /** session 2 PR 4: another colour in place (409 `override/LINE_OTHER_COLOURWAY` first) */ colourwayId?: string } | NewLineInput) & { description?: string | null; note?: string | null }
+
+/**
+ * Session 2 PR 4 — what a line says as a whole, saved with a change or alone: the customer's note, its material in words, its own address
+ * (one of the address book, or typed; null: as the order). The line by its id, or a new one by its place in `lines`.
+ */
+export type LineDetailsInput = ({ lineId: string } | { newLine: number }) & { customerNote?: string | null; materialText?: string | null; shipToAddressId?: string | null; shipTo?: LineShipTo | null }
 
 export interface AmendBody {
   reason?: string
@@ -1118,6 +1168,8 @@ export interface AmendBody {
   shipToAddressId?: string
   /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — a freeze rule's lock for good passed with a reason (FROZEN). */
   override?: OverrideInput
+  /** Session 2 PR 4: the customer's note, the material in words and the own address of lines (they may go alone: no amendment then). */
+  lineDetails?: LineDetailsInput[]
 }
 
 // ---- F-OP-106 (order page N2; 13-backend §1.2–1.3, B-OP-012 / B-OP-013): what an office change does to the work orders ----
@@ -1244,7 +1296,7 @@ export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSi
 // latest change saved WITHOUT the tick asks the customer after all, the SAME re-acceptance the tick starts (the order waits, the
 // REVISED_ORDER request, its e-mail to the customer's buyer only). POST /sales/orders/:orderId/ask-acceptance { version } (orders.manage;
 // the server's walk-gaps-contract.ts askAcceptanceContract). No words of the office go with it: the server writes the question.
-const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string() })
+const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
 export type AskAcceptanceAnswer = z.infer<typeof askAcceptanceAnswerSchema>
 export function askOrderAcceptance(api: ApiClient, orderId: string, version: number): Promise<AskAcceptanceAnswer> {
   return api.post(`${orderPath(orderId)}/ask-acceptance`, { body: { version }, schema: askAcceptanceAnswerSchema, idempotencyKey: newIdempotencyKey() })
@@ -1574,8 +1626,10 @@ const shipToAddressSchema = z.object({
   kinds: z.array(z.string()),
   name: z.string().nullable(),
   line1: z.string(),
+  line2: z.string().nullish(),
   postalCode: z.string(),
   city: z.string(),
+  province: z.string().nullish(),
   country: z.string(),
   status: z.string(),
   isDefaultShipTo: z.boolean(),
@@ -1599,24 +1653,3 @@ export async function doneStillToDoTask(api: ApiClient, orderId: string, taskId:
   return (await api.post(`${orderPath(orderId)}/still-to-do/tasks/${encodeURIComponent(taskId)}/done`, { body: { version }, schema: z.object({ task: z.object({ id: z.string(), status: z.string(), version: z.number() }) }), idempotencyKey })).task
 }
 // ---- end F-OP-116
-
-// ---- F-OL-01 (Order LINES lane; ol-s1, B-OL-033): the style search of ONE order — our collection and this customer's own styles only
-// (another customer's style answers as an unknown one: the brand wall), each active colourway saying whether the customer's price
-// list prices it (`listPriced`; absent in an older answer: not known — never claimed either way). Add a style reads only this.
-export const orderStyleRowSchema = styleRowSchema.extend({
-  colourways: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string().optional(), listPriced: z.boolean().optional() })).optional(),
-  // owr-s2-f2b (finish row 6; prototype oplus.js:45 modelOptions): the brand the style is made for — set: "Your designs" (only the
-  // order's customer or its team can appear, style-search.ts); null: "The factory's range". Absent in an older answer.
-  brand: z.object({ id: z.string() }).nullable().optional(),
-})
-export type OrderStyleRow = z.infer<typeof orderStyleRowSchema>
-
-/**
- * owr-s2-f2b (finish row 6; prototype oplus.js:44 `p.status === 'active'`): every ACTIVE style the order may take — the "Add a line"
- * window's model list, read once when it opens (the same forOrder search: our range and THIS customer's own styles; ≤ 200).
- */
-export async function listStylesForOrder(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
-  const answer = await api.get('/product/styles', { query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
-  return answer.styles
-}
-// ---- end F-OL-01

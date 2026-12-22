@@ -156,12 +156,54 @@ export const WALL_REREAD = Object.freeze({
   recordTypes: Object.freeze(['WorkOrder', 'CutOrder', 'Inspection', 'QualityHold', 'Nonconformance', 'SubcontractOrder', 'Message']),
 })
 
-async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string): Promise<boolean> {
+/** Session 7, 2026-12: the certificates that name their model are marked too (indexers/certificate.ts). */
+export const CERTIFICATE_REREAD = Object.freeze({ key: 'search-wall-certificates', recordTypes: Object.freeze(['Certificate']) })
+
+/** PR-1c (next round 2026-12-18): a message of a thread read through another record's customer carries that customer (indexers/message.ts). */
+export const THREAD_WALL_REREAD = Object.freeze({ key: 'search-wall-threads-pr-1c', recordTypes: Object.freeze(['Message']) })
+
+/**
+ * PR-1d (next round 2026-12-18): a service case, safety report, repair or CAPA about another customer's record carries every customer it
+ * names (indexers/service-case.ts …), and so do the messages of its thread (indexers/message.ts through throughPartiesOf).
+ */
+export const CROSS_BRAND_REREAD = Object.freeze({ key: 'search-wall-cross-brand-pr-1d', recordTypes: Object.freeze(['ServiceCase', 'ProductSafetyReport', 'RepairOrder', 'Capa', 'Message']) })
+
+/**
+ * FR-1e (fix round 2026-12-21, review S2): a case's, report's, complaint's or repair's words carry our serial and batch only when every
+ * reader of its entry reaches that garment (modules/sales/service/store.ts entryWallOf): the entries written before read again once.
+ * Review S-E3: it closes a wall, so it is done only when its completion row is written (`complete`): a run cut short (a restart, an
+ * error after some pages) goes on at the next start, its pages done answering from their receipts.
+ */
+export const GARMENT_LINK_REREAD = Object.freeze({ key: 'search-wall-garment-links-fr-1e', recordTypes: Object.freeze(['ServiceCase', 'ProductSafetyReport', 'Complaint', 'RepairOrder']), complete: true })
+
+/**
+ * FR-1j (fix round 2026-12-21, B3): a customer's own lot, its hides and a count of it carry that customer (indexers/lot.ts, hide.ts,
+ * stock-count.ts), and so do holds and NCRs of them (FR-1g, quality/wall.ts customersOf) and the receipt of a customer's own goods
+ * (review B5, goods-receipt.ts); review F-I2: every PPE register entry is
+ * every-customer-only (indexers/ppe-register-entry.ts). The entries written before read again once, done only when its completion
+ * row is written.
+ */
+export const LOT_AND_REGISTER_REREAD = Object.freeze({ key: 'search-wall-lots-register-fr-1j', recordTypes: Object.freeze(['Lot', 'Hide', 'StockCount', 'GoodsReceipt', 'QualityHold', 'Nonconformance', 'PpeRegisterEntry']), complete: true })
+
+/** FR-1e (review S-E3): the idempotency key of a reread's completion row. */
+export const rereadCompleteKey = (key: string): string => `${key}-complete`
+
+async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string, reread: { readonly key: string; readonly recordTypes: readonly string[]; readonly complete?: boolean }): Promise<boolean> {
+  // The earlier rereads count any page as done (as they always did); one marked `complete` only its completion row (FR-1e, S-E3).
+  const doneKey = reread.complete ? rereadCompleteKey(reread.key) : { startsWith: `${reread.key}-` }
   const done = await asSystem(database, tenantId, requestId, (client) =>
-    client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: { startsWith: `${WALL_REREAD.key}-` } }, select: { id: true } }),
+    client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: doneKey }, select: { id: true } }),
   )
   if (done) return false
-  await rebuildIndex(callerFor(database, systemContext(tenantId, requestId)), indexers, { recordTypes: WALL_REREAD.recordTypes, key: WALL_REREAD.key })
+  const caller = callerFor(database, systemContext(tenantId, requestId))
+  const outcome = await rebuildIndex(caller, indexers, { recordTypes: reread.recordTypes, key: reread.key })
+  if (reread.complete) {
+    // Written only after every page: the audit row names the record types and the pages, never a record's words.
+    await command(caller, { name: 'search.rebuild', idempotencyKey: rereadCompleteKey(reread.key), input: { recordTypes: [...reread.recordTypes], complete: true } }, async (tools) => {
+      tools.audit({ action: 'search.rebuild', recordType: 'Tenant', recordId: tenantOf(tools) ?? tenantId, companyId: null, after: { recordTypes: [...reread.recordTypes], pages: outcome.pages, complete: true } })
+      return { pages: outcome.pages }
+    })
+  }
   return true
 }
 // ---- end B-PR-08a
@@ -182,7 +224,7 @@ export async function indexNewTenants(options: { readonly database: FactoryDatab
       // Built once: a tenant whose index was ever rebuilt (its `search.rebuild` audit rows) is kept current by the events.
       const built = await asSystem(options.database, tenantId, requestId, (client) => client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild' }, select: { id: true } }))
       if (built) {
-        if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId)) rereads++ // B-PR-08a part 2
+        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD, CROSS_BRAND_REREAD, GARMENT_LINK_REREAD, LOT_AND_REGISTER_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
         continue
       }
       const outcome = await rebuildIndex(callerFor(options.database, systemContext(tenantId, requestId)), options.indexers, { recordTypes: null, key: requestId })

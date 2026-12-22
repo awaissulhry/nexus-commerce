@@ -1,0 +1,74 @@
+/* Layout of the tick box / password catalogue example (ds-controls PR-A, 2026-12-19). The controls style themselves
+   (`packages/ui/src/styles/primitives.css`). */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+
+.caption {
+  margin: 0;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-3);
+}
+
+.narrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  max-width: 18rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.note {
+  margin: 0;
+  max-width: 72rem;
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.5;
+  color: var(--nds-text-2);
+}
+
+/* ControlOptionsExample (ds-controls PR-D, 2026-12-19): the choice card's icon tile (the app's own content in `leading`) and a
+   floor switch's row (its words beside it; the whole row is the target). */
+.tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-density-gap);
+  min-height: var(--nds-density-control-h);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+  cursor: pointer;
+}

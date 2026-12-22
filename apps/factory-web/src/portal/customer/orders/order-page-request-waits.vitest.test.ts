@@ -101,7 +101,7 @@ describe('the share level on a Draft / Sent order (owr-portal-fb’s ask)', () =
     const record = draftOf({ lines: true })
     expect(recordSchema.parse({ ...JSON.parse(JSON.stringify(record)), request: { ...JSON.parse(JSON.stringify(record.request)), productionLevel: 'STATUS' } }).request.productionLevel).toBe('STATUS')
     const draw = (level: RequestLook['productionLevel']) =>
-      textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record, level ? { productionLevel: level } : {}), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, written: null })))
+      textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record, level ? { productionLevel: level } : {}), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, page: null })))
     expect(draw('STATUS')).not.toContain('Progress by line')
     expect(draw('PROGRESS')).toContain('Progress by line')
     expect(draw(undefined)).toContain('Progress by line') // an older answer: nothing hidden

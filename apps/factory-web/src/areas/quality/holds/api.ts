@@ -103,6 +103,8 @@ export interface HoldsQuery {
   readonly quarantine?: HoldQuarantine | null
   /** B-W2b-17: a hold's number, or part of it. */
   readonly q?: string | null
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
 /** `GET /quality/holds`: newest first, at most 200 (`truncated` beyond; the API has no cursor). */
@@ -117,13 +119,22 @@ export async function listHolds(api: ApiClient, query: HoldsQuery, signal?: Abor
       ...(query.system ? { system: 'true' } : {}),
       ...(query.quarantine ? { quarantine: query.quarantine } : {}),
       ...(query.q?.trim() ? { q: query.q.trim() } : {}),
+      ...(query.f ? { f: query.f } : {}),
     },
     schema: z.object({ holds: z.array(holdSchema), truncated: z.boolean() }),
     signal,
   })
 }
 
-export const holdCounts = async (api: ApiClient, signal?: AbortSignal): Promise<HoldCounts> => (await api.get('/quality/holds/counts', { schema: z.object({ counts: countsSchema }), signal })).counts
+/** The tiles' counts, under the record, the search and the filters of the list (N33). */
+export const holdCounts = async (api: ApiClient, query: Pick<HoldsQuery, 'subjectId' | 'q' | 'f'> = {}, signal?: AbortSignal): Promise<HoldCounts> =>
+  (
+    await api.get('/quality/holds/counts', {
+      query: { ...(query.subjectId ? { subjectId: query.subjectId } : {}), ...(query.q?.trim() ? { q: query.q.trim() } : {}), ...(query.f ? { f: query.f } : {}) },
+      schema: z.object({ counts: countsSchema }),
+      signal,
+    })
+  ).counts
 
 export const getHold = (api: ApiClient, holdId: string, signal?: AbortSignal): Promise<HoldDetail> => api.get(`/quality/holds/${seg(holdId)}`, { schema: holdDetailSchema, signal })
 

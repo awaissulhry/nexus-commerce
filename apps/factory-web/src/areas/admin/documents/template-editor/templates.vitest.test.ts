@@ -376,9 +376,9 @@ describe('B-TH-279 saved replies: the rows, the draft, what a save sends, what e
 
   it('the rows of a language, a kind of record (ANY = for any record) and a search; the shared first, then by name', () => {
     expect(replyRowsOf(answer).map((row) => row.shared)).toEqual([true, true, true, true, false, false])
-    expect(replyRowsOf(answer, { ...NO_FILTER, language: 'en' }).map((row) => row.name)).toEqual(['Sizes and quantities, please', 'Thanks, talk soon'])
-    expect(replyRowsOf(answer, { ...NO_FILTER, record: 'Inquiry' }).map((row) => row.id)).toEqual([reply(1).id, reply(2).id])
-    expect(replyRowsOf(answer, { ...NO_FILTER, record: 'ANY' }).every((row) => row.recordType === null)).toBe(true)
+    expect(replyRowsOf(answer, { ...NO_FILTER, f: 'language:en' }).map((row) => row.name)).toEqual(['Sizes and quantities, please', 'Thanks, talk soon'])
+    expect(replyRowsOf(answer, { ...NO_FILTER, f: 'recordType:Inquiry' }).map((row) => row.id)).toEqual([reply(1).id, reply(2).id])
+    expect(replyRowsOf(answer, { ...NO_FILTER, f: 'recordType:ANY' }).every((row) => row.recordType === null)).toBe(true)
     expect(replyRowsOf(answer, { ...NO_FILTER, q: 'taglie' }).map((row) => row.id)).toEqual([reply(1).id])
     expect(replyRowsOf(null)).toEqual([])
   })
@@ -398,7 +398,7 @@ describe('B-TH-279 saved replies: the rows, the draft, what a save sends, what e
   })
 
   it('a new reply is sent whole (shared or own, the company); a change sends only what changed, else nothing', () => {
-    const draft = { ...newDraft({ language: 'en', record: 'Inquiry', q: '' }, true), name: ' Sizes ', body: 'Hello {{contact.name}}\r\n' }
+    const draft = { ...newDraft({ f: 'language:en;recordType:Inquiry', q: '' }, true), name: ' Sizes ', body: 'Hello {{contact.name}}\r\n' }
     expect(draftBody(null, draft, 'c1')).toEqual({ name: 'Sizes', language: 'en', body: 'Hello {{contact.name}}', recordType: 'Inquiry', companyId: 'c1', shared: true })
     expect(draftBody(reply(1), draftOf(reply(1)), 'c1')).toBeNull()
     expect(draftBody(reply(1), { ...draftOf(reply(1)), name: 'Taglie, per favore' }, 'c1')).toEqual({ name: 'Taglie, per favore' })

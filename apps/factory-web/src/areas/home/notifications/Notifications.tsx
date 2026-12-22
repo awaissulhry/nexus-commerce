@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 import { companyPrefix } from '../../../lib/session/session'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useTodayLive } from '../today/live'
@@ -36,8 +37,6 @@ import {
   type NotificationRow,
   type NotificationsDialog,
   type NotificationsViewModel,
-  type NotificationState,
-  type NotificationTab,
 } from './model'
 import { NotificationsView } from './view/NotificationsView'
 
@@ -69,6 +68,7 @@ export function Notifications() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const tab = tabOf(search.get('tab'))
   const state = stateOf(search.get('state'))
+  const f = termOfAddress(search) // N33
 
   const [list, setList] = useState<Loaded<ListState>>({ status: 'loading' })
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -77,8 +77,8 @@ export function Notifications() {
   const [dialog, setDialog] = useState<NotificationsDialog | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const seq = useRef(0)
-  const where = useRef({ tab, state })
-  where.current = { tab, state }
+  const where = useRef({ tab, state, f })
+  where.current = { tab, state, f }
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
 
@@ -127,10 +127,13 @@ export function Notifications() {
   const loadMore = useCallback(async () => {
     if (list.status !== 'ready' || list.data.cursor === null) return
     const cursor = list.data.cursor
+    const asked = where.current
     setList({ status: 'ready', data: { ...list.data, loadingMore: true } })
     try {
-      const page = await fetchNotifications(api, { ...where.current, cursor })
-      setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
+      const page = await fetchNotifications(api, { ...asked, cursor })
+      // N33: never a page of the old filters. A live refresh that keeps the rows keeps this page too (the cursor is still theirs).
+      if (where.current.tab !== asked.tab || where.current.state !== asked.state || where.current.f !== asked.f) return
+      setList((current) => (current.status === 'ready' && current.data.cursor === cursor ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
     } catch (error) {
       setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, loadingMore: false } } : current))
       setNotice({ key: readProblem(error), tone: 'danger' })
@@ -142,7 +145,7 @@ export function Notifications() {
     setList({ status: 'loading' })
     setSelected([])
     void load()
-  }, [allowed, tab, state, load])
+  }, [allowed, tab, state, f, load])
 
   const pendingRead = useRef<ReturnType<typeof setTimeout> | null>(null)
   const readAgain = useCallback(() => {
@@ -228,6 +231,7 @@ export function Notifications() {
     prefix,
     tab,
     state,
+    f,
     counts,
     list:
       list.status === 'ready'
@@ -254,13 +258,10 @@ export function Notifications() {
     <NotificationsView
       model={model}
       actions={{
-        onTab: (next: NotificationTab) => {
+        onAddress: (next) => {
           setNotice(null)
-          setParams({ tab: next === 'ALL' ? null : next })
-        },
-        onState: (next: NotificationState) => {
-          setNotice(null)
-          setParams({ state: next === 'OPEN' ? null : next })
+          const asked = { ...where.current, ...next }
+          setParams({ tab: asked.tab === 'ALL' ? null : asked.tab, state: asked.state === 'OPEN' ? null : asked.state, f: asked.f || null })
         },
         onSelect: setSelected,
         onOpen: open,

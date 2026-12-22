@@ -33,7 +33,8 @@ export const events = [
     type: 'partner_task.opened',
     context: 'portal',
     description: 'A request to a customer, supplier or workshop was opened on a record (confirm, accept, approve, upload, answer, pay…).',
-    payload: z.strictObject({ taskId: z.uuid(), partyId: z.uuid(), kind, recordType: z.string(), recordId: z.uuid(), dueAt: z.string().nullable(), byOffice: z.boolean() }),
+    // `quiet` (approvals-out/quiet.ts): its notice waits ten minutes. A flag only: never a live field, never a notice param.
+    payload: z.strictObject({ taskId: z.uuid(), partyId: z.uuid(), kind, recordType: z.string(), recordId: z.uuid(), dueAt: z.string().nullable(), byOffice: z.boolean(), quiet: z.boolean().optional() }),
     live: live(['taskId', 'partyId', 'kind', 'recordType', 'recordId']),
   }),
   defineEvent({

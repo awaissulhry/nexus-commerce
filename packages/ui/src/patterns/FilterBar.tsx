@@ -4,9 +4,13 @@ import { useId, useState, type ReactNode } from 'react'
 import { ListFilter } from 'lucide-react'
 import { FilterPanel, FilterField } from './FilterPanel'
 import { FilterChipsRow, MoreChip } from './FilterChips'
-import { chipWindow, clearDimension, type FilterBarSort } from './filterChipsModel'
+import { clearDimension, type FilterBarSort } from './filterChipsModel'
+import { FILTER_BAR_LABELS, type FilterBarLabels } from './FilterBarLabels'
+import { mergeLabels } from '../lib/labels'
 import { MultiSelect, Combobox, Listbox, Modal } from '../components'
 import { Button, Input, Toggle } from '../primitives'
+
+export { dateWords } from './FilterBarLabels'
 
 /**
  * FilterBar — the ONE declarative, config-driven filter bar for every grid
@@ -39,6 +43,11 @@ import { Button, Input, Toggle } from '../primitives'
  * 2026-12-14 (ISR v2, Inbound boards I01–I04, density rule): `layout="chips"` takes `more` — the less used filters folded
  * behind ONE "More filters" chip that opens them in a dialog (Clear these · Done); pressed with a count while any is set. It
  * may be HELD with its reason (a lock, opens nothing). On a phone the folded fields join the sheet after the others.
+ *
+ * 2026-12-17 (Factory wish N33, a bar above every grid): `labels` says the panel's and the inline bar's own words in the
+ * person's language (`FilterBarLabels.ts`; left out, every word is as before). A multiselect may be searched by the page
+ * (`onSearch`: a list too long to read at once); a range may say its bounds in the page's own words (`format`, an amount)
+ * and put a class on its boxes (`inputClassName`).
  */
 
 export interface FilterBarOption {
@@ -73,6 +82,12 @@ export type FilterDimension =
       wide?: boolean
       /** HELD: why nothing can be picked now (the list is read, or has nothing). Null / undefined = it opens. */
       heldReason?: string | null
+      /**
+       * The list is too long to pass whole: called with what the person types, so the page can pass the options that match
+       * (keep the picked ones in `options`, or the summary says their count). The "Select all" row is not offered: it
+       * would tick only the options read so far.
+       */
+      onSearch?: (query: string) => void
     }
   | {
       key: string
@@ -103,6 +118,10 @@ export type FilterDimension =
       max: string
       onChange: (min: string, max: string) => void
       unit?: '€' | '%' | ''
+      /** A bound in the summary's words ("10" → "€10.00"). Default: as typed. */
+      format?: (bound: string) => string
+      /** A class on the two boxes. */
+      inputClassName?: string
       wide?: boolean
     }
   | {
@@ -174,14 +193,8 @@ export interface FilterBarProps {
   /** Controlled open state, for a page that remembers it per person (with `onOpenChange`). */
   open?: boolean
   onOpenChange?: (open: boolean) => void
-}
-
-/** An ISO day as a person reads it in the summary: "2026-12-01" → "1 Dec 2026"; anything else as it is. PURE. */
-export function dateWords(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!m) return iso
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  /** `panel` and `inline`: the bar's own words in the person's language; a word left out stays English. */
+  labels?: Partial<FilterBarLabels>
 }
 
 /** A field's label as words, when it is plain text. */
@@ -191,22 +204,24 @@ const labelWords = (label: ReactNode): string | null => (typeof label === 'strin
  * What the dimensions filter now, in one line for the collapsed header: "Portfolio: Boots IT +1 · Price: 10–50". A pick
  * whose option is not listed shows by count ("2 selected"). Empty when nothing filters. PURE.
  */
-export function filterSummary(dimensions: readonly FilterDimension[]): string {
+export function filterSummary(dimensions: readonly FilterDimension[], labels?: Partial<FilterBarLabels>): string {
+  const words = mergeLabels(FILTER_BAR_LABELS, labels)
   const parts: string[] = []
   for (const d of dimensions) {
     const name = labelWords(d.label)
     const say = (what: string) => parts.push(name ? `${name}: ${what}` : what)
     if (d.kind === 'multiselect' && d.value.length) {
       const first = d.options.find((o) => o.value === d.value[0])
-      say(first ? `${first.label}${d.value.length > 1 ? ` +${d.value.length - 1}` : ''}` : `${d.value.length} selected`)
+      say(first ? `${first.label}${d.value.length > 1 ? ` +${d.value.length - 1}` : ''}` : words.selected(d.value.length))
     } else if ((d.kind === 'select' || d.kind === 'listbox') && d.value) {
       say(d.options.find((o) => o.value === d.value)?.label ?? d.value)
     } else if (d.kind === 'range' && (d.min || d.max)) {
-      say(d.min && d.max ? `${d.min}–${d.max}` : d.min ? `≥ ${d.min}` : `≤ ${d.max}`)
+      const at = d.format ?? ((bound: string) => bound)
+      say(d.min && d.max ? `${at(d.min)}–${at(d.max)}` : d.min ? `≥ ${at(d.min)}` : `≤ ${at(d.max)}`)
     } else if (d.kind === 'date' && d.value) {
-      say(dateWords(d.value))
+      say(words.day(d.value))
     } else if (d.kind === 'dateRange' && (d.from || d.to)) {
-      say(chipWindow(d.from, d.to))
+      say(words.window(d.from, d.to))
     } else if (d.kind === 'toggle' && d.value && name) {
       parts.push(name)
     }
@@ -225,10 +240,10 @@ export function filtersOn(dimensions: readonly FilterDimension[]): number {
 }
 
 /** The phone trigger of a bar: "Filters (0)", "Filters (2)" while two fields filter (R-V10: the count always shows). PURE. */
-export const filtersButtonWords = (on: number): string => `Filters (${on})`
+export const filtersButtonWords = (on: number): string => FILTER_BAR_LABELS.filtersButton(on)
 
 /** A multiselect filter's trigger once something is picked: "1 selected", "3 selected" — never "All". */
-export const pickedWords = (value: readonly string[]): string => `${value.length} selected`
+export const pickedWords = (value: readonly string[]): string => FILTER_BAR_LABELS.selected(value.length)
 
 function optionLabel(o: FilterBarOption): ReactNode {
   if (o.count == null) return o.label
@@ -244,11 +259,18 @@ function RangeField({
   max,
   onChange,
   unit = '',
+  className,
+  field,
+  words,
 }: {
   min: string
   max: string
   onChange: (min: string, max: string) => void
   unit?: '€' | '%' | ''
+  className?: string
+  /** The field's label, for the boxes' names. */
+  field: string
+  words: FilterBarLabels
 }) {
   const cls = unit === '€' ? ' cur' : unit === '%' ? ' pct' : ''
   return (
@@ -256,22 +278,24 @@ function RangeField({
       <div className={`nds-range-in${cls}`}>
         {unit === '€' && <span className="ad">€</span>}
         <input
+          className={className}
           inputMode="decimal"
-          placeholder="Min"
+          placeholder={words.min}
           value={min}
           onChange={(e) => onChange(e.target.value, max)}
-          aria-label="Minimum"
+          aria-label={words.minimum(field)}
         />
         {unit === '%' && <span className="ad">%</span>}
       </div>
       <div className={`nds-range-in${cls}`}>
         {unit === '€' && <span className="ad">€</span>}
         <input
+          className={className}
           inputMode="decimal"
-          placeholder="Max"
+          placeholder={words.max}
           value={max}
           onChange={(e) => onChange(min, e.target.value)}
-          aria-label="Maximum"
+          aria-label={words.maximum(field)}
         />
         {unit === '%' && <span className="ad">%</span>}
       </div>
@@ -279,7 +303,10 @@ function RangeField({
   )
 }
 
-function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; labelId: string }) {
+/** The words a single-pick list shares with the checkbox list; a word the host leaves out stays the picker's own. */
+const pickerWords = ({ picker }: FilterBarLabels) => ({ search: picker.search, searchOptions: picker.searchOptions, noMatches: picker.noMatches })
+
+function DimensionControl<T extends FilterDimension>({ d, labelId, words = FILTER_BAR_LABELS }: { d: T; labelId: string; words?: FilterBarLabels }) {
   switch (d.kind) {
     case 'multiselect':
       return (
@@ -287,13 +314,14 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
           options={d.options.map((o) => ({ value: o.value, label: optionLabel(o), searchText: o.searchText ?? o.label }))}
           value={d.value}
           onChange={d.onChange}
-          placeholder={d.placeholder ?? 'All'}
+          placeholder={d.placeholder ?? words.all}
           // A filter says "All" only when nothing filters: every option of a narrowed list ticked is still a filter.
-          formatLabel={pickedWords}
-          searchable={d.searchable}
+          formatLabel={(value) => words.selected(value.length)}
+          searchable={d.searchable || !!d.onSearch}
+          onSearch={d.onSearch}
           labelledBy={labelId}
           heldReason={d.heldReason}
-          labels={d.allLabel ? { selectAll: d.allLabel } : undefined}
+          labels={d.allLabel ? { ...words.picker, selectAll: d.allLabel } : words.picker}
         />
       )
     case 'select':
@@ -302,8 +330,9 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
           options={d.options.map((o) => ({ value: o.value, label: o.label }))}
           value={d.value}
           onChange={d.onChange}
-          placeholder={d.placeholder ?? 'All'}
+          placeholder={d.placeholder ?? words.all}
           labelledBy={labelId}
+          labels={pickerWords(words)}
         />
       )
     case 'listbox':
@@ -317,12 +346,13 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
           }))}
           value={d.value}
           onChange={d.onChange}
-          placeholder={d.placeholder ?? 'All'}
+          placeholder={d.placeholder ?? words.all}
           labelledBy={labelId}
+          labels={pickerWords(words)}
         />
       )
     case 'range':
-      return <RangeField min={d.min} max={d.max} onChange={d.onChange} unit={d.unit} />
+      return <RangeField min={d.min} max={d.max} onChange={d.onChange} unit={d.unit} className={d.inputClassName} field={labelWords(d.label) ?? ''} words={words} />
     case 'date':
       return (
         <Input
@@ -338,9 +368,9 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
     case 'dateRange':
       return (
         <div className="nds-range">
-          <Input size="sm" type="date" aria-label="From" value={d.from} max={d.to || undefined}
+          <Input size="sm" type="date" aria-label={words.from(labelWords(d.label) ?? '')} value={d.from} max={d.to || undefined}
             onChange={(e) => d.onChange(e.target.value, d.to)} />
-          <Input size="sm" type="date" aria-label="To" value={d.to} min={d.from || undefined}
+          <Input size="sm" type="date" aria-label={words.to(labelWords(d.label) ?? '')} value={d.to} min={d.from || undefined}
             onChange={(e) => d.onChange(d.from, e.target.value)} />
         </div>
       )
@@ -354,11 +384,11 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
 }
 
 /** One field: its label carries an id the control is named by. */
-function DimensionField({ d }: { d: FilterDimension }) {
+function DimensionField({ d, words }: { d: FilterDimension; words?: FilterBarLabels }) {
   const labelId = useId()
   return (
     <FilterField label={d.label} wide={d.wide} labelId={labelId}>
-      <DimensionControl d={d} labelId={labelId} />
+      <DimensionControl d={d} labelId={labelId} words={words} />
     </FilterField>
   )
 }
@@ -399,32 +429,30 @@ function SheetChipsField({ d }: { d: ChoiceDimension }) {
   )
 }
 
-/** The clear button's refusal at 0 active (a held control says why). */
-const NOTHING_TO_CLEAR = 'No filter is on'
-
 /**
  * `layout="inline"`: the fields in one row and Clear at its end; on a phone one "Filters (n)" button and a sheet. Both are
  * drawn and the stylesheet shows one (≤ 760 px: the button), so the first paint is right on every screen.
  */
-function InlineFilterBar({ dimensions, presets, onClear, activeCount }: FilterBarProps) {
+function InlineFilterBar({ dimensions, presets, onClear, activeCount, labels }: FilterBarProps) {
+  const words = mergeLabels(FILTER_BAR_LABELS, labels)
   const [sheet, setSheet] = useState(false)
   const on = filtersOn(dimensions)
-  const held = activeCount === 0 ? NOTHING_TO_CLEAR : null
-  const clear = () => onClear && <Button className="nds-fbar-clear" onClick={onClear} heldReason={held}>Clear</Button>
+  const held = activeCount === 0 ? words.nothingToClear : null
+  const clear = () => onClear && <Button className="nds-fbar-clear" onClick={onClear} heldReason={held}>{words.clear}</Button>
   return (
     <div className="nds-fbar-inline">
       {presets != null && <div className="nds-fpanel-presets">{presets}</div>}
       <div className="nds-fbar-row">
-        <div className="nds-fbar-fields">{dimensions.map((d) => <DimensionField key={d.key} d={d} />)}</div>
+        <div className="nds-fbar-fields">{dimensions.map((d) => <DimensionField key={d.key} d={d} words={words} />)}</div>
         {clear()}
       </div>
       <div className="nds-fbar-phone">
-        <Button onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>{filtersButtonWords(on)}</Button>
+        <Button onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>{words.filtersButton(on)}</Button>
       </div>
-      <Modal open={sheet} onClose={() => setSheet(false)} title="Filters" size="detail"
-        footer={<>{clear()}<span className="grow" /><Button variant="primary" onClick={() => setSheet(false)}>Done</Button></>}>
+      <Modal open={sheet} onClose={() => setSheet(false)} title={words.filters} labels={{ close: words.close }} size="detail"
+        footer={<>{clear()}<span className="grow" /><Button variant="primary" onClick={() => setSheet(false)}>{words.done}</Button></>}>
         {presets != null && <div className="nds-fpanel-presets">{presets}</div>}
-        <div className="nds-fbar-sheet-fields">{dimensions.map((d) => <DimensionField key={d.key} d={d} />)}</div>
+        <div className="nds-fbar-sheet-fields">{dimensions.map((d) => <DimensionField key={d.key} d={d} words={words} />)}</div>
       </Modal>
     </div>
   )
@@ -480,21 +508,24 @@ function ChipsFilterBar({ dimensions, sort, more, onClear, activeCount }: Filter
 export function FilterBar(props: FilterBarProps) {
   if (props.layout === 'inline') return <InlineFilterBar {...props} />
   if (props.layout === 'chips') return <ChipsFilterBar {...props} />
-  const { title, dimensions, presets, onClear, activeCount, defaultOpen = true, open, onOpenChange } = props
+  const { title, dimensions, presets, onClear, activeCount, defaultOpen = true, open, onOpenChange, labels } = props
+  const words = mergeLabels(FILTER_BAR_LABELS, labels)
+  const on = filtersOn(dimensions)
   return (
     <FilterPanel
-      title={title}
+      title={title === undefined ? words.filters : title}
       presets={presets}
       defaultOpen={defaultOpen}
       open={open}
       onOpenChange={onOpenChange}
-      summary={filterSummary(dimensions)}
-      summaryShort={filtersOn(dimensions) ? `${filtersOn(dimensions)} on` : undefined}
+      summary={filterSummary(dimensions, labels)}
+      summaryShort={on ? words.on(on) : undefined}
       onReset={onClear}
-      resetLabel="Clear"
+      resetLabel={words.clear}
       resetDisabled={activeCount === 0}
+      labels={words}
     >
-      {dimensions.map((d) => <DimensionField key={d.key} d={d} />)}
+      {dimensions.map((d) => <DimensionField key={d.key} d={d} words={words} />)}
     </FilterPanel>
   )
 }

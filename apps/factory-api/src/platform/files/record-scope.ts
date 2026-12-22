@@ -5,6 +5,7 @@ import type { CommandTx } from '../../core/command'
 import { customersOf, partyOfCustomers } from '../../modules/quality/wall'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-SA-002
 import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../threads/records'
+import { MAX_RECORD_HOPS, RECORD_PARENTS } from './record-parents' // PR-1 (the audit wall)
 
 /**
  * B-PR-44 (the production lane's finding, in B-TH-029's area; Decision 17: "a customer limit covers customer records"): the scope
@@ -18,6 +19,7 @@ import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../thre
  *              request, catalogue-order or change-request line → its request, a style's revision, colourway, picture or
  *              technical file → the style, a kit line → its subcontract order, an NCR's disposition or concession → the NCR, a
  *              return line → the return, a repair estimate → the repair order
+ *              (session 6, N22: a quote line or version an order took is read as the order's, TAKEN_BY_ORDER)
  *   customer   a record of one work order (a bundle, a serial, an inspection, a scan, a rework order, an in-process check) names
  *              its work order's customer (quality's wall.ts); any other table that names its party (the database's own
  *              `factory_file_record_party`: partyId, a style's brand, an invoice's buyer, a certificate's holder, a lot's or a
@@ -25,6 +27,11 @@ import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../thre
  *   unknown    a type that carries a customer but this record's could not be read (gone): only a person who reaches every
  *              customer and every site opens its files (fail closed for a limited person)
  *   none       a type that names no customer (a hide, a chemical, a payroll export …): the file's company decides, as before
+ *              (PR-1: `untyped` when nothing here knows the type at all — a record's audit history then fails closed for a person
+ *              limited to some customers unless the type is listed as naming no customer, platform/audit/history-scope.ts)
+ *
+ * PR-1 (next round 2026-12-18, the audit wall): a child record of a customer's record that no map above knew (a style's BOM line,
+ * variant, artwork or pattern piece, a work order's cut log …) is read through the record it hangs on (./record-parents.ts).
  *
  * A person without a customer or site limit (the default: the factory sees it all) reads what they read before.
  */
@@ -36,7 +43,7 @@ export type FileRecordScope =
   | { readonly kind: 'record'; readonly recordType: string; readonly scope: WallScope }
   | { readonly kind: 'customer'; readonly partyId: string }
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'none' }
+  | { readonly kind: 'none'; /* PR-1: the type is known nowhere here (no resolver, no map, no party column) */ readonly untyped?: true }
 
 const ref = (type: string, id: string | null | undefined): Ref | null => (id ? { type, id } : null)
 
@@ -51,6 +58,8 @@ export const PARENT_RECORDS: Readonly<Record<string, (client: Reader, id: string
   InquiryLine: async (client, id) => ref('Inquiry', (await client.inquiryLine.findUnique({ where: { id }, select: { inquiryId: true } }))?.inquiryId),
   PortalOrderRequestLine: async (client, id) => ref('PortalOrderRequest', (await client.portalOrderRequestLine.findUnique({ where: { id }, select: { requestId: true } }))?.requestId),
   OrderChangeRequestLine: async (client, id) => ref('OrderChangeRequest', (await client.orderChangeRequestLine.findUnique({ where: { id }, select: { requestId: true } }))?.requestId),
+  // s2-lines-tabs: a new line the customer asked for after Confirm → its order (the line it became, once confirmed, is the same order's).
+  OrderLineAsk: async (client, id) => ref('SalesOrder', (await client.orderLineAsk.findUnique({ where: { id }, select: { orderId: true } }))?.orderId),
   StyleRevision: async (client, id) => ref('Style', (await client.styleRevision.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),
   Colourway: async (client, id) => ref('Style', (await client.colourway.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),
   StyleImage: async (client, id) => ref('Style', (await client.styleImage.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),
@@ -60,6 +69,17 @@ export const PARENT_RECORDS: Readonly<Record<string, (client: Reader, id: string
   NcrConcession: async (client, id) => ref('Nonconformance', (await client.ncrConcession.findUnique({ where: { id }, select: { ncrId: true } }))?.ncrId),
   ReturnLine: async (client, id) => ref('ReturnAuthorisation', (await client.returnLine.findUnique({ where: { id }, select: { returnId: true } }))?.returnId),
   RepairEstimate: async (client, id) => ref('RepairOrder', (await client.repairEstimate.findUnique({ where: { id }, select: { repairId: true } }))?.repairId),
+})
+
+/**
+ * Session 6 (Owner round 2026-12-17, N22): a quote's files ask quotes.view (platform/threads/records THREAD_GATES). What an ORDER took
+ * from it without a copy — the artwork of a configured line (modules/sales/configurator artworkOf), the proofs of the accepted version
+ * (modules/sales/quote-proofs orders.ts) — is that order's too: the files of such a line or version are read as the order's (the same
+ * company and customer), by whoever works on it: the designer, production.
+ */
+const TAKEN_BY_ORDER: Readonly<Record<string, (client: Reader, id: string) => Promise<boolean>>> = Object.freeze({
+  QuoteLine: async (client, id) => (await client.salesOrderLine.findFirst({ where: { quoteLineId: id }, select: { id: true } })) !== null,
+  QuoteVersion: async (client, id) => (await client.salesOrder.findFirst({ where: { quoteVersionId: id }, select: { id: true } })) !== null,
 })
 
 /** The records of one work order: quality's wall names their work order's customer (customersOf). */
@@ -116,34 +136,86 @@ export const PRODUCTION_CHILD_RECORDS: Readonly<Record<string, (client: Reader, 
 
 /** The party column the database's `factory_file_record_party` reads for a record type (its CASE, word for word). */
 const PARTY_COLUMN: Readonly<Record<string, string>> = Object.freeze({ Party: 'id', Style: 'brandPartyId', Invoice: 'buyerPartyId', Certificate: 'holderPartyId', Lot: 'supplierId', GoodsReceipt: 'supplierId', Capa: 'customerId' })
-const partyColumnOf = (recordType: string): string => (Object.hasOwn(PARTY_COLUMN, recordType) ? PARTY_COLUMN[recordType]! : 'partyId')
+export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PARTY_COLUMN, recordType) ? PARTY_COLUMN[recordType]! : 'partyId')
 
 /**
  * gh-c WS-PY-1 (wall sweep 12-07): records that name no party but whose files are another party's papers — an SDI inbox item keeps
  * the XML of a supplier's undelivered e-invoice (modules/payables/sdi.ts keepXml). A file is never wider than its record (the
  * inbox reads only for every-party readers), so these files open only for a person who reaches every customer and site.
  */
-const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
+export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
-export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope> {
-  const own = await resolveRecord(client, record.recordType, record.recordId)
+// ── FR-1l (fix round 2026-12-21; review N-K4, the register's per-company wall) ──────────────────────────────────────────────────
+/**
+ * Records of the PPE register's own wall (modules/compliance/register registerWall; recall/requests requestReach): an authority
+ * request names any customer's batches and its company's register entry, so it is read only by a person who reaches every customer
+ * at ITS company. Its files and its history are read the same way (the every-party marker at the request's company, as a register
+ * entry's thread and files are read): never through its style's brand, nor the file's own company. Gone: every customer only.
+ */
+export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader, id: string) => Promise<string | null>>> = Object.freeze({
+  AuthorityRequest: async (client, id) => (await client.authorityRequest.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+  // FR-1m (review F-L1): a recall names the batches and shipments of its scope, of any customer — not through its style's brand.
+  RecallAction: async (client, id) => (await client.recallAction.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+})
+// ── end FR-1l ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// ── FR-1n (fix round 2026-12-21; review N-M2) ─────────────────────────────────────────────────────────────────────────────
+/**
+ * An evidence pack built FOR AN AUTHORITY (purpose AUTHORITY) prints the batch numbers its builder typed — of any customer, any style
+ * (modules/compliance/techfiles/build.ts) — so it is read as the register's records are: every customer at the pack's OWN company,
+ * whether a request names it, no longer names it (a later pack replaced it), does not name it yet, or none ever did (one built on the
+ * technical file's page). Asked before the pack's parents (./record-parents.ts EvidencePack refuses such a pack on any other walk),
+ * by the files, the technical file's pack list and pack read, and a record's history (platform/audit/history-scope.ts). Any other
+ * pack, a pack not found, another record type: null (read as before).
+ */
+export async function authorityPackScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope | null> {
+  if (record.recordType !== 'EvidencePack' || !isUuid(record.recordId)) return null
+  const pack = await client.evidencePack.findUnique({ where: { id: record.recordId }, select: { purpose: true, companyId: true } })
+  return pack?.purpose === 'AUTHORITY' ? authorityPackRecord(pack.companyId) : null
+}
+
+/** FR-1o (review of #3382, N-N1, N-N2): that scope from the pack's company alone — for a row read already, or a pack not made yet. */
+export const authorityPackRecord = (companyId: string): FileRecordScope => ({ kind: 'record', recordType: 'EvidencePack', scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } })
+// ── end FR-1n ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
+// throughPartyId) — platform/audit/history-scope.ts works that customer out from this very scope.
+export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
+  const own = await resolveRecord(client, record.recordType, record.recordId, through)
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
   if (!isUuid(record.recordId)) return { kind: 'none' }
   if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
+  // FR-1l (review N-K4): a record of the register's wall: every customer at its own company.
+  const companyOf = Object.hasOwn(EVERY_CUSTOMER_AT_COMPANY, record.recordType) ? EVERY_CUSTOMER_AT_COMPANY[record.recordType]! : null
+  if (companyOf) {
+    const companyId = await companyOf(client, record.recordId)
+    return companyId ? { kind: 'record', recordType: record.recordType, scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : { kind: 'unknown' }
+  }
+  const authorityPack = await authorityPackScope(client, record) // FR-1n (review N-M2): before the pack's parents
+  if (authorityPack) return authorityPack
   // B-PR-08b: a production record's file through the record it hangs on (a work order, a style).
   const productionParentOf = Object.hasOwn(PRODUCTION_CHILD_RECORDS, record.recordType) ? PRODUCTION_CHILD_RECORDS[record.recordType]! : null
   if (productionParentOf) {
     const child = await productionParentOf(client, record.recordId)
     if (!child.found) return { kind: 'unknown' }
     if (child.parent === null) return { kind: 'none' }
-    const scope = await resolveRecord(client, child.parent.type, child.parent.id)
+    const scope = await resolveRecord(client, child.parent.type, child.parent.id, through)
     return scope ? { kind: 'record', recordType: child.parent.type, scope } : { kind: 'unknown' }
   }
   const parentOf = Object.hasOwn(PARENT_RECORDS, record.recordType) ? PARENT_RECORDS[record.recordType]! : null
   if (parentOf) {
     const parent = await parentOf(client, record.recordId)
-    const scope = parent ? await resolveRecord(client, parent.type, parent.id) : null
-    return scope && parent ? { kind: 'record', recordType: parent.type, scope } : { kind: 'unknown' }
+    const scope = parent ? await resolveRecord(client, parent.type, parent.id, through) : null
+    if (!scope || !parent) return { kind: 'unknown' }
+    const taken = Object.hasOwn(TAKEN_BY_ORDER, record.recordType) && (await TAKEN_BY_ORDER[record.recordType]!(client, record.recordId)) // session 6 (N22)
+    return { kind: 'record', recordType: taken ? 'SalesOrder' : parent.type, scope }
+  }
+  // PR-1 (the audit wall): a child of a customer's record through the record it hangs on (a parent may be another child: read again).
+  const recordParentOf = Object.hasOwn(RECORD_PARENTS, record.recordType) ? RECORD_PARENTS[record.recordType]! : null
+  if (recordParentOf) {
+    const child = hops < MAX_RECORD_HOPS ? await recordParentOf(client, record.recordId) : { found: false, parent: null }
+    if (!child.found) return { kind: 'unknown' }
+    return child.parent ? fileRecordScope(client, tenantId, { recordType: child.parent.type, recordId: child.parent.id }, hops + 1, through) : { kind: 'none' }
   }
   if (WORK_ORDER_RECORDS.includes(record.recordType)) {
     const named = (await customersOf(client, [{ type: record.recordType, id: record.recordId }])).get(`${record.recordType}:${record.recordId}`)
@@ -160,7 +232,7 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
                       AND a.attname = ${partyColumnOf(record.recordType)}) AS carries
       FROM "factory_file_record_party"(${tenantId}::uuid, ${record.recordType}, ${record.recordId}::uuid) r`
   if (row?.known) return row.party ? { kind: 'customer', partyId: row.party } : { kind: 'none' }
-  return row?.carries ? { kind: 'unknown' } : { kind: 'none' }
+  return row?.carries ? { kind: 'unknown' } : { kind: 'none', untyped: true } // PR-1: no map and no party column knows the type
 }
 
 /** Every grant of the permission at this company reaches every customer and every site: the production unit. */

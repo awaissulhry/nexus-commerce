@@ -2,14 +2,13 @@ import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_RECEIVE } from '@nexus/factory-domain/sales/repairs/permissions'
+import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import {
   cancelProblems,
   cancelWarning,
   isFinalRepair,
   NO_INBOUND_DDT_WORDS,
   noteNeeded,
-  OPEN_REPAIR_STAGES,
   receiveHeld,
   REPAIR_LIMITS,
   stageMoveProblems,
@@ -21,7 +20,9 @@ import {
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { officeRepair } from './access'
 import { estimateHoldInCommand } from '../repairs-depth/hold'
-import { blank, garmentAudit, planGarment, recordOf, refuse } from './create'
+import { blank, garmentAudit, openRepairWords, planGarment, recordOf, refuse, WALLED_STYLE_WORDS } from './create'
+import { actorOf } from '../../../core/context'
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { asDay, dayOrNull, liveDdtOf, readRepair, REPAIR_COLUMNS, workOrderOf, type RepairRow, type RepairView } from './store'
 
 /**
@@ -221,7 +222,8 @@ const GARMENT_STAGES: readonly RepairStage[] = Object.freeze(['AWAITING_GOODS', 
  * our DDT printed it.
  */
 export async function changeRepair(caller: CommandCaller, repairId: string, body: HeaderBody, idempotencyKey?: string): Promise<{ repair: RepairView; warnings: Issue[] }> {
-  const { repair: seen } = await officeRepair(caller, repairId, SALES_REPAIRS_MANAGE)
+  const { context, repair: seen } = await officeRepair(caller, repairId, SALES_REPAIRS_MANAGE)
+  const actor = actorOf(context)
   const { result } = await command(caller, { name: 'repairs.change', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
     const { tx } = tools
     const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : null
@@ -291,10 +293,15 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
           repair.partyId,
           problems,
           warnings,
+          { actor, permission: SALES_REPAIRS_VIEW }, // FR-1: fills and links only what the person reaches
+          { serial: body.serial !== undefined && blank(body.serial) !== repair.serial, styleId: styleChanged }, // FR-1e (review R1)
         )
-        if (garment.serial && garment.serial !== repair.serial) {
-          const open = await tx.repairOrder.findFirst({ where: { serial: garment.serial, stage: { in: [...OPEN_REPAIR_STAGES] }, id: { not: repair.id } }, select: { number: true } })
-          if (open) problems.push({ path: 'body/serial', message: `Repair ${open.number} is open for serial ${garment.serial}: one repair at a time per garment.` })
+        // PR-1d (the brand wall, a hard stop, as when a repair is made): a garment of another customer's private-label style — every
+        // style named, typed or stored, and the one the serial really is (FR-1 review B1).
+        if (!(await reachesStyleBrands(tx, actor, SALES_REPAIRS_VIEW, garment.namedStyleIds))) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
+        else if (garment.serial && garment.serial !== repair.serial) {
+          const words = await openRepairWords(tx, actor, garment.serial, repair.id) // FR-1: no number of another customer's repair
+          if (words) problems.push({ path: 'body/serial', message: words })
         }
         set('serial', garment.serial)
         // B-W2b-342 (SAL-391): the garment of ours the serial names follows it.

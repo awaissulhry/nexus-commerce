@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus, Search, ShieldOff } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
+import { Download, Plus, Search, ShieldOff } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import type { TemplatePointBody } from '@nexus/factory-domain/sales/mtm/contracts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Freshness, PageHead } from '../../../library/parts'
 import { isPageKey, keepLoaded } from '../../../library/model'
-import { depthFiltered, NO_DEPTH_FILTERS, STATUS_VIEWS, type DepthFilters } from '../../depth/model'
+import { MENU_STATUS, NO_DEPTH_FILTERS, TEMPLATE_BAR, type DepthFilters } from '../../depth/model'
+// N33: the filter bar above the list.
+import { TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { LibrarySwitch, type LibrarySwitchActions, type LibrarySwitchModel } from '../../depth/view/LibrarySwitch'
 import type { TemplateOption } from '../api'
 import { nameIn, recordHref, ridersHref, type NewTemplateDraft, type Notice, type RowFacts, type TemplateCan } from '../model'
@@ -158,22 +161,6 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<TemplateOption>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<TemplateOption>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: hrefOf(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: hrefOf(data), target: '_blank' },
-            { id: 'mtm', label: t('list.openMtm'), href: recordHref(model.prefix, data.id, 'mtm') },
-            { id: 'used', label: t('list.openUsed'), href: recordHref(model.prefix, data.id, 'whereused') },
-            { id: 'riders', label: t('list.openRiders'), href: ridersHref(model.prefix, data.code) },
-            { id: 'copy', label: t('list.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code).catch(() => undefined) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 200, flex: 1.4, cellRenderer: CodeCell },
       { colId: 'type', headerName: t('col.type'), minWidth: 120, flex: 0.7, valueGetter: (params) => (params.data ? t(`type.${params.data.productType}`) : '') },
@@ -181,7 +168,17 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
       { colId: 'used', headerName: t('col.used'), minWidth: 200, flex: 1.1, sortable: false, cellRenderer: UsedCell },
       { colId: 'mtm', headerName: t('col.mtm'), minWidth: 220, flex: 1.1, valueGetter: (params) => (params.data ? t(params.data.rulesOn ? 'mtm.on' : 'mtm.off') : ''), cellRenderer: MtmCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TemplateOption>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: hrefOf(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: hrefOf(data), target: '_blank' },
+          { id: 'mtm', label: t('list.openMtm'), href: recordHref(model.prefix, data.id, 'mtm') },
+          { id: 'used', label: t('list.openUsed'), href: recordHref(model.prefix, data.id, 'whereused') },
+          { id: 'riders', label: t('list.openRiders'), href: ridersHref(model.prefix, data.code) },
+          { id: 'copy', label: t('list.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code).catch(() => undefined) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, locale, hrefOf, model.prefix, model.facts])
 
@@ -190,7 +187,13 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
       <Plus size={14} aria-hidden /> {t('list.new')}
     </Button>
   )
-  const filtered = depthFiltered(model.filters)
+  const bar = listFilter(TEMPLATE_FILTERS, {
+    term: TEMPLATE_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...TEMPLATE_BAR.change(model.filters, term) }),
+    words: { type: (value) => t(`type.${value}`), status: (value) => t(`status.${value}`) },
+    labels: { type: t('col.type') },
+  })
+  const filtered = model.filters.q.trim() !== ''
   let state: ReactNode | undefined
   if (!model.can.view || model.rows.problem === 'problem.forbidden') state = <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('list.forbidden.title')} description={t('list.forbidden.body')} />
   else if (model.rows.problem)
@@ -205,7 +208,7 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
         }
       />
     )
-  else if (items && items.length === 0)
+  else if (items && items.length === 0 && (filtered || !bar.term)) // N33: only the bar is on: the list frame says it
     state = filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -225,26 +228,10 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
       <LibrarySwitch model={model.switch} actions={actions?.switch} />
       <PageHead intro={t('list.intro')} status={<Freshness asOf={model.asOf} />} actions={newButton} />
       <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.status !== 'open' && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, status: 'open' })}>
-              {t(`view.${model.filters.status}`)}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_DEPTH_FILTERS)}>
-            {t('list.clearAll')}
-          </Button>
-        </div>
-      )}
       <ListFrame<TemplateOption>
         label={t('list.tableLabel')}
         title={t('list.tableLabel')}
+        listKey="products.sizes.4" // N33: its own views and file (the page's own key is the size scales')
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
@@ -264,14 +251,15 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
           />
         }
         tools={
-          <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.status} onChange={(event) => actions?.onFilters?.({ ...model.filters, status: event.target.value as DepthFilters['status'] })}>
-            {STATUS_VIEWS.map((view) => (
+          <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.status === 'open' ? 'open' : 'all'} onChange={(event) => actions?.onFilters?.({ ...model.filters, ...TEMPLATE_BAR.view(model.filters, event.target.value as DepthFilters['status']) })}>
+            {MENU_STATUS.map((view) => (
               <option key={view} value={view}>
                 {t(`view.${view}`)}
               </option>
             ))}
           </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

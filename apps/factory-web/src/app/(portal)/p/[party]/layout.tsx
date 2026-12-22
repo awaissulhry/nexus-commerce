@@ -7,7 +7,7 @@ import { addressNamesParty, localeOfPerson, portalPrefix, RESERVED_SEGMENTS } fr
 import { portalTitle } from '../../../../portal/shell/page-title'
 import { PortalGate } from '../../../../portal/shell/PortalGate'
 import { PortalShell } from '../../../../portal/shell/PortalShell'
-import { loadPortalSession } from '../../../../portal/shell/server'
+import { loadPortalBranding, loadPortalSession } from '../../../../portal/shell/server'
 
 /**
  * gh-b-16: the tab title of the portal's Home, a client page that cannot name itself (every other portal page names its own, in its
@@ -34,7 +34,7 @@ export default async function PartyLayout({ children, params }: { children: Reac
       </I18nProvider>
     )
   }
-  const { me, branding } = load
+  const { me } = load
   const locale = localeOfPerson(me.user.locale)
   if (!addressNamesParty(party, me.party)) {
     return (
@@ -43,6 +43,8 @@ export default async function PartyLayout({ children, params }: { children: Reac
       </I18nProvider>
     )
   }
+  // PR-15: the frame alone reads the company's branding (a page's tab title never does), kept a minute for everyone.
+  const branding = await loadPortalBranding(me.company.id)
   return (
     <I18nProvider locale={locale} messages={messagesFor(locale, ['shell', 'portal'])}>
       <PortalShell me={me} branding={branding}>

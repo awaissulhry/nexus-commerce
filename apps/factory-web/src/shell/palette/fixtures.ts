@@ -64,6 +64,12 @@ export const designScreen = defineDesignScreen<CommandPaletteViewModel>({
     { id: 'label-typo', label: 'Label with a typo', model: { ...owner, query: typo(DEMO_LABELS.bundle) }, note: 'The check symbol catches one wrong character.' },
     { id: 'label-other-factory', label: 'Label of another factory', model: { ...owner, query: DEMO_LABELS.otherFactory } },
     { id: 'loading', label: 'Records loading (W2a)', model: { ...owner, query: 'pista', records: { query: 'pista', state: 'loading', hits: [], total: 0, allHref: null } }, note: 'Skeleton rows in the row\'s own shape; pages already listed.' },
+    {
+      id: 'loading-kept',
+      label: 'Typing on: the last answer stays',
+      model: { ...owner, query: 'pista r', records: { query: 'pista r', state: 'loading', hits: [], total: 0, allHref: null, last: ready('pista', PISTA, 14) } },
+      note: 'Video look OFF-02: while "pista r" loads, the rows found for "pista" stay in place (inert) with a small spinner by Records — no skeleton once answers were shown.',
+    },
     { id: 'slow', label: 'Records still loading (W2a)', model: { ...owner, query: 'pista', records: { query: 'pista', state: 'slow', hits: [], total: 0, allHref: null } }, note: '"Still loading…" after about a second.' },
     { id: 'error', label: 'Search not answering (W2a)', model: { ...owner, query: 'pista', records: { query: 'pista', state: 'error', hits: [], total: 0, allHref: null } }, note: 'The Records group says so; pages still work.' },
     { id: 'nothing', label: 'Nothing found', model: { ...owner, query: 'zzz', records: ready('zzz', []) }, note: 'No group at all: try a number, a name or scan a label.' },

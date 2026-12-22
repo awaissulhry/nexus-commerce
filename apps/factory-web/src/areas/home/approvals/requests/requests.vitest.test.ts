@@ -115,7 +115,7 @@ describe('the Customer request source: one row per request, one per batch (PW-12
     const rows = rowsOf('waiting', { tasks: [], quotes: [], items: [], requests: groups })
     expect(rows.map((row) => row.source)).toEqual(['request', 'request'])
     expect(rows.every((row) => row.kind === REQUEST_INBOX_KIND)).toBe(true)
-    expect(filterRows(rows, { kind: 'ORDER_CHANGE_REQUEST', q: '', changed: false }, () => '')).toHaveLength(2)
+    expect(filterRows(rows, { f: 'kind:ORDER_CHANGE_REQUEST', q: '', changed: false }, () => '')).toHaveLength(2)
     expect(rows.map(openIdOf)).toEqual([RUSH.id, BATCH])
     for (const row of rows) {
       expect(heldOf(row, free)).toBeNull()
@@ -164,7 +164,9 @@ describe('the answers, held with the reason before the click', () => {
     expect(answerHeld({ ...RUSH, may: none }, 'refuse', free, 'x')).toBe('customerRequest.held.team.production')
     expect(teamOf('sales.samples.manage')).toBe('samples')
     expect(teamOf('something.else')).toBe('other')
-    // A counter the customer said yes to is only accepted; a lapsed one only refused; a resume never countered.
+    // A counter the customer said yes to is accepted — refused only by who may put that yes back (owr-s3-asks, N14 item 10); a lapsed one
+    // only refused; a resume never countered.
+    expect(answerHeld({ ...AGREED, may: { ...AGREED.may, refuse: true } }, 'refuse', free, 'x')).toBeNull()
     expect(answerHeld(AGREED, 'refuse', free, 'x')).toBe('customerRequest.held.counterAgreed')
     expect(answerHeld(AGREED, 'counter', free, '')).toBe('customerRequest.held.counteredOnce')
     expect(answerHeld(AGREED, 'accept', free, '')).toBeNull()

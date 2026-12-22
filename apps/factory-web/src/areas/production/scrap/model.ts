@@ -4,8 +4,13 @@ import { PARTY_KEY, partyTerm } from '../_shared/customer/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Replacement } from '../cutting/api'
 import { DOWNGRADE_REASON_WORDS, isDowngradeReason } from '@nexus/factory-domain/production/repair/rules'
-import type { Downgrade, DowngradeAsk, DowngradeOptions, RecutAsk, RecutLot, RecutOptions, ReplacementAsk, ScrapKind, ScrapRow, ScrapTiles } from './api'
+import type { Downgrade, DowngradeAsk, DowngradeOptions, RecutAsk, RecutLot, RecutOptions, ReplacementAsk, ScrapAsk, ScrapKind, ScrapRow, ScrapTiles } from './api'
 // owr-s5-ns-recut-w (no-stops S1b; C56): the recut ticket of an open recut request.
+// N33: the filter bar above the list.
+import { SCRAP_ROW_VIEWS, type ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
+import { SCRAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { readTerm, withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { RECUT_LIMITS } from '@nexus/factory-domain/production/rework/recut'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -18,7 +23,7 @@ import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
  * Production › Floor control › Scrap & rework (SCR-140; design production.scrap): the rules without a screen. What a
  * person may do (the session's permissions; the API checks every call again), the page's address (`?view=` the tiles'
  * saved filters, `?period=` days back, `?kind=`, `?by=` the pareto's dimension, `?group=` a bar's filter, `?q=`,
- * `?open=<row>` the row's detail, `?replace=<row>` Replace scrapped quantity), the filters over the rows read, the
+ * `?open=<row>` the row's detail, `?replace=<row>` Replace scrapped quantity), what the list asks the API (N33: every filter is the API's), the
  * pareto (bars per reason, operation or style with the cumulative line), what Approve reaches, why a replacement or a
  * decision is held, and a refused write in words. Values only with the cost grain. Per work order, bundle, operation
  * and station: never a person (Statuto dei Lavoratori art. 4). B-W2b-126: "Second quality" (downgrade, MES-133) rows, the
@@ -91,27 +96,73 @@ export interface ScrapAddress {
   readonly downgrade: string | null
   /** F-PR-02: the customer filter (`?party=`); absent or null: every customer. */
   readonly party?: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f: string
 }
 
 const pick = <T extends string>(values: readonly T[], value: string | null | undefined, fallback: T): T => ((values as readonly string[]).includes(value ?? '') ? (value as T) : fallback)
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const rowId = (value: string | null | undefined) => (value && /^[a-z-]+:[0-9a-f-]{36}(:[A-Z0-9_]{1,40})?$/i.test(value) ? value : null)
 
 export function addressOf(params: { get(name: string): string | null } | null): ScrapAddress {
   const kind = params?.get('kind') ?? ''
   const group = (params?.get('group') ?? '').trim()
+  const by = pick(DIMENSIONS, params?.get('by'), 'reason')
   return {
     view: pick(SCRAP_VIEWS, params?.get('view'), 'all'),
     period: pick(PERIODS, params?.get('period'), '30'),
     kind: kind === 'SCRAP' || kind === 'REWORK' || kind === 'SECOND' ? kind : null,
-    by: pick(DIMENSIONS, params?.get('by'), 'reason'),
-    group: group ? group.slice(0, 80) : null,
+    by,
+    group: by === 'style' && !UUID.test(group) ? null : group.slice(0, 80) || null,
     q: (params?.get('q') ?? '').trim().slice(0, 60),
     open: rowId(params?.get('open')),
     replace: rowId(params?.get('replace')),
     downgrade: rowId(params?.get('downgrade')),
     ...partyTerm(params),
+    f: termOfAddress(params), // N33
   }
 }
+
+// ── N33 ──
+/**
+ * The bar beside the older terms: ONE customer stays `?party=`, the kind of an older link (`?kind=`) is read into the bar, and the
+ * kind Second quality alone is that tile's own rows (`?view=second`). Today's scrap, the open rework, the lower quantities and the
+ * recuts filter beside the bar.
+ */
+export const SCRAP_BAR = addressBar<typeof SCRAP_FILTERS, ScrapAddress>(SCRAP_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'view', field: 'kind', states: { second: 'SECOND' }, all: 'all', base: 'all', excludes: { today: ['REWORK', 'SECOND'], rework: ['SCRAP', 'SECOND'], approve: ['SECOND'], recuts: ['SECOND'] } },
+  // An older term is read last: the tile's own kind is said here too.
+  older: { kind: (address) => address.kind ?? (address.view === 'second' ? 'SECOND' : null) },
+  cleared: { kind: null },
+})
+
+/** A tile or the Rows menu: its rows, without a kind of the bar beside it and without the chart's bar. */
+export const viewAddress = (address: ScrapAddress, view: ScrapView): Partial<ScrapAddress> => ({ ...SCRAP_BAR.view(address, view), kind: null, group: null })
+
+/** A bar of the chart is one value of one field. */
+const GROUP_FIELD = { reason: 'reason', operation: 'operation', style: 'product' } as const satisfies Record<Dimension, string>
+
+/** What is open is open whenever it was reported, and a day picked in the bar says its own days: the Period box is for the other rows. */
+export const periodApplies = (address: ScrapAddress): boolean => !['rework', 'approve', 'recuts'].includes(address.view) && !readTerm(SCRAP_FILTERS, address.f, () => true).asks.has('date')
+
+/**
+ * What the page asks the API: `list` the rows (a pressed bar of the chart is one more filter), `chart` the rows the chart and the
+ * tiles count (without that bar), `second` the second-quality rows and their tile, `secondPressed` those rows under the pressed bar of
+ * the chart (null: none is pressed; the tile's press takes that bar away, so its number never counts under it). Every filter is the
+ * API's: none works on rows already cut.
+ */
+export function askOf(address: ScrapAddress, now: number): { readonly list: ScrapAsk; readonly chart: ScrapAsk; readonly second: ScrapAsk; readonly secondPressed: ScrapAsk | null } {
+  const term = SCRAP_BAR.term(address)
+  const view = (SCRAP_ROW_VIEWS as readonly string[]).includes(address.view) ? (address.view as ScrapRowView) : undefined
+  const from = periodApplies(address) ? periodFrom(address.period, now) : null
+  const ask = (f: string, since: string | null): ScrapAsk => ({ from: since, f: f || undefined, view, q: address.q.trim() || undefined })
+  const grouped = address.group ? withAsk(term, GROUP_FIELD[address.by], { kind: 'choice', values: [address.group] }) : term
+  // The second-quality tile counts the garments of the Period whatever rows are shown.
+  const since = readTerm(SCRAP_FILTERS, term, () => true).asks.has('date') ? null : periodFrom(address.period, now)
+  return { list: ask(grouped, from), chart: ask(term, from), second: ask(term, since), secondPressed: address.group ? ask(grouped, since) : null }
+}
+// ── end N33 ──
 
 export function addressText(address: ScrapAddress): string {
   const query = new URLSearchParams()
@@ -125,6 +176,7 @@ export function addressText(address: ScrapAddress): string {
   if (address.replace) query.set('replace', address.replace)
   if (address.downgrade) query.set('downgrade', address.downgrade)
   if (address.party) query.set(PARTY_KEY, address.party)
+  if (address.f) query.set('f', address.f) // N33
   const text = query.toString()
   return text ? `?${text}` : ''
 }
@@ -175,27 +227,6 @@ export function groupOf(row: ScrapRow, by: Dimension, locale: string): { key: st
   if (by === 'operation') return row.operation ? { key: row.operation.code, label: `${row.operation.seq} · ${row.operation.name}` } : { key: '-', label: '—' }
   if (by === 'style') return row.workOrder.style ? { key: row.workOrder.style.id, label: row.workOrder.style.code } : { key: '-', label: '—' }
   return { key: row.reasonCode, label: reasonWord(row, locale) }
-}
-
-const openReplacement = (row: ScrapRow, kind: 'RECUT' | 'REDUCE') => row.replacements.some((replacement) => replacement.kind === kind && replacement.status === 'OPEN')
-
-/** The rows of the address's filters (the saved view, the kind, a pareto bar, the search), newest first. */
-export function filterRows(rows: readonly ScrapRow[], address: ScrapAddress, todayStart: number, locale: string, options: { withGroup: boolean } = { withGroup: true }): ScrapRow[] {
-  const q = address.q.trim().toLowerCase()
-  return rows.filter((row) => {
-    if (address.view === 'today' && (row.kind !== 'SCRAP' || Date.parse(row.at) < todayStart)) return false
-    if (address.view === 'rework' && (row.kind !== 'REWORK' || (row.status !== 'OPEN' && row.status !== 'IN_PROGRESS'))) return false
-    if (address.view === 'approve' && !openReplacement(row, 'REDUCE')) return false
-    if (address.view === 'recuts' && !openReplacement(row, 'RECUT')) return false
-    if (address.view === 'second' && row.kind !== 'SECOND') return false
-    if (address.kind && row.kind !== address.kind) return false
-    if (options.withGroup && address.group && groupOf(row, address.by, locale).key !== address.group) return false
-    if (q) {
-      const text = [row.workOrder.number, row.bundle?.code ?? '', row.reasonCode, reasonWord(row, locale), row.operation?.code ?? '', row.operation?.name ?? '', row.workOrder.style?.code ?? '', ...row.materials.flatMap((material) => [material.lotCode, material.hideCode])].join(' ').toLowerCase()
-      if (!text.includes(q)) return false
-    }
-    return true
-  })
 }
 
 export interface ParetoBar {
@@ -426,19 +457,15 @@ export function withDowngrades(rows: readonly ScrapRow[], downgrades: readonly D
   return [...rows, ...downgrades.map(downgradeRow)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1))
 }
 
-/** Garments of a scrap row already sent to second quality (the downgrades of its scan or rework, withdrawn ones left out). */
-export function downgradedOf(row: ScrapRow, rows: readonly ScrapRow[]): number {
-  return rows
-    .filter((entry) => entry.kind === 'SECOND' && entry.downgrade && !entry.downgrade.withdrawn && entry.downgrade.source?.type === row.source.type && entry.downgrade.source.id === row.source.id)
-    .reduce((sum, entry) => sum + entry.pieces, 0)
-}
+/** Garments of a scrap row already sent to second quality (N33: the API's figure, withdrawn ones left out: those rows may not be on the screen). */
+export const downgradedOf = (row: ScrapRow): number => row.downgraded ?? 0
 
 /** Why "Second quality…" is held on a row (else null): not scrap, no right, a cut piece, nothing left. */
-export function downgradeOpenHeld(row: ScrapRow, rows: readonly ScrapRow[], can: ScrapCan): Phrase | null {
+export function downgradeOpenHeld(row: ScrapRow, can: ScrapCan): Phrase | null {
   if (row.kind !== 'SCRAP') return phrase('second.held.notScrap')
   if (!can.downgrade) return phrase('held.permission', { right: rightRef('production.downgrade') })
   if (row.part) return phrase('second.held.part', { part: row.part })
-  if (row.pieces - downgradedOf(row, rows) <= 0) return phrase('second.held.covered')
+  if (row.pieces - downgradedOf(row) <= 0) return phrase('second.held.covered')
   return null
 }
 

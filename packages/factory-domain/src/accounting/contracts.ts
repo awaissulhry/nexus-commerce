@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../core/contracts'
 import { money, notMoney } from '../money/marked'
+import { filterTerm } from '../views/filters/term' // N33
 import { CHECK_CODES, MAX_EXPLANATION } from './checks'
 import { INTRASTAT_FLAG_CODES } from './intrastat'
 import { MANIFEST_CHANGES } from './manifest'
@@ -29,6 +30,8 @@ export const exportsQuery = input({
   status: z.enum(EXPORT_STATUSES).optional(),
   /** The year of the periods. */
   year: z.coerce.number().int().min(2000).max(2999).optional(),
+  /** N33: the filter bar's term (ACCOUNTING_EXPORT_FILTERS). */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   /** The id of the last row of the page before. */
   cursor: id().optional(),

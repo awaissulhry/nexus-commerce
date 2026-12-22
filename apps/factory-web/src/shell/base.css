@@ -17,6 +17,15 @@ html.dark {
   color-scheme: dark;
 }
 
+/* N19 (the Owner, 2026-12-17: "the checkbox's shape is deformed or differs from the design system … consistent across the whole
+   platform"): ONE rule for every Factory grid, both doors, light and dark. The grid draws its row tick boxes with the DS grid token,
+   whose default (radius-sm, 6 px on a 16 px box) reads as a circle beside the head's DS Checkbox (radius-xs, 3 px); here the grid's
+   box takes the DS Checkbox's corner. `html:root` so it wins over tokens.css whatever the import order. No other Factory style sheet
+   sets this token (shell/checkbox-shape.vitest.test.ts). */
+html:root {
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
+
 body {
   margin: 0;
   background-color: var(--nds-bg);
@@ -385,4 +394,20 @@ body {
    headline is not in the Tab order and does nothing when pressed: it needs no ring; every button and link of the page keeps its own. */
 .nds-endstate .nds-endstate-title:focus-visible {
   outline: none;
+}
+
+/* N18 (the Owner, 2026-12-17: one eye button that hides every amount on the screen, for privacy; lib/money-privacy): ONLY while the
+   person hides the amounts (`<html data-fw-money="hidden">`, set by the shell's MoneyMask; both doors load this sheet, the floor never
+   sets it). The screen mask writes every amount as `••••` (and every figure inside a `fw-money` element: a margin %, an unmarked amount),
+   changing text only; what text cannot carry is drawn here:
+   - a money FIELD (`fw-money-input` on the input, or on a grid cell whose editor opens in it: a price or a cost being typed) shows
+     discs instead of its value — it still takes typing;
+   - a document page's picture (the portal's document preview) is blurred.
+   Files are never masked: an export, a PDF and a printed paper keep the amounts (a file is a deliberate act; the eye is not a right). */
+html[data-fw-money='hidden'] :is(input.fw-money-input, .fw-money-input input) {
+  -webkit-text-security: disc;
+}
+
+html[data-fw-money='hidden'] .fw-pdp-image {
+  filter: blur(var(--nds-space-12));
 }

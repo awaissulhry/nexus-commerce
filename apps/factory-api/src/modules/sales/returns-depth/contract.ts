@@ -4,6 +4,7 @@ import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 import { ARRIVAL_STATES, DEPTH_LIMITS, FEE_DROPS, FEE_KINDS, POLICY_CHANNELS } from '@nexus/factory-domain/sales/returns-depth/rules'
 import { FREIGHT_PAYERS, RETURN_DISPOSITIONS, RETURN_LIMITS, RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Returns in depth (B-W2b-341; SAL-336, SAL-337, SAL-338, SAL-342, SAL-343, SAL-346). Credits, values and fees are
@@ -205,7 +206,7 @@ export const applyPolicyContract = defineContract({
 export const depthContract = defineContract({ params: returnParams, response: { 200: output({ return: depthView }) } })
 
 export const arrivedLateContract = defineContract({
-  querystring: input({ companyId: id().optional(), view: z.enum(['open', 'all']).optional() }),
+  querystring: input({ companyId: id().optional(), view: z.enum(['open', 'all']).optional(), f: filterTerm() }),
   response: {
     200: output({
       rows: z.array(output({ id: id(), number: z.string(), companyId: id(), siteId: id(), party: output({ id: id(), code: z.string(), legalName: z.string() }).nullable(), status: z.enum(RETURN_STATUSES), goodsDueBy: z.string().nullable(), receivedOn: z.string().nullable(), daysLate: z.number().int(), words: z.string() })),

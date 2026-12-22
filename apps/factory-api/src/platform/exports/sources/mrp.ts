@@ -6,7 +6,9 @@ import { officeContextOf } from '../../../modules/planning/access'
 import type { LineView } from '../../../modules/planning/contract'
 import { shortages } from '../../../modules/planning/readiness/readiness'
 import { latestPlan } from '../../../modules/planning/requirements'
-import { defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
+import { MRP_FILTERS, MRP_SHORT_FILTERS, MRP_SHORT_VALUES, MRP_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { barTerm, defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
 
 /**
  * Planning › What to buy & make (SCR-055, `/planning/mrp`): the export of the list as the screen shows it. The page
@@ -18,6 +20,7 @@ import { defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../sourc
  * The address is the screen's (PlanPage.tsx): `?site=` (a site of the screen's company that has a location the person
  * sees, else the first by code, as the screen picks it from GET /inventory/locations), `?view=open|toBuy|late|make|held|
  * inDraft|ordered|setAside|leather|all|shortWo` (default open), `?q=`. Not paged: the whole plan of the site. The
+ * N33: the filter bars' terms, `?f=` over the plan's lines and `?f2=` over the short list, with the screen's own row test. The
  * expected value is the cost grain (absent from the file without it); the shortage list has no money.
  */
 
@@ -32,6 +35,8 @@ interface Query {
   readonly site: string | null
   readonly view: PlanView
   readonly q: string
+  /** N33: the bar of the list the view draws. */
+  readonly f?: string | undefined
 }
 
 const decimalValue = (value: string | null | undefined): number => {
@@ -100,7 +105,9 @@ export const mrp = defineExportSource<Query, Row>({
   // B-PR-09 (the brand wall): it adds up every customer's work: the production unit's file alone (403 in words otherwise).
   refusal: everyCustomerRefusal(PLANNING_VIEW),
   query(address) {
-    return { site: address.get('site') || null, view: viewOf(address.get('view')), q: address.get('q')?.trim().slice(0, 100) ?? '' }
+    const view = viewOf(address.get('view'))
+    const f = view === 'shortWo' ? barTerm(address, MRP_SHORT_FILTERS, 'f2') : barTerm(address, MRP_FILTERS)
+    return { site: address.get('site') || null, view, q: address.get('q')?.trim().slice(0, 100) ?? '', ...(f ? { f } : {}) }
   },
   async read(caller, query, _cursor, _limit, options) {
     const locale: ExportLocale = options?.locale ?? 'it'
@@ -109,15 +116,18 @@ export const mrp = defineExportSource<Query, Row>({
     const sites = (await listLocations(caller, {})).sites.filter((site) => !context.companyId || site.companyId === context.companyId)
     const siteId = sites.find((site) => site.id === query.site)?.id ?? sites[0]?.id ?? null
     if (!siteId) return { rows: [], next: null }
+    const today = businessDate(new Date())
     if (query.view === 'shortWo') {
+      const inside = rowTest<typeof MRP_SHORT_FILTERS, Shortage>(MRP_SHORT_FILTERS, readTerm(MRP_SHORT_FILTERS, query.f, () => true).asks, MRP_SHORT_VALUES, today)
       const answer = await shortages(caller, { siteId })
       const q = query.q.toLowerCase()
-      const rows = answer.rows.filter((row) => !q || [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name, row.material.label, row.expected?.purchaseOrderNumber].some((text) => !!text && text.toLowerCase().includes(q)))
+      const rows = answer.rows.filter((row) => inside(row)).filter((row) => !q || [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name, row.material.label, row.expected?.purchaseOrderNumber].some((text) => !!text && text.toLowerCase().includes(q)))
       return { rows: rows.map((short) => ({ kind: 'short' as const, short, locale })), next: null }
     }
     const plan = await latestPlan(caller, { siteId })
     const all: readonly LineView[] = plan.lines
-    const lines = sortLines(all.filter((line) => inView(line, query.view) && matches(line, query.q)))
+    const inside = rowTest<typeof MRP_FILTERS, LineView>(MRP_FILTERS, readTerm(MRP_FILTERS, query.f, () => true).asks, MRP_VALUES, today)
+    const lines = sortLines(all.filter((line) => inView(line, query.view) && matches(line, query.q) && inside(line)))
     return { rows: lines.map((line) => ({ kind: 'line' as const, line, locale })), next: null }
   },
   columns: {

@@ -27,6 +27,10 @@ import type { LineBody, UpdateInquiryBody } from '@nexus/factory-domain/sales/in
 import { amberOf, WAITING_THRESHOLD_DAYS } from '@nexus/factory-domain/threads/waiting'
 // B-TH-235: what a request became (Sales › Reports' request figure opens the list with it).
 import { REQUEST_OUTCOMES, type RequestOutcome } from '@nexus/factory-domain/sales/inquiries/rules'
+// N33: the filter bar above the list.
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, olderWindow, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 // B-TH-233: Incoming over every door (B-TH-039's one read: requests, catalogue orders, change requests).
 import { INCOMING_KINDS, INCOMING_TILES, stateWords, type IncomingKind, type IncomingTile } from '@nexus/factory-domain/sales/incoming/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -205,9 +209,11 @@ export interface ListAddress {
   // ---- end B-TH-233
   /** F-CQ-103 (`?rank=`): the order — when it came (the server's: the queue oldest first) or Most urgent first; absent: the host's default. */
   readonly rank?: IncomingRank | null
+  /** N33: the filter bar's term (`?f=`): what it holds beside the older single terms above (INCOMING_BAR.term is the whole bar). */
+  readonly f: string
 }
 
-export const HOME_ADDRESS: ListAddress = { tile: DEFAULT_TILE, status: null, source: null, company: null, party: null, prospect: false, q: '', open: null, tab: 'request', isNew: false, mail: null, from: null, to: null, outcome: null, kind: null, catalogue: null }
+export const HOME_ADDRESS: ListAddress = { tile: DEFAULT_TILE, status: null, source: null, company: null, party: null, prospect: false, q: '', open: null, tab: 'request', isNew: false, mail: null, from: null, to: null, outcome: null, kind: null, catalogue: null, f: '' }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -220,7 +226,7 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
   // B-TH-233: a catalogue order is `?catalogue=<id>`; a link that names the kind (`?kind=CATALOGUE_ORDER&open=<id>`) opens it too.
   const kind = oneOf(INCOMING_KINDS, params.get('kind'))
   const openAsCatalogue = kind === 'CATALOGUE_ORDER' && !params.get('catalogue') && !!idOf(params.get('open'))
-  return {
+  const address: ListAddress = {
     tile: oneOf(LIST_TILES, params.get('tile')) ?? DEFAULT_TILE, // B-TH-233: Incoming's tiles and Customer replies
     status: oneOf(INQUIRY_STATUSES, params.get('status')),
     source: oneOf(INQUIRY_SOURCES, params.get('source')),
@@ -241,7 +247,12 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
     catalogue: openAsCatalogue ? idOf(params.get('open')) : idOf(params.get('open')) ? null : idOf(params.get('catalogue')),
     // F-CQ-103: the order, only when the address says it.
     ...(oneOf(INCOMING_RANKS, params.get('rank')) ? { rank: oneOf(INCOMING_RANKS, params.get('rank')) } : {}),
+    f: termOfAddress(params), // N33
   }
+  if (address.tile !== CUSTOMER_REPLIES) return address
+  // N33: "Customer replies" lists conversations: they have a customer, no kind, state, source or days — such a filter is not kept beside them.
+  const customers = valuesIn(INCOMING_FILTERS, address.f, 'customer')
+  return { ...besideBar(address), party: address.party, q: '', outcome: null, f: withAsk('', 'customer', customers.length > 0 ? { kind: 'choice', values: customers } : null) }
 }
 
 export function addressText(address: ListAddress): string {
@@ -265,12 +276,51 @@ export function addressText(address: ListAddress): string {
   if (address.isNew) params.set('new', '1')
   if (address.mail) params.set('mail', address.mail)
   if (address.rank) params.set('rank', address.rank) // F-CQ-103
+  if (address.f) params.set('f', address.f) // N33
   const text = params.toString()
   return text ? `?${text}` : ''
 }
 
 /** Anything narrowing the rows beyond the default tile. */
-export const isFiltered = (address: ListAddress): boolean => address.tile !== DEFAULT_TILE || !!address.status || !!address.source || !!address.company || !!address.party || address.prospect || !!address.q.trim() || !!address.from || !!address.to || !!address.outcome /* B-TH-235 */ || !!address.kind /* B-TH-233 */
+export const isFiltered = (address: ListAddress): boolean => address.tile !== DEFAULT_TILE || !!address.status || !!address.source || !!address.company || !!address.party || address.prospect || !!address.q.trim() || !!address.from || !!address.to || !!address.outcome /* B-TH-235 */ || !!address.kind /* B-TH-233 */ || address.f !== '' /* N33 */
+
+// ---- N33: the filter bar beside the older single terms ----
+/**
+ * ONE customer stays `?party=` (Customer replies and a link read it); the State cell's `?status=`, `?kind=`, `?source=`, the days of
+ * `?from=&to=` and "Prospects only" are read into the bar. A state picked in the bar looks in every row, not only in the open ones.
+ */
+export const INCOMING_BAR = addressBar<typeof INCOMING_FILTERS, ListAddress>(INCOMING_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'tile', field: 'state', states: {}, all: 'ALL', base: DEFAULT_TILE },
+  older: {
+    // `?status=` lists requests only; of its states only "Withdrawn" is another kind's too.
+    kind: (address) => address.kind ?? (address.status === 'WITHDRAWN' ? 'REQUEST' : null),
+    state: (address) => address.status,
+    source: (address) => address.source,
+    received: (address) => olderWindow(address.from, address.to),
+    prospect: (address) => (address.prospect ? 'true' : null),
+  },
+  cleared: { kind: null, status: null, source: null, from: null, to: null, prospect: false },
+})
+
+/** The saved rows that are states of their own: a State picked in the bar leaves them for every row (both at once would show none). */
+const STATE_ROWS: readonly ListTile[] = ['MINE', 'QUOTED_THIS_WEEK', 'NEW', 'WAITING_CUSTOMER', 'QUOTED', 'ORDERED', 'DECLINED', 'NOT_AN_ORDER', 'LOST', 'TO_ANSWER', 'ENDED']
+
+/** The bar changed. */
+export const barChange = (address: ListAddress, term: string): Partial<ListAddress> => ({
+  ...INCOMING_BAR.change(address, term),
+  ...(STATE_ROWS.includes(address.tile) && valuesIn(INCOMING_FILTERS, term, 'state').length > 0 ? { tile: 'ALL' as const } : {}),
+})
+
+/** A saved row is picked (a tile, Rows ▾): the bar's State goes (two states at once would show no row). */
+export const tileChange = (address: ListAddress, tile: ListTile): Partial<ListAddress> => ({ ...INCOMING_BAR.view(address, tile), status: null })
+
+/** A cell's "show only these" (its kind, its source, its state): that field of the bar asks this one value. */
+export const narrowTo = (address: ListAddress, field: 'kind' | 'source' | 'state', value: string): Partial<ListAddress> => barChange(address, withAsk(INCOMING_BAR.term(address), field, { kind: 'choice', values: [value] }))
+
+/** The address without what the bar says: what is left narrows by the search, a saved row, a company or an outcome. */
+export const besideBar = (address: ListAddress): ListAddress => ({ ...address, f: '', party: null, kind: null, status: null, source: null, from: null, to: null, prospect: false })
+// ---- end N33
 
 /** B-TH-216: Sales › Incoming (renamed from Inquiries; the old address redirects, shell/nav/renamed.ts). */
 export const PAGE_PATH = '/sales/incoming'
@@ -320,6 +370,7 @@ export function queryOf(address: ListAddress): IncomingQuery {
     receivedFrom: address.from,
     receivedTo: address.to,
     outcome: address.outcome,
+    f: address.f, // N33
   }
 }
 
@@ -350,26 +401,19 @@ export function tileValue(list: Counted | null, tile: ListTile, failed: boolean)
 export const tilePartial = (list: Counted | null, tile: ListTile): boolean => tile === 'WAITING_US' && !!list && !list.complete
 
 export interface FilterChipModel {
-  readonly id: 'tile' | 'status' | 'source' | 'company' | 'party' | 'prospect' | 'q' | 'received' | 'outcome' /* B-TH-235 */ | 'kind' /* B-TH-233 */
+  readonly id: 'tile' | 'company' | 'q' | 'outcome' /* B-TH-235 */
   readonly label: Phrase
   readonly clear: Partial<ListAddress>
 }
 
-/** The filter row: each filter a chip with ✕ (a tile's chip too: one filter model). */
-export function chipsOf(address: ListAddress, partyName: string | null, companyName: string | null = null): FilterChipModel[] {
+/** The filter row: each filter that is not in the filter bar (N33) a chip with ✕ — a saved row, the Company cell, the search, an outcome. */
+export function chipsOf(address: ListAddress, companyName: string | null = null): FilterChipModel[] {
   const chips: FilterChipModel[] = []
-  if (address.tile !== DEFAULT_TILE) chips.push({ id: 'tile', label: { key: 'chip.tile', params: { tile: `tile.${address.tile}` } }, clear: { tile: DEFAULT_TILE } })
-  // B-TH-233: one kind of row (Requests, Catalogue orders, Change requests).
-  if (address.kind) chips.push({ id: 'kind', label: { key: 'chip.kind', params: { kind: `kind.${address.kind}` } }, clear: { kind: null } })
-  // B-TH-216: the State and Company cells narrow the list; each narrowing is a chip.
-  if (address.status) chips.push({ id: 'status', label: { key: 'chip.status', params: { status: `status.${address.status}` } }, clear: { status: null } })
-  if (address.source) chips.push({ id: 'source', label: { key: 'chip.source', params: { source: `source.${address.source}` } }, clear: { source: null } })
+  if (address.tile !== DEFAULT_TILE) chips.push({ id: 'tile', label: { key: 'chip.tile', params: { tile: `tile.${address.tile}` } }, clear: tileChange(address, DEFAULT_TILE) })
+  // B-TH-216: the Company cell narrows the list.
   if (address.company) chips.push({ id: 'company', label: companyName ? { key: 'chip.company', params: { name: companyName } } : { key: 'chip.companyUnknown' }, clear: { company: null } })
-  if (address.prospect) chips.push({ id: 'prospect', label: { key: 'chip.prospect' }, clear: { prospect: false } })
-  else if (address.party) chips.push({ id: 'party', label: partyName ? { key: 'chip.party', params: { name: partyName } } : { key: 'chip.partyUnknown' }, clear: { party: null } })
   if (address.q.trim()) chips.push({ id: 'q', label: { key: 'chip.q', params: { q: address.q.trim() } }, clear: { q: '' } })
-  // B-TH-235: the days the requests came and what each became (Sales › Reports' request figure opens the list with them).
-  if (address.from || address.to) chips.push({ id: 'received', label: address.from && address.to ? (address.from === address.to ? { key: 'chip.receivedOn', params: { day: address.from } } : { key: 'chip.received', params: { from: address.from, to: address.to } }) : address.from ? { key: 'chip.receivedFrom', params: { from: address.from } } : { key: 'chip.receivedTo', params: { to: address.to! } }, clear: { from: null, to: null } })
+  // B-TH-235: what each became (Sales › Reports' request figure opens the list with it and the days they came).
   if (address.outcome) chips.push({ id: 'outcome', label: { key: `chip.outcome.${address.outcome}` }, clear: { outcome: null } })
   return chips
 }
@@ -1201,7 +1245,7 @@ export function replyWaiting(row: Pick<WaitingRow, 'waiting'>): { readonly time:
 }
 
 /** The record's kind in words (`recordType.<type>`), else the record's own label alone (a type without words says nothing more). */
-export const REPLY_RECORD_TYPES = ['SalesOrder', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest'] as const
+export const REPLY_RECORD_TYPES = ['SalesOrder', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest', /* session 5 N23 N24 */ 'ChatGroup', 'FloorRoom', 'TeamRoom', 'WorkOrder'] as const
 export const replyTypeKey = (recordType: string): string | null => ((REPLY_RECORD_TYPES as readonly string[]).includes(recordType) ? `recordType.${recordType}` : null)
 // ---- end B-TH-233
 

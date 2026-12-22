@@ -9,6 +9,9 @@ import {
   APPROVAL_OFFICE_KEYS,
   approvalOfficeNotice,
   ASK_CANCEL_LINES_KEY,
+  ASK_NOTICE_KEYS,
+  askNoticeParams,
+  askNoticeSettled,
   ASK_OFFICE_KEYS,
   askOfficeNotice,
   BATCH_ASK_OFFICE_KEYS,
@@ -24,6 +27,7 @@ import {
   urgencyOfficeNotice,
   WITHDRAWN_OFFICE_KEYS,
   withdrawnOfficeNotice, // fix-pr-4: the test used it without its import
+  noticeRequestIds,
 } from './office-notices'
 
 /**
@@ -155,5 +159,32 @@ describe('B-PR-32 the words', () => {
     expect(sentenceOf({ ...base, messageKey: 'notifications.production.customerAskedHoldMany', params: { customer: 'Brand Alpha', count: 12 } }, names, 'it')).toBe('Brand Alpha chiede di mettere in pausa 12 ordini, tra cui SO-0042: rispondi in Approvazioni')
     expect(sentenceOf({ ...base, recordLabel: 'SMP-0007', messageKey: REFUSED_TOP_KEY, params: { customer: 'Brand Alpha' } }, names, 'en')).toBe('Brand Alpha refused the top-of-production sample SMP-0007: it holds nothing back, quality decides what happens next')
     expect(sentenceOf({ ...base, messageKey: REFUSED_NEW_DATE_KEY, params: { customer: 'Brand Alpha' } }, names, 'it')).toBe('Brand Alpha ha rifiutato la nuova data dell’ordine SO-0042: la data resta, ora tocca a noi')
+  })
+})
+
+// Next round PR-11, item D4 (the Owner's answer D3 = A, 2026-12-18): a withdrawn ask's notice is settled — the bell goes down by 1.
+describe('askNoticeSettled: which ask notices a withdrawal settles', () => {
+  const [one, two, three] = ['0000000a-0000-4000-8000-000000000001', '0000000a-0000-4000-8000-000000000002', '0000000a-0000-4000-8000-000000000003']
+
+  it('every sentence of an ask that waits for our answer, never an answer\'s or a withdrawal\'s', () => {
+    expect(ASK_NOTICE_KEYS).toEqual(expect.arrayContaining([...Object.values(ASK_OFFICE_KEYS), ASK_CANCEL_LINES_KEY, ...Object.values(BATCH_ASK_OFFICE_KEYS)]))
+    for (const key of [...Object.values(WITHDRAWN_OFFICE_KEYS), ...Object.values(COUNTER_OFFICE_KEYS)]) expect(ASK_NOTICE_KEYS).not.toContain(key)
+    expect(new Set(ASK_NOTICE_KEYS).size).toBe(ASK_NOTICE_KEYS.length)
+  })
+
+  it('an ask\'s params name its requests once, sorted; the words stay {customer} and {count}', () => {
+    expect(askNoticeParams('Brand Alpha', 2, [two, one, two])).toEqual({ customer: 'Brand Alpha', count: 2, requestIds: [one, two] })
+    expect(noticeRequestIds({ customer: 'Brand Alpha', count: 1, requestIds: [one] })).toEqual([one])
+    // A notice made before they were kept, or anything else: none.
+    for (const params of [{ customer: 'Brand Alpha', count: 1 }, { requestIds: [] }, { requestIds: [1] }, null, 'x', [one]]) expect(noticeRequestIds(params)).toBeNull()
+  })
+
+  it('settled when it tells a request withdrawn now and none of its requests still waits; an old notice never', () => {
+    const batch = askNoticeParams('Brand Alpha', 2, [one, two])
+    expect(askNoticeSettled(askNoticeParams('Brand Alpha', 1, [one]), new Set([one]), new Set())).toBe(true)
+    expect(askNoticeSettled(batch, new Set([one]), new Set([two]))).toBe(false) // another order of the batch still waits
+    expect(askNoticeSettled(batch, new Set([two]), new Set())).toBe(true) // the last one out
+    expect(askNoticeSettled(batch, new Set([three]), new Set())).toBe(false) // another ask's withdrawal
+    expect(askNoticeSettled({ customer: 'Brand Alpha', count: 1 }, new Set([one]), new Set())).toBe(false)
   })
 })

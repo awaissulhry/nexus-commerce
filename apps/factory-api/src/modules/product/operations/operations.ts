@@ -1,13 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateOperationBody, ListOperationsQuery, OperationRow, OperationStatusBody, OperationView, UpdateOperationBody } from '@nexus/factory-domain/product/routing/contracts'
-import { changeOperation, newOperation, operationMachine, type OperationFields, type OperationPatch, type OperationStatus } from '@nexus/factory-domain/product/routing/operations'
+import { changeOperation, newOperation, operationMachine, type WORK_CENTRE_KINDS, type OperationFields, type OperationPatch, type OperationStatus } from '@nexus/factory-domain/product/routing/operations'
 import { PRODUCT_ROUTING_VIEW } from '@nexus/factory-domain/product/routing/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { assertTypedSmv } from '../minutes/governance'
-import { actorOf } from '../../../core/context'
+import { actorOf, type RequestContext } from '../../../core/context'
+// N33: the filter bar above the list.
+import { OPERATION_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere, numberRange } from '../../../platform/list-filters/where'
 import {
   assertMayWrite,
   clearNames,
@@ -59,6 +62,23 @@ function decodeCursor(value: string | undefined): Cursor | null {
   throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
 }
 
+/** The list's own wall: the companies the reader reaches, and the operations of every company. */
+export const operationWall = (actor: Actor): Prisma.OperationWhereInput => scopeWhere(actor, PRODUCT_ROUTING_VIEW, OPERATION_SCOPE) as Prisma.OperationWhereInput
+
+/** N33: what the filter bar asks. */
+const barWhere = (context: RequestContext, term: string | undefined): Prisma.OperationWhereInput =>
+  filterWhere<typeof OPERATION_FILTERS, Prisma.OperationWhereInput>(OPERATION_FILTERS, asksOf(actorOf(context), OPERATION_FILTERS, term), {
+    department: ({ values }) => ({ workCentreKind: { in: [...values] as (typeof WORK_CENTRE_KINDS)[number][] } }),
+    machine: ({ values }) => ({ machineType: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as OperationStatus[] } }),
+    used: ({ values }) => {
+      const used = yesNo(values)
+      return used === undefined ? {} : used ? visibleUseFilter(context) : { NOT: visibleUseFilter(context) }
+    },
+    skill: ({ values }) => ({ skill: { in: [...values] } }),
+    minutes: (ask) => ({ standardMinutes: numberRange(ask) }),
+  })
+
 /** The operations the caller may see, by code, one page at a time, each with where it is used (SCR-049). */
 export async function listOperations(caller: CommandCaller, query: ListOperationsQuery): Promise<{ operations: OperationRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
@@ -67,7 +87,8 @@ export async function listOperations(caller: CommandCaller, query: ListOperation
     const usage: Prisma.OperationWhereInput =
       query.usage === 'UNUSED' ? { NOT: visibleUseFilter(context) } : query.usage === 'DIFFERS' ? { id: { in: await differingOperationIds(client, context) } } : {}
     const filters: Prisma.OperationWhereInput[] = [
-      scopeWhere(actorOf(context), PRODUCT_ROUTING_VIEW, OPERATION_SCOPE) as Prisma.OperationWhereInput,
+      operationWall(actorOf(context)),
+      barWhere(context, query.f), // N33
       query.status === 'ALL' ? {} : { status: query.status },
       search
         ? {

@@ -23,6 +23,8 @@ const SITE_VIEW = { id: SITE.id, code: SITE.code, name: SITE.name, timeZone: 'Eu
 export const RUN = { id: uid('5501', 1), finishedAt: at(16, 6, 2), orderLines: 9 }
 const LEATHER = { id: uid('7171', 1), code: 'DEMO-LEA-01', name: 'Nappa bovina 1,2 mm', baseUom: 'FT2', thicknessMinMm: '1.10', thicknessMaxMm: '1.30' }
 const BLACK = { id: uid('7272', 1), code: 'BLK', name: 'Nero' }
+const CUSTOMER_A = { id: uid('5353', 1), code: 'DEMO-A', name: 'Moto Demo' }
+const CUSTOMER_B = { id: uid('5353', 2), code: 'DEMO-B', name: 'Pista Demo' }
 const STYLE = { id: uid('6161', 1), code: 'JKT-DEMO-07', name: 'Giacca Demo Strada' }
 const STYLE2 = { id: uid('6161', 2), code: 'JKT-DEMO-12', name: 'Giacca Demo Pista' }
 const STYLE3 = { id: uid('6161', 3), code: 'PNT-DEMO-03', name: 'Pantalone Demo' }
@@ -37,6 +39,7 @@ function needRow(n: number, over: Partial<NeedRow>): NeedRow {
   return {
     id: `${uid('9101', n)}:${LEATHER.id}:${BLACK.id}`,
     order: { id: uid('9001', n), number: `SO-DEMO-10${40 + n}` },
+    customer: n % 2 === 0 ? CUSTOMER_B : CUSTOMER_A,
     orderLine: { id: uid('9101', n), seq: 10, dueDate: `2026-12-${String(n + 3).padStart(2, '0')}` },
     style: STYLE,
     revision: { id: uid('6262', 1), revision: 3, status: 'RELEASED' },
@@ -158,6 +161,7 @@ const SAMPLE_ROW: NeedRow = {
   id: SAMPLE_BASE.id,
   orderLine: SAMPLE_BASE.orderLine,
   order: { id: uid('7272', 1), number: 'WO-DEMO-0090' },
+  customer: null,
   sample: { workOrderId: uid('7171', 9), workOrderNumber: 'WO-DEMO-0090', roundId: uid('7272', 1), roundNumber: 'SR-DEMO-0003' },
   demand: { workOrderId: uid('7171', 9), salesOrderLineId: null },
   workOrders: [{ id: uid('7171', 9), number: 'WO-DEMO-0090' }],
@@ -169,6 +173,7 @@ const withValue = (rows: readonly NeedRow[]): NeedRow[] => rows.map((row, index)
 const protector = (n: number, over: Partial<ProtectorRow>): ProtectorRow => ({
   id: `p-${n}`,
   order: { id: uid('9001', n), number: `SO-DEMO-10${40 + n}` },
+  customer: n % 2 === 0 ? CUSTOMER_B : CUSTOMER_A,
   orderLine: { id: uid('9101', n), seq: 10, dueDate: `2026-12-${String(n + 3).padStart(2, '0')}` },
   style: STYLE,
   colourway: { id: uid('6363', 1), code: 'BLK', name: 'Nero' },
@@ -249,7 +254,7 @@ const PLANNER = [...rolePermissions('planner'), 'planning.leather.manage', 'inve
 const OWNER = [...rolePermissions('owner'), 'planning.leather.manage', 'money.cost']
 
 function make(over: Partial<LeatherModel> = {}, permissions: readonly string[] = PLANNER): LeatherCase {
-  const controls: LeatherControls = { site: SITE.id, tile: null, feas: 'all', q: '', open: null, ...(over.controls ?? {}) }
+  const controls: LeatherControls = { site: SITE.id, tile: null, q: '', f: '', f2: '', f3: '', open: null, ...(over.controls ?? {}) }
   return {
     permissions,
     model: {
@@ -274,7 +279,7 @@ function make(over: Partial<LeatherModel> = {}, permissions: readonly string[] =
   }
 }
 
-const open = (row: NeedRow) => ({ controls: { site: SITE.id, tile: null, feas: 'all' as const, q: '', open: row.id } })
+const open = (row: NeedRow) => ({ controls: { site: SITE.id, tile: null, q: '', f: '', f2: '', f3: '', open: row.id } })
 
 export const designScreen = defineDesignScreen<LeatherCase>({
   screen: 'SCR-252',
@@ -282,12 +287,12 @@ export const designScreen = defineDesignScreen<LeatherCase>({
   view: LeatherDesign,
   cases: [
     { id: 'planner', label: 'The planner: need per order, protectors, yield', model: make(), note: 'Tiles are saved filters; the pill opens the shade drawer (Enter too); b drafts the PO of a Must buy line; Accept / Dismiss on a proposal.' },
-    { id: 'tile-orders', label: 'Tile Orders needing leather pressed', model: make({ controls: { site: SITE.id, tile: 'orders', feas: 'all', q: '', open: null } }) },
-    { id: 'tile-shade', label: 'Tile Cannot be cut from one shade pressed', model: make({ controls: { site: SITE.id, tile: 'shade', feas: 'all', q: '', open: null } }) },
-    { id: 'tile-protectors', label: 'Tile Protectors without a valid certificate pressed', model: make({ controls: { site: SITE.id, tile: 'protectors', feas: 'all', q: '', open: null } }) },
-    { id: 'tile-drift', label: 'Tile Styles whose yield drifted pressed', model: make({ controls: { site: SITE.id, tile: 'drift', feas: 'all', q: '', open: null } }) },
-    { id: 'filter-split', label: 'One shade filter: Split by garment', model: make({ controls: { site: SITE.id, tile: null, feas: 'SPLIT', q: '', open: null } }) },
-    { id: 'search-empty', label: 'A search that matches nothing', model: make({ controls: { site: SITE.id, tile: null, feas: 'all', q: 'zzz', open: null } }) },
+    { id: 'tile-orders', label: 'Tile Orders needing leather pressed', model: make({ controls: { site: SITE.id, tile: 'orders', q: '', f: '', f2: '', f3: '', open: null } }) },
+    { id: 'tile-shade', label: 'Tile Cannot be cut from one shade pressed', model: make({ controls: { site: SITE.id, tile: 'shade', q: '', f: '', f2: '', f3: '', open: null } }) },
+    { id: 'tile-protectors', label: 'Tile Protectors without a valid certificate pressed', model: make({ controls: { site: SITE.id, tile: 'protectors', q: '', f: '', f2: '', f3: '', open: null } }) },
+    { id: 'tile-drift', label: 'Tile Styles whose yield drifted pressed', model: make({ controls: { site: SITE.id, tile: 'drift', q: '', f: '', f2: '', f3: '', open: null } }) },
+    { id: 'filter-split', label: 'One shade filter: Split by garment', model: make({ controls: { site: SITE.id, tile: null, q: '', f: 'feasibility:SPLIT', f2: '', f3: '', open: null } }) },
+    { id: 'search-empty', label: 'A search that matches nothing', model: make({ controls: { site: SITE.id, tile: null, q: 'zzz', f: '', f2: '', f3: '', open: null } }) },
     { id: 'drawer-fits', label: 'Drawer: fits one shade — reserve 4 hides of LOT-DEMO-221', model: make(open(FITS)) },
     { id: 'drawer-split', label: 'Drawer: split by garment (46–50 from LOT-DEMO-221, 52 from LOT-DEMO-230)', model: make(open(SPLIT)) },
     // B-W2b-GB29 (G222): a sample work order's leather is planned and shown as its own row.

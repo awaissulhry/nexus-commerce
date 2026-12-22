@@ -57,7 +57,7 @@ type Words = (key: string, params?: Readonly<Record<string, string | number>>) =
 export function quietLineOf(event: PortalQuietEvent | null | undefined, t: Words, locale?: Locale): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
   const { suffix, params: own } = wordsOf(event)
-  const whom = whomOf(event.whom, t) // owr-s1-5
+  const whom = whomOf(event.whom, t) ?? shownNameOf(event) // owr-s1-5; session 5 N23
   const faced = whom !== null ? { whom } : undefined
   const params = Object.keys(own).length > 0 ? { ...own, ...faced } : faced
   const who = event.who && !event.who.hidden && event.who.name ? event.who : null
@@ -86,10 +86,13 @@ export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t:
   const { suffix, params: own } = wordsOf(event)
   const who = event.who?.trim() || t(`quiet.side.${sideOf(event)}`)
   const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
-  const whom = whomOf(event.whom, t) // owr-s1-5: "{who} added {whom}"
+  const whom = whomOf(event.whom, t) ?? shownNameOf(event) // owr-s1-5: "{who} added {whom}"; session 5 N23
   const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who, ...own, ...(whom !== null ? { whom } : {}) })
   return [head, ...detailsOf(named, t, locale)].join('')
 }
+
+/** s3-files (N11): a file both sides open replaced, removed or put back — its name when the line carries one (a priced file: none). */
+const FILE_NAMED: ReadonlySet<string> = new Set(['quiet.fileReplaced', 'quiet.fileRemoved', 'quiet.filePutBack'])
 
 /** owr-s1-4: the line changes that have a "You …" sentence of their own (`quiet.mine.<key>`). */
 const MINE_KEYS: ReadonlySet<string> = new Set(['lineAdded', 'lineChanged', 'lineTakenOut'])
@@ -100,6 +103,8 @@ const textArg = (args: QuietEvent['args'], name: string): string | null => {
   const value = args[name]
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
+/** Session 5 N23: a floor person added to a chat, or taken out, is named by the name the customer reads (the line's `shownName`, both doors). */
+const shownNameOf = (event: QuietEvent): string | null => (event.key === 'quiet.personAdded' || event.key === 'quiet.personTakenOut' ? textArg(event.args, 'shownName') : null)
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /**
@@ -137,7 +142,9 @@ function detailsOf(event: QuietEvent, t: Words, locale?: Locale): string[] {
     const to = dayWords(text('to')!, locale)
     parts.push(text('from') ? t('quiet.detail.dates', { from: dayWords(text('from')!, locale), to }) : t('quiet.detail.words', { words: to }))
   }
-  if (event.key === 'quiet.fileShared' && text('fileName')) parts.push(t('quiet.detail.words', { words: text('fileName')! }))
+  if ((event.key === 'quiet.fileShared' || FILE_NAMED.has(event.key)) && text('fileName')) parts.push(t('quiet.detail.words', { words: text('fileName')! }))
+  // s3-files (N11): a renamed file says its names (": Sizes.xlsx → Sizes v2.xlsx"; only the new one when the old is not sent)
+  if (event.key === 'quiet.fileRenamed' && text('to')) parts.push(text('from') ? t('quiet.detail.dates', { from: text('from')!, to: text('to')! }) : t('quiet.detail.words', { words: text('to')! }))
   if (event.key === 'quiet.fileAskedAgain') {
     if (text('what')) parts.push(t('quiet.detail.quoted', { words: text('what')! }))
     if (text('why')) parts.push(t('quiet.detail.words', { words: text('why')! }))

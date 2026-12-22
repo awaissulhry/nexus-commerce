@@ -58,8 +58,8 @@ export const ordersSchema = z.object({
 })
 export type OrdersRead = z.infer<typeof ordersSchema>
 
-export const fetchOrders = (api: ApiClient, query: { chip?: OrderChip | null; q?: string | null }, signal?: AbortSignal): Promise<OrdersRead> =>
-  api.get('/portal/purchase-orders', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: ordersSchema, signal })
+export const fetchOrders = (api: ApiClient, query: { chip?: OrderChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<OrdersRead> =>
+  api.get('/portal/purchase-orders', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f?.trim() ? query.f.trim() : undefined }, schema: ordersSchema, signal })
 
 // ── one order ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const delivery = z.object({ quantity: z.string(), date: z.string().nullable() })

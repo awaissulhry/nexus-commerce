@@ -1,5 +1,7 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
+import { StoreVideo } from '../../../../lib/store-address/StoreMedia' // FR-10 (R3 #4): never a dead file address in a <video>
 import type { ReactNode } from 'react'
 import { ImageOff, Play } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -149,7 +151,8 @@ export function LanguageChips({ written, missing }: { written: readonly string[]
 
 /**
  * A photo or a short video of a step: the picture whole (never cropped), a video muted and looping; without an address (no
- * files.read, still uploading, not read yet) its kind and name in words.
+ * files.read, still uploading, not read yet) its kind and name in words. FR-10 (R3 #4): the video through StoreVideo — a 60-second
+ * address that died (the page open longer, the film asked again as it loops) is renewed, never handed to the element dead.
  */
 export function MediaThumb({ kind, src, name, caption, large }: { kind: 'PHOTO' | 'VIDEO'; src: string | null | undefined; name: string; caption?: string | null; large?: boolean }) {
   const t = useT(NS)
@@ -159,9 +162,9 @@ export function MediaThumb({ kind, src, name, caption, large }: { kind: 'PHOTO' 
       <div className="fw-wi-media-frame">
         {src ? (
           kind === 'VIDEO' ? (
-            <video src={src} muted loop autoPlay playsInline aria-label={t('media.videoOf', { name: label })} />
+            <StoreVideo src={src} muted loop autoPlay playsInline aria-label={t('media.videoOf', { name: label })} />
           ) : (
-            <img src={src} alt={t('media.photoOf', { name: label })} />
+            <StoreImage src={src} alt={t('media.photoOf', { name: label })} />
           )
         ) : (
           <span className="fw-wi-media-none">

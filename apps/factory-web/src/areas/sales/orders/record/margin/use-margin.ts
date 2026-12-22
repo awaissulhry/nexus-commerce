@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
+import { readOnceMore, spreadLater } from '../../../../../lib/api/read-once-more' // FR-10 review N1: Money's margin, as its other parts
 import { getOrderMargin, type OrderMargin } from '../../../../finance/margins/api'
 import { marginsCanOf, showsMargin } from '../../../../finance/margins/model'
 // om-fx1 #2 (F-OM-302): the read failed — in the order page's words (Money's Margin section says it with the kit's own PartFailed).
@@ -25,7 +26,8 @@ export function useOrderMargin(api: ApiClient, orderId: string, open: boolean, p
   const read = useCallback(() => {
     const mine = ++seq.current
     setPart((current) => ({ value: current?.value ?? null, problem: null }))
-    getOrderMargin(api, orderId)
+    // FR-10 (review N1, R2 #10): a 429 of the page's burst is asked once more, quietly, while this read is still the newest.
+    readOnceMore(() => getOrderMargin(api, orderId), () => mine === seq.current, spreadLater())
       .then((value) => mine === seq.current && setPart({ value, problem: null }))
       .catch((error: unknown) => mine === seq.current && setPart({ value: null, problem: readProblem(error) }))
   }, [api, orderId])

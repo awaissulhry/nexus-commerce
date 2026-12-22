@@ -4,14 +4,15 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
-import { MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
+import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
+import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
 
@@ -55,7 +56,7 @@ interface MoneyFacts {
   readonly payments: number
   readonly addsUp: { readonly key: AddsUpKey; readonly amount: number }[]
   readonly plan: PlanStep[]
-  readonly invoices: { readonly id: string; readonly kind: 'INVOICE' | 'CREDIT_NOTE'; readonly number: string; readonly date: string; readonly amount: number; readonly open: number; readonly documentId: string | null }[]
+  readonly invoices: { readonly id: string; readonly kind: 'INVOICE' | 'DEPOSIT_INVOICE' | 'CREDIT_NOTE'; readonly number: string; readonly date: string; readonly amount: number; readonly open: number; readonly documentId: string | null }[]
 }
 
 const day = (value: Date | null): BusinessDate | null => (value === null ? null : dayOrNull(value))
@@ -68,13 +69,23 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
   const read = await reader.inTenant(async (client) => {
     const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
     const facts = await orderMoneyFactsOf(client, [order.id], lines)
-    const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
+    const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount })
+    const parts = orderMoneyPartsOf({ ...orderFacts, ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
+    // Next round (Q1 = A, the words are the number): the credited charges' part of what is never billed, by the same rule on the same lines.
+    const neverBilledFees = neverBilledPartsOf(orderFacts.lines).fees
     const shares = facts.invoicesOf(order.id)
     const ids = shares.map((share) => share.id)
     const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, paymentTerms: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
-    const credits = ids.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, seq: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
     const requestIds = [...new Set([...deposits.map((row) => row.id), ...milestones.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
+    // PR-22 (video helper 12-21): the order's ISSUED deposit invoices (TD02 on its deposit requests; a draft is never the customer's) — the
+    // Files tab lists them under Invoices, so Money's "Invoices & credit notes" never says "No invoice yet" beside one. Not goods: the ONE
+    // rule's Invoiced stays the goods' bills.
+    const depositInvoices = requestIds.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD02', status: { not: 'DRAFT' }, depositRequestId: { in: requestIds } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, depositRequestId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
+    // FR-13 (fix round 2026-12-21, R2 #9): the credit notes of this order's goods invoices AND of its deposit invoices (as the office's
+    // settlement reads them) — only documents of this order are credited here, so another order's credit note never shows.
+    const credited = [...ids, ...depositInvoices.map((row) => row.id)]
+    const credits = credited.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: credited } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, creditOfId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     // owb-po-lms1: the recorded payments placed on its invoices or deposit requests (a reversed placing and its reversal: none).
     const placings = ids.length + requestIds.length > 0 ? await client.paymentAllocation.findMany({ where: { OR: [...(ids.length > 0 ? [{ invoiceId: { in: ids } }] : []), ...(requestIds.length > 0 ? [{ depositRequestId: { in: requestIds } }] : [])] }, select: { id: true, paymentId: true, reversalOfId: true } }) : []
     const reversed = new Set(placings.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
@@ -82,7 +93,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = parts.paid - facts.depositsPaidOf(order.id) + parts.writtenOff
-    return { vat: facts.vatOf(order.id), lines, parts, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    return { vat: facts.vatOf(order.id), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -127,15 +138,28 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     vatLater: read.vat.later,
     totals: { order: orderTotal, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
     payments: read.payments,
-    addsUp: [
-      { key: 'LINES', amount: sum(goods, (line) => line.netAmount) },
-      { key: 'CHARGES', amount: sum(fees, (line) => line.netAmount) },
-      { key: 'VAT', amount: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced },
-      { key: 'CREDIT_NOTES', amount: -parts.credited },
-      { key: 'PAID', amount: -parts.paid },
-    ],
+    // Next round 2026-12-18 (A4): + the pieces closed short (never billed), the write-offs and what was paid too much — the ONE rule's
+    // parts (domain addsUpOf), so the sum comes to still to pay (it said total − credit notes − paid, and did not add up).
+    addsUp: addsUpOf({
+      lines: sum(goods, (line) => line.netAmount),
+      charges: sum(fees, (line) => line.netAmount),
+      vat: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced,
+      orderTotal,
+      neverBilled: parts.neverBilled,
+      neverBilledFees: read.neverBilledFees, // next round Q1 = A: "Cancelled charges", its own row
+      credited: parts.credited,
+      paid: parts.paid,
+      writtenOff: parts.writtenOff,
+    }),
     plan,
     invoices: [
+      // PR-22: a deposit invoice is paid through its deposit request — open is what that request still waits for. FR-13 (R2 #9): less what
+      // its own credit notes took off (as a goods invoice's open is less its creditedGross).
+      ...read.depositInvoices.map((row) => {
+        const credited = sum(read.credits.filter((credit) => credit.creditOfId === row.id), (credit) => credit.grossTotal)
+        const paid = row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0
+        return { id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - paid - credited), documentId: row.pdfFileId }
+      }),
       ...read.invoices.map((row) => {
         const share = shareById.get(row.id)
         const open = share ? Math.max(0, row.grossTotal - share.placed - share.creditedGross - (share.writtenOff ?? 0)) : 0
@@ -168,14 +192,22 @@ const noticeView = (row: { readonly id: string; readonly depositRequestId: strin
   state: row.state as 'OPEN' | 'RECORDED' | 'DISMISSED',
 })
 
-/** GET /portal/sales-orders/:orderId/money (see the module's head). */
+/**
+ * GET /portal/sales-orders/:orderId/money (see the module's head). N22 (session 6): also a designer the brand's Admin shared this order's
+ * prices with; the papers stay with the price grain (no document id: a file shown with prices asks the grain itself).
+ */
 export async function orderMoney(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
-  const { reader } = moneyReader(app, request)
+  const reader = portalReader(app, request)
+  const { seesPrices } = await orderPrivacy(request, reader, { salesOrderId: orderId })
+  if (!seesPrices) throw new ForbiddenError(said('NO_PRICES', partnerLocaleOf(reader.session.person.locale)))
   const order = await partnerOrder(request, reader, orderId)
   const today = businessDate(now)
   const money = await moneyFactsOf(request, reader, order, today)
   const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
-  const open = new Set(notices.filter((row) => row.state === 'OPEN').map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
+  // End check (walk T10): a RECORDED notice keeps its step "told" while the step is not paid (recording books no payment; the office
+  // records the payment itself), as the order's waits read it (sales/orders/waits.ts): Money does not offer "I paid" for it again.
+  const unpaid = new Set(money.plan.filter((step) => step.state !== 'PAID' && step.id !== REST_STEP_ID).map((step) => step.id))
+  const open = new Set(notices.filter((row) => row.state === 'OPEN' || (row.state === 'RECORDED' && unpaid.has(row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))).map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
   const notify = !reader.session.preview && can(reader.actor, PORTAL_PAYMENTS_NOTIFY, { companyId: reader.session.company.id, partyId: reader.session.partyId }) && money.totals.stillToPay > 0
   return {
     currency: money.currency,
@@ -183,7 +215,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
     vatLater: money.vatLater,
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
-    invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open) })),
+    invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),
     notices: notices.map(noticeView),
     may: { notify },
   }
@@ -200,7 +232,7 @@ export interface NoticeBody {
 }
 
 /**
- * POST /portal/sales-orders/:orderId/payment-notices (portal.payments.notify: the Buyer, the Admin; the price grain). A notice, OPEN,
+ * POST /portal/sales-orders/:orderId/payment-notices (portal.payments.notify: the Buyer, Finance, the Admin; the price grain). A notice, OPEN,
  * on the order (a step of its plan, or none: the rest); 409 when the order has nothing still to pay; 400 an amount above it, a day
  * ahead, a step of another order, a receipt the customer did not send. The event `payment_notice.sent` (ids) tells the office.
  */

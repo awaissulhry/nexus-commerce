@@ -129,7 +129,8 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   const answer = waitingAnswerOf(counts)
   // owr-s2-f3 (row 7; P rec.js:518): the customer's open "I paid" notices are rows of the list ("The customer says it paid: check the bank
   // and record it" · Open Money), counted — the separate group went.
-  if (answer.kind === 'nothing') {
+  const also = waiting.card.also.length > 0 // N14: rows the header does not count
+  if (answer.kind === 'nothing' && !also) {
     // Nothing waits: the whole section is its head's one line — the last change and, L4, where holds and dates are.
     const last = lastRevisionOf(model.depth?.changes?.value?.changes ?? model.amendments?.value?.amendments ?? null)
     return (
@@ -165,7 +166,9 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
       {...sectionMarkOf(model.flow, 'waiting')}
       title={title}
       answer={
-        model.flow ? (
+        answer.kind === 'nothing' ? (
+          <b>{answerWords(answer)}</b>
+        ) : model.flow ? (
           // owr-s2-waits2 (look L-6; P rec.js:590): "<b>5 things wait:</b> 1 on us, 3 on Seed Racing, 1 still to do · <b>1 is your turn</b>."
           <>
             <b>{f('owr.waiting.head', { count: counts.onUs + counts.onCustomer + counts.still })}</b>{' '}
@@ -276,6 +279,17 @@ function WaitingGroups({ order, model, actions, card, asOf, scope, readOnly = fa
           ))}
         </div>
       )}
+      {/* N14 (Session 3; "One number everywhere"): what the header does not count — each with its door, no number, no "your turn". */}
+      {card.also.length > 0 && (
+        <div className="fw-oc-grp" role="group" aria-labelledby={`${ids}-also`}>
+          <div className="fw-oc-grp-h">
+            <h3 id={`${ids}-also`}>{model.flow ? <span className="fw-oc-grp-t">{f('owr.waiting.also')}</span> : f('owr.waiting.also')}</h3>
+          </div>
+          {card.also.map((row) => (
+            <WaitingItemRow key={row.key} quiet item={waitingItemOf(row, model.can)} order={order} model={model} actions={actions} asOf={asOf} when={when} anchors={anchors} readOnly={readOnly} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -297,7 +311,7 @@ function RowIcon({ icon }: { icon: WaitIcon }) {
 }
 
 // ---- F-OC-102: one row — words | detail | who + age | one door (the door only for who acts; the others read who does it) ----
-function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = true, readOnly = false }: { item: WaitingItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
+function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = true, readOnly = false, quiet = false }: { item: WaitingItem; /** N14: not counted by the header — its door, no "your turn". */ quiet?: boolean; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
   const t = useT('orders')
   const a = useT(APPROVALS_NS)
   const ra = useT(RECORD_APPROVALS_NS)
@@ -350,7 +364,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
   // ---- end F-OC-103
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   return (
-    <div className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
+    <div className={item.mine && !quiet && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
       {model.flow ? <RowIcon icon={waitIconOf(row)} /> : null}
       <div className="fw-oc-row-h">
         <b>{words}</b>
@@ -366,7 +380,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
       </div>
       <div className="fw-oc-row-m">
         {/* owr-s2-waits2 (L-6; P waitingGroups `your turn`): the real page says P's word, lower case. */}
-        {item.mine ? model.flow ? <span className="fw-oc-turn">{t('waits.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
+        {item.mine && !quiet ? model.flow ? <span className="fw-oc-turn">{t('waits.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
         {item.who && <span>{t(item.who.key, item.who.params)}</span>}
         <RowAge since={row.since} asOf={asOf} />
       </div>

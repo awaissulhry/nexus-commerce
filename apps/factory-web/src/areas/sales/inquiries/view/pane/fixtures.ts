@@ -101,7 +101,6 @@ function paneCase(view: InquiryView, role: RoleCase = 'owner', over: Partial<Inq
       address: { ...HOME_ADDRESS, tile: 'ALL', open: view.id },
       list: listOf(ROWS),
       problem: null,
-      customers: CUSTOMERS,
       asOf: NOW,
       live: 'live',
       updates: 0,

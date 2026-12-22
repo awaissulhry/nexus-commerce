@@ -90,7 +90,7 @@ export default defineRoutes('accounting', manifest, async (app) => {
   // B-W2b-201: accountant access (guest/): the portal's room — files only, every download in the audit log — and the
   // office's half on Finance › Close (give, change, end; step-up).
   app.get('/portal/accounting', { schema: guestOverviewContract }, async (request) => guestOverview(app, request))
-  app.get('/portal/accounting/periods/:period', { schema: guestPeriodContract }, async (request) => guestPeriod(app, request, request.params.period))
+  app.get('/portal/accounting/periods/:period', { schema: guestPeriodContract }, async (request) => guestPeriod(app, request, request.params.period, request.query.f))
   app.post('/portal/accounting/files/:fileId/download', { schema: guestDownloadContract }, async (request) => guestDownload(app, request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/accounting/zip', { schema: guestZipContract }, async (request, reply) => guestZip(app, request, reply, request.body))
   app.get('/accounting/accountants', { schema: accountantsContract }, async (request) => accountants(app, request, request.query.companyId))

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, Check, CheckCheck, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -11,6 +12,8 @@ import { Section, type SectionTone } from '../sections'
 import { DeptStrip, type DeptTile } from '../../../../../lib/department/view/DeptStrip' // owr-s2-where-tiles
 import { FileTag, MockCap, MockSheet, MockStage, MockStrip, MockThumb, type MockupSheets } from '../../../../../lib/mockup-view/MockupView' // owr-s2-where: the ONE face of a design page
 import './look.css'
+import { LINES_IN_LEAD, linesLeftOut } from '../../../../../lib/mockup-view/where-lines'
+import '../../../../../lib/mockup-view/small.css' // Owner round 2026-12-17: the design page small in the lead card
 
 /**
  * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal')` › where, `ui.js mockViewer()`, `lifeLine()`, `rec.js nextBox()`,
@@ -68,7 +71,7 @@ export function WhereLook({ model, onPicture, onRetry, onOpenBig }: { model: Whe
         </>
       }
     >
-      <div className="fw-plk-hero">
+      <div className="fw-plk-hero fw-mk-small">
         <MockViewer lines={model.lines} sheets={model.sheets ?? null} onPicture={onPicture} onOpenBig={onOpenBig} />
         <div className="fw-plk-stack">
           {model.cancelled ? (
@@ -151,7 +154,7 @@ export function LinePicture({ line, size = 34 }: { line: Pick<OrderLine, 'pictur
   const url = line.picture?.small?.url ?? null
   return (
     <span className="fw-plk-pic" style={{ width: size, height: size }}>
-      {url ? <img src={url} alt="" loading="lazy" /> : <ImageIcon size={Math.round(size / 2)} aria-hidden />}
+      {url ? <StoreImage src={url} alt="" loading="lazy" /> : <ImageIcon size={Math.round(size / 2)} aria-hidden />}
     </span>
   )
 }
@@ -249,16 +252,16 @@ export function LinePage({ line, sheets, name, small = false }: { line: OrderLin
       {pair ? (
         <span className="fw-plk-pair">
           <figure className="fw-plk-side">
-            {pair.front ? <img src={pair.front} alt={small ? '' : t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {pair.front ? <StoreImage src={pair.front} alt={small ? '' : t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
             {small ? null : <figcaption>{t('look.mock.front')}</figcaption>}
           </figure>
           <figure className="fw-plk-side">
-            {pair.back ? <img src={pair.back} alt={small ? '' : t('look.mock.backOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {pair.back ? <StoreImage src={pair.back} alt={small ? '' : t('look.mock.backOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
             {small ? null : <figcaption>{t('look.mock.back')}</figcaption>}
           </figure>
         </span>
       ) : url ? (
-        <img className="fw-plk-one" src={url} alt={small ? '' : name} />
+        <StoreImage className="fw-plk-one" src={url} alt={small ? '' : name} />
       ) : (
         <span className="fw-plk-one is-none">
           <ImageIcon size={small ? 14 : 32} aria-hidden />
@@ -268,7 +271,10 @@ export function LinePage({ line, sheets, name, small = false }: { line: OrderLin
   )
 }
 
-/** PROGRESS BY LINE (outside production): each line with its picture, its pieces and where it is; "All lines" opens Lines. */
+/**
+ * PROGRESS BY LINE (outside production): each line with its picture, its pieces and where it is; "All lines" opens Lines. Owner round
+ * 2026-12-17 (question 1 = A): the first LINES_IN_LEAD lines, the count and the button say the whole order ("All 12 lines").
+ */
 function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; where: NonNullable<WhereLookModel['where']>; linesHref: string }): ReactNode {
   const { t } = useOrderWords()
   return (
@@ -281,7 +287,7 @@ function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; 
         </span>
         <Button asChild size="sm" variant="secondary">
           <a href={linesHref}>
-            <List size={14} aria-hidden /> {t('look.progress.all')}
+            <List size={14} aria-hidden /> {linesLeftOut(lines.length) ? t('look.progress.allCount', { count: lines.length }) : t('look.progress.all')}
           </a>
         </Button>
       </div>
@@ -294,7 +300,7 @@ function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; 
           </tr>
         </thead>
         <tbody>
-          {lines.map((line) => {
+          {lines.slice(0, LINES_IN_LEAD).map((line) => {
             const place = where(line)
             return (
               <tr key={line.id}>

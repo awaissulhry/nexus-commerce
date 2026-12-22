@@ -16,8 +16,12 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { settlePpe } from '../../forms'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_VIEWS, KIND_CHIPS, codeFromName, isStyleCode, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type TypeChip, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_VIEWS, KIND_CHIPS, codeFromName, isStyleCode, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type NewStyleModel, type TypeChip, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
+// N33: the filter bar above the table and the phone's cards.
+import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 // owb-pd-lm1 (look match A1): the page's head in the shell's band row. owb-pd-wf1 (walk W9): the card's head with the section kit's
 // marks (its tile, its count, its one ⓘ) and the sentence on the title's line, as the prototype's.
 import { useBandSlot } from '../../../../../shell/office/band-slot'
@@ -197,6 +201,15 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     return productColumns(model.grains).map((column) => ({ ...DEFS[column], ...NO_MENU }))
   }, [t, tg, locale, recordHref, gate, looks, model.grains])
 
+  // N33: ONE bar above the table and the phone's cards (`drawn`): a pick never closes its menu.
+  const bar = listFilter(STYLE_FILTERS, {
+    term: STYLE_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...STYLE_BAR.change(model.filters, term) }),
+    words: { status: (value) => (value === 'READY' ? t('list.readyToRelease') : t(`status.${value}`)), ppe: (value) => t(`ppe.short.${value}`), family: (value) => t(value === 'OUR_RANGE' ? 'family.ourRange' : 'family.forCustomer') },
+    labels: { family: t('newStyle.whoFor'), ppe: t('list.col.protection') },
+    drawn: true,
+  })
+
   // owr-s4-11 (look SP-2; prototype prodList): an empty list — whatever chip is pressed — says ONE line, "No product here." (the head
   // keeps New product…; the chips stay above it to pick another).
   const state = model.rows.problem === 'problem.read.forbidden' ? (
@@ -204,7 +217,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   ) : model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
-    <EmptyState title={t('list.none')} />
+    // N33: filters of the bar that are no chip leave with Clear.
+    model.filters.f ? <NoRowsWithFilters filter={bar} /> : <EmptyState title={t('list.none')} />
   ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,
@@ -244,7 +258,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       {CHIP_VIEWS.map((view) => {
         const count = model.tiles[view]
         return (
-          <FilterChip key={view} pressed={model.filters.view === view} count={count === null || count === undefined ? '—' : count} onClick={() => actions?.onFilters?.({ ...model.filters, view })}>
+          <FilterChip key={view} pressed={model.filters.view === view} count={count === null || count === undefined ? '—' : count} onClick={() => actions?.onFilters?.({ ...model.filters, ...STYLE_BAR.view(model.filters, view) })}>
             {t(`list.chip.${view}`)}
           </FilterChip>
         )
@@ -306,6 +320,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         }
       >
         {chipRows}
+        <ListFilterBar filter={bar} />
       {phone ? (
         <StyleCards
           rows={state ? [] : items}
@@ -331,8 +346,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         // Gallery above it (the head has the count); ticked rows bring their actions, live changes their "N updates · Show".
         inCard
         count={null}
-        // owb-pd-lm1 (A1): no Columns ▾ / Export ▾ — the prototype's card has none; ticked rows have "Export the list".
-        listKey={null}
+        // N33: the list has its saved views and its file again (the file reads this screen's filters): Views ▾ and Export ▾, right of a
+        // thin row. Ticked rows keep "Export the list".
+        listKey="products.styles"
+        toolsShown
+        filter={bar}
         // Every row may be selected: Export applies to any style; Archive N is held with its reason when an archived one
         // is among them (no isRowSelectable: no row is without a bulk action).
         selection={{
@@ -511,7 +529,7 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
  * Duplicate; a Nexus Commerce export from Admin › Import). The sizes, the protection and the season are set later on the product's own
  * tabs (one path each); the size scale is the first of the company's until the Sizes tab changes it.
  * owr-s4-11 (BASE's window round, look O1; prototype prod.js:153-159 + app.js prodNew): the pink shirt tile, the design's line "It starts
- * as a draft. The owner releases it.", the name without a star (60 characters, as the design), the type and who chips 34 px high (the
+ * as a draft. The owner releases it." (video PR-2, 2026-12-20: the production manager releases too — products.json newStyle.intro), the name without a star (60 characters, as the design), the type and who chips 34 px high (the
  * design's `.mfield .pchip`), and "Make the draft" (one check) SOLID from the start — a press with something missing says why on the
  * spot (the name field, else one line), as the design's sayBad; only a running write holds it. The width is the frame's `md` (560):
  * the closest of the window frame's sizes to the design's 520 (none is 520; never a hand-fixed width).

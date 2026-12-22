@@ -1,11 +1,13 @@
 'use client'
 
+import { StepWindow } from '../../step/StepWindow' // N16 (Session 3)
+import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Ruler } from 'lucide-react' // F-SA-221: the made-to-measure mark
 import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -36,14 +38,18 @@ import { OrdersImportView } from '../../import/view/OrdersImportView'
 import { NAMESPACE as DEPTH } from '../../depth/model'
 import { depthEditHeld } from '../../depth/model' // F-CW-204: a closed order's priority never changes (the row's Set priority…)
 import '../../orders.css'
-// ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet, every cell a door; the Customer switcher) ----
+// ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet, every cell a door) ----
 import { brandCell, customerDoor, depositDoor, exportAbout, invoicedCell, invoicedDoor, linesDoor, NAMESPACE as SHEET, orderDoor, orderHref, quoteDoor, shippedDoor, type Door } from '../sheet/model'
 import { DoorCell, FunnelButton, PeekCard, PeekLink, SheetChips, type SheetChip } from '../sheet/parts'
 // pg-w1: the shared order cells (lib/order-cells), imported after the sheet's parts (their css loads after the sheet's own).
 import { PromiseCell as SharedPromiseCell } from '../../../../../lib/order-cells/view/PromiseCell'
 import { ShippedCell as SharedShippedCell } from '../../../../../lib/order-cells/view/ShippedCell'
 import { OrderCard } from '../../../../../lib/order-cells/view/OrderCard'
-import { CustomerSwitcher } from '../../../_shared/customer-switcher/view/CustomerSwitcher' // F-SA-224: the one customer filter
+// N33: the filter bar.
+import type { OrderCustomer } from '../../api'
+import { SALES_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 // F-SA-212: the ONE picture part (the cell, the phone card's aside and the picture large).
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PictureViewer } from '../../../../../lib/record-picture/view/PictureViewer'
@@ -113,6 +119,8 @@ import { ShipNoticeBanner, ShipWindow } from './ShipTogether'
 // ---- end F-CW-301
 // ---- F-CW-302: the customer's urgency as we steer it — the shared window, mounted here; the acts a row offers ----
 import { Undo2, Unlock } from 'lucide-react'
+import { HandStepChip } from '../../../../../lib/order-cells/view/HandStepChip' // N16: the step set by hand
+import { ArrowRight } from 'lucide-react' // N16: Move to a step…
 import { askedHrefOf, rowUrgencyActs } from '../sheet/urgency'
 import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-302
@@ -164,7 +172,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   // ---- end F-CP-107 (cp-fx16)
   const [viewer, setViewer] = useState<string | null>(model.viewerOpen ?? null)
   const latest = useRef({ model, actions })
-  latest.current = { model, actions }
+  // N16 (Session 3): the row ⋯ "Move to a step…" opens the ONE step window here (no host door needed).
+  latest.current = { model, actions: { ...actions, onStep: (ids: readonly string[]) => setStepIds(ids) } }
   // F-SA-223: the one search rule of every list (300 ms after the last key, Enter at once, Esc clears, 100 at most, follows the address).
   const search = useListSearch(model.q, (q) => latest.current.actions?.onSearch?.(q))
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
@@ -175,6 +184,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   // ---- F-CP-108: a command done from a row's ⋯ says so in a DS toast ("SO-0142 marked ready"); the row already shows it in place.
   const { toast } = useToast()
+  const [stepIds, setStepIds] = useState<readonly string[] | null>(null) // N16 (Session 3): Move to a step… (a row's ⋯ or the bar)
+  const stepRows = stepIds ? (items ?? []).filter((row) => stepIds.includes(row.id) && stepSetOpen(row.status)) : []
   const receipt = model.commands?.receipt ?? null
   useEffect(() => {
     if (receipt) toast(wordsText(receipt.words, t, s, locale), 'success')
@@ -258,6 +269,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     urgencyRegular: () => actions?.onUrgency?.('regular', pickedIds), // F-CW-302: the window names the ticked orders it runs on
     urgencyUnlock: () => actions?.onUrgency?.('unlock', pickedIds),
     invoice: () => actions?.onInvoiceShipped?.(pickedIds),
+    step: () => setStepIds(pickedIds), // N16
   }
   const barLabel: Record<Exclude<BarActId, 'ask'>, string> = {
     ship: s('bar.ship', { count: picked.length }), // F-CW-301
@@ -272,11 +284,12 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     urgencyRegular: s('bar.urgencyRegular'), // F-CW-302
     urgencyUnlock: s('bar.urgencyUnlock'),
     invoice: s('invoiceShipped.action', { count: picked.length }),
+    step: t('stepByHand.menuCount', { count: picked.length }), // N16
   }
   // cw fx5 (walk W-9, W-4, W-14): the bar keeps WORDS on every button, on one line — the acts the room holds beside the frame's own
   // Edit N, Export N and Clear selection stay promoted; the last one that does not fit moves to the front of More ▾ (sheet/bar.ts).
   const barArgs = [
-    { ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices },
+    { ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices, step: !!model.can.step /* N16 */ },
     picked,
     { locked: model.locked?.party ? (model.customer?.id ?? null) : null, urgencyOff: model.urgencyOff === true /* F-CW-302: the Work tab's own read */ },
   ] as const
@@ -462,7 +475,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
             ),
           },
           whereItIs: { role: 'subtitle' as const, draw: (row: OrderRow) => <QCardChips row={row} t={t} s={s} prefix={model.prefix} doorHref={latest.current.model.doorHref} /> },
-          ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])),
+          ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'actions'].map((id) => [id, hidden])),
         }
       }
       const where = (row: OrderRow, half: 'chips' | 'pieces') => <WhereItIsCell row={row} t={t} s={s} half={half} mark={latest.current.model.marks?.[row.id]} prefix={model.prefix} doorHref={latest.current.model.doorHref} />
@@ -515,23 +528,24 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   // view apart from every other narrowing, so a host's words for that one view (model.empty.view) still show.
   const home = homeOf(model)
   const viewNarrowed = model.rows !== home && model.rows !== 'all'
+  const statusView = (ORDER_STATUSES as readonly string[]).includes(model.rows) ? (model.rows as OrderStatus) : null
+  const barTerm = model.bar?.term ?? ''
+  // N33: the customer, the label, the state and our priority are in the filter bar, never a chip too.
+  const chipsOfExtra = extraChips(model.extra ?? null, t, s, d /* F-CW-105 */).filter((chip) => chip.key !== 'priority' && chip.key !== 'status')
   // F-CW-102 (P0 item 9): a customer the HOST locks is the page's own, not a narrowing — its empty sheet says "<customer> has no
   // order yet.", never "No orders match … Clear filters".
-  const othersNarrowed = model.q.trim() !== '' || !!model.waiting || (!!model.customer && !model.locked?.party) || !!model.brand || !!model.company || !!model.cf || extraChips(model.extra ?? null, t, s, d).length > 0 || (!!model.kind && !model.locked?.kind) || !!model.profile // B-TH-201, B-TH-225, B-TH-057, B-TH-244, F-SA-221, F-SA-222
+  const othersNarrowed = model.q.trim() !== '' || !!model.waiting || !!model.company || !!model.cf || extraChips(model.extra ?? null, t, s, d).length > 0 || (!!model.kind && !model.locked?.kind) || !!model.profile || barTerm !== '' /* N33 */ // B-TH-201, B-TH-225, B-TH-057, B-TH-244, F-SA-221, F-SA-222
   const narrowed = viewNarrowed || othersNarrowed
+  // N33: only the filter bar narrows: the frame itself says "No rows with these filters", with its Clear.
+  const onlyBar = barTerm !== '' && !model.q.trim() && !model.waiting && !model.company && !model.cf && chipsOfExtra.length === 0 && (!model.kind || !!model.locked?.kind) && !model.profile && (!viewNarrowed || statusView !== null)
   const hostEmpty = hostEmptyOf(model, narrowed, othersNarrowed)
   const showing = showingOf(model)
   const clearFilters = () => {
     search.reset('') // F-SA-223
     actions?.onClearAll?.() // B-TH-225: the search, the view, the customer, the label and the company at once
   }
-  // ── B-TH-225 / B-TH-226: every narrowing is a chip (grid-F25); the switcher names the customer ──
-  const statusView = (ORDER_STATUSES as readonly string[]).includes(model.rows) ? (model.rows as OrderStatus) : null
+  // ── B-TH-225: what narrows beside the filter bar (N33) is a chip (grid-F25) ──
   const chips: SheetChip[] = [
-    // F-SA-220: a customer the host locks is the page's own (no chip: the page names it).
-    ...(model.customer && !model.locked?.party ? [{ id: 'party', label: model.customer.name === null ? s('switcher.unknown') : s('chips.customer', { name: model.customer.name ?? '…' }), onClear: () => actions?.onCustomer?.(null) }] : []),
-    ...(model.brand ? [{ id: 'brand', label: s('chips.brand', { name: model.brand.value === 'own' ? s('brand.own') : (model.brand.name ?? s('brand.unknown')) }), onClear: () => actions?.onBrand?.(null) }] : []),
-    ...(statusView && statusView !== model.defaultRows /* F-SA-276: the host's own view is no chip */ ? [{ id: 'status', label: s('chips.status', { status: t(`status.${statusView}`) }), onClear: () => actions?.onRows?.(home) /* F-CP-102: back to the host's default */ }] : []),
     // F-SA-276: the orders waiting on us (the customer page's view "Waiting on us").
     ...(model.waiting ? [{ id: 'waiting', label: s('chips.waitingUs'), onClear: () => actions?.onWaiting?.(null) }] : []),
     ...(model.company ? [{ id: 'company', label: s('chips.company', { name: model.company.name }), onClear: () => actions?.onCompany?.(null) }] : []),
@@ -543,38 +557,23 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     ...(model.cf ? [{ id: 'cf', label: s('chips.cf', { terms: model.cf }), onClear: () => actions?.onClearCf?.() }] : []),
     // B-TH-244: the terms a total's door added (never a hidden filter).
     // F-CW-101: a phase's chip says in quiet words what it holds (the host's whys of "Not sent to the factory", else the sheet's own line).
-    ...extraChips(model.extra ?? null, t, s, d /* F-CW-105 */).map((chip) => ({ id: `x-${chip.key}`, label: chip.label, onClear: () => actions?.onClearExtra?.(chip.key), ...(chip.key === 'phase' ? { note: model.phaseNote ?? chip.note ?? null } : {}) })),
+    ...chipsOfExtra.map((chip) => ({ id: `x-${chip.key}`, label: chip.label, onClear: () => actions?.onClearExtra?.(chip.key), ...(chip.key === 'phase' ? { note: model.phaseNote ?? chip.note ?? null } : {}) })),
   ]
   const unavailable = model.customer?.name === null
   // B-TH-244: the honest count — the server's figure for the whole view when it was read (a door's view, the grouped view).
   const count = model.summary?.value ? model.summary.value.all.orders.count : viewCount(model.board, model.rows)
   const customerName = model.customer?.name ?? null
   const title = customerName ? s('titleOf', { name: customerName }) : s('title')
-  const switcher = model.switcher ? (
-    <CustomerSwitcher
-      state={model.switcher}
-      party={model.customer?.id ?? null}
-      partyName={model.customer ? model.customer.name : undefined}
-      query={model.switcher.query}
-      searching={model.switcher.searching}
-      onQuery={actions?.onCustomerSearch}
-      onPick={(party) => actions?.onCustomer?.(party)}
-      onRetry={actions?.onCustomerRetry}
-      open={model.switcherOpen}
-      // F-SA-224: only Orders counts per customer (GET /sales/orders/customers): "3 open · 1 late".
-      trailing={(customer) => (
-        <>
-          {s('switcher.open', { count: customer.open ?? 0 })}
-          {(customer.late ?? 0) > 0 && (
-            <>
-              {' · '}
-              <span className="fw-sheet-late">{s('switcher.late', { count: customer.late ?? 0 })}</span>
-            </>
-          )}
-        </>
-      )}
-    />
-  ) : null
+  // N33: the one filter bar, above the list and above the board; By promise week has none (it reads every open line).
+  const filter = model.bar
+    ? listFilter(SALES_ORDER_FILTERS, {
+        term: barTerm,
+        onTerm: (term) => actions?.onBar?.(term),
+        words: { status: (status) => t(`status.${status}`), priority: (level) => d(`priority.level.${level}`) },
+        hide: model.locked?.party ? ['customer'] : [],
+        party: model.locked?.party ? (model.customer?.id ?? undefined) : undefined,
+      })
+    : null
   const about = exportAbout(s, { customer: customerName, view: t(`rows.${model.rows}`), count, price: model.can.price, formats: ['XLSX', 'CSV'], margin: !!model.margins && wide })
   const viewerRow = viewer ? (items ?? []).find((row) => row.id === viewer) ?? null : null
   // ── end B-TH-225 / B-TH-226 ──
@@ -587,7 +586,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   ) : items && items.length === 0 && model.rows === 'uninvoiced' && !groupsShown ? (
     // B-TH-244 (SHEET.overall-F06): nothing shipped waits to be invoiced.
     <EmptyState title={s('uninvoiced.none')} description={s('uninvoiced.noneBody')} />
-  ) : items && items.length === 0 && !groupsShown && hostEmpty ? (
+  ) : items && items.length === 0 && !groupsShown && onlyBar ? undefined /* N33: the frame's own words, with Clear */ : items && items.length === 0 && !groupsShown && hostEmpty ? (
     // F-SA-222 (GATE-MTM): the host says why its view is empty (made-to-measure not started, or no order yet) — never a bare 0.
     // F-CP-102: words keyed to a view show on that view (hostEmpty).
     <EmptyState
@@ -732,7 +731,10 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         // B-W2b-323: By promise week (the search narrows it; the rows view does not apply: every open line).
         <WeekBoard model={model.week} prefix={model.prefix} search={searchField} onSite={actions?.onWeekSite} onRetry={actions?.onWeekRetry} pictures={{ read: actions?.readPictures, demo: model.demoPictures } /* F-SA-215 */} />
       ) : model.layout === 'board' ? (
-        <OrdersBoard model={model} actions={actions} search={searchField} rowsSelect={rowsSelect} onHelp={() => setHelp(true)} />
+        <>
+          {filter && <ListFilterBar filter={filter} /* N33 */ />}
+          <OrdersBoard model={model} actions={actions} search={searchField} rowsSelect={rowsSelect} onHelp={() => setHelp(true)} />
+        </>
       ) : (
         <PhoneDesignCard on={!!designBar && phone} foot={items ? s('design.rows', { count: items.length }) : null}>
         <ListFrame<OrderRow>
@@ -751,7 +753,6 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
             <>
               {/* F-CP-105: "Columns: Work · Money" at the toolbar's start — the host gives it only with the price grain. */}
               {model.columnSet && <ColumnSetSwitch value={model.columnSet.value} s={s} onPick={(set) => actions?.onColumnSet?.(set)} />}
-              {switcher /* B-TH-226 */}
               {/* B-TH-243 (ORD-G10): the rows views are the built-in views on top of Views ▾ — no second Rows ▾ beside it. */}
               {sortMenu /* B-TH-057; F-CW-201: Sort ▾ as a menu */}
               {/* B-TH-244 (SHEET.overall-F02): Group by customer — on All customers only (a customer's sheet is one group). */}
@@ -802,6 +803,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           onHelp={() => setHelp(true)}
           onOpen={(row) => actions?.onOpen?.(row.id)}
           state={state}
+          filter={filter /* N33 */}
           focusRow={model.focusRow}
           // F-SA-279: on the customer page the row drives the dock (marked; the keys' row reported; ⌘↵ a new tab; a phone card's door).
           active={
@@ -833,6 +835,22 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       {model.note && <NoteDialog model={model.note} actions={actions?.note} />}
       {/* F-SA-282: Reply to <customer> on N… (one line per order after Send: posted, or not with why). */}
       {model.replyMany && <ReplyManyDialog model={model.replyMany} actions={actions?.replyMany} />}
+      {/* N16 (Session 3): Move to a step… — one order (a row's ⋯) or the ticked ones (the bar), the order page's own window. */}
+      {stepIds && (
+        <StepWindow
+          open
+          onClose={() => setStepIds(null)}
+          orders={stepRows.map((row) => ({ id: row.id, number: row.number, status: row.status, version: row.version, hand: row.stepByHand?.step ?? null, subject: row.subject ?? null, picture: <RecordPicture source="order" recordId={row.id} number={row.number} picture={row.picture} size="cell" read={actions?.readPictures} demo={model.demoPictures?.[row.id]} /> }))}
+          stays={{ other: stepIds.length - stepRows.length, later: 0 }}
+          customers={lockedName ? [lockedName] : [...new Map(stepRows.map((row) => [row.partyId, row.partyName])).values()]}
+          prefix={model.prefix}
+          onDone={(words) => {
+            setStepIds(null)
+            toast(words, 'success')
+            actions?.onRetry?.()
+          }}
+        />
+      )}
       {/* F-CP-114: the ONE customer's-price window (the order page's Money tab mounts the same one, F-CP-142). */}
       {model.priceCheck && <PriceCheckDialog model={model.priceCheck} actions={actions?.priceCheck} />}
       {/* F-CP-108: the row ⋯ "Next steps" window — the order page's own dialogs on the order as read. */}
@@ -1106,6 +1124,31 @@ function useWide(forced: boolean | undefined): boolean {
   return wide
 }
 
+/** N33: the customer's card reads its open and late orders when it opens (they came with the customer menu before the filter bar). */
+function CustomerPeek({ row, read, href, s, day }: { row: OrderRow; read: OrdersListActions['readCustomer']; href: string; s: Translate; day: (value: string) => string }) {
+  const [known, setKnown] = useState<OrderCustomer | null>(null)
+  useEffect(() => {
+    let gone = false
+    read?.(row)
+      .then((found) => !gone && setKnown(found))
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [read, row])
+  return (
+    <PeekCard
+      title={row.partyName}
+      rows={[
+        [s('peek.openOrders'), known ? String(known.open) : s('peek.notCounted')],
+        [s('peek.late'), known ? String(known.late) : s('peek.notCounted')],
+        [s('peek.lastOrder'), known?.lastOrderDate ? day(known.lastOrderDate) : s('peek.notCounted')],
+      ]}
+      open={{ href, label: s('peek.openCustomer') }}
+    />
+  )
+}
+
 /** The phone card (grid-F22): the picture, the number, the customer, the brand, the status and the promise; the row's ⋯. */
 // F-SA-212: the picture is drawn by the one picture part at its phone size (`picture`: the card's own draw).
 // F-CW-102: + the customer's urgency as a line of the card when the column is shown (`urgency`: its own draw; nothing to say: no line).
@@ -1273,20 +1316,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
         href={opened.href}
         className="fw-sheet-door"
         label={s('peek.customer')}
-        card={() => {
-          const known = latest.current.model.switcher?.customers?.find((customer) => customer.id === data.partyId)
-          return (
-            <PeekCard
-              title={data.partyName}
-              rows={[
-                [s('peek.openOrders'), known ? String(known.open) : s('peek.notCounted')],
-                [s('peek.late'), known ? String(known.late) : s('peek.notCounted')],
-                [s('peek.lastOrder'), known?.lastOrderDate ? day(known.lastOrderDate) : s('peek.notCounted')],
-              ]}
-              open={{ href: opened.href, label: s('peek.openCustomer') }}
-            />
-          )
-        }}
+        card={() => <CustomerPeek row={data} read={act()?.readCustomer} href={opened.href} s={s} day={day} />}
       >
         {data.partyName || '—'}
       </PeekLink>
@@ -1331,12 +1361,20 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
       </FunnelButton>
     )
   }
-  const StatusCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? (
-      <FunnelButton tip={s('status.filter', { status: t(`status.${data.status}`) })} onClick={() => act()?.onRows?.(data.status)}>
-        <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
+  // N16 (Session 3): a step set by hand is the status shown — its pill with a hand mark, its tip saying what the facts say.
+  const StatusCell = ({ data }: ICellRendererParams<OrderRow>) => {
+    if (!data) return null
+    const shown = data.stepByHand?.step ?? data.status
+    return (
+      <FunnelButton tip={s('status.filter', { status: t(`status.${shown}`) })} onClick={() => act()?.onRows?.(shown)}>
+        {data.stepByHand ? (
+          <HandStepChip words={t(`stepByHand.step.${data.stepByHand.step}`)} byHand={t('stepByHand.chip')} tip={t('stepByHand.chipHint', { facts: t(`stepByHand.facts.${data.status}`) })} />
+        ) : (
+          <Pill tone={STATUS_TONE[shown]}>{t(`status.${shown}`)}</Pill>
+        )}
       </FunnelButton>
-    ) : null
+    )
+  }
   const DepositCell = ({ data }: ICellRendererParams<OrderRow>) => {
     if (!data) return null
     const { state, dueDate } = data.deposit
@@ -1457,8 +1495,8 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     ...(['production', 'shipments', 'files'] as const).map((tab) => ({ id: `go-${tab}`, label: `${t(`tab.${tab}`)} ›`, href: orderHref(prefix, row, tab) })),
     { id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') },
   ]
-  const MoreCell = ({ data }: ICellRendererParams<OrderRow>) => {
-    if (!data) return null
+  // N12: the row's ⋯ items, drawn by the design system's actionsColumn (pinned right, its width measured).
+  const rowItems = (data: OrderRow): MenuItemDef[] => {
     // F-CP-108: the host gives the door (both hosts of the ONE sheet); without it, today's items.
     const steps = act()?.onCommand ? rowStepsOf(data, can, !!latest.current.model.commands?.decide /* cw fx5 (W-21): a decision needs its right */) : []
     // F-CW-301 (10-design §5): Create shipment… among the Next steps, before Close order… — only with shipping.manage, only in a
@@ -1469,7 +1507,9 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
         : []
     const before = steps.filter((step) => step.command !== 'cancel' && step.command !== 'close').map((step) => stepItem(step, data))
     const closing = steps.filter((step) => step.command === 'close').map((step) => stepItem(step, data))
-    const next = [...before, ...shipStep, ...closing]
+    // N16 (Session 3; D4): Move to a step… — orders.step, an order that may move (the ONE window, this page).
+    const handStep: MenuItemDef[] = can.step && stepSetOpen(data.status) && act()?.onStep ? [{ id: 'step', label: t('stepByHand.menu'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => act()?.onStep?.([data.id]) }] : []
+    const next = [...before, ...shipStep, ...closing, ...handStep]
     const cancel = steps.find((step) => step.command === 'cancel')
     // F-CW-302 (10-design §5; S7): Customer urgency — Set to regular… · Lock… · Unlock… (the Customer card's own words and window),
     // only with production.brand.override; "Answer request…" for an order whose "Urgent – asked" waits on us (its own request).
@@ -1497,26 +1537,19 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
       ...answerItem(data).filter((item) => !(urgencyItems.length > 0 && item.href === askedHref)), // F-CW-302: said once (the urgency group holds it)
       // ---- end F-SA-275
     ]
-    return (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-        items={[
-          { id: 'open', label: t('list.open'), href: orderHref(prefix, data) },
-          { id: 'tab', label: t('list.openNewTab'), href: orderHref(prefix, data), target: '_blank' },
-          // F-CP-108: Next steps (the order page's own heading), after a rule.
-          ...(next.length > 0 ? [{ id: 'sep-next', separator: true }, { id: 'head-next', heading: true, label: t('menu.group.next') }, ...next] : []),
-          ...(urgencyItems.length > 0 ? [{ id: 'sep-urgency', separator: true }, ...urgencyItems] : []), // F-CW-302
-          ...(priority.length > 0 ? [{ id: 'sep-priority', separator: true }, ...priority] : []),
-          { id: 'sep-go', separator: true },
-          ...goToItems(data),
-          ...(rest.length > 0 ? [{ id: 'sep-rest', separator: true }, ...rest] : []),
-          // F-CP-108: Cancel order… last, after a rule (each cancel shows what it stops: one order at a time).
-          ...(cancel ? [{ id: 'sep-danger', separator: true }, stepItem(cancel, data)] : []),
-        ]}
-      />
-    )
+    return [
+      { id: 'open', label: t('list.open'), href: orderHref(prefix, data) },
+      { id: 'tab', label: t('list.openNewTab'), href: orderHref(prefix, data), target: '_blank' },
+      // F-CP-108: Next steps (the order page's own heading), after a rule.
+      ...(next.length > 0 ? [{ id: 'sep-next', separator: true }, { id: 'head-next', heading: true, label: t('menu.group.next') }, ...next] : []),
+      ...(urgencyItems.length > 0 ? [{ id: 'sep-urgency', separator: true }, ...urgencyItems] : []), // F-CW-302
+      ...(priority.length > 0 ? [{ id: 'sep-priority', separator: true }, ...priority] : []),
+      { id: 'sep-go', separator: true },
+      ...goToItems(data),
+      ...(rest.length > 0 ? [{ id: 'sep-rest', separator: true }, ...rest] : []),
+      // F-CP-108: Cancel order… last, after a rule (each cancel shows what it stops: one order at a time).
+      ...(cancel ? [{ id: 'sep-danger', separator: true }, stepItem(cancel, data)] : []),
+    ]
   }
   // ---- end F-CW-204
   // ---- F-SA-275: the production columns (opt-in on Sales › Orders, shown by the customer page's views; their reads only while shown) ----
@@ -1568,7 +1601,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     if (!open) return <span>{amount}</span>
     const label = t('priceCheck.door', { number: data.number })
     return (
-      <button type="button" className="fw-pc-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
+      <button type="button" className="fw-cpw-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
         {amount}
       </button>
     )
@@ -1646,9 +1679,9 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     // F-SA-275: Supervisor — Me / Someone else / Not set, never a name on a list (the work orders' right; held in words without it).
     later({ colId: 'supervisor', headerName: s('col.supervisor'), headerTooltip: s('col.supervisorHint'), minWidth: 104, flex: 0.6, cellRenderer: SupervisorColumn, valueGetter: ({ data }: { data?: OrderRow }) => data?.production?.supervisorMark ?? '' }),
     ...laterColumns, // B-TH-244
-    // cw fx5 (walk W-16): the ⋯ column fits its button whole (it was cut by 8 px in a 64 px column with the grid's padding) and draws
-    // no header word — "More" stays the column's name (a screen reader, Customise). On every host of the sheet.
-    { colId: 'more', headerName: t('col.more'), minWidth: 48, maxWidth: 48, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: 'fw-sheet-more', headerClass: 'fw-sheet-more', cellRenderer: MoreCell },
+    // N12 (Owner 2026-12-17): the ⋯ is the design system's actionsColumn — pinned right, its width measured, its header blank. On every
+    // host of the sheet.
+    actionsColumn<OrderRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { number: data.number }) }),
   ] as ColDef<OrderRow>[])
     // F-SA-276; F-CP-107 (cp-fx16): + the phone card; F-CW-103: + what Customise says of a column that waits for a wider sheet
     .map((column) => withPreset(column, model.preset ?? null, wide, (name, room) => s(`customise.${room}`, { column: name })))
@@ -1666,9 +1699,9 @@ export function orderedByPreset(columns: readonly ColDef<OrderRow>[], preset: Or
     const at = order.indexOf(column.colId ?? '')
     return at < 0 ? order.length : at
   }
-  const body = columns.filter((column) => column.colId !== 'more')
+  const body = columns.filter((column) => column.colId !== 'actions')
   const sorted = body.map((column, index) => ({ column, index })).sort((a, b) => place(a.column) - place(b.column) || a.index - b.index)
-  return [...sorted.map((entry) => entry.column), ...columns.filter((column) => column.colId === 'more')]
+  return [...sorted.map((entry) => entry.column), ...columns.filter((column) => column.colId === 'actions')]
 }
 
 // ---- F-OP-315 (order page walk #24, follow-up 10): Sales › Orders reads at 1440 and 1920 ----------------------------------------------
@@ -1698,7 +1731,7 @@ export const WAIT_FIRST = ['quote', 'season', 'company', 'priority', 'orderDate'
 // cw fx5 (walk W-16): the ⋯ column is counted at what it took before — the 16 px it gave back go to the row's words (flex), never to
 // one more column (Sales › Orders keeps its own ten columns).
 export const rowWidthOf = (columns: readonly ColDef<OrderRow>[]): number =>
-  SELECT_WIDTH + columns.filter((column) => !column.hide).reduce((sum, column) => sum + (column.colId === 'more' ? Math.max(column.minWidth ?? 0, MORE_WAS) : (column.minWidth ?? 0)), 0)
+  SELECT_WIDTH + columns.filter((column) => !column.hide).reduce((sum, column) => sum + (column.colId === 'actions' ? Math.max(column.minWidth ?? 0, MORE_WAS) : (column.minWidth ?? 0)), 0)
 
 /** Sales › Orders on its screen: each column at what its words need, then WAIT_FIRST hidden in turn until the row fits. */
 export function fitToScreen(columns: readonly ColDef<OrderRow>[], wide: boolean): ColDef<OrderRow>[] {
@@ -1719,7 +1752,7 @@ const MANY_ICON: Readonly<Record<ManyCommand, typeof PackageCheck>> = { ready: P
 
 /** F-CW-202: each act's mark — the same on its button and in More ▾ (never told apart by colour). */
 function BarIcon({ id }: { id: BarActId }) {
-  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : MANY_ICON[id]
+  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : id === 'step' ? ArrowRight /* N16 */ : MANY_ICON[id]
   return <Icon size={13} aria-hidden />
 }
 
@@ -1739,7 +1772,7 @@ export const statusShownOf = (preset: OrdersListModel['preset'] | null): boolean
 // sheet (`later`) → ticked and named so (`label`: "Waiting on · from a wider sheet"), shown when the room allows, never cut to fit;
 // any other column → offered unticked (opt-in: it shows when the person ticks it). Only a host that gives a preset is touched.
 export function withPreset(column: ColDef<OrderRow>, preset: OrdersListModel['preset'] | null, wide: boolean, label?: (column: string, room: 'wider') => string): ColDef<OrderRow> {
-  if (!preset || column.colId === 'more') return column
+  if (!preset || column.colId === 'actions') return column
   const id = column.colId ?? ''
   // F-CP-107 (cp-fx16): the host's own min width. F-CW-304: the table-wide set no host gives any more (the rooms decide: `later`) is gone.
   const first = preset.shown.includes(id)
@@ -1774,7 +1807,7 @@ export const waitingColumnsOf = (preset: OrdersListModel['preset'] | null): numb
 /** cw fx5 (walk W-23): below this room the search field says its short words ("Search orders"). */
 export const SEARCH_SHORT_BELOW = 480
 
-/** cw fx5 (walk W-16): what the ⋯ column took before (64; now 48: a 44 px button with 2 px each side). Sales › Orders' fit rule keeps counting it at this, so the same columns wait there as before. */
+/** cw fx5 (walk W-16): what the ⋯ column took before (64; N12: the design system's actionsColumn measures it now). Sales › Orders' fit rule keeps counting it at this, so the same columns wait there as before. */
 const MORE_WAS = 64
 
 /** cw fx6 (re-walk R-2): from this width a host's Deposit column holds "Extra deposit open" on one line (the Work tab gives 136). */
@@ -1840,8 +1873,8 @@ export function extraChips(extra: ExtraTerms | null, t: Translate, s: Translate,
  */
 export function ColumnSetSwitch({ value, s, onPick }: { value: 'work' | 'money'; s: Translate; onPick: (set: 'work' | 'money') => void }) {
   return (
-    <span className="fw-pc-cols">
-      <span className="fw-pc-cols-label" aria-hidden="true">
+    <span className="fw-cpw-cols">
+      <span className="fw-cpw-cols-label" aria-hidden="true">
         {s('cols.label')}
       </span>
       <SegmentedControl
@@ -1876,7 +1909,8 @@ export function PriceHeldLine({ t, onAll }: { t: Translate; onAll: () => void })
  */
 function useOverallGroups(model: OrdersListModel, actions: OrdersListActions | undefined, t: Translate, s: Translate, locale: Locale): ListGroups<OrderRow> | null {
   const value = model.summary?.value ?? null
-  const path = `${model.prefix}/sales/orders`
+  // Video fix PR-1 (O2): the host's own page reads the doors' terms (Made-to-measure › Orders); Sales › Orders is the Orders sheet now.
+  const path = model.doorPath ?? `${model.prefix}/sales/orders`
   const latest = useRef(actions)
   latest.current = actions
   return useMemo(() => {

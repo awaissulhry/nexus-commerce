@@ -250,7 +250,6 @@
     "rowsHeading": "Rows",
     "search": "Search a number, serial, batch or style",
     "showMore": "Show more",
-    "sourceIs": "Source: {source}",
     "table": "Product-safety reports",
     "tile": {
       "accidentsToTell": "Accidents to tell",
@@ -290,16 +289,6 @@
     "intro": "One line per accident a safety report recorded, as its newest revision says: the day, the place, the product and what came of it. The injury itself is never here.",
     "law": "Accidents with a product that caused a death or serious harm are told to the market surveillance authority without delay, through the Safety Business Gateway.",
     "lawLine": "The authority is told of an accident that caused a death or serious harm to health.",
-    "outcomeIs": "What came of it: {outcome}",
-    "period": "Period",
-    "periodIs": "Period: {period}",
-    "periodRange": "{from} to {to}",
-    "periodValue": {
-      "all": "All time",
-      "thirty": "Last 30 days",
-      "twelve": "Last 12 months",
-      "year": "This year"
-    },
     "q37Body": "Whether these duties reach PPE is the Owner's open question to the notified body: the accident log is kept either way.",
     "q37Title": "Kept either way",
     "revisions_one": "{count} revision",
@@ -380,9 +369,7 @@
       "preview": "An office preview cannot send reports.",
       "reading": "Checking whether reports can be sent…"
     },
-    "open": "Report a safety incident",
-    "type": "Safety incident",
-    "typeBody": "Something about a garment that could hurt someone, or an accident: it reaches quality today, apart from returns."
+    "open": "Report a safety incident"
   },
   "problem": {
     "closeNote": "Say what quality found and what was done.",
@@ -581,6 +568,7 @@
     "assessing": "Being assessed",
     "closed": "Closed",
     "new": "New",
-    "open": "Open"
+    "open": "Open",
+    "notSeen": "Not seen"
   }
 }

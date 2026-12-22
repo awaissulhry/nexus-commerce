@@ -5,10 +5,13 @@ import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
 import type { SentNote } from '../me/sent-log'
+import type { QueueItem } from '../queue/model'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../tasks/shared/task-api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError, issuePath } from '../../lib/api/errors'
+import type { ActKeys } from '../../lib/team-hand/act-keys'
+import type { HandRequest } from '../../lib/team-hand/requests'
 
 /**
  * owb-fl5 (order workflow build, S5 floor; design plan § 4.1–4.6, § 5zf B, § 5zg C) — the basket on a phone: the web's own shapes
@@ -244,6 +247,8 @@ const rowSchema = z.object({
    *  place of the state). Optional (no default), as `worker`. */
   restricted: z.boolean().optional(),
   onHold: z.boolean().optional(),
+  /** S5 N25: given to the reader today (the home's "Given to you" chip). Optional (no default), as `worker`. */
+  givenToYou: z.boolean().optional(),
 })
 export type BasketRow = z.infer<typeof rowSchema>
 
@@ -251,6 +256,8 @@ export type BasketRow = z.infer<typeof rowSchema>
 export const basketHomeSchema = z.object({
   department: departmentLookSchema.nullable(),
   forYou: z.array(forYouSchema),
+  /** S5 N25: the baskets given to the reader today that stand at no step of this department (they come first in the list). */
+  given: z.array(rowSchema).optional(),
   here: z.array(rowSchema),
   comingNext: z.array(rowSchema),
 })
@@ -317,12 +324,16 @@ export async function passBasket(api: ApiClient, bundleId: string, body: { reado
  * F6 (3)): `note` — the departments it goes from → to, kept on this device for My record when it went at once (never sent).
  * owr-s5-ov-c2a (C35): `clientEventId` — the report's client id when the page made it (a refused Done is sent again under it with the
  * team leader's override); absent: a new one.
+ * Video build PR-4 (2026-12-20): the report follows what the phone kept for the same basket — its quality ticks first (the office holds
+ * the report while a required step is open, CHECKLIST_OPEN): online they are sent and answered before the try; not answered (no network)
+ * → the report is kept behind them, in order (online-first.ts `after`).
  */
 export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',
     payload: body,
+    after: (item) => item.payload.code === body.code,
     attempt: (clientScanId) => floorWrite(api, 'POST', '/production/scans', { body: { ...body, clientScanId }, schema: reportAnswerSchema, idempotencyKey: clientScanId }),
     ...(note ? { note } : {}),
     ...(clientEventId ? { clientEventId } : {}),
@@ -366,16 +377,26 @@ export type MoveBody = {
  * departments it goes from → to, kept on this device for My record when it went at once (never sent: the body is the same).
  * owr-s5-26 step 12: (or a Change all move's baskets) — kept only when EVERY basket moved: a basket that stays went nowhere, and the answer
  * does not say which one stayed, so then My record keeps its one "Moved" row, as before (`movedNoteOf`).
+ * Fix round 21 Dec (FR-5, R3 #1): `after` — what the move must follow of the actions kept on the phone (as Done: online-first.ts `after`).
+ * Quality's "Not good: send back" follows the basket's quality ticks (`ticksOf`): online they are sent and answered first; not answered
+ * (no network) → the move is kept behind them, and the queue sends them in order. Absent: the move goes at once.
  */
-export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {
+export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote, after?: (item: QueueItem) => boolean) {
   return onlineFirst(queue, {
     online,
     kind: 'production.baskets.move',
     payload: body,
+    ...(after ? { after } : {}),
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
     ...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),
   })
 }
+
+/** Fix round 21 Dec (FR-5, R3 #1): a basket's quality ticks kept on the phone — what its send back must follow. */
+export const ticksOf =
+  (code: string) =>
+  (item: QueueItem): boolean =>
+    item.kind === 'production.checklist.tick' && item.payload.code === code
 
 /**
  * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42): a move sent ONLINE ONLY, under the client id the screen made —
@@ -441,15 +462,32 @@ export function normalRoute(api: ApiClient, target: RouteTarget): Promise<TaskOu
 
 /** One person of the team: `key` is the worker the give names; the name only where the site names workers (worker-gate). */
 // owr-s5-f3 (look18 N2): `elsewhere` — works another team's basket now (never named); absent from an older API: false.
-const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable(), elsewhere: z.boolean().optional() })
+// S5 N25: `working` / `given` — the codes of the team's baskets this person works on and was given today (never a count); `signedIn`:
+// on a floor device today (null: the site names nobody). Optional (no default): an older server sends none (the team row then says
+// only what `holds` says), and a fixture of another screen need not.
+const teamPersonSchema = z.object({
+  key: z.string(),
+  name: z.string().nullable(),
+  holds: z.object({ bundleId: z.string(), code: z.string() }).nullable(),
+  elsewhere: z.boolean().optional(),
+  working: z.array(z.string()).optional(),
+  given: z.array(z.string()).optional(),
+  signedIn: z.boolean().nullable().optional(),
+  signedInAt: z.string().nullable().optional(),
+})
 export type TeamPerson = z.infer<typeof teamPersonSchema>
+
+/** S5 N25: who a basket of the team is given to today, and the give (its Take back and its Undo name it). `by` null: the office. */
+const givenToSchema = z.object({ name: z.string(), mine: z.boolean(), assignmentId: z.string(), version: z.number().int(), wholeStep: z.boolean(), at: z.string().nullable().optional(), by: z.string().nullable().optional() })
+const teamRowSchema = rowSchema.extend({ givenTo: givenToSchema.nullable().optional() })
+export type TeamRow = z.infer<typeof teamRowSchema>
 
 /** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */
 const teamOrderSchema = z.object({
   salesOrderId: z.string().nullable(),
   customerCode: z.string().nullable().transform((code) => code ?? ''),
   picture: rowPictureSchema,
-  baskets: z.array(rowSchema),
+  baskets: z.array(teamRowSchema),
   subject: z.string().nullable().optional(),
   number: z.string().nullable().optional(),
   due: z.string().nullable().optional(),
@@ -459,7 +497,8 @@ export type TeamOrder = z.infer<typeof teamOrderSchema>
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */
 export const basketTeamSchema = z.object({
   team: teamSchema.nullable(),
-  numbers: z.object({ working: z.number().int(), waiting: z.number().int(), late: z.number().int(), problem: z.number().int() }),
+  // S5 N25: + `given` (an older server: none)
+  numbers: z.object({ working: z.number().int(), given: z.number().int().optional(), waiting: z.number().int(), late: z.number().int(), problem: z.number().int() }),
   forYou: z.array(forYouSchema),
   orders: z.array(teamOrderSchema),
   people: z.array(teamPersonSchema),
@@ -470,6 +509,8 @@ export const basketTeamSchema = z.object({
   /** owb-fl-lm4: the team's open "Ask the office for help" (until the office says Done), or null. */
   ask: z.object({ kind: z.enum(TEAM_ASK_KINDS), at: z.string() }).nullable().optional().default(null),
   doneToday: z.number().int(),
+  /** S5 N27: the team has more baskets than one read carries (600): the tab says so in words. */
+  more: z.boolean().optional(),
   /** owr-s5-6 (F3): + the note's id and its voice (an AUDIO file of the note; the Voice chip plays it). */
   handover: z
     .object({ id: z.string().optional(), writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional(), voice: z.object({ fileId: z.string() }).nullable().optional() })
@@ -483,27 +524,23 @@ export function fetchTeam(api: ApiClient): Promise<TaskOutcome<BasketTeam>> {
   return floorRead(api, '/production/baskets/team', { schema: basketTeamSchema })
 }
 
-const assignedSchema = z.object({ assignment: z.object({ id: z.string(), version: z.number().int(), workerId: z.string().nullable() }) })
-export type Assigned = z.infer<typeof assignedSchema>
-
-/** Give to… = today's `POST /production/dispatch/assignments`, naming the BASKET only (the server finds its step: fl4's seam). Online. */
-export function giveBasket(api: ApiClient, workerId: string, bundleId: string, override?: OverrideInput): Promise<TaskOutcome<Assigned>> {
-  // owr-s5-ov-c4-web (BLOCKS.md C45): `override` — a skill hold (NOT_QUALIFIED) passed with the team leader's reason (the same body again).
-  return floorWrite(api, 'POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId], ...(override ? { override } : {}) }, schema: assignedSchema })
-}
-
-/** Undo a give: today's reassign, back to the person who held it. */
-export function giveBack(api: ApiClient, assignment: { readonly id: string; readonly version: number }, workerId: string): Promise<TaskOutcome<Assigned>> {
-  return floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(assignment.id)}/reassign`, { body: { version: assignment.version, workerId }, schema: assignedSchema })
-}
-
 /**
- * owr-s5-2 step 2 (design § 5zg "3. Undo": a give is taken back to nobody): Undo a give nobody held before — this phone takes back
- * the give it just made (`POST /production/dispatch/assignments/:id/take-back`, production.baskets.takeBackOwn), inside the Undo time
- * and while nobody changed it. Online, as the reassign. Refusals: TOO_LATE, NOT_YOURS, CHANGED (undo/store.ts takeBackSaid).
+ * S5 N25 — a hand act of the team leader (lib/team-hand/requests.ts: give · give a whole order · take back · Start for · Done for and
+ * their Undos), sent once from this phone: the same paths, bodies and answers as the office's window.
  */
-export function takeBack(api: ApiClient, assignment: { readonly id: string; readonly version: number }): Promise<TaskOutcome<{ readonly removed: string }>> {
-  return floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(assignment.id)}/take-back`, { body: { version: assignment.version }, schema: z.object({ removed: z.string() }) })
+export function sendHand<T>(api: ApiClient, request: HandRequest<T>): Promise<TaskOutcome<T>> {
+  return floorWrite(api, request.method, request.path, { ...(request.body ? { body: request.body } : {}), schema: request.schema, ...(request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : {}) })
+}
+
+/** No answer came back: the act may have gone or not, so it is sent again with the same key (lib/team-hand/act-keys.ts). */
+export const answerLost = <T>(answer: TaskOutcome<T>): boolean => !answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable')
+
+/** S5 N25 — a give or a take back from a window: the same act after a lost answer keeps its key. */
+export async function sendHandOnce<T>(api: ApiClient, keys: ActKeys, request: HandRequest<T>): Promise<TaskOutcome<T>> {
+  const keyed = keys.keyed(request)
+  const answer = await sendHand(api, keyed)
+  keys.answered(keyed, answerLost(answer))
+  return answer
 }
 
 /**

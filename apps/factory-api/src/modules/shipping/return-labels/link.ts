@@ -56,7 +56,8 @@ export async function returnLabelPage(request: FastifyRequest) {
     const offer = await offerOf(db, link)
     if (!offer) return null
     const { rma, label } = offer
-    const lines = await db.returnLine.findMany({ where: { returnId: rma.id }, select: { seq: true, description: true, size: true, quantity: true }, orderBy: { seq: 'asc' } })
+    // s4 (N28; review #10): what is sent back: the live rows that expect goods (a row that only tells us is not in the parcel).
+    const lines = await db.returnLine.findMany({ where: { returnId: rma.id, removedAt: null, OR: [{ outcomeWanted: null }, { outcomeWanted: { not: 'NOTICE_ONLY' } }] }, select: { seq: true, description: true, size: true, quantity: true }, orderBy: { seq: 'asc' } })
     const company = await db.company.findUnique({ where: { id: rma.companyId }, select: { legalName: true, tradeName: true } })
     const facts = await labelFactsOf(db, rma)
     const swap = facts.swap(label.id)

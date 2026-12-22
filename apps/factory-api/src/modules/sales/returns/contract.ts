@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
-import { RECORDED_OUTCOMES_WANTED } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   FREIGHT_PAYERS,
   GOODS_OUTCOMES,
@@ -14,6 +15,7 @@ import {
   RETURN_FOLLOW_UPS,
   RETURN_GRADES,
   RETURN_LIMITS,
+  RETURN_LINE_KINDS,
   RETURN_LIST_VIEWS,
   RETURN_STATUSES,
   STEP_STATES,
@@ -186,6 +188,7 @@ export const listContract = defineContract({
     siteId: id().optional(),
     owner: z.string().max(40).optional(),
     q: z.string().max(80).optional(),
+    f: filterTerm(), // N33: the filter bar
   }),
   response: {
     200: output({
@@ -226,8 +229,9 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-TH-201: one customer's tiles (the list's `?party=` on Sales › Returns).
-  querystring: input({ partyId: id().optional() }),
-  response: { 200: output({ counts: output({ waiting: z.number().int(), late: z.number().int(), toInspect: z.number().int(), toDecide: z.number().int(), replacement: z.number().int(), open: z.number().int() }), asOf: instant() }) },
+  querystring: input({ partyId: id().optional(), f: filterTerm() }),
+  // s4 (N28): + asked, the customer's own requests (portal or claim link) waiting for the office's yes.
+  response: { 200: output({ counts: output({ waiting: z.number().int(), late: z.number().int(), toInspect: z.number().int(), toDecide: z.number().int(), replacement: z.number().int(), open: z.number().int(), asked: z.number().int() }), asOf: instant() }) },
 })
 
 export const getContract = defineContract({ params: returnParams, response: { 200: recordAnswer } })
@@ -303,6 +307,10 @@ const newLine = input({
   serial: text(RETURN_LIMITS.serial).nullish(),
   batchNumber: text(RETURN_LIMITS.batchNumber).nullish(),
   description: text(RETURN_LIMITS.description).nullish(),
+  /** s4 (N29): SOLD (default) names what was sold; FREE is a row in the customer's words (`description`), nothing sold named. */
+  kind: z.enum(RETURN_LINE_KINDS).optional(),
+  /** s4 (N29): what the customer would like for this row (NOTICE_ONLY: no goods back); null: let us decide. */
+  wish: z.enum(ROW_WISHES).nullish(),
 })
 
 const createBody = input({
@@ -328,7 +336,8 @@ export const previewContract = defineContract({
       goodsDueBy: z.string().nullable(),
       siteId: id().nullable(),
       salesOrderId: id().nullable(),
-      lines: z.array(output({ invoiceLineId: id().nullable(), salesOrderLineId: id().nullable(), size: z.string().nullable(), quantity: z.number().int(), left: z.number().int(), description: z.string(), batchNumber: z.string().nullable(), ppe: z.boolean() })),
+      // s4 (N29): the rows in the body's order, a FREE row with its words (nothing sold named; `left` = its pieces: nothing caps it).
+      lines: z.array(output({ kind: z.enum(RETURN_LINE_KINDS), invoiceLineId: id().nullable(), salesOrderLineId: id().nullable(), size: z.string().nullable(), quantity: z.number().int(), left: z.number().int(), description: z.string(), batchNumber: z.string().nullable(), ppe: z.boolean(), wish: z.enum(ROW_WISHES).nullable() })),
     }),
   },
 })
@@ -369,13 +378,16 @@ export const changeLineContract = defineContract({
     serial: text(RETURN_LIMITS.serial).nullish(),
     batchNumber: text(RETURN_LIMITS.batchNumber).nullish(),
     description: text(RETURN_LIMITS.description).optional(),
+    /** s4 (N29): the customer's wish for the row (null: let us decide). */
+    wish: z.enum(ROW_WISHES).nullish(),
   }),
   response: { 200: recordAnswer },
 })
 
+/** s4 (N28): DELETE takes the line OUT (never deleted: it can be put back), with why (optional, at most 500). */
 export const removeLineContract = defineContract({
   params: lineParams,
-  querystring: input({ version: z.coerce.number().int().min(1) }),
+  querystring: input({ version: z.coerce.number().int().min(1), reason: z.string().max(1000).optional() }),
   response: { 200: recordAnswer },
 })
 
@@ -415,6 +427,8 @@ export const dockView = output({
       quantity: z.number().int(),
       receivedQuantity: z.number().int(),
       expected: z.number().int(),
+      /** s4 (review #10): a row whose wish is "Only tell us" expects no goods: the dock's warning if they come (received all the same). */
+      noGoodsExpected: output({ en: z.string(), it: z.string() }).nullable(),
       grade: grade.nullable(),
       cause: cause.nullable(),
       conditionNote: z.string().nullable(),
@@ -490,6 +504,10 @@ export const previewDecisionsContract = defineContract({
           followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
           effect: z.string(),
           effectWithAmount: money.price(z.string()),
+          // s4 (N28; review #15): the agreed amount for what came back (cut in proportion), above the value, and why in words.
+          agreedAmount: money.price(z.number().int().nullable()),
+          agreedAboveValue: money.price(z.boolean()),
+          agreedWords: money.price(z.array(output({ en: z.string(), it: z.string() }))),
           options: z.array(output({ disposition, outcomes: z.array(output({ outcome, held: z.string().nullable() })), defaultCredit: money.price(z.number().int()) })),
           problems: z.array(issue),
         }),
@@ -529,3 +547,185 @@ export const announceReceiptPhotoContract = defineContract({ params: input({ ret
 export const completeReceiptPhotoContract = defineContract({ params: input({ returnId: id(), receiptId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
 export const announceLinePhotoContract = defineContract({ params: lineParams, body: photoBody, response: uploadAnswer })
 export const completeLinePhotoContract = defineContract({ params: input({ returnId: id(), lineId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
+
+// ── s4 (session 4 of the Owner round 2026-12-17, N28-N30; helper C2): the two amounts of a row, the returns grid, the photo order ──
+// The imports of this block stay with it (the file is shared by two builders).
+import { notMoney } from '@nexus/factory-domain/money/marked'
+import { AMOUNT_LIMITS, AMOUNT_MATCHES } from '@nexus/factory-domain/sales/returns/amounts'
+import { PICTURES_MAX } from '../../product/images/small-pictures'
+import { ORDER_MAX } from '../../../platform/files/order'
+
+const s4Words = output({ en: z.string(), it: z.string() })
+const small = output({ url: z.string(), expiresAt: instant() })
+
+/**
+ * A row's money cell, both doors (amounts-store AmountCell): its currency, what its asked pieces are worth, the customer's
+ * (brand) and the factory's amounts in force, their check (Same?: EQUAL, NOT_EQUAL, AGREED, NONE; the difference = factory −
+ * brand), the agreed amount, above the value, when each was given. EVERY field the price grain (check-money-grains rule 1).
+ */
+export const amountCell = output({
+  currency: money.price(z.string().nullable()),
+  lineValue: money.price(z.number().int().nullable()),
+  brandAmount: money.price(z.number().int().nullable()),
+  factoryAmount: money.price(z.number().int().nullable()),
+  amountMatch: money.price(z.enum(AMOUNT_MATCHES)),
+  amountDiff: money.price(z.number().int().nullable()),
+  agreedAmount: money.price(z.number().int().nullable()),
+  aboveValue: money.price(z.boolean()),
+  brandAt: money.price(instant().nullable()),
+  factoryAt: money.price(instant().nullable()),
+})
+
+/** The sums of a case's rows (in the case's currency): the price grain. */
+export const amountSums = output({
+  currency: money.price(z.string().nullable()),
+  lineValue: money.price(z.number().int().nullable()),
+  brandTotal: money.price(z.number().int().nullable()),
+  factoryTotal: money.price(z.number().int().nullable()),
+  agreedTotal: money.price(z.number().int().nullable()),
+  rowsNotEqual: money.price(z.number().int()),
+})
+
+/** The answer of an amount write, both doors: the row's cell after it and the warnings (never a refusal). */
+export const amountAnswer = output({
+  lineId: id(),
+  money: money.price(amountCell.nullable()),
+  changed: z.boolean(),
+  warnings: money.price(z.array(output({ code: z.enum(['ABOVE_VALUE', 'REOPENED', 'TAKEN_BACK']), words: s4Words }))),
+})
+
+const amountNote = money.price(z.string().trim().max(AMOUNT_LIMITS.note).nullable())
+const amountReason = money.price(z.string().trim().max(AMOUNT_LIMITS.reason))
+
+/** PUT /sales/returns/:returnId/lines/:lineId/amount: the factory's amount (null: none). */
+export const factoryAmountContract = defineContract({ params: lineParams, body: input({ amount: money.price(z.number().int().min(0).max(AMOUNT_LIMITS.amount).nullable()), note: amountNote }), response: { 200: amountAnswer } })
+/** POST …/amount/accept: take the customer's amount as read, with why (3 to 500). */
+export const acceptBrandAmountContract = defineContract({ params: lineParams, body: input({ brandAmount: money.price(z.number().int().min(0).max(AMOUNT_LIMITS.amount)), reason: amountReason }), response: { 200: amountAnswer } })
+/** POST …/amount/take-back: the factory's accept taken back, with why (3 to 500): the factory then has no amount on the row. */
+export const takeBackFactoryContract = defineContract({ params: lineParams, body: input({ reason: amountReason }), response: { 200: amountAnswer } })
+
+/** The office's tabs: ASKED = the customer's own requests (portal or claim link) to authorise, the `asked` tile (design "To authorise"). */
+export const RETURNS_GRID_TABS = ['ALL', 'OPEN', 'ASKED', 'NOT_EQUAL', 'CLOSED'] as const
+const gridPhoto = output({ id: id(), shared: z.boolean() })
+const named = output({ code: z.string(), name: z.string() })
+
+const gridRow = output({
+  id: id(),
+  seq: z.number().int(),
+  kind: z.enum(RETURN_LINE_KINDS),
+  item: output({ description: z.string(), order: orderRef.nullable(), invoice: output({ id: id(), number: z.string().nullable() }).nullable(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable() }),
+  pieces: z.number().int(),
+  received: z.number().int(),
+  reason: output({ code: z.string(), words: s4Words }),
+  reasonNote: z.string().nullable(),
+  serial: z.string().nullable(),
+  /** The customer's wish for the row (null code: "Let us decide"). */
+  wish: output({ code: z.enum(ROW_WISHES).nullable(), words: s4Words }),
+  state: s4Words,
+  decision: output({ disposition, goodsOutcome: outcome.nullable() }).nullable(),
+  creditAmount: money.price(z.number().int().nullable()),
+  /** The row's live photos in their order (the first is the main one): `shared` = the customer sees it. */
+  photos: z.array(gridPhoto),
+  /** Only with `removed=1`, on a taken-out row: when, who (`byOffice`: an office person, else one of the customer's) and why. */
+  removed: output({ at: instant(), byId: id().nullable(), byOffice: z.boolean(), reason: z.string().nullable() }).nullable(),
+  /** Why the row stays on the return now although no goods came and nothing is decided (credited without the goods, or waiting for that yes); null: nothing holds it. */
+  stays: s4Words.nullable(),
+  money: money.price(amountCell.nullable()),
+  version: z.number().int(),
+})
+
+const gridCase = output({
+  id: id(),
+  number: z.string(),
+  customerRef: z.string().nullable(),
+  party,
+  site: output({ id: id(), code: z.string() }).nullable(),
+  status,
+  /** From the status and the lines' progress only, never from the amounts (review #14). */
+  statusWords: z.string(),
+  channel: z.string(),
+  /** The customer's wish for the whole request and their words (the office's new place to read them). */
+  wish: output({ code: z.enum(RECORDED_OUTCOMES_WANTED), words: s4Words }).nullable(),
+  customerNote: z.string().nullable(),
+  ownerId: id().nullable(),
+  salesOrder: orderRef.nullable(),
+  goodsDueBy: z.string().nullable(),
+  late: z.boolean(),
+  requestedAt: instant(),
+  updatedAt: instant(),
+  version: z.number().int(),
+  /** Quality complaints of the return, only with quality.complaints.view over them (review #18); null without the right. */
+  complaints: z.array(output({ id: id(), number: z.string(), status: z.string() })).nullable(),
+  photos: z.array(gridPhoto),
+  /** The case's picture: its own first photo, else its first row's. */
+  mainPhotoId: id().nullable(),
+  rows: z.array(gridRow),
+  rowsTakenOut: z.number().int(),
+  sums: money.price(amountSums.nullable()),
+})
+
+/** GET /sales/returns/grid: one row per return line under its case (returns/grid.ts). */
+export const gridContract = defineContract({
+  querystring: input({ tab: z.enum(RETURNS_GRID_TABS).optional(), q: z.string().trim().max(80).optional(), partyId: id().optional(), removed: z.enum(['0', '1']).optional(), f: filterTerm() }),
+  response: {
+    200: output({
+      tab: z.enum(RETURNS_GRID_TABS),
+      tabs: z.array(output({ tab: z.enum(['ALL', 'OPEN', 'ASKED', 'CLOSED']), count: z.number().int() })),
+      /** The cases whose amounts differ (a row NOT_EQUAL): the price grain. */
+      notEqualCount: money.price(z.number().int()),
+      cases: z.array(gridCase),
+      truncated: z.boolean(),
+      seesPrices: notMoney(z.boolean()),
+      asOf: instant(),
+    }),
+  },
+})
+
+/** POST /sales/returns/pictures: the small pictures of the photos and of the rows' products of some returns. */
+export const picturesContract = defineContract({
+  body: input({ returnIds: z.array(id()).min(1).max(PICTURES_MAX) }),
+  response: { 200: output({ photos: z.array(output({ id: id(), contentType: z.string(), small: small.nullable() })), products: z.array(output({ lineId: id(), small: small.nullable() })), asOf: instant() }) },
+})
+
+/**
+ * The photos of one row (or of the whole return) as the photos window lists them, both doors: the live ones in their order, then the ones
+ * taken out. `held`: why it may not be taken out (a live one) or put back (a taken-out one) now; null: it may.
+ */
+export const photoList = output({
+  photos: z.array(
+    output({
+      id: id(),
+      name: z.string(),
+      contentType: z.string(),
+      sizeBytes: z.number().int(),
+      shared: z.boolean(),
+      small: small.nullable(),
+      /** By whom: the customer's person or an office person by name; on the portal the factory is never a name. */
+      removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
+      held: s4Words.nullable(),
+    }),
+  ),
+})
+/** GET /sales/returns/:returnId/photos?lineId= */
+export const photoListContract = defineContract({ params: input({ returnId: id() }), querystring: input({ lineId: id().optional() }), response: { 200: photoList } })
+
+/** PUT /sales/returns/:returnId/lines/:lineId/photos/order: the row's photos in a new order (the first is the main one). */
+export const linePhotoOrderContract = defineContract({ params: lineParams, body: input({ ids: z.array(id()).min(1).max(ORDER_MAX) }), response: { 200: output({ photos: z.array(output({ id: id() })), unchanged: z.boolean() }) } })
+// ── end s4 (helper C2) ──
+
+// ---- s4 (N28, N29; C1): a taken-out line put back, a free row linked to what was sold ------------------------------------
+
+export const putBackLineContract = defineContract({ params: input({ returnId: id(), lineId: id() }), body: input({ version }), response: { 200: recordAnswer } })
+
+/** A FREE row linked to a delivered line: an invoice line, or an order line and size that shipped; why (optional). */
+export const linkLineContract = defineContract({
+  params: input({ returnId: id(), lineId: id() }),
+  body: input({
+    version,
+    invoiceLineId: id().nullish(),
+    salesOrderLineId: id().nullish(),
+    size: z.string().trim().max(10).nullish(),
+    reason: z.string().max(1000).nullish(),
+  }),
+  response: { 200: recordAnswer },
+})

@@ -112,7 +112,7 @@ export async function rowRefsOf(db: Reader, partyId: string, year: number): Prom
 }
 
 /** The year each customer's sheet shows (see the module's head), and every year any of them has steps in (with today's). */
-export async function sheetYearsOf(db: Reader, partyIds: readonly string[], asked: number | undefined, todayYear: number): Promise<{ readonly yearOf: Map<string, number>; readonly years: number[] }> {
+export async function sheetYearsOf(db: Reader, partyIds: readonly string[], asked: number | undefined, todayYear: number): Promise<{ readonly yearOf: Map<string, number>; readonly years: number[]; /** N33: the years each customer has steps in. */ readonly held: ReadonlyMap<string, readonly number[]> }> {
   const ids = [...new Set(partyIds.filter((partyId) => isUuid(partyId)))]
   const groups = ids.length === 0 ? [] : await db.agreedPriceStep.groupBy({ by: ['partyId', 'year'], where: { partyId: { in: ids } } })
   const years = [...new Set([todayYear, ...groups.map((group) => group.year), ...(asked === undefined ? [] : [asked])])].sort((a, b) => a - b)
@@ -125,7 +125,7 @@ export async function sheetYearsOf(db: Reader, partyIds: readonly string[], aske
     const held = groups.filter((group) => group.partyId === partyId && group.year <= todayYear).map((group) => group.year)
     yearOf.set(partyId, held.length === 0 ? todayYear : Math.max(...held))
   }
-  return { yearOf, years }
+  return { yearOf, years, held: new Map(ids.map((partyId) => [partyId, groups.filter((group) => group.partyId === partyId).map((group) => group.year)])) }
 }
 
 interface Choice {
@@ -195,7 +195,7 @@ async function linesUsingOf(db: Reader, partyIds: readonly string[]): Promise<Ma
   }
   const orders = await db.salesOrder.findMany({ where: { partyId: { in: [...partyIds] }, status: { not: 'CANCELLED' } }, select: { id: true } })
   if (orders.length > 0) {
-    const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) } }, select: { id: true, partyId: true, styleId: true } })
+    const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, partyId: true, styleId: true } })
     const byId = new Map(lines.map((line) => [line.id, line]))
     const options = lines.length === 0 ? [] : await db.salesOrderLineOption.findMany({ where: { lineId: { in: lines.map((line) => line.id) }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
     const counted = new Set<string>()

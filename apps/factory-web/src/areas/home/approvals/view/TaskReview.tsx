@@ -11,10 +11,11 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ApprovalHistory } from '../../../../shell/panels/approvals/view/ApprovalHistory'
 import type { TaskDetail, Words } from '../api'
 import { DEPTH_NS, REVIEW_TABS, reviewTabOf, type InboxActions, type InboxViewModel, type ReviewTab } from '../model'
-import { heldOf, openIdOf, valueText, type InboxRow } from '../inbox'
+import { heldOf, openIdOf, shownValue, type InboxRow } from '../inbox' // FR-6: the API's words for each value
 import { requestWords } from '../words/request-words'
+import { changeFieldWords } from '../change-words' // PR-28: a change's field in words, never its code
 
-const said = (words: Words | null | undefined, locale: string, fallback = ''): string => (words ? (locale === 'it' ? words.it : words.en) : fallback)
+const said = (words: Words | null | undefined, locale: string): string => (words ? (locale === 'it' ? words.it : words.en) : '')
 
 /**
  * The review of one request of the approval engine (B-W2b-307; design home.approvals pop:review, pop:sign, pop:reject,
@@ -98,7 +99,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
     task.recheck === 'CHANGED' ? (
       <Banner tone="warning" title={t('recheck.changed')}>
         {detail?.recheckLine && detail.recheckLine.changed.length > 0
-          ? detail.recheckLine.changed.map((entry) => `${said(entry.label, locale, entry.field)} ${valueText(entry.was, yesNo(t))} → ${valueText(entry.now, yesNo(t))}`).join(' · ')
+          ? detail.recheckLine.changed.map((entry) => `${changeFieldWords(entry.field, entry.label, locale, t)} ${shownValue(entry.wasWords, entry.was, locale, plainWords(t))} → ${shownValue(entry.nowWords, entry.now, locale, plainWords(t))}`).join(' · ')
           : t('recheck.askAgain')}
       </Banner>
     ) : task.recheck === 'GONE' ? (
@@ -129,7 +130,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
       {detail && detail.changes.length > 0 ? (
         <ReviewChangesPanel
           label={t('review.changes', { count: detail.changes.length })}
-          changes={detail.changes.map((change) => ({ id: change.field, what: said(change.label, locale, change.field), now: valueText(change.from, yesNo(t)), next: valueText(change.to, yesNo(t)) }))}
+          changes={detail.changes.map((change) => ({ id: change.field, what: changeFieldWords(change.field, change.label, locale, t), now: shownValue(change.fromWords, change.from, locale, plainWords(t)), next: shownValue(change.toWords, change.to, locale, plainWords(t)) }))}
           ack={false}
           onAckChange={() => undefined}
         />
@@ -171,7 +172,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
         columns={2}
         items={[
           { label: t('context.kind'), value: row ? kindWords(row) : said(task.kindLabel, locale) },
-          ...task.facts.map((fact) => ({ label: said(fact.label, locale, fact.field), value: valueText(fact.value, yesNo(t)) })),
+          ...task.facts.map((fact) => ({ label: changeFieldWords(fact.field, fact.label, locale, t), value: shownValue(fact.words, fact.value, locale, plainWords(t)) })),
           { label: t('context.size'), value: said(task.changeSize, locale) },
           ...(task.dueAt ? [{ label: t('context.due'), value: formatDateTime(task.dueAt, { locale }) }] : []),
         ]}
@@ -254,7 +255,8 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
   )
 }
 
-const yesNo = (t: (key: string) => string) => ({ yes: t('yes'), no: t('no') })
+// FR-6 (R4 D): the words a value without the API's words falls back to — never JSON, an id or a bare code.
+const plainWords = (t: (key: string) => string) => ({ yes: t('yes'), no: t('no'), notShown: t('review.valueNotShown') })
 
 /**
  * "Approve as 'Released'" (design pop:sign, PLT-105): what the signature means, the record version it binds to (the

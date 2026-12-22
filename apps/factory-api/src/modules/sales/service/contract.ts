@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { REPAIR_KINDS } from '@nexus/factory-domain/sales/repairs/rules'
@@ -86,12 +87,20 @@ export const warrantyCheck = output({
 
 const shipmentRef = output({ id: id(), number: z.string(), partyId: id(), day: businessDate().nullable(), delivered: z.boolean() })
 
+/**
+ * FR-1: why a serial or batch of ours shows nothing to the reader: made for (or left for, or of a brand of) a customer they do not
+ * reach, or of a work order of no customer (every-customer readers only). The words name nobody.
+ */
+export const garmentHidden = z.enum(['OTHER_CUSTOMER', 'EVERY_CUSTOMER']).nullable()
+
 /** Our garment the serial names, and our batch (the work order and its deliveries). */
 export const garmentView = output({
+  hidden: output({ serial: garmentHidden, batch: garmentHidden }),
   serial: output({
     serial: z.string(),
     madeOn: businessDate(),
-    workOrderNumber: z.string(),
+    /** FR-1h (review S-R1): null, as the batch, for a stock garment its customer's person sees (a work order of no customer). */
+    workOrderNumber: z.string().nullable(),
     batchNumber: z.string().nullable(),
     madeForPartyId: id().nullable(),
     salesOrderId: id().nullable(),
@@ -162,6 +171,8 @@ export const listContract = defineContract({
     linked: z.string().max(80).optional(),
     /** Number, serial, batch, customer code or name. */
     q: z.string().max(100).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(CASE_LIMITS.list).optional(),
   }),
@@ -169,6 +180,8 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
+  /** N33: the filter bar the list is under: the tiles count the rows it leaves. */
+  querystring: input({ f: filterTerm(), q: z.string().max(100).optional(), serial: z.string().max(CASE_LIMITS.label).optional() }),
   response: {
     200: output({
       /** The tiles (design service.tiles): new, waiting for the customer, waiting for a part. */

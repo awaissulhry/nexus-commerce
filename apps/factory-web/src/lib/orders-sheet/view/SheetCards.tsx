@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Pill, Skeleton } from '@nexus/ui/primitives'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -9,7 +10,8 @@ import { useDepartmentWords } from '../../department/words'
 import type { OrdersSheetOrder, SheetKind } from '../model'
 import { cardDueOf, targetOf } from '../rows'
 import { DeptDots } from './DeptDots'
-import { dayWords, OrderPictureButton, WhereChip } from './SheetCells'
+import { sheetIconOf } from '../icons'
+import { dayWords, OrderPictureButton, UnreadDot, WhereChip } from './SheetCells'
 
 /**
  * owb-of3, re-faced in owb-of-lm13 (LOOK MATCH, prototype office.js / portal ocardHTML): the sheet on a phone (its room under 640 px) —
@@ -27,7 +29,7 @@ import { dayWords, OrderPictureButton, WhereChip } from './SheetCells'
  * loading rows — never "No order here" before the answer. The state chip is the design's full chip (prototype v2.css `.chip` in the
  * card: 13 px, 26 px high; orders-sheet.css `.fw-osh-card-facts`).
  */
-export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean }) {
+export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false, empty }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean; /** N33: in place of the part's own words. */ empty?: ReactNode }) {
   const say = useDepartmentWords()
   const lookup = department ?? ((no: number) => departmentByNo(fixedDepartments(say), no))
   if (orders.length === 0 && loading) {
@@ -46,7 +48,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
       </div>
     )
   }
-  if (orders.length === 0) return <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
+  if (orders.length === 0) return empty ? <>{empty}</> : <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
   return (
     <ul className="fw-osh-cards" aria-label={t('part.cards.label')}>
       {orders.map((order) => {
@@ -57,16 +59,32 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
         const sub = kind === 'portal' ? `${subject} · ${pieces}` : order.customer ? `${order.customer.name} · ${pieces}` : pieces
         const due = cardDueOf(order, kind)
         return (
-          <li key={order.key} className={order.life === 'WITHDRAWN' ? 'fw-osh-card is-gone' : 'fw-osh-card'}>
+          <li key={order.key} className={`fw-osh-card${order.life === 'WITHDRAWN' ? ' is-gone' : ''}${order.unread ? ' is-unread' : '' /* N15 */}`}>
             <OrderPictureButton order={order} number={number} onOpen={() => onOpen(targetOf('picture', order.key))} t={t} size="phone" />
             <button type="button" className="fw-osh-card-door" onClick={() => onOpen(targetOf('open', order.key))}>
-              <span className="fw-osh-card-title">{title}</span>
+              <span className="fw-osh-card-title">
+                <UnreadDot order={order} t={t} />
+                {title}
+              </span>
               <span className="fw-osh-card-sub">{sub}</span>
+              {/* N32 (Session 3 PR 2; picture 13): the first words of the message */}
+              {order.snippet ? <span className="fw-osh-card-sub fw-osh-snip">{order.snippet}</span> : null}
               {/* owr-s2-3 (walk 114; prototype portal.js card, oplus.js ocardHTML): the state and Late, then the department bar, then
                   (the customer's card) the day on its own line */}
               <span className="fw-osh-card-facts">
                 <WhereChip order={order} department={lookup} size="md" />
                 {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
+                {/* N14, N15 (picture 13): "2 for you" and what is new — words here, the card is the one door (the order's page opens them) */}
+                {order.chips
+                  .filter((chip) => chip.mark)
+                  .map((chip) => {
+                    const Icon = sheetIconOf(chip.icon)
+                    return (
+                      <Pill key={chip.words} tone={chip.tone} icon={Icon ? <Icon size={11} aria-hidden /> : undefined} {...(chip.mark === 'you' ? { className: 'fw-osh-foryou' } : {})}>
+                        {chip.words}
+                      </Pill>
+                    )
+                  })}
               </span>
               {order.departments && <DeptDots steps={order.departments} department={lookup} />}
               {due ? <span className="fw-osh-card-sub">{due.kind === 'none' ? t('part.cards.noDate') : t(due.kind === 'promised' ? 'part.cards.promised' : 'part.cards.wanted', { day: dayWords(due.day, locale) })}</span> : null}

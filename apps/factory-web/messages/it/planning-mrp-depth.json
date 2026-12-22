@@ -86,6 +86,7 @@
     "firm": "Confermato",
     "protected_one": "{count} campo mantenuto",
     "protected_other": "{count} campi mantenuti",
+    "kept": "Campi mantenuti",
     "proposed": "Proposto",
     "ready": "Si può creare"
   },
@@ -274,6 +275,7 @@
     "table": "Messaggi di azione",
     "explain": "La pianificazione non cambia mai da sola un ordine esistente: cambia l'ordine, poi segna il messaggio come fatto.",
     "count": "{open} aperti · {done} fatti · {ignored} ignorati",
+    "truncated": "Qui sono elencati solo i primi {count} della pianificazione: i conteggi sopra li comprendono tutti.",
     "noneOpen": "Nessun messaggio aperto.",
     "show": "Mostra",
     "showOpen": "Aperti",

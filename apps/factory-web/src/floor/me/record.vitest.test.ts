@@ -108,7 +108,7 @@ describe('the words of My record', () => {
     expect(ur['me.rec.what.paused']).toBe('رکا ہوا')
     expect(ur['me.rec.to.waiting']).toBe('انتظار')
     expect(ur['me.rec.to.told']).toBe('بتا دیا')
-    expect(ur['me.rec.onPhone']).toBe('اس فون میں')
+    expect(ur['me.rec.onPhone']).toBe('یہاں محفوظ') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     expect(ur['me.rec.atOffice']).toBe('دفتر میں')
   })
 })
@@ -141,7 +141,7 @@ describe('Me draws the list (P/floor.js logRow)', () => {
     expect(record).toContain('Done')
     expect(record).toContain('Working')
     expect(record).toContain('At the office')
-    expect(record).toContain('On this phone')
+    expect(record).toContain('Saved here') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     expect(record).toContain('data-ticks="office"')
     expect(record).toContain('data-ticks="phone"')
     expect(record).toContain('30/11')

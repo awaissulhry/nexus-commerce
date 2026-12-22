@@ -34,6 +34,7 @@ import {
   undoRefusal,
   urgencyCell,
   urgentRowsOf,
+  viewOf, // N20
   waitingInputOf,
   type MarkFacts,
 } from './model'
@@ -112,6 +113,13 @@ describe('the address and the order’s own name (B-TH-303: never the office’s
     expect(listQuery('ALL', '')).toBe('')
     expect(listQuery('URGENT', ' PO-1 ')).toBe('?chip=URGENT&q=PO-1')
     expect(chipOf('LATE')).toBe('LATE')
+    // N20: the Board view stays in the address with the chip and the search; the list is the default and left out.
+    expect(listQuery('URGENT', ' PO-1 ', 'board')).toBe('?view=board&chip=URGENT&q=PO-1')
+    expect(listQuery(null, '', 'list')).toBe('')
+    // N33: one filter term for the List and the Board, kept when the view changes.
+    expect(listQuery(null, '', 'board', 'stage:READY')).toBe('?view=board&f=stage%3AREADY')
+    expect(listQuery('LATE', '', 'list', 'stage:READY')).toBe('?chip=LATE&f=stage%3AREADY')
+    expect([viewOf('board'), viewOf('list'), viewOf(null), viewOf('constructor')]).toEqual(['board', 'list', 'list', 'list'])
     expect(chipOf('ALL')).toBeNull()
     expect(chipOf('constructor')).toBeNull()
     expect(rowHref('/p/X', { id: 'o 1' })).toBe('/p/X/orders/o%201?tab=overview')

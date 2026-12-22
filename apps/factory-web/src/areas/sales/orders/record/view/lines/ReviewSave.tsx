@@ -5,28 +5,48 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
-import type { Locale } from '../../../../../../lib/i18n/locales'
-import type { Translate } from '../../../../../../lib/i18n/messages'
 import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-42 item 4: the ONE "<number> · <subject>" rule
-import { money, unitPrice } from '../../../../quotes/model'
+import { money } from '../../../../quotes/model'
 import type { Order } from '../../../api'
-import { extraChoicesOf, heldWordsOf, issuePhrases, outcomeHeld, type CellFloors } from '../../../daily-model'
+import { extraChoicesOf, heldWordsOf, issuePhrases, outcomeHeld } from '../../../daily-model'
 import { frozenOffer, frozenProblemsOf } from '../../../depth/model'
 import type { Freeze } from '../../../depth/api'
 import { ExtraPieces } from '../../../../../home/approvals/requests/view/ExtraPieces'
-import { askDefaultOf, bodyLinesOf, feeProblem, reasonOf, reviewRowsOf, type LinesDraft, type ReviewRow } from '../../lines-draft'
+import { askDefaultOf, feeProblem, openAskWordsOf, reasonOf } from '../../lines-draft'
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
-import { useFlowWords } from '../../flow-words' // owr-s2-42 item 4: "New order" (the band's word)
-import { lineNameOf } from './StyleTable'
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
+
+/** One change of the table, in words: "Line 10 · Race suit No. 27" · Factory price · before → after. */
+export interface ReviewLine {
+  readonly key: string
+  readonly what: string
+  /** The column, or what the change is; null: the line itself (a new one). */
+  readonly field: string | null
+  readonly before: string
+  readonly after: string
+}
+
+export interface ReviewSaveProps {
+  readonly order: Order
+  /** owr-s2-42: the order's subject (the band's); null: "New order". */
+  readonly subject?: string | null
+  readonly rows: readonly ReviewLine[]
+  /** The line a problem of the preview is about, by its place in the body sent. */
+  readonly labelOf: (index: number) => string | null
+  readonly review: ReviewState
+  readonly seesPrices: boolean
+  readonly freeze: Freeze | null
+  readonly saving: boolean
+  readonly actions?: LinesTabActions
+}
 
 /**
  * F-OL-03 (Order LINES lane) — "Review and save": ONE centred window before anything is saved; Back · Save changes.
  *
  * owr-s2-42 (item 4, look round 8 W-14e; prototype rec.js:392-405 leReviewModal) — the design's window, ONE window for its two hosts: the
- * order's Lines tab (LinesTab, use-lines-draft) and the orders sheet's typed cell (list/office-sheet/windows/ReviewChangeWindow.tsx), each
- * handing the same draft, review state and acts. Head "Review and save" · "<number> · <subject, else New order> · n changes"; the table
+ * order's Lines tab (view/LinesTab.tsx: what is typed in the grid) and the orders sheet's typed cell
+ * (list/office-sheet/windows/ReviewChangeWindow.tsx), each handing its rows in words, the review state and the acts. Head "Review and save" · "<number> · <subject, else New order> · n changes"; the table
  * Line · what / Before / → / After / "applies now" (one row per field: `reviewRowsOf`); for a price reader Total before / Total after /
  * Difference (the money wall: Sales reads no amount, and the design draws no money block for them); "Why (if you want)" focused on open;
  * the ONE tick "Ask the customer to accept the new order" (price readers: on when the total goes up; Sales: when the amount changes; a
@@ -34,12 +54,10 @@ import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAn
  * design, only when they happen (the commands need them; named in owr-s2-42's notes): someone saved meanwhile, the preview's problems, a
  * change locked for good or locked by a rule (+ its fee), pieces already cut ("Keep for this customer" pre-picked). Fetches nothing.
  */
-export function ReviewSave({ order, subject = null, draft, review, seesPrices, freeze, floors, saving, actions }: { order: Order; /** owr-s2-42: the order's subject (the band's); null: "New order". */ subject?: string | null; draft: LinesDraft; review: ReviewState; seesPrices: boolean; freeze: Freeze | null; floors: CellFloors; saving: boolean; actions?: LinesTabActions }) {
+export function ReviewSave({ order, subject = null, rows, labelOf, review, seesPrices, freeze, saving, actions }: ReviewSaveProps) {
   const t = useT('orders')
-  const f = useFlowWords()
   const locale = useLocale()
   const preview = review.phase === 'ready' ? review.preview : null
-  const rows = reviewRowsOf(draft, order, { seesPrices, floors })
   const diff = preview?.diff ?? null
   // The freeze rules' refusals are the priced path (the same window); the rest are said by place.
   const frozen = preview && !preview.ok ? frozenProblemsOf(preview.problems) : []
@@ -48,13 +66,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
   // window after the press), never the priced route.
   const passable = preview?.frozenPassable === true
   const priced = offer === 'priced' && !passable
-  const body = bodyLinesOf(draft, order)
-  const label = (index: number) => {
-    const line = body[index]
-    if (!line) return null
-    return 'id' in line ? lineNameOf(order, draft, line.id) : (draft.added.find((entry) => entry.styleId === line.styleId && entry.colourwayId === line.colourwayId)?.colour ?? null)
-  }
-  const problems = preview && !preview.ok ? issuePhrases(preview.problems.filter((issue) => frozenProblemsOf([issue]).length === 0), label) : []
+  const problems = preview && !preview.ok ? issuePhrases(preview.problems.filter((issue) => frozenProblemsOf([issue]).length === 0), labelOf) : []
   const ask = priced ? true : (review.ask ?? askDefaultOf(preview, seesPrices))
   const extraHeld = preview ? outcomeHeld(preview.workOrders, review.extraOutcome) : null
   const held = saving
@@ -80,7 +92,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
   const before = vat ? diff?.grossAmountBefore : diff?.netAmountBefore
   const after = vat ? diff?.grossAmountAfter : diff?.netAmountAfter
   // "<number> · <subject> · n changes" (n: the table's rows; none yet while the sheet's host reads the order: the title alone).
-  const named = orderTitleWith(order.number, subject, f('owr.band.newOrder'))
+  const named = orderTitleWith(order.number, subject)
   const subtitle = rows.length > 0 ? `${named} · ${t('review.changes', { count: rows.length })}` : named
   return (
     <>
@@ -136,16 +148,17 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
               {rows.map((row) => (
                 <tr key={row.key}>
                   <td className="fw-lt-review-what">
-                    <b>{rowLineOf(row, order, draft, t)}</b> <span className="fw-lt-review-muted">· {t(`review.field.${row.field}`)}</span>
+                    <b>{row.what}</b>
+                    {row.field ? <span className="fw-lt-review-muted"> · {row.field}</span> : null}
                   </td>
                   <td className="fw-lt-review-muted" data-l={t('review.colBefore')}>
-                    {rowValueOf(row, 'before', order, locale, t) || '—'}
+                    {row.before || '—'}
                   </td>
                   <td className="fw-lt-review-arrow" aria-hidden="true">
                     <ArrowRight size={14} />
                   </td>
                   <td className="fw-lt-review-after" data-l={t('review.colAfter')}>
-                    {rowValueOf(row, 'after', order, locale, t) || '—'}
+                    {row.after || '—'}
                   </td>
                   <td className="fw-lt-review-end">
                     <Tag tone="success">{t('review.appliesNow')}</Tag>
@@ -228,29 +241,9 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
     <DoItAnywayWindow
       open={Boolean(review.anyway)}
       onClose={() => actions?.onAnywayClose?.()}
-      warnings={review.anyway?.warnings ?? []}
+      warnings={(review.anyway?.warnings ?? []).map((warning) => ({ ...warning, words: openAskWordsOf(warning, locale) }))}
       act={{ words: t('review.save'), run: (override) => actions?.onSaveAnyway?.(override), busy: saving }}
     />
     </>
   )
-}
-
-/** owr-s2-42 item 4: a row's line in words — "Line 10 · SEED-JKT-01 Seed leather jacket · Black", a new row its style and colour. */
-function rowLineOf(row: ReviewRow, order: Order, draft: LinesDraft, t: Translate): string {
-  const name = lineNameOf(order, draft, row.line)
-  if (row.seq === null) {
-    const added = draft.added.find((line) => line.key === row.line)
-    return `${added?.style.code ?? ''} ${name}`.trim()
-  }
-  const line = order.lines.find((entry) => entry.id === row.line)
-  return t('review.line', { seq: row.seq, name: `${line?.style?.code ?? ''} ${name}`.trim() })
-}
-
-/** owr-s2-42 item 4: Before / After in words — sizes as they are ("50: 2 · 52: 4"), a price in the order's currency, pieces counted. */
-function rowValueOf(row: ReviewRow, side: 'before' | 'after', order: Order, locale: Locale, t: Translate): string {
-  const value = row[side]
-  if (row.field === 'price') return unitPrice(value, order.currency, locale)
-  if (row.field === 'added') return side === 'after' && value !== null ? t('review.piecesN', { count: Number(value) }) : ''
-  if (row.field === 'removed') return side === 'before' ? (value === null ? '' : t('review.piecesN', { count: Number(value) })) : t(row.closesShort ? 'review.closesShort' : 'review.removed')
-  return value ?? ''
 }

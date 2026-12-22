@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { NOTICE_STATES as DOMAIN_STATES, REASON_CODES, VERDICTS as DOMAIN_VERDICTS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
+import { PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { NOTICE_STATES, VERDICTS } from './api'
 import { draftPage, HIDES, noticePage, noticesRead, ORDER, ROWS, sheetRead, SHIPPABLE } from './design-data'
@@ -14,7 +16,11 @@ import {
   linesBody,
   linesChanged,
   linesDraftOf,
+  chipOfAddress, // N33 F3
+  DELIVERIES_BAR, // N33 F3
+  deliveriesAddressOf, // N33 F3
   linesHeld,
+  listQuery, // N33 F3
   noticeHref,
   noticesCsv,
   NS,
@@ -186,3 +192,59 @@ describe('B-TH-277 — the order’s conversation docked beside the notice', () 
   })
 })
 // ---- end B-TH-277
+
+describe('N33 F3 — the ship notices filter bar', () => {
+  it('the term is in the address beside the state chip and the search (Back and a copied link keep it)', () => {
+    expect(listQuery(null, '', '')).toBe('')
+    expect(listQuery('DRAFT', '', 'expectedOn:late')).toBe('?state=DRAFT&f=expectedOn%3Alate')
+  })
+
+  it('the page sends the term and draws the bar; under a filter the frame says "No rows with these filters"', () => {
+    const page = readFileSync(new URL('./DeliveriesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const address = deliveriesAddressOf(search)')
+    expect(page).toContain('fetchNotices(api, { state: chip, q, f }, control.signal)')
+    expect(page).toContain('listFilter(PORTAL_SHIP_NOTICES_FILTERS, {')
+    expect(page).toContain('term: DELIVERIES_BAR.term(address),')
+    expect(page).toContain('onTerm: (next) => goTo(DELIVERIES_BAR.change(address, next)),')
+    expect(page).toContain("onChip: (next) => goTo(DELIVERIES_BAR.view(address, next ?? 'all')),")
+    expect(page).toContain('filter: bar,')
+    const view = readFileSync(new URL('./view/DeliveriesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('filter={model.filter ?? null}')
+    expect(view).toContain('rows.length === 0 && !model.filter?.term')
+  })
+
+  it('every state and every field name of the bar has its words in both languages; no price, customer or brand field', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const say = t(locale)
+      for (const key of [...DOMAIN_STATES.map((state) => `state.${state}`), 'col.status', 'col.order']) expect(say(key), `${locale} ${key}`).not.toBe(key)
+    }
+    expect(PORTAL_SHIP_NOTICES_FILTERS.fields.map((field) => field.key)).toEqual(['state', 'order', 'expectedOn'])
+  })
+})
+
+describe('N33 F3 — the state chips ARE the bar’s state: one filter, one value in the address', () => {
+  const ORDER = '00000000-0000-4000-8000-000000000001'
+  const at = (query: string) => deliveriesAddressOf(new URLSearchParams(query))
+
+  it('an old `?state=` link opens with that state in the bar; a state in the bar wins over a `?state=` beside it', () => {
+    expect(at('state=DRAFT')).toEqual({ state: 'DRAFT', f: '' })
+    expect(DELIVERIES_BAR.term(at('state=DRAFT'))).toBe('state:DRAFT')
+    expect(DELIVERIES_BAR.term(at(`state=ANNOUNCED&f=order:${ORDER}`))).toBe(`order:${ORDER};state:ANNOUNCED`)
+    expect(at('state=DRAFT&f=state:CANCELLED')).toEqual({ state: 'all', f: 'state:CANCELLED' })
+    expect(at('state=NOT_A_STATE')).toEqual({ state: 'all', f: '' })
+    expect(chipOfAddress(at('state=DRAFT'))).toBe('DRAFT')
+  })
+
+  it('a chip picks the bar’s state (the bar’s states go), "All" takes it out; the other fields stay', () => {
+    expect(DELIVERIES_BAR.view({ state: 'all', f: `state:DRAFT,ANNOUNCED;order:${ORDER}` }, 'ANNOUNCED')).toEqual({ state: 'ANNOUNCED', f: `order:${ORDER}` })
+    expect(DELIVERIES_BAR.view({ state: 'DRAFT', f: `order:${ORDER}` }, 'all')).toEqual({ state: 'all', f: `order:${ORDER}` })
+  })
+
+  it('one state picked in the bar presses its chip; two stay in the bar with "All" pressed; none left: every notice', () => {
+    expect(DELIVERIES_BAR.change({ state: 'all', f: '' }, 'state:IN_TRANSIT')).toEqual({ state: 'IN_TRANSIT', f: '' })
+    expect(DELIVERIES_BAR.change({ state: 'DRAFT', f: '' }, `state:DRAFT;order:${ORDER}`)).toEqual({ state: 'DRAFT', f: `order:${ORDER}` })
+    expect(DELIVERIES_BAR.change({ state: 'DRAFT', f: '' }, 'state:DRAFT,CANCELLED')).toEqual({ state: 'all', f: 'state:DRAFT,CANCELLED' })
+    expect(DELIVERIES_BAR.change({ state: 'DRAFT', f: '' }, `order:${ORDER}`)).toEqual({ state: 'all', f: `order:${ORDER}` })
+    expect(chipOfAddress({ state: 'all', f: 'state:DRAFT,CANCELLED' })).toBeNull()
+  })
+})

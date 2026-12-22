@@ -1,7 +1,8 @@
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
+import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import {
   NO_INBOUND_DDT_WORDS,
   OPEN_REPAIR_STAGES,
@@ -14,11 +15,13 @@ import {
   type RepairStage,
 } from '@nexus/factory-domain/sales/repairs/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
-import { asDay, garmentOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
+import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
+import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 
 /**
  * Making a repair or an alteration (B-W2a-57; SAL-383 "Repair order from a case"; design returns.newRepair "Garment serial
@@ -92,6 +95,8 @@ export interface RepairPlan {
   readonly ownerId: string
   readonly internalNote: string | null
   readonly garment: GarmentFacts | null
+  /** FR-1: why our garment with this serial shows nothing to the person (its words name nobody). */
+  readonly garmentHidden: GarmentHidden | null
   readonly warnings: Issue[]
 }
 
@@ -104,13 +109,21 @@ export async function planGarment(
   partyId: string,
   problems: Issue[],
   warnings: Issue[],
-): Promise<{ serial: string | null; styleId: string | null; colourwayId: string | null; size: string | null; safetyCheckRequired: boolean; garment: GarmentFacts | null }> {
+  sight: Sight,
+  changed: { readonly serial: boolean; readonly styleId: boolean } = { serial: true, styleId: true },
+): Promise<{ serial: string | null; styleId: string | null; colourwayId: string | null; size: string | null; safetyCheckRequired: boolean; garment: GarmentFacts | null; hidden: GarmentHidden | null; namedStyleIds: readonly string[] }> {
   if (tooLong(asked.serial, REPAIR_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${REPAIR_LIMITS.serial} characters.` })
   if (tooLong(asked.size, REPAIR_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${REPAIR_LIMITS.size} characters.` })
-  const garment = await garmentOf(db, asked.serial)
-  if (asked.serial && !garment) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
+  // FR-1: our garment fills and links only what the person reaches (../service/store.ts garmentFor); else it is as typed.
+  const found = await garmentOf(db, asked.serial)
+  const seen = garmentFor(sight, found)
+  const garment = seen.garment
+  if (asked.serial && !found) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
+  if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
   if (garment && garment.partyId !== null && garment.partyId !== partyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made for another customer's order: check the label.` })
-  if (garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
+  // FR-1e (review R1): only when the serial or the style is new (a portal request keeps the item's style and the serial as read,
+  // which may not agree: a size alone must not be stopped by them).
+  if ((changed.serial || changed.styleId) && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
   const styleId = asked.styleId ?? garment?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
   const size = asked.size ?? garment?.size ?? null
@@ -124,8 +137,25 @@ export async function planGarment(
     }
   }
   if (!style) warnings.push({ path: 'body/styleId', message: UNKNOWN_STYLE_WORDS })
-  return { serial: asked.serial, styleId: style ? styleId : null, colourwayId: style ? colourwayId : null, size, safetyCheckRequired: safetyRequiredFor(style), garment }
+  return { serial: asked.serial, styleId: style ? styleId : null, colourwayId: style ? colourwayId : null, size, safetyCheckRequired: safetyRequiredFor(style), garment, hidden: seen.hidden, namedStyleIds: namedStylesOf(asked.styleId, found?.styleId) }
 }
+
+/**
+ * FR-1: the one-repair-per-garment stop, in words for the person: the open repair's number only when they may see it (its own
+ * company, site and customer, and its style's brand); else no number (it is another customer's).
+ */
+export async function openRepairWords(db: Reader, actor: Actor, serial: string, exceptId: string | null): Promise<string | null> {
+  const open = await db.repairOrder.findFirst({
+    where: { serial, stage: { in: [...OPEN_REPAIR_STAGES] }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { number: true, stage: true, companyId: true, siteId: true, partyId: true, style: { select: { brandPartyId: true } } },
+  })
+  if (!open) return null
+  const seen = can(actor, SALES_REPAIRS_VIEW, { companyId: open.companyId, siteId: open.siteId, partyId: open.partyId }) && (!open.style?.brandPartyId || can(actor, SALES_REPAIRS_VIEW, { partyId: open.style.brandPartyId }))
+  return seen ? `Repair ${open.number} is open for serial ${serial} (${stageWords(open.stage as RepairStage)}): one repair at a time per garment.` : OPEN_ELSEWHERE_WORDS
+}
+
+/** FR-1: the stop's words when the open repair is another customer's (as the portal's repairs-depth/request.ts says it). */
+export const OPEN_ELSEWHERE_WORDS = 'This garment is with us for a repair already.'
 
 /** The inbound DDT and arrival time as typed: problems at body/<at>/…. */
 function arrivalProblems(at: Date | null, number: string | null, date: BusinessDate | null, now: Date, path: string, problems: Issue[]): void {
@@ -134,6 +164,9 @@ function arrivalProblems(at: Date | null, number: string | null, date: BusinessD
   if (date && !number) problems.push({ path: `${path}/inboundDdtNumber`, message: "The customer's DDT number, with its date." })
   if (date && at && date > businessDate(at)) problems.push({ path: `${path}/inboundDdtDate`, message: "The customer's DDT is dated on or before the day the garment arrived." })
 }
+
+/** PR-1d: a person limited to other customers names a garment of a customer's private-label style (./access.ts officeRepair walls it). */
+export const WALLED_STYLE_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its repair."
 
 async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, now: Date): Promise<{ plan: RepairPlan | null; problems: Issue[]; conflicts: string[] }> {
   const problems: Issue[] = []
@@ -230,6 +263,7 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
 
   // The garment: what the body names, else the line's or the complaint's, checked against our serials.
   const lineStyle = line?.salesOrderLine ?? line?.invoiceLine?.salesOrderLine ?? null
+  const actor = actorOf(context)
   const garment = await planGarment(
     db,
     {
@@ -241,10 +275,17 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
     partyId,
     problems,
     warnings,
+    { actor, permission: SALES_REPAIRS_VIEW },
   )
-  if (garment.serial) {
-    const open = await db.repairOrder.findFirst({ where: { serial: garment.serial, stage: { in: [...OPEN_REPAIR_STAGES] } }, select: { number: true, stage: true } })
-    if (open) conflicts.push(`Repair ${open.number} is open for serial ${garment.serial} (${stageWords(open.stage as RepairStage)}): one repair at a time per garment.`)
+  // PR-1d (the brand wall, a hard stop): a garment of another customer's private-label style is repaired for a person who works for
+  // that customer (./access.ts officeRepair walls the record); the preview then shows no garment, its draft or its history.
+  // FR-1 (review B1): every style named — the body's, the line's or the complaint's, and the one the serial really is, also when
+  // garmentFor hid its facts (own collection: a warning, and on). A typed own style does not get a private-label serial past it.
+  const walled = !(await reachesStyleBrands(db, actor, SALES_REPAIRS_VIEW, garment.namedStyleIds))
+  if (walled) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
+  if (garment.serial && !walled) {
+    const words = await openRepairWords(db, actor, garment.serial, null)
+    if (words) conflicts.push(words)
   }
 
   const problem = blank(body.problem) ?? blank(line?.conditionNote) ?? blank(line?.reasonNote) ?? blank(complaint?.description) ?? null
@@ -303,6 +344,7 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
       ownerId,
       internalNote: blank(body.internalNote),
       garment: garment.garment,
+      garmentHidden: garment.hidden,
       warnings,
     },
     problems,
@@ -327,7 +369,8 @@ export async function previewRepair(caller: CommandCaller, body: CreateBody) {
     if (plan && !mayOn(context, SALES_REPAIRS_MANAGE, plan)) throw new NotFoundError('Customer not found.')
     const numbering = plan ? await client.numberSeries.findFirst({ where: { companyId: plan.companyId, kind: REPAIR_NUMBER_KIND, status: 'ACTIVE' }, select: { id: true } }) : null
     const all = [...problems, ...conflicts.map((message) => ({ path: 'conflict', message })), ...(plan && !numbering ? [{ path: 'company/numbering', message: 'The company has no active REPAIR number series: an administrator adds one under Numbering.' }] : [])]
-    const history = plan?.serial ? await client.repairOrder.findMany({ where: { serial: plan.serial }, select: { id: true, number: true, stage: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REPAIR_LIMITS.history }) : []
+    // FR-1: the serial's repairs the person may see (each its own customer), our garment's facts only when they reach it.
+    const history = plan?.serial ? await historyOf(client, actorOf(context), plan.serial, null) : []
     return {
       ok: plan !== null && all.length === 0,
       problems: all,
@@ -352,6 +395,7 @@ export async function previewRepair(caller: CommandCaller, body: CreateBody) {
           }
         : null,
       garment: plan?.garment ? { madeOn: plan.garment.madeOn, workOrderNumber: plan.garment.workOrderNumber, batchNumber: plan.garment.batchNumber, forThisCustomer: plan.garment.partyId === null || plan.garment.partyId === plan.partyId } : null,
+      garmentHidden: plan?.garmentHidden ?? null,
       history: history.map((row) => ({ id: row.id, number: row.number, stage: row.stage, createdAt: toUtcIso(row.createdAt) })),
     }
   })
@@ -395,8 +439,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
     // A serial found from the line or the complaint (not typed): its lock too, before the row is written.
     if (plan!.serial && plan!.serial !== serial) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.repair-serial', ${tenantId}::text, ${plan!.serial}::text), 0))`
-      const open = await tx.repairOrder.findFirst({ where: { serial: plan!.serial, stage: { in: [...OPEN_REPAIR_STAGES] } }, select: { number: true, stage: true } })
-      if (open) throw conflict([`Repair ${open.number} is open for serial ${plan!.serial} (${stageWords(open.stage as RepairStage)}): one repair at a time per garment.`])
+      const words = await openRepairWords(tx, actorOf(context), plan!.serial, null) // FR-1: no number of another customer's repair
+      if (words) throw conflict([words])
     }
     const p = plan!
     const id = newId()

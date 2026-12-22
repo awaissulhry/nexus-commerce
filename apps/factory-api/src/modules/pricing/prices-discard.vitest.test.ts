@@ -50,7 +50,7 @@ describe('owr-s4-23 — the office Prices read says who may delete each DRAFT ro
     expect(officeRead).toContain('return withLineWhere(withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), now)), await officeLineWhere(request, context, shownOrders(view, built), now), \'office\')' /* pin moved (owr-s4-f6, #2641) */)
     expect(between('export async function readPortalPrices(', 'export async function readOfficeNotEqual(')).not.toMatch(/[Dd]iscard/)
     expect(between('export async function notEqualCount(', 'function officeOf(')).not.toMatch(/[Dd]iscard/)
-    expect(between('export async function buildPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]iscard|createdById/)
+    expect(between('export async function readPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]iscard|createdById/)
     expect(between('export async function builtLineOf(', 'export function ownPriceProblem(')).not.toMatch(/[Dd]iscard/)
   })
 

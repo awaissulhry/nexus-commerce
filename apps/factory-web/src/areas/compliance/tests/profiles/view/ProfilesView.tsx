@@ -6,8 +6,9 @@ import { Download, Layers, MoreHorizontal, RefreshCw, Search, Send, X } from 'lu
 import { EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Tag } from '@nexus/ui/primitives'
-import { ITEM_KINDS } from '@nexus/factory-domain/product/materials/rules'
+import { MATERIAL_PROFILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { useT } from '../../../../../lib/i18n/provider'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { Freshness, NoAccess, NoticeBanner, PageHead } from '../../../../quality/_shared/parts'
@@ -16,7 +17,7 @@ import { DEPTH_NAMESPACE, DepthMessages } from '../../substances/frame/parts'
 import { ShortcutsDialog, useListWords } from '../../view/parts'
 import type { PageFrame } from '../../substances/frame/views'
 import type { ProfileList, ProfileRow } from '../api'
-import { gapKeys, materialHref, PROFILE_STATES, tannageKey, STATE_TONE, stateOf, toAsk, type ProfilesAddress, type ProfilesCan } from '../model'
+import { gapKeys, materialHref, tannageKey, STATE_TONE, stateOf, toAsk, type ProfilesAddress, type ProfilesCan } from '../model'
 
 export interface ProfilesViewModel {
   readonly prefix: string
@@ -161,39 +162,18 @@ function Profiles({ model, actions }: { model: ProfilesViewModel; actions?: Prof
   if (!can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
   const address = model.address
-  const filtered = address.state !== null || address.kind !== null || address.q.trim() !== ''
+  const searched = address.q.trim() !== ''
   const choose = (change: Partial<ProfilesAddress>) => actions?.onAddress?.(change)
   const counts = model.list.value?.counts ?? null
-  const stateItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('profile.stateHeading') },
-    { id: 'all', label: t('profile.allStates'), checked: address.state === null, onSelect: () => choose({ state: null }) },
-    ...PROFILE_STATES.map((state) => ({ id: state, label: counts ? t('profile.stateCount', { state: t(`state.${state}`), count: counts[state === 'NONE' ? 'none' : (state.toLowerCase() as 'incomplete' | 'complete' | 'blocked')] }) : t(`state.${state}`), checked: address.state === state, onSelect: () => choose({ state }) })),
-  ]
-  const kindItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('profile.kindHeading') },
-    { id: 'all', label: t('profile.allKinds'), checked: address.kind === null, onSelect: () => choose({ kind: null }) },
-    ...ITEM_KINDS.map((kind) => ({ id: kind, label: t(`materialKind.${kind}`), checked: address.kind === kind, onSelect: () => choose({ kind }) })),
-  ]
   const chip = (key: string, label: string, onRemove: () => void) => (
     <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
       {label} <X size={12} aria-hidden />
     </FilterChip>
   )
-  const tools = (
-    <>
-      <Menu label={t('profile.stateMenu', { state: address.state ? t(`state.${address.state}`) : t('profile.allStates') })} items={stateItems} />
-      <Menu label={t('profile.kindMenu', { kind: address.kind ? t(`materialKind.${address.kind}`) : t('profile.allKinds') })} items={kindItems} />
-      {filtered && (
-        <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          {address.state && chip('state', t(`state.${address.state}`), () => choose({ state: null }))}
-          {address.kind && chip('kind', t(`materialKind.${address.kind}`), () => choose({ kind: null }))}
-          {address.q.trim() !== '' && chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
-          <Button size="sm" variant="quiet" onClick={() => choose({ state: null, kind: null, q: '' })}>
-            {t('list.clearAll')}
-          </Button>
-        </span>
-      )}
-    </>
+  const tools = searched && (
+    <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
+      {chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
+    </span>
   )
   const askable = selectedRows.filter((row) => toAsk(row).length > 0)
   const askHeld = !can.ask ? t('held.manage') : !model.online ? t('held.offline') : null
@@ -220,8 +200,8 @@ function Profiles({ model, actions }: { model: ProfilesViewModel; actions?: Prof
   const state = model.list.problem ? (
     <EmptyState title={t('list.failedTitle')} description={q(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{q('common.retry')}</Button>} />
   ) : model.list.value !== null && rows.length === 0 ? (
-    filtered ? (
-      <EmptyState title={t('list.noMatch')} action={<Button size="sm" onClick={() => choose({ state: null, kind: null, q: '' })}>{t('list.clearAll')}</Button>} />
+    address.f ? undefined : searched ? (
+      <EmptyState title={t('list.noMatch')} action={<Button size="sm" onClick={() => choose({ q: '' })}>{t('list.clearAll')}</Button>} />
     ) : (
       <EmptyState icon={<Layers size={24} aria-hidden />} title={t('profile.empty.title')} description={t('profile.empty.body')} />
     )
@@ -251,6 +231,7 @@ function Profiles({ model, actions }: { model: ProfilesViewModel; actions?: Prof
         count={counts ? t('profile.count', { count: rows.length, total: counts.materials }) : t('profile.countPlain', { count: rows.length })}
         search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('profile.search')} placeholder={t('profile.search')} value={address.q} onChange={(event) => choose({ q: event.target.value })} />}
         tools={tools}
+        filter={listFilter(MATERIAL_PROFILE_FILTERS, { term: address.f, onTerm: (f) => choose({ f }), words: { materialKind: (value) => t(`materialKind.${value}`), state: (value) => t(`state.${value}`) } })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}

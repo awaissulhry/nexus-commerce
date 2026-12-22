@@ -123,14 +123,14 @@ export function invitationReadProblem(error: ApiError): 'link-invalid' | 'rateLi
   return error.kind === 'rate_limited' ? 'rateLimited' : 'unavailable'
 }
 
-/** The office addresses a sign-in may return to: a company's pages, a tech pack. */
-const OFFICE_PATHS = ['/w/', '/tech-pack/'] as const
+/** The office addresses a sign-in may return to: a company's pages, a tech pack, the box a label's QR names. */
+const OFFICE_PATHS = ['/w/', '/tech-pack/', '/box/'] as const
 const HERE = 'https://office.invalid'
 
 /**
  * Glitch hunt B25 (design shell.signin: back to "the deep link that sent the person here"): the office page a signed-out
  * person asked for, carried as `/sign-in?next=<path + query>`. Only an office address of this site: one leading `/`
- * (never `//`), no scheme, no backslash, no control character, under `/w/<company>` or a tech pack. Null for anything
+ * (never `//`), no scheme, no backslash, no control character, under `/w/<company>`, a tech pack or a box. Null for anything
  * else: the session then opens where it always does.
  */
 export function officeNext(value: string | null | undefined): string | null {

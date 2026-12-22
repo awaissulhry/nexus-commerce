@@ -21,6 +21,7 @@ import { readFromStore } from '../../../record-panels/store'
  *   GET  /portal/production[?chip&q]            My production: its orders in production in ITS order (Urgent by its own
  *                                               order, then Regular by the day sent), the chips with counts, "2 of 3 urgent
  *                                               used" (its own open orders only), every row (no page, no cut)
+ *   GET  /portal/production/board[?chip&q]      N20: the same orders as a board (lanes by department, or by plain stage)
  *   GET  /portal/production?format=csv          "Export": the same rows as a file the server writes in its own scope
  *   GET  /portal/production/:orderId            one order's production (order › Overview), by its level
  *   GET  /portal/production/:orderId/quality    F-PR-12c: the quality of its own goods (level Quality & photos), + its report PDF
@@ -159,8 +160,33 @@ export const productionListSchema = z.object({
 })
 export type ProductionList = z.infer<typeof productionListSchema>
 
-export const fetchProduction = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null }, signal?: AbortSignal): Promise<ProductionList> =>
-  api.get('/portal/production', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: productionListSchema, signal })
+/** `f`: the filter bar (N33), one term for the List, the Board and the file. */
+export const fetchProduction = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<ProductionList> =>
+  api.get('/portal/production', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined }, schema: productionListSchema, signal })
+
+// ---- N20 (owner round 2026-12-17, session 6): GET /portal/production/board — the list's own answer and its lanes
+const boardLane = z.object({
+  key: z.string(),
+  /** A plain stage's lane (level Status: the five; else Ready to ship); null: a department's. */
+  stage: z.object({ code: z.enum(BRAND_STAGES), words }).nullable(),
+  department: z.object({ name: words, shortName: words, tone: z.string(), icon: z.string() }).nullable(),
+  /** Its own orders with pieces here (`orderId`: a row of `items`); `pieces` null: the level shares no count. */
+  cards: z.array(z.object({ orderId: z.string(), pieces: z.number().nullable() })),
+})
+export type ProductionBoardLane = z.infer<typeof boardLane>
+
+export const productionBoardSchema = productionListSchema.extend({
+  lanes: z.array(boardLane),
+  /** The orders of `items` in no lane. */
+  unplaced: z.array(z.string()),
+  /** The board does not hold every piece (one order has more work than a board counts). */
+  more: z.boolean(),
+})
+export type ProductionBoard = z.infer<typeof productionBoardSchema>
+
+export const fetchProductionBoard = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<ProductionBoard> =>
+  api.get('/portal/production/board', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined }, schema: productionBoardSchema, signal })
+// ---- end N20
 
 /**
  * "Export": every own row of the chip and search, as the server writes it (its scope, the person's language). F-PR-23a: the bulk
@@ -168,13 +194,13 @@ export const fetchProduction = (api: ApiClient, query: { chip?: ProductionChip |
  */
 export async function downloadProduction(
   api: ApiClient,
-  query: { chip: ProductionChip | null; q: string | null; locale: 'it' | 'en'; orderIds?: readonly string[] },
+  query: { chip: ProductionChip | null; q: string | null; f?: string | null; locale: 'it' | 'en'; orderIds?: readonly string[] },
 ): Promise<{ bytes: Uint8Array; fileName: string | null; contentType: string }> {
   let disposition: string | null = null
   let contentType = 'text/csv;charset=utf-8'
   const picked = query.orderIds && query.orderIds.length > 0 ? query.orderIds.join(',') : undefined
   const bytes = await api.bytes('/portal/production', {
-    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, format: 'csv', locale: query.locale, orderIds: picked },
+    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, format: 'csv', locale: query.locale, orderIds: picked },
     onHeaders: (headers) => {
       disposition = headers.get('content-disposition')
       contentType = headers.get('content-type') ?? contentType

@@ -294,6 +294,31 @@ describe('the teams board of a site', () => {
   })
 })
 
+describe('N33: the filter bar of the teams board', () => {
+  const board = (who: string, f?: string) => ok(who, 'GET', `/production/teams/board?siteId=${T.siteA1}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`)
+  const ordersOf = (answer: Json): string[] => answer.columns.flatMap((column: Json) => column.orders.map((order: Json) => order.orderId))
+
+  it('narrows the orders, never the teams, their load or the whole numbers; an order of two teams stays under both', async () => {
+    const [together, waiting] = [await anotherOrder(), await anotherOrder()]
+    const [one, two] = [await newTeam(`T-${run}-F1`), await newTeam(`T-${run}-F2`)]
+    await ok('manager', 'PUT', `/production/orders/${together}/teams`, { version: 1, rows: [{ teamId: one, inCharge: true, basketShare: null }, { teamId: two, inCharge: false, basketShare: null }] })
+    const all = await board('manager')
+    expect(ordersOf(all)).toEqual(expect.arrayContaining([together, waiting]))
+    const found = await board('manager', `team:${one}`)
+    expect(ordersOf(found)).toEqual([together, together])
+    expect(found.counts).toEqual(all.counts)
+    expect(found.columns.map((column: Json) => [column.team?.id ?? null, column.load, column.marks])).toEqual(all.columns.map((column: Json) => [column.team?.id ?? null, column.load, column.marks]))
+    expect(ordersOf(await board('manager', `order:${waiting}`))).toEqual([waiting])
+    expect((await call('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}&f=worker:X`)).statusCode).toBe(400)
+  })
+
+  it('a filter opens nothing: what a person of another company does not see, no filter shows', async () => {
+    const orderId = await anotherOrder()
+    const answer = await call('companyB', 'GET', `/production/teams/board?siteId=${T.siteA1}&f=order:${orderId}`)
+    expect(answer.statusCode === 200 ? ordersOf(answer.json()) : []).toEqual([])
+  })
+})
+
 // ── gh-b-27 (glitch hunt 12-07): the office menu's Teams number had no live change to read again on ──
 /**
  * Each PUT of an order's teams writes production.order_teams_changed in its command (the outbox): the order, its customer, by hand.

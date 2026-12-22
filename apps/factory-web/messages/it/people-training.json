@@ -130,12 +130,6 @@
     "noneFiltered": "Nessun corso corrisponde",
     "search": "Cerca corso o codice",
     "standard": "Parti dall'elenco standard",
-    "status": {
-      "ACTIVE": "Attivi",
-      "ARCHIVED": "Archiviati",
-      "all": "Tutti"
-    },
-    "statusFilter": "Quali corsi",
     "title": "Catalogo corsi"
   },
   "done": {
@@ -238,12 +232,10 @@
     "search": "Cerca persona o compito",
     "title": "Registro addestramento",
     "view": {
-      "all": "Tutte",
       "signed": "Firmate",
       "unsigned": "Da firmare",
       "voided": "Annullate"
-    },
-    "viewFilter": "Quali voci"
+    }
   },
   "entry": {
     "add": "Aggiungi voce",
@@ -484,7 +476,12 @@
     "overdue_other": "{count} in ritardo",
     "title": "Chi deve fare cosa",
     "within_one": "entro {count} giorno",
-    "within_other": "entro {count} giorni"
+    "within_other": "entro {count} giorni",
+    "state": {
+      "DUE": "Da fare",
+      "MET": "Fatto",
+      "OVERDUE": "In ritardo"
+    }
   },
   "pdf": {
     "en": "English",

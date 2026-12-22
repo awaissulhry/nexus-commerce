@@ -1,5 +1,7 @@
 import { SKILL_LEVELS, SKILL_REFUSALS, type SkillLevel } from '@nexus/factory-domain/people/skills/rules'
+import { SKILL_MATRIX_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { fieldOf, problemOf, type Words } from '../_shared/model'
 import type { AuthorisationCell, CellHistory, LevelBody, LevelCell, Matrix, MatrixClass, MatrixRow, Skill, TraineeState } from './api'
 import type { CourseRef, DueCellValue } from './training/api'
@@ -48,10 +50,16 @@ export interface SkillsAddress {
   tile: SkillTile | null
   show: Show
   sort: Sort
+  /** Older links: one line, one team. They show in the filter bar and leave with its first change. */
   lineId: string | null
   teamId: string | null
   q: string
+  /** N33: the filter bar's term. */
+  f: string
 }
+
+/** The matrix's filter bar: its tiles count under it, so a filter never leaves a tile that opens nothing. */
+export const SKILLS_BAR = addressBar<typeof SKILL_MATRIX_FILTERS, SkillsAddress>(SKILL_MATRIX_FILTERS, { older: { line: (address) => address.lineId, team: (address) => address.teamId }, cleared: { lineId: null, teamId: null } })
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null | undefined, fallback: T): T => ((values as readonly string[]).includes(value ?? '') ? (value as T) : fallback)
 
@@ -64,25 +72,27 @@ export function skillsAddressOf(params: URLSearchParams | null): SkillsAddress {
     lineId: params?.get('line') || null,
     teamId: params?.get('team') || null,
     q: params?.get('q')?.slice(0, 80) ?? '',
+    f: termOfAddress(params),
   }
 }
 
 /** The address terms of a state (defaults left out); other terms (`mode`, `view`) are kept. */
 export function skillsAddressText(address: SkillsAddress, keep?: URLSearchParams | null): string {
   const terms = new URLSearchParams()
-  for (const [name, value] of keep?.entries() ?? []) if (!['tile', 'show', 'sort', 'line', 'team', 'q'].includes(name)) terms.set(name, value)
+  for (const [name, value] of keep?.entries() ?? []) if (!['tile', 'show', 'sort', 'line', 'team', 'q', 'f'].includes(name)) terms.set(name, value)
   if (address.tile) terms.set('tile', address.tile)
   if (address.show !== 'ALL') terms.set('show', address.show)
   if (address.sort !== 'TEAM') terms.set('sort', address.sort)
   if (address.lineId) terms.set('line', address.lineId)
   if (address.teamId) terms.set('team', address.teamId)
   if (address.q.trim()) terms.set('q', address.q.trim())
+  if (address.f) terms.set('f', address.f)
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
 
 /** A narrowed view: an empty answer says "nothing matches", not "add your people". */
-export const isNarrowed = (address: SkillsAddress): boolean => address.tile !== null || address.lineId !== null || address.teamId !== null || address.q.trim() !== ''
+export const isNarrowed = (address: SkillsAddress): boolean => address.tile !== null || SKILLS_BAR.term(address) !== '' || address.q.trim() !== ''
 
 // ---- the matrix --------------------------------------------------------------------------------------------------------------
 
@@ -111,22 +121,6 @@ export function tileValue(tiles: Matrix['tiles'], tile: SkillTile): number | nul
       return tiles.languageNotChecked
   }
 }
-
-/** The lines and teams of the rows read, for the toolbar's choices. */
-export function placesOf(rows: readonly MatrixRow[]): { lines: { id: string; label: string }[]; teams: { id: string; label: string }[] } {
-  const lines = new Map<string, string>()
-  const teams = new Map<string, string>()
-  for (const row of rows) {
-    if (row.line) lines.set(row.line.id, `${row.line.code} · ${row.line.name}`)
-    if (row.team) teams.set(row.team.id, `${row.team.code} · ${row.team.name}`)
-  }
-  const sorted = (map: Map<string, string>) => [...map].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label))
-  return { lines: sorted(lines), teams: sorted(teams) }
-}
-
-/** The rows of the chosen line and team, as each row shows them (its team's line, else its home line). */
-export const rowsShown = (rows: readonly MatrixRow[], address: Pick<SkillsAddress, 'lineId' | 'teamId'>): MatrixRow[] =>
-  rows.filter((row) => (!address.lineId || row.line?.id === address.lineId) && (!address.teamId || row.team?.id === address.teamId))
 
 /** "L1 › T1": the row's place; said on the first row of each group when the list goes by team. */
 export const groupOf = (row: Pick<MatrixRow, 'line' | 'team'>): string => [row.line?.code, row.team?.code].filter(Boolean).join(' › ')

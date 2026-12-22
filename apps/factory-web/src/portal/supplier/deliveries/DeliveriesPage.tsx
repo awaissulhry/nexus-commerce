@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { listFilter } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { NotInAccessHere, saveText, useOffline } from '../orders/parts'
-import { cancelNotice, fetchNotices, isNoticeState, type NoticeRow, type NoticeState, type NoticesRead } from './api'
+import { cancelNotice, fetchNotices, type NoticeRow, type NoticeState, type NoticesRead } from './api'
 import { listBandOf } from './band'
-import { cancelHeld, listQuery, noticesCsv, NS, problemOf, rowHref, writeHeld } from './model'
+import { cancelHeld, chipOfAddress, DELIVERIES_BAR, deliveriesAddressOf, listQuery, noticesCsv, NS, problemOf, rowHref, writeHeld, type DeliveriesAddress } from './model'
 import { DeliveriesListView } from './view/DeliveriesListView'
 import type { CancelModel } from './view/Dialogs'
 import { useDeliveryWords } from './words'
@@ -37,9 +39,12 @@ function DeliveriesContainer() {
   const words = useDeliveryWords()
   const { t, locale } = words
   const offline = useOffline()
-  const stateParam = search?.get('state') ?? null
-  const chip: NoticeState | null = isNoticeState(stateParam) ? stateParam : null
+  // N33 F3: one filter — the state chip IS the bar's one state (`?state=`, old links too); the rest of the bar is `?f=`. The server
+  // keeps the notices by both and counts each state under the rest of the bar.
+  const address = deliveriesAddressOf(search)
+  const chip: NoticeState | null = chipOfAddress(address)
   const q = search?.get('q') ?? ''
+  const f = address.f
   const allowed = frame.me.permissions.includes('portal.shipNotices.view')
 
   const [read, setRead] = useState<NoticesRead | null>(null)
@@ -55,7 +60,7 @@ function DeliveriesContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const next = await fetchNotices(api, { state: chip, q }, control.signal)
+      const next = await fetchNotices(api, { state: chip, q, f }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setState('ready')
@@ -65,7 +70,7 @@ function DeliveriesContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, chip, q])
+  }, [api, chip, q, f])
 
   useEffect(() => {
     if (!allowed) return
@@ -81,7 +86,18 @@ function DeliveriesContainer() {
 
   if (!allowed || state === 'forbidden') return <NotInAccessHere />
 
-  const go = (nextState: NoticeState | null, nextQ: string) => router.replace(`${pathname}${listQuery(nextState, nextQ)}`, { scroll: false })
+  const go = (nextState: NoticeState | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextState, nextQ, nextF)}`, { scroll: false })
+  const goTo = (next: Partial<DeliveriesAddress>) => {
+    const to = { ...address, ...next }
+    go(chipOfAddress(to), q, to.f)
+  }
+  // N33 F3: the bar above the notices (its orders are this supplier's own); a state picked there is its chip, and the other way round.
+  const bar = listFilter(PORTAL_SHIP_NOTICES_FILTERS, {
+    term: DELIVERIES_BAR.term(address),
+    onTerm: (next) => goTo(DELIVERIES_BAR.change(address, next)),
+    words: { state: (value) => t(`state.${value}`) },
+    labels: { state: t('col.status'), order: t('col.order') },
+  })
   const rows = read?.items ?? []
 
   const openCancel = (row: NoticeRow) => {
@@ -117,6 +133,7 @@ function DeliveriesContainer() {
         read,
         chip,
         q,
+        filter: bar,
         prefix: frame.prefix,
         selected,
         facts: { preview: frame.me.preview, offline },
@@ -125,7 +142,7 @@ function DeliveriesContainer() {
         updates,
       }}
       actions={{
-        onChip: (next) => go(next, q),
+        onChip: (next) => goTo(DELIVERIES_BAR.view(address, next ?? 'all')),
         onSearch: (next) => go(chip, next),
         onSelect: setSelected,
         onOpen: (row) => router.push(rowHref(frame.prefix, row)),

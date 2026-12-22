@@ -39,7 +39,8 @@
     "empty": {
       "title": "Ancora nessun lotto",
       "body": "I ricevimenti di pelle e di componenti DPI portano qui i loro lotti. Un lotto che richiede la prova del cromo VI resta in quarantena finché non se ne registra il risultato."
-    }
+    },
+    "moreFailed": "Non è stato possibile leggere altri lotti. Riprova."
   },
   "noAccess": {
     "title": "Test e sostanze non è aperto al tuo ruolo",
@@ -63,8 +64,7 @@
     "failed": "Cr VI non superato",
     "failedHint": "Pari o oltre il limite, non ancora scartati",
     "released": "Rilasciati",
-    "releasedHint": "Giacenza utilizzabile (letti gli ultimi {max})",
-    "atLeast": "{count}+",
+    "releasedHint": "Giacenza utilizzabile",
     "unknown": "Non è stato possibile contare"
   },
   "status": {
@@ -171,8 +171,7 @@
     "rejectState": "Si scarta solo un lotto in quarantena o bloccato.",
     "blockState": "Si blocca solo un lotto rilasciato.",
     "noHold": "Non c’è un blocco di chi ha ricevuto da togliere.",
-    "holdOwn": "Hai messo tu questo blocco al ricevimento: lo toglie un’altra persona della qualità.",
-    "listMax": "Si leggono al massimo {max} lotti alla volta: cerca per codice o scegli una vista."
+    "holdOwn": "Hai messo tu questo blocco al ricevimento: lo toglie un’altra persona della qualità."
   },
   "record": {
     "back": "Test e sostanze",
@@ -444,7 +443,9 @@
     "registerOpened": "Aperta la voce {reference} del registro DPI per i capi fatti con questo lotto",
     "registerNone": "Nessuna voce del registro DPI è stata aperta:",
     "blocked_one": "Bloccato. Era andato in {count} ordine di produzione:",
-    "blocked_other": "Bloccato. Era andato in {count} ordini di produzione:"
+    "blocked_other": "Bloccato. Era andato in {count} ordini di produzione:",
+    "blockedOthers": "Bloccato. Era andato in ordini di produzione di altri clienti: non mostrati.",
+    "otherCustomers": "È andato anche in ordini di produzione di altri clienti: non mostrati."
   },
   "done": {
     "resultPass": "Risultato salvato: il lotto {code} supera la prova del cromo VI.",

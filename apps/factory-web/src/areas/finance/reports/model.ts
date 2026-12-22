@@ -1,11 +1,13 @@
 import { isApiError } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
+import { STOCK_VALUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { VALUATION_CATEGORIES, type CompanyMethod, type LayerKey, type Valuation, type ValuationCategory, type ValuationRow } from './api'
 
 /**
  * Finance › Reports › Stock valuation (SCR-239): the pure rules — who may see what (the stock with inventory.stock.view,
- * its values only with the cost grain), the page's address (`?asOf=&site=&category=&q=&group=`), the rows' order (by
+ * its values only with the cost grain), the page's address (`?asOf=&f=&q=&group=`), the rows' order (by
  * category, then item, lot and site), where a row opens (its lot, its work order), the key "How this lot is valued"
  * reads, the method in words (the costing method is the accountant's and UNDECIDED until chosen), the CSV of a view,
  * and the API's errors and live events in this page's terms. No fetching, no React: the tests hold them.
@@ -38,8 +40,8 @@ export function reportsCanOf(permissions: readonly string[]): ReportsCan {
 export interface ValuationAddress {
   /** The day valued at (YYYY-MM-DD); null: today, every move so far. */
   readonly asOf: string | null
-  readonly site: string | null
-  readonly category: ValuationCategory | null
+  /** N33: the filter bar's term (STOCK_VALUE_FILTERS). The older links' `site` and `category` are read into it. */
+  readonly f: string
   readonly q: string | null
   /** Rows grouped by category (the default) or one list by item. */
   readonly group: boolean
@@ -55,8 +57,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
   const q = params?.get('q')?.trim() ?? ''
   return {
     asOf: asOf && DAY.test(asOf) ? asOf : null,
-    site: site && UUID.test(site) ? site : null,
-    category: (VALUATION_CATEGORIES as readonly string[]).includes(category ?? '') ? (category as ValuationCategory) : null,
+    f: withOlder(STOCK_VALUE_FILTERS, termOfAddress(params), { site: site && UUID.test(site) ? site : null, category: (VALUATION_CATEGORIES as readonly string[]).includes(category ?? '') ? category : null }),
     q: q.length > 0 ? q.slice(0, 100) : null,
     group: params?.get('group') !== '0',
   }
@@ -65,8 +66,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
 function queryString(address: ValuationAddress): string {
   const query = new URLSearchParams()
   if (address.asOf) query.set('asOf', address.asOf)
-  if (address.site) query.set('site', address.site)
-  if (address.category) query.set('category', address.category)
+  if (address.f) query.set('f', address.f)
   if (address.q) query.set('q', address.q)
   if (!address.group) query.set('group', '0')
   const qs = query.toString()
@@ -140,7 +140,7 @@ export function decimalText(value: string | null | undefined, locale: Locale, ma
 /** Minor units with the currency (`1.234,50 €`); '—' when unknown. */
 export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (!currency) return formatBareMoney(minor / 100, locale) // N18: noted, so the eye hides it
   return formatNumber(minor / 100, locale, { style: 'currency', currency })
 }
 

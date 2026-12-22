@@ -18,7 +18,10 @@
     "changeSent": "La vostra richiesta di modifica è stata inviata. Rispondiamo qui e via e-mail.",
     "cancelSent": "La vostra richiesta di annullamento è stata inviata. Rispondiamo qui e via e-mail.",
     "withdrawn": "La vostra richiesta è stata ritirata.",
-    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine."
+    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine.",
+    "asked": "Chiesto: ce l’ha la fabbrica. Risponde qui e per e-mail.",
+    "askedAgain": "Chiesto di nuovo: ce l’ha la fabbrica.",
+    "lineTakenBack": "Ritirata. La trovate sotto “Tolte”, dove potete chiederla di nuovo."
   },
   "noAccess": {
     "title": "Questa pagina non fa parte del vostro accesso",
@@ -35,7 +38,7 @@
     "back": "Ordini"
   },
   "keys": {
-    "search": "Cerca nei vostri ordini",
+    "search": "Cercate nei vostri ordini",
     "open": "Apri l’ordine",
     "rows": "Ordine successivo / precedente",
     "orders": "Ordine successivo / precedente dell’elenco",
@@ -52,7 +55,7 @@
     "title": "Ordini e richieste",
     "label": "I vostri ordini e richieste",
     "fileName": "ordini",
-    "search": "Cerca nei vostri ordini",
+    "search": "Cercate nei vostri ordini",
     "searchHint": "Vs. ordine, numero, modello o richiesta…",
     "count_one": "{count} ordine o richiesta",
     "count_other": "{count} ordini e richieste",
@@ -111,12 +114,11 @@
   "record": {
     "missing": "Ordine non trovato",
     "missingBody": "Non è uno dei vostri ordini, o non esiste più.",
-    "toList": "Torna ai vostri ordini",
+    "toList": "Tornate ai vostri ordini",
     "failed": "Non è stato possibile leggere l’ordine",
     "failedBody": "Non è cambiato nulla. Riprovate tra poco.",
     "titleRef": "Il vostro ordine {ref}",
     "titleNone": "Il vostro ordine",
-    "noSubject": "Nuovo ordine",
     "refNone": "questo ordine"
   },
   "tabs": {
@@ -167,6 +169,13 @@
     "lines": "Righe {lines}",
     "fee": "Penale {fee}",
     "cell": "Riga {seq} · {size}: {old} → {new}",
+    "part": {
+      "COLOUR": "Riga {seq} · colore: {old} → {new}",
+      "NOTE": "Riga {seq} · nota: {old} → {new}",
+      "MATERIAL": "Riga {seq} · materiale: {old} → {new}",
+      "DELIVER": "Riga {seq} · consegna a: {old} → {new}",
+      "asOrder": "come l’ordine"
+    },
     "date": "Desiderato entro il {date}",
     "shipTo": "Consegna a {address}",
     "note": "La vostra nota: {note}",
@@ -315,8 +324,7 @@
     "sizesTitle": "Taglie di ogni riga",
     "sizesOf": "Riga {seq} · {style} {colour}",
     "reorder": "Riordina questa riga",
-    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento.",
-    "sizesRefused": "Taglie: scrivete ogni taglia e i suoi pezzi, come 50 × 2 · 52 × 3."
+    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento."
   },
   "sizes": {
     "size": "Taglia",
@@ -343,6 +351,7 @@
     "copy": "Copia",
     "copied": "Copiato",
     "copyOf": "Copia il numero di tracciamento {number}",
+    "copyNotCopied": "Il browser non ha copiato il numero di tracciamento. Eccolo: {number}",
     "track": "Segui sul sito del corriere",
     "copyLink": "Copia il link di tracciamento",
     "linkCopied": "Link copiato",
@@ -350,7 +359,9 @@
     "copyLinkHint": "La nostra pagina di tracciamento, da inoltrare a chi riceve la merce.",
     "copyLinkFailed": "Il link di tracciamento non è stato creato: riprovate.",
     "copyLinkPreview": "Un'anteprima non crea link.",
+    "copyLinkHidden": "Gli indirizzi sono nascosti dal vostro Admin: chiedete di condividerli con i designer.",
     "copyLinkTooMany": "I link di questa spedizione sono già stati copiati: inoltrate uno di quelli.",
+    "copyLinkNotCopied": "Il link è pronto, ma il browser non l’ha copiato. Eccolo: {url}",
     "typed": {
       "noLive": "Nessun tracciamento in tempo reale",
       "track": "Segui ›",
@@ -427,7 +438,7 @@
     "lineFee": "penale {fee}",
     "fee": "Penale {fee}",
     "reason": "Motivo",
-    "reasonPick": "Scegli un motivo",
+    "reasonPick": "Scegliete un motivo",
     "note": "Nota",
     "noteHint": "Qualcosa che dobbiamo sapere (facoltativo).",
     "noteNeeded": "Scriveteci qualche parola: questo motivo lo richiede.",
@@ -882,7 +893,7 @@
     "unit": "Il vostro prezzo unitario per la riga {seq}",
     "note": "Nota (facoltativa)",
     "noteHint": "Accompagna i prezzi che cambiate; la fabbrica la legge insieme a loro.",
-    "save": "Salva i vostri prezzi",
+    "save": "Salvate i vostri prezzi",
     "saving": "Salvataggio…",
     "saved": "I vostri prezzi sono salvati.",
     "problem": "Un prezzo da 0 in su, con al massimo 6 decimali.",
@@ -976,6 +987,7 @@
       "delivery": "Consegna",
       "notDecided": "Non ancora deciso",
       "notChosen": "Non ancora scelta",
+      "hiddenByAdmin": "Nascosto dal vostro Admin",
       "way": {
         "ALONE": "Da solo, nella sua scatola",
         "TOGETHER": "Insieme ad altri ordini",
@@ -988,22 +1000,13 @@
       "deliverDirectly": "La fabbrica consegna direttamente: {line}"
     },
     "lines": {
-      "madeToMeasure": "Su misura",
       "inWords": "Con le vostre parole",
       "lineName": "Riga {seq} · {product}",
       "noMaterial": "Materiale non deciso",
-      "materialOpen": "Materiale: non deciso",
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
       "lines_one": "{count} riga",
-      "lines_other": "{count} righe",
-      "charges_one": "{count} costo extra",
-      "charges_other": "{count} costi extra",
-      "promised": "promesso",
-      "total": "totale",
-      "addColumn": "Aggiungete una colonna…",
-      "columnsN": "Colonne · {count}…",
-      "afterConfirm": "Dopo la conferma una modifica è una richiesta"
+      "lines_other": "{count} righe"
     },
     "mock": {
       "of": "{at} di {count}",
@@ -1034,6 +1037,7 @@
     "progress": {
       "title": "Avanzamento per riga",
       "all": "Tutte le righe",
+      "allCount": "Tutte le {count} righe",
       "picture": "Immagine",
       "piece": "Pezzo",
       "whereItIs": "Dove si trova",
@@ -1050,6 +1054,7 @@
       "nothing": "Niente in attesa.",
       "onYou": "In attesa di voi",
       "onFactory": "In attesa della fabbrica",
+      "also": "Altre cose aperte",
       "answered": "Con risposta",
       "approval": "{what} aspetta la vostra risposta",
       "design": "Il disegno aspetta la vostra approvazione",
@@ -1099,7 +1104,9 @@
       "title": "Cosa pagate",
       "info": "Quanto costa l'ordine e cosa è pagato. Solo chi vede i prezzi legge gli importi.",
       "money": "Pagamenti",
-      "total": "Totale della fabbrica",
+      "total": "Totale dell'ordine",
+      "cancelled": "pezzi annullati − {amount}",
+      "cancelledCharges": "costi extra annullati − {amount}",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
       "vatLater": "L’IVA sarà aggiunta in seguito",
@@ -1138,11 +1145,15 @@
     "totals": {
       "title": "Totali",
       "info": "La somma delle righe e dei costi extra.",
-      "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "pieces": "Pezzi",
+      "ordered_one": "{count} ordinato",
+      "ordered_other": "{count} ordinati",
       "lines": "Righe",
       "charges": "Costi extra",
-      "total": "Totale"
+      "total": "Totale",
+      "cancelled": "Pezzi annullati",
+      "cancelledCharges": "Costi extra annullati",
+      "net": "Importi senza IVA."
     },
     "linked": {
       "title": "Record collegati",
@@ -1161,15 +1172,6 @@
       "quality": "Controllo qualità",
       "packed": "Imballato",
       "shipped": "Spedito"
-    },
-    "written": {
-      "title": "L'ordine come è stato scritto",
-      "info": "Cosa avete scritto quando avete inviato l'ordine: il testo, le righe con le vostre parole e i file.",
-      "lines": "Le righe con le vostre parole",
-      "line": "Riga {seq}",
-      "files": "I file che avete inviato",
-      "remakeTip": "Aprite l'ordine di cui è un rifacimento",
-      "noText": "Nessun testo. Solo un oggetto."
     }
   },
   "book": {
@@ -1202,5 +1204,16 @@
       "APPROVED": "Grazie. Il designer è avvisato.",
       "REFUSED": "Il designer ha la vostra richiesta di modifica."
     }
+  },
+  "bar": {
+    "kind": {
+      "DRAFT": "Bozza"
+    },
+    "requestState": "Richiesta: {state}",
+    "waits": {
+      "you": "Voi",
+      "other": "Noi"
+    },
+    "needsYou": "Attende la vostra risposta"
   }
 }

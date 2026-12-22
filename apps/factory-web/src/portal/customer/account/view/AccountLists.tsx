@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Archive, MapPin, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Lock, MapPin, Plus } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useT } from '../../../../lib/i18n/provider'
@@ -23,6 +23,8 @@ import { defaultHeld, removeHeld, type AddressRow } from '../model'
 export interface AddressesModel {
   state: CardState
   rows: readonly (AddressRow & { addedWords: string; checkedWords: string | null })[]
+  /** N22 (session 6): the brand's Admin hides the addresses from this reader: the card says so, not "no addresses yet". */
+  hidden?: boolean
   canManage: boolean
   selected: readonly string[]
   readOnly: boolean
@@ -67,34 +69,33 @@ export function AddressesSection({ model, slow, actions }: { model: AddressesMod
           {data.reason ? <span className="fw-pacc-muted">{t('addresses.reason', { reason: data.reason })}</span> : data.checkedWords ? <span className="fw-pacc-muted">{data.checkedWords}</span> : null}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<AddressLine>) => {
-      if (!data) return null
-      const asDefault = defaultHeld(data)
-      const remove = removeHeld(data)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('addresses.rowMenu', { name: data.name ?? data.line }) }}
-          items={[
-            { id: 'default', label: t('addresses.makeDefault'), disabled: asDefault !== null, ...(asDefault ? { description: t(asDefault) } : {}), onSelect: () => actions?.onDefault?.(data) },
-            { id: 'remove', label: t('addresses.remove'), tone: 'danger', disabled: remove !== null, ...(remove ? { description: t(remove) } : {}), onSelect: () => actions?.onRemove?.([data]) },
-          ]}
-        />
-      )
-    }
     const list: ColDef<AddressLine>[] = [
       { colId: 'address', headerName: t('addresses.col.address'), minWidth: 260, flex: 2, valueGetter: (params) => (params.data ? [params.data.name, params.data.line].filter(Boolean).join(' — ') : ''), cellRenderer: AddressCell, autoHeight: true },
       { colId: 'contact', headerName: t('addresses.col.contact'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.contact ?? '—' },
       { colId: 'status', headerName: t('addresses.col.status'), minWidth: 200, flex: 1.2, valueGetter: (params) => (params.data ? t(`addresses.state.${params.data.state}`) : ''), cellRenderer: StatusCell, autoHeight: true },
       { colId: 'added', headerName: t('addresses.col.added'), minWidth: 150, flex: 0.9, valueGetter: (params) => params.data?.addedWords ?? '' },
     ]
-    if (manage) list.push({ colId: 'more', headerName: t('addresses.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell })
+    if (manage)
+      list.push(
+        actionsColumn<AddressLine>({
+          items: (data) => {
+            const asDefault = defaultHeld(data)
+            const remove = removeHeld(data)
+            return [
+              { id: 'default', label: t('addresses.makeDefault'), disabled: asDefault !== null, ...(asDefault ? { description: t(asDefault) } : {}), onSelect: () => actions?.onDefault?.(data) },
+              { id: 'remove', label: t('addresses.remove'), tone: 'danger', disabled: remove !== null, ...(remove ? { description: t(remove) } : {}), onSelect: () => actions?.onRemove?.([data]) },
+            ]
+          },
+          menuLabel: (data) => t('addresses.rowMenu', { name: data.name ?? data.line }),
+        }),
+      )
     return list
   }, [t, manage, actions])
   const picked = model.rows.filter((row) => model.selected.includes(row.id))
   const empty =
-    model.state === 'ready' && model.rows.length === 0 ? (
+    model.state === 'ready' && model.hidden ? (
+      <EmptyState icon={<Lock size={22} aria-hidden />} title={t('addresses.hiddenByAdmin')} />
+    ) : model.state === 'ready' && model.rows.length === 0 ? (
       <EmptyState
         icon={<MapPin size={22} aria-hidden />}
         title={t('addresses.empty')}

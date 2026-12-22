@@ -9,6 +9,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
+import type { Read } from '../view-model'
 
 // The GHS pictograms, the signal word and the cabinet QR's bare mark live in src/lib (the Floor's cabinet reader draws them too).
 export { CabinetQr, GhsMark, GhsMarks, SignalWord } from '../../../../lib/chemicals/marks'
@@ -48,6 +49,9 @@ export function SectionLoading({ rows = 4, height = 30 }: { rows?: number; heigh
     </div>
   )
 }
+
+/** A list's read that failed, in the list's own frame: its filter bar stays (N33). */
+export const failedIn = (read: Read<unknown>, title: string, onRetry: (() => void) | undefined): ReactNode => (read.status === 'error' ? <SectionFailed title={title} problem={read.problem} onRetry={onRetry} /> : null)
 
 /** A failed read: said in our words with Try again (a missing right says so and offers nothing). */
 export function SectionFailed({ title, problem, onRetry }: { title: string; problem: string; onRetry?: (() => void) | undefined }) {

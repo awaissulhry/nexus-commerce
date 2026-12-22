@@ -8,12 +8,11 @@ import type { ComposeField } from '../../../lib/request-compose/model'
 import {
   createFromMail,
   createInquiry,
-  findStyles,
+  findEveryStyle,
   listRequestCustomers,
   readCustomerFacts,
   readMailDraft,
   readMailVersion,
-  readStyle,
   uploadFile,
   uploadRefusal,
   type ContactOption,
@@ -24,7 +23,7 @@ import {
 } from './api'
 import { fieldLines, readProblem, writeProblem, type InquiriesCan, type Loaded, type Notice } from './model'
 import { composeRefusals, emptyNewRequest, fromMailRequestBody, newRequestBody, newRequestFromMail, newRequestHeld, newRequestTyped, shipToOf, withWho, type NewRequestDraft, type Who } from './new-request'
-import type { StyleRead } from './view/LinesEditor'
+import { useStyleDetails } from './use-style-details'
 import type { NewRequestActions, NewRequestModel } from './view/NewRequestDialog'
 
 /**
@@ -82,9 +81,6 @@ export function useNewRequest(facts: NewRequestFacts): { model: NewRequestModel 
   const [customersTick, setCustomersTick] = useState(0)
   const [shipToTick, setShipToTick] = useState(0)
   const [styles, setStyles] = useState<{ items: StyleOption[] | null; problem: string | null } | null>(null)
-  const [details, setDetails] = useState<Record<string, StyleRead>>({})
-  const detailsRef = useRef(details)
-  detailsRef.current = details
   const key = useRef<string | null>(null)
   const update = useCallback((patch: (now: State) => Partial<State>) => setState((now) => (now ? { ...now, ...patch(now) } : now)), [])
 
@@ -125,23 +121,18 @@ export function useNewRequest(facts: NewRequestFacts): { model: NewRequestModel 
   useEffect(() => {
     if (!open || !can.styles || styles) return
     setStyles({ items: null, problem: null })
-    findStyles(api, '')
+    findEveryStyle(api)
       .then((items) => setStyles({ items, problem: null }))
       .catch((error: unknown) => setStyles({ items: [], problem: readProblem(error) }))
   }, [open, can.styles, styles, api])
-  const readDetail = useCallback(
-    (styleId: string) => {
-      if (!can.styles || detailsRef.current[styleId]) return
-      setDetails((now) => ({ ...now, [styleId]: { status: 'loading' } }))
-      readStyle(api, styleId)
-        .then((value) => setDetails((now) => ({ ...now, [styleId]: { status: 'ready', value } })))
-        .catch(() => setDetails((now) => ({ ...now, [styleId]: { status: 'error' } })))
-    },
-    [api, can.styles],
-  )
 
   // ── the picked customer's contacts and delivery addresses ──
   const party = state?.draft.who === 'customer' ? state.draft.partyId : null
+  const { details, readDetail } = useStyleDetails(api, can.styles, can.parties ? party : null)
+  const named = [...new Set((state?.draft.lines ?? []).flatMap((line) => (line.styleId ? [line.styleId] : [])))].join(',')
+  useEffect(() => {
+    for (const styleId of named.split(',').filter(Boolean)) readDetail(styleId)
+  }, [named, readDetail])
   useEffect(() => {
     if (!party || !can.parties) {
       setState((now) => (now && (now.contacts || now.shipTo.state !== 'none') ? { ...now, contacts: null, shipTo: { state: 'none', choices: [] } } : now))

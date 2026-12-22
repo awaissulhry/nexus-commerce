@@ -104,14 +104,6 @@
     "APPROVED": "approved",
     "WITHDRAWN": "withdrawn"
   },
-  "rows": {
-    "current": "Current claims",
-    "all": "Every claim",
-    "DRAFT": "Drafts",
-    "APPROVED": "Approved",
-    "BLOCKED": "Blocked – evidence expired",
-    "RETIRED": "Retired"
-  },
   "scope": {
     "COMPANY": "The whole company"
   },
@@ -176,18 +168,13 @@
     "noEvidence": "No evidence yet",
     "notUsed": "Not used",
     "search": "Search code, words, style or material",
-    "filterState": "Rows",
-    "filterKind": "Kind",
-    "allKinds": "Every kind",
-    "filterScope": "Scope",
-    "allScopes": "Every scope",
     "more": "More claims",
     "moreHeld": "The first 500 are shown: narrow the filters.",
-    "noneFiltered": "No claims match these filters.",
-    "noneFilteredHint": "Clear the filters to see every current claim.",
-    "clearFilters": "Clear filters",
+    "noneFiltered": "No claims match these words.",
+    "clearFilters": "Clear the search",
     "emptyTitle": "No claims yet",
-    "empty": "Generic claims (\"eco-friendly\") are not allowed without evidence (Dir. 2024/825). Draft a claim with its words, scope, evidence and expiry."
+    "empty": "Generic claims (\"eco-friendly\") are not allowed without evidence (Dir. 2024/825). Draft a claim with its words, scope, evidence and expiry.",
+    "retiredToo": "Retired too"
   },
   "bulk": {
     "withdraw_one": "Withdraw {count}",
@@ -359,7 +346,8 @@
     "AVAILABLE": "available",
     "QUARANTINED": "held for a check",
     "DELETED": "deleted",
-    "MISSING": "not found"
+    "MISSING": "not found",
+    "REMOVED": "removed"
   },
   "where": {
     "noneTitle": "Not used yet",

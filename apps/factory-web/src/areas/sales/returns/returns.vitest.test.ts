@@ -10,14 +10,11 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, RECORD_PAGES } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import { RETURNABLE, REPAIR_RECEIVED, REPAIR_REPAIRED, REPAIR_ROWS, RETURN_ROWS, RMA_AUTHORISED, RMA_INSPECTED, RMA_RECEIVED } from './demo/fixtures'
+import { RETURNABLE, REPAIR_RECEIVED, REPAIR_REPAIRED, RMA_AUTHORISED, RMA_INSPECTED, RMA_RECEIVED } from './demo/fixtures'
 import { designScreen as listScreen } from './fixtures'
 import {
-  addressOf,
-  isFiltered,
   BLANK_CHECKLIST,
   BLANK_DDT,
-  BLANK_RETURN,
   checklistBody,
   checklistProblems,
   checklistResult,
@@ -26,17 +23,13 @@ import {
   ddtProblems,
   decisionLinesOf,
   effectOf,
-  mergedRows,
   minorOf,
   newRepairBody,
-  newReturnBody,
-  newReturnProblems,
   addLinesBody,
   addLinesProblems,
   takenOf,
   outsideWindow,
   previewProblemWords,
-  queryOf,
   receiptBody,
   receiptDraftOf,
   receiptProblems,
@@ -46,15 +39,11 @@ import {
   returnHeld,
   returnsCan,
   returnStep,
-  rowStatusWords,
-  rowsCsv,
-  sourcesOf,
   trackingWords,
   type Words,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 
-const params = (query: string) => new URLSearchParams(query)
 const flat = (tree: unknown, prefix = ''): Record<string, string> =>
   Object.entries(tree as Record<string, unknown>).reduce<Record<string, string>>((out, [key, value]) => (typeof value === 'string' ? { ...out, [`${prefix}${key}`]: value } : { ...out, ...flat(value, `${prefix}${key}.`) }), {})
 const catalogue = (locale: 'it' | 'en') => CATALOGUE[locale]['sales-returns'] ?? {}
@@ -65,58 +54,6 @@ const has = (words: Words | null, locale: 'it' | 'en' = 'en') => {
   return dictionary[words.key] !== undefined || dictionary[`${words.key}_other`] !== undefined
 }
 const ALL = returnsCan(['sales.returns.view', 'sales.returns.manage', 'sales.returns.receive', 'sales.returns.inspect', 'sales.returns.decide', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'sales.repairs.check', 'sales.repairs.ship', 'shipping.ddt.issue', 'orders.manage', 'workorders.manage', 'invoices.manage'])
-
-describe('the list: one filter model, two sources, one grid', () => {
-  it('reads the view and the search; an unknown view is the default; the default is left out of the address', () => {
-    expect(addressOf(params('view=inRepair&q=REP'))).toEqual({ view: 'inRepair', q: 'REP' })
-    expect(addressOf(params('view=nonsense')).view).toBe('open')
-    expect(queryOf({ view: 'open', q: '' })).toBe('')
-    expect(queryOf({ view: 'waiting', q: ' x ' }, { new: 'return' })).toBe('?view=waiting&q=x&new=return')
-  })
-
-  // B-TH-201 (SHEET-G11): Sales › Reports' drill opens one customer's returns and repairs by `?party=<id>`.
-  it('reads ?party= (an id only), keeps it with every view and search, and counts it as a filter', () => {
-    const id = '0190a1b2-0000-7000-8000-00000000000a'
-    expect(addressOf(params(`view=all&party=${id}`))).toEqual({ view: 'all', q: '', party: id })
-    expect(addressOf(params('party=DEMO-C1'))).toEqual({ view: 'open', q: '' })
-    expect(queryOf({ view: 'all', q: '', party: id })).toBe(`?view=all&party=${id}`)
-    expect(queryOf({ ...addressOf(params(`party=${id}`)), view: 'late' })).toBe(`?view=late&party=${id}`)
-    expect(queryOf({ ...addressOf(params(`party=${id}`)), party: null })).toBe('')
-    expect(isFiltered({ view: 'open', q: '', party: id })).toBe(true)
-    expect(isFiltered({ view: 'open', q: '' })).toBe(false)
-  })
-
-  it('each view names which source it reads (the tiles and Rows ▾ are one set)', () => {
-    expect(sourcesOf('open')).toEqual({ returns: 'open', repairs: 'open' })
-    expect(sourcesOf('waiting')).toEqual({ returns: 'waiting', repairs: 'awaiting' })
-    expect(sourcesOf('inRepair')).toEqual({ returns: null, repairs: 'inRepair' })
-    expect(sourcesOf('replacement')).toEqual({ returns: 'replacement', repairs: null })
-    expect(sourcesOf('toInspect')).toEqual({ returns: 'toInspect', repairs: null })
-  })
-
-  it('merges both sources newest first with unique keys; a repair has no credit, a return its own', () => {
-    const rows = mergedRows(RETURN_ROWS, REPAIR_ROWS)
-    expect(rows).toHaveLength(RETURN_ROWS.length + REPAIR_ROWS.length)
-    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length)
-    expect(rows.map((row) => row.at)).toEqual([...rows.map((row) => row.at)].sort().reverse())
-    expect(rows.find((row) => row.kind !== 'RETURN')!.credit).toBeNull()
-    expect(rows.find((row) => row.number === 'RMA-DEMO-0003')!.credit).toBe(25000)
-  })
-
-  it('the status in words: late goods, received pieces, a repaired garment waiting for its check', () => {
-    const rows = mergedRows(RETURN_ROWS, REPAIR_ROWS)
-    expect(rowStatusWords(rows.find((row) => row.number === 'RMA-DEMO-0004')!, '2026-10-31')).toEqual({ key: 'sub.late', params: { date: '2026-10-20' } })
-    expect(rowStatusWords(rows.find((row) => row.number === 'RMA-DEMO-0002')!, '2026-10-31')).toEqual({ key: 'sub.received', params: { received: 1, count: 1 } })
-    expect(rowStatusWords(rows.find((row) => row.number === 'REP-DEMO-0003')!, '2026-10-31').key).toBe('sub.repairedToCheck')
-  })
-
-  it('the CSV names the columns and leaves the credit out without the price grain', () => {
-    const rows = mergedRows(RETURN_ROWS, []).filter((row) => row.number === 'RMA-DEMO-0003')
-    const csv = (price: boolean) => rowsCsv(rows, ['n', 't', 'c', 'o', 'u', 's', 'r', 'd', 'cr'], () => 'Return', () => 'Inspected', price)
-    expect(csv(true).split('\n')[1]).toContain('250.00')
-    expect(csv(false).split('\n')[1]).not.toContain('250.00')
-  })
-})
 
 describe('held steps in our words (the API’s sentences are English)', () => {
   it('an RMA: every action, every status, has words in both languages', () => {
@@ -183,22 +120,6 @@ describe('the API’s refusals by place', () => {
 })
 
 describe('the dialogs’ drafts and what they send', () => {
-  it('New return: the customer, at least one line, never above what is left, a reason each', () => {
-    expect(newReturnProblems(BLANK_RETURN, null)).toEqual([{ key: 'newReturn.problem.customer' }])
-    const draft = { ...BLANK_RETURN, partyId: 'p', lines: { [RETURNABLE[0]!.invoiceLineId!]: { quantity: '2', reasonCode: '', note: '' } } }
-    expect(newReturnProblems(draft, RETURNABLE)).toEqual([{ key: 'refusal.aboveSoldMax', params: { max: 1, sold: 2 } }, { key: 'newReturn.problem.reason', params: { line: RETURNABLE[0]!.description } }])
-    const ok = { ...draft, lines: { [RETURNABLE[0]!.invoiceLineId!]: { quantity: '1', reasonCode: 'DEFECT', note: ' zip ' } } }
-    expect(newReturnProblems(ok, RETURNABLE)).toEqual([])
-    expect(newReturnBody(ok, RETURNABLE, 'c')).toMatchObject({ companyId: 'c', partyId: 'p', lines: [{ invoiceLineId: RETURNABLE[0]!.invoiceLineId, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'zip', batchNumber: 'B-DEMO-0142' }] })
-  })
-
-  it('a shipped line without its invoice is named by its order line and size', () => {
-    const shipped = { ...RETURNABLE[2]!, left: 1 }
-    const body = newReturnBody({ ...BLANK_RETURN, partyId: 'p', lines: { [`${shipped.salesOrderLineId}|54`]: { quantity: '1', reasonCode: 'DEFECT', note: '' } } }, [shipped], 'c')
-    expect(body.lines[0]).toMatchObject({ salesOrderLineId: shipped.salesOrderLineId, size: '54' })
-    expect(body.lines[0]).not.toHaveProperty('invoiceLineId')
-  })
-
   it('the return window is a warning only', () => {
     expect(outsideWindow({ deliveredOn: '2026-09-15' }, 30, '2026-10-31')).toBe(46)
     expect(outsideWindow({ deliveredOn: '2026-10-06' }, 30, '2026-10-31')).toBeNull()
@@ -290,6 +211,7 @@ describe('every design case draws in both languages with no key left on screen',
 
   it('the price grain: a role without it sees no amount', () => {
     const warehouse = listScreen.cases.find((item) => item.id === 'warehouse')!
+    expect(JSON.stringify(warehouse.model)).not.toMatch(/"(?:lineValue|brand|factory|agreed)":/)
     expect(render(listScreen as DesignScreen<unknown>, warehouse.model, 'en')).not.toMatch(/€\s?\d|\d\s?€/)
     const credit = recordScreen.cases.find((item) => item.id === 'rma-credit-no-grain')!
     expect(render(recordScreen as DesignScreen<unknown>, credit.model, 'en')).not.toMatch(/€\s?\d|\d\s?€/)
@@ -297,6 +219,22 @@ describe('every design case draws in both languages with no key left on screen',
 })
 
 describe('B-W2b-16: Add lines on an open return', () => {
+  it('never above what is left, a reason each; the note trimmed, the one batch named', () => {
+    const jacket = RETURNABLE[0]!.invoiceLineId!
+    expect(addLinesProblems({ [jacket]: { quantity: '2', reasonCode: '', note: '' } }, RETURNABLE, {})).toEqual([{ key: 'refusal.aboveSoldMax', params: { max: 1, sold: 2 } }, { key: 'newReturn.problem.reason', params: { line: RETURNABLE[0]!.description } }])
+    expect(addLinesProblems({ [jacket]: { quantity: 'two', reasonCode: 'DEFECT', note: '' } }, RETURNABLE, {})).toEqual([{ key: 'newReturn.problem.quantity', params: { line: RETURNABLE[0]!.description } }])
+    const typed = { [jacket]: { quantity: '1', reasonCode: 'DEFECT', note: ' zip ' } }
+    expect(addLinesProblems(typed, RETURNABLE, {})).toEqual([])
+    expect(addLinesBody(typed, RETURNABLE, {})).toEqual([{ invoiceLineId: jacket, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'zip', batchNumber: 'B-DEMO-0142' }])
+  })
+
+  it('a shipped line without its invoice is named by its order line and size', () => {
+    const shipped = { ...RETURNABLE[2]!, left: 1 }
+    const [line] = addLinesBody({ [`${shipped.salesOrderLineId}|54`]: { quantity: '1', reasonCode: 'DEFECT', note: '' } }, [shipped], {})
+    expect(line).toMatchObject({ salesOrderLineId: shipped.salesOrderLineId, size: '54' })
+    expect(line).not.toHaveProperty('invoiceLineId')
+  })
+
   const rma = { ...RMA_AUTHORISED, lines: [{ ...RMA_AUTHORISED.lines[0]!, invoiceLineId: RETURNABLE[0]!.invoiceLineId }] }
   it('marks the lines already on it, checks pieces and reasons, sends only the new lines', () => {
     const taken = takenOf(rma)

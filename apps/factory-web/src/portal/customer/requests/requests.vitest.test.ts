@@ -96,7 +96,7 @@ describe('the customer’s own numbers (B-TH-303)', () => {
 
 describe('the address', () => {
   it('RECORD_PAGES.Inquiry opens the customer’s request page; no other kind has one', () => {
-    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'abc')).toBe('/orders/requests/abc')
+    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'abc')).toBe('/orders/requests/abc?k=email') // FR-10 (R2 #3): an e-mail request, said
     expect(recordPageOf(['SUPPLIER'], 'Inquiry', 'abc')).toBeNull()
     expect(requestHref('/p/BRAND-BETA', 'abc')).toBe('/p/BRAND-BETA/orders/requests/abc')
   })

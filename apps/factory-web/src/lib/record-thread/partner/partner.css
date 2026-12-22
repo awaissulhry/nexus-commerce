@@ -18,6 +18,14 @@
   cursor: default;
 }
 
+/* ds-controls 2026-12-19 (PR-C, PR-D): the chip is the DS FilterChip as a tick (`checked`: role checkbox); ticked, it wears the DS chip's
+   own engaged look (the DS keys it on `aria-checked`, the mouse over it included; the portal points its tokens at its teal). Held, the
+   mouse over it changes nothing (a click does nothing either). */
+.nds-fchip.fw-rtp-designer.is-held:hover {
+  background: var(--nds-surface);
+  border-color: var(--nds-border);
+}
+
 /* A shared file ticked to go with a link guest's message, in the chips row. */
 .fw-rtp-file {
   display: inline-flex;
@@ -39,6 +47,24 @@
   white-space: normal;
   text-align: start;
   max-width: 100%;
+}
+
+/* ds-look-end 5.7: on a phone the chip is a 44 px target without a bigger look (it is 24 px tall): a box centred on it takes the tap,
+   as the DS phone-touch gives the switch, a crumb and an info tip (patterns.css, `.nds-phone-touch .nds-toggle::before`), at the DS
+   sheet breakpoint. The portal frame is not a phone-touch area, whose rule would draw the chip 44 px tall. */
+@media (max-width: 760px) {
+  .fw-rtp .fw-rtp-designer {
+    position: relative;
+  }
+  .fw-rtp .fw-rtp-designer::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
 }
 
 /* owb-po6.4: a quiet line — a small line in the middle of the conversation with its time; no bubble, no face (design § 5zi F). */

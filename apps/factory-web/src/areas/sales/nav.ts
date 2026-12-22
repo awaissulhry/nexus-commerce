@@ -12,7 +12,7 @@ import { Ruler } from 'lucide-react'
  * studio with the deposit: orders.view).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 2,
+  order: 1,
   // owb-of-lm15 (LOOK MATCH, lead 88 YES): the Factory designer (orders.view.own) has no Sales › Orders list, as the prototype — she opens
   // her orders from the Design desk (was alsoOpens orders.view.own, owb-lead-end #2098).
   area: {
@@ -22,6 +22,8 @@ export const officeArea: OfficeAreaNav = {
     // owr-b-12 (12.5 B-3; prototype ui.js:117 Sales icon 'brief' = the sprite's briefcase, lucide Briefcase): was a handshake.
     icon: Briefcase,
     // owr-b-4 (R2 C1; prototype ui.js railHTML: the Sales icon carries Incoming's number): the rail's Sales = Incoming's count.
+    // FR-12 (R2 #20): that number is Incoming's "To answer" rows; the Incoming row's link opens them (shell/office/use-nav-counts.ts
+    // NAV_COUNT_DOORS) and its words say "N to answer".
     badge: 'sales.incoming.waiting',
     phone: 'tab',
     sections: [
@@ -42,7 +44,8 @@ export const officeArea: OfficeAreaNav = {
           // SCR-105 (B-W2b-322): requests and RFQs from mail, phone, a fair or the office, until they become a quote.
           // B-TH-216 (threads plan TH-1b): Inquiries renamed Incoming — every request of every customer on one page, same place;
           // the production manager reads it too (B-TH-014: sales.inquiries.view). The old address redirects (shell/nav/renamed.ts).
-          // F-SA-210: its badge "N waiting on us" (shell/office/use-nav-counts.ts; none while unknown, never a guessed 0).
+          // F-SA-210: its badge (shell/office/use-nav-counts.ts; none while unknown, never a guessed 0). FR-12 (R2 #20): "N to answer" —
+          // exactly the To answer rows, and while it shows the row opens Incoming at them (`?tile=TO_ANSWER`); its address stays this one.
           // owr-b-7 (D8; P/ui.js pageCount 'incoming'): the count is blue, as the design draws it.
           { id: 'sales-incoming', label: 'shell:nav.sales.incoming', href: '/sales/incoming', icon: Inbox, permission: 'sales.inquiries.view', badge: 'sales.incoming.waiting', badgeTone: 'blue' },
           // SCR-034 / SCR-035 (B-W1-21, B-W1-24): quotes by style, colour and size with price, margin, approval and send.

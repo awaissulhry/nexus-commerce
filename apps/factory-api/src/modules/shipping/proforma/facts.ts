@@ -5,7 +5,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage, DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
-import { customsDescription, prepaymentLineText, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
+import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
 import { Dec, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
@@ -20,7 +20,10 @@ import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '
 export interface ProformaRecord {
   readonly recordType: ProformaRecordType
   readonly recordId: string
-  /** The record's own number as people know it (SH-…, the sample round, the order of a deposit). */
+  /**
+   * The record's own number as people know it (SH-…, the sample round, the order of a deposit): the office's proforma list only
+   * (GET /shipping/proformas is office-only), so the office's number; never printed (Q2 = A: the paper names the customer's own).
+   */
   readonly label: string
   readonly companyId: string
   readonly siteId: string | null
@@ -251,8 +254,8 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
 async function depositFacts(db: CommandTx, depositRequestId: string): Promise<ProformaFacts> {
   const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true } })
   if (!request) throw new NotFoundError('Deposit request not found.')
-  const order = request.orderId ? await db.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, orderDate: true, billTo: true, language: true, paymentTerms: true } }) : null
-  const version = request.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, billTo: true, language: true, quote: { select: { number: true } } } }) : null
+  const order = request.orderId ? await db.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, customerRef: true, customerSeq: true, orderDate: true, billTo: true, language: true, paymentTerms: true } }) : null
+  const version = request.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, billTo: true, language: true, quote: { select: { number: true, customerSeq: true } } } }) : null
   const vatLine = request.orderId
     ? await db.salesOrderLine.findFirst({ where: { orderId: request.orderId }, select: { vatRatePct: true, vatNature: true }, orderBy: { seq: 'asc' } })
     : request.quoteVersionId
@@ -266,7 +269,13 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
   const vatLater = vatLine !== null && vatLine.vatRatePct === null
   const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature) : null
   if (!treatment && !vatLater) problems.push('The order has no VAT the proforma can print the payment with.')
+  // The office's name of the record (its screens only: the proforma list's label), as before.
   const quoteNumber = version ? `${version.quote.number}/${version.revision}` : null
+  // Q2 = A (next round PR-12, D6): the paper names the order and the quote by the customer's own numbers, never SO-… or QT-….
+  const names = prepaymentNames({
+    order: order ? { customerRef: order.customerRef, customerSeq: order.customerSeq, orderDate: dayOf(order.orderDate) } : null,
+    quote: version ? { customerSeq: version.quote.customerSeq, revision: version.revision } : null,
+  })
   return {
     recordType: 'DepositRequest',
     recordId: request.id,
@@ -280,9 +289,9 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       language,
       currency: request.currency,
       party: partyOfSnapshot(order?.billTo ?? version?.billTo, party?.legalName ?? ''),
-      references: [...(order ? [{ kind: 'SALES_ORDER' as const, number: order.number, date: dayOf(order.orderDate) }] : []), ...(quoteNumber ? [{ kind: 'QUOTE' as const, number: quoteNumber }] : [])],
+      references: names.references,
       lines: treatment || vatLater
-        ? [{ code: null, description: prepaymentLineText(request.kind, { order: order?.number ?? null, quote: quoteNumber }, language), quantity: 1, uom: 'PCS', unitPrice: fromMinorUnits(request.amount, request.currency).toFixed(), treatment }]
+        ? [{ code: null, description: prepaymentLineText(request.kind, names.on, language), quantity: 1, uom: 'PCS', unitPrice: fromMinorUnits(request.amount, request.currency).toFixed(), treatment }]
         : [],
       basis: vatLater ? 'NET' : 'GROSS',
       ...(vatLater ? { vatLater: true } : {}),

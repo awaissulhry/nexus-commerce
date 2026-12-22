@@ -54,10 +54,6 @@
 }
 
 /* ---- the toolbar ---- */
-.fw-prs-find {
-  display: inline-flex;
-  width: min(16rem, 100%);
-}
 .fw-prs-save {
   display: inline-flex;
   align-items: center;
@@ -732,14 +728,6 @@
   .fw-prs-cmp {
     grid-template-columns: 1fr;
   }
-}
-
-/* the act column (prototype sheetCell 'act'): the main act, then the customer's icon act */
-.fw-prs-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-2);
-  min-width: 0;
 }
 
 /* owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128): the line's picture as the button that opens its mockup */

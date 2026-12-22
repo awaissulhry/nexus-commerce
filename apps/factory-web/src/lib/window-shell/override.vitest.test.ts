@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/errors'
 import { CATALOGUE } from '../i18n/messages'
-import { overrideOf, overrideWarningsOf, reasonReady } from './override'
+import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords } from '@nexus/factory-domain/sales/other-products/custom-size'
+import { OWN_DESIGN_COMPLETED, ownDesignWords } from '@nexus/factory-domain/sales/other-products/own-design'
+import { SIZE_NOT_NAMED, sizeNotNamedWords } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import { poNumberProblem, poNumberWords } from '@nexus/factory-domain/parties/company-terms/terms'
+import { overrideOf, overrideWarningsOf, reasonReady, warningWordsIn } from './override'
 import { WINDOW_SHELL_NS } from './words'
 
 /** owr-b-61 — the override kit's web side: the ONE "Do it anyway…" window. */
@@ -38,5 +42,30 @@ describe('owr-b-61: the window (pins) and its words', () => {
   })
   it('every word in English and Italian', () => {
     for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('a warning in the reader\'s language', () => {
+  it('says a custom size of an order line, a design completed and a size no words name in Italian before anyone goes on; any other warning as the API says it', () => {
+    const words = sizeOnLineOnlyWords('SEED-JKT-01', [{ asked: '58', madeAs: '56' }])
+    expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'it')).toBe(words.it)
+    expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'en')).toBe(words.en)
+    const design = ownDesignWords([{ code: 'VIO-482913', colours: ['Nero'], sizes: ['54'] }])
+    expect(warningWordsIn({ code: OWN_DESIGN_COMPLETED, words: design.en }, 'it')).toBe(design.it)
+    const size = sizeNotNamedWords([{ line: 'Line 2', words: 'as the sample', size: '50', guessed: 'BASE' }])
+    expect(warningWordsIn({ code: SIZE_NOT_NAMED, words: size.en }, 'it')).toBe(size.it)
+    expect(warningWordsIn({ code: 'ORDER_LATE', words: 'Late (made-up).' }, 'it')).toBe('Late (made-up).')
+  })
+
+  // FR-2 (fix round 2026-12-21, R2 #17): the PO number a customer's terms want said English in an Italian "Do it anyway…" window.
+  it('says the PO number the customer\'s terms want in Italian (a company named, or none); in English as the API says it', () => {
+    const named = poNumberProblem(true, '', { code: 'SEED-P9', company: 'Seed Leather Srl' })!
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'it')).toBe(poNumberWords({ code: 'SEED-P9', company: 'Seed Leather Srl' }).it)
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'it')).toBe("SEED-P9 vuole il suo numero d'ordine d'acquisto (PO) su ogni ordine con Seed Leather Srl: scrivi il numero PO del cliente (Ordine del cliente) prima di confermare l'ordine.")
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: named }, 'en')).toBe(named)
+    const unnamed = poNumberProblem(true, null, { code: 'SEED-P9', company: null })!
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: unnamed }, 'it')).toContain('su ogni ordine con questa azienda:')
+    // Other words under the same code (an older API): as the API says them.
+    expect(warningWordsIn({ code: 'PO_NUMBER_REQUIRED', words: 'The customer\'s PO number is needed.' }, 'it')).toBe('The customer\'s PO number is needed.')
   })
 })

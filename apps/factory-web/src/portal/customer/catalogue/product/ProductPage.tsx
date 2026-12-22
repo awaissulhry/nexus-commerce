@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { CheckCheck, Plus, Shirt } from 'lucide-react'
@@ -132,7 +133,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
             ? {
                 badge: (
                   <span className="fw-pprod-bandpic" aria-hidden>
-                    {bandPicture ? <img src={bandPicture} alt="" loading="lazy" decoding="async" /> : <Shirt size={18} />}
+                    {bandPicture ? <StoreImage src={bandPicture} alt="" loading="lazy" decoding="async" /> : <Shirt size={18} />}
                   </span>
                 ),
                 meta: (

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Download, Keyboard, Landmark, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -27,6 +27,9 @@ import { DepositUnlocked, DepositUnlockNote } from '../../deposit-unlock/view/De
 import { PAY_DEPTH } from '../../riba/depth'
 import { RibaUnpaidList } from '../../riba/unpaid/view/RibaUnpaidList'
 import { NotPlacedList } from '../../write-off/view/NotPlacedList'
+// N33: the filter bar.
+import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import '../../../_shared/finance.css'
 
 export type { PaymentsListActions, PaymentsListModel } from '../list-model'
@@ -119,18 +122,6 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       const state = placedStateOf(data)
       return state ? <Pill tone={PLACED_TONE[state]}>{t(`placed.${state}`)}</Pill> : <span>{t(`paymentStatus.${data.status}`)}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<PaymentRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('payments.rowMenu', { reference: data.externalRef }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'date', headerName: t('col.receivedOn'), field: 'receivedOn', minWidth: 120, flex: 0.8, cellRenderer: DateCell },
       { colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 160, flex: 1.3, cellRenderer: CustomerCell },
@@ -139,27 +130,29 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       { colId: 'placed', headerName: t('col.placedOn'), minWidth: 200, flex: 1.6, cellRenderer: PlacedCell },
       ...(model.can.price ? [{ colId: 'left', headerName: t('col.notPlaced'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: LeftCell }] : []),
       { colId: 'state', headerName: t('col.state'), minWidth: 130, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PaymentRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+        ],
+        menuLabel: (data) => t('payments.rowMenu', { reference: data.externalRef }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.price])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.list.problem ? (
     <EmptyState title={t('payments.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
-    model.rows !== 'all' ? (
-      <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onRows?.('all')}>{t('list.clearFilters')}</Button>} />
-    ) : (
-      <EmptyState
-        title={t('payments.empty.title')}
-        description={t('payments.empty.body')}
-        action={
-          <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })}>
-            {t('step.recordPayment')}
-          </Button>
-        }
-      />
-    )
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
+    <EmptyState
+      title={t('payments.empty.title')}
+      description={t('payments.empty.body')}
+      action={
+        <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })}>
+          {t('step.recordPayment')}
+        </Button>
+      }
+    />
   ) : undefined
 
   const rowsSelect = (
@@ -268,6 +261,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
           onHelp={() => setHelp(true)}
           actions={{
             onRows: actions?.onRefundRows,
+            onFilter: actions?.onRefundFilter,
             onMore: actions?.onRefundMore,
             onRetry: actions?.onRetryRefunds,
             onRefund: (note) => actions?.onOpenRefund?.(note),
@@ -287,6 +281,11 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
         columns={columns}
         count={items ? t(model.list.more ? 'payments.countMore' : 'payments.count', { count: items.length }) : '—'}
         tools={rowsSelect}
+        filter={listFilter(PAYMENT_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { method: (value) => t(`payments.method.${value}`), status: (value) => t(`paymentStatus.${value}`) },
+        })}
         selection={{
           selected,
           onChange: setSelected,

@@ -59,7 +59,27 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
       }
     }
     expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Confirm order PO-1')
-    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Conferma l'ordine PO-1 (entro il 5 nov)")
+    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Confermate l'ordine PO-1 (entro il 5 nov)")
+  })
+
+  // Next round PR-6 (D5): "Reminder: Accept quote — (by 13 Nov)" — the API labels a record with no number of its own "—"; the bell
+  // leaves it out as the portal Home does, in both languages, for every kind; a real label is still named.
+  it('a reminder of a record with no number of its own ("—" or no label) names no dash', () => {
+    const reminder = (recordLabel: string, kind = 'ACCEPT_QUOTE') => ({ messageKey: 'portal.task.reminded', recordLabel, params: { kind, dueAt: '2026-11-13T17:00:00.000Z' } })
+    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa')).toBe("Promemoria: Accettate l'offerta (entro il 13 nov)")
+    expect(partnerSentence(reminder(''), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Accept quote')
+    for (const kind of Object.keys(KIND_RULES)) {
+      for (const locale of ['it', 'en'] as const) {
+        const words = partnerSentence(reminder('—', kind), locale, 'Factory Spa')
+        expect(words, `${kind} ${locale}`).not.toContain('—')
+        expect(words, `${kind} ${locale}`).not.toMatch(/\s{2}|[{}]/)
+      }
+    }
+    // A real label is named as before.
+    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa')).toBe('Reminder: Accept quote #4 (by 13 Nov)')
   })
 
   // th2-backend step 7 (threads plan §0.5, counts do not leak): a customer's request, quote or order by its OWN number.
@@ -151,6 +171,18 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(partnerLiveViewFor({ ...message, type: 'thread.message_posted' }, viewer, EVENT_CATALOGUE)).toBeNull()
     expect(partnerLiveViewFor(message, { ...viewer, grants: [] }, EVENT_CATALOGUE)).toBeNull()
     expect(partnerLiveViewFor(message, { ...viewer, audience: 'office' }, EVENT_CATALOGUE)).toBeNull()
+  })
+
+  it('N16: a step by hand wakes the customer only when it was shown, or took the place of a shown one; the order id only, its own party only', () => {
+    const viewer = (partyId: string): Actor => ({ audience: 'partner', tenantId: T, partyId, grants: [{ permissions: ['portal.salesOrders.view'], companies: [C1], sites: [], parties: [partyId] }] })
+    const message = (type: string, fields: Record<string, unknown>) => ({ tenantId: T, eventId: U, type, version: 1, subject: U, companyId: C1, siteId: null, occurredAt: '2026-12-17T10:00:00.000Z', partyIds: [P1], fields: { orderId: U, number: 'SO-1', ...fields } }) as never
+    const set = (shown: boolean, customerReads: boolean) => message('sales_order.step_set', { step: 'SHIPPED', shown, customerReads })
+    expect(partnerLiveViewFor(set(true, true), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
+    expect(partnerLiveViewFor(set(false, true), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
+    expect(partnerLiveViewFor(set(false, false), viewer(P1), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(set(true, true), viewer(P2), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message('sales_order.step_undone', { shown: false }), viewer(P1), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message('sales_order.step_undone', { shown: true }), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
   })
 
   it('refuses home counts without a good key, kinds or words', () => {

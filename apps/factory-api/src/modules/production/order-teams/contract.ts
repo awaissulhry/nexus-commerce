@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { MAX_ORDER_TEAMS, ORDER_TEAM_MODES } from '@nexus/factory-domain/production/order-teams/rules'
 import { PICTURE_KINDS } from '@nexus/factory-domain/people/teams/picture'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Teams own the work (owb-ss5 step 5.1; build/briefs/owb-ss5.md § Shape — FIXED: web B codes against it). Office only. A team's
@@ -65,9 +66,12 @@ export const teamAskContract = defineContract({
 })
 
 export const teamsBoardContract = defineContract({
-  querystring: input({ siteId: id() }),
+  /** N33: `f`, the filter bar's term (factory-domain views/filters, TEAMS_BOARD_FILTERS): it narrows the columns' orders, never the teams, their load or `counts`. */
+  querystring: input({ siteId: id(), f: filterTerm() }),
   response: {
     200: output({
+      /** N33: the page's head line: the orders with a team and with none, of the whole board. */
+      counts: output({ withTeam: z.number().int(), noTeam: z.number().int() }),
       columns: z.array(
         output({
           /** null: "No team yet". */

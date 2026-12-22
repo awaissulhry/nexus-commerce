@@ -464,7 +464,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     expect(englishText).toMatch(/asks you:\s+Approve\s+Design\s+proof/)
     expect(englishText).toMatch(new RegExp(`line\\s+${proofLine.seq}`))
     expect(englishText).not.toMatch(/Bozza|riga\s/)
-    expect(italianText).toMatch(/vi chiede:\s+Approva\s+Bozza\s+del\s+design/)
+    expect(italianText).toMatch(/vi chiede:\s+Approvate\s+Bozza\s+del\s+design/) // PR-5 (#1618): the partner reads "voi"
     expect(italianText).toMatch(new RegExp(`riga\\s+${proofLine.seq}`))
     expect(italianText).not.toMatch(/Design\s+proof/)
     for (const text of [englishText, italianText]) {
@@ -482,7 +482,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     const bellOf = async (browser: Browser) => ((await browser.get('/portal/notifications')).body.items as Json[]).find((entry) => entry.record.id === requestId)!
     const item = await itemOf(portal)
     expect(item.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: theirs.en, words: theirs })
-    expect(item.words).toEqual({ it: `Approva ${theirs.it}`, en: `Approve ${theirs.en}` })
+    expect(item.words).toEqual({ it: `Approvate ${theirs.it}`, en: `Approve ${theirs.en}` })
     expect(item.words.it).not.toBe(item.words.en)
     expect(item.words.en).not.toMatch(/Bozza|riga/)
     expect(item.yours).toEqual({ kind: 'ORDER', seq, words: { it: `Il vostro ordine ${seq}`, en: `Your order ${seq}` } })
@@ -495,7 +495,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     expect(theirItem.words).toEqual(item.words)
     const theirBell = await bellOf(theirPortal)
     expect(theirBell.record.label).toBe(theirs.it)
-    expect(theirBell.sentence.it).toContain(`vi chiede: Approva ${theirs.it}`)
+    expect(theirBell.sentence.it).toContain(`vi chiede: Approvate ${theirs.it}`)
 
     // A reminder of it (the reminder job's event, made up here): the same rule — each reader's own language.
     await partnerFanOut(system(), { eventId: newId(), type: 'partner_task.reminded', tenantId: T, companyId: companyA, siteId: null, payload: { taskId: proofTaskId, partyId: partyA, kind: 'APPROVE', dueAt: dueAt.toISOString() } } as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
@@ -505,7 +505,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     for (const row of reminded) expect(Object.keys(row.params).sort()).toEqual(['dueAt', 'kind', 'taskId'])
     // The bell shows the newest of the request's notices: the reminder, in each reader's words.
     expect((await bellOf(portal)).sentence.en).toContain(`Reminder: Approve ${theirs.en}`)
-    expect((await bellOf(theirPortal)).sentence.it).toContain(`Promemoria: Approva ${theirs.it}`)
+    expect((await bellOf(theirPortal)).sentence.it).toContain(`Promemoria: Approvate ${theirs.it}`)
 
     // WALL: never the office's number, in either language, on any of the three reads of either reader.
     for (const browser of [portal, theirPortal]) {

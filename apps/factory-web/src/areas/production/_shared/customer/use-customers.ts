@@ -60,3 +60,15 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
   )
   return { state, partyId: party ?? undefined, onPick }
 }
+
+/**
+ * N33: a page whose customers are picked in its filter bar (which reads its own choices): the ONE customer of the address
+ * (`?party=`, carried between the Production pages) and whether a cell names a customer. Nothing is read.
+ */
+export function useProductionParty(): Pick<ProductionCustomers, 'state' | 'partyId'> {
+  const session = useOfficeSession()
+  const party = partyOf(useSearchParams())
+  const names = session.permissions.includes('parties.view')
+  const state = useMemo<CustomerFilterState>(() => ({ options: null, everyCustomer: null, party, names }), [party, names])
+  return { state, partyId: party ?? undefined }
+}

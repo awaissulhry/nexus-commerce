@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -15,7 +15,10 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES, type PayProblem, type Phrase } from '../../../payments/riba/depth'
-import { MAX_STOP_TEXT, STOP_STATES, type ReminderStop, type StopState } from '../api'
+import { MAX_STOP_TEXT, STOP_ROWS, STOPS_LIMIT, type ReminderStop, type StopRows } from '../api'
+// N33: the filter bar.
+import { STOP_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { STOP_TONE, stopMoveHeld, type StopsCan } from '../model'
 import '../../../_shared/finance.css'
 
@@ -25,7 +28,9 @@ export interface StopsSectionModel {
   prefix: string
   today: string
   can: StopsCan
-  state: StopState
+  state: StopRows
+  /** N33: the filter bar's term. */
+  filter?: string
   stops: ReminderStop[] | null
   problem: string | null
   updates: number
@@ -39,7 +44,8 @@ export interface StopsSectionModel {
 }
 
 export interface StopsSectionActions {
-  onState?: (state: StopState) => void
+  onState?: (state: StopRows) => void
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onDialog?: (dialog: StopDialog | null) => void
@@ -53,7 +59,7 @@ export interface StopsSectionActions {
  * Finance › Receivables › Reminder stops (design finance.receivables sec:reminders "Held (W2b stop rules): 'payment being
  * processed', 'dispute open', 'promise to pay', 'credit note pending'"; SCR-514): every stop of the company — the customer,
  * the invoice, why, its last day (a promise to pay holds until the day promised), the note, how many reminders it holds now,
- * who recorded it — in force, lifted, over or all (Rows ▾), on the shared list frame (select-all, shift range, x; Export N;
+ * who recorded it — in force or all (Rows ▾; N33: lifted and over are in the filter bar), on the shared list frame (select-all, shift range, x; Export N;
  * keys only in the footer's info icon). A stop in force is changed (its last day, its note) or lifted with why; a lifted or
  * finished stop never changes. Stops are recorded inside a reminder. No money in this section.
  */
@@ -113,22 +119,14 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
           <span className="fw-fin-cell-sub">{data.createdBy?.name ?? p('riba.someone')}</span>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ReminderStop>) => {
-      if (!data) return null
+    const rowMenu = (data: ReminderStop): MenuItemDef[] => {
       const { model: current, actions: act } = latest.current
       const lift = stopMoveHeld(data, 'lift', current.can, current.busy)
       const change = stopMoveHeld(data, 'change', current.can, current.busy)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': p('stops.rowMenu', { invoice: data.invoice.number ?? '—' }) }}
-          items={[
-            { id: 'change', label: p('stops.change'), disabled: !!change, description: say(change) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'change', stop: data }) },
-            { id: 'lift', label: p('stops.liftMenu'), disabled: !!lift, description: say(lift) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'lift', stop: data }) },
-          ]}
-        />
-      )
+      return [
+        { id: 'change', label: p('stops.change'), disabled: !!change, description: say(change) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'change', stop: data }) },
+        { id: 'lift', label: p('stops.liftMenu'), disabled: !!lift, description: say(lift) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'lift', stop: data }) },
+      ]
     }
     return [
       { colId: 'customer', headerName: p('stops.col.customer'), minWidth: 180, flex: 1.3, cellRenderer: CustomerCell },
@@ -136,21 +134,21 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
       { colId: 'until', headerName: p('stops.col.until'), minWidth: 130, flex: 0.8, cellRenderer: UntilCell },
       { colId: 'state', headerName: p('stops.col.state'), minWidth: 150, flex: 0.9, cellRenderer: StateCell },
       { colId: 'by', headerName: p('stops.col.by'), minWidth: 160, flex: 1, cellRenderer: ByCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ReminderStop>({ items: rowMenu, menuLabel: (data) => p('stops.rowMenu', { invoice: data.invoice.number ?? '—' }) }),
     ]
     // The cells read the latest model and actions through the ref, so the columns stay the same object between renders.
-  }, [p, t, s, locale])
+  }, [p, s, locale])
 
   const stops = model.stops
   const picked = (stops ?? []).filter((row) => selected.includes(row.id))
   const state = model.problem ? (
     <EmptyState title={p('stops.failedTitle')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : stops && stops.length === 0 ? (
+  ) : stops && stops.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={p(`stops.empty.${model.state}.title`)} description={p(`stops.empty.${model.state}.body`)} />
   ) : undefined
   const tools = (
-    <Select size="sm" aria-label={p('stops.rowsLabel')} value={model.state} onChange={(event) => actions?.onState?.(event.target.value as StopState)}>
-      {STOP_STATES.map((value) => (
+    <Select size="sm" aria-label={p('stops.rowsLabel')} value={model.state} onChange={(event) => actions?.onState?.(event.target.value as StopRows)}>
+      {STOP_ROWS.map((value) => (
         <option key={value} value={value}>
           {p(`stops.rows.${value}`)}
         </option>
@@ -176,6 +174,8 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
           }
         />
       )}
+      {/* N33: the list reads the newest ones, after the filters: a cut is said. */}
+      {stops && stops.length >= STOPS_LIMIT && <p className="fw-fin-hint">{p('stops.cut', { count: STOPS_LIMIT })}</p>}
       <ListFrame<ReminderStop>
         label={p('stops.title')}
         rows={state ? [] : stops}
@@ -183,6 +183,11 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
         columns={columns}
         count={stops ? p('stops.count', { count: stops.length }) : '—'}
         tools={tools}
+        filter={listFilter(STOP_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { reason: (value) => p(`stops.reason.${value}`), state: (value) => p(`stops.state.${value}`) },
+        })}
         listKey="finance.receivables.stops"
         selection={{
           selected,

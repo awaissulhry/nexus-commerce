@@ -8,6 +8,7 @@ import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/p
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../access'
+import { shipmentBarWhere } from '../shipments/filters' // N33
 import { officeShipment } from '../shipments/shipments'
 import { resolveInCommand } from './raise'
 
@@ -54,6 +55,8 @@ export async function getShipmentProblems(caller: CommandCaller, shipmentId: str
 export interface ProblemsQuery {
   readonly siteId?: string | undefined
   readonly open?: 'true' | 'false' | undefined
+  /** N33: the filter bar, over the shipments. */
+  readonly f?: string | undefined
 }
 
 /** The problems of the shipments the reader sees: open ones (default) or every one, at most 200. */
@@ -61,7 +64,7 @@ export async function listProblems(caller: CommandCaller, query: ProblemsQuery) 
   const context = officeContextOf(caller)
   const open = query.open !== 'false'
   const shipmentWhere: Prisma.ShipmentWhereInput = {
-    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, ...(query.siteId && isUuid(query.siteId) ? [{ siteId: query.siteId }] : [])],
+    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, ...(query.siteId && isUuid(query.siteId) ? [{ siteId: query.siteId }] : []), await shipmentBarWhere(caller, query.f)],
   }
   const rows = await caller.withClient((client) =>
     client.trackingException.findMany({

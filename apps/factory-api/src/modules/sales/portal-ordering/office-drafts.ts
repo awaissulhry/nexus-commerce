@@ -73,8 +73,9 @@ export async function officeStartDraft(app: FastifyInstance, request: FastifyReq
 
 /** GET /sales/order-requests/:id/draft: the draft as the portal reads it — the same record — for orders.view over its customer. */
 // owb- po2.4 (R20): read with orders.view, or orders.view.own while the reader is on it (officeDraftReader: S2's ONE rule).
+// FR-10 (R2 #2): the page's own read — a designer not on it reads 403 `order/notOnIt` here, as on the band; out of reach: 404.
 export async function officeDraftView(app: FastifyInstance, request: FastifyRequest, requestId: string) {
-  const { writer, row } = await officeDraftReader(app, request, requestId)
+  const { writer, row } = await officeDraftReader(app, request, requestId, { page: true })
   return requestView(writer, row)
 }
 
@@ -128,9 +129,9 @@ export async function officeCopyLine(app: FastifyInstance, request: FastifyReque
   return copyLine(await writerOf(app, request, requestId), requestId, lineId, version, idempotencyKey)
 }
 
-/** owb- po1.3: a row taken out put back. */
+/** owb- po1.3: a row taken out put back. s2-sent-lines: on a SENT request too, with the confirmed order's right (as officeRemoveLine). */
 export async function officePutBackLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  return putBackLine(await writerOf(app, request, requestId), requestId, lineId, version, idempotencyKey)
+  return putBackLine((await officeAddLineWriter(app, request, requestId)).writer, requestId, lineId, version, idempotencyKey)
 }
 
 export async function officeAddPeople(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, body: Parameters<typeof addPeople>[3], idempotencyKey?: string) {

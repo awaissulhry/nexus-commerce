@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync, randomInt } from 'node:crypto'
-import type { Issue } from '../../core/errors'
 import { hashPassword, SCRYPT_PARAMS, verifyPassword, type PasswordCheck, type ScryptParams } from '../password/password'
+import { PIN_LENGTH, pinProblems, type PinContext } from './pin-rules'
 
 /**
  * Floor PINs (plan A1 §3.10 "Floor"; features PLT-057, PLT-058): what a PIN must be, how it is stored, and the lock a
@@ -23,7 +23,8 @@ import { hashPassword, SCRYPT_PARAMS, verifyPassword, type PasswordCheck, type S
  * Pure: the count comes from the database (incremented there, atomically), the time comes in.
  */
 
-export const PIN_LENGTH = 6
+// Fix round 21 Dec (FR-5, R3 #13): the rules a new PIN must meet live in ./pin-rules (no crypto: the floor app runs them too).
+export { PIN_LENGTH, PIN_RULES, pinProblems, pinRuleBroken, type PinContext, type PinRule } from './pin-rules'
 
 export const PIN_LOCKOUT = Object.freeze({
   maxFailures: 5,
@@ -31,46 +32,7 @@ export const PIN_LOCKOUT = Object.freeze({
   maxLockMs: 60 * 60_000,
 })
 
-/** Well-known six-digit PINs the rules below do not already catch (public top lists of leaked PINs). */
-const COMMON = new Set(['112233', '159753', '147258', '258369', '159357', '147852', '789456', '123654', '102030', '201020', '696969', '010203', '100200', '111222', '998877', '778899', '445566', '332211'])
-
 const DIGITS = /^\d+$/
-
-export interface PinContext {
-  /** The worker's employee number: a PIN equal to it is refused. */
-  readonly employeeCode?: string | null | undefined
-}
-
-/** A straight run with one step: 123456, 345678, 987654, 890123 (wrapping past 9 counts too). */
-function isRun(pin: string): boolean {
-  const steps = new Set<number>()
-  for (let index = 1; index < pin.length; index++) steps.add((Number(pin[index]) - Number(pin[index - 1]) + 10) % 10)
-  return steps.size === 1 && (steps.has(1) || steps.has(9))
-}
-
-/** The same block over and over: 121212, 123123. */
-function isRepeat(pin: string): boolean {
-  for (const size of [1, 2, 3]) {
-    const block = pin.slice(0, size)
-    if (block.repeat(pin.length / size) === pin) return true
-  }
-  return false
-}
-
-/** What is wrong with a new PIN, as issues at `pin` (empty: it is accepted). The message is for the person. */
-export function pinProblems(pin: unknown, context: PinContext = {}): Issue[] {
-  const at = (message: string): Issue[] => [{ path: 'pin', message }]
-  if (typeof pin !== 'string' || pin.length !== PIN_LENGTH || !DIGITS.test(pin)) return at(`Enter exactly ${PIN_LENGTH} digits.`)
-  if (isRepeat(pin)) return at('Do not repeat the same digits; choose another PIN.')
-  if (isRun(pin)) return at('Do not use digits in a row (like 123456); choose another PIN.')
-  if (pin === [...pin].reverse().join('')) return at('Do not use a PIN that reads the same both ways; choose another.')
-  if (COMMON.has(pin)) return at('This PIN is too common; choose another.')
-  const employeeCode = context.employeeCode?.replace(/\D/g, '') ?? ''
-  if (employeeCode.length >= 4 && (pin === employeeCode || employeeCode.endsWith(pin) || pin.endsWith(employeeCode))) {
-    return at('Do not use your employee number as your PIN.')
-  }
-  return []
-}
 
 /** A pepper: the HMAC key derived from a configured secret, and its id (stored with every hash it made). */
 export interface PinPepper {

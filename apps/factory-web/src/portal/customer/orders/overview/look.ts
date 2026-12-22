@@ -1,5 +1,4 @@
 import type { OrderLine, OrderRecord } from '../api'
-import { shownLinesOf } from '../model'
 import type { OrderWords } from '../words'
 
 /**
@@ -11,7 +10,6 @@ import type { OrderWords } from '../words'
  *   lifeline   each step done / now / to come, its sub-line ("Done", "Now", "To come", the department while in production at the share
  *              level Progress or more, "Ready to ship", "2 of 7 shipped")
  *   next step  ONE sentence per life (the customer's words), with Pieces · Promised · Open points
- *   groups     the lines as one card per product + material (a charge line is no line: it is a charge)
  */
 
 export type OrderLife = 'sent' | 'confirmed' | 'production' | 'ready' | 'shipped' | 'delivered' | 'gone'
@@ -109,49 +107,7 @@ export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<Or
 }
 
 // ---- Lines (linesTab) --------------------------------------------------------------------------------------------------------
-export interface LineGroup {
-  readonly key: string
-  /** The product's words: the style's name, else the line's own words. */
-  readonly product: string
-  /** owr-b-83 (F16, W3; prototype rec.js:378): the leather (the line's `material`), or null: "Material: not decided". */
-  readonly material: string | null
-  readonly lines: readonly OrderLine[]
-  readonly pieces: number
-}
-
-/** One card per product + material, in the order of the lines (a charge line is no line). */
-export function lineGroupsOf(lines: readonly OrderLine[], words: Pick<OrderWords, 't'>): LineGroup[] {
-  const groups = new Map<string, { product: string; material: string | null; lines: OrderLine[] }>()
-  for (const line of shownLinesOf(lines)) {
-    const product = line.style ? line.style.name.trim() || line.style.code : line.measurement ? words.t('look.lines.madeToMeasure') : line.description?.trim() || words.t('look.lines.inWords')
-    const material = line.material?.name ?? null
-    const key = `${line.style?.code ?? product}|${material ?? ''}`
-    const group = groups.get(key) ?? { product, material, lines: [] }
-    group.lines.push(line)
-    groups.set(key, group)
-  }
-  return [...groups.entries()].map(([key, group]) => ({ key, ...group, pieces: group.lines.reduce((sum, line) => sum + line.quantity, 0) }))
-}
-
 /** The order's charges: its charge lines (FEE) with their amounts (minor units, price grain only). */
 export function chargesOf(lines: readonly OrderLine[]): { readonly id: string; readonly label: string; readonly amount: number | null }[] {
   return lines.filter((line) => line.kind === 'FEE').map((line) => ({ id: line.id, label: line.description?.trim() || line.style?.name || '—', amount: typeof line.netAmount === 'number' ? line.netAmount : null }))
-}
-
-/** The Lines tab's answer: "3 pieces · 3 lines · 0 charges · promised 18/12/2026 · total € 1,080." (money for a price holder only). */
-export function linesAnswerOf(record: OrderRecord, words: OrderWords): { readonly pieces: string; readonly rest: string; readonly promised: string | null; readonly total: string | null } {
-  const { t, day } = words
-  const lines = shownLinesOf(record.lines)
-  const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
-  const charges = chargesOf(record.lines).length
-  // owr-s2-17 (look M-49 / M-109; P/rec.js linesTab head "total € 560"): the sum of the lines and the charges, as the Totals card.
-  const sum = lines.reduce((total, line) => total + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) + chargesOf(record.lines).reduce((total, charge) => total + (charge.amount ?? 0), 0)
-  const gross = record.seesPrices ? words.money(sum, record.order.currency) : null
-  return {
-    pieces: t('look.lines.pieces', { count: pieces }),
-    rest: [t('look.lines.lines', { count: lines.length }), t('look.lines.charges', { count: charges })].join(' · '),
-    // owr-s2-28 step 5 (look C-P3; P/rec.js linesTab head, `o.promised` set by Confirm): a Sent order has no promise yet.
-    promised: record.order.promiseDate && record.order.status !== 'REQUESTED' ? day(record.order.promiseDate) : null,
-    total: gross,
-  }
 }

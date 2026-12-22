@@ -114,6 +114,6 @@ export const invoiceToIssue: Source = async ({ caller }) => {
     }
   }
   // ---- end B-W2b-GB02
-  // The queue reads the 500 oldest DDTs at most.
-  return { kind: 'INVOICE_TO_ISSUE', candidates, complete: queue.customers.reduce((sum, customer) => sum + customer.ddts.length + customer.shipments.length, 0) < 500 }
+  // N33: the queue reads every one of them.
+  return { kind: 'INVOICE_TO_ISSUE', candidates, complete: true }
 }

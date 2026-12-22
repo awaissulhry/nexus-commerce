@@ -2,7 +2,8 @@ import { PRICE_LIST_KINDS, PRICE_LIST_STATES, type PriceListKind, type PriceList
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { listLists, type ListListsQuery } from '../../../modules/sales/pricelists/lists'
 import type { ListRowView } from '../../../modules/sales/pricelists/store'
-import { defineExportSource } from '../source'
+import { barTerm, defineExportSource } from '../source'
+import { PRICE_LIST_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 
 /**
  * Sales › Pricing › Price lists (SCR-106, `/sales/price-lists`; B-W2b-325, SAL-183 — the list frame's Export ▾, a gap
@@ -43,6 +44,7 @@ export const priceLists = defineExportSource<Query, ListRowView>({
         state: ROWS[address.get('rows') ?? ''],
         kind: (PRICE_LIST_KINDS as readonly string[]).includes(kind) ? (kind as PriceListKind) : undefined,
         q: q ? q : undefined,
+        f: barTerm(address, PRICE_LIST_FILTERS), // N33
       },
       soon: soon === 'starting' || soon === 'ending' ? soon : null,
     }

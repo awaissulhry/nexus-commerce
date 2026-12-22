@@ -3,6 +3,9 @@ import { orderStageOf } from '@nexus/factory-domain/production-brand/stages'
 import { lineStageFactsOf, type LineSizeRow } from './facts'
 import { brandKeeperHandler, HOLD_EVENTS, KEEPER_EVENTS, planChanges, planKeep, STAGE_EVENTS, type KeeperRow, type KeeperTarget } from './keeper'
 import { customerMaterialWaits, earliestMissingOf } from './facts' // B-PT-016
+import { hasProductionPart } from './facts' // next round D3
+import { styleApprovalsWhere } from './facts' // PR-24
+import { ordersOfEvent } from './keeper' // PR-24
 import { planLeaving } from './keeper' // B-MS-004
 import type { BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { HAND_STAGE_NOTICE_DELAY_MS } from '@nexus/factory-domain/production-brand/stage-set' // B-MS-008
@@ -348,3 +351,75 @@ describe('B-PT-016: when an order waits on its customer’s material', () => {
   })
 })
 // ── end B-PT-016 ──
+
+// ── next round 2026-12-18 (D3): the ONE rule of "this order has a production part" (the portal order read's `hasProduction`, the production
+// reads' 404): kept by the keeper, or with its production row (a shipped order keeps its state as history) ──
+describe('hasProductionPart', () => {
+  it('a kept order has one; a shipped order only with its row; a cancelled or shipped order without a row has none', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']) expect(hasProductionPart(status, undefined), status).toBe(true)
+    expect(hasProductionPart('SHIPPED', { salesOrderId: 'x' })).toBe(true)
+    expect(hasProductionPart('DELIVERED', { salesOrderId: 'x' })).toBe(true)
+    for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'PENDING_APPROVAL']) {
+      expect(hasProductionPart(status, undefined), status).toBe(false)
+      expect(hasProductionPart(status, null), status).toBe(false)
+    }
+  })
+})
+// ── end next round D3 ──
+
+// ── PR-24: what a customer was asked on the jacket its order makes (a style, its sample round, its swatch) ──
+describe('PR-24: an approval on a style the order makes', () => {
+  const A = 'aaaaaaaa-0000-4000-8000-000000000001'
+  const B = 'bbbbbbbb-0000-4000-8000-000000000002'
+  const STYLE = 'cccccccc-0000-4000-8000-000000000003'
+  type Where = Record<string, unknown>
+  /** A reader with canned rows per model; every read's `where` is kept (the wall: each read names the customer). */
+  function reader(rows: { lines?: { orderId: string }[]; gates?: { salesOrderId: string }[]; round?: { styleId: string; partyId: string | null } | null; swatch?: { styleId: string; partyId: string } | null; rounds?: { id: string }[]; swatches?: { id: string }[] }) {
+    const asked: { model: string; where: Where }[] = []
+    const model = (name: string, many: unknown[], unique: unknown = null) => ({
+      findMany: async (args: { where: Where }) => (asked.push({ model: name, where: args.where }), many),
+      findUnique: async (args: { where: Where }) => (asked.push({ model: name, where: args.where }), unique),
+    })
+    const db = {
+      salesOrderLine: model('salesOrderLine', rows.lines ?? []),
+      orderGate: model('orderGate', rows.gates ?? []),
+      sampleRound: model('sampleRound', rows.rounds ?? [], rows.round ?? null),
+      sampleSwatch: model('sampleSwatch', rows.swatches ?? [], rows.swatch ?? null),
+    }
+    return { db: db as unknown as Parameters<typeof ordersOfEvent>[0], asked }
+  }
+  const event = (recordType: string, recordId: string, partyId: string) => ({ type: 'approval_request.answered', payload: { requestId: 'r', kind: 'SAMPLE', recordType, recordId, partyId } })
+
+  it("a style's own approval recomputes the customer's kept orders of that style, and only the customer's", async () => {
+    const { db, asked } = reader({ lines: [{ orderId: 'o2' }, { orderId: 'o1' }] })
+    expect((await ordersOfEvent(db, event('Style', STYLE, A))).orderIds).toEqual(['o1', 'o2'])
+    expect(asked).toEqual([{ model: 'salesOrderLine', where: { styleId: STYLE, partyId: A, order: { status: { in: ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] } } } }])
+  })
+
+  it('a sample round: the orders its gates name and the customer’s kept orders of its style; another customer’s round names no order of the style', async () => {
+    const own = reader({ gates: [{ salesOrderId: 'g1' }], round: { styleId: STYLE, partyId: A }, lines: [{ orderId: 'o1' }, { orderId: 'g1' }] })
+    expect((await ordersOfEvent(own.db, event('SampleRound', 'round-1', A))).orderIds).toEqual(['g1', 'o1'])
+    const other = reader({ gates: [], round: { styleId: STYLE, partyId: B }, lines: [{ orderId: 'b1' }] })
+    expect((await ordersOfEvent(other.db, event('SampleRound', 'round-2', A))).orderIds).toEqual([])
+    expect(other.asked.some((read) => read.model === 'salesOrderLine')).toBe(false)
+  })
+
+  it('a swatch: the customer’s kept orders of its style; another customer’s swatch: none', async () => {
+    expect((await ordersOfEvent(reader({ swatch: { styleId: STYLE, partyId: A }, lines: [{ orderId: 'o1' }] }).db, event('SampleSwatch', 'swatch-1', A))).orderIds).toEqual(['o1'])
+    expect((await ordersOfEvent(reader({ swatch: { styleId: STYLE, partyId: B }, lines: [{ orderId: 'b1' }] }).db, event('SampleSwatch', 'swatch-2', A))).orderIds).toEqual([])
+  })
+
+  it("the facts' approvals: the style's own, and the customer's own rounds and swatches of it — each read names the customer", async () => {
+    const { db, asked } = reader({ rounds: [{ id: 'round-1' }], swatches: [] })
+    expect(await styleApprovalsWhere(db, A, [STYLE, STYLE])).toEqual([
+      { recordType: 'Style', recordId: { in: [STYLE] } },
+      { recordType: 'SampleRound', recordId: { in: ['round-1'] } },
+    ])
+    expect(asked).toEqual([
+      { model: 'sampleRound', where: { styleId: { in: [STYLE] }, partyId: A } },
+      { model: 'sampleSwatch', where: { styleId: { in: [STYLE] }, partyId: A } },
+    ])
+    expect(await styleApprovalsWhere(db, A, [])).toEqual([])
+  })
+})
+// ── end PR-24 ──

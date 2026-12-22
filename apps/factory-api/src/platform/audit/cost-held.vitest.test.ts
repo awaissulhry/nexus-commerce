@@ -24,6 +24,23 @@ const ALL = sources(SRC).map((path) => ({ path: path.slice(SRC.length), text: re
 const COMMAND_NAME = /\bname: '([a-zA-Z]+\.[a-zA-Z.]+)'/g
 const namesIn = (text: string) => [...text.matchAll(COMMAND_NAME)].map((match) => match[1]!)
 
+/** The body of `function name(…) { … }` in a source (between its braces), for the pins below. */
+function bodyOf(source: string, name: string): string {
+  const start = source.search(new RegExp(`function ${name}\\(`))
+  if (start < 0) throw new Error(`no function ${name}`)
+  let at = source.indexOf('(', start)
+  for (let depth = 0; at < source.length; at++) {
+    if (source[at] === '(') depth++
+    else if (source[at] === ')' && --depth === 0) break
+  }
+  const open = source.indexOf('{', at)
+  for (let depth = 0, end = open; end < source.length; end++) {
+    if (source[end] === '{') depth++
+    else if (source[end] === '}' && --depth === 0) return source.slice(open + 1, end)
+  }
+  throw new Error(`function ${name} has no end`)
+}
+
 const actor = (permissions: string[]): Actor => ({ tenantId: 't', actorId: 'u', audience: 'office', grants: [{ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties: 'all' }] }) as unknown as Actor
 
 describe('owr-b-81 cost-held: the rule and its premises', () => {
@@ -54,10 +71,19 @@ describe('owr-b-81 cost-held: the rule and its premises', () => {
     }
   })
 
+  // FR-EC-2 (second end check 8c008739b4): FR-1m/FR-1n reshaped the scopes (rowsSeen, the per-company history), so the pin no longer
+  // counts one spelling; it reads every return of both scopes instead — each one goes through moneyHeld, and nothing else calls the walls.
   it("read.ts: both audit scopes go through moneyHeld (the price AND the cost wall)", () => {
     const read = readFileSync(join(SRC, 'platform/audit/read.ts'), 'utf8')
-    expect(read).not.toMatch(/return priceHeld\(|= priceHeld\(/)
-    expect(read.match(/moneyHeld\(actor, scopeWhere\(/g)).toHaveLength(3)
-    expect(read).toContain('return costHeld(actor, priceHeld(actor, scope))')
+    expect(read).not.toMatch(/return priceHeld\(|= priceHeld\(|return costHeld\(actor, scope|= costHeld\(/)
+    expect(bodyOf(read, 'moneyHeld').trim()).toBe('return costHeld(actor, priceHeld(actor, scope))')
+    for (const scope of ['auditScope', 'auditHistoryScope']) {
+      const returns = [...bodyOf(read, scope).matchAll(/\breturn\b\s*([^\n]*)/g)].map((match) => match[1]!)
+      expect(returns.length, scope).toBeGreaterThan(0)
+      for (const value of returns) expect(value, scope).toMatch(/^moneyHeld\(actor, /)
+    }
+    // The walls are called nowhere else: priceHeld and costHeld only inside moneyHeld (besides their own definitions).
+    const rest = read.replace(bodyOf(read, 'moneyHeld'), '').replace(/function (priceHeld|costHeld)\(/g, '')
+    expect(rest).not.toMatch(/\b(priceHeld|costHeld)\(/)
   })
 })

@@ -24,7 +24,7 @@ import { day, decimal, grainsOf, mayOn, officeContextOf } from './store'
  *   view=decided   decided (approved, rejected) in the last 7 days, by the caller or on the caller's requests
  *   view=all       every request (with quoteId: one quote's rounds, newest first)
  *
- * `counts` are the tiles: each is the total of its view (unknown never; the views are capped at 200 rows, and a count
+ * `counts` are the tiles: each is the total of its view (unknown never; the views are capped at 1000 rows (N33), and a count
  * over the cap says `capped`). Money is marked: the version's net (price), its margin % and floor (margin).
  *
  * And the number a new quote will get (the New quote dialog, "shown before Create"): the company's one active QUOTE
@@ -32,7 +32,7 @@ import { day, decimal, grainsOf, mayOn, officeContextOf } from './store'
  * quote made first takes it.
  */
 
-const CAP = 200
+const CAP = 1000 // N33: as many as Home › Approvals reads of each source, so its filter bar never filters after a cut
 const DAY_MS = 86_400_000
 
 export interface ApprovalsQuery {

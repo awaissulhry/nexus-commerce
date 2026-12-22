@@ -1,3 +1,4 @@
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { DraftRecord, DraftRequest, DraftRow, PastLine, RequestSource, RequestStatus, Verdict } from './api'
@@ -157,6 +158,9 @@ export function mergeWords(answer: { added?: number; merged?: readonly { lineId:
   return out
 }
 
+/** The customer keeps as many drafts as it may (a 409 of its own: nobody changed anything meanwhile). */
+export const draftsFull = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue).replace(/\./g, '/') === 'refusal/DRAFTS_FULL')
+
 /** The refusal of a write in our words (a key), by the API's kind. */
 export function refusalOf(kind: string | null): string {
   switch (kind) {
@@ -253,29 +257,6 @@ export function ownPriceOf(typed: string): { value: string | null } | { problem:
   if (comma >= 0 && dot >= 0) text = comma > dot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
   else if (comma >= 0) text = text.replace(',', '.')
   return OWN_PRICE.test(text) ? { value: text } : { problem: 'draftPage.price.problem' }
-}
-
-/** Two of the customer's prices the same as decimals ("18.5" = "18.50"); null = none. */
-export const sameOwnPrice = (a: string | null | undefined, b: string | null | undefined): boolean => {
-  const left = a ?? null
-  const right = b ?? null
-  return left === null || right === null ? left === right : Number(left) === Number(right)
-}
-
-/**
- * What leaving a "Your price" cell writes: nothing for a reader without the price grain (the page never sends the key then: the grain
- * filter would refuse the whole body, M-CP-2), nothing when the cell still holds the line's price, a problem when it does not read as a
- * price; else the line's kind (which route) and the decimal (null clears it).
- */
-export function ownPriceWriteOf(record: Pick<DraftRecord, 'request' | 'seesPrices'>, lineId: string, typed: string): { problem: string } | { lineKind: 'CATALOGUE' | 'CUSTOM'; value: string | null } | null {
-  if (!record.seesPrices) return null
-  const read = ownPriceOf(typed)
-  if ('problem' in read) return read
-  const catalogue = record.request.lines.find((entry) => entry.id === lineId)
-  const custom = customLinesOf(record.request).find((entry) => entry.id === lineId)
-  const line = catalogue ?? custom
-  if (!line || sameOwnPrice(line.brandUnitPrice, read.value)) return null
-  return { lineKind: catalogue ? 'CATALOGUE' : 'CUSTOM', value: read.value }
 }
 
 // ---- end F-CP-154

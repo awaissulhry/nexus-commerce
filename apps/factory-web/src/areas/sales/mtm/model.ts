@@ -1,3 +1,5 @@
+import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { decimalOf, hundredthsOf, zoneOf, type BodyZone } from '@nexus/factory-domain/sales/measure-link/rules'
 import { MTM_LINE_CODES } from '@nexus/factory-domain/sales/mtm/codes'
@@ -143,9 +145,17 @@ export interface ListAddress {
   readonly link: boolean
   /** B-W2b-371 (XF2:03): one customer's riders (design Rows ▾ "By customer"). F-SA-224: `?party=<id>` (the one customer term; the old `?customer=` is still read). */
   readonly customer: string | null
+  /** N33: the filter bar's term. */
+  readonly f: string
 }
 
-export const HOME_ADDRESS: ListAddress = Object.freeze({ view: 'all', garment: null, q: '', isNew: false, link: false, customer: null })
+export const HOME_ADDRESS: ListAddress = Object.freeze({ view: 'all', garment: null, q: '', isNew: false, link: false, customer: null, f: '' })
+
+/** N33: the filter bar and the address: one customer and one garment type stay their own terms, a saved row of one review is the bar's. */
+export const RIDERS_BAR = addressBar<typeof RIDER_FILTERS, ListAddress>(RIDER_FILTERS, {
+  single: { customer: 'customer', garment: 'garment' },
+  views: { key: 'view', field: 'review', states: { waiting: 'WAITING', needMore: 'NEED_MORE', confirmed: 'CONFIRMED' }, all: 'all', base: 'all' },
+})
 export function addressOf(params: Pick<URLSearchParams, 'get'> | null | undefined): ListAddress {
   const view = params?.get('view') ?? ''
   const garment = (params?.get('garment') ?? '').trim()
@@ -156,6 +166,7 @@ export function addressOf(params: Pick<URLSearchParams, 'get'> | null | undefine
     isNew: params?.get('new') === '1',
     link: params?.get('link') === '1',
     customer: partyOfAddress(params, 'customer'), // F-SA-224: ?party=, else the old ?customer=
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -165,6 +176,7 @@ export function addressText(address: ListAddress): string {
   if (address.garment) search.set('garment', address.garment)
   if (address.q.trim()) search.set('q', address.q.trim())
   if (address.customer) search.set('party', address.customer) // F-SA-224: the one customer term of every Sales list
+  if (address.f) search.set('f', address.f) // N33
   if (address.isNew) search.set('new', '1')
   if (address.link) search.set('link', '1')
   const text = search.toString()
@@ -213,12 +225,13 @@ export function ordersGateOf(templates: readonly Pick<TemplateOption, 'rulesOn' 
 }
 // ── end F-SA-222 ──
 
-export const isFiltered = (address: ListAddress): boolean => address.view !== 'all' || address.garment !== null || address.q.trim() !== '' || address.customer !== null
-
 const REVIEW_OF: Readonly<Partial<Record<RowView, ReviewStatus>>> = { waiting: 'WAITING', needMore: 'NEED_MORE', confirmed: 'CONFIRMED' }
 
+/** What filters beside the bar: a saved row that is no review (older, outside, fittings) and the search. */
+export const besideBar = (address: ListAddress): boolean => (address.view !== 'all' && REVIEW_OF[address.view] === undefined) || address.q.trim() !== ''
+
 export function queryOf(address: ListAddress, offset = 0): ProfilesQuery {
-  return { q: address.q, garmentType: address.garment, review: REVIEW_OF[address.view] ?? null, old: address.view === 'old' ? true : null, partyId: address.customer, range: address.view === 'outside' ? 'outside' : null, fittings: address.view === 'fittings' ? 'week' : null, offset }
+  return { q: address.q, garmentType: address.garment, review: REVIEW_OF[address.view] ?? null, old: address.view === 'old' ? true : null, partyId: address.customer, range: address.view === 'outside' ? 'outside' : null, fittings: address.view === 'fittings' ? 'week' : null, f: address.f, offset }
 }
 
 export interface Chip {
@@ -227,12 +240,10 @@ export interface Chip {
   readonly clear: Partial<ListAddress>
 }
 
-export function chipsOf(address: ListAddress, customerName?: string | null): Chip[] {
+/** What filters beside the bar, each with its ✕ (N33: the customer, the garment type and the review are in the bar). */
+export function chipsOf(address: ListAddress): Chip[] {
   const chips: Chip[] = []
-  // B-W2b-371: the customer chosen (its name once the picker knows it).
-  if (address.customer) chips.push({ id: 'customer', label: customerName ? phrase('chip.customer', { customer: customerName }) : phrase('chip.customerUnnamed'), clear: { customer: null } })
-  if (address.view !== 'all') chips.push({ id: 'view', label: phrase(`view.${address.view}`), clear: { view: 'all' } })
-  if (address.garment) chips.push({ id: 'garment', label: phrase('chip.garment', { garment: address.garment }), clear: { garment: null } })
+  if (address.view !== 'all' && REVIEW_OF[address.view] === undefined) chips.push({ id: 'view', label: phrase(`view.${address.view}`), clear: { view: 'all' } })
   if (address.q.trim()) chips.push({ id: 'q', label: phrase('chip.search', { q: address.q.trim() }), clear: { q: '' } })
   return chips
 }

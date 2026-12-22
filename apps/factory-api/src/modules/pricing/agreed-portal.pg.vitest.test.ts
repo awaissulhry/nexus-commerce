@@ -29,6 +29,10 @@ import { defaultStepId } from './sheet'
  *   last and an OPEN ask with no wish on every row at it, in one command, audited, no price, no office person in the answer; a second
  *   press 409 in words; a year never started stores its first steps; customer B's press stays B's · the customer never sets a price
  *   (no route; a price key refused).
+ *   N33 F1 + F5 (next round PR-7): the filter bar (`?f=`, PORTAL_AGREED_FILTERS: product, leather incl. "No material", asked; the year stays
+ *   the page's own) keeps the rows, the counts and the new row's choices, read before any act (the seed's sheet) · customer B finds none
+ *   of A's · the Designer is refused the term and the choices (403) · `party` never taken (400) · at the end: the choices are the
+ *   products and leathers of the customer's own sheet of the page's year.
  *
  * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/agreed-portal`. Written, not run
  * (Owner rule: checks at the end).
@@ -140,6 +144,76 @@ afterAll(async () => {
   usePortalOptions({})
   await h?.close()
 }, 60_000)
+
+// N33 F1 + F5: read only, on the seed's sheet (before any act below changes it).
+const barRead = (browser: Browser, f: string, year: number = Y) => ok(browser, 'GET', `/portal/pricing/agreed?year=${year}&f=${encodeURIComponent(f)}`)
+const keysOf = (rows: readonly Json[]): string[] => rows.map((row) => `${row.styleId}:${row.materialValueId}`).sort()
+const countsOf = (rows: readonly Json[]) => {
+  const cells = rows.flatMap((row) => row.cells as Json[])
+  return { agreed: cells.filter((cell) => cell.state === 'AGREED').length, offers: cells.filter((cell) => cell.state === 'OFFER').length, asks: cells.filter((cell) => cell.ask !== null).length }
+}
+const agreedChoices = async (browser: Browser, field: string, query = ''): Promise<Json[]> => (await ok(browser, 'GET', `/portal/list-filters/portal.agreed/${field}${query}`)).choices as Json[]
+
+describe('N33 F1 — the bar of Agreed prices: product, leather, asked (the year stays the page’s own)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('each field keeps the rows it asks; the counts and the new row’s choices follow them', async () => {
+    const whole = (await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)).sheet
+    expect(keysOf(whole.rows)).toEqual(keysOf([cow(seeded.styles.jkt01), cow(seeded.styles.jkt02)]))
+    const asked = (row: Json) => (row.cells as Json[]).some((cell) => cell.ask !== null)
+    const cases: ReadonlyArray<readonly [string, (row: Json) => boolean]> = [
+      [`product:${seeded.styles.jkt01}`, (row) => row.styleId === seeded.styles.jkt01],
+      [`material:${seeded.leather.cow}`, (row) => row.materialValueId === seeded.leather.cow],
+      [`material:${seeded.leather.kangaroo}`, (row) => row.materialValueId === seeded.leather.kangaroo],
+      ['material:NONE', (row) => row.materialValueId === null],
+      ['asked:yes', asked],
+      ['asked:no', (row) => !asked(row)],
+      [`product:${seeded.styles.jkt02};asked:yes`, (row) => row.styleId === seeded.styles.jkt02 && asked(row)],
+    ]
+    for (const [f, keeps] of cases) {
+      const read = await barRead(portal.buyer, f)
+      expect(read.year, f).toBe(Y)
+      const rows = whole.rows.filter(keeps)
+      expect(keysOf(read.sheet.rows), f).toEqual(keysOf(rows))
+      expect(read.sheet.counts, f).toEqual(countsOf(rows))
+      expect(read.sheet.steps, f).toEqual(whole.steps)
+    }
+    // The seed: JKT-02's 101+ cell is asked, JKT-01's are not.
+    expect(keysOf((await barRead(portal.buyer, 'asked:yes')).sheet.rows)).toEqual([`${seeded.styles.jkt02}:${seeded.leather.cow}`])
+    expect((await barRead(portal.buyer, 'asked:yes')).sheet.counts).toEqual({ agreed: 2, offers: 0, asks: 1 })
+    // The new row's choices: only the asked product's; none under "asked: no" (a row the customer adds asks for every price).
+    const jkt01 = await barRead(portal.buyer, `product:${seeded.styles.jkt01}`)
+    expect(jkt01.sheet.choices.every((choice: Json) => choice.styleId === seeded.styles.jkt01)).toBe(true)
+    expect((await barRead(portal.buyer, 'asked:no')).sheet.choices).toEqual([])
+    expect((await barRead(portal.buyer, 'asked:yes')).sheet.choices).toEqual(whole.choices)
+  })
+
+  it('a term the list does not take is refused 400 in words; `party` is never taken', async () => {
+    for (const f of [`customer:${P1}`, `year:${Y}`, 'asked:maybe', 'product:not-an-id']) expect((await no(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}&f=${encodeURIComponent(f)}`, undefined, 400)).message, f).toEqual(expect.any(String))
+    expect((await send(portal.buyer, 'GET', `/portal/list-filters/portal.agreed/product?party=${P1}`)).status).toBe(400)
+    expect((await send(portal.buyer, 'GET', '/portal/list-filters/portal.agreed/asked')).status).toBe(404)
+  })
+
+  it('customer B: A’s product and leather find nothing of A’s; B’s choices hold none of A’s', async () => {
+    for (const f of [`product:${seeded.styles.jkt01}`, `material:${seeded.leather.cow}`, 'asked:yes', 'asked:no']) {
+      const read = await barRead(portal.beta, f)
+      expect(read.sheet.party.id, f).toBe(world.partyId)
+      expect(read.sheet.rows, f).toEqual([])
+      for (const marker of [P1, seeded.styles.jkt02, '"420"', '"380"', seeded.askId]) expect(JSON.stringify(read), `${f} ${marker}`).not.toContain(marker)
+    }
+    for (const field of ['product', 'material']) {
+      const body = JSON.stringify(await agreedChoices(portal.beta, field, `?picked=${[seeded.styles.jkt01, seeded.styles.jkt02, seeded.leather.cow].join(',')}`))
+      for (const marker of [seeded.styles.jkt01, seeded.styles.jkt02, P1]) expect(body, `${field} ${marker}`).not.toContain(marker)
+    }
+  })
+
+  it('N33 F5 — the Designer (no price grain) is refused the term and every choice (403); Finance (the grain, reads only) filters', async () => {
+    expect((await no(portal.designer, 'GET', `/portal/pricing/agreed?year=${Y}&f=${encodeURIComponent('asked:yes')}`, undefined, 403)).message).toEqual(expect.any(String))
+    for (const field of ['product', 'material']) {
+      expect((await send(portal.designer, 'GET', `/portal/list-filters/portal.agreed/${field}`)).status, field).toBe(403)
+      expect((await send(portal.designer, 'GET', `/portal/list-filters/portal.agreed/${field}?q=j&picked=${seeded.styles.jkt01}`)).status, field).toBe(403)
+    }
+    expect(keysOf((await barRead(portal.finance, 'asked:yes')).sheet.rows)).toEqual([`${seeded.styles.jkt02}:${seeded.leather.cow}`])
+  })
+})
 
 describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('the Buyer reads its own sheet and may say Yes and ask; Finance reads only; the Designer is refused in words', async () => {
@@ -279,5 +353,25 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect(answer.status).toBe(404)
     await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, version: 1, price: '1' }] }, 400)
     expect((await priceOf(seeded.prices.jkt01From1)).unitPrice).toBe('420.000000')
+  })
+})
+
+// N33 F1, last (it may write): the choices of the bar are the rows of the customer's OWN sheet of the year the page shows (the page reads
+// no year: the one that holds today). The seed's prices are next year's, so a row is asked for this year first when it has none.
+describe('N33 F1 — the choices of the Agreed prices bar (the page’s year)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('its products and leathers, "No material" first; customer B’s none of A’s', async () => {
+    let page = await ok(portal.buyer, 'GET', '/portal/pricing/agreed')
+    if (page.sheet.rows.length === 0) {
+      await ok(portal.buyer, 'POST', '/portal/pricing/agreed/rows', { year: page.year, ref: cow(seeded.styles.jkt01) })
+      page = await ok(portal.buyer, 'GET', '/portal/pricing/agreed')
+    }
+    expect(page.sheet.rows.length).toBeGreaterThan(0)
+    const products = await agreedChoices(portal.buyer, 'product')
+    expect(products.map((choice) => choice.value).sort()).toEqual([...new Set(page.sheet.rows.map((row: Json) => row.styleId as string))].sort())
+    const materials = await agreedChoices(portal.buyer, 'material')
+    expect(materials[0]).toMatchObject({ value: 'NONE', label: 'No material' })
+    expect(materials.slice(1).map((choice) => choice.value).sort()).toEqual([...new Set(page.sheet.rows.flatMap((row: Json) => (row.materialValueId ? [row.materialValueId as string] : [])))].sort())
+    const beta = JSON.stringify([await agreedChoices(portal.beta, 'product'), await agreedChoices(portal.beta, 'material')])
+    for (const marker of [seeded.styles.jkt01, seeded.styles.jkt02, seeded.leather.cow, P1]) expect(beta, marker).not.toContain(marker)
   })
 })

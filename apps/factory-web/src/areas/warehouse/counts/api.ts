@@ -148,18 +148,21 @@ export interface CountQuery {
   /** B-W2b-15: the tiles' saved rows the API filters (waiting for approval, to apply). */
   view?: CountListView | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | undefined
   cursor?: string | null
   limit?: number
 }
 
 export const listCounts = (api: ApiClient, query: CountQuery, signal?: AbortSignal) =>
   api.get('/inventory/stock-counts', {
-    query: clean({ siteId: query.siteId, status: query.status, kind: query.kind, open: query.open ? 'true' : undefined, view: query.view, q: query.q?.trim(), cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, status: query.status, kind: query.kind, open: query.open ? 'true' : undefined, view: query.view, q: query.q?.trim(), f: query.f, cursor: query.cursor, limit: query.limit }),
     schema: z.object({ counts: z.array(countSchema), nextCursor: z.string().nullable() }),
     signal,
   })
 
-export const countTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/inventory/stock-counts/counts', { query: clean({ siteId }), schema: tilesSchema, signal })
+/** N33: the tiles count under the search and the filter bar, as the rows. */
+export const countTiles = (api: ApiClient, under: { siteId: string | null; q?: string | null | undefined; f?: string | undefined }, signal?: AbortSignal) => api.get('/inventory/stock-counts/counts', { query: clean({ ...under, q: under.q?.trim() || null }), schema: tilesSchema, signal })
 
 export const countReasons = (api: ApiClient, signal?: AbortSignal) => api.get('/inventory/stock-counts/reasons', { schema: z.object({ reasons: z.array(reasonSchema) }), signal }).then((answer) => answer.reasons)
 

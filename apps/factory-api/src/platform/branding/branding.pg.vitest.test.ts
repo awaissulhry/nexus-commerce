@@ -272,6 +272,8 @@ describe('logos: PNG or JPEG of the company, only through the branding routes', 
     const read = await h.app.inject({ method: 'GET', url: `/branding/public/${companyA}` })
     expect(read.statusCode, read.body).toBe(200)
     expect(read.json().branding).toEqual({ companyId: companyA, name: 'Portale Esempio', companyName: 'Esempio Moto', logoPath: `/branding/public/${companyA}/logo/${light}`, logoDarkPath: `/branding/public/${companyA}/logo/${dark}`, accentColour: '#1f5fa8' })
+    // PR-15: the same for everyone and rarely changed: anyone may keep it a minute (the portal frame does); a miss is never kept.
+    expect(read.headers['cache-control']).toBe('public, max-age=60')
     const picture = await h.app.inject({ method: 'GET', url: `/branding/public/${companyA}/logo/${light}` })
     expect(picture.statusCode).toBe(200)
     expect(picture.headers['content-type']).toBe('image/png')
@@ -280,7 +282,9 @@ describe('logos: PNG or JPEG of the company, only through the branding routes', 
     expect(Buffer.compare(picture.rawPayload, LIGHT)).toBe(0)
     // An unbranded company: its name, no logo, the DS colours.
     expect((await h.app.inject({ method: 'GET', url: `/branding/public/${companyA2}` })).json().branding).toEqual({ companyId: companyA2, name: 'Test company C2', companyName: 'Test company C2', logoPath: null, logoDarkPath: null, accentColour: null })
-    expect((await h.app.inject({ method: 'GET', url: `/branding/public/${newId()}` })).statusCode).toBe(404)
+    const missing = await h.app.inject({ method: 'GET', url: `/branding/public/${newId()}` })
+    expect(missing.statusCode).toBe(404)
+    expect(missing.headers['cache-control']).toBe('no-store')
     expect((await h.app.inject({ method: 'GET', url: `/branding/public/${companyA2}/logo/${light}` })).statusCode).toBe(404)
     expect((await h.app.inject({ method: 'GET', url: `/branding/public/${tenantB.companies[0]!.id}/logo/${light}` })).statusCode).toBe(404)
   })

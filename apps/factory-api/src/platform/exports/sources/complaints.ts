@@ -1,15 +1,17 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
-import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS, type ComplaintCategory, type ComplaintSeverity, type ComplaintView } from '@nexus/factory-domain/quality/complaints/rules'
+import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS, type ComplaintView } from '@nexus/factory-domain/quality/complaints/rules'
+import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { listComplaints, type ListQuery } from '../../../modules/quality/complaints/list'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Quality › Complaints (`/quality/complaints`, the cmp-grid): the export of the list as the screen shows it. The address is
  * the list's own (apps/factory-web areas/quality/complaints model.ts addressOf and queryOf): `?view=` a tile or row
- * (new | safety | dueSoon | open | answeredMonth | closed | all; nothing: open), `?q=`, `?category=`, `?severity=`,
- * `?owner=me`, and a link's `?partyId=`, `?salesOrderId=`, `?shipmentId=`, `?returnId=`. Read through the module's
+ * (new | safety | dueSoon | open | answeredMonth | closed | all; nothing: open), `?q=`, `?owner=me`, N33 `?f=` (the filter
+ * bar; an older link's `?partyId=`, `?salesOrderId=`, `?category=`, `?severity=` are read into it), and a link's
+ * `?shipmentId=`, `?returnId=`. Read through the module's
  * listComplaints (quality.complaints.view, its companies and customers), page by page with its cursor. The order's value
  * is the price grain: absent from the file without it. The CAPA column (always "—" until CAPA, W2b-2) is not written.
  * The owner is named as the screen names them.
@@ -27,18 +29,19 @@ export const complaints = defineExportSource<Query, Row>({
   listKey: 'quality.complaints',
   permission: QUALITY_COMPLAINTS_VIEW,
   query(address) {
-    const q = (address.get('q') ?? '').trim()
+    const q = (address.get('q') ?? '').slice(0, 100).trim()
     const view = pick<ComplaintView>(address.get('view'), COMPLAINT_VIEWS)
-    const category = pick<ComplaintCategory>(address.get('category'), COMPLAINT_CATEGORIES)
-    const severity = pick<ComplaintSeverity>(address.get('severity'), COMPLAINT_SEVERITIES)
+    const f = barTermWith(address, COMPLAINT_FILTERS, {
+      customer: idOf(address.get('partyId')),
+      order: idOf(address.get('salesOrderId')),
+      category: pick(address.get('category'), COMPLAINT_CATEGORIES),
+      severity: pick(address.get('severity'), COMPLAINT_SEVERITIES),
+    })
     return {
       view: view ?? 'open',
       ...(q ? { q } : {}),
-      ...(category ? { category } : {}),
-      ...(severity ? { severity } : {}),
+      ...(f ? { f } : {}),
       ...(address.get('owner') === 'me' ? { owner: 'me' } : {}),
-      ...(idOf(address.get('partyId')) ? { partyId: idOf(address.get('partyId')) } : {}),
-      ...(idOf(address.get('salesOrderId')) ? { salesOrderId: idOf(address.get('salesOrderId')) } : {}),
       ...(idOf(address.get('shipmentId')) ? { shipmentId: idOf(address.get('shipmentId')) } : {}),
       ...(idOf(address.get('returnId')) ? { returnId: idOf(address.get('returnId')) } : {}),
     }

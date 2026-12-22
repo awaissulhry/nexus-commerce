@@ -8,10 +8,10 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { createMachine, findSuppliers, listClasses, listMachines, machineTiles, plantPlaces, retireMachine, updateMachine, type Machine, type MachineClass, type MachineTiles, type PlantSite } from '../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
-import { costMinorOf, csvText, fieldOf, isMachineEvent, labelOf, machinesAddressOf, machinesAddressText, machinesQuery, minorText, plantCan, problemOf, readProblem, TIME_ZONE, yearOf, type MachinesAddress } from '../_shared/model'
+import { costMinorOf, csvText, fieldOf, isMachineEvent, labelOf, machinesAddressOf, machinesAddressText, MACHINES_BAR, machinesQuery, minorText, plantCan, problemOf, readProblem, TIME_ZONE, pressNeed, yearOf, type MachineRowsAddress, type MachinesAddress } from '../_shared/model'
 import { useWords, type Loaded, type Notice } from '../_shared/parts'
-import { readDepth, readNeeding, readWall, type MachineDepth, type WallAnswer } from './depth/api'
-import { depthAddressOf, NEED_TERMS, PAGE_TERMS, withDepthTerms, type DepthAddress, type WallFilter } from './depth/model'
+import { readDepth, readWall, type MachineDepth, type WallAnswer } from './depth/api'
+import { depthAddressOf, PAGE_TERMS, withDepthTerms, type DepthAddress, type WallFilter } from './depth/model'
 import { tagMachineOf, useTags } from './depth/use-tags'
 import { DiesSection } from './dies/DiesSection'
 import type { CellState, MachineDraft, MachineRows, MachinesDialog, MachinesListModel } from './view-model'
@@ -59,6 +59,12 @@ function MachinesContainer() {
     },
     [router, pathname, address, depthAddress, params],
   )
+  // N33: the register's filter bar; the two tiles of `?need=` are fields of it, so nothing drops the other filters any more.
+  const rowsAddress = useMemo<MachineRowsAddress>(() => ({ ...address, need }), [address, need])
+  const filterRows = useCallback((change: Partial<MachineRowsAddress>) => go(change, 'need' in change ? { need: change.need ?? null } : {}), [go])
+  const f = MACHINES_BAR.term(rowsAddress)
+  const tilesUnder = MACHINES_BAR.counts(rowsAddress)
+  const under = useMemo(() => ({ q, f: tilesUnder }), [q, tilesUnder])
 
   const [sites, setSites] = useState<PlantSite[]>([])
   const [classes, setClasses] = useState<MachineClass[]>([])
@@ -80,14 +86,16 @@ function MachinesContainer() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [made, setMade] = useState<{ id: string; assetNumber: string } | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => machinesQuery({ view, q, siteId, classId }), [view, q, siteId, classId])
+  const query = useMemo(() => machinesQuery({ view, q, siteId, classId, f }), [view, q, siteId, classId, f])
   const [facts, setFacts] = useState<Record<string, MachineDepth>>({})
   const [depthTiles, setDepthTiles] = useState<{ checksOverdue: number; noCe: number } | null>(null)
   const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
   const readFacts = useCallback(
     async (ids: readonly string[]) => {
       try {
-        const answer = await readDepth(api, siteId, ids)
+        const id = readId.current
+        const answer = await readDepth(api, siteId, ids, under)
+        if (id !== readId.current) return // the register was asked otherwise meanwhile
         setDepthTiles(answer.tiles)
         setToday(answer.today)
         setFacts((current) => ({ ...current, ...Object.fromEntries(answer.machines.map((row) => [row.id, row])) }))
@@ -95,11 +103,11 @@ function MachinesContainer() {
         setDepthTiles(null)
       }
     },
-    [api, siteId],
+    [api, siteId, under],
   )
   const page = useCallback(
-    (cursor: string | null) => (need ? readNeeding(api, { siteId, need: NEED_TERMS[need], cursor, limit: PAGE }) : listMachines(api, { ...query, ...(cursor ? { cursor } : {}), limit: PAGE })),
-    [api, need, siteId, query],
+    (cursor: string | null) => listMachines(api, { ...query, ...(cursor ? { cursor } : {}), limit: PAGE }),
+    [api, query],
   )
 
   const load = useCallback(async () => {
@@ -107,7 +115,7 @@ function MachinesContainer() {
     const id = ++readId.current
     try {
       const read = await page(null)
-      const counted = await machineTiles(api, siteId).catch(() => null)
+      const counted = await machineTiles(api, siteId, under).catch(() => null)
       if (id !== readId.current) return
       setRows({ items: read.machines, more: read.nextCursor !== null, problem: null })
       setCursor(read.nextCursor)
@@ -120,7 +128,7 @@ function MachinesContainer() {
       setRows({ items: null, more: false, problem: readProblem(error) })
       setTiles(null)
     }
-  }, [api, can.view, page, siteId, readFacts])
+  }, [api, can.view, page, siteId, under, readFacts])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -129,12 +137,15 @@ function MachinesContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const read = await page(cursor)
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...read.machines.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: read.nextCursor !== null, problem: null }))
       setCursor(read.nextCursor)
       void readFacts(read.machines.map((row) => row.id))
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: problemOf(error) })
     }
   }, [cursor, page, readFacts])
@@ -165,8 +176,9 @@ function MachinesContainer() {
   const { tags, openTags, closeTags, setPrinter, setCopies, printTagsNow, retryTag } = useTags(api, locale, () => void readFacts((rows.items ?? []).map((row) => row.id)))
 
   const refreshTiles = useCoalesced(() => {
-    machineTiles(api, siteId)
-      .then(setTiles)
+    const id = readId.current
+    machineTiles(api, siteId, under)
+      .then((counted) => id === readId.current && setTiles(counted))
       .catch(() => undefined)
   }, 1000)
   const live = useLive(
@@ -309,7 +321,7 @@ function MachinesContainer() {
   const model: MachinesListModel = {
     prefix,
     can,
-    address: { view, q, siteId, classId },
+    address,
     sites,
     classes,
     rows,
@@ -330,7 +342,7 @@ function MachinesContainer() {
       wall: { loaded: wall, filter: wallFilter, asOf: wallAt },
       tags,
       canPrint,
-      dies: section === 'dies' ? <DiesSection prefix={prefix} siteId={siteId} sites={sites} /> : undefined,
+      dies: section === 'dies' ? <DiesSection prefix={prefix} sites={sites} /> : undefined,
     },
   }
 
@@ -338,10 +350,9 @@ function MachinesContainer() {
     <MachinesView
       model={model}
       actions={{
-        onView: (next) => go({ view: next }, { need: null }),
+        onAddress: filterRows,
+        onView: (next) => filterRows(MACHINES_BAR.view(rowsAddress, next)),
         onSearch: (next) => go({ q: next }),
-        onSite: (next) => go({ siteId: next }),
-        onClass: (next) => go({ classId: next }),
         onRetry: () => void load(),
         onMore: () => void more(),
         onShowUpdates: () => void load(),
@@ -363,7 +374,7 @@ function MachinesContainer() {
         onExport: exportRows,
         onDismissNotice: () => setNotice(null),
         onSection: (next) => go({ isNew: false }, { section: next }),
-        onNeed: (next) => go({ view: 'inUse' }, { need: next }),
+        onNeed: (pressed) => filterRows(pressNeed(rowsAddress, pressed)),
         onWallFilter: setWallFilter,
         onRetryWall: loadWall,
         onOpenTags: (machines) => openTags(machines.map((machine) => tagMachineOf(machine, locale)), canPrint),

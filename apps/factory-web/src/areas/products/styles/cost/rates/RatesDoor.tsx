@@ -17,7 +17,7 @@ import { useOfficeReach } from '../../routing/route/office'
 import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts, type Words } from '../now/model'
 import type { ReferenceLeather } from '../now/route-lines'
 import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effHiddenOf, effToday, leatherPercentsOf, mayChangeRates, overheadHiddenOf, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
+import { deptRatesOf, draftOf, draftProblems, effHiddenOf, effToday, leatherPercentsOf, mayChangeRates, overheadHiddenOf, rateInUse, rateDayOf, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -109,7 +109,7 @@ function Door({ api, change, companyId, onSaved, reference, fromProduct, overhea
   const rows = useMemo(() => (loaded.status === 'ready' ? deptRatesOf(looks, loaded.rates) : []), [loaded, looks])
   const settings = loaded.status === 'ready' ? loaded.settings : null
   const problems = settings ? draftProblems(rows, draft) : {}
-  const today = new Date().toISOString().slice(0, 10)
+  const today = rateDayOf() // FR-13 (R4 F5): the business day (Europe/Rome), never the UTC day
   const writes = settings ? writesOf(rows, draft, settings, companyId, today) : []
   const currency = loaded.status === 'ready' ? (loaded.rates[0]?.currency ?? 'EUR') : 'EUR'
   const money = (amount: string | null | undefined) => moneyText(amount, currency, locale)

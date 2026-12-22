@@ -7,7 +7,6 @@ import { useOfficeApi } from '../../../../../lib/session/context'
 import { ClaimWindow, type ClaimKind, type ClaimWindowModel } from '../../../../../lib/order-claim/view/ClaimWindow'
 import { useClaimWords } from '../../../../../lib/order-claim/words'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
-import { useFlowWords } from '../flow-words'
 import { logComplaint, OFFICE_CHANNELS, type OfficeChannel } from '../../../../quality/complaints/api'
 import { createReturn, listReturnable, listReturnReasons } from '../../../returns/api'
 import { returnableKey } from '../../../returns/model'
@@ -31,7 +30,6 @@ export function OfficeClaimDoor({ order, subject, shipmentId, can, onDone, onClo
   const api = useOfficeApi()
   const locale = useLocale()
   const t = useClaimWords()
-  const f = useFlowWords()
   const [state, setState] = useState<OfficeClaimState>(() => claimStartOf(can))
   const [attempt, setAttempt] = useState(0)
   const writeKey = useRef<{ readonly body: string; readonly key: string } | null>(null)
@@ -99,7 +97,7 @@ export function OfficeClaimDoor({ order, subject, shipmentId, can, onDone, onClo
   const model: ClaimWindowModel = {
     open: true,
     // owr-s2-36 step 2 (look round 6 "No-subject"; P/ship.js:191 + rec.js:80): "SEED-SO-0002 · <subject>", no subject "· New order".
-    title: orderTitleWith(order.number, subject, f('owr.band.newOrder')),
+    title: orderTitleWith(order.number, subject),
     kind: state.kind,
     // A complaint names its piece in the line ("Say which piece."): no pick. A return: this order's pieces still to come back.
     pieces:

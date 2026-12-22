@@ -153,6 +153,9 @@ model User {
   // they have read each conversation (their own read marks, office or portal; never the floor).
   ownedThreads            Thread[]               @relation("ThreadOwner")
   threadReads             ThreadRead[]
+  // N15 sales.prisma (owner round 2026-12-17, Session 3 PR 2): the orders they opened last and marked not read (their own marks,
+  // office or portal; never the floor).
+  ordersSeen              OrderSeen[]
   // B-PR-12 portal-auth.prisma (production plan, schema wave 2/5): the customers whose production they supervise or back up
   // (an office person), and whose production approvals they answer (a customer's portal person).
   supervisedPortalSettings PortalSettings[] @relation("PortalSettingsSupervisor")

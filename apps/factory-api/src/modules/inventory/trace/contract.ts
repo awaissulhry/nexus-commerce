@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, TRACE_NODE_KINDS, TRACE_REACHES, TRACE_SIDES, TRACE_START_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
+import { TRACE_ANSWER_NODE_KINDS, TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, TRACE_NODE_KINDS, TRACE_REACHES, TRACE_SIDES, TRACE_START_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
 
 /**
  * The trace both ways (B-W2a-27; SCM-240 backward, SCM-241 forward; design warehouse.lots lt-trace (the dialog: one
@@ -9,6 +9,9 @@ import { TRACE_DIRECTIONS, TRACE_GAP_CODES, TRACE_GAP_SEVERITIES, TRACE_LINKS, T
  * price, margin or wage is read or answered; no worker is named. A supplier's, customer's or workshop's name only with
  * parties.view on that party; a record at a site the caller's grants do not reach is counted, never shown
  * (`restricted`). Quantities are decimal strings in the unit `uom` names (garments: PCS).
+ * FR-1c (the brand wall, wall.ts): a person limited to some customers finds and traces only what they reach; where the trace
+ * links to another customer's records, one node OTHER_CUSTOMERS ("Another customer's records: not shown": no id, no code) and
+ * edges without a quantity.
  */
 
 export const TRACE_MATCHES = [
@@ -47,8 +50,10 @@ const count = () => z.number().int().min(0)
 
 const traceNode = output({
   key: z.string(),
-  kind: z.enum(TRACE_NODE_KINDS),
-  id: id(),
+  /** FR-1c: OTHER_CUSTOMERS is the one neutral node (key OTHER_CUSTOMERS), never in `levels`. */
+  kind: z.enum(TRACE_ANSWER_NODE_KINDS),
+  /** Null only for the neutral node OTHER_CUSTOMERS. */
+  id: id().nullable(),
   /** What a person reads; null when the node is restricted. */
   code: z.string().nullable(),
   reach: z.enum(TRACE_REACHES),

@@ -1,0 +1,29 @@
+{
+  "title": "Box label",
+  "empty": "Empty · left off the label",
+  "hint": "Empty = the row is left off the label.",
+  "due": {
+    "before_one": "Box {boxes} was printed before this change: print its label again.",
+    "before_other": "Boxes {boxes} were printed before this change: print their labels again.",
+    "other_one": "The label of box {boxes} is not printed yet, or is out of date.",
+    "other_other": "The labels of boxes {boxes} are not printed yet, or are out of date."
+  },
+  "print": "Print the labels",
+  "printAgain": "Print again",
+  "save": "Save",
+  "saved": "Saved.",
+  "sent_one": "{count} label sent to the printer.",
+  "sent_other": "{count} labels sent to the printer.",
+  "noPrinter": "No label printer is set for this site.",
+  "pdf": "Open as PDF",
+  "held": {
+    "left": "The goods have left: the labels can no longer change.",
+    "busy": "Wait: the last step is still running.",
+    "nothing": "Nothing to save.",
+    "noPack": "Printing labels needs the right to pack.",
+    "noPrint": "Printing labels needs the right to use the label printer.",
+    "saveFirst": "Save first: the labels print what is saved."
+  },
+  "unread": "What is typed for this shipment’s box label could not be read.",
+  "again": "Try again"
+}

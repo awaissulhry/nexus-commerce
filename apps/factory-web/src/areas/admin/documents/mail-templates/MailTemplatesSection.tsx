@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { problemKey, type Loaded } from '../../shared/model'
 import type { CompanyChoice, ListNotice } from '../doc-templates/model'
 import type { PageView } from '../doc-templates/view/ViewSwitch'
@@ -45,6 +46,7 @@ export function MailTemplatesSection({ companies, askedCompany, onView, onCompan
       if ((next.part ?? part) === 'replies') query.set('part', 'replies')
       else query.delete('part')
       if (next.company) query.set('company', next.company)
+      if ((next.part ?? part) !== part) query.delete('f') // N33: each list has its own filter bar
       router.replace(`${pathname}?${query.toString()}`, { scroll: false })
     },
     [params, part, pathname, router],
@@ -65,6 +67,7 @@ function MailTemplatesList({ companies, askedCompany, onView, onCompany, onPart 
     () => (companies.items ? companies.items.filter((company) => company.status === 'ACTIVE').map((company) => ({ id: company.id, name: company.legalName })) : session.companies.map((company) => ({ id: company.id, name: company.name }))),
     [companies.items, session.companies],
   )
+  const { f, onBar } = useBarTerm() // N33
   const companyId = askedCompany ?? session.company?.id ?? choices[0]?.id ?? null
   const [read, setRead] = useState<MailTemplatesModel['read']>({ status: 'loading' })
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -138,7 +141,7 @@ function MailTemplatesList({ companies, askedCompany, onView, onCompany, onPart 
     void load()
   }
 
-  const model: MailTemplatesModel = { prefix, companies: choices, companyId, read, selected, confirm, busy, notice, asOf, updates }
+  const model: MailTemplatesModel = { prefix, companies: choices, companyId, read, f, selected, confirm, busy, notice, asOf, updates }
 
   return (
     <MailTemplatesView
@@ -147,6 +150,7 @@ function MailTemplatesList({ companies, askedCompany, onView, onCompany, onPart 
         onView,
         onCompany,
         onPart, // B-TH-279
+        onBar, // N33
         onSelect: setSelected,
         onRetry: () => {
           setRead({ status: 'loading' })

@@ -1,0 +1,84 @@
+{
+  "person": {
+    "you": "You",
+    "signedIn": "signed in {time}",
+    "notSignedIn": "not signed in today",
+    "hasNow": "Has now · tap a basket",
+    "nothing": "Has no basket now.",
+    "elsewhere": "Works on a basket of another team now.",
+    "givenBy": "Given by {name} {time}",
+    "givenByOffice": "Given by the office {time}",
+    "givenToday": "Given today",
+    "tookIt": "Took it",
+    "state": {
+      "GIVEN": "not started",
+      "WORKING": "works on it now",
+      "PAUSED": "paused"
+    },
+    "giveMore": "Give more",
+    "aBasket": "A basket…",
+    "anOrder": "A whole order…",
+    "kept": "Every act is kept for the office",
+    "close": "Close",
+    "offline": "No network. Start for and Done for are saved here; giving and taking back wait for the network."
+  },
+  "act": {
+    "group": "What to do with {code}",
+    "start": "Start for {name}",
+    "done": "Done for {name}",
+    "give": "Give to another…",
+    "takeBack": "Take back",
+    "takeBackAll": "Take back all {count}",
+    "busy": "Please wait…"
+  },
+  "held": {
+    "self": "Your own work: use Start and Done on the basket.",
+    "running": "They work on it already.",
+    "paused": "They paused it: they go on with it themselves.",
+    "noStep": "This basket is at no step of the floor.",
+    "notGiven": "They took it themselves: there is nothing to take back.",
+    "offline": "This needs the network."
+  },
+  "back": {
+    "workGoesOn": "Taking a basket back does not stop the work the person has open on it.",
+    "stillWhole": "{name} still has a whole step that also holds another order. Take that step back by itself."
+  },
+  "for": {
+    "pieces": "Pieces done",
+    "piecesOf": "{good} of {pieces}",
+    "less": "One piece less",
+    "more": "One piece more",
+    "whyDone": "Why do you do it for {name}?",
+    "whyStart": "Why do you start it for {name}?",
+    "reason": {
+      "forgot": "Forgot to scan",
+      "phone": "Phone not working",
+      "away": "Not here now",
+      "other": "Other…"
+    },
+    "note": "Say why in a few words",
+    "noteHint": "3 letters or more.",
+    "marked": "Marked \"entered by the team leader\". The office sees who and when. Undo for 2 minutes.",
+    "go_one": "Done for {name} — {count} piece",
+    "go_other": "Done for {name} — {count} pieces",
+    "goStart": "Start for {name}",
+    "pickReason": "Choose why first.",
+    "writeWhy": "Write a few words first."
+  },
+  "order": {
+    "title": "Give the order · {code}",
+    "pick": "Which order?",
+    "none": "No order of your team has a basket to give.",
+    "baskets_one": "{count} basket",
+    "baskets_other": "{count} baskets",
+    "titlePerson": "Give a whole order · {name}"
+  },
+  "said": {
+    "pauseGive": "Pause for {holder} and give it to {name}",
+    "gone": "This basket is no longer theirs. The list is read again.",
+    "partly": "Some baskets changed meanwhile and stay as they are."
+  },
+  "anyway": {
+    "OTHER_RUNNING": "They work on another basket: it is paused first."
+  }
+}

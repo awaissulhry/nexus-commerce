@@ -12,7 +12,7 @@
     "add": "Aggiungi gate",
     "more": "Altro",
     "keys": "Scorciatoie da tastiera",
-    "truncated": "Sono mostrati solo i 400 ordini aperti con le date promesse più vicine: cerca un ordine per trovare gli altri."
+    "truncated": "Sono mostrati solo i primi 400 ordini aperti, dalle date promesse più vicine: cerca o filtra per trovare gli altri."
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
@@ -275,7 +275,7 @@
     "roundHintSizeSet": "Il giro del set di taglie la cui approvazione lo supera (facoltativo).",
     "noRound": "Nessun giro indicato",
     "owner": "Pianificatore",
-    "ownerHint": "Chi è responsabile del gate: non può essere lui a far partire il lavoro prima.",
+    "ownerHint": "Chi è responsabile del gate: non può essere la stessa persona a far partire il lavoro prima.",
     "ownerMe": "Io",
     "choicesFailed": "Impossibile caricare i giri e i pianificatori: il gate si può salvare anche senza."
   },

@@ -9,7 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { ActionConfirm, DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { Gate, Order } from '../api'
-import { dayText, draftHeld, gateName, heldOf, kindsLeft, reasonHeld, type GateDraft, type Words } from '../model'
+import { dayText, draftHeld, everyOrder, gateName, heldOf, kindsLeft, reasonHeld, type GateDraft, type Words } from '../model'
 import { GATE_PICKER_KINDS, roundsForGate } from '../model' // F-PR-19
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 import { StartBeforeDialog } from './StartBeforeDialog'
@@ -26,8 +26,9 @@ export function GateDialogs({ model, actions, words }: { model: MilestonesModel;
   const dialog = model.dialog
   if (!dialog) return null
   const world = model.world.status === 'ready' ? model.world.value : null
-  const gates: Gate[] = world ? world.orders.flatMap((order) => order.gates) : []
-  const orderOf = (id: string | null): Order | null => (world && id ? (world.orders.find((order) => order.id === id) ?? null) : null)
+  const orders: readonly Order[] = world ? everyOrder(world.orders, model.outside) : [] // N33: a dialog knows an order the filters leave out too
+  const gates: Gate[] = orders.flatMap((order) => order.gates)
+  const orderOf = (id: string | null): Order | null => (id ? (orders.find((order) => order.id === id) ?? null) : null)
   const close = () => actions?.onCloseDialog?.()
 
   if (dialog.kind === 'add' || dialog.kind === 'edit') {
@@ -40,7 +41,7 @@ export function GateDialogs({ model, actions, words }: { model: MilestonesModel;
     const kinds: readonly GateKind[] = dialog.kind === 'edit' ? [draft.kind] : order ? kindsLeft(order) : GATE_PICKER_KINDS
     const rounds = roundsForGate(draft.kind, choices?.rounds ?? [])
     const roundHint = draft.kind === 'PP_SAMPLE' ? t('form.roundHintPp') : draft.kind === 'SIZE_SET' ? t('form.roundHintSizeSet') : t('form.roundHint')
-    const openOrders = (world?.orders ?? []).filter((entry) => entry.mayAddGate.allowed)
+    const openOrders = orders.filter((entry) => entry.mayAddGate.allowed)
     const held = dialog.busy ? t('held.busy') : !order ? t('held.pickOrder') : draftHeld(draft, t, choices?.rounds ?? [])
     return (
       <Modal

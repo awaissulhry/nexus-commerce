@@ -44,11 +44,11 @@ describe('owr-s2-39b step 3 — the phone qcard as the design', () => {
     const none = html(createElement(QCardHead, { href: '/x', number: 'SEED-SO-0108', subject: 'New order', promised: null, picture: null }))
     expect(none).toContain('<small>New order</small>')
   })
-  it('the subject by the ONE no-subject rule: none or spaces → "New order" (the title rule says the same)', () => {
+  it('the subject by the ONE no-subject rule: none or spaces → "New order" (the title, PR-22: the number alone)', () => {
     expect(orderSubjectWith(null, 'New order')).toBe('New order')
     expect(orderSubjectWith('   ', 'New order')).toBe('New order')
     expect(orderSubjectWith(' Race suits ', 'New order')).toBe('Race suits')
-    expect(orderTitleWith('SO-1', '  ', 'New order')).toBe(`SO-1 · ${orderSubjectWith('  ', 'New order')}`)
+    expect(orderTitleWith('SO-1', '  ')).toBe('SO-1')
   })
   it('the chips under the head: Late and Restricted (both, as the design’s qcard-c); nothing to say: nothing drawn', () => {
     expect(html(createElement(QCardChips, { row: row(), t, s }))).toBe('')
@@ -61,7 +61,7 @@ describe('owr-s2-39b step 3 — the phone qcard as the design', () => {
   it('the Work tab’s design card only: its own link (no hrefOf), no Thread door, no row ⋯, no PO line; the other hosts keep theirs', () => {
     expect(view).toContain('const qcard = workCard && !!model.preset?.design')
     expect(view).toContain("cards={{ fields: cardFields, ...(qcard ? {} : { hrefOf: (row: OrderRow) => orderHref(model.prefix, row) })")
-    expect(view).toContain("['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])")
+    expect(view).toContain("['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'actions'].map((id) => [id, hidden])") // N12: the ⋯ is actionsColumn's 'actions'
     expect(view).toContain('actions?.onCardThread && !qcard ?')
     const block = view.slice(view.indexOf('if (qcard) {'), view.indexOf("const where = (row: OrderRow, half: 'chips' | 'pieces')"))
     expect(block).toContain('size="cell"')

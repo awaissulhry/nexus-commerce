@@ -53,7 +53,8 @@ const PARTNER_READ = [grant(['threads.read', 'files.read'])]
 const OFFICE = [grant(['threads.read', 'threads.post', 'threads.manage', 'files.read', 'email.send'])]
 const SESSIONS: Record<string, SessionContext> = {
   office: { audience: 'office', tenantId: tenant, actorId: author, grants: OFFICE },
-  partner: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: PARTNER_READ },
+  // Session 6 (N22): the control is a quote: a portal person reads its conversation with the price right.
+  partner: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: [grant(['threads.read', 'files.read', 'money.price'])] },
   ...Object.fromEntries(PRODUCTION.map((type) => [`link-${type}`, { audience: 'link', tenantId: tenant, linkId: newId(), partyId: party, record: { type, id: records[type] }, grants: PARTNER_READ }])),
 }
 
@@ -132,10 +133,10 @@ afterAll(async () => {
 
 describe('B-PR-08a production threads are never shareable (PW-05)', () => {
   it('the one list: work orders, quality holds and nonconformances; every other thread type may share; the refusal in Italian and English names no customer', () => {
-    // owr-s5-1: + FloorRoom (the floor chat "Floor · everybody" is never shared with a customer).
-    expect([...NOT_SHAREABLE].sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'WorkOrder'])
+    // owr-s5-1: + FloorRoom (the floor chat "Floor · everybody" is never shared with a customer). Session 5 N24: + TeamRoom (a team's room).
+    expect([...NOT_SHAREABLE].sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'TeamRoom', 'WorkOrder'])
     for (const type of NOT_SHAREABLE) expect(Object.hasOwn(THREAD_RECORDS, type), type).toBe(true)
-    expect(Object.keys(THREAD_RECORDS).filter((type) => !mayShare(type)).sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'WorkOrder'])
+    expect(Object.keys(THREAD_RECORDS).filter((type) => !mayShare(type)).sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'TeamRoom', 'WorkOrder'])
     expect(NOT_SHAREABLE_REFUSAL.it).toContain('nota interna')
     expect(NOT_SHAREABLE_REFUSAL.en).toContain('internal note')
     for (const words of Object.values(NOT_SHAREABLE_REFUSAL)) expect(words).not.toMatch(/Brand|Alpha|Beta/)

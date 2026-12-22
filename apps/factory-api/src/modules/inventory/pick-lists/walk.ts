@@ -16,6 +16,7 @@ import { mayPick } from '../issue/picking' // B-PR-10
 import { readLots, readPickHeader, readSiteStock, type LotRow, type PickHeader, type Reader } from '../issue/store'
 import { readKits } from '../kits/store'
 import { heldByQualityHolds } from '../../quality/holds/stock'
+import { workOrderBalances } from '../trace/wall' // FR-1g
 import { substitutionViews, SUBSTITUTION_COLUMNS } from '../substitutions/store'
 
 /**
@@ -98,7 +99,8 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
   const substitutions = (await db.materialSubstitution.findMany({ where: { workOrderId: header.id, status: { in: [...STANDING_STATUSES] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: SUBSTITUTION_COLUMNS }))
   const views = await substitutionViews(db, substitutions, { requests: context.audience !== 'floor' })
   const approved = substitutions.filter((row) => row.status === 'APPROVED')
-  const stock = await readSiteStock(db, header.siteId, { itemIds: unique([...itemIds, ...approved.map((row) => row.toItemId)]) })
+  // FR-1g (the brand wall): never another customer's own lot as a stop of this work order (the pick list's own rule).
+  const stock = await workOrderBalances(db, header, await readSiteStock(db, header.siteId, { itemIds: unique([...itemIds, ...approved.map((row) => row.toItemId)]) }))
   const lots = await readLots(db, unique(stock.map((row) => row.lotId)))
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(stock.map((row) => row.hideId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const holds = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId) })

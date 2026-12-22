@@ -31,14 +31,9 @@
   },
   "scope": {
     "label": "Ambito dello stato",
-    "markets": "Mercati",
     "marketsAll": "Mercati attivi",
-    "marketsChosen_one": "1 mercato: {codes}",
-    "marketsChosen_other": "{count} mercati: {codes}",
-    "brand": "Marchio",
     "allBrands": "Tutti i marchi",
     "thisBrand": "Questo marchio",
-    "brandOnly": "Solo i modelli di {brand}",
     "rows": "Righe",
     "rowsStyles": "Righe: modelli",
     "rowsOrders": "Ordini in produzione (in arrivo)",
@@ -197,8 +192,7 @@
     "brand": "Marchio: {brand}",
     "ownName": "Venduto con il nostro nome",
     "cellLabel": "{style} per {market}: {state}. Apri la lista di controllo",
-    "search": "Cerca modelli",
-    "statusFilter": "Stato delle righe",
+    "search": "Cerca un modello, un ordine di lavoro o una spedizione",
     "statusAll": "Ogni riga",
     "status": {
       "ready": "Pronti in ogni mercato",
@@ -208,8 +202,6 @@
     },
     "count_one": "1 modello",
     "count_other": "{count} modelli",
-    "countOf_one": "1 di {total} modelli",
-    "countOf_other": "{count} di {total} modelli",
     "export_one": "Esporta 1 (CSV)",
     "export_other": "Esporta {count} (CSV)",
     "more_one": "È mostrato solo il primo modello: restringi per marchio, mercato o ricerca.",
@@ -227,8 +219,6 @@
     "hint_other": "Ogni volta che un controllo ha fermato il lavoro negli ultimi {count} giorni.",
     "count_one": "1 blocco",
     "count_other": "{count} blocchi",
-    "countOf_one": "1 di {total}",
-    "countOf_other": "{count} di {total}",
     "export_one": "Esporta 1 (CSV)",
     "export_other": "Esporta {count} (CSV)",
     "failed": "Non è stato possibile leggere i blocchi",
@@ -236,17 +226,9 @@
     "empty_one": "Nessun blocco in 1 giorno",
     "empty_other": "Nessun blocco in {count} giorni",
     "gateFilter": "Controllo",
-    "gateAll": "Ogni controllo",
-    "stateFilter": "Stato",
     "daysFilter": "Giorni",
     "days_one": "Ultimo giorno",
     "days_other": "Ultimi {count} giorni",
-    "filter": {
-      "all": "Ogni stato",
-      "blocked": "Ancora bloccati",
-      "cleared": "Superati da allora",
-      "overridden": "In deroga"
-    },
     "state": {
       "BLOCKED": "Ancora bloccato",
       "CLEARED": "Superato da allora",
@@ -270,7 +252,10 @@
     "open": "Apri {number}",
     "override": "Deroga…",
     "nothing": "Niente da fare qui",
-    "menu": "Azioni per {number}"
+    "menu": "Azioni per {number}",
+    "more_one": "È mostrato solo il blocco più recente: restringi con i filtri.",
+    "more_other": "Sono mostrati solo i {count} blocchi più recenti: restringi con i filtri.",
+    "searchClear": "Togli la ricerca {words}"
   },
   "subject": {
     "WorkOrder": "Ordine di lavoro",
@@ -444,7 +429,8 @@
     "actionsTitle_other": "Da fare ({count} righe)",
     "gatesTitle_one": "Blocchi ai controlli dell'ultimo giorno",
     "gatesTitle_other": "Blocchi ai controlli degli ultimi {count} giorni",
-    "expiryTitle": "Cosa scade dal {from} al {to}"
+    "expiryTitle": "Cosa scade dal {from} al {to}",
+    "product": "Prodotto"
   },
   "ppe": {
     "NOT_PPE": "Non DPI",

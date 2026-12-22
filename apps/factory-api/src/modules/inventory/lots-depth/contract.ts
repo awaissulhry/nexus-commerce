@@ -9,6 +9,8 @@ import { TRACE_DIRECTIONS, TRACE_START_KINDS } from '@nexus/factory-domain/inven
 import { LOT_QUALITY_STATUSES } from '@nexus/factory-domain/inventory/stock/overview'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { lotRow } from '../stock/reads-contract'
+import { presignedView } from '../../../platform/files/contract' // FR-1c
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Lots in depth (B-W2b-313; SCM-185, SCM-236, SCM-237, SCM-238, SCM-242): the contracts of list.ts, page.ts, lifecycle.ts,
@@ -62,6 +64,7 @@ export const listContract = defineContract({
     finish: z.string().trim().min(1).max(100).optional(),
     origin: z.string().trim().min(1).max(100).optional(),
     q: z.string().trim().min(1).max(80).optional(),
+    f: filterTerm(), // N33: the filter bar
     // B-W2b-320: the W2b columns of the lots a W1 view of Lots & traceability shows (its page's ids, comma-separated).
     ids: z
       .string()
@@ -78,7 +81,7 @@ export const listContract = defineContract({
     200: output({
       lots: z.array(depthRow),
       nextCursor: id().nullable(),
-      /** The tiles, over the caller's lots at the site asked (no other filter). */
+      /** The tiles, over the caller's lots at the site asked, under the filter bar but its quality (N33). */
       counts: output({
         lifecycle: output(Object.fromEntries(LOT_LIFECYCLES.map((value) => [value, z.number().int()])) as Record<(typeof LOT_LIFECYCLES)[number], z.ZodNumber>),
         documentsExpiring: z.number().int(),
@@ -293,7 +296,7 @@ export const traceReportContract = defineContract({
         includes: z.array(output({ kind: z.enum(TRACE_START_KINDS), id: id(), code: z.string() })),
         counts: output({ nodes: z.number().int(), customersExact: z.number().int(), customersPossible: z.number().int(), customersByAsOfExact: z.number().int(), customersByAsOfPossible: z.number().int(), gaps: z.number().int() }),
       }),
-      /** The stored file: open it in a new tab with the files route (GET /files/:fileId/download). */
+      /** The stored file: open it in a new tab with GET /inventory/trace/reports/:fileId/download (FR-1c: never the generic files routes). */
       file: output({ id: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int() }),
     }),
   },
@@ -319,4 +322,10 @@ export const traceReportsContract = defineContract({
       ),
     }),
   },
+})
+
+/** FR-1c: GET /inventory/trace/reports/:fileId/download — a trace report's file, only through this module. */
+export const traceReportDownloadContract = defineContract({
+  params: input({ fileId: id() }),
+  response: { 200: output({ download: presignedView }) },
 })

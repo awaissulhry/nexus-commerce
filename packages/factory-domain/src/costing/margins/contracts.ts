@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts' // B-OM-021: + instant
 import { money, notMoney } from '../../money/marked'
+import { filterTerm } from '../../views/filters/term' // N33
 import { WORK_ORDER_KINDS, WORK_ORDER_STATUSES } from '../../production/work-orders/machine'
 import { SALES_ORDER_STATUSES } from '../../sales/orders/orders'
 import { COSTING_METHODS } from '../ledger/entries'
@@ -44,6 +45,8 @@ export const marginsQuery = input({
   q: z.string().trim().min(1).max(100).optional(),
   /** B-W2b-416: only the orders below their margin floor (the tile "Orders below the floor"). */
   floor: z.enum(['below']).optional(),
+  /** N33: the filter bar's term (ORDER_MARGIN_FILTERS); the tiles and groups are over it too, except "Below the floor" (the tile picks it). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })

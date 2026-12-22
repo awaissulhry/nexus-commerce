@@ -1,0 +1,41 @@
+// What a brand shares with the designers of its orders (N22, the Owner 2026-12-17: "designers do not see private things"; owner
+// round session 6). A designer — the brand's own and the factory's — reads no price, no address and no contact detail of the
+// brand's customers. The brand's Admin may share one of the three, always or on one order, and stop it at any time: one row each.
+// The rule that reads the rows: factory-domain brand-privacy/rules.ts; who writes what: ownership/brand-privacy.json; the checks:
+// the …_brand_privacy_guards triggers, for every login.
+
+/// What a share opens: PRICE the prices of an order, ADDRESS its delivery and billing addresses, END_CUSTOMER the contact details
+/// (phone, e-mail, address) of the brand's own customers.
+enum DesignerShareWhat {
+  PRICE
+  ADDRESS
+  END_CUSTOMER
+}
+
+/// One share of a brand with the designers: always (recordType and recordId null) or on one of its orders or order requests. Open
+/// while endedAt is null; ended once, then frozen: the rows are the history (who shared what, when, who stopped it). Written only by
+/// a portal session of the brand: the factory reads it and can never write it (no grant).
+model DesignerShare {
+  id          String            @id @db.Uuid
+  tenantId    String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The brand (the partner role's policy key). Never changes.
+  partyId     String            @db.Uuid
+  what        DesignerShareWhat
+  /// 'SalesOrder' or 'PortalOrderRequest' of the brand, with its id (the guard); both null: always, on every order. Never change.
+  recordType  String?
+  recordId    String?           @db.Uuid
+  /// Stopped: set once with the portal person who pressed it; then the row is frozen.
+  endedAt     DateTime?         @db.Timestamptz(3)
+  endedById   String?           @db.Uuid
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The portal person who shared it (a PARTNER user of the party: the guard). Never changes.
+  createdById String            @db.Uuid
+
+  party Party @relation("DesignerShareParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A brand's shares (every designer read), an order's.
+  @@index([tenantId, partyId])
+  @@index([tenantId, recordType, recordId])
+}

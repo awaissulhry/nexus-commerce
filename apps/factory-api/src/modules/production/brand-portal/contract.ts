@@ -8,6 +8,7 @@ import { BRAND_URGENCIES, URGENCY_BATCH_MAX, URGENCY_OUTCOMES } from '@nexus/fac
 import { BRAND_SIDES } from '@nexus/factory-domain/production-brand/waiting'
 import { BRAND_CHECK_KINDS, DEFECT_CLASSES, FINAL_STATES } from '@nexus/factory-domain/production-brand/quality-read' // B-PR-19
 import { PROGRESS_STAGES } from '@nexus/factory-domain/sales/portal-orders/progress'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { PROBLEM_ORDERS_MAX } from '@nexus/factory-domain/production-brand/issues' // B-PR-45
 import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules' // B-PR-45
@@ -154,6 +155,8 @@ export const listContract = defineContract({
     chip: z.enum(PRODUCTION_CHIPS).default('ALL'),
     /** Their PO number, our order number, or a style's code or name. */
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar (./bar.ts), the Board's too. */
+    f: filterTerm(),
     /** csv: the rows of the chip and search as a file ("Export"; all of them, written here). */
     format: z.enum(['json', 'csv']).default('json'),
     /** The file's language (default: the person's). */
@@ -189,6 +192,41 @@ export const listContract = defineContract({
     ]),
   },
 })
+
+// ---- N20 (owner round 2026-12-17, session 6): My production as a board (./board.ts) — the list's own answer (its level, urgency, chips and
+// rows, the same filter) and the lanes: a department's look or a plain stage, and in each the orders with their pieces there.
+const laneLook = output({ name: words, shortName: words, tone: z.string(), icon: z.string() })
+const lane = output({
+  /** `d1` … `dn`, `READY` or a stage's code: never a department's number or id. */
+  key: z.string(),
+  /** A plain stage (Status: each of the five; + Progress: Ready to ship); else null. */
+  stage: output({ code: z.enum(BRAND_STAGES), words }).nullable(),
+  /** + Progress: the department's look; else null. */
+  department: laneLook.nullable(),
+  /** Its own orders with pieces here, in the list's order; `pieces` null: the level shares no count. */
+  cards: z.array(output({ orderId: id(), pieces: z.number().int().nullable() })),
+})
+
+export const boardContract = defineContract({
+  querystring: input({ chip: z.enum(PRODUCTION_CHIPS).default('ALL'), q: z.string().trim().max(80).optional(), f: filterTerm() }),
+  response: {
+    200: output({
+      asOf: instant(),
+      ...levelFields,
+      chip: z.enum(PRODUCTION_CHIPS),
+      chips: z.array(output({ chip: z.enum(PRODUCTION_CHIPS), count: z.number().int(), words })),
+      count: z.number().int(),
+      items: z.array(row),
+      lanes: z.array(lane),
+      /** The orders of `items` in no lane: not started yet, or in work with no basket of their own to show. */
+      unplaced: z.array(id()),
+      /** One order has more work than a board counts: its pieces are not all here. */
+      more: z.boolean(),
+      live,
+    }),
+  },
+})
+// ---- end N20
 
 const stageFigures = { ordered: z.number().int(), cut: z.number().int().nullable(), sewn: z.number().int().nullable(), inspected: z.number().int().nullable(), packed: z.number().int().nullable() }
 

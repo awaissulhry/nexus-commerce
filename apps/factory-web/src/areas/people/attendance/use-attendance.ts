@@ -28,12 +28,11 @@ import {
   type TimesheetRow,
   type WhoIsIn,
 } from './api'
-import { blockingLimit, daysFilterOf, heldByReason, isCleanDay, isGateClosed, monthRange, problemOf, readProblem, timesheetVerb, type AttendanceAddress, type AttendanceCan, type Words } from './model'
+import { blockingLimit, DAYS_BAR, daysUnder, heldByReason, isCleanDay, isGateClosed, monthRange, OVERTIME_BAR, problemOf, readProblem, SHEETS_BAR, timesheetVerb, type AttendanceAddress, type AttendanceCan, type Words } from './model'
 import type { CellState, PageDialog, PanelState, Rows } from './view-model'
 
 /**
- * The reads and the writes of the list parts of People › Attendance: Days (pages of 100; the tile "Absences without a code"
- * has no API filter, so its pages are read to the end here and narrowed), the tiles, Overtime to approve, Timesheets, the
+ * The reads and the writes of the list parts of People › Attendance: Days (pages of 100, under its filter bar, N33), the tiles, Overtime to approve, Timesheets, the
  * Month close and Who is in now. Nothing runs until the page has the site's gate open. A read refused by the gate says so
  * upwards (`onGateClosed`): the page then shows the reason and drops all it held.
  */
@@ -52,7 +51,7 @@ export interface UseAttendance {
   tiles: { days: DayCounts | null; entries: EntryCounts | null; problem: string | null }
   cells: Readonly<Record<string, CellState>>
   approving: boolean
-  overtime: Rows<EntryRow> & { all: boolean; selected: string[]; busy: boolean }
+  overtime: Rows<EntryRow> & { selected: string[]; busy: boolean }
   timesheets: Rows<TimesheetRow> & { canPrepare: boolean; selected: string[]; busy: boolean }
   panel: PanelState
   panelBusy: boolean
@@ -63,7 +62,6 @@ export interface UseAttendance {
   readTiles: () => void
   readOvertime: () => void
   moreOvertime: () => void
-  setOvertimeAll: (all: boolean) => void
   setEntriesSelected: (ids: string[]) => void
   bulkEntries: () => void
   readSheets: () => void
@@ -100,7 +98,13 @@ export function useAttendance(input: {
   const { api, enabled, can, companyId, siteId, month, today, address, onNotice, onDialog, onGateClosed } = input
   const range = useMemo(() => monthRange(month), [month])
   const { teamId, lineId } = address
-  const filter = useMemo(() => daysFilterOf(address), [address])
+  // N33: each list's filter bar, and what the tiles count under.
+  const daysTerm = DAYS_BAR.term(address)
+  const tilesTerm = daysUnder(address)
+  const overtimeAll = address.overtime === 'all'
+  const overtimeTerm = OVERTIME_BAR.term(address)
+  const overtimeTile = OVERTIME_BAR.counts(address) ?? ''
+  const sheetsTerm = SHEETS_BAR.term(address)
 
   const shut = useCallback(
     (error: unknown): boolean => {
@@ -121,28 +125,16 @@ export function useAttendance(input: {
   const cursor = useRef<string | null>(null)
   const turn = useRef(0)
 
-  const narrowed = useCallback((rows: readonly DayRow[]) => (filter.onlyMissingCode ? rows.filter((row) => row.absence === 'MISSING') : [...rows]), [filter.onlyMissingCode])
-
   const readList = useCallback(
     async (quiet = false) => {
       if (!enabled || !can.view || !siteId) return
       const mine = ++turn.current
       if (!quiet) setDays(none)
-      const query = { siteId, ...range, teamId, lineId, status: filter.status, anomaly: filter.anomaly, manual: filter.manual }
       try {
-        const page = await readDays(api, { ...query, limit: filter.onlyMissingCode ? ALL : PAGE })
-        let rows = page.days
-        let next = page.nextCursor
-        // No API filter for this tile: every page of the month, then narrowed (a month of a site stays a few pages).
-        while (filter.onlyMissingCode && next) {
-          const more = await readDays(api, { ...query, limit: ALL, cursor: next })
-          if (turn.current !== mine) return
-          rows = [...rows, ...more.days]
-          next = more.nextCursor
-        }
+        const page = await readDays(api, { siteId, ...range, teamId, lineId, f: daysTerm, limit: PAGE })
         if (turn.current !== mine) return
-        cursor.current = next
-        setDays({ items: narrowed(rows), more: next !== null, problem: null })
+        cursor.current = page.nextCursor
+        setDays({ items: page.days, more: page.nextCursor !== null, problem: null })
         setUpdates(0)
         setAsOf(new Date().toISOString())
       } catch (error) {
@@ -150,58 +142,70 @@ export function useAttendance(input: {
         setDays({ items: null, more: false, problem: readProblem(error) })
       }
     },
-    [api, enabled, can.view, siteId, range, teamId, lineId, filter, narrowed, shut],
+    [api, enabled, can.view, siteId, range, teamId, lineId, daysTerm, shut],
   )
 
   const moreDays = useCallback(() => {
     if (!siteId || !cursor.current) return
-    readDays(api, { siteId, ...range, teamId, lineId, status: filter.status, anomaly: filter.anomaly, manual: filter.manual, cursor: cursor.current, limit: PAGE })
+    const mine = turn.current
+    readDays(api, { siteId, ...range, teamId, lineId, f: daysTerm, cursor: cursor.current, limit: PAGE })
       .then((page) => {
+        if (turn.current !== mine) return // the list was read again meanwhile: these rows are another filter's
         cursor.current = page.nextCursor
-        setDays((rows) => ({ items: [...(rows.items ?? []), ...narrowed(page.days)], more: page.nextCursor !== null, problem: null }))
+        setDays((rows) => ({ items: [...(rows.items ?? []), ...page.days], more: page.nextCursor !== null, problem: null }))
       })
       .catch((error: unknown) => {
-        if (!shut(error)) onNotice({ tone: 'danger', words: { key: 'days.failed' } })
+        if (turn.current === mine && !shut(error)) onNotice({ tone: 'danger', words: { key: 'days.failed' } })
       })
-  }, [api, siteId, range, teamId, lineId, filter, narrowed, shut, onNotice])
+  }, [api, siteId, range, teamId, lineId, daysTerm, shut, onNotice])
 
   // ---- tiles ------------------------------------------------------------------------------------------------------------------
   const [tiles, setTiles] = useState<UseAttendance['tiles']>({ days: null, entries: null, problem: null })
+  const tilesTurn = useRef(0)
   const readTiles = useCallback(() => {
     if (!enabled || !can.view || !siteId) return
-    Promise.all([readCounts(api, { siteId, ...range, teamId, lineId }), readEntryCounts(api, { siteId, ...range, teamId, lineId })])
-      .then(([counts, entries]) => setTiles({ days: counts, entries, problem: null }))
-      .catch((error: unknown) => {
-        if (!shut(error)) setTiles((was) => ({ ...was, problem: readProblem(error) }))
+    const mine = ++tilesTurn.current
+    Promise.all([readCounts(api, { siteId, ...range, teamId, lineId, f: tilesTerm }), readEntryCounts(api, { siteId, ...range, teamId, lineId, f: overtimeTile })])
+      .then(([counts, entries]) => {
+        if (tilesTurn.current === mine) setTiles({ days: counts, entries, problem: null })
       })
-  }, [api, enabled, can.view, siteId, range, teamId, lineId, shut])
+      .catch((error: unknown) => {
+        if (tilesTurn.current === mine && !shut(error)) setTiles((was) => ({ ...was, problem: readProblem(error) }))
+      })
+  }, [api, enabled, can.view, siteId, range, teamId, lineId, tilesTerm, overtimeTile, shut])
 
   // ---- overtime ---------------------------------------------------------------------------------------------------------------
   const [entries, setEntries] = useState<Rows<EntryRow>>(none)
-  const [overtimeAll, setOvertimeAll] = useState(false)
   const [entriesSelected, setEntriesSelected] = useState<string[]>([])
   const [entriesBusy, setEntriesBusy] = useState(false)
   const entryCursor = useRef<string | null>(null)
+  const entryTurn = useRef(0)
   const readOvertime = useCallback(() => {
     if (!enabled || !can.view || !siteId) return
-    readEntries(api, { siteId, ...range, teamId, lineId, status: overtimeAll ? null : 'PENDING', limit: PAGE })
+    const mine = ++entryTurn.current
+    readEntries(api, { siteId, ...range, teamId, lineId, status: overtimeAll ? null : 'PENDING', f: overtimeTerm, limit: PAGE })
       .then((page) => {
+        if (entryTurn.current !== mine) return
         entryCursor.current = page.nextCursor
         setEntries({ items: page.entries, more: page.nextCursor !== null, problem: null })
       })
       .catch((error: unknown) => {
-        if (!shut(error)) setEntries({ items: null, more: false, problem: readProblem(error) })
+        if (entryTurn.current === mine && !shut(error)) setEntries({ items: null, more: false, problem: readProblem(error) })
       })
-  }, [api, enabled, can.view, siteId, range, teamId, lineId, overtimeAll, shut])
+  }, [api, enabled, can.view, siteId, range, teamId, lineId, overtimeAll, overtimeTerm, shut])
   const moreOvertime = useCallback(() => {
     if (!siteId || !entryCursor.current) return
-    readEntries(api, { siteId, ...range, teamId, lineId, status: overtimeAll ? null : 'PENDING', limit: PAGE, cursor: entryCursor.current })
+    const mine = entryTurn.current
+    readEntries(api, { siteId, ...range, teamId, lineId, status: overtimeAll ? null : 'PENDING', f: overtimeTerm, limit: PAGE, cursor: entryCursor.current })
       .then((page) => {
+        if (entryTurn.current !== mine) return
         entryCursor.current = page.nextCursor
         setEntries((rows) => ({ items: [...(rows.items ?? []), ...page.entries], more: page.nextCursor !== null, problem: null }))
       })
-      .catch(() => onNotice({ tone: 'danger', words: { key: 'overtime.failed' } }))
-  }, [api, siteId, range, teamId, lineId, overtimeAll, onNotice])
+      .catch(() => {
+        if (entryTurn.current === mine) onNotice({ tone: 'danger', words: { key: 'overtime.failed' } })
+      })
+  }, [api, siteId, range, teamId, lineId, overtimeAll, overtimeTerm, onNotice])
 
   const bulkEntries = useCallback(() => {
     const rows = (entries.items ?? []).filter((row) => entriesSelected.includes(row.id) && row.status === 'PENDING')
@@ -239,27 +243,34 @@ export function useAttendance(input: {
   const [sheetsBusy, setSheetsBusy] = useState(false)
   const sheetCursor = useRef<string | null>(null)
   const seesSheets = can.view || can.timesheetLead || can.timesheetHr
+  const sheetTurn = useRef(0)
   const readSheets = useCallback(() => {
     if (!enabled || !seesSheets || !siteId) return
-    readTimesheets(api, { siteId, month, teamId, lineId, limit: PAGE })
+    const mine = ++sheetTurn.current
+    readTimesheets(api, { siteId, month, teamId, lineId, f: sheetsTerm, limit: PAGE })
       .then((page) => {
+        if (sheetTurn.current !== mine) return
         sheetCursor.current = page.nextCursor
         setCanPrepare(page.canPrepare)
         setSheets({ items: page.timesheets, more: page.nextCursor !== null, problem: null })
       })
       .catch((error: unknown) => {
-        if (!shut(error)) setSheets({ items: null, more: false, problem: readProblem(error) })
+        if (sheetTurn.current === mine && !shut(error)) setSheets({ items: null, more: false, problem: readProblem(error) })
       })
-  }, [api, enabled, seesSheets, siteId, month, teamId, lineId, shut])
+  }, [api, enabled, seesSheets, siteId, month, teamId, lineId, sheetsTerm, shut])
   const moreSheets = useCallback(() => {
     if (!siteId || !sheetCursor.current) return
-    readTimesheets(api, { siteId, month, teamId, lineId, limit: PAGE, cursor: sheetCursor.current })
+    const mine = sheetTurn.current
+    readTimesheets(api, { siteId, month, teamId, lineId, f: sheetsTerm, limit: PAGE, cursor: sheetCursor.current })
       .then((page) => {
+        if (sheetTurn.current !== mine) return
         sheetCursor.current = page.nextCursor
         setSheets((rows) => ({ items: [...(rows.items ?? []), ...page.timesheets], more: page.nextCursor !== null, problem: null }))
       })
-      .catch(() => onNotice({ tone: 'danger', words: { key: 'timesheets.failed' } }))
-  }, [api, siteId, month, teamId, lineId, onNotice])
+      .catch(() => {
+        if (sheetTurn.current === mine) onNotice({ tone: 'danger', words: { key: 'timesheets.failed' } })
+      })
+  }, [api, siteId, month, teamId, lineId, sheetsTerm, onNotice])
 
   const prepare = useCallback(() => {
     if (!siteId || sheetsBusy) return
@@ -367,8 +378,14 @@ export function useAttendance(input: {
     void readList()
   }, [readList])
   useEffect(() => readTiles(), [readTiles])
-  useEffect(() => readOvertime(), [readOvertime])
-  useEffect(() => readSheets(), [readSheets])
+  useEffect(() => {
+    setEntriesSelected([])
+    readOvertime()
+  }, [readOvertime])
+  useEffect(() => {
+    setSheetsSelected([])
+    readSheets()
+  }, [readSheets])
   useEffect(() => readPanel(), [readPanel])
   useEffect(() => readWho(), [readWho])
 
@@ -418,11 +435,11 @@ export function useAttendance(input: {
     if (approving || !siteId) return
     setApproving(true)
     void (async () => {
-      // Every open day of the selection, not only the rows on screen.
+      // Every open day under the page's month and the bar (as the button's number counts them), not only the rows on screen.
       let rows: DayRow[] = []
       let next: string | null = null
       do {
-        const page: Awaited<ReturnType<typeof readDays>> = await readDays(api, { siteId, ...range, teamId, lineId, status: 'OPEN', limit: ALL, cursor: next })
+        const page: Awaited<ReturnType<typeof readDays>> = await readDays(api, { siteId, ...range, teamId, lineId, status: 'OPEN', f: tilesTerm, limit: ALL, cursor: next })
         rows = [...rows, ...page.days]
         next = page.nextCursor
       } while (next)
@@ -434,7 +451,7 @@ export function useAttendance(input: {
         if (!shut(error)) onNotice({ tone: 'danger', words: problemOf(error) })
       })
       .finally(() => setApproving(false))
-  }, [api, approving, siteId, range, teamId, lineId, today, afterApproval, shut, onNotice])
+  }, [api, approving, siteId, range, teamId, lineId, tilesTerm, today, afterApproval, shut, onNotice])
 
   const approveOne = useCallback(
     (row: DayRow) => {
@@ -490,7 +507,7 @@ export function useAttendance(input: {
     tiles,
     cells,
     approving,
-    overtime: { ...entries, all: overtimeAll, selected: entriesSelected, busy: entriesBusy },
+    overtime: { ...entries, selected: entriesSelected, busy: entriesBusy },
     timesheets: { ...sheets, canPrepare, selected: sheetsSelected, busy: sheetsBusy },
     panel,
     panelBusy,
@@ -501,7 +518,6 @@ export function useAttendance(input: {
     readTiles,
     readOvertime,
     moreOvertime,
-    setOvertimeAll,
     setEntriesSelected,
     bulkEntries,
     readSheets,

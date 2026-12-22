@@ -1,0 +1,147 @@
+/*
+ * N17 (the Owner, 2026-12-17: "the page header is messy and not aligned" — the sub-sidebar button, the title and the actions on ONE
+ * centre line, also after scroll, both doors, 390–1920 px). ONE file for the header row of both doors, imported by both shells: the
+ * office's sticky band (`.fw-office-subheader`) and the portal's (`.fw-pband`). packages/ui untouched; tokens only.
+ *
+ *   --fw-band-h    the first row's height: office 48 px (prototype base.css:115), portal 60 px (v2.css:98 `.portal .band`)
+ *   --fw-band-btn  the band's buttons, ONE height: office 34 px (v2.css:970-971), on a phone 36 (v2.css:893); portal 44 px (v2.css:971)
+ *   --fw-band-gap  one gap between the row's parts: 12 px (base.css:117)
+ *   --fw-band-pad  the band's padding above and below: (row − button) / 2, so a row of buttons is exactly --fw-band-h high
+ *
+ * Why it lines up: the first row's parts are at least --fw-band-btn high and the band's top padding is --fw-band-pad, so the first row's
+ * centre is --fw-band-h / 2; the sub-sidebar button's cell is a grid of --fw-band-h rows, so the button's centre is --fw-band-h / 2 too —
+ * whatever rows follow (tabs, buttons on a second row, a phone's stacked rows). No fold: the band keeps its height while the page
+ * scrolls (the portal's shrink to 32 px with 44 px buttons was the jump; the prototype and the office have none).
+ */
+.fw-office-subheader {
+  --fw-band-h: 48px;
+  --fw-band-btn: 34px;
+  --fw-band-gap: var(--nds-space-12);
+  --fw-band-pad: calc((var(--fw-band-h) - var(--fw-band-btn)) / 2);
+}
+
+.fw-pband {
+  --fw-band-h: 60px;
+  --fw-band-btn: 44px;
+  --fw-band-gap: var(--nds-space-12);
+  --fw-band-pad: calc((var(--fw-band-h) - var(--fw-band-btn)) / 2);
+}
+
+@media (max-width: 719px) {
+  .fw-office-subheader {
+    --fw-band-btn: 36px;
+  }
+}
+
+/* The sub-sidebar button on the title line: its cell is a grid of band-high rows, the button centred in the FIRST one (the DS centres it
+   on the whole band: between the title and the tabs, or between two rows). */
+html :is(.fw-office-subheader, .fw-pband) .nds-workspace-subheader-toggle {
+  display: grid;
+  grid-auto-rows: var(--fw-band-h);
+  align-content: start;
+  align-items: center;
+  justify-items: center;
+}
+
+/* The DS dense header (list heads, page heads, the portal band): one first row, the band's padding, one gap; it grows only downward. */
+html :is(.fw-office-subheader, .fw-pband) .nds-detailhdr.dense {
+  height: auto;
+  min-height: var(--fw-band-h);
+  padding-block: var(--fw-band-pad);
+  align-items: flex-start;
+}
+
+html :is(.fw-office-subheader, .fw-pband) .nds-detailhdr.dense .nds-detailhdr-row {
+  align-self: stretch;
+  min-height: var(--fw-band-btn);
+  padding-block: 0;
+  column-gap: var(--fw-band-gap);
+}
+
+html :is(.fw-office-subheader, .fw-pband) .nds-detailhdr.dense .nds-detailhdr-title,
+html :is(.fw-office-subheader, .fw-pband) .nds-detailhdr.dense .nds-detailhdr-right {
+  min-height: var(--fw-band-btn);
+  column-gap: var(--fw-band-gap);
+}
+
+/* The band's buttons at ONE height per door (the DS `sm` is 28 px; the design's office band 34, the portal's 44). Icon-only toolbar
+   buttons keep their square. */
+html .fw-office-subheader .nds-detailhdr.dense .nds-detailhdr-right .nds-btn {
+  min-height: var(--fw-band-btn);
+}
+
+/* The office's design band (record pages, people's structure): the same row, the same padding, ONE button height (it was 30 beside a
+   34 px main button). A zero-wide first item as high as a button keeps the FIRST row's centre where the button's is when the acts wrap. */
+html .fw-office-subheader .fw-rcf-dband {
+  min-height: var(--fw-band-h);
+  padding-block: var(--fw-band-pad);
+}
+
+/* (the band's own column gap is 12 px on a PC, record-frame.css; the spacer gives it back) */
+html .fw-office-subheader .fw-rcf-dband::before {
+  content: '';
+  flex: 0 0 0;
+  block-size: var(--fw-band-btn);
+  margin-inline-end: calc(-1 * var(--nds-space-12));
+}
+
+html .fw-office-subheader .fw-rcf-dband .fw-rcf-dacts .nds-btn,
+html .fw-office-subheader .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary {
+  height: var(--fw-band-btn);
+}
+
+/* The band's picture (an order's, before the title) is the prototype's 32 px (rec.js:80 `orderPic(o, portal ? 36 : 32)`), never higher
+   than a button: at 40 px the row grew to 54 px and its centre went 3 px below the sub-sidebar button's (the screen check, 2026-12-17).
+   The portal's is 36 px under 44 px buttons already (PortalShellView, size "cell"). */
+html .fw-office-subheader .fw-rcf-dband .fw-rcf-pic .fw-rpic {
+  --fw-rpic-size: 32px;
+}
+
+/* A phone (both doors, the office's owr-b-33 rule, now shared): the sub-sidebar button leaves the band's column and stands at the top
+   left of the FIRST row only; that row starts after it, every other row takes the phone's full width. */
+@media (max-width: 719px) {
+  html :is(.fw-office-subheader, .fw-pband) .nds-workspace-subheader:has(> .nds-workspace-subheader-toggle):has(.nds-detailhdr.dense, .fw-rcf-dband) {
+    position: relative;
+  }
+
+  html :is(.fw-office-subheader, .fw-pband) .nds-workspace-subheader:has(.nds-detailhdr.dense, .fw-rcf-dband) > .nds-workspace-subheader-toggle {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: var(--nds-secondary-nav-toggle-w);
+    height: var(--fw-band-h);
+    border-right: 0;
+  }
+
+  /* The first row's room for the button: the header's 16 px side + this spacer + the row's gap = the button's 48 px column. As high as a
+     button, so the first row is centred where the button is. */
+  html :is(.fw-office-subheader, .fw-pband) .nds-workspace-subheader:has(> .nds-workspace-subheader-toggle) .nds-detailhdr.dense .nds-detailhdr-title::before {
+    content: '';
+    flex: 0 0 calc(var(--nds-secondary-nav-toggle-w) - var(--nds-space-16) - var(--fw-band-gap));
+    block-size: var(--fw-band-btn);
+  }
+
+  /* the design band's phone sides are 12 px and its gap 10 px (record-frame.css, owr-b-38): 12 + 26 + 10 = 48 */
+  html .fw-office-subheader .nds-workspace-subheader:has(> .nds-workspace-subheader-toggle) .fw-rcf-dband::before {
+    flex: 0 0 calc(var(--nds-secondary-nav-toggle-w) - var(--nds-space-12) - var(--nds-space-10));
+    margin-inline-end: 0;
+  }
+
+  /* A portal band with no back link and no picture: its title shares the first row with the button (never a row of its own under an
+     empty one). It asks for its own width, so the pill beside it goes to the next line when both do not fit; whole words wrap, a word
+     never breaks to make room for the pill. */
+  html .fw-pband .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title:not(:has(> .back, > .fw-pband-pic)) h1 {
+    flex: 0 1 auto;
+  }
+
+  /* … and never more than the first row has beside the button's room (the spacer above + the gap), or it would go under an empty row. */
+  html .fw-pband .nds-workspace-subheader:has(> .nds-workspace-subheader-toggle) .nds-detailhdr.dense .nds-detailhdr-title:not(:has(> .back, > .fw-pband-pic)) h1 {
+    max-width: calc(100% - (var(--nds-secondary-nav-toggle-w) - var(--nds-space-16)));
+  }
+
+  /* A band that stands alone (a page outside the person's areas) has no button: no room kept for one. */
+  html .fw-office-subheader.fw-office-band .fw-rcf-dband::before {
+    content: none;
+  }
+}

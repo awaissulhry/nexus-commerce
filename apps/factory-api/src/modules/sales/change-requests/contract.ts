@@ -4,6 +4,9 @@ import { MAX_ANSWER, ORDER_REQUEST_KINDS, REQUEST_STATUSES, VERDICT_CODES, CUTOF
 import { MAX_REASON, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { MAX_SIZE_QUANTITY, SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole.
+import { LINE_ASK_LIMITS } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { lineShipToInput, lineShipToView } from '../portal-ordering/grid-schemas'
 import { diffView, extraPiecesView, impactView, workOrderPlanView } from '../orders/daily-contract'
 // B-OP-012: what Accept's work orders did in its command, and what waits.
 import { followedView } from '../../production/work-order-changes/contract'
@@ -55,12 +58,12 @@ const cell = output({
 /**
  * B-W2b-F14: a cancel's fee (SalesSettings.cancelFeePct): the percent and its words, and per line the fee of cancelling it
  * with the total, in minor units of the order's currency — prices, dropped for a reader without the grain. Shown only: no
- * money moves.
+ * money moves. owr-s3-asks (the money wall): the percent and its words are prices too, as the amounts they make.
  */
 export const cancelFee = output({
   /** Percent of each cancelled line's net value (decimal text); null: free. */
-  pct: z.string().nullable(),
-  words,
+  pct: money.price(z.string().nullable()),
+  words: money.price(words),
   currency: z.string(),
   lines: z.array(output({ lineId: id(), seq: z.number().int(), fee: money.price(z.number().int()) })),
   totalFee: money.price(z.number().int()),
@@ -141,6 +144,22 @@ export const requestFields = {
   words,
   askedAt: instant(),
   cells: z.array(cell),
+  /**
+   * s2-lines-tabs: what a change asks of a line as a whole, a row per line: its note as it should read ('' taken off), its material in
+   * words, where it goes (`asked` null: as the order again) — each with what the line says now; null: not asked.
+   */
+  lineFields: z.array(
+    output({
+      lineId: id(),
+      seq: z.number().int(),
+      note: output({ now: z.string().nullable(), asked: z.string() }).nullable(),
+      materialText: output({ now: z.string().nullable(), asked: z.string() }).nullable(),
+      shipTo: output({ now: lineShipToView.nullable(), asked: lineShipToView.nullable(), addressId: id().nullable() }).nullable(),
+    }),
+  ),
+  /** s2-lines-tabs (review 8): the waiting change this one took in, and the later one that took this one in (withdrawn with it). */
+  addsToId: id().nullable(),
+  addedTo: output({ requestId: id(), words }).nullable(),
   /** A cancel of the whole order (no lines named). */
   wholeOrder: z.boolean(),
   requestedDate: day.nullable(),
@@ -204,6 +223,10 @@ export const rulesContract = defineContract({
           sizes: z.array(output({ size: z.string(), quantity: z.number().int(), offered: z.boolean() })),
           change: verdict,
           cancel: verdict,
+          /** s2-lines-tabs: may the line's note, material and own address be asked to change. */
+          note: verdict,
+          material: verdict,
+          address: verdict,
           /** B-W2b-F14: the fee of cancelling this line now (a price; 0 when free). */
           cancelFee: money.price(z.number().int()),
           // B-PR-25: per size, what its customer's freeze rules hold now (the size grid locks a BLOCKED one, marks a priced one);
@@ -225,7 +248,7 @@ export const rulesContract = defineContract({
        * not closed short); each line's own is on the line.
        */
       // B-PR-25: left out for a reader without the price grain (the Production role reads no fee, not even the percent).
-      cancelFee: output({ pct: z.string().nullable(), words, currency: z.string(), wholeOrderFee: money.price(z.number().int()) }).optional(),
+      cancelFee: output({ pct: money.price(z.string().nullable()), words: money.price(words), currency: z.string(), wholeOrderFee: money.price(z.number().int()) }).optional(),
       /** The cancel reasons (the CANCEL reason list), and whether one asks for their words. */
       reasons: z.array(output({ code: z.string(), words, needsNote: z.boolean() })),
       /** Their delivery addresses in use (for "Ship-to"). */
@@ -234,6 +257,8 @@ export const rulesContract = defineContract({
       noWithdrawal: words.nullable(),
       /** The request that waits (one per order). */
       openRequestId: id().nullable(),
+      /** s2-lines-tabs (review 8): a change waits — one asked now is ADDED to it (its id and the words before Send); null: it is asked alone. */
+      addsTo: output({ requestId: id(), words }).nullable(),
       // B-PR-25: the production asks, each open or not by the customer's limits (RUSH exactly while its urgency switch is on,
       // the others while its list names them: R-50), what the rules say of it now and the one that waits (one per kind).
       asks: z.array(output({ kind: z.enum(PRODUCTION_REQUEST_KINDS), words, open: z.boolean(), verdict: askVerdictOut, waitingRequestId: id().nullable() })),
@@ -269,7 +294,16 @@ const askBody = input({
   lineId: id().nullable().optional(),
   sampleKind: z.enum(ASK_SAMPLE_KINDS).nullable().optional(),
   /** B-PR-27a: a change: a line in another colourway of its style (its sizes as the cells ask, else as they are). */
-  colourways: z.array(input({ lineId: id(), colourwayId: id() })).max(200).optional(),
+  /** s2-lines-tabs: null: its own colour again, where the change that waits asks another. */
+  colourways: z.array(input({ lineId: id(), colourwayId: id().nullable() })).max(200).optional(),
+  /**
+   * s2-lines-tabs (plan item 8): a change: what a line should say as a whole. An absent key is not asked. `note` null: no note any more.
+   * Where it goes: one of their delivery addresses, or one typed for this line only; null in either: as the order again.
+   */
+  lineFields: z
+    .array(input({ lineId: id(), note: z.string().max(LINE_ASK_LIMITS.note).nullable().optional(), materialText: z.string().trim().min(1).max(LINE_ASK_LIMITS.material).optional(), shipToAddressId: id().nullable().optional(), shipTo: lineShipToInput.nullable().optional() }))
+    .max(200)
+    .optional(),
 })
 
 /**

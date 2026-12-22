@@ -245,6 +245,8 @@ describe('cut orders over several work orders (MES-034)', () => {
     await refused('otherTenant', 'GET', `/production/cut-orders/${made.cutOrder.id}`, undefined, 404)
     const list = await ok('viewer', 'GET', `/production/cut-orders?siteId=${A.siteA1}&q=MK-T1`)
     expect(list.rows.map((row: Json) => row.id)).toEqual([made.cutOrder.id])
+    // N33: the tiles count under the search too.
+    expect(list.tiles).toEqual({ planned: 1, released: 0, cutting: 0, cut: 0, cancelled: 0 })
     expect((await ok('viewer', 'GET', '/production/cut-orders?view=all&kind=LEATHER')).rows.every((row: Json) => row.kind === 'LEATHER')).toBe(true)
     expect((await ok('viewer', 'GET', '/production/cut-orders')).tiles.planned).toBeGreaterThanOrEqual(2)
   })
@@ -581,7 +583,9 @@ describe('search and export of cut orders', () => {
     const page = await cutOrdersExport.read(caller, cutOrdersExport.query(new URLSearchParams('view=all&q=MK-T1')), null, 50)
     expect((page.rows as Json[]).map((row) => row.number)).toEqual([CO.fabric!.cutOrder.number])
     const words = (code: string) => (cutOrdersExport.words!.en as Record<string, string>)[code] ?? code
-    expect(cutOrdersExport.columns.lays!.value(page.rows[0], words)).toBe('2 of 2 cut')
+    // N33 (#3253): the file has the Cutting grid's own columns (no "lays" column now): its kind and its state, in words.
+    expect(cutOrdersExport.columns.kind!.value(page.rows[0], words)).toBe('Fabric')
+    expect(cutOrdersExport.columns.state!.value(page.rows[0], words)).toBe('Cut')
   })
 
   it('owr-s5-gh-office-p2 (glitch hunt S5-27): lists exactly one work order’s cut orders by its id (a number search found later numbers too)', async () => {

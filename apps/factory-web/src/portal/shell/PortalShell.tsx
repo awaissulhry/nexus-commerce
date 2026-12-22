@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
+import { ToastProvider } from '@nexus/ui/components'
 import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
 import { pictureReader } from '../../lib/record-picture/api' // owb-po5.1
@@ -37,11 +38,13 @@ import {
 } from './api'
 import { PortalBandProvider, PortalFrameProvider, PortalGuardProvider, portalBrowserApi, usePortalLive, type GuardRegistry, type PortalBand, type PortalFrameValue, type UnsavedGuard } from './frame'
 import {
+  accessAdminsOf, // video look CUS-00: My access speaks to an admin
   allNonEssentialOff,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
   isTypingTarget,
+  keptAfterRead, // PR-16: a request answered here keeps its place
   kindsOf,
   noticesOf,
   portalKeyAction,
@@ -55,6 +58,7 @@ import {
   stillThereAt,
   staying,
   taskGroupsOf,
+  tasksInPlace, // PR-16
   whenText,
   withNonEssential,
   type EmailDraft,
@@ -62,8 +66,12 @@ import {
   type SessionEnd,
 } from './model'
 import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
+// PR-16 (video look CUS-02): "Upload" on a document asked for by hand uploads it, then marks the request done.
+// PR-20: Answer, Send measurements and Report progress the same way (one helper, one window): the thing first, then the request done.
+import { askActOf, askMissing, askUploadOpen, askUploadProblem, sendAsked, type AskAct, type AskUploadState } from './ask-upload'
+import { AskUploadWindow } from './view/AskUploadWindow'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
-import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf } from './record/model'
+import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf, portalMessageOf } from './record/model'
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
 // B-TH-273 (PL3-F05): messages by mail "as it happens" is said as the default beside the setting.
 import { emailTopicNoteKey } from './model'
@@ -84,6 +92,10 @@ import { PortalThread } from './thread/PortalThread'
 import { DisplayView, MyAccessView, ShortcutsView, StillThereView, UnsavedGuardView, type ShortcutGroup } from './view/FrameDialogs'
 import { NotificationsView } from './view/NotificationsView'
 import { PortalShellView, type PortalDialog } from './view/PortalShellView'
+// N18: the eye that hides every amount (for a person with the price right) and its ONE screen mask.
+import { portalMoneyEye } from '../../lib/money-privacy/eye'
+import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
+import { FilterHostProvider } from '../../list-frame/filters/HostProvider'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 
@@ -107,6 +119,13 @@ export interface PortalTasksValue {
   onDone: (row: TaskRowState) => void
   onUndo: (row: TaskRowState) => void
   onRetry: () => void
+  /**
+   * PR-20: what the frame's window does for a request of the list asked for by hand (Upload, Send measurements, Answer, Report progress),
+   * by its id; null: not one of the list's, or its verb keeps its link. A page's own row of the request (the order's Files tab, "Upload
+   * for this ask…") opens the same window with `onAsk`; `after` runs once the request is done (the page reads again).
+   */
+  askAct?: (taskId: string) => AskAct | null
+  onAsk?: (taskId: string, after?: () => void) => void
 }
 const TasksContext = createContext<PortalTasksValue | null>(null)
 export function usePortalTasks(): PortalTasksValue {
@@ -125,7 +144,21 @@ const readDismissed = (userId: string): Record<string, string> => {
   }
 }
 
-export function PortalShell({ me, branding, children }: PortalShellProps) {
+/**
+ * PR-10 (video OFF-11): the DS ToastProvider, once, around the whole frame (the pages, the chat panel, the pop-ups); without it every
+ * useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It stands outside the
+ * frame's state: the provider hands its readers a new value each time it draws, so inside the frame it would draw every list and chat
+ * container again on each live tick; here it draws only when a toast comes or goes.
+ */
+export function PortalShell(props: PortalShellProps) {
+  return (
+    <ToastProvider>
+      <PortalShellInside {...props} />
+    </ToastProvider>
+  )
+}
+
+function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const router = useRouter()
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()
@@ -136,6 +169,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   const path = portalPathOf(pathname, prefix)
   const kinds = useMemo(() => kindsOf(me), [me])
   const can = useMemo(() => new Set(me.permissions), [me.permissions])
+  const moneyEye = portalMoneyEye(can) // N18: the portal's only money grain, money.price
   const brand = useMemo(() => (branding ? brandingTokensOf(branding, 'portal') : null), [branding])
 
   // ── the idle clock: each answer moves it (the API slides the idle end at most once a minute) ──
@@ -247,6 +281,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     try {
       const answer = await fetchTasks(api)
       setTasks(answer)
+      setRecentlyDone((current) => keptAfterRead(current)) // PR-16: one undone here shows from this read again
       setTasksState('ready')
       setLoadedAt(Date.now())
     } catch {
@@ -596,7 +631,9 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     if (arrivedAt.current === key) return
     arrivedAt.current = key
     if (!portalArrivalOf(window.location.search, window.location.hash).openThread) return
+    const messageId = portalMessageOf(window.location.hash) // owr-s3-asks: "Answer our question": the chat opens at that message
     window.history.replaceState(null, '', `${window.location.pathname}${portalArrivalCleaned(window.location.search, false)}`)
+    if (messageId) askJump({ type: chatHere.type, id: chatHere.id, messageId })
     setChat(chatOpensAt(chatHere))
   }, [band?.chat])
 
@@ -635,17 +672,62 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   ]
 
   // ── the task list for Home ──
+  // PR-16: "Done" marks a request done; for a document asked for by hand ("Upload") the upload window opens first (../ask-upload.ts).
+  // PR-20: and for an answer, measurements or progress asked for by hand: the window does the thing, then the request is done.
+  const [askUpload, setAskUpload] = useState<AskUploadState | null>(null)
+  const askAfter = useRef<(() => void) | null>(null)
+  const askActFor = (taskId: string): AskAct | null => {
+    const task = tasks?.items.find((item) => item.id === taskId)
+    return task ? askActOf(task) : null
+  }
+  const openAsk = (taskId: string, after?: () => void): boolean => {
+    const act = askActFor(taskId)
+    if (!act) return false
+    askAfter.current = after ?? null
+    setAskUpload(askUploadOpen(taskId, act))
+    return true
+  }
+  const markDone = async (task: PortalTask) => {
+    const answer = await markTaskDone(api, task)
+    setRecentlyDone((current) => ({ ...current, [task.id]: answer.task }))
+    void readTasksRef.current()
+    void readUnread()
+  }
   const doneTask = async (row: TaskRowState) => {
     const task = tasks?.items.find((item) => item.id === row.id)
     if (!task) return
+    if (openAsk(task.id)) return
     setBusyTask(task.id)
     try {
-      const answer = await markTaskDone(api, task)
-      setRecentlyDone((current) => ({ ...current, [task.id]: answer.task }))
-      void readTasksRef.current()
-      void readUnread()
+      await markDone(task)
     } catch {
       void readTasksRef.current()
+    } finally {
+      setBusyTask(null)
+    }
+  }
+  const askUploadTask = askUpload ? (tasks?.items.find((item) => item.id === askUpload.taskId) ?? null) : null
+  const sendAskUpload = async () => {
+    const state = askUpload
+    if (!state || !askUploadTask || state.busy || me.preview || askMissing(state) !== null) return
+    setAskUpload({ ...state, busy: true, problem: null })
+    setBusyTask(state.taskId)
+    let sent = state.sent
+    try {
+      if (!sent) {
+        await sendAsked(api, askUploadTask, state)
+        sent = true
+      }
+      await markDone(askUploadTask)
+      setAskUpload(null)
+      askAfter.current?.() // PR-20: the page that opened it reads again (the order's Files tab: the ask is no longer waiting)
+      askAfter.current = null
+    } catch (error) {
+      setAskUpload((current) => (current?.taskId === state.taskId ? { ...current, busy: false, sent, problem: askUploadProblem(error, sent, state.act) } : current))
+      if (sent) {
+        void readTasksRef.current()
+        askAfter.current?.() // PR-20: the thing is there (the page shows it) even though the request is not marked done yet
+      }
     } finally {
       setBusyTask(null)
     }
@@ -653,11 +735,9 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   const undoDone = async (row: TaskRowState) => {
     setBusyTask(row.id)
     try {
-      await undoTask(api, row.id)
-      setRecentlyDone((current) => {
-        const { [row.id]: _gone, ...rest } = current
-        return rest
-      })
+      const answer = await undoTask(api, row.id)
+      // PR-16: open again, in its place, until the next read shows it from the list (keptAfterRead).
+      setRecentlyDone((current) => ({ ...current, [row.id]: answer.task }))
       void readTasksRef.current()
     } catch {
       void readTasksRef.current()
@@ -666,14 +746,17 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     }
   }
   const openTasks = tasks?.items ?? []
-  const shownTasks = [...openTasks, ...Object.values(recentlyDone).filter((task) => !openTasks.some((open) => open.id === task.id))]
+  // PR-16 (video look CUS-02): a request answered here stays where it stood (tasksInPlace), not after the open ones.
+  const shownOrder = useRef<readonly string[]>([])
+  const shownTasks = tasksInPlace(openTasks, Object.values(recentlyDone), shownOrder.current)
+  shownOrder.current = shownTasks.map((task) => task.id)
   const tasksModel: TasksViewModel = {
     state: tasksState,
     groups: taskGroupsOf(shownTasks, locale, prefix).map((group) => ({
       ...group,
       rows: group.rows.map((row) => ({
         ...row,
-        done: recentlyDone[row.id] ? { canUndo: recentlyDone[row.id].canUndo } : null,
+        done: recentlyDone[row.id]?.status === 'DONE' && !openTasks.some((open) => open.id === row.id) ? { canUndo: recentlyDone[row.id]!.canUndo } : null,
         busy: busyTask === row.id,
         held: me.preview ? t('preview.held') : null,
       })),
@@ -698,7 +781,8 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     <PortalFrameProvider value={frame}>
       <PortalBandProvider set={setBand}>
         <PortalGuardProvider registry={registry}>
-          <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current() }}>
+          <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current(), askAct: askActFor, onAsk: (taskId, after) => void openAsk(taskId, after) }}>
+            {moneyEye && <MoneyMask person={me.user.id} />}
             <PortalShellView
               model={{
                 brand,
@@ -722,6 +806,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 pictures, // owb-po5.1: the band's order picture
                 phonePlaces, // owb-po-lm5
                 chat: can.has('threads.read') ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
+                moneyEye, // N18
               }}
               onNavigate={(href) => leaveTo(href)}
               onOpen={open}
@@ -738,7 +823,10 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 </PortalChatPanel>
               }
             >
-              {children}
+              {/* N33: the filter bars of the portal's lists; their choices are this party's own rows (the session's party, never asked). */}
+              <FilterHostProvider api={api} person={me.user.id} rights={me.permissions} base="/portal/list-filters">
+                {children}
+              </FilterHostProvider>
             </PortalShellView>
             <SearchView
               model={{ ...searchState, open: dialog === 'search' }}
@@ -852,13 +940,28 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 capabilities: (access?.capabilities ?? []).map((capability) => t(`access.capability.${capability}`)),
                 allows: (access?.allows ?? []).map((entry) => t(`access.permission.${entry.permission.replace(/\./g, '_')}`)),
                 until: access?.accessUntil ? formatDate(access.accessUntil, { locale }) : null,
-                admins: (access?.admins ?? []).map((admin) => admin.displayName),
+                ...accessAdminsOf(access, me.user.id),
                 preview: me.preview,
               }}
               onClose={close}
               onRetry={() => void readAccess()}
             />
             <DisplayView model={{ open: dialog === 'display', locale, theme, saving: display.saving, failed: display.failed, preview: me.preview }} onLocale={(next) => void setLanguage(next)} onTheme={setTheme} onClose={close} />
+            {/* PR-16: "Upload" on a document asked for by hand — the file to the request's record, then the request done. PR-20: the
+                answer, the measurement sheet or the progress note the same way. */}
+            <AskUploadWindow
+              model={askUpload && askUploadTask ? { ...askUpload, what: askUploadTask.words[locale], held: me.preview ? t('preview.held') : null, mayFile: me.permissions.includes('portal.upload') || (access?.capabilities.includes('portal.upload') ?? false) } : null}
+              actions={{
+                onClose: () => {
+                  if (askUpload?.busy) return
+                  askAfter.current = null
+                  setAskUpload(null)
+                },
+                onPick: (file) => setAskUpload((current) => (current ? { ...current, file, problem: null } : current)),
+                onNote: (note) => setAskUpload((current) => (current ? { ...current, note } : current)),
+                onSend: () => void sendAskUpload(),
+              }}
+            />
             <StillThereView model={{ open: stillThere.open, endsAt, canStay: staying(idleEnd, absoluteEnd), busy: stillThere.busy, failed: stillThere.failed }} onStay={() => void stay()} onSignOut={() => goSignIn(null)} onEnded={sessionEnded} />
           </TasksContext.Provider>
         </PortalGuardProvider>

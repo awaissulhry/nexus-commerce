@@ -1,15 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { FactoryClient } from '@nexus/factory-db' // owr-s1-r5-2
-import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { lineModelOf, materialOf, sizesText, type LineModel } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
-import { DESIGN_APPROVAL_KINDS, DRAFT_ROW_WORDS, isLate, waitsOf, type SheetRowKind, type SheetWait } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
+import { DRAFT_ROW_WORDS, isLate, waitsOf, type SheetRowKind, type SheetWait } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status'
 import { unreadCounts, UNREAD_MAX } from '../../../platform/threads/reads'
 import { columnsUsedBy, NO_OWN_COLUMNS, ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
@@ -22,7 +22,10 @@ import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr
 import { portalWriter } from '../portal-ordering/writer'
 import { isDraftKeeper, type PortalReader } from './access'
 import type { PortalOrderList } from './orders'
-import { readLines as readOrderLines, readShipments } from './store'
+import { closedRequests, dayOrNull, readLines as readOrderLines, readShipments, type ClosedRequestStatus } from './store'
+// PR-16: a withdrawn or refused request's row — the customer's own number and the request's own state words (never the office's series).
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { REQUEST_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
 // owb-po-lms4: each C row's small picture (the order record's and the draft record's rule).
 import { systemCallerOf } from '../../../platform/files/files'
@@ -32,7 +35,9 @@ import { asksOfLines, type OpenChange, type SheetAskColumn } from '@nexus/factor
 import { designerHelpsOf, type DesignerRecord } from '../orders/designer-helps'
 import { linePairsFor, type LinePair } from './line-pictures'
 import { remakesOf, type RemakeOf } from './remakes'
-import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
+import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
+import { portalSeenReader, rowNewsFor } from '../orders/seen' // s3-page (N15)
+import { orderWaitsOf, portalWaitsReader, waitCountsView, waitsOfKind } from '../orders/waits' // s3-page (N14); next round B3: waitsOfKind
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -62,6 +67,8 @@ export interface SheetLine {
   readonly id: string
   readonly seq: number
   readonly model: LineModel
+  /** Session 2 PR 2 (N13): the product it names (the brand wall's own list); null: none, or none this customer may see. */
+  readonly product: { readonly code: string; readonly name: string; readonly productType: ProductType } | null
   readonly material: string | null
   readonly sizes: string | null
   readonly pieces: number
@@ -101,6 +108,12 @@ export interface SheetFacts {
    * (its `pictures`, linePairsFor's walls), only while no picture of the order's own is chosen; null: none (the one picture as before).
    */
   readonly pictures: LinePair
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2): not read (N15), what is new, the first words it was sent with (N32), what waits (N14).
+  readonly unread: boolean
+  readonly news: { readonly newOrder: boolean; readonly newFiles: number; readonly newMessages: number }
+  readonly snippet: string | null
+  readonly waitCounts: { readonly forYou: number; readonly onOther: number }
+  // ---- end s3-page
 }
 
 /** What the draft rows say beside their row (from the portal-ordering read). */
@@ -142,7 +155,7 @@ export async function draftRows(app: FastifyInstance, request: FastifyRequest, r
     promiseMoved: false,
     movedLately: false,
     requestedDate: row.requestedDate,
-    pieces: { ordered: row.pieces, shipped: 0, open: row.pieces },
+    pieces: { ordered: row.pieces, shipped: 0, open: row.pieces, closedShort: 0 },
     netAmount: asMoney('price', null as number | null),
     currency: row.currency,
     nextShipment: null,
@@ -152,18 +165,54 @@ export async function draftRows(app: FastifyInstance, request: FastifyRequest, r
   return { rows, facts: new Map(found.map((row) => [row.id, { openCount: row.draft?.openCount ?? 0, startedByReader: row.draft?.startedBy.who === 'YOU' }])) }
 }
 
-/**
- * owr-s1-r5-2: the OPEN design approvals of these orders, one row per approval with its order — on the order itself, or the artwork asked
- * on the Draft / Sent order it was confirmed from (../orders/design-records.ts, read through). The party's own rows (row-level security).
- */
-async function designsOfOrders(client: FactoryClient, orderIds: readonly string[]): Promise<{ readonly orderId: string }[]> {
-  const records = await orderDesignRecords(client, orderIds, { onLines: false })
-  const rows = await client.approvalRequest.findMany({ where: { status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: records.where }, select: { recordType: true, recordId: true } })
-  return rows.flatMap((row) => {
-    const orderId = records.orderOf(row)
-    return orderId ? [{ orderId }] : []
-  })
+// ---- PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): the sheet's ‹Withdrawn n› ----------
+/** The search of a withdrawn row: its subject or PO; a number alone ("7", "#7") its own number, exactly (or, without "#", a PO holding it). */
+export function closedFound(q: string | undefined, row: { readonly subject: string | null; readonly customerRef: string | null; readonly customerSeq: number | null }): boolean {
+  const text = q?.trim() ?? ''
+  if (text === '') return true
+  if (/^#?\d{1,9}$/.test(text)) return row.customerSeq === Number(text.replace(/^#/, '')) || (!text.startsWith('#') && (row.customerRef ?? '').includes(text))
+  return [row.subject, row.customerRef].some((value) => value !== null && value.toLowerCase().includes(text.toLowerCase()))
 }
+
+/**
+ * The party's withdrawn and refused requests (./store closedRequests: the partner read, the party's own rows) as sheet rows — kind REQUEST,
+ * customer status CANCELLED (the chips' word for what left), the request's own words ("Withdrawn", "Not accepted"), the customer's own
+ * number, no office series, no price — filtered by the search; `styles` for the filter bar. Their life is WITHDRAWN (sheetFacts).
+ */
+export async function closedRows(request: FastifyRequest, reader: PortalReader, q: string | undefined): Promise<{ readonly rows: SheetItem[]; readonly styles: Map<string, string[]> }> {
+  const found = (await request.withClient((client) => closedRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }))).filter((row) => closedFound(q, row))
+  const rows: SheetItem[] = found.map((row) => ({
+    kind: 'REQUEST',
+    id: row.id,
+    customerRef: row.customerRef,
+    subject: row.subject,
+    number: null,
+    yourNumber: customerNumberOf('ORDER', row.customerSeq),
+    orderedOn: row.sentAt ? businessDate(row.sentAt) : null,
+    status: 'CANCELLED',
+    words: { ...REQUEST_STATUS_WORDS[row.status] },
+    promiseDate: null,
+    originalPromiseDate: null,
+    promiseMoved: false,
+    movedLately: false,
+    requestedDate: dayOrNull(row.requestedDate),
+    pieces: { ordered: row.pieces, shipped: 0, open: 0, closedShort: 0 },
+    netAmount: asMoney('price', null as number | null),
+    currency: row.currency,
+    nextShipment: null,
+    progressPercent: null,
+    needsYou: false,
+  }))
+  return { rows, styles: new Map(found.map((row) => [row.id, row.styleIds])) }
+}
+
+/** A request row's life by its own status: a draft, a sent one, or — PR-16 — one withdrawn or refused (kept under ‹Withdrawn›). */
+export function requestRowLife(kind: 'DRAFT' | 'REQUEST', status: string | null | undefined): { life: OrderLife; note: LifeNote | null; closed: boolean } {
+  const closed = kind === 'REQUEST' && (status === 'WITHDRAWN' || status === 'REFUSED')
+  const answer = orderLifeOf({ request: { status: kind === 'DRAFT' ? 'DRAFT' : closed ? (status as ClosedRequestStatus) : 'SENT' } })
+  return { life: answer.life, note: answer.note, closed }
+}
+// ---- end PR-16
 
 /** The facts of every row of the page and the columns they use (see the file's head). */
 export async function sheetFacts(request: FastifyRequest, reader: PortalReader, items: readonly SheetItem[], drafts: ReadonlyMap<string, DraftFacts>, today: BusinessDate): Promise<{ readonly facts: Map<string, SheetFacts>; readonly ownColumns: OwnColumnView[] }> {
@@ -172,21 +221,16 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const orderIds = items.filter((item) => item.kind === 'ORDER').map((item) => item.id)
   const requestIds = items.filter((item) => item.kind !== 'ORDER').map((item) => item.id)
   const sentIds = items.filter((item) => item.kind === 'REQUEST').map((item) => item.id)
-  const seesDesigns = can(reader.actor, PORTAL_APPROVALS_VIEW, scope)
   // The partner's own rows (row-level security: the party's only).
   const own = await request.withClient(async (client) => ({
     // owr-s2-40: + pictureFileId (the order's chosen picture: the partner reads it, as POST /portal/sales-orders/pictures does).
     orders: orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, status: true, pictureFileId: true } }) : [],
     // owr-s2-40: the Draft and Sent orders' chosen pictures (the party's own rows, row-level security).
-    requestPictures: requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, pictureFileId: true } }) : [],
+    requestPictures: requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, pictureFileId: true, note: true /* N32 */, status: true /* PR-16 */ } }) : [],
     orderLines: await readOrderLines(client, orderIds),
     requestLines: await readDraftLines(client, requestIds),
     people: await readDraftPeople(client, requestIds),
     columns: await ownColumnsOf(client, { requestIds, orderIds }),
-    // owr-s1-r5-2: + an artwork asked on the Draft / Sent order an order was confirmed from (../orders/design-records.ts, read through;
-    // the order's own lines stay out, as before), counted on the order.
-    designs: seesDesigns && orderIds.length > 0 ? await designsOfOrders(client, orderIds) : [],
-    asks: orderIds.length > 0 ? await client.orderChangeRequest.findMany({ where: { orderId: { in: orderIds }, status: { in: ['OPEN', 'COUNTERED'] } }, select: { orderId: true } }) : [],
     // owr-s2-1 P14: the open CHANGE and CANCEL asks with their cells (the partner's own rows: who asked is its own person id).
     lineAsks: orderIds.length > 0
       ? await client.orderChangeRequest.findMany({
@@ -197,6 +241,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       : [],
     // owb- po2.6: the page's orders' shipments (a shared one is on every order it carries), for "Send the shipping label".
     shipments: await readShipments(client, orderIds),
+    // N16 (D1): the steps set by hand the office showed this customer (the partner role reads only those).
+    standing: await standingStepsOf(client, orderIds, { customer: true }),
   }))
   // owr-s2-1 P14: + the styles and colourways an ask names (named through the same brand wall as the lines').
   const askedCells = own.lineAsks.flatMap((ask) => ask.lines)
@@ -206,7 +252,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   // The tenant's names of the customer's own label and our own collection only (the brand wall), and whether the factory works on
   // a Sent order's design (a yes/no: never a style id reaches the portal).
   const tenant = await reader.inTenant(async (client) => {
-    const styles = styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, brandPartyId: true } }) : []
+    const styles = styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, productType: true, brandPartyId: true } }) : []
     const allowed = styles.map((style) => style.id)
     const colourways = colourwayIds.length > 0 && allowed.length > 0 ? await client.colourway.findMany({ where: { id: { in: colourwayIds }, styleId: { in: allowed } }, select: { id: true, name: true } }) : []
     const started = sentIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: sentIds }, partyId }, select: { id: true, styleIds: true } }) : []
@@ -216,7 +262,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     // row remakes and whether the customer's Factory designer helps — this party's rows only.
     const askers = askerIds.length > 0 ? await client.user.findMany({ where: { id: { in: askerIds } }, select: { id: true, displayName: true, audience: true, partyId: true } }) : []
     const remakes = await remakesOf(client, partyId, { orderIds, requestIds })
-    const fromRequests = orderIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, partyId }, select: { id: true, salesOrderId: true } }) : []
+    const fromRequests = orderIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, partyId }, select: { id: true, salesOrderId: true, note: true /* N32 */ }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : []
     const designerRecords: DesignerRecord[] = items.map((item) =>
       item.kind === 'ORDER'
         ? { id: item.id, partyId, orderId: item.id, requestIds: fromRequests.filter((row) => row.salesOrderId === item.id).map((row) => row.id) }
@@ -229,11 +275,16 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     // leather, else its material choice (portal-ordering/choice-leather requestLineLeathersOf). The partner role cannot read option values:
     // here, in the tenant's scope, for the party's OWN lines the partner read above found, of the styles it may name (the brand wall). A
     // name only, never its id; never a price.
+    // s3-page (owner round 2026-12-17, Session 3 PR 2): what the reader has not read (N15) and what waits, for whom (N14) — the party's own
+    // rows the partner read found, one query per kind for the page.
+    const fresh = await rowNewsFor(client, portalSeenReader(reader), items.map((item) => ({ kind: item.kind === 'ORDER' ? ('ORDER' as const) : ('REQUEST' as const), id: item.id, partyId })))
+    const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId }), { orderIds, requestIds })
+    const notes = new Map([...fromRequests].reverse().flatMap((row) => (row.salesOrderId ? [[row.salesOrderId, row.note] as const] : [])))
     const named = new Set(allowed)
     const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id))
     const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)))
     const leathers = new Map([...orderLeathers, ...requestLeathers].map(([lineId, leather]): [string, string] => [lineId, leather.name]))
-    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers }
+    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }
   })
   const unread = new Map(
     (
@@ -244,12 +295,16 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     ).counts.map((count) => [count.recordId, count.newCount]),
   )
   const statusOf = new Map(own.orders.map((order) => [order.id, order.status as SalesOrderStatus]))
-  const count = (ids: readonly string[]) => ids.reduce((map, id) => map.set(id, (map.get(id) ?? 0) + 1), new Map<string, number>())
-  const designs = count(own.designs.map((row) => row.orderId))
-  const asks = count(own.asks.map((row) => row.orderId))
+  // N14 (owner round 2026-12-17, Session 3 PR 2): "You asked" is what waits for the FACTORY — an open ask, new lines, and a counter-offer the customer said
+  // yes to. A counter-offer they still have to answer is theirs to answer: it is in `waitCounts.forYou` (it was counted here as asked).
+  const askedOfFactory = (id: string): number => (tenant.waits.get(id)?.onOther ?? []).filter((row) => row.kind === 'CHANGE_REQUEST' || row.kind === 'NEW_LINES' || row.kind === 'COUNTER_AGREED').length
   const styleWords = (styleId: string | null) => {
     const style = styleId ? tenant.styles.get(styleId) : undefined
     return style ? `${style.code} ${style.name}`.trim() : null
+  }
+  const productOf = (styleId: string | null): SheetLine['product'] => {
+    const style = styleId ? tenant.styles.get(styleId) : undefined
+    return style ? { code: style.code, name: style.name, productType: style.productType as ProductType } : null
   }
   const valuesOf = (columns: RecordOwnColumns, lineId: string): Record<string, OwnValueView> => ({ ...(columns.values[lineId] ?? {}) })
   const keepsDrafts = isDraftKeeper(reader) && !reader.session.preview // owr-s2-fl3: ./access isDraftKeeper (the ONE rule)
@@ -267,6 +322,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const askOf = new Map(own.lineAsks.map((ask) => [ask.id, ask]))
   // owr-s2-40 (D3 a): the rows with a picture of their own chosen draw it, never their first line's pair.
   const chosen = new Set([...own.orders, ...own.requestPictures].flatMap((row) => (row.pictureFileId ? [row.id] : [])))
+  const requestStatus = new Map(own.requestPictures.map((row) => [row.id, row.status as string])) // PR-16
   const facts = new Map<string, SheetFacts>()
   for (const item of items) {
     const columns = own.columns.get(item.id) ?? NO_OWN_COLUMNS
@@ -294,6 +350,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: tenant.styles.get(line.styleId)?.brandPartyId ?? null, styleWords: styleWords(line.styleId), description: line.description, garmentType: null }, partyId),
+          product: productOf(line.styleId),
           material: tenant.leathers.get(line.id) ?? null, // owr-b-83 (F16, S5): the line's leather; none: not decided yet
           sizes: sizesText(line.sizes) ?? line.baseSize,
           pieces: line.quantity,
@@ -303,7 +360,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           asks: asksOf(line.id), // owr-s2-1 P14
         }))
       const raw = statusOf.get(item.id) ?? 'CONFIRMED'
-      answer = orderLifeOf({ order: { status: raw, pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
+      // N16: a step set by hand and shown to the customer is the life shown (its plain word, no note).
+      answer = orderLifeOf({ order: { status: raw, handStep: handStepOf(raw, own.standing.get(item.id)), pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
       may = { edit: false, send: false, delete: false, takeBack: false, picture: keepsDrafts && raw !== 'CLOSED' && raw !== 'CANCELLED' }
     } else {
       lines = own.requestLines
@@ -312,6 +370,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: line.styleId && tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: line.styleId ? (tenant.styles.get(line.styleId)?.brandPartyId ?? null) : null, styleWords: styleWords(line.styleId), description: line.description, garmentType: line.garmentType }, partyId),
+          product: productOf(line.styleId),
           // owr-b-83 (F16, S5): a CATALOGUE line's leather (none: not decided yet); a described or made-to-measure line keeps its words
           material: line.kind === 'CATALOGUE' ? (tenant.leathers.get(line.id) ?? null) : materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null }),
           sizes: line.byPerson ? null : sizesText(line.sizes),
@@ -322,11 +381,15 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           asks: [], // owr-s2-1 P14: a Draft or Sent line is typed, not asked
         }))
       const draft = item.kind === 'DRAFT' ? drafts.get(item.id) : undefined
-      answer = orderLifeOf({ request: { status: item.kind === 'DRAFT' ? 'DRAFT' : 'SENT' } })
+      // PR-16: a withdrawn or refused request (asked with withdrawn=true) is WITHDRAWN, and nothing but open is done with it.
+      const { closed, ...life } = requestRowLife(item.kind === 'DRAFT' ? 'DRAFT' : 'REQUEST', requestStatus.get(item.id))
+      answer = life
       may =
         item.kind === 'DRAFT'
           ? { edit: keepsDrafts, send: orders, delete: !reader.session.preview && (orders || (keepsDrafts && (draft?.startedByReader ?? false))), takeBack: false, picture: keepsDrafts }
-          : { edit: false, send: false, delete: false, takeBack: orders && !tenant.started.has(item.id), picture: keepsDrafts }
+          : closed
+            ? { edit: false, send: false, delete: false, takeBack: false, picture: false }
+            : { edit: false, send: false, delete: false, takeBack: orders && !tenant.started.has(item.id), picture: keepsDrafts }
     }
     const draft = drafts.get(item.id)
     facts.set(item.id, {
@@ -337,8 +400,10 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       ownColumnIds: columns.used.map((column) => column.id),
       waits: waitsOf({
         NEW_MESSAGES: unread.get(item.id) ?? 0,
-        DESIGN_APPROVAL: designs.get(item.id) ?? 0,
-        ASKED: asks.get(item.id) ?? 0,
+        // Next round 2026-12-18 (B3): the page's own DESIGN rows (orderWaitsOf) — only for a person who may answer them (portal.approvals.view
+        // AND portal.approve: the waits' gate), on the order, a line of it, or the Draft / Sent order it was confirmed from.
+        DESIGN_APPROVAL: waitsOfKind(tenant.waits.get(item.id), 'DESIGN'),
+        ASKED: askedOfFactory(item.id),
         // owb- po2.6: its shipments at the factory's warehouse that wait for the customer's label.
         SEND_LABEL: item.kind === 'ORDER' ? own.shipments.filter((row) => row.salesOrderIds.includes(item.id) && waitsForLabel(tenant.legs.get(row.id))).length : 0,
         OPEN_DETAILS: draft?.openCount ?? 0,
@@ -348,6 +413,12 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       remakeOf: tenant.remakes.get(item.id) ?? null, // owr-s2-1 P15
       designerHelps: tenant.helps.has(item.id), // owr-s2-1 P15
       pictures: rowPairOf(chosen.has(item.id), item.kind === 'ORDER' ? lines.map((line) => line.id) : own.requestLines.filter((line) => line.requestId === item.id && line.styleId !== null).map((line) => line.id), pairs), // owr-s2-40
+      // ---- s3-page (N15, N32, N14)
+      unread: tenant.fresh.get(item.id)?.unread ?? false,
+      news: { newOrder: tenant.fresh.get(item.id)?.newOrder ?? false, newFiles: tenant.fresh.get(item.id)?.newFiles ?? 0, newMessages: unread.get(item.id) ?? 0 },
+      snippet: snippetOf(item.kind === 'ORDER' ? tenant.notes.get(item.id) : own.requestPictures.find((row) => row.id === item.id)?.note),
+      waitCounts: waitCountsView(tenant.waits.get(item.id)),
+      // ---- end s3-page
     })
   }
   return { facts, ownColumns: columnsUsedBy(own.columns.values()) }

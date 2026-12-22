@@ -69,7 +69,7 @@ export interface ProofFileFacts {
   readonly seriesId: string | null
   readonly versionNo: number
   readonly originalName: string
-  readonly status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED'
+  readonly status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'REMOVED' /* s3-files */
   readonly supersededAt: Date | string | null
   readonly quarantineReason?: string | null
 }

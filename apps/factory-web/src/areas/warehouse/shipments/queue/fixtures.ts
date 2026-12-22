@@ -82,6 +82,7 @@ const atRisk = (over: Partial<AtRisk> = {}): AtRisk => ({
     { salesOrderId: uid(401), number: 'SO-26-0051', customerRef: 'PO-DEMO-77', partyCode: 'C-MOTO', partyName: 'Moto Demo S.r.l.', siteId: SITE, shipBy: TODAY, cutOff: { time: '17:30', at: lateToday('23:30'), source: 'CARRIER', minutesLeft: 75, passed: false }, risk: 'AT_RISK', garments: 12 },
     { salesOrderId: uid(402), number: 'SO-26-0049', customerRef: null, partyCode: 'C-ESEM', partyName: 'Esempio Racing S.p.A.', siteId: SITE, shipBy: '2026-10-28', cutOff: null, risk: 'LATE', garments: 4 },
   ],
+  truncated: false,
   ...over,
 })
 

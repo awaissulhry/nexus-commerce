@@ -27,7 +27,7 @@ describe('Waiting as the design (M-48)', () => {
   it('the groups: capitals + count chip; rows one soft box, the detail lines out, our row blue with "your turn"', () => {
     for (const key of ['owr.waiting.onUs', 'owr.waiting.onCustomer', 'owr.waiting.still']) expect(section).toContain(`f('${key}'`)
     expect(section).toContain('<SectionCount count={count} />')
-    expect(section).toContain("className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'}")
+    expect(section).toContain("className={item.mine && !quiet && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'}")
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-grp-t { display: inline-flex; align-items: center; gap: var(--nds-space-8); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.06em; text-transform: uppercase;')
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-row-x { display: none; }')
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-row.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }')

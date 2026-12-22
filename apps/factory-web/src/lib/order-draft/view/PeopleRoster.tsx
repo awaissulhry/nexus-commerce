@@ -3,13 +3,16 @@
 import { Clock, FileText, Mail, MoreHorizontal, Shirt, UserPlus } from 'lucide-react'
 import { Banner, Field, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
+import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { FileDropzone, Modal } from '../../i18n/ds-parts'
+import type { Locale } from '../../i18n/locales'
 import type { DraftFile, DraftFilePart, DraftPerson, MeasureBy } from '../schema'
 import {
   customTitleOf,
   MEASURES,
   measureKey,
   peopleInOrder,
+  personCalled,
   personWhat,
   problemWords,
   sheetsOfLine,
@@ -90,7 +93,7 @@ export function LineRoster({ line, model, actions }: { line: DraftViewCustomLine
           columns={[t('draftPage.roster.col.name'), t('draftPage.roster.col.number'), t('draftPage.roster.col.how'), t('draftPage.roster.col.what'), t('draftPage.roster.col.more')]}
           widths={['28%', '12%', '26%', undefined, '56px']}
           align={['left', 'left', 'left', 'left', 'right']}
-          rows={people.map((person) => ({ id: person.id, cells: personCells(person, line, held, t, actions) }))}
+          rows={people.map((person) => ({ id: person.id, cells: personCells(person, line, held, t, locale, actions) }))}
         />
       ) : line.peopleInSheet || onLine.length > 0 ? (
         <p className="fw-od-insheet">
@@ -102,9 +105,9 @@ export function LineRoster({ line, model, actions }: { line: DraftViewCustomLine
       {personProblems.length > 0 ? (
         <ul className="fw-od-notes">
           {personProblems.map((problem, index) => (
-            <li key={index} className="fw-od-note is-danger">
+            <li key={index} className={`fw-od-note ${holdsSend(problem.code) ? 'is-danger' : 'is-info'}`}>
               <a href={`#person-${problem.personId}`}>
-                {people.find((person) => person.id === problem.personId)?.name ?? ''}: {problemWords(problem, request.lines, kit, request.customLines ?? [])}
+                {problem.personId ? personCalled(people, problem.personId, locale) : ''}: {problemWords(problem, request.lines, kit, request.customLines ?? [])}
               </a>
             </li>
           ))}
@@ -128,7 +131,8 @@ export function LineRoster({ line, model, actions }: { line: DraftViewCustomLine
   )
 }
 
-function personCells(person: DraftPerson, line: DraftViewCustomLine, held: string | null, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, actions?: PeopleRosterActions) {
+function personCells(person: DraftPerson, line: DraftViewCustomLine, held: string | null, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, locale: Locale, actions?: PeopleRosterActions) {
+  const called = personCalled(line.people, person.id, locale) ?? ''
   const Icon = MEASURE_ICON[person.measureBy]
   const more: MenuItemDef[] = [
     { id: 'change', label: t('draftPage.roster.change'), disabled: held !== null, description: held ?? undefined, onSelect: () => actions?.onChangePerson?.(line.id, person.id) },
@@ -137,7 +141,7 @@ function personCells(person: DraftPerson, line: DraftViewCustomLine, held: strin
   return [
     // "Show me" on a person's problem lands here (problemPlace: person-<id>).
     <span key="name" id={`person-${person.id}`} tabIndex={-1} className="fw-od-personname">
-      {person.name}
+      {called}
     </span>,
     person.number ?? '—',
     <span key="how" className="fw-od-measure">
@@ -150,7 +154,7 @@ function personCells(person: DraftPerson, line: DraftViewCustomLine, held: strin
     ) : (
       personWhat(person, t)
     ),
-    <Menu key="more" align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('draftPage.roster.personMenu', { name: person.name }) }} items={more} />,
+    <Menu key="more" align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('draftPage.roster.personMenu', { name: called }) }} items={more} />,
   ]
 }
 

@@ -228,6 +228,9 @@
 .fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); flex: 0 0 auto; min-width: 0; max-width: 100%; }
 .fw-rcf-dref { font-size: var(--nds-font-size-base); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+/* N14 (Session 3): the acts' lead draws no box of its own (its parts stand in the acts' row); away while the chat is full screen. */
+.fw-rcf-lead { display: contents; }
+.fw-rcf-dband.is-thread .fw-rcf-lead { display: none; }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 /* owr-b-3 W12: no Live in the band — only the shell's "updates paused" notice after the chips, while updates are lost (office-shell.css .fw-live). */
 .fw-rcf-dstatus { display: inline-flex; align-items: center; }
@@ -239,7 +242,9 @@
    the band only, it takes the design's; every DS button elsewhere keeps its size. Three classes: above the DS `.nds-btn.sm`. The main's
    1 px shadow is LEFT OUT (kept, why: tokens only — the DS has no shadow token that small, and a colour function is refused here). */
 .fw-rcf-dband .fw-rcf-dback svg { width: 16px; height: 16px; }
-.fw-rcf-dband .fw-rcf-dacts .nds-btn { height: 30px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); }
+/* N17 (the Owner, 2026-12-17; prototype v2.css:970-971 "the buttons of a title bar have ONE height (before: the main button 34, the others 30)"):
+   every band button is 34 px (the shared band row, lib/band/band-row.css, sets it in the office's band). */
+.fw-rcf-dband .fw-rcf-dacts .nds-btn { height: 34px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); }
 .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 34px; padding: 0 16px; font-size: var(--nds-font-size-base-plus); }
 .fw-rcf-dband .fw-rcf-dacts .nds-btn svg { width: 16px; height: 16px; }
 @media (max-width: 719px) {

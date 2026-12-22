@@ -104,14 +104,6 @@
       "quarantine": "Il lotto attende la qualità",
       "reserved": "Tenute intere per ordini di lavoro"
     },
-    "filter": {
-      "lotId": "Lotto",
-      "grade": "Scelta",
-      "shade": "Tonalità",
-      "locationId": "Ubicazione",
-      "one": "questo",
-      "remove": "Togli il filtro: {filter}"
-    },
     "col": {
       "tag": "Cartellino",
       "article": "Articolo",
@@ -972,12 +964,14 @@
         "BUNDLE": "Fascio",
         "SERIAL": "Capo",
         "SHIPMENT": "Spedizione",
-        "CUSTOMER": "Cliente"
+        "CUSTOMER": "Cliente",
+        "OTHER_CUSTOMERS": "Altri clienti"
       },
       "hidden": "non visibile per te",
       "received": "ricevuto",
       "onHold": "In blocco: {reason}",
       "partyHidden": "nome non visibile per te",
+      "otherCustomers": "Registrazioni di un altro cliente: non mostrate",
       "ddt": "DDT {number}",
       "onHand": "{quantity} in giacenza",
       "batch": "lotto {batch}",

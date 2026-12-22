@@ -14,6 +14,7 @@ import { promiseLinesOf, LINES_LIMIT } from '../../planning/promise-keep/lines'
 import { dayOf, SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { readStages, stageOfLine } from '../../sales/order-changes/stages'
 import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders/store'
+import { DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE } from '../../sales/orders/ask-sources' // owr-s3-asks
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 
 /**
@@ -40,7 +41,8 @@ import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-recor
  *            planning read that fails falls back to its promise alone (riskOf with no finish: LATE once passed, AT_RISK while
  *            nothing says when, NO_DATE unpromised). A gate still waiting after its target day makes a better health AT_RISK.
  *   waiting  the order's blockers from real data (production-brand/waiting): the CUSTOMER (an open approval asked of it on the
- *            order or a sample round of its gates; an open portal task on the order; its accepted pause = an ACTIVE BRAND hold), a SUPPLIER (a trims gate waiting; a work order the plan moves
+ *            order or a sample round of its gates — PR-24: or on a style its lines make, that style's sample rounds and swatches of
+ *            the customer, as Approve N reads them: styleApprovalsWhere; an open portal task on the order; its accepted pause = an ACTIVE BRAND hold), a SUPPLIER (a trims gate waiting; a work order the plan moves
  *            later for its material), a WORKSHOP (an operation out at a subcontractor), US (its request or reported problem
  *            waiting for our answer, a gate we own, a quality hold, our own production hold; B-PR-28: a new date it did not
  *            accept while the follow-up task is open). B-PT-016 (order production tab C2): the CUSTOMER's own material still to
@@ -54,6 +56,14 @@ import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-recor
 export const KEEPER_ORDER_STATES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
 export type KeeperOrderState = (typeof KEEPER_ORDER_STATES)[number]
 export const isKeptState = (status: string): status is KeeperOrderState => (KEEPER_ORDER_STATES as readonly string[]).includes(status)
+
+/**
+ * Next round 2026-12-18 (D3): the customer's order HAS a production part — the keeper keeps it, or it has its BrandOrderProduction row (a
+ * shipped order keeps its state as history). One that never was in production (an order made before the keeper, a seed order) has none.
+ * The ONE rule of the portal production reads' 404 (brand-portal read.ts, quality.ts) and of the order read's `hasProduction`, which tells
+ * the page not to ask. Read it after the partner read found the order (the row read in the partner's scope: its own rows only).
+ */
+export const hasProductionPart = (status: string, row: unknown): boolean => isKeptState(status) || (row !== null && row !== undefined)
 
 /** The lines a customer's stage reads: the goods (a FEE line is never made). */
 export const GOODS_LINE_KINDS = ['SIZE_GRID', 'MADE_TO_MEASURE'] as const
@@ -267,8 +277,13 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // waiting on us, what it is (`sub`): the order page's ONE waiting list opens each in place.
   // owr-s1-r5-2: + an artwork the customer was asked on the Draft / Sent order it was confirmed from (sales/orders/design-records.ts).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [order.id]))
+  // owr-s3-asks (N14 item 7): + the design proof of a made-to-measure line the customer was asked to approve (asked on the LINE: the
+  // order said nothing of it; its release check already holds the work order).
+  // PR-24: + what the customer was asked on the styles its lines make (styleApprovalsWhere): the records My production's Approve N
+  // reads as waiting on the order, so "Waiting on you" and Approve's count never part.
+  const ofStyles = await styleApprovalsWhere(db, order.partyId, facts.lines.map((line) => line.styleId))
   const approvals = await db.approvalRequest.findMany({
-    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : [])] },
+    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, { kind: 'PROOF', recordType: 'SalesOrderLine', recordId: { in: goodsIds } }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : []), ...ofStyles] },
     select: { id: true, createdAt: true },
   })
   for (const row of approvals) blockers.push({ kind: 'APPROVAL', since: row.createdAt, ref: { type: 'ApprovalRequest', id: row.id } })
@@ -276,7 +291,9 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // order's AMENDMENT, never on the order — each OPEN ask waits on the customer; a no to the latest revision waits on us ──
   for (const blocker of await revisedOrderBlockersOf(db, order)) blockers.push(blocker)
   // ── end B-OC-002 ──
-  const tasks = await db.partnerTask.findMany({ where: { partyId: order.partyId, status: 'OPEN', recordType: 'SalesOrder', recordId: order.id }, select: { id: true, createdAt: true } })
+  // owr-s3-asks (N14 item 13): a deposit or a rest asked for is a task of the customer too, but never a blocker (owr-s2-f15dep, below).
+  const notMoney = [DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE].map((source) => ({ sourceKey: { startsWith: `${source.prefix}:` } }))
+  const tasks = await db.partnerTask.findMany({ where: { partyId: order.partyId, status: 'OPEN', recordType: 'SalesOrder', recordId: order.id, NOT: notMoney }, select: { id: true, createdAt: true } })
   for (const row of tasks) blockers.push({ kind: 'PARTNER_TASK', since: row.createdAt, ref: { type: 'PartnerTask', id: row.id } })
   // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit is never a blocker — production
   // does not wait for it; the deposit stays money (Money tab; the customer's Waiting row "The deposit is open").
@@ -404,6 +421,32 @@ async function roundApprovalIds(db: Reader, roundIds: readonly string[]): Promis
   if (roundIds.length === 0) return []
   const rounds = await db.sampleRound.findMany({ where: { id: { in: [...new Set(roundIds)] }, approvalRequestId: { not: null } }, select: { approvalRequestId: true } })
   return rounds.flatMap((round) => (round.approvalRequestId ? [round.approvalRequestId] : []))
+}
+
+/**
+ * PR-24 (production plan 07-control §4.1 "an open approval request on the order, its rounds, swatches …"; factory-domain
+ * production-brand/waiting: sample, colour, leather, fabric, trims): what the customer was asked on the styles its order makes — the
+ * style itself (its own thread), its sample rounds and its swatches, each the customer's own (`partyId`: another customer's round or
+ * swatch of a shared style never counts). The same records My production's Approve N reads as waiting on the order
+ * (brand-portal/approve.ts approvalsOfOrders). Before, the keeper skipped them: a customer's own fit sample of the jacket it ordered
+ * read "Waiting on us" while Approve listed it (seed SEED-SO-0001, after any recompute: an ask, its withdrawal, the night).
+ */
+export async function styleApprovalsWhere(db: Reader, partyId: string, styleIds: readonly string[]): Promise<Prisma.ApprovalRequestWhereInput[]> {
+  const styles = [...new Set(styleIds)]
+  if (styles.length === 0) return []
+  const rounds = await db.sampleRound.findMany({ where: { styleId: { in: styles }, partyId }, select: { id: true } })
+  const swatches = await db.sampleSwatch.findMany({ where: { styleId: { in: styles }, partyId }, select: { id: true } })
+  return [
+    { recordType: 'Style', recordId: { in: styles } },
+    ...(rounds.length > 0 ? [{ recordType: 'SampleRound', recordId: { in: rounds.map((row) => row.id) } }] : []),
+    ...(swatches.length > 0 ? [{ recordType: 'SampleSwatch', recordId: { in: swatches.map((row) => row.id) } }] : []),
+  ]
+}
+
+/** The orders the keeper keeps of one customer whose lines make this style (PR-24: an approval on the style moves who they wait on). */
+export async function keptOrdersOfStyle(db: Reader, styleId: string, partyId: string): Promise<string[]> {
+  const lines = await db.salesOrderLine.findMany({ where: { styleId, partyId, order: { status: { in: [...KEEPER_ORDER_STATES] } } }, select: { orderId: true }, distinct: ['orderId'] })
+  return [...new Set(lines.map((line) => line.orderId))].sort()
 }
 
 /** The sales orders whose lines a work order's cells make (a legacy mixed work order: orders of several customers). */

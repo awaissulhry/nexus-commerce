@@ -1,6 +1,6 @@
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { changedSchema, countsSchema, digestSchema, listSchema, type Digest, type DigestDraft, type NotificationCounts, type NotificationList, type NotificationState, type NotificationTab } from './model'
+import { changedSchema, countsSchema, digestSchema, listSchema, type Digest, type DigestDraft, type NotificationCounts, type NotificationList, type NotificationView, type NotificationTab } from './model'
 
 /**
  * The notification centre's calls (apps/factory-api platform/notifications), through the one API client (`useOfficeApi`
@@ -9,8 +9,8 @@ import { changedSchema, countsSchema, digestSchema, listSchema, type Digest, typ
  * write carries an Idempotency-Key. Problems come back as message keys of `home-notifications`, never the API's words.
  */
 
-export function fetchNotifications(api: ApiClient, query: { readonly tab: NotificationTab; readonly state: NotificationState; readonly cursor?: string | null; readonly limit?: number }, signal?: AbortSignal): Promise<NotificationList> {
-  return api.get('/notifications', { query: { tab: query.tab, state: query.state, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: listSchema, signal })
+export function fetchNotifications(api: ApiClient, query: { readonly tab: NotificationTab; readonly state: NotificationView; /** N33: the filter bar. */ readonly f?: string; readonly cursor?: string | null; readonly limit?: number }, signal?: AbortSignal): Promise<NotificationList> {
+  return api.get('/notifications', { query: { tab: query.tab, state: query.state, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: listSchema, signal })
 }
 
 /** The bell: unread notifications still to look at, per tab (one light read). */

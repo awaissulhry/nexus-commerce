@@ -2,11 +2,12 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // s2-request-files
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { daysLate, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { daysLate, piecesKept, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { asksOfLines, decodeSheetCursor, encodeSheetCursor, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { sheetLeatherOf, sheetMaterialWords, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (rows 38, 40)
@@ -38,7 +39,15 @@ import { orderProductionColumns, type ProductionColumns } from './production-col
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
 import { rowPairOf, sheetPairFiles, sheetPairs, type PairFiles, type PairLine } from './sheet-pairs' // owr-s2-40 (D3 a): the front + back pair
 import { dayOrNull, LEFT } from './store'
+import { handStepOf, shownStepWhere, STANDING, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
+import { handStepsKept } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
+import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
+import type { newsCounts } from './page-contract' // s3-page (N15)
+import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
+import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
+import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
+import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -55,6 +64,7 @@ import { orderDesignRecords } from './design-records' // owr-s1-r5-2
  *   - money: no price, cost or amount field at all, for anybody (the design: prices are Finance's page).
  *   - numbers: a REQUEST row carries its own number (RQ-…), never an office number (an ACCEPTED request is listed as its order).
  *   - body data: a line's size sheet (a MEASUREMENTS file) is named only to a reader of measurements over the customer.
+ * The filter bar (`f`, N33): ./sheet-filter.ts.
  * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (no drafts, no withdrawn) · drafts · incoming (Sent) ·
  * confirmed · production · ready · shipped · delivered · withdrawn (only on ask). `q`: number, subject, customer reference, the
  * customer (name or code), a line's style code. The tiles count the reader's whole scope under `partyId` and `q` (not `life`).
@@ -81,6 +91,12 @@ function splitWhere(split: SheetLifeKeeps['split']): Prisma.SalesOrderWhereInput
   if (split === 'DELIVERED') return { OR: [{ status: 'DELIVERED' }, { AND: [DELIVERED_WHERE, { NOT: AT_WAREHOUSE_WHERE }] }] }
   return {}
 }
+
+/**
+ * N16 (owner round 2026-12-17, Session 3 PR 3): what a filter keeps of the ORDER rows, by the step SHOWN — an order with no standing hand
+ * step by its facts and the filter's shipment split, one with it by its hand step (step-read.ts shownStepWhere, the ONE where).
+ */
+const keptWhere = (keeps: SheetLifeKeeps): Prisma.SalesOrderWhereInput => shownStepWhere(keeps.orders, { split: keeps.split, factsExtra: splitWhere(keeps.split) })
 
 const words = (q: string) => ({ contains: q, mode: 'insensitive' as const })
 const partyNamed = (q: string): Prisma.PartyWhereInput => ({ OR: [{ legalName: words(q) }, { tradeName: words(q) }, { code: words(q) }] })
@@ -123,7 +139,7 @@ const ORDER_ROW = {
   pictureFileId: true,
   floorRestricted: true,
   party: { select: { code: true, legalName: true, tradeName: true } }, // owr-s2-37b: + tradeName (the customer's short name)
-  portalOrderRequests: { select: { id: true, subject: true }, orderBy: { createdAt: 'asc' as const }, take: 1 },
+  portalOrderRequests: { select: { id: true, subject: true, note: true /* N32: the row's first words */ }, orderBy: { createdAt: 'asc' as const }, take: 1 },
 } as const satisfies Prisma.SalesOrderSelect
 
 const REQUEST_ROW = {
@@ -136,6 +152,7 @@ const REQUEST_ROW = {
   requestedDate: true,
   updatedAt: true,
   subject: true,
+  note: true, // N32: the row's first words
   pictureFileId: true,
   shipToAddressId: true,
   floorRestricted: true, // owr-s2-fl4 (full list row 10): a Draft / Sent order restricted on the floor (the office's sheet only)
@@ -156,17 +173,19 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   const today = businessDate(serverClock.now())
   const cursor = query.cursor !== undefined ? decodeSheetCursor(query.cursor) : null
   if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', message: 'A cursor of this sheet.' }])
-  const keeps = keepsOf(query)
   const read = await caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
-    const orders = orderTerms(context, own, query)
-    const requests = requestTerms(context, own, query)
+    // N33: the filter bar — the rows, the tabs' counts and the tiles all stand under it; its states narrow the rows only (a tab picks its own).
+    const { orders, requests, states } = await sheetFilter(client, caller, { orders: orderTerms(context, own, query), requests: requestTerms(context, own, query) }, query.f, today)
+    const kept = keepsUnder(query.life, keepsOf(query), states)
+    const keptRequests = unique(kept.flatMap((keeps) => keeps.requests))
+    const keptOrders = kept.filter((keeps) => keeps.orders.length > 0)
     const take = query.limit + 1
-    const orderRows = keeps.orders.length > 0
-      ? await client.salesOrder.findMany({ where: { AND: [orders, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split), beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
+    const orderRows = keptOrders.length > 0
+      ? await client.salesOrder.findMany({ where: { AND: [orders, { OR: keptOrders.map(keptWhere) }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
       : []
-    const requestRows = keeps.requests.length > 0
-      ? await client.portalOrderRequest.findMany({ where: { AND: [requests, { status: { in: [...keeps.requests] } }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: REQUEST_ROW })
+    const requestRows = keptRequests.length > 0
+      ? await client.portalOrderRequest.findMany({ where: { AND: [requests, { status: { in: keptRequests } }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: REQUEST_ROW })
       : []
     // ONE list, newest change first across both records; a next page while either record has more.
     const merged: Picked[] = [...orderRows.map((row) => ({ kind: 'ORDER' as const, row })), ...requestRows.map((row) => ({ kind: 'REQUEST' as const, row }))].sort((a, b) =>
@@ -180,19 +199,41 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const { rows: built, pairFiles } = await rowsOf(client, context, actor, own, page, today)
     // owr-s2-40 (D3 a): the records with a picture of their own chosen draw it, never their first line's pair.
     const chosen = new Set(page.flatMap((entry) => (entry.row.pictureFileId ? [entry.row.id] : [])))
-    return { built, pairFiles, chosen, tiles, counts, nextCursor }
+    // s3-page (owner round 2026-12-17, Session 3 PR 2): what the reader has not read (N15: ./seen) and what waits, for whom (N14: ./waits) —
+    // one query per kind for the page.
+    const fresh = await rowNewsFor(client, officeSeenReader(caller), built.map((row) => ({ kind: row.kind, id: row.id, partyId: row.party.id })))
+    const waits = await orderWaitsOf(client, officeWaitsReader(context), { orderIds: built.filter((row) => row.kind === 'ORDER').map((row) => row.id), requestIds: built.filter((row) => row.kind === 'REQUEST').map((row) => row.id) })
+    return { built, pairFiles, chosen, tiles, counts, nextCursor, fresh, waits }
   })
   // The new messages per row (each thread checked as the thread page checks it), read after the page.
   const unread = read.built.length > 0 ? (await unreadCounts(caller, read.built.map((row) => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id })))).counts : []
   const unreadOf = new Map(unread.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
   // owr-s2-40 (D3 a): the pairs' small addresses, presigned after the read (./sheet-pairs.ts; a store that does not answer: none).
   const pairs = await sheetPairs(caller, read.pairFiles)
-  const rows: SheetRowView[] = read.built.map((row) => ({
-    ...row,
-    news: { ...row.news, unread: unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0 },
-    pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
-    lines: row.lines.map((line) => ({ ...line, pictures: pairs.get(line.id) ?? null })),
-  }))
+  const rows: SheetRowView[] = read.built.map((row) => {
+    const newMessages = unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0
+    const fresh = read.fresh.get(row.id)
+    return {
+      ...row,
+      // Next round 2026-12-18 (A3): "n I paid" = the waits' PAYMENT_NOTICE rows — ONE rule with the page's waits: only for a reader with the
+      // price right (the waits' money gate, seesMoney), OPEN and RECORDED-while-its-step-is-open notices (noticeWaits), open orders only.
+      // Next round 2026-12-18 (B2): "n to answer" = the waits' CHANGE_REQUEST rows — every OPEN ask of the customer on the order, of any kind
+      // (a change, a cancel, a rush, a hold …), as the order page's "Things that wait" counts them; a Draft / Sent order has none.
+      news: {
+        ...row.news,
+        unread: newMessages,
+        newOrder: fresh?.newOrder ?? false,
+        newFiles: fresh?.newFiles ?? 0,
+        newMessages,
+        openAsks: row.kind === 'ORDER' ? waitsOfKind(read.waits.get(row.id), 'CHANGE_REQUEST') : 0,
+        paymentNotices: row.kind === 'ORDER' ? waitsOfKind(read.waits.get(row.id), 'PAYMENT_NOTICE') : 0,
+      },
+      unread: fresh?.unread ?? false,
+      waitCounts: waitCountsView(read.waits.get(row.id)),
+      pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
+      lines: row.lines.map((line) => ({ ...line, pictures: pairs.get(line.id) ?? null })),
+    }
+  })
   return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
 }
 
@@ -208,14 +249,17 @@ export function keepsOf(query: Pick<OrderSheetQuery, 'life' | 'withdrawn'>): She
 
 async function countsOf(client: Reader, orders: Prisma.SalesOrderWhereInput, requests: Prisma.PortalOrderRequestWhereInput): Promise<Record<SheetLife, number>> {
   const byRequest = new Map((await client.portalOrderRequest.groupBy({ by: ['status'], where: requests, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
-  const byOrder = new Map((await client.salesOrder.groupBy({ by: ['status'], where: orders, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  // N16: an order with no standing hand step counts by its facts; one with it by its hand step (the rows' own rule, keptWhere).
+  const byFactsWhere: Prisma.SalesOrderWhereInput = { AND: [orders, { stepSets: { none: STANDING } }] }
+  const byOrder = new Map((await client.salesOrder.groupBy({ by: ['status'], where: byFactsWhere, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  const byHand = new Map((await client.salesOrderStepSet.groupBy({ by: ['step'], where: { ...STANDING, order: { is: orders } }, _count: { _all: true } })).map((row) => [row.step as string, row._count._all]))
   const sum = (counted: ReadonlyMap<string, number>, statuses: readonly string[]) => statuses.reduce((total, status) => total + (counted.get(status) ?? 0), 0)
   const out = {} as Record<SheetLife, number>
   for (const life of SHEET_LIVES) {
     const keeps = SHEET_LIFE_KEEPS[life]
     // A split filter (shipped, delivered) keeps by the shipments too: counted in SQL as the rows are read.
-    const ordersKept = keeps.split === null ? sum(byOrder, keeps.orders) : keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [orders, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split)] } }) : 0
-    out[life] = sum(byRequest, keeps.requests) + ordersKept
+    const ordersKept = keeps.split === null ? sum(byOrder, keeps.orders) : keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [byFactsWhere, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split)] } }) : 0
+    out[life] = sum(byRequest, keeps.requests) + ordersKept + sum(byHand, handStepsKept(keeps))
   }
   return out
 }
@@ -226,26 +270,23 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
   const count = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.count({ where: { AND: [orders, where] } })
   const sent = await client.portalOrderRequest.count({ where: { AND: [requests, { status: 'SENT' }] } })
   const waitingApproval = await count({ status: 'PENDING_APPROVAL' })
-  // "Problems": the orders with an open production issue — only over the orders the reader's workorders.view reaches.
-  let problems = 0
-  if (holds(actor, WORKORDERS_VIEW)) {
-    const open = await client.productionIssue.findMany({ where: { status: 'OPEN', salesOrderId: { not: null } }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
-    const ids = unique(open.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])))
-    problems = ids.length === 0 ? 0 : await count({ AND: [{ id: { in: ids } }, scopeWhere(actor, WORKORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput] })
-  }
+  // "Problems": the orders with an open production issue — only over the orders the reader's workorders.view reaches (N33: the filter's own where).
+  const problems = await count(await problemWhere(client, actor))
   return {
     incoming: sent + waitingApproval,
-    waitingForPrint: await count({ status: 'CONFIRMED', prints: { none: { kind: 'FIRST' } } }),
-    inProduction: await count({ status: 'IN_PRODUCTION' }),
+    // N16: the step SHOWN (a hand step's); Late keeps following the facts.
+    waitingForPrint: await count({ AND: [shownStepWhere(['CONFIRMED']), { prints: { none: { kind: 'FIRST' } } }] }),
+    inProduction: await count(shownStepWhere(['IN_PRODUCTION'])),
     problems,
     late: await count(lateWhere(today)),
-    readyToShip: await count({ status: 'READY' }),
+    readyToShip: await count(shownStepWhere(['READY'])),
   }
 }
 
 // ---- the rows ---------------------------------------------------------------------------------------------------------------
 
-type BuiltRow = Omit<SheetRowView, 'news'> & { news: SheetRowView['news'] }
+/** A row before the reader's own facts (s3-page: what is new to them, what waits), added to the whole page in one go. */
+type BuiltRow = Omit<SheetRowView, 'news' | 'unread' | 'waitCounts'> & { news: Omit<SheetRowView['news'], keyof typeof newsCounts> }
 
 async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: BusinessDate): Promise<{ readonly rows: BuiltRow[]; readonly pairFiles: Map<string, PairFiles> }> {
   if (page.length === 0) return { rows: [], pairFiles: new Map() }
@@ -262,21 +303,23 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const designers = await withDesignerOf(client, page)
   const pictures = await picturesOf(client, actor, page, orderFacts.firstStyle, requestFacts.firstStyle)
   // owb-of-wf2 (W5): the department bar of the ORDER rows whose production the reader may read (the order page's wall).
-  const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
+  const producing = (row: { readonly companyId: string; readonly partyId: string }) => seesProduction(context, row) // N33: shared with the Department filter
   // owr-s5-f1011 (plan-S2 F11 row 40): and each of their lines' place, out of the same basket facts (no new read).
   const places = new Map<string, LinePlace>()
-  const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now(), places)
+  const departments = await orderDepartmentsIn(client, orderRows.filter(producing).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now(), places)
   // owr-s2-26 (look round 3, S2-4 / F; prototype ui.js deptBar `before`: every order draws its bar, grey before production): the bar of
   // the REQUEST rows (a Draft or Sent order) — the portal's ONE rule for its own Draft and Sent rows (requestDepartmentsIn: its lines'
   // route, every department TO_COME; null: no route), read per customer (each request's lines and products of ITS customer only: the
   // brand wall), behind the same production wall as an ORDER row.
   const requestDepartments = new Map<string, OrderDepartment[] | null>()
-  const barredRequests = requestRows.filter(seesProduction)
+  const barredRequests = requestRows.filter(producing)
   for (const partyId of unique(barredRequests.map((row) => row.partyId))) {
     const bars = await requestDepartmentsIn(client, partyId, barredRequests.filter((row) => row.partyId === partyId).map((row) => row.id))
     for (const [id, bar] of bars) requestDepartments.set(id, bar)
   }
   const lastChanges = await lastChangesOf(client, page)
+  // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
+  const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
   const pairFiles = await sheetPairFiles(client, actor, [...orderFacts.pairLines, ...requestFacts.pairLines])
   const rows = page.map((entry): BuiltRow => {
@@ -299,8 +342,11 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         version: row.version,
         number: row.number,
         subject: row.portalOrderRequests[0]?.subject ?? null,
+        snippet: snippetOf(row.portalOrderRequests[0]?.note), // N32
         party,
         life: facts.life,
+        byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
+        factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
         daysLate: late,
@@ -308,7 +354,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         picture,
         news: {
           unread: 0,
-          openAsks: facts.openAsks,
+          openAsks: 0, // next round 2026-12-18 (B2): set from the waits after the read (orderSheet), as paymentNotices
           openDetails: 0,
           sentAsText: false,
           remakeOf: orderFacts.remakeOf.get(row.id) ?? null,
@@ -317,8 +363,10 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           problems: facts.production?.openIssues ?? 0,
           late: (late ?? 0) > 0,
           label: facts.label,
-          next: facts.life === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : facts.life === 'READY_TO_SHIP' ? 'SHIP' : null,
-          paymentNotices: orderFacts.notices.get(row.id) ?? 0,
+          // N16: the next real act follows the facts' life, never a hand step's.
+          next: (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
+          paymentNotices: 0, // next round A3: the waits' own PAYMENT_NOTICE rows, set from the page's waits in orderSheet
+          fileChangedAfterPrint: filesChanged.has(row.id), // s3-after-print (N11)
         },
         restricted: row.floorRestricted,
         customerOnHold,
@@ -339,8 +387,11 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       version: row.version,
       number: row.number,
       subject: row.subject,
+      snippet: snippetOf(row.note), // N32
       party,
       life,
+      byHand: null, // N16: a Draft or Sent order has no step by hand
+      factStatus: null,
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
@@ -359,6 +410,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         label: null,
         next: row.status === 'SENT' && mayManage ? 'CONFIRM' : null,
         paymentNotices: 0,
+        fileChangedAfterPrint: false, // a Draft or Sent order is on no print
       },
       restricted: row.floorRestricted, // owr-s2-fl4 (full list row 10): was always false — a request had no restriction
       customerOnHold,
@@ -391,9 +443,10 @@ function ownOf(record: RecordOwnColumns | undefined, lineId: string): SheetLineV
 
 interface OrderFacts {
   readonly life: OrderLife
+  /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
+  readonly factsLife: OrderLife | null
   readonly printed: boolean
   readonly pieces: number
-  readonly openAsks: number
   readonly label: 'RECEIVED' | 'WAITS' | null
   readonly production: ProductionColumns | null
 }
@@ -404,14 +457,13 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const firstStyle = new Map<string, string>()
   const design = new Map<string, 'WAITS' | 'APPROVED' | 'CHANGE'>()
   const remakeOf = new Map<string, { id: string; number: string }>()
-  const notices = new Map<string, number>()
   const printAgain = new Set<string>()
   const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their order's customer
-  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
+  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, printAgain, pairLines }
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
-    where: { orderId: { in: ids }, kind: { not: 'FEE' } },
-    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
+    where: { takenOut: false, orderId: { in: ids }, kind: { not: 'FEE' } },
+    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, closedShortQuantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
   for (const line of lineRows) if (!firstStyle.has(line.orderId)) firstStyle.set(line.orderId, line.styleId)
@@ -425,6 +477,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   // Our warehouse way: a leg that arrived and was not sent on (life AT_OUR_WAREHOUSE; the label received or awaited).
   const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: { salesOrderId: { in: ids } }, arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { salesOrderId: true } } } })
   const production = await orderProductionColumns(client, actor, context.actorId, rows.map((row) => ({ id: row.id, companyId: row.companyId, partyId: row.partyId, status: row.status as SalesOrderStatus })), today)
+  // N16: the standing hand steps of the page (the office reads every one).
+  const standing = await standingStepsOf(client, ids)
   // The customer's open asks (CHANGE and CANCEL: the sheet's amber values), oldest first, with the names of what they ask.
   const changes = await client.orderChangeRequest.findMany({
     where: { orderId: { in: ids }, status: 'OPEN', kind: { in: ['CHANGE', 'CANCEL'] } },
@@ -443,16 +497,21 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     const mine = lineRows.filter((line) => line.orderId === row.id)
     const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
     const atWarehouse = legs.filter((leg) => leg.shipment.salesOrderId === row.id)
-    const pieces = mine.reduce((sum, line) => sum + line.quantity, 0)
-    const life = orderLifeOf({
-      order: {
-        status: row.status as SalesOrderStatus,
-        printed: printed.has(row.id),
-        pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: pieces },
-        shipments: { left: left.length, delivered: left.filter((shipment) => shipment.status === 'DELIVERED').length },
-        atOurWarehouse: atWarehouse.length > 0,
-      },
-    }).life
+    const ordered = mine.reduce((sum, line) => sum + line.quantity, 0)
+    // Next round 2026-12-18 (B11): PIECES = ordered less closed short (a customer's cancel closes a line short; its quantity stays) — the
+    // ONE rule of both order pages (factory-domain piecesKept). The life note ("shipped of total") keeps the pieces ordered, as before.
+    const pieces = mine.reduce((sum, line) => sum + piecesKept(line.quantity, line.closedShortQuantity), 0)
+    const lifeFacts = {
+      status: row.status as SalesOrderStatus,
+      printed: printed.has(row.id),
+      pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: ordered },
+      shipments: { left: left.length, delivered: left.filter((shipment) => shipment.status === 'DELIVERED').length },
+      atOurWarehouse: atWarehouse.length > 0,
+    }
+    // N16: the life SHOWN — a standing hand step's own word — and the facts' life beside it.
+    const hand = handStepOf(row.status as SalesOrderStatus, standing.get(row.id))
+    const factsLifeOf = orderLifeOf({ order: lifeFacts }).life
+    const life = hand ? orderLifeOf({ order: { ...lifeFacts, handStep: hand } }).life : factsLifeOf
     const ownChanges: OpenChange[] = changes
       .filter((change) => change.orderId === row.id)
       .map((change) => ({
@@ -466,9 +525,9 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     )
     of.set(row.id, {
       life,
+      factsLife: hand ? factsLifeOf : null,
       printed: printed.has(row.id),
       pieces,
-      openAsks: ownChanges.length,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',
       production: production.get(row.id) ?? null,
     })
@@ -521,15 +580,13 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     const seen = mayOn(context, ORDERS_VIEW, original) || (own?.salesOrderIds.includes(original.id) ?? false)
     if (seen) remakeOf.set(remake.replacementOrderId, { id: original.id, number: original.number })
   }
-  // The customer's "I paid" notices still open (R37: a notice, it changes nothing owed).
-  for (const row of await client.paymentNotice.groupBy({ by: ['salesOrderId'], where: { salesOrderId: { in: ids }, state: 'OPEN' }, _count: { _all: true } })) notices.set(row.salesOrderId, row._count._all)
   // Print again: the floor lost a page — an open PAPER help call on a work order that makes the order.
   const paper = await client.helpCall.findMany({
     where: { status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' }, workOrder: { sizes: { some: { salesOrderLine: { orderId: { in: ids } } } } } },
     select: { workOrder: { select: { sizes: { select: { salesOrderLine: { select: { orderId: true } } } } } } },
   })
   for (const call of paper) for (const size of call.workOrder?.sizes ?? []) if (size.salesOrderLine && ids.includes(size.salesOrderLine.orderId)) printAgain.add(size.salesOrderLine.orderId)
-  return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
+  return { of, lines, firstStyle, design, remakeOf, printAgain, pairLines }
 }
 
 // ---- REQUEST rows -----------------------------------------------------------------------------------------------------------
@@ -580,14 +637,15 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
     const head = mine.find((line) => line.styleId !== null)
     if (head?.styleId) firstStyle.set(row.id, head.styleId)
     const open = draftStillOpen(mine, roster, row, shipToInUseOf(row, addresses.filter((address) => address.partyId === row.partyId)), today, undefined, sheetLines)
-    // A size sheet is body data: named only to a reader of measurements over the customer.
+    // A size sheet is body data: named only to a reader of measurements over the customer. s2-request-files: a priced one only with prices.
+    const sees = seesPrices(actor)
     const seesSheets = can(actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
     const columns = ownColumns.get(row.id)
     const lines: SheetLineView[] = mine.flatMap((line) => {
       const kind = sheetLineKindOf(line.kind)
       if (!kind) return []
       const style = line.styleId ? styles.get(line.styleId) : undefined
-      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS') : undefined
+      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees)) : undefined
       return [{
         id: line.id,
         seq: line.seq,

@@ -5,6 +5,7 @@ import type { PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules
 import { defaultAddressOf, shipToPartyProblem, shipToProblems, workshopPlaceOf } from '@nexus/factory-domain/purchasing/po-depth/ship-to'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { assertDraft, onOrder } from '../orders'
 import { officeContextOf, officeOrder } from '../store'
@@ -59,10 +60,12 @@ export async function putShipTo(caller: CommandCaller, orderId: string, body: Sh
       data = { shipToPartyId: party.id, shipToAddressId: address!.id, shipToLocationId: place?.id ?? null }
     }
     const fields = (['shipToPartyId', 'shipToAddressId', 'shipToLocationId'] as const).filter((key) => before[key] !== data[key])
-    if (fields.length === 0) return { depth: await depthOf(tx, current.id) }
+    // FR-25: the same ship-to again: nothing written. The order's version moved first in this command (its guard), so the order is
+    // read after the command, as it is.
+    if (fields.length === 0) throw new NothingChanged()
     await tx.purchaseOrder.update({ where: { id: current.id }, data, select: { id: true } })
     tools.audit({ action: 'purchasing.shipTo', recordType: 'PurchaseOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before, after: data })
     tools.emit({ type: 'purchase_order.updated', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, fields: [...fields] } })
     return { depth: await depthOf(tx, current.id) }
-  })
+  }).catch(ifNothingChanged(async () => ({ depth: await caller.withClient((db) => depthOf(db, order.id)) })))
 }

@@ -16,7 +16,7 @@ import { REQUESTS, requestRow } from '../requests/design-data'
 import { fetchSheet, type OrdersRead } from './api'
 import { BETA_DRAFTS, BETA_ROWS, betaOrdersRead, ordersRead, ROWS } from './design-data'
 import { designScreen as listScreen } from './fixtures'
-import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, requestsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
+import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, piecesOfRow, requestsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
 import { NS, type ListRow } from './model'
 import { dayWriter } from './words'
 
@@ -59,6 +59,18 @@ describe('pg-t: the rows on the shared cells', () => {
     expect(view.mark).toBeNull()
   })
 
+  // Next round 2026-12-18 (PR-2's leftover): PIECES are what stays of the goods — the pieces closed short taken off (the order page's
+  // piecesKept); the bar runs over the same number, so an order shipped in full but for what was closed short reads complete.
+  it('an order closed short in part: PIECES and the bar count the pieces that stay; an older answer without the field counts them all', () => {
+    const row = BETA_ROWS[0]!
+    const short = { ...row, pieces: { ...row.pieces, closedShort: 2 } }
+    const view = viewOf(order(short))
+    expect(view.pieces).toBe(row.pieces.ordered - 2)
+    expect('bar' in view.shipped && view.shipped.bar).toMatchObject({ shipped: row.pieces.shipped, units: row.pieces.ordered - 2 })
+    expect(piecesOfRow({ ordered: 5, closedShort: 9 })).toBe(0)
+    expect(piecesOfRow({ ordered: 5 })).toBe(5)
+  })
+
   it('the row\'s ONE mark "Needs your answer" on an order that waits for the customer\'s re-confirm (Z16 P3); never on a request', () => {
     const asked = BETA_ROWS.find((row) => row.needsYou)!
     expect(viewOf(order(asked)).mark).toMatchObject({ tone: 'warning', head: 'Needs your answer' })
@@ -70,7 +82,7 @@ describe('pg-t: the rows on the shared cells', () => {
   it('a request: "Your request 7" over its subject, its page the door of every cell, no picture; a closed one outlined', () => {
     const open = REQUESTS[0]!
     const view = viewOf({ kind: 'request', id: open.id, request: open })
-    expect(view).toMatchObject({ kind: 'request', picture: false, href: `${PREFIX}/orders/requests/${open.id}` })
+    expect(view).toMatchObject({ kind: 'request', picture: false, href: `${PREFIX}/orders/requests/${open.id}?k=email` }) // FR-10 (R2 #3)
     expect(view.number).toMatchObject({ text: open.yourNumber!.words.en, sub: open.subject, door: { tip: { key: 'row.openRequest' } } })
     expect(view.state.mark).toBe(CUSTOMER_GROUP_ICON.REQUESTS)
     expect(view.promise).toMatchObject({ of: 'wanted' })
@@ -372,9 +384,11 @@ describe('pg-fx3: the end walk\'s fixes (40-walk.md)', () => {
 })
 
 describe('pg-t: Download (Excel) is the one export, of the group shown', () => {
-  it('the page asks the server\'s file with the group\'s own chip and the search; none under Closed requests', () => {
+  it('the page asks the server\'s file with the chip of the tab shown and the search', () => {
     const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("downloadSheet(api, { chip: sheetChipOf(group), q, format: 'XLSX'")
+    // N33: and the filter bar's term (the file holds the rows the bar keeps).
+    // The tab shown (All · In work · Shipped · Delivered) is the group shown: under All the file holds delivered and cancelled orders too.
+    expect(page).toContain("downloadSheet(api, { chip: fileChipOf(sheetFilter), q, f, format: 'XLSX'")
     // owr-s2-15 (moved pin; look round 2 S2-3, prototype portalApp has no ⋯): was the band's ⋯ "Download (Excel)" — the file is the
     // toolbar's Export and the bulk band's Export (both views)
     expect(page).toContain("{ id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() }")

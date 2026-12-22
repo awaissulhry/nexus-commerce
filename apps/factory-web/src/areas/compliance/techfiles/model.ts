@@ -7,6 +7,7 @@ import {
   PACK_CONTENTS,
   PACK_LINK_DAYS_MAX,
   PACK_LIMITS,
+  PACK_PURPOSES,
   RESIDUAL_RISKS,
   TECHNICAL_FILE_STATUSES,
   TEST_KINDS,
@@ -29,6 +30,8 @@ import {
   type TestKind,
   type TestResult,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
+import { TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Tone } from '../../quality/_shared/model'
 import { LIST_TILES, type Assessment, type EvidenceState, type FileSummary, type Item, type ListTile, type Pack, type Report, type RiskRow, type Tiles } from './api'
@@ -120,24 +123,30 @@ export function techfilesCan(permissions: readonly string[]): TechfilesCan {
 // ---- the list's address ---------------------------------------------------------------------------------------------------
 
 export interface ListAddress {
-  readonly status: TechnicalFileStatus | null
+  /** N33: the filter bar (TECHNICAL_FILE_FILTERS); an older link's `?status=` is read into it. */
+  readonly f: string
   readonly q: string
-  readonly tile: ListTile | null
+  readonly tile: ListTile | 'ALL'
   /** `?new=1`: New technical file is open. */
   readonly add: boolean
   /** `?pack=<fileId>`: Build evidence pack for that row's file. */
   readonly pack: string | null
 }
 
-export const EMPTY_ADDRESS: ListAddress = Object.freeze({ status: null, q: '', tile: null, add: false, pack: null })
+export const EMPTY_ADDRESS: ListAddress = Object.freeze({ f: '', q: '', tile: 'ALL', add: false, pack: null })
+
+/** The tile Complete is the bar's own Status; the two that count files in use never show an archived one. */
+export const TECHFILES_BAR = addressBar<typeof TECHNICAL_FILE_FILTERS, ListAddress>(TECHNICAL_FILE_FILTERS, {
+  views: { key: 'tile', field: 'status', states: { COMPLETE: 'COMPLETE' }, all: 'ALL', base: 'ALL', excludes: { ITEMS_MISSING: ['ARCHIVED'], BATCHES_WITHOUT_EVIDENCE: ['ARCHIVED'] } },
+})
 
 export function listAddressOf(params: Pick<URLSearchParams, 'get'> | null | undefined): ListAddress {
-  const status = params?.get('status') ?? ''
   const tile = params?.get('tile') ?? ''
+  const status = params?.get('status') ?? ''
   return {
-    status: (TECHNICAL_FILE_STATUSES as readonly string[]).includes(status) ? (status as TechnicalFileStatus) : null,
+    f: withOlder(TECHNICAL_FILE_FILTERS, termOfAddress(params), { status: (TECHNICAL_FILE_STATUSES as readonly string[]).includes(status) ? status : null }),
     q: (params?.get('q') ?? '').slice(0, 100),
-    tile: (LIST_TILES as readonly string[]).includes(tile) ? (tile as ListTile) : null,
+    tile: (LIST_TILES as readonly string[]).includes(tile) ? (tile as ListTile) : 'ALL',
     add: params?.get('new') === '1',
     pack: params?.get('pack') || null,
   }
@@ -146,16 +155,17 @@ export function listAddressOf(params: Pick<URLSearchParams, 'get'> | null | unde
 /** The list's address terms (a saved view keeps them). */
 export function listSearch(address: ListAddress): string {
   const search = new URLSearchParams()
-  if (address.status) search.set('status', address.status)
+  if (address.f) search.set('f', address.f)
   if (address.q.trim()) search.set('q', address.q.trim())
-  if (address.tile) search.set('tile', address.tile)
+  if (address.tile !== 'ALL') search.set('tile', address.tile)
   if (address.add) search.set('new', '1')
   if (address.pack) search.set('pack', address.pack)
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: ListAddress): boolean => !!(address.status || address.q.trim() || address.tile)
+/** The tile and the search (the bar says itself what it filters). */
+export const isFiltered = (address: ListAddress): boolean => !!address.q.trim() || address.tile !== 'ALL'
 
 // ---- the tiles ----------------------------------------------------------------------------------------------------------------
 
@@ -468,9 +478,18 @@ export interface PackDraft {
   note: string
 }
 
-/** The pop-up's first state: an authority pack of the whole style in the page's language, every kind of document on. */
-export const emptyPack = (language: string, latestBatch: string | null = null): PackDraft => ({
-  purpose: 'AUTHORITY',
+/**
+ * FR-1o (review of #3382, N-N1): why this reader cannot make a pack for this purpose, or null. A pack for an authority prints the
+ * batches typed, of any customer: only who reaches every customer of the file's company makes it (the file's `may.authorityPack`).
+ */
+export const purposeHeld = (purpose: PackPurpose, authorityPack: boolean): string | null => (purpose === 'AUTHORITY' && !authorityPack ? 'held.authorityPack' : null)
+
+/**
+ * The pop-up's first state: an authority pack of the whole style in the page's language, every kind of document on — or, for a reader
+ * who cannot make one (FR-1o), the first purpose it can make.
+ */
+export const emptyPack = (language: string, latestBatch: string | null = null, authorityPack = true): PackDraft => ({
+  purpose: PACK_PURPOSES.find((purpose) => purposeHeld(purpose, authorityPack) === null) ?? 'CUSTOMER',
   language,
   recipient: '',
   recipientPartyId: null,

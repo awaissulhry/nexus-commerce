@@ -17,7 +17,8 @@
     "ours": "messaggio a {party}, {party} lo legge",
     "note": "Nota d'ufficio, solo ufficio",
     "noteFloor": "Nota d'ufficio, anche in reparto",
-    "floor": "dal reparto, solo ufficio"
+    "floor": "dal reparto, solo ufficio",
+    "room": "Lo leggono il reparto e l’ufficio"
   },
   "mark": {
     "note": "Nota d'ufficio · Solo ufficio",
@@ -181,7 +182,9 @@
     "sent": "Inviato"
   },
   "org": {
-    "floor": "Reparto"
+    "floor": "Reparto",
+    "customer": "Cliente",
+    "shownAs": "mostrato come “{name}”"
   },
   "quiet": {
     "office": {
@@ -196,7 +199,11 @@
       "personTakenOut": "{who} ha tolto {whom}",
       "promiseChanged": "{who} ha cambiato la data promessa",
       "ownColumnNamed": "{who} ha aggiunto la colonna “{column}” alle righe",
-      "fileAskedAgain": "{who} ha chiesto di nuovo il file"
+      "fileAskedAgain": "{who} ha chiesto di nuovo il file",
+      "fileRenamed": "{who} ha rinominato un file",
+      "fileReplaced": "{who} ha sostituito un file",
+      "fileRemoved": "{who} ha rimosso un file",
+      "filePutBack": "{who} ha rimesso un file"
     },
     "side": {
       "CUSTOMER": "Il cliente",
@@ -248,5 +255,13 @@
     "doneAll": "Eliminato per tutti.",
     "doneMe": "Eliminato per te.",
     "mailed": "Eliminato. L'email era già stata inviata."
+  },
+  "show": {
+    "brand": "Mostra al cliente",
+    "floor": "Mostra al reparto"
+  },
+  "hide": {
+    "brand": "Nascondi al cliente",
+    "floor": "Nascondi al reparto"
   }
 }

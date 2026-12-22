@@ -73,7 +73,7 @@ describe('owr-s2-27 step 1: Production › Problems & holds — "Put on hold…"
 })
 
 // ---- step 2: S4's door `?tab=lines&add=1` (shared-asks 21:09; prototype sheet.js:127 sheetAddLine) ------------------------------------
-describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where a line may be added, then drops add=1', () => {
+describe('owr-s2-27 step 2: ?tab=lines&add=1 opens the first empty row once, only where a line may be added, then drops add=1', () => {
   const owner = abilitiesOf(rolePermissions('owner'))
   const readOnly = abilitiesOf(rolePermissions('read_only'))
   const open = order('CONFIRMED', { dailyActions: [] })
@@ -85,9 +85,10 @@ describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where
 
   it('opens only while the order may still change and the person may add lines; else the tab only (drop: no window, no error)', () => {
     expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [] }), owner)).toBe('open')
-    // owr-s2-f2b W7 (P rec.js:323 + core.js:570): a line is added only while CONFIRMED and not printed yet — after that a change is an ask.
-    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [], chain: { ...order('CONFIRMED').chain, printedAt: '2026-11-20T09:00:00.000Z' } }), owner)).toBe('drop')
-    for (const status of ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
+    // Session 2 PR 4: the empty rows stand while the order may change (amendHeld) — printed or in production too.
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [], chain: { ...order('CONFIRMED').chain, printedAt: '2026-11-20T09:00:00.000Z' } }), owner)).toBe('open')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('IN_PRODUCTION', { dailyActions: [] }), owner)).toBe('open')
+    for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
     expect(addDoorOf({ tab: 'lines', add: '1' }, open, readOnly)).toBe('drop')
     // The daily rule holds the change (the order's own state): the tab only.
     expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [{ action: 'amend', allowed: false }] as never }), owner)).toBe('drop')
@@ -107,14 +108,14 @@ describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where
     expect(withoutAddTerm('http://localhost:3400/w/c1/sales/orders/o1?tab=lines&add=1')).toBe('/w/c1/sales/orders/o1?tab=lines')
   })
 
-  it('the page: once (a ref), the window through the Lines tab\'s own Add a line, the address replaced (no history entry)', () => {
+  it('the page: once (a ref), the Lines tab\'s own first empty row, the address replaced (no history entry)', () => {
     const page = read('./OrderRecord.tsx')
     expect(page).toContain('const addAsked = params?.get(ADD_TERM) ?? null')
     expect(page).toContain('if (addDone.current) return')
     expect(page).toContain("if (door === 'open') openAddLine?.()")
     expect(page).toContain('router.replace(withoutAddTerm(window.location.href), { scroll: false })')
     expect(page).not.toMatch(/router\.push\(withoutAddTerm/)
-    expect(page).toContain('const openAddLine = linesDraft.actions.onAddLineOpen')
+    expect(page).toContain('const openAddLine = officeLines.actions.onNewLine')
   })
 })
 
@@ -164,15 +165,16 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
     expect(tab).toContain('const design = filesAnswerOfDesign(read, waits)') // owr-s2-f3 (row 34): the lines that still wait count too
   })
 
-  it('one low row per file: the 40 px tile, the name over ONE quiet line, then the chip, Download and the ⋯ at its end', () => {
+  // s3-files (owner round 12-17, N11 + N31 "Files like Gmail"; pin moved on purpose): the low row became a tile — the preview, the name,
+  // ONE quiet line "from <who> · day · size", Download and the ⋯ at its end; no source chip (no groups, no "who can see").
+  it('one tile per file: the preview, the name over ONE quiet line, then Download and the ⋯ at its end', () => {
     const view = read('../../../../lib/record-thread/files-view/view/FilesView.tsx')
-    expect(view).toContain('<span className="fw-rtv-card-meta fw-of-card-sub">')
-    expect(view).toContain('<div className="fw-of-card-end">')
-    // "on the order" is the group head's: no chip for it; another source is said in the quiet line.
-    expect(view).toContain("!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null")
-    const css = read('../../../../lib/record-thread/files-view/view/files-tab.css')
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto;') // owr-b-77 (F17 W5, pin moved): the name keeps 10rem
-    expect(css).toContain('.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis;')
+    expect(view).toContain('<span className="fw-ft-meta">{meta}</span>')
+    expect(view).toContain('<span className="fw-ft-acts">')
+    expect(view).not.toContain("source.key !== 'order.source.order'")
+    const css = read('../../../../lib/record-thread/files-view/view/files-tiles.css')
+    expect(css).toContain('.fw-ft-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));')
+    expect(css).toContain('.fw-ft-meta { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs);')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
   })
 })

@@ -5,6 +5,7 @@ import type { DocumentInput, DocumentLanguage, DocumentLine } from '../../docume
 import type { PrintedOption } from '../../documents/options-block'
 import { decimalText, roundTo } from '../../product/units/units'
 import type { PriceBasis } from '../../tax/vat-summary'
+import { customerRefOrDash } from '../customer-numbers'
 import type { DepositKind, SaleTaxMode } from './quotes'
 import type { BillToSnapshot, ShipToSnapshot } from './send'
 import { clausesText, type QuoteTerms } from './terms'
@@ -15,7 +16,8 @@ import { clausesText, type QuoteTerms } from './terms'
  * PDF (the documents' fixed QUOTE layout) and the link page are both made, so the page shows exactly what the PDF says.
  * Prices only: no cost, margin or internal note can reach it (the API builds it from price columns alone).
  *
- * The document number is the quote's number and its version ("Q-2026-0001 v2"); the date the day it was sent. A
+ * The document number is the customer's OWN quote number and its version ("#3 v2", customerPaperNumber: next round PR-12,
+ * Owner answer Q2 = A), never the office's series; the date the day it was sent. A
  * consumer's lines show VAT-inclusive prices and amounts (Codice del Consumo art. 49), a business's net ones; the totals
  * show the net, the VAT per rate or nature and the gross either way. While the VAT is undecided (a customer without tax
  * details yet) the prices are net, `totals.vat` is empty and the document says that VAT is added later.
@@ -58,7 +60,11 @@ export interface CustomerVat {
 }
 
 export interface CustomerQuote {
-  readonly number: string
+  /**
+   * Q2 = A (next round PR-12, D6): the customer's own running number of the quote (Quote.customerSeq, "Your quote 3"); the model
+   * the customer reads holds no office number (QT-…), so no paper made from it can print one. Null: none yet (printed "—").
+   */
+  readonly customerSeq: number | null
   readonly revision: number
   /** The day it was sent: the document's date. */
   readonly date: BusinessDate
@@ -82,8 +88,21 @@ export interface CustomerQuote {
   readonly terms: QuoteTerms
 }
 
-/** The number a version prints: the quote's number and the version. */
+/**
+ * The office's number of a version: the quote's number and the version ("QT-2026-0001 v2"). The office's screens and records
+ * only, and the bank's reference (sales/deposits depositReference: unique for the factory's bank) — never a paper or a mail
+ * the customer reads (customerPaperNumber).
+ */
 export const quoteDocumentNumber = (number: string, revision: number): string => `${number} v${revision}`
+
+/**
+ * Q2 = A, Q2b = A (next round PR-12, D6; the Owner's answers of 2026-12-18): the number a paper or a mail the customer reads
+ * prints — the record's OWN number ("#3", sales/customer-numbers customerRefOf: the rule of the DDT, the portal's documents
+ * and the brand book) and the version: "#3 v2" for a quote, "#12 v2" for an order confirmation. Never the office's series
+ * (QT-…, SO-…): it counts every quote and order of the factory, so one customer would read the others' volume. A record
+ * without a number of its own yet reads "— v2". The bank's reference keeps the office number (quoteDocumentNumber).
+ */
+export const customerPaperNumber = (kind: 'QUOTE' | 'ORDER', customerSeq: number | null | undefined, version: number): string => `${customerRefOrDash(kind, customerSeq)} v${version}`
 
 const SIZE_WORDS = { it: { sizes: 'Taglie', pieces: 'pz' }, en: { sizes: 'Sizes', pieces: 'pcs' } } as const
 
@@ -114,7 +133,7 @@ export function quoteDocument(quote: CustomerQuote): Omit<DocumentInput, 'compan
   return {
     type: 'QUOTE',
     language: quote.language,
-    number: quoteDocumentNumber(quote.number, quote.revision),
+    number: customerPaperNumber('QUOTE', quote.customerSeq, quote.revision), // Q2 = A: the customer's own number
     date: quote.date,
     currency: quote.currency,
     party: {
@@ -167,7 +186,7 @@ const MAIL = {
 
 export interface QuoteMailInput {
   readonly language: DocumentLanguage
-  /** The document number (`Q-2026-0001 v2`). */
+  /** The paper's number as the customer reads it (customerPaperNumber: `#3 v2`), never the office's QT-… (Q2 = A). */
   readonly number: string
   readonly validUntil: BusinessDate
   /** The link's last day. */
@@ -205,6 +224,7 @@ export function quoteMail(input: QuoteMailInput): QuoteMail {
 /** The confirmation of an acceptance (SAL-093; Codice del Consumo art. 51 c.7: the contract confirmed on a durable medium). */
 export function acceptanceMail(input: {
   readonly language: DocumentLanguage
+  /** The paper's number as the customer reads it (customerPaperNumber: `#3 v2`), never the office's QT-… (Q2 = A). */
   readonly number: string
   readonly acceptedAt: Date
   readonly timeZone: string

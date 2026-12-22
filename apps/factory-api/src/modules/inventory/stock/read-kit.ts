@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 
@@ -47,6 +48,9 @@ export async function locatedBy(client: Reader, key: 'hideId' | 'lotId', where: 
   }
   return result
 }
+
+/** N33: the colours a filter bar picks: codes, which several materials share, or one material's colour by its id (an older link). */
+export const pickedColours = (values: readonly string[]): Prisma.ItemColourWhereInput => ({ OR: [{ code: { in: [...values] } }, { id: { in: values.filter(isUuid) } }] })
 
 /** The place that holds most of it (a hide lies in one place), or null when nothing is left. */
 export function mainPlace(located: Located | undefined): string | null {

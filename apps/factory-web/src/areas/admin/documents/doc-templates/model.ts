@@ -1,3 +1,5 @@
+import { DOCUMENT_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { barDay, barTest } from '../../kit/bar'
 import { reachOf, type Reach } from '../../kit/bulk-model'
 import type { Said } from '../template-editor/model'
 import type { DocumentSlot, DocumentTemplate, DocumentTemplateKind, DocumentTemplatesAnswer, TemplateLanguage } from './api'
@@ -43,6 +45,8 @@ export interface DocTemplatesModel {
   /** The company the list shows (templates are a company's: one at a time). */
   companyId: string | null
   read: ListRead<DocumentTemplatesAnswer>
+  /** N33: the filter bar's term. */
+  f?: string
   selected?: readonly string[]
   /** The bulk action asked for (its confirm is open) over these rows. */
   confirm?: { action: DocBulk; rows: readonly DocRow[] } | null
@@ -70,6 +74,18 @@ export function rowsOf(answer: DocumentTemplatesAnswer | null): DocRow[] {
     draft: slot.draft ? (byId.get(slot.draft.id) ?? null) : null,
   }))
 }
+
+/** N33: the rows under the filter bar. */
+export const docRowsUnder = (rows: readonly DocRow[], f: string | undefined): DocRow[] =>
+  rows.filter(
+    barTest<typeof DOCUMENT_TEMPLATE_FILTERS, DocRow>(DOCUMENT_TEMPLATE_FILTERS, f, {
+      kind: (row) => row.kind,
+      language: (row) => row.language,
+      inUse: (row) => (row.slot.active ? 'OWN' : 'FIXED'),
+      draft: (row) => (row.slot.draft ? 'yes' : 'no'),
+      changed: (row) => barDay(row.slot.lastChangedAt),
+    }),
+  )
 
 /** The version a row opens: its draft, else the version in use; null for a kind that prints the fixed layout and has no draft. */
 export const openTarget = (row: Pick<DocRow, 'slot'>): string | null => row.slot.draft?.id ?? row.slot.active?.id ?? null

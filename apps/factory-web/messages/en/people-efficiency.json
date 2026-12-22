@@ -23,8 +23,6 @@
     "label": "Scope",
     "line": "Line",
     "allLines": "All lines",
-    "style": "Style",
-    "allStyles": "All styles",
     "compare": "Compare with the previous period"
   },
   "updates_one": "{count} update · Show",

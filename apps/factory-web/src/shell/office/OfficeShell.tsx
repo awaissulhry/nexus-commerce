@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { ToastProvider } from '@nexus/ui/components'
 import { browserApi } from '../../lib/api/browser'
 import { signOut } from '../../lib/api/office'
 import { readCookie, writeCookie } from '../../lib/cookies'
@@ -12,6 +13,7 @@ import { OfficeSessionProvider } from '../../lib/session/context'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
 import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
+import { ListFilterProvider } from '../../areas/_shared/list-filters/ListFilterProvider' // N33
 import { liveBus } from '../live/bus'
 import { useLiveStale, useLiveState } from '../live/use-live'
 import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
@@ -34,6 +36,9 @@ import { useShellNotices } from './use-test-mode'
 import { OfficeShellView, type OfficeFrame, type SystemBanner } from './view/OfficeShellView'
 // F-PR-02: the Production pages' customer filter, carried from page to page.
 import { carryParty } from '../../areas/production/_shared/customer/model'
+// N18: the eye that hides every amount (for a person who sees any) and its ONE screen mask (the office and its window pages).
+import { officeMoneyEye } from '../../lib/money-privacy/eye'
+import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
@@ -42,8 +47,27 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
  * B-W2b-05: the scope every page reads (company and site, `useOfficeScope`), the tab's one live connection, the frame
  * (the Office or a window page; owr-b-21: no print view — `?print=1` is ignored) and the last page per area for the phone person
  * menu's area rows.
+ * PR-10 (video OFF-11): the DS ToastProvider, once, around the whole shell (both frames, the page and the chat panel beside it);
+ * without it every useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It
+ * stands outside the shell's state: the provider hands its readers a new value each time it draws, so inside the shell it would
+ * draw every list frame and chat container again on each live tick; here it draws only when a toast comes or goes.
  */
-export function OfficeShell({ session, company, site: initialSite = null, children }: { session: OfficeSession; company: string; site?: string | null; children?: ReactNode }) {
+export function OfficeShell(props: OfficeShellProps) {
+  return (
+    <ToastProvider>
+      <OfficeShellInside {...props} />
+    </ToastProvider>
+  )
+}
+
+interface OfficeShellProps {
+  session: OfficeSession
+  company: string
+  site?: string | null
+  children?: ReactNode
+}
+
+function OfficeShellInside({ session, company, site: initialSite = null, children }: OfficeShellProps) {
   const router = useRouter()
   const pathname = usePathname() ?? `/w/${company}`
   const search = useSearchParams()
@@ -128,12 +152,15 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
+  // N18 (pick 1A): any money grain gets the eye; its choice is kept per person on this device.
+  const moneyEye = useMemo(() => officeMoneyEye(session.permissions), [session.permissions])
 
   // owr-b-33: the company session around the WHOLE shell, not only the page: the shell's own parts read it too — S1's chat host (its
   // client's x-factory-company), the top bar's Chat, the panel and its docked threads (their /w/<company>/… links). Above it sits only the
   // office layout's session, whose company is null in a tenant of several companies (app/(office)/layout.tsx). One provider, one host.
   return (
     <OfficeSessionProvider session={session}>
+      {moneyEye && <MoneyMask person={personKey} />}
       <OfficeShellView
         model={{
           nav,
@@ -156,6 +183,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
           counts, // F-SA-210
           catalogue: OFFICE_NAV, // gh-b-23 (VS10)
           refusedArea: search.get(REFUSED_AREA_PARAM), // gh-b-23 (VS10)
+          moneyEye, // N18
         }}
         // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
         onNavigate={(href) => router.push(carryParty(href, path, search))}
@@ -178,7 +206,10 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         {/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company): the provider around the shell. */}
         <OfficeScopeProvider value={scope}>
           {/* B-W2a-23: every list frame's saved views and export. */}
-          <ListToolsProvider>{children}</ListToolsProvider>
+          <ListToolsProvider>
+            {/* N33: every list's filter bar. */}
+            <ListFilterProvider>{children}</ListFilterProvider>
+          </ListToolsProvider>
         </OfficeScopeProvider>
       </OfficeShellView>
     </OfficeSessionProvider>

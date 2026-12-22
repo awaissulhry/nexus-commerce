@@ -12,7 +12,7 @@ import { reportDone } from '../api'
 import { CUTTING, STITCHING } from '../fixtures'
 import { deptOf } from '../model'
 import { doneEntryOf, runDoneUndo, type DoneUndoQueue, type DoneWay } from './done'
-import { doneTargetOf, doneUndoSaid, GIVE_UNDO_MS, UndoStore, type DoneEntry } from './store'
+import { doneTargetOf, doneUndoSaid, SCAN_UNDO_MS, UndoStore, type DoneEntry } from './store'
 import { UndoBar } from './view/UndoBar'
 
 /**
@@ -20,7 +20,7 @@ import { UndoBar } from './view/UndoBar'
  * bar at the foot and no Undo at all). The design: P/core.js:575 done() → remember(b) → P/fsteps.js:113 fundoBar() draws the foot bar
  * "basket · from → to · Undo · ×" (P/floor.js:122 fl-foot); walk 14 "On the home screen press Undo (the bar at the foot): it is back".
  * Taps: Done → home (1), Undo from the home (1) — as the design. The Undo is the scans' own take-back of the report (no second path),
- * inside the same Undo time as a give nobody held (GIVE_UNDO_MS, a few seconds before the server's own end).
+ * inside the floor's one Undo time of a scan (SCAN_UNDO_MS, a few seconds before the server's own end).
  */
 
 const DONE: DoneEntry = { kind: 'done', scanId: 'scan-1', code: 'B-0405', from: deptOf(CUTTING, 'en'), to: deptOf(STITCHING, 'en'), toReady: false }
@@ -72,19 +72,19 @@ const UNDONE = { scan: { id: 'undo-1' }, replayed: false }
 const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, element))
 
 describe('owr-s5-10: the undo store keeps a Done', () => {
-  it('a Done is the bar\'s entry; its Undo time ends with a give\'s (GIVE_UNDO_MS), then the bar keeps it without Undo', () => {
+  it('a Done is the bar\'s entry; its Undo time ends (SCAN_UNDO_MS), then the bar keeps it without Undo', () => {
     vi.useFakeTimers()
     try {
       const store = new UndoStore()
       store.put('w1', DONE)
       expect(store.getSnapshot().entry).toMatchObject({ kind: 'done', scanId: 'scan-1', code: 'B-0405', personId: 'w1' })
-      vi.advanceTimersByTime(GIVE_UNDO_MS - 1)
+      vi.advanceTimersByTime(SCAN_UNDO_MS - 1)
       expect(store.getSnapshot().entry).not.toHaveProperty('expired', true)
       vi.advanceTimersByTime(1)
       expect(store.getSnapshot().entry).toMatchObject({ kind: 'done', expired: true })
       // An older Done's end never touches the newer entry.
       store.put('w1', { ...DONE, code: 'B-0406' })
-      vi.advanceTimersByTime(GIVE_UNDO_MS - 10)
+      vi.advanceTimersByTime(SCAN_UNDO_MS - 10)
       store.put('w1', { ...DONE, code: 'B-0407' })
       vi.advanceTimersByTime(20)
       expect(store.getSnapshot().entry).toMatchObject({ kind: 'done', code: 'B-0407' })

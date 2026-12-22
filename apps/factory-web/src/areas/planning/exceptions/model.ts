@@ -4,10 +4,14 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { csvOf, dayAt, quantity } from '../../_shared/buying/model'
 import type { ExceptionKind, ExceptionList, ExceptionQuery, PlanningException } from './api'
+// N33: the filter bar.
+import { EXCEPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, valuesIn, withoutField, withOlder } from '../../../list-frame/filters/model'
 
 /**
  * Planning › Exceptions (SCR-125; design planning.exceptions, "an inbox you clear"), pure: the address (site, saved view,
- * type, search, the open detail), what each saved view asks the API (the tiles are three of them, so a tile's number and
+ * filter bar, search, the open detail), what each saved view asks the API (the tiles are three of them, so a tile's number and
  * its list agree), each exception said in our words from its kind and facts (never the API's English sentence), what a
  * person may do with it and why not, the fixes it points to (a purchase order, a work order, the board, the plan's line),
  * a refused write in words, and the CSV of the selected rows. No money, no figure per person.
@@ -18,24 +22,28 @@ export const NAMESPACE = 'planning-exceptions'
 export const VIEWS = ['queue', 'new', 'mine', 'snoozedToday', 'snoozed', 'resolved', 'all'] as const
 export type ExceptionsView = (typeof VIEWS)[number]
 
+/** N33: the Rows menu. New, snoozed and resolved are the filter bar's status (New is a tile too). */
+export const ROW_VIEWS: readonly ExceptionsView[] = ['queue', 'mine', 'snoozedToday', 'all']
+
 export const viewOf = (value: string | null | undefined): ExceptionsView => ((VIEWS as readonly string[]).includes(value ?? '') ? (value as ExceptionsView) : 'queue')
 
 export interface ExceptionsControls {
   site: string | null
   view: ExceptionsView
-  kind: ExceptionKind | null
   q: string
+  /** N33: the filter bar (`?f=`; an older `?kind=` is read into it). */
+  f: string
   /** The exception whose detail is open (`?open=`). */
   open: string | null
 }
 
 export function controlsOf(params: { get(name: string): string | null } | null | undefined, kinds: readonly string[]): ExceptionsControls {
-  const kind = params?.get('kind') ?? null
+  const kind = params?.get('kind') ?? ''
   return {
     site: params?.get('site') ?? null,
     view: viewOf(params?.get('view')),
-    kind: kind && kinds.includes(kind) ? (kind as ExceptionKind) : null,
     q: params?.get('q') ?? '',
+    f: withOlder(EXCEPTION_FILTERS, termOfAddress(params), { kind: kinds.includes(kind) ? kind : null }),
     open: params?.get('open') ?? null,
   }
 }
@@ -44,17 +52,27 @@ export function queryOf(controls: ExceptionsControls): string {
   const query = new URLSearchParams()
   if (controls.site) query.set('site', controls.site)
   if (controls.view !== 'queue') query.set('view', controls.view)
-  if (controls.kind) query.set('kind', controls.kind)
   if (controls.q.trim()) query.set('q', controls.q.trim())
+  if (controls.f) query.set('f', controls.f)
   if (controls.open) query.set('open', controls.open)
   return query.toString()
 }
 
+/** One status is a view of its own (New is a tile); Mine speaks about the owner. */
+export const EXCEPTIONS_BAR = addressBar<typeof EXCEPTION_FILTERS, ExceptionsControls>(EXCEPTION_FILTERS, {
+  views: { key: 'view', field: 'status', states: { new: 'NEW', snoozed: 'SNOOZED', resolved: 'RESOLVED' }, all: 'all', base: 'queue', excludes: { mine: ['RESOLVED'], snoozedToday: ['RESOLVED'] }, about: { mine: 'owner' } },
+})
+
+/** The tile "Supplier dates later than needed": the open queue's supply too late, beside what else the bar asks; pressed again, every kind. */
+export const supplyLateOn = (controls: Pick<ExceptionsControls, 'view' | 'f'>): boolean => controls.view === 'queue' && valuesIn(EXCEPTION_FILTERS, controls.f, 'kind').join() === 'SUPPLY_LATE'
+export const pressSupplyLate = (controls: ExceptionsControls): Partial<ExceptionsControls> =>
+  supplyLateOn(controls) ? { f: withoutField(controls.f, 'kind') } : { view: 'queue', f: withAsk(withoutField(controls.f, 'status'), 'kind', { kind: 'choice', values: ['SUPPLY_LATE'] }) }
+
 const OPEN = ['NEW', 'ACKNOWLEDGED'] as const
 
 /** What a saved view asks the API (the API's own filters). "To clear" is the open queue without what is snoozed. */
-export function apiQueryOf(view: ExceptionsView, kind: ExceptionKind | null): ExceptionQuery {
-  const base = { kind }
+export function apiQueryOf({ view, q, f }: Pick<ExceptionsControls, 'view' | 'q' | 'f'>): ExceptionQuery {
+  const base = { ...(q.trim() ? { q: q.trim() } : {}), ...(f ? { f } : {}) }
   switch (view) {
     case 'queue':
       return { ...base, status: OPEN, snoozed: false }
@@ -63,7 +81,7 @@ export function apiQueryOf(view: ExceptionsView, kind: ExceptionKind | null): Ex
     case 'mine':
       return { ...base, status: OPEN, mine: true }
     case 'snoozedToday':
-      return { ...base, status: OPEN, snoozed: true, limit: 200 }
+      return { ...base, status: OPEN, snoozedToday: true }
     case 'snoozed':
       return { ...base, status: OPEN, snoozed: true }
     case 'resolved':
@@ -73,21 +91,7 @@ export function apiQueryOf(view: ExceptionsView, kind: ExceptionKind | null): Ex
   }
 }
 
-/**
- * The rows a view shows of what the API answered: "Snoozed until today" keeps the snoozes that end by the end of the
- * site's day (the tile's own count); a search over the material, its colour, the record and the numbers in the facts.
- */
-export function visibleRows(rows: readonly PlanningException[], view: ExceptionsView, q: string, endOfToday: string): PlanningException[] {
-  const needle = q.trim().toLowerCase()
-  return rows.filter((row) => {
-    if (view === 'snoozedToday' && !(row.snoozed && row.snoozedUntil !== null && row.snoozedUntil <= endOfToday)) return false
-    if (!needle) return true
-    const texts = [row.item?.code, row.item?.name, row.colour?.code, row.colour?.name, row.record?.label, ...Object.values(row.facts).filter((value): value is string => typeof value === 'string')]
-    return texts.some((text) => !!text && text.toLowerCase().includes(needle))
-  })
-}
-
-/** The tiles: saved views, counted by the API over the open queue (never the page shown). */
+/** The tiles: saved views, counted by the API over the open queue under the search and the bar (never the page shown). */
 export const TILES: readonly { id: 'new' | 'mine' | 'snoozedToday'; view: ExceptionsView; count: (tiles: ExceptionList['tiles']) => number }[] = Object.freeze([
   { id: 'new', view: 'new', count: (tiles) => tiles.new },
   { id: 'mine', view: 'mine', count: (tiles) => tiles.mine },

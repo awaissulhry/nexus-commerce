@@ -9,9 +9,11 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { storeUrl } from '../../../../record-panels/store'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { csvOf } from '../../../_shared/buying/model'
-import { claimCounts, claimReasons, createClaim, ddtPdfLink, findLots, listClaims, lotHides, lotStock, receiptNumber, returnToSupplier, supplierContacts, type ClaimCounts, type ClaimKind, type LotRow } from '../api'
+import { claimCounts, claimReasons, createClaim, ddtPdfLink, findLots, listClaims, lotHides, lotStock, receiptNumber, returnToSupplier, supplierContacts, type ClaimCounts, type LotRow } from '../api'
 import {
+  barChanged,
   claimQuery,
+  CLAIMS_BAR,
   claimsAddress,
   claimsCan,
   filtersOf,
@@ -43,8 +45,8 @@ import { ClaimsListView } from './view/ClaimsListView'
 const TIME_ZONE = 'Europe/Rome'
 
 /**
- * `/w/<company>/purchasing/claims` (SCR-131): the saved view (`?view=`, or the API's own `?status=`), the kind
- * (`?kind=RETURN|CLAIM`), one receipt's or one lot's claims (`?receipt=`, `?lot=`: every state unless a view says
+ * `/w/<company>/purchasing/claims` (SCR-131): the saved view (`?view=`, or the API's own `?status=`), the filter
+ * bar (`?f=`, N33; the older `?kind=` is read into it), one receipt's or one lot's claims (`?receipt=`, `?lot=`: every state unless a view says
  * otherwise), the search (`?q=`), 50 a page with "Show more", the tiles (GET /purchasing/claims/counts), and live
  * supplier_claim.* events behind "N updates · Show". `?return=1` opens Return to supplier (`&lot=` picks that lot): ONE
  * POST /purchasing/claims/returns with one Idempotency-Key per dialog.
@@ -69,7 +71,10 @@ function Container() {
   const can = useMemo(() => claimsCan(session.permissions), [session.permissions])
   const view = viewFromAddress(params)
   const filters = filtersOf(params)
-  const filterKey = `${filters.q}|${filters.kind ?? ''}|${filters.receipt ?? ''}|${filters.lot ?? ''}`
+  const here = { ...filters, view } // N33
+  // What the tiles count under: the bar without its status, which each tile picks itself (the lot stays the address's own term).
+  const tilesUnder = CLAIMS_BAR.counts(here) ?? ''
+  const filterKey = `${filters.q}|${filters.f}|${filters.receipt ?? ''}|${filters.lot ?? ''}`
   const returnAsked = params?.get('return') === '1'
   // B-W2b-14: New claim (`?new=1`): the same dialog without mail or DDT, a draft claim opened on its record.
   const newAsked = params?.get('new') === '1'
@@ -83,26 +88,29 @@ function Container() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<ClaimsListModel['notice']>(null)
   const [receiptLabel, setReceiptLabel] = useState<string | null>(null)
-  const [lotLabel, setLotLabel] = useState<string | null>(null)
   const [ret, setRet] = useState<ReturnDialogModel | null>(null)
   const retRef = useRef(ret)
   retRef.current = ret
   const returnKey = useRef(newIdempotencyKey())
   const readId = useRef(0)
+  const countsId = useRef(0) // N33
 
-  const go = useCallback((nextView: ClaimView, nextFilters: ClaimFilters, returnOpen = false, newOpen = false) => router.replace(claimsAddress(pathname, nextView, nextFilters, { returnOpen, newOpen })), [router, pathname])
+  const go = useCallback((nextView: ClaimView, nextFilters: ClaimFilters, returnOpen = false, newOpen = false) => router.replace(claimsAddress(pathname, nextView, nextFilters, { returnOpen, newOpen }), { scroll: false }), [router, pathname])
 
   const loadCounts = useCallback(() => {
-    claimCounts(api)
+    const id = ++countsId.current
+    claimCounts(api, { ...(filters.receipt ? { goodsReceiptId: filters.receipt } : {}), ...(filters.q.trim() ? { q: filters.q } : {}), ...(tilesUnder ? { f: tilesUnder } : {}) })
       .then((value) => {
+        if (id !== countsId.current) return
         setCounts(value)
         setCountsProblem(null)
       })
       .catch((error: unknown) => {
+        if (id !== countsId.current) return
         setCounts(null)
         setCountsProblem(readWords(error))
       })
-  }, [api])
+  }, [api, filters.receipt, filters.q, tilesUnder])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -128,7 +136,7 @@ function Container() {
     void load()
   }, [load])
 
-  // The chips' words: the receipt's number (inventory.stock.view), the lot's code (from the rows, else its record).
+  // The chip's words: the receipt's number (inventory.stock.view). N33: the lot is the filter bar's.
   useEffect(() => {
     setReceiptLabel(null)
     if (!filters.receipt || !can.stock) return
@@ -138,26 +146,17 @@ function Container() {
       .catch(() => setReceiptLabel(null))
     return () => controller.abort()
   }, [api, filters.receipt, can.stock])
-  useEffect(() => {
-    if (!filters.lot) return setLotLabel(null)
-    const fromRows = rows.items?.flatMap((row) => row.lots).find((lot) => lot.id === filters.lot)
-    if (fromRows) return setLotLabel(fromRows.code)
-    if (!can.stock) return
-    const controller = new AbortController()
-    lotStock(api, filters.lot, controller.signal)
-      .then((record) => setLotLabel(record.lot.code))
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [api, filters.lot, rows.items, can.stock])
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listClaims(api, claimQuery(view, filtersOf(params), cursor))
+      if (id !== readId.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setRows((current) => ({ items: [...(current.items ?? []), ...page.items.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', words: words(readWords(error)) })
+      if (id === readId.current) setNotice({ tone: 'danger', words: words(readWords(error)) })
     }
   }, [api, cursor, view, params])
 
@@ -328,17 +327,20 @@ function Container() {
     [rows.items, can.cost, t, locale],
   )
 
-  const model: ClaimsListModel = { prefix, can, view, filters, chips: { receipt: receiptLabel, lot: lotLabel }, rows, counts, countsProblem, asOf, live, updates, notice, ret, timeZone: TIME_ZONE }
+  const model: ClaimsListModel = { prefix, can, view, filters, filter: CLAIMS_BAR.term(here), chips: { receipt: receiptLabel }, rows, counts, countsProblem, asOf, live, updates, notice, ret, timeZone: TIME_ZONE }
 
   return (
     <ClaimsListView
       model={model}
       actions={{
-        onView: (next) => go(next, filters),
+        onView: (next) => go(next, { ...filters, ...CLAIMS_BAR.view(here, next) }), // N33
         onSearch: (q) => go(view, { ...filters, q }),
-        onKind: (kind: ClaimKind | null) => go(view, { ...filters, kind }),
+        onFilter: (term) => {
+          const { view: rowsOfBar, ...next } = barChanged(here, term)
+          go(rowsOfBar, next)
+        },
         onClearFilter: (which) => {
-          if (which === 'all') return go('open', { q: '', kind: null, receipt: null, lot: null })
+          if (which === 'all') return go('open', { q: '', f: '', receipt: null, lot: null })
           const next = { ...filters, [which]: null }
           go(view === 'all' && !next.receipt && !next.lot ? 'open' : view, next)
         },

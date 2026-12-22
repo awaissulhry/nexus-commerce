@@ -12,7 +12,7 @@ import { defineContract, id, input, output } from '@nexus/factory-domain/core/co
  *
  * The things, each in en + it, office words (never a price, never an amount, never a worker, never an office note):
  *   DESIGN      an ARTWORK or PROOF approval on the order or one of its lines waits for the customer's yes
- *   ACCEPT      the changed order waits for the customer to accept it (the order's re-acceptance mark, reapprovalNeededAt)
+ *   ACCEPT      the changed order waits for the customer to accept it (the order page's ACCEPT row: an OPEN ask on one of its revisions)
  *   LABEL       a shipment of the order at the factory's warehouse waits for the customer's shipping label (S3's warehouse leg)
  *   FILE        the factory asked the customer for a document on the order (an open UPLOAD_DOCUMENT task of the portal)
  *   FILE_CHECK  the factory answered the customer's own ask for a file: the customer checks it (a CustomerFileAsk ARRIVED)

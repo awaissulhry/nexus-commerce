@@ -227,6 +227,17 @@ describe('Propose SMV change and its approval by a second person (PRD-111, PRD-1
     expect((await ok('anna', 'GET', '/product/minutes/waiting')).versions[0].mayDecide).toBe(false)
     expect((await ok('viewer', 'GET', '/product/minutes/waiting')).count).toBe(1)
 
+    // N33: the bar of the Operations page (`f2`): 95.2 → 90.72 minutes is 4.48 fewer; the count is under it and asked before the limit.
+    const asked = async (term: string, more = '') => ok('viewer', 'GET', `/product/minutes/waiting?f2=${encodeURIComponent(term)}${more}`)
+    for (const term of [`operation:${SEW}`, `askedBy:${ACTORS.anna}`, 'direction:FEWER', 'change>=4.48;change<=4.48', 'raised:today', `effective>=${day(20)};effective<=${day(20)}`]) expect((await asked(term)).versions.map((row: Json) => row.proposal.id), term).toEqual([fourth.versionId])
+    for (const term of [`operation:${CUT}`, `askedBy:${ACTORS.carla}`, 'direction:MORE,SAME', 'change>=4.49', 'effective:late']) expect((await asked(term)).count, term).toBe(0)
+    expect((await asked('direction:MORE', '&limit=1')).count).toBe(0)
+    await no('viewer', 'GET', '/product/minutes/waiting?f2=direction:UP', undefined, 400)
+    await database.withScope({ audience: 'office', tenantId: T, actorId: ACTORS.anna }, (client) => client.user.create({ data: { id: ACTORS.anna, email: `anna.${run}@example.com`, displayName: 'Anna Made-Up', locale: 'it', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } }))
+    expect((await ok('viewer', 'GET', '/list-filters/products.operations.2/operation')).choices).toEqual([expect.objectContaining({ value: SEW })])
+    expect((await ok('viewer', 'GET', '/list-filters/products.operations.2/askedBy')).choices).toEqual([expect.objectContaining({ value: ACTORS.anna, label: 'Anna Made-Up' })])
+    expect((await ok('otherTenant', 'GET', '/list-filters/products.operations.2/operation')).choices).toEqual([])
+
     await no('anna', 'POST', `${minutesUrl(SEW)}/versions/${fourth.versionId}/reject`, { version: 1, note: 'Not mine to reject.' }, 403)
     expect((await no('bruno', 'POST', `${minutesUrl(SEW)}/versions/${fourth.versionId}/reject`, { version: 1 }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/note' })])
     const rejected = await ok('bruno', 'POST', `${minutesUrl(SEW)}/versions/${fourth.versionId}/reject`, { version: 1, note: 'The study covered only one size.' })

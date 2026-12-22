@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError, issuePath } from '../../../../../lib/api/errors'
+import { readOnceMore, spreadLater } from '../../../../../lib/api/read-once-more' // FR-10 (R2 #10): the baskets' one quiet 429 retry
 import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -17,14 +18,16 @@ import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import type { Locale } from '../../../../../lib/i18n/locales'
 import { flowWordsFor, useFlowWords } from '../flow-words'
-import { romeToday } from '../../model'
+import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
+import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
+import { orderReadsOf } from '../order-reads' // nr-file-acts (D2): the baskets and the "I paid" notices only for who reads them
 
 /**
  * owr-ov-a7 (BLOCKS A47): "Send the design for approval" while a design request waits. `warnings` (null: none) are the ONE
@@ -70,9 +73,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const status = order?.status ?? null
   const requestId = order?.chain.portalOrder?.id ?? null
   const [legs, setLegs] = useState<LegFacts[] | null>(null)
-  const [request, setRequest] = useState<{ subject: string | null; text: OrderFlowModel['text'] } | null>(null)
+  const [request, setRequest] = useState<{ subject: string | null } | null>(null)
   const [departments, setDepartments] = useState<OrderFlowModel['departments']>(null)
   const [baskets, setBaskets] = useState<OrderFlowModel['baskets']>(null) // owb-of6
+  // FR-10 (fix round 2026-12-21, R2 #10): the baskets' FIRST read failed (a key of the `orders` words): Production now says so, with Try
+  // again (onBaskets) — never a silent nothing where "No basket yet" stood. null: read, reading, or not asked.
+  const [basketsProblem, setBasketsProblem] = useState<string | null>(null)
   // owr-ord-fin1 (P/office.js:173-179 the office basket window on the order page): who a basket may be given to (the board read's
   // `people`), and a re-read of the baskets after the window moved, gave or solved one.
   const [basketPeople, setBasketPeople] = useState<OrderFlowModel['basketPeople']>(null)
@@ -89,6 +95,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
+  // nr-file-acts (D2): the baskets board (workorders.view) and the "I paid" notices (orders.view) only for who reads them — the
+  // factory designer (orders.view.own) got a 403 on both.
+  const reads = useMemo(() => orderReadsOf(permissions), [permissions])
   // owr-gh-s2-order-reads (glitch hunt F1): "It arrived" changes the leg, not the order's status — the page asks for the legs again
   // after a leg act, a shipment event and the poll (rereadLegs).
   // A failed re-read keeps the legs shown for this order (owr-b-40); a failed first read shows none, as before.
@@ -112,30 +121,33 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     return () => abort.abort()
   }, [api, orderId, status, seesShipping, legsRead])
 
-  // The request the order came from: its subject and, for an order that came as text, the words it was written with.
+  // The request the order came from: its subject (its words and files are the order read's own message: N32, owner round 2026-12-17).
   useEffect(() => {
     if (!requestId) return setRequest(null)
     const abort = new AbortController()
     officeDraftPort(api)
       .read(requestId, abort.signal)
-      .then((record) => setRequest({ subject: record.request.subject?.trim() || null, text: textCardOf(record.request) }))
+      .then((record) => setRequest({ subject: record.request.subject?.trim() || null }))
       .catch(() => setRequest(null))
     return () => abort.abort()
   }, [api, requestId])
 
   // S5's baskets per department (the strip): only while the order is on the floor.
   // owr-gh-s2-order-reads (glitch hunt T4): the board is also read again on a floor event, after the print and on the poll
-  // (onBaskets); a failed re-read keeps the board shown for this order (owr-b-40), a failed first read shows none, as before.
+  // (onBaskets); a failed re-read keeps the board shown for this order (owr-b-40).
+  // FR-10 (fix round 2026-12-21, R2 #10): a 429 of a burst is asked ONCE more, quietly (lib/api/read-once-more.ts, at its own moment),
+  // while this read is still wanted; a failed FIRST read is said (basketsProblem: "Couldn't load Baskets · Try again"), never nothing.
   const basketsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !FLOOR_STATUSES.has(status)) {
+    if (!orderId || !status || !FLOOR_STATUSES.has(status) || !reads.baskets) {
       basketsFor.current = null
+      setBasketsProblem(null)
       return setDepartments(null)
     }
     const abort = new AbortController()
     // owr-s2-tiles (BUILD-A's Production walk; P rec.js:438 deptStrip over orderStages): the board names the six and every route in use;
     // the order's line routes keep only ITS departments (no route read: every column, as before).
-    Promise.all([readOrderBaskets(api, orderId, abort.signal), readLineRoutes(api, orderId, abort.signal).catch(() => null)])
+    readOnceMore(() => Promise.all([readOrderBaskets(api, orderId, abort.signal), readLineRoutes(api, orderId, abort.signal).catch(() => null)]), () => !abort.signal.aborted, spreadLater())
       .then(([board, routes]) => {
         // owr-s2-16 (look round 2 S2-14): every department of the order's routes, an empty one too.
         setDepartments(routeTilesOf(board, routes ? new Set(routes.lines.flatMap((line) => line.steps.map((step) => step.departmentId))) : null, locale))
@@ -143,16 +155,20 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         // `outside` (basketsOf, owr-a-f15b), so the band's chip never calls it ready.
         setBaskets(basketsOf(board, locale))
         setBasketPeople(board.people ?? null) // owr-ord-fin1
+        setBasketsProblem(null) // FR-10 (R2 #10)
         basketsFor.current = orderId
       })
-      .catch(() => {
-        if (basketsFor.current === orderId) return // owr-gh-s2-order-reads: keep what is shown
+      .catch((error: unknown) => {
+        if (abort.signal.aborted) return // a newer read (or the page left) owns the part
+        const failure = basketsFailureOf({ shownFor: basketsFor.current, orderId, problem: readProblem(error) }) // FR-10 (R2 #10)
+        if (failure.keep) return // owr-gh-s2-order-reads: keep what is shown
         setDepartments(null)
         setBaskets(null)
         setBasketPeople(null)
+        setBasketsProblem(failure.problem)
       })
     return () => abort.abort()
-  }, [api, orderId, status, locale, basketsRead])
+  }, [api, orderId, status, locale, basketsRead, reads.baskets])
   const onBaskets = useCallback(() => setBasketsRead((count) => count + 1), []) // owr-ord-fin1
   // owr-a-f8b (row 30; P rec.js:462 "Solved"; the lead's pick 3): Problems & holds answers a basket's floor problem — the basket window's own
   // call (POST /production/calls/:id/solve), only for who answers the floor's calls; then the baskets are read again.
@@ -183,8 +199,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // keeps the notices shown for this order (owr-b-40); a failed first read shows none, as before.
   const noticesFor = useRef<string | null>(null)
   const readNotices = useCallback(
-    (id: string, signal?: AbortSignal) =>
-      readPaymentNotices(api, id, signal)
+    (id: string, signal?: AbortSignal): Promise<void> => {
+      // nr-file-acts (D2): only for who reads them (orders.view); anyone else shows none (as before) without a 403 call.
+      if (!reads.notices) return Promise.resolve()
+      return readPaymentNotices(api, id, signal)
         .then((rows) => {
           if (signal?.aborted) return
           noticesFor.current = id
@@ -192,8 +210,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         })
         .catch(() => {
           if (!signal?.aborted && noticesFor.current !== id) setNotices(null)
-        }),
-    [api],
+        })
+    },
+    [api, reads.notices],
   )
   useEffect(() => {
     if (!orderId) {
@@ -208,11 +227,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (orderId) void readNotices(orderId)
   }, [orderId, readNotices])
   const onNotice = useCallback(
-    (noticeId: string, state: 'RECORDED' | 'DISMISSED') => {
+    (noticeId: string, state: 'RECORDED' | 'DISMISSED', words: string | null = null) => {
       const notice = notices?.find((row) => row.id === noticeId)
       if (!orderId || !notice || noticeAct.busy) return
       setNoticeAct({ busy: noticeId, problem: null })
-      answerPaymentNotice(api, orderId, noticeId, { version: notice.version, state })
+      answerPaymentNotice(api, orderId, noticeId, { version: notice.version, state, ...(words ? { words } : {}) })
         .then(() => {
           setNoticeAct({ busy: null, problem: null })
           void readNotices(orderId)
@@ -220,7 +239,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         .catch((error: unknown) => {
           // gh-s1-money-tab (glitch hunt 12-07, C6): our words, never the API's English; answered or changed meanwhile: read again.
           const changed = isApiError(error) && error.kind === 'conflict'
-          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : 'notices.failed' })
+          const priced = isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'body/words') // owr-s3-asks: an amount in the words
+          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : priced ? 'notices.priceWords' : 'notices.failed' })
           if (changed) void readNotices(orderId)
         })
     },
@@ -373,10 +393,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       picture: { read, save, fileId: order.pictureFileId ?? null, choices, upload },
       restrict: { may: mayRestrict(permissions), now: order.restricted ?? null, busy: restrict.busy, problem: restrict.problem },
       subject: request?.subject ?? null,
-      text: request?.text ?? null,
-      textRead: !requestId || request !== null, // owr-buildc-f5f6s (row 13)
       departments,
       baskets,
+      basketsProblem, // FR-10 (R2 #10): a failed first read, said
       basketPeople, // owr-ord-fin1
       solve: { may: maySolve, busy: solve.busy, problem: solve.problem }, // owr-a-f8b (row 30)
       log,

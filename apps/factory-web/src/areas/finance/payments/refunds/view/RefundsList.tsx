@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -12,6 +12,10 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, money } from '../../../_shared/model'
 import type { Refund, ToRefund } from '../api'
+// N33: the filter bar.
+import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { FilterChoice } from '../../../../../list-frame/filters/host'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { moveHeld, REFUND_ROWS, REFUND_TONE, refundHeld, settlesWords, type RefundAbilities, type RefundMove, type RefundRow, type RefundRows } from '../model'
 
 export interface RefundsListModel {
@@ -21,11 +25,15 @@ export interface RefundsListModel {
   items: RefundRow[] | null
   problem: string | null
   more: boolean
+  /** N33: the filter bar's term; the customers of "To make now" (read whole; absent: the list reads its choices). */
+  filter?: string
+  customers?: readonly FilterChoice[] | null
   /** Design cases: the starting selection. */
   selected?: string[]
 }
 
 export interface RefundsListActions {
+  onFilter?: (term: string) => void
   onRows?: (rows: RefundRows) => void
   onMore?: () => void
   onRetry?: () => void
@@ -36,8 +44,8 @@ export interface RefundsListActions {
 
 /**
  * Payments › Rows ▾ Refunds (design finance.payments grid "Rows ▾: … Refunds"; tile "Refunds to make"): what is to refund
- * now — the credit notes with money left to refund (Refund…) and the refunds due (Made… / Cancel…) — then every refund
- * by state (due, paid, closed, all), on the shared list frame (select-all, shift range, x; Export N; keys only in the
+ * now — the credit notes with money left to refund (Refund…) and the refunds due (Made… / Cancel…) — or every refund
+ * recorded (N33: its state and the rest in the filter bar), on the shared list frame (select-all, shift range, x; Export N; keys only in the
  * footer's info icon). A refund is never edited: it is made, cancelled while due, or voided once paid by mistake.
  */
 export function RefundsList({ model, actions, tools, keys, onHelp }: { model: RefundsListModel; actions?: RefundsListActions; tools: ReactNode; keys: readonly ListKey[]; onHelp: () => void }) {
@@ -116,35 +124,20 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<RefundRow>) => {
-      if (!data) return null
+    const rowMenu = (data: RefundRow): MenuItemDef[] => {
       const now = latest.current
       if (data.kind === 'toRefund') {
         const wait = refundHeld(now.can)
-        return (
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': d('refunds.rowMenu') }}
-            items={[
-              { id: 'refund', label: d('refund.open'), disabled: !!wait, description: wait ? d(wait.key, wait.params) : undefined, onSelect: () => now.actions?.onRefund?.(data.note) },
-              { id: 'open', label: d('refunds.openNote'), href: `${now.prefix}/finance/invoices/${data.note.creditNoteId}` },
-            ]}
-          />
-        )
+        return [
+          { id: 'refund', label: d('refund.open'), disabled: !!wait, description: wait ? d(wait.key, wait.params) : undefined, onSelect: () => now.actions?.onRefund?.(data.note) },
+          { id: 'open', label: d('refunds.openNote'), href: `${now.prefix}/finance/invoices/${data.note.creditNoteId}` },
+        ]
       }
       const moves: RefundMove[] = ['paid', 'cancel', 'void']
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': d('refunds.rowMenu') }}
-          items={moves.map((move) => {
-            const wait = moveHeld(data.refund, move, now.can)
-            return { id: move, label: d(`refunds.move.${move}.verb`), tone: move === 'paid' ? undefined : ('danger' as const), disabled: !!wait, description: wait ? d(wait.key, wait.params) : undefined, onSelect: () => now.actions?.onMove?.(data.refund, move) }
-          })}
-        />
-      )
+      return moves.map((move) => {
+        const wait = moveHeld(data.refund, move, now.can)
+        return { id: move, label: d(`refunds.move.${move}.verb`), tone: move === 'paid' ? undefined : ('danger' as const), disabled: !!wait, description: wait ? d(wait.key, wait.params) : undefined, onSelect: () => now.actions?.onMove?.(data.refund, move) }
+      })
     }
     return [
       { colId: 'what', headerName: d('refunds.col.what'), minWidth: 200, flex: 1.4, cellRenderer: WhatCell },
@@ -152,7 +145,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       ...(model.can.price ? [{ colId: 'amount', headerName: t('col.amount'), minWidth: 130, flex: 0.8, type: 'rightAligned', cellRenderer: AmountCell }] : []),
       { colId: 'when', headerName: d('refunds.col.when'), minWidth: 150, flex: 0.9, cellRenderer: WhenCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 130, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<RefundRow>({ items: rowMenu, menuLabel: () => d('refunds.rowMenu') }),
     ]
     // The cells read the page’s latest state through the ref, so the columns stay the same object between renders.
   }, [t, d, locale, model.can.price])
@@ -161,7 +154,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.problem ? (
     <EmptyState title={d('refunds.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={d(`refunds.empty.${model.rows}.title`)} description={d(`refunds.empty.${model.rows}.body`)} />
   ) : undefined
   const refundTools = (
@@ -184,6 +177,13 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       columns={columns}
       count={items ? d(model.more ? 'refunds.countMore' : 'refunds.count', { count: items.length }) : '—'}
       tools={refundTools}
+      filter={listFilter(REFUND_FILTERS, {
+        term: model.filter ?? '',
+        onTerm: (term) => actions?.onFilter?.(term),
+        words: { state: (value) => d(`refunds.state.${value}`), settles: (value) => d(`refunds.source.${value}`) },
+        labels: { due: d('refunds.csv.due'), paidOn: d('refunds.csv.paidOn') },
+        ...(model.customers !== undefined ? { own: { customer: model.customers } } : {}),
+      })}
       listKey="finance.payments.refunds"
       selection={{
         selected,

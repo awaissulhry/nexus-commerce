@@ -7,25 +7,33 @@ import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permis
 import {
   aboveSoldWords,
   BEFORE_GOODS,
+  expectsGoods,
   goodsDueByOf,
   isSafetyReturn,
+  LAST_LIVE_ROW_WORDS,
   OPEN_RETURN_STATUSES,
   RETURN_LIMITS,
   RETURN_REASON_LIST,
+  takenOutTwinWords,
+  type ReturnLineKind,
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import type { RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { reasonFor } from '../../../platform/reasons/service'
-import { mayOn, officeOf, officeReturn } from './access'
+import { mayOn, officeOf, officeReturn, returnSight } from './access'
 import { policyOf } from './policy'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockSold, returnableRows, soldKeyOf, type ReturnableRow, type SoldKey } from './returnable'
+import { withdrawInCommand } from './amounts-store'
+import { rowRemakeInCommand } from './row-remake'
 import { sampleSerialProblems } from './sample-serials'
-import { asDay, closeWarningsFor, dayOf, LINE_COLUMNS, liveRepairsByLine, readRecordFacts, readRma, returnView, RMA_COLUMNS, type LineRow, type Reader, type ReturnView, type RmaRow } from './store'
+import { hiddenLinksOf, SYSTEM_SIGHT, wallLinks, type Sight } from '../service/store'
+import { asDay, closeWarningsFor, dayOf, LINE_COLUMNS, liveRepairsByLine, readLines, readRecordFacts, readRma, returnView, RMA_COLUMNS, type LineRow, type Reader, type ReturnView, type RmaRow } from './store'
 
 /**
  * The RMA itself (B-W2a-43; SAL-333, SAL-335, SAL-340, SAL-362; design returns.new, rma.lines, returns.close): make it
@@ -58,6 +66,13 @@ export interface NewLineBody {
   readonly serial?: string | null | undefined
   readonly batchNumber?: string | null | undefined
   readonly description?: string | null | undefined
+  /**
+   * s4 (N29): SOLD (the default) names what was sold; FREE is a row in the customer's own words (`description`, 1 to 300),
+   * nothing sold named (no invoice or order line, size or price) until the office links it to a delivered line (./link.ts).
+   */
+  readonly kind?: ReturnLineKind | undefined
+  /** s4 (N29): what the customer would like for this row (NOTICE_ONLY "Only tell us": no goods back); null: let us decide. */
+  readonly wish?: RowWish | null | undefined
 }
 
 export interface CreateBody {
@@ -77,11 +92,11 @@ export interface CreateBody {
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const tooLong = (value: string | null | undefined, max: number): boolean => (value ?? '').trim().length > max
 
-function refuse(problems: readonly Issue[], words: string): never {
+export function refuse(problems: readonly Issue[], words: string): never {
   throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
 }
 
-const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
+export const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
   const context = tools.context
   if (!('tenantId' in context) || !context.tenantId) throw new Error('a return command needs a tenant context')
   return context.tenantId
@@ -90,6 +105,8 @@ const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
 // ---- lines resolved against what may come back ----------------------------------------------------------------------
 
 export interface PlannedLine {
+  /** s4: its place in the body (the rows are written in the body's order, SOLD and FREE alike). */
+  readonly index: number
   readonly key: SoldKey
   readonly row: ReturnableRow
   readonly quantity: number
@@ -98,24 +115,34 @@ export interface PlannedLine {
   readonly serial: string | null
   readonly batchNumber: string | null
   readonly description: string
+  /** s4 (N29): the customer's wish for the row; null: let us decide. */
+  readonly wish: RowWish | null
 }
 
 /**
  * Each line of the body resolved to a row of what may come back: the problems at `<path>/<i>/<field>` (400) and the
  * quantities above what may come back (409, "with the sold number"), never thrown. B-W2b-192: the portal's and the claim
- * link's return requests (modules/sales/portal-returns) plan their lines here too.
+ * link's return requests (modules/sales/portal-returns) plan their lines here too. s4 (N29): a FREE row names nothing sold
+ * (its words, pieces, reason, wish) and comes back in `free`; `planned` keeps the SOLD lines; each says its body `index`.
  */
-export async function planLines(db: Reader, rows: readonly ReturnableRow[], lines: readonly NewLineBody[], path: string): Promise<{ planned: PlannedLine[]; problems: Issue[]; aboveSold: Issue[] }> {
+export async function planLines(db: Reader, rows: readonly ReturnableRow[], lines: readonly NewLineBody[], path: string): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
   const problems: Issue[] = []
   const aboveSold: Issue[] = []
   const planned: PlannedLine[] = []
+  const free: PlannedFree[] = []
   const byKey = new Map(rows.map((row) => [soldKeyOf(row), row]))
   const seen = new Map<string, number>()
   const reasons = new Map<string, Awaited<ReturnType<typeof reasonFor>>>()
   for (const [index, line] of lines.entries()) {
     const at = (field?: string) => `${path}/${index}${field ? `/${field}` : ''}`
     let row: ReturnableRow | undefined
-    if (line.invoiceLineId) {
+    if (line.kind === 'FREE') {
+      // s4 (N29): a free row is the customer's words, never a sold item (the office links it to one later).
+      if (line.invoiceLineId) problems.push({ path: at('invoiceLineId'), message: FREE_NAMES_NOTHING_WORDS })
+      if (line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: FREE_NAMES_NOTHING_WORDS })
+      if (blank(line.size)) problems.push({ path: at('size'), message: 'A free row has no size of its own: write it in its words.' })
+      if (!blank(line.description)) problems.push({ path: at('description'), message: 'Say in your own words what this row is about.' })
+    } else if (line.invoiceLineId) {
       row = rows.find((entry) => entry.invoiceLineId === line.invoiceLineId)
       if (!row) problems.push({ path: at('invoiceLineId'), message: 'Not a line this customer was invoiced by this company.' })
       else if (line.salesOrderLineId && row.salesOrderLineId !== line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'This invoice line bills another order line.' })
@@ -137,6 +164,10 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
     const reason = reasons.get(line.reasonCode)
     if (!reason || !reason.active) problems.push({ path: at('reasonCode'), message: 'Pick an active reason of the return list.' })
     else if (reason.needsDetail && !blank(line.reasonNote)) problems.push({ path: at('reasonNote'), message: `${reason.labelEn} needs a note: say what is wrong.` })
+    if (line.kind === 'FREE') {
+      free.push({ index, quantity: line.quantity, reasonCode: line.reasonCode, reasonNote: blank(line.reasonNote), serial: blank(line.serial), batchNumber: blank(line.batchNumber), description: blank(line.description) ?? '', wish: line.wish ?? null })
+      continue
+    }
     if (!row) continue
     const key = soldKeyOf(row)
     if (seen.has(key)) {
@@ -147,6 +178,8 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
     const words = Number.isInteger(line.quantity) && line.quantity >= 1 ? aboveSoldWords(line.quantity, row) : null
     if (words) aboveSold.push({ path: at('quantity'), message: words })
     planned.push({
+      index,
+      wish: line.wish ?? null,
       key: { invoiceLineId: row.invoiceLineId, salesOrderLineId: row.salesOrderLineId, size: row.size },
       row,
       quantity: line.quantity,
@@ -161,12 +194,58 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
   if (currencies.size > 1) problems.push({ path, message: `One return credits in one currency: these lines were sold in ${[...currencies].join(' and ')}. Make one return per currency.` })
   // B-W2b-284: a serial of a sample made for no order line was never sold.
   problems.push(...(await sampleSerialProblems(db, lines.map((line, index) => ({ serial: line.serial, path: `${path}/${index}/serial` })))))
-  return { planned, problems, aboveSold }
+  return { planned, free, problems, aboveSold }
 }
 
-const discountOf = (value: string | null): string | null => (value === null || value === '0' || /^0(\.0+)?$/.test(value) ? null : value)
+const FREE_NAMES_NOTHING_WORDS = 'A free row names nothing sold: link it to a delivered line once it is known.'
 
-function lineData(line: PlannedLine, rma: { readonly id: string; readonly siteId: string; readonly partyId: string }, seq: number, now: Date, actorId: string): Prisma.ReturnLineUncheckedCreateInput {
+/** s4 (N29): a FREE row of the body, checked (its words, pieces, reason, wish): nothing sold named, no price. */
+export interface PlannedFree {
+  readonly index: number
+  readonly quantity: number
+  readonly reasonCode: string
+  readonly reasonNote: string | null
+  readonly serial: string | null
+  readonly batchNumber: string | null
+  readonly description: string
+  readonly wish: RowWish | null
+}
+
+/** s4 (N29): a FREE row as the table keeps it (kind FREE; no invoice or order line, size or price until it is linked). */
+export function freeLineData(line: PlannedFree, rma: { readonly id: string; readonly siteId: string; readonly partyId: string }, id: string, seq: number, stamp: { readonly createdAt: Date; readonly updatedAt: Date; readonly createdById: string | null }): Prisma.ReturnLineUncheckedCreateInput {
+  return {
+    id,
+    siteId: rma.siteId,
+    partyId: rma.partyId,
+    returnId: rma.id,
+    seq,
+    kind: 'FREE',
+    salesOrderLineId: null,
+    size: null,
+    invoiceLineId: null,
+    description: line.description,
+    serial: line.serial,
+    batchNumber: line.batchNumber,
+    quantity: line.quantity,
+    reasonCode: line.reasonCode,
+    reasonNote: line.reasonNote,
+    outcomeWanted: line.wish,
+    unitPrice: null,
+    discountPct: null,
+    ...stamp,
+  }
+}
+
+/** s4: a planned row of either kind. */
+export type PlannedRow = { readonly kind: 'SOLD'; readonly line: PlannedLine } | { readonly kind: 'FREE'; readonly line: PlannedFree }
+
+/** s4: the rows of a body in its order (SOLD and FREE alike: the seq and the answer's lineIds follow the body). */
+export const inBodyOrder = (planned: readonly PlannedLine[], free: readonly PlannedFree[]): PlannedRow[] =>
+  [...planned.map((line) => ({ kind: 'SOLD' as const, line })), ...free.map((line) => ({ kind: 'FREE' as const, line }))].sort((a, b) => a.line.index - b.line.index)
+
+export const discountOf = (value: string | null): string | null => (value === null || value === '0' || /^0(\.0+)?$/.test(value) ? null : value)
+
+function lineData(line: PlannedLine, rma: { readonly id: string; readonly siteId: string; readonly partyId: string }, seq: number, now: Date, actorId: string | null): Prisma.ReturnLineUncheckedCreateInput {
   return {
     id: newId(),
     siteId: rma.siteId,
@@ -182,6 +261,7 @@ function lineData(line: PlannedLine, rma: { readonly id: string; readonly siteId
     quantity: line.quantity,
     reasonCode: line.reasonCode,
     reasonNote: line.reasonNote,
+    outcomeWanted: line.wish,
     unitPrice: line.row.unitPrice,
     discountPct: discountOf(line.row.discountPct),
     createdAt: now,
@@ -190,8 +270,23 @@ function lineData(line: PlannedLine, rma: { readonly id: string; readonly siteId
   }
 }
 
-const lineAudit = (line: Pick<LineRow, 'seq' | 'invoiceLineId' | 'salesOrderLineId' | 'size' | 'quantity' | 'reasonCode' | 'reasonNote' | 'serial' | 'batchNumber' | 'description'> & { readonly unitPrice?: unknown }) => ({
+/** s4: a planned row of either kind as the table keeps it. */
+function writeRowData(entry: PlannedRow, rma: { readonly id: string; readonly siteId: string; readonly partyId: string }, seq: number, now: Date, actorId: string | null): Prisma.ReturnLineUncheckedCreateInput {
+  return entry.kind === 'SOLD' ? lineData(entry.line, rma, seq, now, actorId) : freeLineData(entry.line, rma, newId(), seq, { createdAt: now, updatedAt: now, createdById: actorId })
+}
+
+/** s4: a planned row's `returns.addLine` audit (the price of a SOLD line marked money; a FREE row has none). */
+export function rowAudit(entry: PlannedRow, seq: number) {
+  return entry.kind === 'SOLD'
+    ? lineAudit({ ...entry.line.key, seq, kind: 'SOLD', outcomeWanted: entry.line.wish, quantity: entry.line.quantity, reasonCode: entry.line.reasonCode, reasonNote: entry.line.reasonNote, serial: entry.line.serial, batchNumber: entry.line.batchNumber, description: entry.line.description, unitPrice: entry.line.row.unitPrice })
+    : lineAudit({ invoiceLineId: null, salesOrderLineId: null, size: null, seq, kind: 'FREE', outcomeWanted: entry.line.wish, quantity: entry.line.quantity, reasonCode: entry.line.reasonCode, reasonNote: entry.line.reasonNote, serial: entry.line.serial, batchNumber: entry.line.batchNumber, description: entry.line.description })
+}
+
+const lineAudit = (line: Pick<LineRow, 'seq' | 'invoiceLineId' | 'salesOrderLineId' | 'size' | 'quantity' | 'reasonCode' | 'reasonNote' | 'serial' | 'batchNumber' | 'description'> & { readonly unitPrice?: unknown; readonly kind?: string | undefined; readonly outcomeWanted?: string | null | undefined }) => ({
   seq: line.seq,
+  // s4 (N29): a free row and the customer's wish for the row, in the history too.
+  ...(line.kind !== undefined ? { kind: line.kind } : {}),
+  ...(line.outcomeWanted !== undefined ? { outcomeWanted: line.outcomeWanted } : {}),
   invoiceLineId: line.invoiceLineId,
   salesOrderLineId: line.salesOrderLineId,
   size: line.size,
@@ -214,6 +309,8 @@ interface ReturnPlan {
   readonly goodsDueBy: BusinessDate | null
   readonly policy: ReturnPolicy
   readonly lines: PlannedLine[]
+  /** s4 (N29): the FREE rows (the customer's words), written with the SOLD lines in the body's order. */
+  readonly free: PlannedFree[]
   readonly warnings: Issue[]
 }
 
@@ -233,11 +330,12 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
   if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
 
   const policy = await policyOf(db, company.id)
-  const rows = await returnableRows(db, { companyId: company.id, partyId: party.id }, policy, now)
-  const { planned, problems: lineProblems, aboveSold } = await planLines(db, rows, body.lines.slice(0, RETURN_LIMITS.lines), 'body/lines')
+  const rows = await returnableRows(db, { companyId: company.id, partyId: party.id }, policy, now, returnSight(context))
+  const { planned, free, problems: lineProblems, aboveSold } = await planLines(db, rows, body.lines.slice(0, RETURN_LIMITS.lines), 'body/lines')
   problems.push(...lineProblems)
 
-  // The site the goods come back to: named, else the one they left from, else the company's only active site.
+  // The site the goods come back to: named, else the one they left from, else the company's only active site; s4 (review
+  // #6): free rows only, the site of the customer's latest shipment (else the company's first active site).
   let siteId: string | null = null
   if (body.siteId) {
     const site = isUuid(body.siteId) ? await db.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, status: true } }) : null
@@ -245,6 +343,7 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
     else siteId = site.id
   } else {
     siteId = planned.find((line) => line.row.siteId)?.row.siteId ?? null
+    if (!siteId && planned.length === 0 && free.length > 0) siteId = await freeRowsSiteOf(db, company.id, party.id)
     if (!siteId) {
       const sites = await db.site.findMany({ where: { companyId: company.id, status: 'ACTIVE' }, select: { id: true } })
       if (sites.length === 1) siteId = sites[0]!.id
@@ -275,18 +374,36 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
     if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', message: 'An active person of the office.' })
   }
   const warnings: Issue[] = []
-  for (const [index, line] of planned.entries()) {
+  for (const line of planned) {
+    const index = line.index // s4: the body's place (FREE rows are not in `planned`)
     if (line.row.warning) warnings.push({ path: `body/lines/${index}`, message: line.row.warning })
     if (isSafetyReturn({ ppe: line.row.ppe, reasonCode: line.reasonCode })) {
       warnings.push({ path: `body/lines/${index}`, message: line.row.salesOrderLineId ? 'A protective garment returned for a defect: its PPE register entry opens with the return.' : 'A protective garment returned for a defect: no shipment is known for it, so record it in Compliance › PPE register by hand.' })
     }
   }
-  const goodsDueBy = body.goodsDueBy === undefined ? goodsDueByOf(today, policy) : body.goodsDueBy
+  // s4 (review #10): no deadline for the goods when no row expects goods back (every row "Only tell us").
+  const goodsDueBy = body.goodsDueBy === undefined ? (noGoodsExpected([...planned, ...free]) ? null : goodsDueByOf(today, policy)) : body.goodsDueBy
   if (problems.length > 0 || !siteId) return { plan: null, problems, aboveSold }
-  return { plan: { siteId, salesOrderId, contactId, ownerId, goodsDueBy, policy, lines: planned, warnings }, problems, aboveSold }
+  return { plan: { siteId, salesOrderId, contactId, ownerId, goodsDueBy, policy, lines: planned, free, warnings }, problems, aboveSold }
 }
 
-const aboveSoldError = (issues: readonly Issue[]): DomainError =>
+/** s4 (review #10): every row's wish is NOTICE_ONLY ("Only tell us"): no goods are expected back, so no deadline for them. */
+export const noGoodsExpected = (rows: readonly { readonly wish: RowWish | null }[]): boolean => rows.length > 0 && rows.every((row) => !expectsGoods({ outcomeWanted: row.wish }))
+
+/**
+ * s4 (review #6): the site a return of FREE rows only goes back to (nothing sold named, so no shipment of its own): the site of
+ * the customer's latest shipped or delivered shipment of the company, else the company's first active site by code. A request
+ * of free rows never fails for its site.
+ */
+export async function freeRowsSiteOf(db: Reader, companyId: string, partyId: string): Promise<string | null> {
+  const shipment = await db.shipment.findFirst({ where: { companyId, partyId, status: { in: ['SHIPPED', 'DELIVERED'] } }, orderBy: [{ shippedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }], select: { siteId: true } })
+  const shipped = shipment ? await db.site.findUnique({ where: { id: shipment.siteId }, select: { id: true, companyId: true, status: true } }) : null
+  if (shipped && shipped.companyId === companyId && shipped.status === 'ACTIVE') return shipped.id
+  const site = await db.site.findFirst({ where: { companyId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true } })
+  return site?.id ?? null
+}
+
+export const aboveSoldError = (issues: readonly Issue[]): DomainError =>
   new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Some lines take back more than was sold.', issues)
 
 /** POST /sales/returns/preview: the RMA the body would make (its lines, problems, warnings, deadline). Writes nothing. */
@@ -304,7 +421,11 @@ export async function previewReturn(caller: CommandCaller, body: CreateBody) {
       goodsDueBy: plan?.goodsDueBy ?? null,
       siteId: plan?.siteId ?? null,
       salesOrderId: plan?.salesOrderId ?? null,
-      lines: (plan?.lines ?? []).map((line) => ({ invoiceLineId: line.key.invoiceLineId, salesOrderLineId: line.key.salesOrderLineId, size: line.key.size, quantity: line.quantity, left: line.row.left, description: line.description, batchNumber: line.batchNumber, ppe: line.row.ppe })),
+      lines: inBodyOrder(plan?.lines ?? [], plan?.free ?? []).map((entry) =>
+        entry.kind === 'SOLD'
+          ? { kind: entry.kind, invoiceLineId: entry.line.key.invoiceLineId, salesOrderLineId: entry.line.key.salesOrderLineId, size: entry.line.key.size, quantity: entry.line.quantity, left: entry.line.row.left, description: entry.line.description, batchNumber: entry.line.batchNumber, ppe: entry.line.row.ppe, wish: entry.line.wish }
+          : { kind: entry.kind, invoiceLineId: null, salesOrderLineId: null, size: null, quantity: entry.line.quantity, left: entry.line.quantity, description: entry.line.description, batchNumber: entry.line.batchNumber, ppe: false, wish: entry.line.wish },
+      ),
     }
   })
 }
@@ -364,21 +485,24 @@ export async function createReturnInCommand(
       select: RMA_COLUMNS,
     })
     const lineIds: string[] = []
-    for (const [index, line] of plan!.lines.entries()) {
-      const data = lineData(line, rma, (index + 1) * 10, now, context.actorId)
+    // s4 (N29): SOLD lines and FREE rows in the body's order (seq and lineIds follow it).
+    for (const [index, entry] of inBodyOrder(plan!.lines, plan!.free).entries()) {
+      const data = writeRowData(entry, rma, (index + 1) * 10, now, context.actorId)
       await tx.returnLine.create({ data, select: { id: true } })
       lineIds.push(data.id!)
-      tools.audit({ action: 'returns.addLine', recordType: 'ReturnLine', recordId: data.id!, companyId: rma.companyId, siteId: rma.siteId, after: lineAudit({ ...line.key, seq: data.seq, quantity: line.quantity, reasonCode: line.reasonCode, reasonNote: line.reasonNote, serial: line.serial, batchNumber: line.batchNumber, description: line.description, unitPrice: line.row.unitPrice }) })
+      tools.audit({ action: 'returns.addLine', recordType: 'ReturnLine', recordId: data.id!, companyId: rma.companyId, siteId: rma.siteId, after: rowAudit(entry, data.seq) })
     }
     tools.audit({
       recordType: 'ReturnAuthorisation',
       recordId: id,
       companyId: rma.companyId,
       siteId: rma.siteId,
-      after: { number: rma.number, partyId: rma.partyId, siteId: rma.siteId, salesOrderId: rma.salesOrderId, status: 'AUTHORISED', goodsDueBy: plan!.goodsDueBy, ownerId: rma.ownerId, contactId: rma.contactId, customerRef: rma.customerRef, lines: lineIds.length, pieces: plan!.lines.reduce((sum, line) => sum + line.quantity, 0) },
+      after: { number: rma.number, partyId: rma.partyId, siteId: rma.siteId, salesOrderId: rma.salesOrderId, status: 'AUTHORISED', goodsDueBy: plan!.goodsDueBy, ownerId: rma.ownerId, contactId: rma.contactId, customerRef: rma.customerRef, lines: lineIds.length, pieces: [...plan!.lines, ...plan!.free].reduce((sum, line) => sum + line.quantity, 0) },
     })
+    // s4 (review #17): a row whose wish is REMAKE asks the remake as the office's remake door does (once per return).
+    await rowRemakeInCommand(tools, id, 'OFFICE')
     tools.emit({ type: 'return.authorised', subject: id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: id, number: rma.number, partyId: rma.partyId, salesOrderId: rma.salesOrderId, lineIds, goodsDueBy: plan!.goodsDueBy } })
-    const registerEntries = await openSafetyEntries(tools, rma, await tx.returnLine.findMany({ where: { returnId: id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }))
+    const registerEntries = await openSafetyEntries(tools, rma, await tx.returnLine.findMany({ where: { returnId: id, removedAt: null }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }))
     return { returnId: id, number: rma.number, siteId: rma.siteId, lineIds, warnings: plan!.warnings, registerEntries }
 }
 
@@ -402,10 +526,14 @@ export async function touchReturn(tools: Pick<CommandTools, 'tx' | 'now'>, rma: 
 }
 
 export async function recordOf(caller: CommandCaller, returnId: string): Promise<ReturnView> {
+  const sight = returnSight(officeOf(caller))
   return caller.withClient(async (client) => {
     const rma = await readRma(client, returnId)
     if (!rma) throw new NotFoundError('Return not found.')
-    return returnView(await readRecordFacts(client, rma), serverClock.now())
+    const facts = await readRecordFacts(client, rma)
+    // FR-1h (the brand wall): the lines' links to our garments as the person may see them (service/store wallLinks).
+    const hidden = await hiddenLinksOf(client, sight, facts.lines)
+    return returnView({ ...facts, lines: facts.lines.map((line) => ({ ...line, ...wallLinks(line, hidden) })) }, serverClock.now())
   })
 }
 
@@ -421,37 +549,63 @@ export async function addLines(caller: CommandCaller, returnId: string, body: { 
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   if (body.lines.length === 0) refuse([{ path: 'body/lines', message: 'Pick at least one line.' }], 'Nothing to add.')
   const { result } = await command(caller, { name: 'returns.addLines', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     const tenantId = tenantOf(tools)
     await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
     const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are added')
-    const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, invoiceLineId: true, salesOrderLineId: true, size: true } })
-    if (existing.length + body.lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
-    const policy = await policyOf(tx, rma.companyId)
-    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now)
-    const { planned, problems, aboveSold } = await planLines(tx, rows, body.lines, 'body/lines')
-    for (const [index, line] of planned.entries()) {
-      const twin = existing.find((entry) => soldKeyOf({ invoiceLineId: entry.invoiceLineId, salesOrderLineId: entry.salesOrderLineId, size: entry.size }) === soldKeyOf(line.key))
-      if (twin) problems.push({ path: `body/lines/${index}`, message: `Already line ${twin.seq} of this return: change its pieces instead.` })
-    }
+    const { planned, free, problems, aboveSold } = await planAddedRows(tools, rma, body.lines, returnSight(context))
     if (problems.length > 0) refuse(problems, 'These lines cannot be added.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tx, tenantId, planned.map((line) => line.key))
-    let seq = Math.max(0, ...existing.map((line) => line.seq))
-    const lineIds: string[] = []
-    for (const line of planned) {
-      seq += 10
-      const data = lineData(line, rma, seq, now, context.actorId)
-      await tx.returnLine.create({ data, select: { id: true } })
-      lineIds.push(data.id!)
-      tools.audit({ action: 'returns.addLine', recordType: 'ReturnLine', recordId: data.id!, companyId: rma.companyId, siteId: rma.siteId, after: lineAudit({ ...line.key, seq, quantity: line.quantity, reasonCode: line.reasonCode, reasonNote: line.reasonNote, serial: line.serial, batchNumber: line.batchNumber, description: line.description, unitPrice: line.row.unitPrice }) })
-    }
+    const lineIds = await writeAddedRows(tools, rma, planned, free, context.actorId)
+    await rowRemakeInCommand(tools, rma.id, 'OFFICE') // s4 (review #17)
     await touchReturn(tools, rma)
     tools.emit({ type: 'return.lines_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, change: 'ADDED', lineIds, partyId: rma.partyId /* B-SA-004b */ } })
     const registerEntries = await openSafetyEntries(tools, rma, await tx.returnLine.findMany({ where: { id: { in: lineIds } }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }))
     return { lineIds, registerEntries: registerEntries.length }
   })
   return { return: await recordOf(caller, seen.id), lineIds: result.lineIds }
+}
+
+/**
+ * s4 (N28, N29; review #4): the rows a body adds to a return, checked: the limit counts the LIVE rows; a SOLD line whose twin
+ * is a live row of the return is refused ("change its pieces instead"), one whose twin was taken out says "put it back"
+ * (takenOutTwinWords, or the portal's `twinOutWords`: the customer does not put back what the factory took out); FREE rows have
+ * no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
+ */
+export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[], sight: Sight, twinOutWords?: (twinId: string) => string | null): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
+  const { tx, now } = tools
+  const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, removedAt: true } })
+  const live = existing.filter((line) => line.removedAt === null)
+  if (live.length + lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
+  const policy = await policyOf(tx, rma.companyId)
+  const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now, sight) // FR-1h: a lot is filled only from a batch the person sees
+  const { planned, free, problems, aboveSold } = await planLines(tx, rows, lines, 'body/lines')
+  for (const line of planned) {
+    const twins = existing.filter((entry) => entry.kind === 'SOLD' && soldKeyOf({ invoiceLineId: entry.invoiceLineId, salesOrderLineId: entry.salesOrderLineId, size: entry.size }) === soldKeyOf(line.key))
+    const twin = twins.find((entry) => entry.removedAt === null) ?? twins[0]
+    if (twin) problems.push({ path: `body/lines/${line.index}`, message: twin.removedAt === null ? `Already line ${twin.seq} of this return: change its pieces instead.` : (twinOutWords?.(twin.id) ?? takenOutTwinWords(twin.seq).en) })
+  }
+  return { planned, free, problems, aboveSold }
+}
+
+/**
+ * s4: the checked rows written after the return's last seq (taken-out rows keep their seq: the next one counts them too), in the
+ * body's order; each audited `returns.addLine` (byPartner from the portal). Answers the new rows' ids in the body's order.
+ */
+export async function writeAddedRows(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'companyId' | 'siteId' | 'partyId'>, planned: readonly PlannedLine[], free: readonly PlannedFree[], actorId: string | null, who: { readonly byPartner?: boolean } = {}): Promise<string[]> {
+  const { tx, now } = tools
+  const seqs = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { seq: true } })
+  let seq = Math.max(0, ...seqs.map((line) => line.seq))
+  const lineIds: string[] = []
+  for (const entry of inBodyOrder(planned, free)) {
+    seq += 10
+    const data = writeRowData(entry, rma, seq, now, actorId)
+    await tx.returnLine.create({ data, select: { id: true } })
+    lineIds.push(data.id!)
+    tools.audit({ action: 'returns.addLine', recordType: 'ReturnLine', recordId: data.id!, companyId: rma.companyId, siteId: rma.siteId, after: { ...rowAudit(entry, seq), ...(who.byPartner ? { byPartner: true } : {}) } })
+  }
+  return lineIds
 }
 
 export interface LineChange {
@@ -462,76 +616,186 @@ export interface LineChange {
   readonly serial?: string | null | undefined
   readonly batchNumber?: string | null | undefined
   readonly description?: string | undefined
+  /** s4 (N29): the customer's wish for the row (null: let us decide). */
+  readonly wish?: RowWish | null | undefined
 }
+
+/** s4 (N28): a taken-out row changes no more until it is put back. */
+export const takenOutWords = (seq: number): string => `Line ${seq} is taken out: put it back first.`
 
 export async function changeLine(caller: CommandCaller, returnId: string, lineId: string, body: LineChange, idempotencyKey?: string): Promise<{ return: ReturnView }> {
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   await command(caller, { name: 'returns.changeLine', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     const tenantId = tenantOf(tools)
     const current = isUuid(lineId) ? await tx.returnLine.findFirst({ where: { id: lineId, returnId: seen.id }, select: LINE_COLUMNS }) : null
     if (!current) throw new NotFoundError('Return line not found.')
-    await lockSold(tx, tenantId, [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
+    if (current.kind === 'SOLD') await lockSold(tx, tenantId, [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'what comes back changes')
-    const problems: Issue[] = []
-    const reasonCode = body.reasonCode ?? current.reasonCode
-    const reasonNote = body.reasonNote === undefined ? current.reasonNote : blank(body.reasonNote)
-    if (body.reasonCode !== undefined || body.reasonNote !== undefined) {
-      const reason = await reasonFor(tx, RETURN_REASON_LIST, reasonCode)
-      if (!reason || (!reason.active && reasonCode !== current.reasonCode)) problems.push({ path: 'body/reasonCode', message: 'Pick an active reason of the return list.' })
-      else if (reason.needsDetail && !reasonNote) problems.push({ path: 'body/reasonNote', message: `${reason.labelEn} needs a note: say what is wrong.` })
-    }
-    if (body.quantity !== undefined && (!Number.isInteger(body.quantity) || body.quantity < 1)) problems.push({ path: 'body/quantity', message: 'One piece or more.' })
-    if (body.description !== undefined && (body.description.trim() === '' || tooLong(body.description, RETURN_LIMITS.description))) problems.push({ path: 'body/description', message: `Say what comes back (at most ${RETURN_LIMITS.description} characters).` })
-    if (tooLong(body.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: 'body/reasonNote', message: `At most ${RETURN_LIMITS.reasonNote} characters.` })
-    if (tooLong(body.serial, RETURN_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${RETURN_LIMITS.serial} characters.` })
-    if (tooLong(body.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', message: `At most ${RETURN_LIMITS.batchNumber} characters.` })
-    // B-W2b-284: a serial of a sample made for no order line was never sold.
-    if (body.serial !== undefined) problems.push(...(await sampleSerialProblems(tx, [{ serial: body.serial, path: 'body/serial' }])))
-    if (problems.length > 0) refuse(problems, 'The line cannot be changed like this.')
-    if (body.quantity !== undefined && body.quantity !== current.quantity) {
-      const policy = await policyOf(tx, rma.companyId)
-      const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now)
-      const row = rows.find((entry) => soldKeyOf(entry) === soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }))
-      const words = row ? aboveSoldWords(body.quantity, row) : 'Nothing of it can come back any more.'
-      if (words) throw aboveSoldError([{ path: 'body/quantity', message: words }])
-    }
-    const after = await tx.returnLine.update({
-      where: { id: current.id },
-      data: {
-        ...(body.quantity !== undefined ? { quantity: body.quantity } : {}),
-        reasonCode,
-        reasonNote,
-        ...(body.serial !== undefined ? { serial: blank(body.serial) } : {}),
-        ...(body.batchNumber !== undefined ? { batchNumber: blank(body.batchNumber) } : {}),
-        ...(body.description !== undefined ? { description: body.description.trim() } : {}),
-        updatedAt: now,
-        version: { increment: 1 },
-      },
-      select: LINE_COLUMNS,
-    })
+    await changeRowInCommand(tools, rma, current, body, { via: 'OFFICE' })
     await touchReturn(tools, rma)
-    tools.audit({ action: 'returns.changeLine', recordType: 'ReturnLine', recordId: current.id, companyId: rma.companyId, siteId: rma.siteId, before: lineAudit(current), after: lineAudit(after) })
     tools.emit({ type: 'return.lines_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, change: 'CHANGED', lineIds: [current.id], partyId: rma.partyId /* B-SA-004b */ } })
-    if (body.reasonCode !== undefined) await openSafetyEntries(tools, rma, [after])
     return { lineId: current.id }
   })
   return { return: await recordOf(caller, seen.id) }
 }
 
-export async function removeLine(caller: CommandCaller, returnId: string, lineId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ return: ReturnView }> {
-  const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
+/**
+ * A row changed inside the caller's command (the caller took lockSold of a SOLD row's sold line, then locked the RMA; it bumps the
+ * RMA and says the event): pieces (a SOLD row never above what may come back; nothing caps a FREE row until it is linked), reason
+ * and note, serial, batch, words, s4 (N29) the customer's wish. A taken-out row changes no more until it is put back. Audited
+ * `returns.changeLine` before / after (byPartner from the portal); a reason changed opens the PPE register entry as at the insert;
+ * a wish REMAKE asks the remake as an added row would (review #17).
+ */
+export async function changeRowInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'requestedAt'>, current: LineRow, body: Omit<LineChange, 'version'>, who: { readonly via: 'OFFICE' | 'PORTAL'; readonly byPartner?: boolean | undefined }): Promise<LineRow> {
+  const { tx, now } = tools
+  if (current.removedAt !== null) throw new InvalidStateError(takenOutWords(current.seq))
+  const problems: Issue[] = []
+  const reasonCode = body.reasonCode ?? current.reasonCode
+  const reasonNote = body.reasonNote === undefined ? current.reasonNote : blank(body.reasonNote)
+  if (body.reasonCode !== undefined || body.reasonNote !== undefined) {
+    const reason = await reasonFor(tx, RETURN_REASON_LIST, reasonCode)
+    if (!reason || (!reason.active && reasonCode !== current.reasonCode)) problems.push({ path: 'body/reasonCode', message: 'Pick an active reason of the return list.' })
+    else if (reason.needsDetail && !reasonNote) problems.push({ path: 'body/reasonNote', message: `${reason.labelEn} needs a note: say what is wrong.` })
+  }
+  if (body.quantity !== undefined && (!Number.isInteger(body.quantity) || body.quantity < 1)) problems.push({ path: 'body/quantity', message: 'One piece or more.' })
+  if (body.description !== undefined && (body.description.trim() === '' || tooLong(body.description, RETURN_LIMITS.description))) problems.push({ path: 'body/description', message: `Say what comes back (at most ${RETURN_LIMITS.description} characters).` })
+  if (tooLong(body.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: 'body/reasonNote', message: `At most ${RETURN_LIMITS.reasonNote} characters.` })
+  if (tooLong(body.serial, RETURN_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${RETURN_LIMITS.serial} characters.` })
+  if (tooLong(body.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', message: `At most ${RETURN_LIMITS.batchNumber} characters.` })
+  // B-W2b-284: a serial of a sample made for no order line was never sold.
+  if (body.serial !== undefined) problems.push(...(await sampleSerialProblems(tx, [{ serial: body.serial, path: 'body/serial' }])))
+  if (problems.length > 0) refuse(problems, 'The line cannot be changed like this.')
+  // s4: a FREE row names nothing sold: nothing caps its pieces until it is linked (./link.ts checks them then).
+  if (body.quantity !== undefined && body.quantity !== current.quantity && current.kind === 'SOLD') {
+    const policy = await policyOf(tx, rma.companyId)
+    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
+    const row = rows.find((entry) => soldKeyOf(entry) === soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }))
+    const words = row ? aboveSoldWords(body.quantity, row) : 'Nothing of it can come back any more.'
+    if (words) throw aboveSoldError([{ path: 'body/quantity', message: words }])
+  }
+  const after = await tx.returnLine.update({
+    where: { id: current.id },
+    data: {
+      ...(body.quantity !== undefined ? { quantity: body.quantity } : {}),
+      reasonCode,
+      reasonNote,
+      ...(body.serial !== undefined ? { serial: blank(body.serial) } : {}),
+      ...(body.batchNumber !== undefined ? { batchNumber: blank(body.batchNumber) } : {}),
+      ...(body.description !== undefined ? { description: body.description.trim() } : {}),
+      ...(body.wish !== undefined ? { outcomeWanted: body.wish } : {}),
+      updatedAt: now,
+      version: { increment: 1 },
+    },
+    select: LINE_COLUMNS,
+  })
+  if (body.wish === 'REMAKE') await rowRemakeInCommand(tools, rma.id, who.via) // s4 (review #17)
+  tools.audit({ action: 'returns.changeLine', recordType: 'ReturnLine', recordId: current.id, companyId: rma.companyId, siteId: rma.siteId, before: lineAudit(current), after: { ...lineAudit(after), ...(who.byPartner ? { byPartner: true } : {}) } })
+  if (body.reasonCode !== undefined) await openSafetyEntries(tools, rma, [after])
+  return after
+}
+
+// ---- s4 (N28): a row taken out and put back (never deleted) -----------------------------------------------------------
+
+/** Who takes a row out or puts it back: the office user, or the portal person (its audits say byPartner). */
+export interface RowWho {
+  readonly actorId: string
+  readonly byPartner?: boolean | undefined
+}
+
+/**
+ * A row taken out inside the caller's command (the RMA locked by the caller, in a state that takes it): never deleted — when,
+ * by whom and why (the reason, at most 500, may be left out) are kept and it can be put back. Refused in words: the last live
+ * row (`lastRowWords`: cancel instead), a row with pieces received, decided or credited without the goods, or waiting for a yes
+ * to be credited without the goods (review #11). Its amounts in force are withdrawn first with the fixed words (report-A 2;
+ * amounts-store.ts withdrawInCommand, act ROW_TAKEN_OUT): the guard refuses a taken-out row with an amount in force.
+ */
+export async function takeOutInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'companyId' | 'siteId' | 'partyId'>, lineId: string, reason: string | null, who: RowWho & { readonly lastRowWords: string }): Promise<LineRow> {
+  const { tx, now } = tools
+  const lines = await readLines(tx, rma.id, { removed: true })
+  const current = lines.find((line) => line.id === lineId)
+  if (!current) throw new NotFoundError('Return line not found.')
+  if (current.removedAt !== null) throw new InvalidStateError(`Line ${current.seq} is taken out already.`)
+  if (!lines.some((line) => line.removedAt === null && line.id !== current.id)) throw new InvalidStateError(who.lastRowWords)
+  if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already: it stays on the return.`)
+  if (current.receivedQuantity > 0) throw new InvalidStateError(`Pieces of line ${current.seq} arrived: it stays on the return.`)
+  if (current.creditWithoutReturn) throw new InvalidStateError(`Line ${current.seq} was credited without the goods: it stays on the return.`)
+  const waiting = await tx.approvalTask.findFirst({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: 'ReturnLine', recordId: current.id, status: 'PENDING' }, select: { id: true } })
+  if (waiting) throw new InvalidStateError(`Line ${current.seq} waits for a yes to be credited without the goods: it is not taken out while it waits.`)
+  if (reason !== null && reason.length > TAKE_OUT_REASON_MAX) refuse([{ path: 'body/reason', message: `At most ${TAKE_OUT_REASON_MAX} characters.` }], 'The line cannot be taken out like this.')
+  await withdrawInCommand(tools, rma, current.id, { act: 'ROW_TAKEN_OUT', byPartner: who.byPartner })
+  const after = await tx.returnLine.update({ where: { id: current.id }, data: { removedAt: now, removedById: who.actorId, removeReason: reason, updatedAt: now, version: { increment: 1 } }, select: LINE_COLUMNS })
+  tools.audit({
+    action: 'returns.removeLine',
+    recordType: 'ReturnLine',
+    recordId: current.id,
+    companyId: rma.companyId,
+    siteId: rma.siteId,
+    before: lineAudit(current),
+    after: { seq: current.seq, removedAt: toUtcIso(now), ...(who.byPartner ? { byPartner: true } : {}) },
+    ...(reason ? { reason } : {}),
+  })
+  return after
+}
+
+/** The longest reason a row is taken out with (the guard's 1–500). */
+export const TAKE_OUT_REASON_MAX = 500
+
+/**
+ * A taken-out row put back inside the caller's command (review #12: the caller took lockSold of what a SOLD row names FIRST,
+ * then locked the RMA): the guard's sums run again, so a SOLD row is refused in words above what may still come back, and
+ * beside a live twin; the limit counts it. Its PPE register entry opens again as at the insert (openSafetyEntries), and a
+ * REMAKE wish asks the remake as an added row would (review #17).
+ */
+export async function putBackInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'requestedAt'>, current: LineRow, who: RowWho & { readonly via: 'OFFICE' | 'PORTAL' }): Promise<LineRow> {
+  const { tx, now } = tools
+  if (current.removedAt === null) throw new InvalidStateError(`Line ${current.seq} is not taken out.`)
+  const lines = await readLines(tx, rma.id)
+  if (lines.length + 1 > RETURN_LIMITS.lines) refuse([{ path: 'lineId', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
+  if (current.kind === 'SOLD') {
+    const key = soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size })
+    const twin = lines.find((line) => line.kind === 'SOLD' && soldKeyOf({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size }) === key)
+    if (twin) throw new InvalidStateError(`Line ${twin.seq} takes back the same: change its pieces instead.`)
+    const policy = await policyOf(tx, rma.companyId)
+    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
+    const row = rows.find((entry) => soldKeyOf(entry) === key)
+    const words = row ? aboveSoldWords(current.quantity, row) : 'Nothing of it can come back any more.'
+    if (words) throw aboveSoldError([{ path: 'lineId', message: words }])
+  }
+  const after = await tx.returnLine.update({ where: { id: current.id }, data: { removedAt: null, removedById: null, removeReason: null, updatedAt: now, version: { increment: 1 } }, select: LINE_COLUMNS })
+  tools.audit({ action: 'returns.putBackLine', recordType: 'ReturnLine', recordId: current.id, companyId: rma.companyId, siteId: rma.siteId, before: { seq: current.seq, removedAt: current.removedAt ? toUtcIso(current.removedAt) : null }, after: { ...lineAudit(after), ...(who.byPartner ? { byPartner: true } : {}) } })
+  await openSafetyEntries(tools, rma, [after])
+  if (after.outcomeWanted === 'REMAKE') await rowRemakeInCommand(tools, rma.id, who.via)
+  return after
+}
+
+/** DELETE /sales/returns/:returnId/lines/:lineId?version=&reason=: s4 (N28) the line is TAKEN OUT (never deleted). */
+export async function removeLine(caller: CommandCaller, returnId: string, lineId: string, body: { readonly version: number; readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ return: ReturnView }> {
+  const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   await command(caller, { name: 'returns.removeLine', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
-    const { tx } = tools
-    const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are removed')
-    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS })
-    const current = lines.find((line) => line.id === lineId)
-    if (!current) throw new NotFoundError('Return line not found.')
-    if (lines.length === 1) throw new InvalidStateError(`Line ${current.seq} is the return's only line: cancel the return instead.`)
-    await tx.returnLine.delete({ where: { id: current.id }, select: { id: true } })
+    const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are taken out')
+    const current = await takeOutInCommand(tools, rma, lineId, blank(body.reason), { actorId: context.actorId, lastRowWords: LAST_LIVE_ROW_WORDS.en })
     await touchReturn(tools, rma)
-    tools.audit({ action: 'returns.removeLine', recordType: 'ReturnLine', recordId: current.id, companyId: rma.companyId, siteId: rma.siteId, before: lineAudit(current) })
     tools.emit({ type: 'return.lines_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, change: 'REMOVED', lineIds: [current.id], partyId: rma.partyId /* B-SA-004b */ } })
+    return { lineId: current.id }
+  })
+  return { return: await recordOf(caller, seen.id) }
+}
+
+/** POST /sales/returns/:returnId/lines/:lineId/put-back: s4 (N28) a taken-out line back on the return (before the goods). */
+export async function putBackLine(caller: CommandCaller, returnId: string, lineId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ return: ReturnView }> {
+  const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
+  await command(caller, { name: 'returns.putBackLine', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
+    const { tx } = tools
+    const current = isUuid(lineId) ? await tx.returnLine.findFirst({ where: { id: lineId, returnId: seen.id }, select: LINE_COLUMNS }) : null
+    if (!current) throw new NotFoundError('Return line not found.')
+    // review #12: the advisory locks of what it names first (the sums read below hold until the commit), then the RMA.
+    if (current.kind === 'SOLD') await lockSold(tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
+    const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are put back')
+    const locked = await tx.returnLine.findUniqueOrThrow({ where: { id: current.id }, select: LINE_COLUMNS })
+    await putBackInCommand(tools, rma, locked, { actorId: context.actorId, via: 'OFFICE' })
+    await touchReturn(tools, rma)
+    tools.emit({ type: 'return.lines_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, change: 'PUT_BACK', lineIds: [current.id], partyId: rma.partyId } })
     return { lineId: current.id }
   })
   return { return: await recordOf(caller, seen.id) }
@@ -622,7 +886,7 @@ export async function closeReturn(caller: CommandCaller, returnId: string, body:
   const { result } = await command(caller, { name: 'returns.close', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['AUTHORISED', 'RECEIVED', 'INSPECTED'], 'it is closed')
-    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    const lines = await tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null /* s4 (N28) */ }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const undecided = lines.filter((line) => line.receivedQuantity > 0 && line.disposition === null)
     if (undecided.length > 0) throw new InvalidStateError(`Decide every received line first (line${undecided.length === 1 ? '' : 's'} ${undecided.map((line) => line.seq).join(', ')}).`)
     // B-W2b-16: the same warnings the record shows before the click (factory-domain closeWarningsOf), now also the

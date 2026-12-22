@@ -14,8 +14,11 @@ import { fetchToday } from '../today/api'
 import { queueItem } from '../today/links'
 import type { TodayAnswer } from '../today/model'
 import { useTodayLive } from '../today/live'
-import { approveTask, getTask, listRejectReasons, listTasks, rejectTask, stepUp, type RejectReason, type TaskDetail, type TaskList } from './api'
-import { controlsOf, countsOf, decisionProblem, heldOf, inboxAddress, listedTarget, nextReview, rowsOf, TILE_OF, type InboxControls, type InboxRow } from './inbox'
+import { approveTask, getTask, listRejectReasons, everyPage, listTasks, rejectTask, stepUp, type RejectReason, type TaskDetail, type TaskList } from './api'
+import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { valuesIn } from '../../../list-frame/filters/model'
+import { controlsOf, countsOf, decisionProblem, heldOf, inboxAddress, INBOX_VIEWS, listedTarget, nextControls, nextReview, probePlan, rowsOf, TILE_OF, type InboxControls, type InboxRow, type InboxView as View } from './inbox'
+import type { OpenKind } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import type { BulkLine, InboxDialog, InboxViewModel, ReviewTab } from './model'
 import { InboxView } from './view/InboxView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
@@ -44,7 +47,7 @@ const isApprovalChange = (type: string) => type.startsWith('approval.') || type.
  * sources each read with the person's own rights — the approval engine's requests (`GET /approvals/tasks?tile=`), W1's
  * quote approvals (`GET /sales/quote-approvals?view=`) and every other approval Today knows (`GET /home/today?category=
  * APPROVAL`: change orders, SMV changes, inspection plan versions, NCR decisions, portal and supplier requests …, each
- * decided on its own page). The address holds the view, the filters and the review (`?view=&kind=&q=&changed=1&open=`).
+ * decided on its own page). The address holds the view, the filters and the review (`?view=&f=&q=&changed=1&open=`).
  * A request opens its review (`GET /approvals/tasks/:id`, the re-check), is approved with the version as read (a signed
  * rule: the step-up first), rejected with a reason code and words; Approve N re-reads each request first and approves
  * the current ones one by one. After a decision the next request opens. Live: approval.*, quote.* and the decided
@@ -76,6 +79,8 @@ export function Approvals() {
   const [today, setToday] = useState<TodayAnswer | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // FR-6 (R2 #11): the view the rows were read for — a tile just pressed has not been read yet (its rows are not the old view's).
+  const [readView, setReadView] = useState<View | null>(null)
   const [notice, setNotice] = useState<InboxViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<InboxDialog | null>(null)
@@ -90,7 +95,8 @@ export function Approvals() {
   const [probed, setProbed] = useState<{ id: string; as: 'task' | 'request' | 'batch' | 'change' | 'none' } | null>(null)
   const [followUpDialog, setFollowUpDialog] = useState<InboxViewModel['followUpDialog']>(null)
 
-  const go = useCallback((next: Partial<InboxControls>) => router.replace(`${pathname}${inboxAddress({ ...controlsRef.current, ...next })}`, { scroll: false }), [router, pathname])
+  // FR-6: another id opened (or the review closed) drops what the old id was (`as=`); a tile or a filter keeps it with its id.
+  const go = useCallback((next: Partial<InboxControls>) => router.replace(`${pathname}${inboxAddress(nextControls(controlsRef.current, next))}`, { scroll: false }), [router, pathname])
   // F-PR-08: a customer request's order page (with the company prefix).
   const orderPage = useCallback((request: { readonly orderId: string; readonly orderNumber: string; readonly companyId: string }) => `${prefix}${recordAddress({ type: 'SalesOrder', id: request.orderId, label: request.orderNumber, companyId: request.companyId, siteId: null }, OFFICE_PAGES)}`, [prefix])
 
@@ -100,7 +106,7 @@ export function Approvals() {
     const [task, quote, attention, asked] = await Promise.allSettled([
       can.tasks ? listTasks(api, TILE_OF[view]) : Promise.resolve(null),
       can.quotes.view ? listApprovals(api, view === 'overdue' ? 'waiting' : view) : Promise.resolve(null),
-      can.today ? fetchToday(api, { category: 'APPROVAL', limit: 200 }) : Promise.resolve(null),
+      can.today ? everyPage<TodayAnswer>((cursor) => fetchToday(api, { category: 'APPROVAL', limit: 200, cursor }), (first, next) => ({ ...first, items: [...first.items, ...next.items], nextCursor: next.nextCursor })) : Promise.resolve(null),
       // F-PR-08: what waits of the customers' requests, as far as this reader reaches (no customer filter: the API's wall).
       can.requests ? listWaitingRequests(api) : Promise.resolve(null),
     ])
@@ -113,6 +119,7 @@ export function Approvals() {
     const reads = [can.tasks, can.quotes.view, can.today, can.requests].filter(Boolean).length
     setProblem(failed.length > 0 && failed.length >= reads ? readProblem(failed[0]!.reason) : null)
     setNotice((current) => (failed.length > 0 && failed.length < reads ? { key: 'notice.partial', tone: 'warning' } : current?.key === 'notice.partial' ? null : current))
+    setReadView(view)
     setLoaded(true)
   }, [api, can])
 
@@ -122,7 +129,8 @@ export function Approvals() {
   }, [controls.view, load])
 
   const rows: InboxRow[] | null = useMemo(() => {
-    if (!loaded) return null
+    // FR-6: a view is drawn only from its own read — never the next tile's rows from the last tile's answer (one render, a wrong list).
+    if (!loaded || readView !== controls.view) return null
     const view = controls.view
     const built = rowsOf(view, { tasks: tasks?.rows ?? [], quotes: view === 'overdue' ? [] : (quotes?.approvals ?? []), items: today?.items ?? [], requests: requests ? requestGroupsOf(requests.items) : null })
     return built.map((row): InboxRow => {
@@ -136,8 +144,33 @@ export function Approvals() {
       }
       return { ...row, href: row.item ? queueItem(row.item, prefix).href : null }
     })
-  }, [loaded, tasks, quotes, today, requests, controls.view, prefix])
+  }, [loaded, readView, tasks, quotes, today, requests, controls.view, prefix])
   rowsRef.current = rows ?? []
+
+  // N33: under the bar or the search each tile says how many rows its view would show: the other views are read too, only then.
+  const asks = Boolean(controls.f || controls.q.trim())
+  const [elsewhere, setElsewhere] = useState<InboxViewModel['elsewhere']>(null)
+  useEffect(() => {
+    if (!loaded || !asks) {
+      setElsewhere(null)
+      return
+    }
+    let gone = false
+    const read = async (view: View): Promise<readonly [View, readonly InboxRow[] | null]> => {
+      try {
+        const [task, quote] = await Promise.all([can.tasks ? listTasks(api, TILE_OF[view]) : null, can.quotes.view && view !== 'overdue' ? listApprovals(api, view) : null])
+        return [view, rowsOf(view, { tasks: task?.rows ?? [], quotes: quote?.approvals ?? [], items: today?.items ?? [], requests: requests ? requestGroupsOf(requests.items) : null })]
+      } catch {
+        return [view, null] // its tile then says "—", never a wrong number
+      }
+    }
+    void Promise.all(INBOX_VIEWS.filter((view) => view !== controls.view).map(read)).then((views) => {
+      if (!gone) setElsewhere(Object.fromEntries(views))
+    })
+    return () => {
+      gone = true
+    }
+  }, [api, can, loaded, asks, controls.view, tasks, quotes, today, requests])
 
   const counts = countsOf({
     tasks: tasks ? (Object.fromEntries(tasks.tiles.map((tile) => [tile.tile, tile.count])) as Record<'WAITING_FOR_ME' | 'OVERDUE' | 'ASKED_BY_ME' | 'DECIDED_7_DAYS', number>) : null,
@@ -150,6 +183,7 @@ export function Approvals() {
 
   // ---- the review (`?open=`) -----------------------------------------------------------------------------------------------
   const openId = controls.open
+  const asksRequests = valuesIn(APPROVAL_FILTERS, controls.f, 'kind').join() // N33: the bar's one kind (an older link's `?kind=`)
   const quoteRow = openId ? (rows?.find((row) => row.quote?.id === openId)?.quote ?? null) : null
   // F-PR-08: what the id opens — a listed row says it; an id no row names (the Customer card's link, the bell, Incoming) is asked
   // (an engine request, a customer request, a batch); none of them, or another customer's (PW-H01b): the neutral "not found".
@@ -160,18 +194,31 @@ export function Approvals() {
   const stickyTarget = useRef<{ id: string; as: NonNullable<typeof found> } | null>(null)
   if (openId && found) stickyTarget.current = { id: openId, as: found }
   const target = found ?? (openId && stickyTarget.current?.id === openId && (stickyTarget.current.as === 'request' || stickyTarget.current.as === 'batch') ? stickyTarget.current.as : null)
+  // FR-6 (fix round 21 Dec, R2 #11): an id is asked once, as what it is — the kind its door said (`&as=`), else the kind a row listed
+  // it as (a request decided here, or by someone else, that left the list); never while the inbox reads (not loaded, or the address's
+  // view not read yet: a tile pressed with a request open asked it as a task, a request and a change — three 404s). A quote that left
+  // the list is not asked (its next opens, or its window closes); an old or typed address keeps the old order (inbox.ts probePlan).
+  const listedAs = useRef<{ id: string; as: OpenKind } | null>(null)
+  if (openId && listed) listedAs.current = { id: openId, as: listed }
+  const plan = probePlan({ openId, loaded: rows !== null, view: controls.view, readView, listed, asked: probed?.id === openId, target, hint: controls.opens ?? null, remembered: listedAs.current?.id === openId ? listedAs.current.as : null })
+  const planKind = plan === null ? undefined : plan.kind
   useEffect(() => {
-    if (!openId || rows === null || listed !== null || probed?.id === openId || target !== null) return // F-SA-241: target kept
+    if (!openId || planKind === undefined) return // F-SA-241: target kept
     let gone = false
-    // cq fx2 W-10: an address that names the customer requests' kind (`?kind=ORDER_CHANGE_REQUEST&open=<id>`, Sales › Incoming's door
-    // of a change request) opens a customer request — no engine task is asked for that id first (it answered 404 on the way).
-    void probeOpen(api, openId, { tasks: can.tasks && controls.kind !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes }).then((as) => {
+    const kind = planKind
+    void (
+      kind
+        ? probeOpen(api, openId, { tasks: can.tasks, requests: can.requests, changes: can.changes }, kind)
+        : // cq fx2 W-10: an address that names the customer requests' kind (`?kind=ORDER_CHANGE_REQUEST&open=<id>`, Sales › Incoming's door
+          // of a change request) opens a customer request — no engine task is asked for that id first (it answered 404 on the way).
+          probeOpen(api, openId, { tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes })
+    ).then((as) => {
       if (!gone) setProbed({ id: openId, as })
     })
     return () => {
       gone = true
     }
-  }, [api, openId, rows === null, listed, probed?.id, can.tasks, can.requests, can.changes, controls.kind])
+  }, [api, openId, planKind, can.tasks, can.requests, can.changes, asksRequests])
   const isTask = target === 'task' || target === 'none'
   const readTask = useCallback(async () => {
     if (!openId || target !== 'task') return
@@ -448,6 +495,7 @@ export function Approvals() {
     controls,
     rows: { items: rows, problem },
     counts,
+    elsewhere,
     changedSinceAsked: tasks?.notice.changedSinceAsked ?? 0,
     capped: (tasks?.nextCursor ?? null) !== null || (quotes?.counts.capped ?? false) || (today?.nextCursor ?? null) !== null || (requests ? requests.count > requests.items.length : false),
     companies,

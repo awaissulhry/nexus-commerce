@@ -85,7 +85,7 @@
     "works": "It works",
     "acknowledge": "Seen",
     "onTheWay": "On my way",
-    "leadConfirm": "Line lead: it works",
+    "leadConfirm": "Team leader: it works",
     "incident": "Report an incident"
   },
   "symptom": {
@@ -157,12 +157,12 @@
     "reopened": "{job} is back in progress.",
     "signed": "{machine} is signed safe.",
     "handedBack": "{job} handed back: the office closes it.",
-    "leadConfirmed": "{job}: the line lead confirmed {machine} works.",
+    "leadConfirmed": "{job}: the team leader confirmed {machine} works.",
     "request": {
       "works": "Thank you: maintenance knows {machine} works again.",
       "acknowledged": "Seen: the station knows maintenance has it.",
       "onTheWay": "On your way: the station sees a technician is coming.",
-      "leadConfirmed": "Confirmed as line lead: {machine} works.",
+      "leadConfirmed": "Confirmed as team leader: {machine} works.",
       "added": "Added to the report.",
       "kept": "Saved on this tablet: it reaches maintenance when the network is back."
     }
@@ -178,7 +178,7 @@
     "last": "The machine's last jobs",
     "lastNone": "No earlier job on this machine.",
     "repeat": "{count} problems in the last 30 days: look for the cause.",
-    "leadConfirmed": "The line lead confirmed it works at {time}."
+    "leadConfirmed": "The team leader confirmed it works at {time}."
   },
   "handBack": {
     "title": "Hand back {job} · {machine}",
@@ -301,11 +301,11 @@
       "fix": "Tell your team leader now: they lock it."
     },
     "NOT_HANDED_BACK": {
-      "message": "The job is not handed back: the line lead confirms once it is.",
+      "message": "The job is not handed back: the team leader confirms once it is.",
       "fix": "Confirm once the technician has handed the machine back."
     },
     "LEAD_CONFIRMED": {
-      "message": "The line lead confirmed this job already.",
+      "message": "The team leader confirmed this job already.",
       "fix": "Read it again."
     },
     "FILES_CLOSED": {

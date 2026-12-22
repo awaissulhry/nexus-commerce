@@ -50,6 +50,10 @@ import { cellValueOf, editFieldOf, fieldLabel } from './custom/model' // B-TH-24
 import type { ListEditField } from './w2b/model' // B-TH-245
 import { groupedRows, isGroupMarker, markerId, type GroupMarker, type ListGroups } from './groups/model'
 import { GroupLine } from './groups/GroupLine'
+// ---- N33: the filter bar above the grid ----
+import { ListFilterBar, NoRowsWithFilters } from './filters/ListFilterBar'
+import { useListFilterHost } from './filters/host'
+import { readFilter, unusable, type ListFilter } from './filters/model'
 import './list-frame.css'
 import './tools/tools.css'
 import './w2b/w2b.css'
@@ -158,6 +162,12 @@ export interface ListFrameProps<T> {
   edit?: ListEdit<T> | null
   /** Quick filters with "me" and relative days, their words kept in the list's address. */
   quick?: ListQuick | null
+  /**
+   * N33 (the Owner, 2026-12-17: "Wherever there is a grid … a collapsible filter bar"): the bar above the grid — its fields and what
+   * filters now (./filters, `listFilter(SPEC, …)`). With a filter on and no row, the frame says "No rows with these filters" with
+   * Clear; a link whose filter this person may not use shows no row and says so. Absent: a short list without a bar.
+   */
+  filter?: ListFilter | null
   /** Columns a person's rights leave out, listed in Columns ▾ as "Hidden: …" (design sec:grid). */
   withheld?: readonly WithheldColumn[]
   /** F-CL-301: the list's own lines in Customise columns (under the density): what its columns are, why one is not offered. */
@@ -165,6 +175,7 @@ export interface ListFrameProps<T> {
   // owr-s2-10b step 1 (O8; prototype rec.js custList): one additive option — false: the frame's own tools (the quick filters, Views ▾ with
   // its saved views and Customise, Export ▾, the mode switch) are not drawn while nothing is selected; a list that keeps them in its own
   // closed "More" passes whether it is open. Absent: every list as before.
+  // N33: true on a list in its page's card (`inCard`, else without a toolbar): Views ▾ and Export ▾ at the right of a thin row.
   toolsShown?: boolean
   /** The site's day (YYYY-MM-DD) for the calendar; default today in the site's zone. */
   today?: string
@@ -236,6 +247,15 @@ export interface ListFrameProps<T> {
    */
   columnGroups?: readonly ListColumnGroup[] | null
   // ── end owr-s2-10c ──
+  // ── vid-8 (Users: "Who" Office → Floor broke the page), opt-in ──
+  /**
+   * The kind of rows the grid holds, for a list that draws rows of another kind in the same place (Users: office people ⇄ floor
+   * workers). A new kind starts a new grid: a grid kept takes the new rows before the new columns, so it drew one kind's rows with
+   * the other kind's columns (a cell reading a field the row lacks threw, and the page broke). The toolbar stays mounted, and the
+   * focus on its switch with it. Absent: one grid for the list's life, as before.
+   */
+  gridKey?: string
+  // ── end vid-8 ──
 }
 
 /** owr-s2-10c: one group of the column-group header row (see ListFrameProps.columnGroups). */
@@ -316,7 +336,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -324,6 +344,12 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const receipt = useReceipt()
   const phone = useCardList()
   const frameRef = useRef<HTMLDivElement>(null)
+  // N33: a filter this person may not use never shows a wider list; no row under the filters is said with Clear.
+  const filterHost = useListFilterHost()
+  const barOf = filterHost ? filter : null
+  const refusedFilter = !!barOf && !!filterHost && unusable(readFilter(barOf, filterHost.can)) > 0
+  const state = barOf && (refusedFilter || (!ownState && barOf.term !== '' && rows?.length === 0)) ? <NoRowsWithFilters filter={barOf} refused={refusedFilter} /> : ownState
+  const bar = barOf && !barOf.drawn ? <ListFilterBar filter={barOf} /> : null
   // B-TH-241: one row id for the frame's own work (a list passes a new function each render).
   const rowIdRef = useRef(ownRowId)
   rowIdRef.current = ownRowId
@@ -716,7 +742,8 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       <X size={13} aria-hidden /> {t('clearShort')}
     </Button>
   )
-  const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
+  const cardTools = bare && toolsShown === true && !!listTools.transport // N33
+  const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null || cardTools
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
   const toolbar = bare && !barSays ? undefined : (
@@ -732,6 +759,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
             </Button>
           )}
           {right}
+          {cardTools && !barIsStrip && frameTools /* N33 */}
           {barIsStrip && stripClear}
         </>
       }
@@ -847,6 +875,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         {...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}
       >
         <NexusGrid<T>
+          key={gridKey /* vid-8: a new kind of rows, a new grid */}
           domLayout={layout.domLayout}
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}
           rows={rowKind}
@@ -900,6 +929,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     const byGroup = (key: string) => rows.filter((row) => groups.keyOf(row) === key)
     return (
       <div className="fw-list" ref={frameRef}>
+        {bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -954,6 +984,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     // (skeleton cards while the first read runs).
     return (
       <div className="fw-list" ref={frameRef}>
+        {bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -999,6 +1030,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         </div>
       )}
+      {bar}
       <GridCard toolbar={stripRow ? <>{toolbar}{stripRow}</> : toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
         {chips}
         {body}

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { INVOICE_DOC_TYPES, INVOICE_STATUSES } from '@nexus/factory-domain/invoicing/invoices'
 import { DEADLINE_STATES, SELF_INVOICE_KINDS, SELF_INVOICE_STATUSES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * The contracts of self-invoices for foreign purchases (B-W2b-401; FIN-095): the list, the candidates, one, making one and
@@ -40,8 +41,8 @@ const selfInvoiceView = output({
 })
 
 export const listSelfInvoicesContract = defineContract({
-  querystring: input({ companyId: id(), status: z.enum(SELF_INVOICE_STATUSES).optional() }),
-  response: { 200: output({ companyId: id(), selfInvoices: z.array(selfInvoiceView), selfInvoicesOn: z.boolean(), waits: z.string().nullable(), rule: ruleView }) },
+  querystring: input({ companyId: id(), status: z.enum(SELF_INVOICE_STATUSES).optional(), f: filterTerm() /* N33: SELF_INVOICE_FILTERS */ }),
+  response: { 200: output({ companyId: id(), selfInvoices: z.array(selfInvoiceView), /** N33: more self-invoices than the list reads at once (they are not here). */ cut: z.boolean(), selfInvoicesOn: z.boolean(), waits: z.string().nullable(), rule: ruleView }) },
 })
 
 export const selfInvoiceCandidatesContract = defineContract({

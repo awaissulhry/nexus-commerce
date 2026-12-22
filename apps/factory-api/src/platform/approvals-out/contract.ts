@@ -191,6 +191,8 @@ const pageView = {
   }),
   content: output({
     facts: z.array(output({ label: z.string(), value: z.string() })),
+    /** owr-s3-asks: the facts that say an amount (a priced change's parts, its fee, its extra deposit): the price grain. */
+    priceFacts: money.price(z.array(output({ label: z.string(), value: z.string() }))),
     revisedOrder: output({
       orderNumber: z.string(),
       revision: z.number().int(),
@@ -257,6 +259,8 @@ export const portalListContract = defineContract({
           waitingFor: z.string().nullable(),
           /** F-PR-14: an open priced counter-offer the reader may not answer (no prices): "Waiting for your buyer" (B-PR-26's rule). */
           waitingForBuyer: notMoney(z.boolean()),
+          /** N14 (owner round 2026-12-17, Session 3 PR 2): the customer's order (or Draft / Sent order) it is about, for who sees orders; null: another record. */
+          order: output({ kind: z.enum(['order', 'request']), id: id() }).nullable(),
         }),
       ),
     }),

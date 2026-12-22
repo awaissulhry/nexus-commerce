@@ -46,6 +46,8 @@ export const certificateView = output({
   notifiedBodyName: z.string(),
   notifiedBodyNumber: z.string(),
   modelReference: z.string().nullable(),
+  /** There is a model reference this person may not read (our own certificate, a person of some customers only). */
+  modelHidden: z.boolean(),
   validFrom: businessDate(),
   validTo: businessDate(),
   status,
@@ -63,6 +65,11 @@ export const certificateView = output({
   updatedAt: instant(),
 })
 export type CertificateView = z.infer<typeof certificateView>
+
+const coveredRef = output({ id: id(), code: z.string(), name: z.string() })
+/** N33: a certificate of the register, with what its active coverages cover (the filter bar's Product and Material). */
+export const listedCertificate = certificateView.extend({ covered: output({ styles: z.array(coveredRef), items: z.array(coveredRef) }) })
+export type ListedCertificate = z.infer<typeof listedCertificate>
 
 export const certificateDetail = certificateView.extend({
   /** Every coverage, active ones first. */
@@ -84,7 +91,7 @@ export const listCertificatesContract = defineContract({
     styleId: id().optional(),
     itemId: id().optional(),
   }),
-  response: { 200: output({ certificates: z.array(certificateView), today: businessDate() }) },
+  response: { 200: output({ certificates: z.array(listedCertificate), today: businessDate() }) },
 })
 
 export const getCertificateContract = defineContract({ params, response: one })

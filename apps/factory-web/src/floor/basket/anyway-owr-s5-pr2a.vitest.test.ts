@@ -296,7 +296,7 @@ describe('owr-s5-pr2a — the window and "Passed" on the page', () => {
     expect(html).toContain('>Start<')
     expect(html).not.toMatch(/BN-|Op \d/)
     const take = draw(createElement(BasketPageView, { model: page({ anyway: { warnings: [{ code: 'TAKE_OVER_RUNNING', words: tb('anyway.TAKE_OVER_RUNNING') }], act: 'takeOverRunning', busy: false } }), onAction: () => undefined }), 'it')
-    expect(take).toContain('Metti in pausa per lui e prendilo tu')
+    expect(take).toContain('Metti in pausa il suo lavoro e prendilo tu')
     expect(draw(createElement(BasketPageView, { model: page(), onAction: () => undefined }))).not.toContain('data-window="open"')
   })
 

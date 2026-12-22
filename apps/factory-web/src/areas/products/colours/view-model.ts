@@ -59,7 +59,7 @@ export interface ColoursViewModel {
   companyId: string | null
   can: ColoursCan
   filters: ColourFilters
-  rows: { items: ColourLibraryRow[] | null; more: boolean; count: number | null; problem: string | null; ignored: string[]; families: string[] }
+  rows: { items: ColourLibraryRow[] | null; more: boolean; count: number | null; problem: string | null; ignored: string[] }
   /** The tiles and the facts (null while unknown: a tile says "—", never 0); `countsFailed` when the read failed. */
   counts: ColourCountsView | null
   countsFailed: boolean

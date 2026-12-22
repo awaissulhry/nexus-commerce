@@ -58,7 +58,7 @@ describe('owr-s2-24 step 1 — the design’s 520 (`.modal.paymodal`) on S2’s 
     expect(en).toMatchObject({
       title_one: 'Delete this draft?',
       title_other: 'Delete the selected drafts?',
-      body_one: 'The draft was never sent. The factory has no record of it. You cannot get it back.',
+      body_one: 'The draft was never sent: work never started on it. You cannot get it back.',
       body_other: 'Only drafts are deleted. They were never sent. Sent orders stay.',
       go_one: 'Delete the draft',
       go_other: 'Delete the drafts',
@@ -107,8 +107,8 @@ describe('owr-s2-24 step 2 — the design’s 760 (`.modal.wide.sendmodal`: `.se
   it('W-14e Review and save from the orders sheet (the same design window): 760', () => {
     // owr-s2-42 item 4 (pin moved): the sheet hosts the order page's ONE window (ReviewSave, 760 above) — no Modal of its own.
     const host = source('./list/office-sheet/windows/ReviewChangeWindow.tsx')
-    expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
-    expect(host).toContain('return <ReviewSave order={order ?? readingOrderOf(row)}')
+    expect(host).toContain("import { ReviewSave, type ReviewLine } from '../../../record/view/lines/ReviewSave'")
+    expect(host).toContain('return <ReviewSave order={shown} subject={row.subject ?? null}')
     expect(host).not.toContain('<Modal')
   })
 

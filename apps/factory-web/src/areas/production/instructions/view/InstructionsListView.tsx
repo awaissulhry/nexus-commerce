@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, ListPlus, MoreHorizontal, Plus, RotateCcw, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, ListPlus, Plus, RotateCcw, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, RadioCard, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Combobox, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
@@ -24,6 +24,7 @@ import {
   seenPhrase,
   sheetHref,
   TILES,
+  WI_BAR,
   type InstructionsCan,
   type ListAddress,
   type ListView,
@@ -31,10 +32,13 @@ import {
   type Notice,
 } from '../model'
 import { Freshness, InstructionsMessages, KeysDialog, LanguageChips, NoticeBanner, PageHead, useSay } from './parts'
-// F-PR-02: the customer filter and the Customer column (the style's brand).
+// N33: the filter bar above the list (the customer too).
+import { INSTRUCTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
+// F-PR-02: the Customer column (the style's brand).
 import { useProductionWords } from '../../../../lib/production/words'
 import type { CustomerFilterState } from '../../_shared/customer/model'
-import { CustomerFilter, useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
+import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 
 /** The pickers' choices of New instruction (each read when the dialog opens). */
 export interface Choices<T> {
@@ -65,7 +69,7 @@ export interface InstructionsListModel {
   readonly prefix: string
   readonly can: InstructionsCan
   readonly address: ListAddress
-  /** F-PR-02: the customer filter (`?party=`, set through onAddress); absent: none drawn. */
+  /** F-PR-02: whether a cell says a customer's name (the filter is the bar's: N33). */
   readonly customers?: CustomerFilterState
   readonly rows: { readonly items: readonly InstructionRow[] | null; readonly truncated: boolean; readonly problem: string | null }
   readonly tiles: Readonly<Record<ListView, number | null>>
@@ -185,30 +189,6 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
     }
     const MediaCell = ({ data }: ICellRendererParams<InstructionRow>) => (data ? <span>{data.current ? formatNumber(data.current.media, locale) : '—'}</span> : null)
     const SeenCell = ({ data }: ICellRendererParams<InstructionRow>) => (data ? <span>{say(seenPhrase(data))}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<InstructionRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
-            { id: 'acks', label: t('list.openAcks'), href: `${recordHref(data)}?tab=acks` },
-            { id: 'sep', separator: true },
-            { id: 'preview', label: t('record.preview'), href: previewHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
-            { id: 'pdf', label: t('record.sheet'), href: sheetHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
-            {
-              id: 'copy',
-              label: t('list.copyNumber'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.number).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'operation', headerName: t('col.operation'), field: 'operation.code' as never, minWidth: 200, flex: 1.6, cellRenderer: OperationCell },
       // owr-gh-s2-s4v-products (visual review V11-P14#2): "Styles where used" reads whole (150 → 170); the room from Media (120 → 105:
@@ -221,13 +201,39 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
       { colId: 'media', headerName: t('col.media'), minWidth: 105, flex: 0.5, type: 'rightAligned', cellRenderer: MediaCell, valueGetter: (params) => params.data?.current?.media ?? 0 },
       { colId: 'seen', headerName: t('col.seen'), minWidth: 115, flex: 0.7, cellRenderer: SeenCell, valueGetter: (params) => params.data?.current?.seen ?? -1 },
       { colId: 'changed', headerName: t('col.changed'), field: 'updatedAt', minWidth: 140, flex: 0.6, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<InstructionRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
+          { id: 'acks', label: t('list.openAcks'), href: `${recordHref(data)}?tab=acks` },
+          { id: 'sep', separator: true },
+          { id: 'preview', label: t('record.preview'), href: previewHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
+          { id: 'pdf', label: t('record.sheet'), href: sheetHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
+          {
+            id: 'copy',
+            label: t('list.copyNumber'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.number).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, say, locale, recordHref, model.prefix, words, customerCell])
 
+  // N33: the filter bar (the one customer of an older link, the drafts and the archived tile are read into it).
+  const bar = listFilter(INSTRUCTION_FILTERS, {
+    term: WI_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.({ ...model.address, ...WI_BAR.change(model.address, term) }),
+    words: { status: (value) => t(`list.status.${value}`) },
+  })
+  const onView = (view: ListView) => actions?.onAddress?.({ ...model.address, ...WI_BAR.view(model.address, view) })
+  const onClear = () => actions?.onAddress?.({ view: 'active', q: '', creating: false, typed: false, party: null, f: '' })
   const filtered = isFiltered(model.address)
   const problem = model.rows.problem
-  const showsState = problem !== null || (items !== null && items.length === 0)
+  const showsState = problem !== null || (items !== null && items.length === 0 && !(bar.term && !filtered)) /* N33: the frame says it */
   const state = !showsState ? undefined : problem === 'problem.forbidden' ? (
     <EmptyState title={t('list.forbidden.title')} description={t('list.forbidden.body')} />
   ) : problem ? (
@@ -245,7 +251,7 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
       title={t('list.noMatch.title')}
       description={t('list.noMatch.body')}
       action={
-        <Button size="sm" onClick={() => actions?.onAddress?.({ view: 'active', q: '', creating: false, typed: false })}>
+        <Button size="sm" onClick={onClear}>
           {t('list.clearAll')}
         </Button>
       }
@@ -299,15 +305,15 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
             label: t(`tile.${tile}`),
             value: count === null || count === undefined ? '—' : String(count),
             hint: t(`tileHint.${tile}`),
-            onClick: () => actions?.onAddress?.({ ...model.address, view: model.address.view === tile ? 'active' : tile }),
+            onClick: () => onView(model.address.view === tile ? 'active' : tile),
             active: model.address.view === tile,
           }
         })}
       />
       {filtered && (
         <div className="fw-wi-chips" aria-label={t('list.activeFilters')}>
-          {model.address.view !== 'active' && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onAddress?.({ ...model.address, view: 'active' })}>
+          {(model.address.view === 'missing' || model.address.view === 'unpublished') && (
+            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => onView('active')}>
               {t(`view.${model.address.view}`)}
             </TokenChip>
           )}
@@ -316,7 +322,7 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
               {t('list.chipSearch', { q: model.address.q.trim() })}
             </TokenChip>
           )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ view: 'active', q: '', creating: false, typed: false })}>
+          <Button size="sm" variant="quiet" onClick={onClear}>
             {t('list.clearAll')}
           </Button>
         </div>
@@ -324,6 +330,7 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
       <ListFrame<InstructionRow>
         label={t('list.tableLabel')}
         title={t('list.title')}
+        filter={bar /* N33 */}
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
@@ -343,16 +350,13 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('list.viewFilter')} value={model.address.view} onChange={(event) => actions?.onAddress?.({ ...model.address, view: event.target.value as ListView })}>
-              {LIST_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`view.${view}`)}
-                </option>
-              ))}
-            </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={(party) => actions?.onAddress?.({ ...model.address, party })} />}
-          </>
+          <Select size="sm" aria-label={t('list.viewFilter')} value={model.address.view} onChange={(event) => onView(event.target.value as ListView)}>
+            {LIST_VIEWS.map((view) => (
+              <option key={view} value={view}>
+                {t(`view.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
         selection={{
           selected,

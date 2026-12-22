@@ -2,7 +2,7 @@ import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
-import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
+import { asMoney } from '@nexus/factory-domain/money/marked'
 import { COMPLAINT_NUMBER_KIND, COMPLAINT_RECORD } from '@nexus/factory-domain/quality/complaints/rules'
 import { ANSWER_WORKING_DAYS, complaintRequestProblems, returnRequestProblems, type OutcomeWanted, type RequestLine } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { CommandTools } from '../../../core/command'
@@ -11,7 +11,8 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { planAbout } from '../../quality/complaints/log'
 import { policyOf } from '../returns/policy'
 import { lockSold, returnableRows, soldKeyOf, type ReturnableRow } from '../returns/returnable'
-import { planLines, type PlannedLine } from '../returns/rma'
+import { freeLineData, freeRowsSiteOf, inBodyOrder, planLines, rowAudit, type PlannedLine } from '../returns/rma'
+import { rowRemakeInCommand } from '../returns/row-remake'
 import { RETURN_RECORD, type Place, type Reader } from './store'
 
 /**
@@ -63,7 +64,7 @@ export async function answerByFor(db: Reader, companyId: string, now: Date): Pro
 /** What of the party may come back, kept to a claim link's shipment or order (a shipment: its order lines and sizes). */
 export async function returnableFor(db: Reader, place: Place, scope: ClaimScope, now: Date): Promise<ReturnableRow[]> {
   const policy = await policyOf(db, place.companyId)
-  const rows = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now)
+  const rows = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now, { partyId: place.partyId }) // FR-1h: the customer's own sight
   if (!scope.shipmentId) return rows
   const shipped = await db.shipmentLine.findMany({ where: { shipmentId: scope.shipmentId, partyId: place.partyId }, select: { salesOrderLineId: true, size: true } })
   const keys = new Set(shipped.map((line) => `${line.salesOrderLineId}|${line.size ?? ''}`))
@@ -88,7 +89,8 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
   const shape = returnRequestProblems(body)
   if (shape.length > 0) return { plan: null, problems: shape, aboveSold: [] as Issue[] }
   const rows = await returnableFor(db, place, scope, now)
-  const { planned, problems, aboveSold } = await planLines(db, rows, body.lines.map((line) => ({ ...line, description: null, batchNumber: null })), 'body/lines')
+  // s4 (N29): a FREE row keeps its words (what it is about); a sold item's words are the sold line's.
+  const { planned, free, problems, aboveSold } = await planLines(db, rows, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), 'body/lines')
   const sites = [...new Set(planned.flatMap((line) => (line.row.siteId ? [line.row.siteId] : [])))]
   let siteId = sites[0] ?? null
   if (!siteId && planned.length > 0) {
@@ -96,10 +98,15 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
     if (active.length === 1) siteId = active[0]!.id
     else problems.push({ path: 'body/lines', message: 'We could not tell where these goods go back: write to us in the messages.' })
   }
+  // s4 (review #6): free rows only never fail for the site: the site of their latest shipment, else the company's first one.
+  if (!siteId && planned.length === 0 && free.length > 0) {
+    siteId = await freeRowsSiteOf(db, place.companyId, place.partyId)
+    if (!siteId) problems.push({ path: 'body/lines', message: 'We could not tell where these goods go back: write to us in the messages.' })
+  }
   const orders = new Set(planned.map((line) => line.row.order?.id ?? null))
   const salesOrderId = scope.salesOrderId ?? (orders.size === 1 ? [...orders][0]! : null)
   if (problems.length > 0 || !siteId) return { plan: null, problems, aboveSold }
-  return { plan: { siteId, salesOrderId, lines: planned }, problems, aboveSold }
+  return { plan: { siteId, salesOrderId, lines: planned, free }, problems, aboveSold }
 }
 
 /** The RMA REQUESTED with its lines (inside the caller's command). */
@@ -134,20 +141,16 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
     select: { customerSeq: true },
   })
   const lineIds: string[] = []
-  for (const [index, line] of plan!.lines.entries()) {
+  // s4 (N29): the sold items and the FREE rows in the body's order (seq and lineIds follow it), each with its wish.
+  for (const [index, entry] of inBodyOrder(plan!.lines, plan!.free).entries()) {
     const lineId = newId()
-    await tx.returnLine.create({ data: lineData(line, { id, siteId: plan!.siteId, partyId: place.partyId }, lineId, (index + 1) * 10, stamp), select: { id: true } })
+    const seq = (index + 1) * 10
+    const rmaOf = { id, siteId: plan!.siteId, partyId: place.partyId }
+    await tx.returnLine.create({ data: entry.kind === 'SOLD' ? lineData(entry.line, rmaOf, lineId, seq, stamp) : freeLineData(entry.line, rmaOf, lineId, seq, stamp), select: { id: true } })
     lineIds.push(lineId)
-    tools.audit({
-      action: 'returns.addLine',
-      recordType: 'ReturnLine',
-      recordId: lineId,
-      companyId: place.companyId,
-      siteId: plan!.siteId,
-      after: { seq: (index + 1) * 10, ...line.key, quantity: line.quantity, reasonCode: line.reasonCode, reasonNote: line.reasonNote, serial: line.serial, description: line.description, unitPrice: markMoney('price', line.row.unitPrice), byPartner: true },
-    })
+    tools.audit({ action: 'returns.addLine', recordType: 'ReturnLine', recordId: lineId, companyId: place.companyId, siteId: plan!.siteId, after: { ...rowAudit(entry, seq), byPartner: true } })
   }
-  const pieces = plan!.lines.reduce((sum, line) => sum + line.quantity, 0)
+  const pieces = [...plan!.lines, ...plan!.free].reduce((sum, line) => sum + line.quantity, 0)
   tools.audit({
     action: who.via === 'LINK' ? 'portalReturns.claim' : 'portalReturns.request',
     recordType: RETURN_RECORD,
@@ -171,6 +174,8 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
     },
   })
   tools.emit({ type: 'return_request.sent', subject: id, companyId: place.companyId, siteId: plan!.siteId, payload: { returnId: id, number: number.formatted, partyId: place.partyId, salesOrderId: plan!.salesOrderId, via: who.via, lineIds, pieces } })
+  // s4 (review #17): a row whose wish is REMAKE asks the remake as the portal's remake door does (once per return).
+  await rowRemakeInCommand(tools, id, who.via)
   return { returnId: id, number: number.formatted, ref: customerRefOrDash('RETURN', made.customerSeq), lineIds }
 }
 
@@ -192,6 +197,7 @@ function lineData(line: PlannedLine, rma: { readonly id: string; readonly siteId
     quantity: line.quantity,
     reasonCode: line.reasonCode,
     reasonNote: line.reasonNote,
+    outcomeWanted: line.wish, // s4 (N29): the customer's wish for the row
     unitPrice: line.row.unitPrice,
     discountPct: discountOf(line.row.discountPct),
     ...stamp,
@@ -248,6 +254,8 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
     { companyId: place.companyId, partyId: place.partyId, contactId: null, salesOrderId, shipmentId, returnId: body.returnId ?? null, styleId, size: blank(body.size), serial: blank(body.serial), batchNumber: blank(body.batchNumber) },
     problems,
     warnings,
+    // FR-1 (the brand wall): a serial of another customer's garment fills nothing of it into this customer's complaint.
+    { partyId: place.partyId },
   )
   if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.')
   const id = newId()

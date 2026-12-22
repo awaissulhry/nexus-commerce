@@ -1,11 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useCoalesced, useLive } from '../../_shared/hooks'
-import { readProblem } from '../../_shared/model'
+import { readProblem, withParams } from '../../_shared/model'
+// N33: the rows and the filter bar, in the page's address (`?self=all`, `?f3=`).
+import { SELF_INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
 import { depthProblem, type DepthProblem } from '../../invoices/test-mode/depth'
 import { TestModeBanner } from '../../invoices/test-mode/TestModeBanner'
 import { cancelSelfInvoice, createSelfInvoice, listSelfInvoices, selfInvoiceCandidates, selfInvoicesTouched, type SelfInvoiceCandidate, type SelfInvoices as SelfInvoiceList } from './api'
@@ -14,7 +17,7 @@ import { SelfInvoicesSection, type SelfDialog, type SelfInvoicesModel } from './
 
 /**
  * Finance › Payables › Self-invoices' container (B-W2b-417 on B-W2b-401's API): the address's company; reads the list of
- * the rows chosen (GET /invoicing/self-invoices) and, for the create dialog, the supplier invoices from abroad; writes one
+ * the rows and the filter bar of the address (GET /invoicing/self-invoices) and, for the create dialog, the supplier invoices from abroad; writes one
  * at a time with an Idempotency-Key (and the version on a cancel): Create (its draft opens), Make drafts N (one command
  * each, said per row), Cancel with the reason. Live: a self-invoice, a supplier invoice or the accountant's switch reads it again.
  */
@@ -26,7 +29,11 @@ export function SelfInvoices() {
   const prefix = pathname.replace(/\/finance\/payables(\/.*)?$/, '')
   const can = useMemo(() => selfInvoiceAbilitiesOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
-  const [rows, setRows] = useState<SelfRows>('open')
+  const params = useSearchParams()
+  const f = termOfAddress(params, 'f3')
+  // A status picked in the bar shows every self-invoice of that status.
+  const rows: SelfRows = params.get('self') === 'all' || valuesIn(SELF_INVOICE_FILTERS, f, 'status').length > 0 ? 'all' : 'open'
+  const go = (next: Readonly<Record<string, string | null>>) => router.replace(`${pathname}${withParams(params.toString(), next)}`, { scroll: false })
   const [list, setList] = useState<{ value: SelfInvoiceList | null; problem: string | null }>({ value: null, problem: null })
   const [dialog, setDialog] = useState<SelfDialog | null>(null)
   const [candidates, setCandidates] = useState<{ value: SelfInvoiceCandidate[] | null; problem: string | null }>({ value: null, problem: null })
@@ -36,14 +43,18 @@ export function SelfInvoices() {
   const [problem, setProblem] = useState<DepthProblem | null>(null)
   const [notice, setNotice] = useState<SelfInvoicesModel['notice']>(null)
 
+  // An answer of filters that no longer stand is dropped.
+  const readId = useRef(0)
   const read = useCallback(async () => {
     if (!can.view || !companyId) return
+    const id = ++readId.current
     try {
-      setList({ value: await listSelfInvoices(api, companyId, statusOfRows(rows)), problem: null })
+      const value = await listSelfInvoices(api, { companyId, status: statusOfRows(rows), f })
+      if (id === readId.current) setList({ value, problem: null })
     } catch (error) {
-      setList({ value: null, problem: readProblem(error) })
+      if (id === readId.current) setList({ value: null, problem: readProblem(error) })
     }
-  }, [api, can.view, companyId, rows])
+  }, [api, can.view, companyId, rows, f])
   useEffect(() => {
     setList({ value: null, problem: null })
     void read()
@@ -81,9 +92,10 @@ export function SelfInvoices() {
   return (
     <SelfInvoicesSection
       banner={<TestModeBanner companyId={companyId} />}
-      model={{ prefix, can, rows, list, dialog, candidates, draft, reason, busy, problem, notice }}
+      model={{ prefix, can, rows, filter: f, list, dialog, candidates, draft, reason, busy, problem, notice }}
       actions={{
-        onRows: setRows,
+        onRows: (next) => go({ self: next === 'all' ? 'all' : null, f3: withoutField(f, 'status') }),
+        onFilter: (term) => go({ f3: term }),
         onRetry: () => void read(),
         onDialog: openDialog,
         onDraft: (patch) => setDraft((current) => ({ ...current, ...patch })),

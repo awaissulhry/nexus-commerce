@@ -446,7 +446,6 @@
     "title": "Modifica le righe"
   },
   "list": {
-    "clearFilters": "Mostra tutte le fatture",
     "countMore_one": "{count} fattura mostrata, altre da caricare",
     "countMore_other": "{count} fatture mostrate, altre da caricare",
     "count_one": "{count} fattura",
@@ -462,18 +461,14 @@
     "keyInvoiceShipped": "Fattura la merce spedita",
     "keysTitle": "Scorciatoie da tastiera",
     "more": "Mostra altre",
-    "noMatch": {
-      "body": "Nessuna fattura è in questa vista ora.",
-      "title": "Niente in questa vista"
-    },
     "notYet": "Non ancora letto",
     "open": "Apri",
     "openAmount": "{amount} da incassare",
     "openNewTab": "Apri in una nuova scheda",
     "rowMenu": "Altro per {number}",
-    "rowsLabel": "Righe",
     "title": "Tutte le fatture",
-    "updated": "Aggiornato alle {time}"
+    "updated": "Aggiornato alle {time}",
+    "rowsLabel": "Righe"
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
@@ -606,13 +601,12 @@
     "OVERDUE_other": "Scaduta da {count} giorni",
     "PAID": "Pagata",
     "PART_PAID": "Pagata in parte",
-    "UNPAID": "Da incassare"
+    "UNPAID": "Da incassare",
+    "overdueAny": "Scaduta"
   },
   "payRows": {
     "all": "Tutti gli incassi",
-    "received": "Ricevuti",
-    "refunds": "Rimborsi",
-    "voided": "Annullati"
+    "refunds": "Rimborsi"
   },
   "payTile": {
     "month": "Incassato questo mese",
@@ -836,16 +830,6 @@
     "OPEN": "In attesa di pagamento",
     "PAID": "Pagato",
     "WAIVED": "Rinunciato"
-  },
-  "rows": {
-    "all": "Tutte le fatture",
-    "atSdi": "Presso lo SDI",
-    "creditNotes": "Note di credito",
-    "custom": "Il filtro dell’indirizzo",
-    "depositInvoices": "Fatture di acconto",
-    "drafts": "Bozze",
-    "notDelivered": "Non consegnate",
-    "rejected": "Scartate dallo SDI"
   },
   "sdi": {
     "about": "Lo SDI è il postino delle fatture dell’Agenzia delle Entrate: in Italia la fattura è il file XML che lo SDI accetta; il PDF è solo una copia di cortesia.",

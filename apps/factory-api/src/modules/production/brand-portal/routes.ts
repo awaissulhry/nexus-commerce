@@ -5,6 +5,8 @@ import { appClock } from '../../../platform/portal/tasks/clock'
 import { inlineDisposition } from '../../inventory/receipts/report'
 import { askManyContract, listContract, markUrgencyContract, orderContract, qualityContract, qualityReportContract, reportProblemContract, undoUrgencyContract, urgentOrderContract, withdrawAskBatchContract } from './contract'
 import { approvalsToReviewContract, approveManyContract, productionZipContract } from './contract' // B-PR-46b
+import { boardContract } from './contract' // N20
+import { productionBoard } from './board' // N20
 import { manifest } from './manifest'
 import { productionQuality, productionQualityReport } from './quality'
 import { productionCsv, productionList, productionOrder } from './read'
@@ -31,6 +33,9 @@ export default defineRoutes('portal-production', manifest, async (app) => {
     }
     return productionList(app, request, request.query, appClock(app).now())
   })
+
+  // N20: My production as a board (./board.ts).
+  app.get('/portal/production/board', { schema: boardContract }, async (request) => productionBoard(app, request, request.query, appClock(app).now()))
 
   app.get('/portal/production/:orderId', { schema: orderContract }, async (request) => productionOrder(app, request, request.params.orderId, appClock(app).now()))
 

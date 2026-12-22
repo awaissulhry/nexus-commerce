@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs' // owr-s3-asks
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,7 @@ import { openIdOf } from '../inbox'
 import type { InboxViewModel } from '../model'
 import { REQUEST_CASES, REQUEST_FIXTURES } from './fixtures'
 // F-SA-240: the window from four doors — its own props, the door's list, the door's parts.
+import { CATALOGUE } from '../../../../lib/i18n/messages' // owr-s3-asks
 import { answerProblem, doorAddress, doorListOf, doorTargetOf, KNOWN_REQUEST_REFUSALS } from './model'
 import { RequestDoorNoticeBanner, RequestDoorWindow, RequestReview, type RequestDoorParts, type RequestReviewProps } from './view/RequestReview'
 import type { ExtraPiecesProps } from './view/ExtraPieces' // op-fx1
@@ -194,7 +196,7 @@ describe('a customer’s batch: one window, Accept all re-checked, or each order
     expect(review).toContain('Accept 5 · Cancel')
     expect(review.match(/Waiting → Accepted/g)?.length).toBe(5)
     expect(review).toContain('Left out (1)')
-    expect(review).toContain('The customer withdrew this request.')
+    expect(review).toContain('This request is withdrawn.')
     const done = windowOf(draw('f-pr-08-batch-done'), 'data-review=""')
     expect(done).toContain('Cancelled: nothing more is made or shipped.')
     expect(done).toContain('A shipment is being prepared for the order’s address')
@@ -232,7 +234,7 @@ describe('the page wires the source, the window and the follow-ups', () => {
     expect(page).toContain('can.requests ? listWaitingRequests(api) : Promise.resolve(null)')
     // F-SA-245: a work-order change opens in its own window from Approvals too: the probe asks it third.
     // cq fx2 W-10: an address that names the customer requests' kind asks no engine task for that id first (it read a 404 on the way).
-    expect(page).toContain('probeOpen(api, openId, { tasks: can.tasks && controls.kind !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes })')
+    expect(page).toContain('probeOpen(api, openId, { tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes })')
     expect(page).toContain("type.startsWith('order_change_request.')")
     const view = readFileSync(fileURLToPath(new URL('../view/InboxView.tsx', import.meta.url)), 'utf8')
     // F-SA-240: the window's own props — the inbox's rows are this door's list.
@@ -403,3 +405,20 @@ describe('F-OP-107: ExtraPieces takes {pieces, outcomes, chosen, onChoose}; the 
   })
 })
 // ---- end F-OP-107
+
+describe('owr-s3-asks (N14 item 10): refusing what the customer agreed asks for a fresh code', () => {
+  it('the code window is drawn beside either review (one request, a batch), and both refusals run through it', () => {
+    const view = readFileSync(new URL('./view/RequestReview.tsx', import.meta.url), 'utf8')
+    const root = view.slice(view.indexOf('export function RequestReview('), view.indexOf('function CodeAsk('))
+    expect(root).toContain('<BatchReview')
+    expect(root).toContain('<OneReview')
+    expect(root).toContain('<CodeAsk review={review}')
+    const hook = readFileSync(new URL('./use-request-review.ts', import.meta.url), 'utf8')
+    for (const call of ['withCode(() => refuseRequest(', 'withCode(() => refuseBatch(']) expect(hook).toContain(call)
+  })
+  it('its words, and every refusal of it, in both languages', () => {
+    for (const locale of ['en', 'it'] as const)
+      for (const key of ['stepUp.title', 'stepUp.sentence', 'stepUp.confirm', ...['wrong', 'locked', 'noAuthenticator', 'tooMany', 'failed'].map((name) => `stepUp.problem.${name}`), 'refusal.SECOND_PERSON', 'refusal.PENDING'])
+        expect(CATALOGUE[locale].approvals?.[`customerRequest.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})

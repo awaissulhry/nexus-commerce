@@ -2,19 +2,20 @@
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, Hand, MoreHorizontal, Timer, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Hand, Timer, Truck } from 'lucide-react'
+import { Banner, Card, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
+import type { ListFilter } from '../../../../../list-frame/filters/model' // N33
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { holdable } from '../../holds/model'
 import type { CarrierCard, NotPlanned, ProblemRow, QueueRow, SearchRow } from '../api'
-import { cardName, RISK_TONE, todayRows, type QueueDepthActions, type QueueDepthModel } from '../model'
+import { cardName, RISK_TONE, type QueueDepthActions, type QueueDepthModel } from '../model'
 import { orderWords, rowOrders } from '../../model' // F-OP-130 (order page N6)
 import { dayInstant, DEPTH_NAMESPACES } from '../shared/depth'
 import { PartRead, useDepthWords } from '../shared/DepthDialog'
@@ -82,7 +83,7 @@ function CutOffs({ model, actions, cardExtra }: { model: QueueDepthModel; action
       {closed && <Banner tone="warning" title={closed} />}
       {today.carriers.length === 0 ? (
         <p className="fw-sh-hint fw-sh-cutoff-none" role="status">
-          <Timer size={14} aria-hidden /> {t('today.nothing')}
+          <Timer size={14} aria-hidden /> {t(model.cardsFiltered ? 'today.nothingFiltered' /* N33 */ : 'today.nothing')}
         </p>
       ) : (
         <div className="fw-sh-cutoffs">
@@ -122,10 +123,10 @@ function CutOffs({ model, actions, cardExtra }: { model: QueueDepthModel; action
 // B-W2b-412: `selectionExtra`, Book pickup and Mark handed over beside Hold N on the selection row.
 export type SelectionExtra = (picked: readonly (QueueRow | SearchRow)[]) => ReactNode
 
-export function QueueGrid({ model, actions, search, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
+export function QueueGrid({ model, actions, search, filter, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; /** N33 */ filter?: ListFilter; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
   return (
     <WithMessages namespaces={DEPTH_NAMESPACES}>
-      <Grid model={model} actions={actions} search={search} tools={tools} keys={keys} onHelp={onHelp} selectionExtra={selectionExtra} />
+      <Grid model={model} actions={actions} search={search} filter={filter} tools={tools} keys={keys} onHelp={onHelp} selectionExtra={selectionExtra} />
     </WithMessages>
   )
 }
@@ -136,7 +137,7 @@ function useSelection(ids: string, initial: readonly string[] | undefined) {
   return [selected, setSelected] as const
 }
 
-function Grid(props: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
+function Grid(props: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; /** N33 */ filter?: ListFilter; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
   if (props.model.grid === 'search') return <SearchGrid {...props} />
   if (props.model.grid === 'exceptions') return <ExceptionsGrid {...props} />
   return <RowsGrid {...props} />
@@ -222,20 +223,6 @@ function useRowColumns(model: QueueDepthModel, t: T, locale: ReturnType<typeof u
       ) : null
     const HoldCell = ({ data }: ICellRendererParams<QueueRow>) =>
       data ? data.holdReasons.length > 0 ? <span className="fw-shd-chips">{data.holdReasons.map((reason) => <Tag key={reason} tone="danger">{t(`holdReason.${reason}`)}</Tag>)}</span> : <span className="fw-sh-muted">—</span> : null
-    const MoreCell = ({ data }: ICellRendererParams<QueueRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('grid.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('grid.open'), href: href(data) },
-            { id: 'tab', label: t('grid.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'lines', label: t('grid.cartons'), href: `${href(data)}?tab=lines` },
-            { id: 'carrier', label: t('grid.carrier'), href: `${href(data)}?tab=carrier` },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 120, flex: 0.8, cellRenderer: NumberCell },
       { colId: 'risk', headerName: t('col.risk'), field: 'risk', minWidth: 150, flex: 0.9, cellRenderer: RiskCell },
@@ -245,7 +232,15 @@ function useRowColumns(model: QueueDepthModel, t: T, locale: ReturnType<typeof u
       { colId: 'parcels', headerName: t('col.parcels'), field: 'parcels', minWidth: 100, flex: 0.6, cellRenderer: ParcelsCell },
       { colId: 'shipBy', headerName: t('col.shipBy'), field: 'shipBy', minWidth: 160, flex: 1, cellRenderer: ShipByCell },
       { colId: 'holds', headerName: t('col.holds'), minWidth: 120, flex: 0.8, cellRenderer: HoldCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<QueueRow>({
+        items: (data) => [
+          { id: 'open', label: t('grid.open'), href: href(data) },
+          { id: 'tab', label: t('grid.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'lines', label: t('grid.cartons'), href: `${href(data)}?tab=lines` },
+          { id: 'carrier', label: t('grid.carrier'), href: `${href(data)}?tab=carrier` },
+        ],
+        menuLabel: (data) => t('grid.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.viewOrders])
 }
@@ -260,24 +255,22 @@ function holdButton(t: T, model: QueueDepthModel, actions: QueueDepthActions | u
   )
 }
 
-function RowsGrid({ model, actions, search, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
+function RowsGrid({ model, actions, search, filter, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; /** N33 */ filter?: ListFilter; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
   const { t } = useDepthWords()
   const locale = useLocale()
   const columns = useRowColumns(model, t, locale)
   const atRisk = model.grid === 'atRisk'
   const read = atRisk ? model.atRisk : model.today
-  const rows = read.state !== 'ready' ? null : atRisk && model.atRisk.state === 'ready' ? model.atRisk.value.shipments : model.today.state === 'ready' ? todayRows(model.today.value, model.carrier) : null
+  const rows = read.state !== 'ready' ? null : atRisk && model.atRisk.state === 'ready' ? model.atRisk.value.shipments : model.today.state === 'ready' && !model.rowsStale ? model.today.value.shipments : null
   const [selected, setSelected] = useSelection(rows?.map((row) => row.id).join(',') ?? '', model.selected)
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   const state =
     read.state === 'error'
       ? stateOf(t, read, () => null, () => false, actions?.onRetry)
-      : rows && rows.length === 0
+      : rows && rows.length === 0 && !filter?.term /* N33: the frame says it */
         ? atRisk
           ? <EmptyState icon={<Truck size={24} aria-hidden />} title={t('grid.atRiskNone.title')} description={t('grid.atRiskNone.body')} />
-          : model.carrier
-            ? <EmptyState title={t('grid.carrierNone.title')} description={t('grid.carrierNone.body')} action={<Button size="sm" onClick={() => actions?.onCarrier?.(null)}>{t('grid.clearCarrier')}</Button>} />
-            : <EmptyState icon={<Truck size={24} aria-hidden />} title={t('today.nothing')} description={t('grid.todayNone.body')} />
+          : <EmptyState icon={<Truck size={24} aria-hidden />} title={t('today.nothing')} description={t('grid.todayNone.body')} />
         : undefined
   return (
     <>
@@ -288,6 +281,7 @@ function RowsGrid({ model, actions, search, tools, keys, onHelp, selectionExtra 
         columns={columns}
         count={rows ? t('grid.count', { count: rows.length }) : '—'}
         search={search}
+        filter={filter /* N33 */}
         tools={tools}
         listKey={null}
         selection={{
@@ -308,6 +302,7 @@ function RowsGrid({ model, actions, search, tools, keys, onHelp, selectionExtra 
         onOpen={(row) => actions?.onOpen?.(row.id)}
         state={state}
       />
+      {atRisk && model.atRisk.state === 'ready' && model.atRisk.value.truncated && <p className="fw-sh-hint">{t('grid.truncated')}</p>}
       {atRisk && model.atRisk.state === 'ready' && <NotPlannedCard rows={model.atRisk.value.notPlanned} model={model} actions={actions} />}
     </>
   )
@@ -361,7 +356,7 @@ function NotPlannedCard({ rows, model, actions }: { rows: readonly NotPlanned[];
   )
 }
 
-function ExceptionsGrid({ model, actions, search, tools, keys, onHelp }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void }) {
+function ExceptionsGrid({ model, actions, search, filter, tools, keys, onHelp }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; /** N33 */ filter?: ListFilter; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void }) {
   const { t } = useDepthWords()
   const locale = useLocale()
   const rows = model.exceptions.state === 'ready' ? model.exceptions.value.problems : null
@@ -387,7 +382,7 @@ function ExceptionsGrid({ model, actions, search, tools, keys, onHelp }: { model
       { colId: 'status', headerName: t('col.status'), minWidth: 110, flex: 0.6, cellRenderer: StatusCell },
     ]
   }, [t, locale, model.prefix])
-  const state = stateOf(t, model.exceptions, () => <EmptyState title={t('grid.exceptionsNone.title')} description={t('grid.exceptionsNone.body')} />, (value) => value.problems.length === 0, actions?.onRetry)
+  const state = stateOf(t, model.exceptions, () => <EmptyState title={t('grid.exceptionsNone.title')} description={t('grid.exceptionsNone.body')} />, (value) => value.problems.length === 0 && !filter?.term /* N33: the frame says it */, actions?.onRetry)
   return (
     <ListFrame<ProblemRow>
       label={t('grid.exceptionsLabel')}
@@ -396,6 +391,7 @@ function ExceptionsGrid({ model, actions, search, tools, keys, onHelp }: { model
       columns={columns}
       count={rows ? t(model.exceptions.state === 'ready' && model.exceptions.value.truncated ? 'grid.countMore' : 'grid.count', { count: rows.length }) : '—'}
       search={search}
+      filter={filter /* N33 */}
       tools={tools}
       listKey={null}
       keys={keys}
@@ -406,7 +402,7 @@ function ExceptionsGrid({ model, actions, search, tools, keys, onHelp }: { model
   )
 }
 
-function SearchGrid({ model, actions, search, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
+function SearchGrid({ model, actions, search, filter, tools, keys, onHelp, selectionExtra }: { model: QueueDepthModel; actions?: QueueDepthActions; search?: ReactNode; /** N33 */ filter?: ListFilter; tools?: ReactNode; keys?: readonly ListKey[]; onHelp?: () => void; selectionExtra?: SelectionExtra }) {
   const { t } = useDepthWords()
   const locale = useLocale()
   const read = model.search
@@ -494,6 +490,7 @@ function SearchGrid({ model, actions, search, tools, keys, onHelp, selectionExtr
         columns={columns}
         count={rows ? t(model.searchMore ? 'grid.countMore' : 'grid.count', { count: rows.length }) : '—'}
         search={search}
+        filter={filter /* N33 */}
         tools={tools}
         listKey="warehouse.shipments.2"
         title={t('grid.searchLabel')}

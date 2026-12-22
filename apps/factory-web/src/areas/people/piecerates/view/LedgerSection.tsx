@@ -3,13 +3,14 @@
 import { useMemo } from 'react'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { EmptyState } from '@nexus/ui/components'
-import { Button, Select } from '@nexus/ui/primitives'
+import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { Button } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { siteColumn } from '../../../../shell/scope/scope-context'
-import { EARNINGS_KINDS } from '@nexus/factory-domain/people/earnings/rules'
-import type { EarningsKind, EntryRow } from '../api'
-import { dayText, hasRight, minutesText, moneyText, monthText, rateText } from '../model'
+import type { EntryRow } from '../api'
+import { dayText, hasRight, LEDGER_BAR, minutesText, moneyText, monthText, rateText } from '../model'
 import type { PieceActions, PieceModel } from '../view-model'
 import { Figure, said, Section, usePieceWords } from './parts'
 
@@ -66,7 +67,14 @@ export function LedgerSection({ model, actions }: { model: PieceModel; actions?:
       </Section>
     )
   }
-  const periods = model.periods?.status === 'ready' ? model.periods.value : []
+  // N33: the list's filter bar: never a person, never an amount.
+  const bar = listFilter(LEDGER_FILTERS, {
+    term: LEDGER_BAR.term(address),
+    onTerm: (term) => actions?.onAddress(LEDGER_BAR.change(address, term)),
+    words: { kind: (value) => t(`kind.ledger.${value}`) },
+    labels: { line: t('record.line'), operation: t('rates.operation'), kind: t('ledger.source') },
+    hide: model.scope.allSites ? [] : ['site'],
+  })
   return (
     <Section id="ledger" title={t('ledger.title')} hint={t('ledger.hint')}>
       <ListFrame<EntryRow>
@@ -77,36 +85,7 @@ export function LedgerSection({ model, actions }: { model: PieceModel; actions?:
         rowId={(row) => row.id}
         columns={columns}
         count={t('ledger.count', { count: ledger.entries?.length ?? 0 })}
-        tools={
-          <span className="fw-pr8-row">
-            <Select size="sm" aria-label={t('ledger.period')} value={address.ledgerPeriod ?? ''} onChange={(event) => actions?.onAddress({ ledgerPeriod: event.target.value || null })}>
-              <option value="">{t('ledger.allPeriods')}</option>
-              {periods.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {monthText(row.month, locale)}
-                </option>
-              ))}
-            </Select>
-            {model.lines.length > 0 && (
-              <Select size="sm" aria-label={t('record.line')} value={address.ledgerLine ?? ''} onChange={(event) => actions?.onAddress({ ledgerLine: event.target.value || null })}>
-                <option value="">{t('ledger.allLines')}</option>
-                {model.lines.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.code}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <Select size="sm" aria-label={t('ledger.source')} value={address.ledgerKind ?? ''} onChange={(event) => actions?.onAddress({ ledgerKind: (event.target.value || null) as EarningsKind | null })}>
-              <option value="">{t('ledger.allSources')}</option>
-              {EARNINGS_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.ledger.${kind}`)}
-                </option>
-              ))}
-            </Select>
-          </span>
-        }
+        filter={bar}
         onHelp={() => actions?.onHelp(true)}
         onOpen={(row) => actions?.onOpenEntry(row.id)}
         more={ledger.more ? { label: t('ledger.more'), onMore: () => actions?.onLedgerMore(), held: ledger.loadingMore ? t('common.reading') : null } : null}
@@ -121,7 +100,7 @@ export function LedgerSection({ model, actions }: { model: PieceModel; actions?:
                 </Button>
               }
             />
-          ) : ledger.entries?.length === 0 ? (
+          ) : ledger.entries?.length === 0 && !bar.term ? (
             <EmptyState title={t('ledger.empty')} description={t('ledger.emptyBody')} />
           ) : undefined
         }

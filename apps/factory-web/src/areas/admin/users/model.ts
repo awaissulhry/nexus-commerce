@@ -3,6 +3,7 @@ import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
 import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
 import { isLastAdmin, ownerOnlyFor } from './record/model'
+import { FLOOR_BAR, floorTest, OFFICE_BAR, officeTest, type BarTest } from './bar' // N33
 import type { PartnersAudienceModel } from './partners/view/PartnersPeople'
 
 /**
@@ -72,6 +73,8 @@ export interface UsersViewModel {
   companies: readonly ScopeOption[]
   sites: readonly SiteOption[]
   tile: OfficeTile | FloorTile | null
+  /** N33: the filter bar's term (`bar.ts`). */
+  f?: string
   query: string
   /** Pages of 50 shown ("Show 50 more" adds one). */
   pages: number
@@ -109,18 +112,20 @@ export function floorTileMatch(tile: FloorTile, worker: Worker): boolean {
   return worker.status === 'INACTIVE'
 }
 
-/** The office list: deactivated people only under their tile (they keep their name on history). */
-export function officeRows(users: readonly User[], tile: OfficeTile | null, query: string): User[] {
+const EVERY = { passes: () => true, anyStatus: false }
+
+/** The office list: deactivated people only under their tile, or when the bar asks the state (they keep their name on history). */
+export function officeRows(users: readonly User[], tile: OfficeTile | null, query: string, bar: BarTest<User> = EVERY): User[] {
   return users
-    .filter((user) => (tile ? officeTileMatch(tile, user) : user.status !== 'DEACTIVATED'))
+    .filter((user) => (tile ? officeTileMatch(tile, user) : bar.anyStatus || user.status !== 'DEACTIVATED') && bar.passes(user))
     .filter((user) => matches(query, user.displayName, user.email, ...user.roles.map((role) => role.roleName)))
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-export function floorRows(workers: readonly Worker[], tile: FloorTile | null, query: string, sites: readonly SiteOption[]): Worker[] {
+export function floorRows(workers: readonly Worker[], tile: FloorTile | null, query: string, sites: readonly SiteOption[], bar: BarTest<Worker> = EVERY): Worker[] {
   const siteName = (id: string) => sites.find((site) => site.id === id)?.name ?? ''
   return workers
-    .filter((worker) => (tile ? floorTileMatch(tile, worker) : worker.status === 'ACTIVE'))
+    .filter((worker) => (tile ? floorTileMatch(tile, worker) : bar.anyStatus || worker.status === 'ACTIVE') && bar.passes(worker))
     .filter((worker) => matches(query, worker.displayName, worker.employeeCode, siteName(worker.siteId), ...worker.roles.map((role) => role.name)))
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
@@ -139,13 +144,17 @@ export function whereWords(roles: readonly UserRole[], companies: readonly Scope
   return scopeWords(choice, companies, all) || null
 }
 
-/** The tiles' counts (each tile is a saved filter: pressing it filters the list). */
-export function tileCounts(model: Pick<UsersViewModel, 'users' | 'workers'>): Record<string, number | null> {
+/** The tiles' counts, under the bar and the search: what each tile shows when it is pressed (a saved filter). */
+export function tileCounts(model: Pick<UsersViewModel, 'users' | 'workers'> & Partial<Pick<UsersViewModel, 'f' | 'tile' | 'query' | 'companies' | 'sites'>>): Record<string, number | null> {
+  const address = { tile: model.tile ?? 'all', f: model.f ?? '' }
+  const companyIds = (model.companies ?? []).map((company) => company.id)
+  const office = (tile: OfficeTile, rows: readonly User[]) => officeRows(rows, tile, model.query ?? '', officeTest({ ...address, ...OFFICE_BAR.view(address, tile) }, companyIds))
+  const floor = (tile: FloorTile, rows: readonly Worker[]) => floorRows(rows, tile, model.query ?? '', model.sites ?? [], floorTest({ ...address, ...FLOOR_BAR.view(address, tile) }))
   const users = model.users.items
   const workers = model.workers.items
   return {
-    ...Object.fromEntries(OFFICE_TILES.map((tile) => [tile, users ? users.filter((user) => officeTileMatch(tile, user)).length : null])),
-    ...Object.fromEntries(FLOOR_TILES.map((tile) => [tile, workers ? workers.filter((worker) => floorTileMatch(tile, worker)).length : null])),
+    ...Object.fromEntries(OFFICE_TILES.map((tile) => [tile, users ? office(tile, users).length : null])),
+    ...Object.fromEntries(FLOOR_TILES.map((tile) => [tile, workers ? floor(tile, workers).length : null])),
   }
 }
 

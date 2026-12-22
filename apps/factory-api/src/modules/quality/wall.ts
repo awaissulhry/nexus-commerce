@@ -16,7 +16,9 @@ import { reachesWorkOrder, type WorkOrderReach } from '../production/work-orders
  *   - a hold or an NCR names the customers of everything it is about (its work orders, bundles, serials, shipments, parcels, and
  *     for an NCR also its style's brand, its source and its links: a complaint, a return, a sales order …). It is shown only when
  *     EVERY one of them is reached; one of several customers needs every-customer readers ("several brands: every-brand readers
- *     only"). A hold or an NCR of a lot, a hide or a machine names no customer and stays with the company and site;
+ *     only"). A hold or an NCR of a machine, or of our own lot or hide, names no customer and stays with the company and site;
+ *     FR-1g (fix round 2026-12-21): a customer's own lot (Lot.ownerPartyId), its hides, an incoming inspection or a lab result
+ *     of it name that customer, and an incoming inspection of goods back from a workshop its work order's customer;
  *   - a refusal is the one a missing record gets (404 in the record's own words, or no row): it never says another customer
  *     exists.
  *
@@ -78,8 +80,10 @@ const ofWork = (partyId: string | null | undefined): Customers => (partyId ? { p
  * The customers each record names, by `type:id`: a work order, a bundle, a serial, an inspection, an operation scan or a rework
  * order its work order's (none: customer work of no customer); a check its work order's when it has one (a line check names
  * none); a shipment, a parcel, a sales order, a complaint, a return (or a line of it), a repair order, a PPE register entry their
- * customer; a style its brand (none: our own collection); a hold what it holds. Anything else (a lot, a hide, a receipt, a
- * supplier claim, a purchase order …) names no customer. An unknown record names none.
+ * customer; a style its brand (none: our own collection); a hold what it holds. FR-1g: a lot, a hide, an incoming inspection or
+ * a lab result the customer whose own material the lot is (Lot.ownerPartyId; none: our own lot), an incoming inspection of goods
+ * back from a workshop its work order's. Anything else (a receipt, a supplier claim, a purchase order …) names no customer. An
+ * unknown record names none.
  */
 export async function customersOf(db: Reader, refs: readonly RecordRef[]): Promise<Map<string, Customers>> {
   const out = new Map<string, Customers>()
@@ -105,6 +109,14 @@ export async function customersOf(db: Reader, refs: readonly RecordRef[]): Promi
       else out.set(keyOf('InProcessCheck', row.id), NO_CUSTOMER)
     }
   }
+  // FR-1g: an incoming inspection of goods back from a workshop follows its work order; one of a lot names the lot's owner.
+  const incoming = idsOf('IncomingInspection')
+  if (some(incoming)) {
+    for (const row of await db.incomingInspection.findMany({ where: { id: { in: incoming } }, select: { id: true, workOrderId: true, lot: { select: { ownerPartyId: true } } } })) {
+      if (row.workOrderId) viaWorkOrder.set(keyOf('IncomingInspection', row.id), row.workOrderId)
+      else out.set(keyOf('IncomingInspection', row.id), ofParty(row.lot?.ownerPartyId))
+    }
+  }
   const reach = await workOrderReachOf(db, [...workOrderIds, ...viaWorkOrder.values()])
   for (const id of workOrderIds) if (reach.has(id)) out.set(keyOf('WorkOrder', id), ofWork(reach.get(id)!.partyId))
   for (const [key, workOrderId] of viaWorkOrder) if (reach.has(workOrderId)) out.set(key, ofWork(reach.get(workOrderId)!.partyId))
@@ -122,6 +134,10 @@ export async function customersOf(db: Reader, refs: readonly RecordRef[]): Promi
   await byParty('RepairOrder', (ids) => db.repairOrder.findMany({ where: { id: { in: ids } }, select: { id: true, partyId: true } }))
   await byParty('PpeRegisterEntry', (ids) => db.ppeRegisterEntry.findMany({ where: { id: { in: ids } }, select: { id: true, partyId: true } }))
   await byParty('Style', async (ids) => (await db.style.findMany({ where: { id: { in: ids } }, select: { id: true, brandPartyId: true } })).map((row) => ({ id: row.id, partyId: row.brandPartyId })))
+  // FR-1g (the brand wall): a customer's own lot (Lot.ownerPartyId), a hide or a lab result of it: that customer (our own: none).
+  await byParty('Lot', async (ids) => (await db.lot.findMany({ where: { id: { in: ids } }, select: { id: true, ownerPartyId: true } })).map((row) => ({ id: row.id, partyId: row.ownerPartyId })))
+  await byParty('Hide', async (ids) => (await db.hide.findMany({ where: { id: { in: ids } }, select: { id: true, lot: { select: { ownerPartyId: true } } } })).map((row) => ({ id: row.id, partyId: row.lot.ownerPartyId })))
+  await byParty('LabResult', async (ids) => (await db.labResult.findMany({ where: { id: { in: ids } }, select: { id: true, lot: { select: { ownerPartyId: true } } } })).map((row) => ({ id: row.id, partyId: row.lot.ownerPartyId })))
   // A hold: what it holds.
   const holds = idsOf('QualityHold')
   if (some(holds)) {
@@ -132,8 +148,8 @@ export async function customersOf(db: Reader, refs: readonly RecordRef[]): Promi
   return out
 }
 
-/** What a hold holds that may name a customer (a lot or a hide names none). */
-export const CUSTOMER_SUBJECTS: readonly string[] = Object.freeze(['WorkOrder', 'Bundle', 'GarmentSerial', 'Shipment', 'Parcel'])
+/** What a hold holds that may name a customer (FR-1g: a lot or a hide too, when the lot is a customer's own material). */
+export const CUSTOMER_SUBJECTS: readonly string[] = Object.freeze(['WorkOrder', 'Bundle', 'GarmentSerial', 'Shipment', 'Parcel', 'Lot', 'Hide'])
 
 /** The customers of each hold: of every record it holds. */
 export async function holdCustomersOf(db: Reader, holds: readonly { readonly id: string; readonly subjectType: string; readonly subjectIds: readonly string[] }[]): Promise<Map<string, Customers>> {
@@ -147,18 +163,21 @@ export interface NcrFacts {
   readonly id: string
   readonly workOrderId: string | null
   readonly styleId: string | null
+  /** FR-1g: the lot it is about (a customer's own lot names that customer). */
+  readonly lotId: string | null
   readonly sourceType: string | null
   readonly sourceId: string | null
   readonly links: readonly { readonly recordType: string; readonly recordId: string }[]
 }
 
-export const NCR_FACTS = { id: true, companyId: true, siteId: true, workOrderId: true, styleId: true, sourceType: true, sourceId: true, links: { select: { recordType: true, recordId: true } } } as const
+export const NCR_FACTS = { id: true, companyId: true, siteId: true, workOrderId: true, styleId: true, lotId: true, sourceType: true, sourceId: true, links: { select: { recordType: true, recordId: true } } } as const
 
-/** The customers of each NCR: its work order's, its style's brand, its source's and every linked record's. */
+/** The customers of each NCR: its work order's, its style's brand, its lot's owner (FR-1g), its source's and every linked record's. */
 export async function ncrCustomersOf(db: Reader, ncrs: readonly NcrFacts[]): Promise<Map<string, Customers>> {
   const refsOf = (ncr: NcrFacts): RecordRef[] => [
     ...(ncr.workOrderId ? [{ type: 'WorkOrder', id: ncr.workOrderId }] : []),
     ...(ncr.styleId ? [{ type: 'Style', id: ncr.styleId }] : []),
+    ...(ncr.lotId ? [{ type: 'Lot', id: ncr.lotId }] : []), // FR-1g
     ...(ncr.sourceType && ncr.sourceId ? [{ type: ncr.sourceType, id: ncr.sourceId }] : []),
     ...ncr.links.map((link) => ({ type: link.recordType, id: link.recordId })),
   ]
@@ -168,10 +187,10 @@ export async function ncrCustomersOf(db: Reader, ncrs: readonly NcrFacts[]): Pro
 
 /**
  * A hold list's `where` behind the wall: `where` less the holds the permission does not reach (one of their customers is not
- * reached); with `partyId` (the customer filter), only the holds of that customer's goods. A person who reaches every customer
+ * reached); with `partyId` (the customer filter), only the holds of that customer's goods (N33: or of several customers asked, any of them). A person who reaches every customer
  * and asks no customer gets `where` as it is, without a read.
  */
-export async function holdListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.QualityHoldWhereInput, partyId?: string): Promise<Prisma.QualityHoldWhereInput> {
+export async function holdListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.QualityHoldWhereInput, partyId?: string | readonly string[]): Promise<Prisma.QualityHoldWhereInput> {
   const every = seesEveryCustomer(actor, permission)
   if (every && !partyId) return where
   const rows = await db.qualityHold.findMany({ where: { AND: [where, { subjectType: { in: [...CUSTOMER_SUBJECTS] } }] }, select: { id: true, companyId: true, siteId: true, subjectType: true, subjectIds: true } })
@@ -180,7 +199,7 @@ export async function holdListWhere(db: Reader, actor: Actor, permission: Permis
 }
 
 /** An NCR list's `where` behind the wall (as holdListWhere): less the NCRs not reached; with `partyId`, only that customer's. */
-export async function ncrListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.NonconformanceWhereInput, partyId?: string): Promise<Prisma.NonconformanceWhereInput> {
+export async function ncrListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.NonconformanceWhereInput, partyId?: string | readonly string[]): Promise<Prisma.NonconformanceWhereInput> {
   const every = seesEveryCustomer(actor, permission)
   if (every && !partyId) return where
   const rows = await db.nonconformance.findMany({ where, select: NCR_FACTS })
@@ -188,11 +207,15 @@ export async function ncrListWhere(db: Reader, actor: Actor, permission: Permiss
   return narrowed(where, rows, customers, every ? null : (row) => reachesCustomers(actor, permission, row, customers.get(row.id) ?? NO_CUSTOMER), partyId) as Prisma.NonconformanceWhereInput
 }
 
-function narrowed<W extends object, R extends { readonly id: string }>(where: W, rows: readonly R[], customers: ReadonlyMap<string, Customers>, reached: ((row: R) => boolean) | null, partyId: string | undefined): { AND: object[] } {
+function narrowed<W extends object, R extends { readonly id: string }>(where: W, rows: readonly R[], customers: ReadonlyMap<string, Customers>, reached: ((row: R) => boolean) | null, partyId: string | readonly string[] | undefined): { AND: object[] } {
+  const asked = partyId === undefined ? null : [partyId].flat()
   const hidden = reached ? rows.filter((row) => !reached(row)).map((row) => row.id) : []
-  const naming = partyId ? rows.filter((row) => (customers.get(row.id) ?? NO_CUSTOMER).parties.includes(partyId)).map((row) => row.id) : null
+  const naming = asked ? rows.filter((row) => (customers.get(row.id) ?? NO_CUSTOMER).parties.some((party) => asked.includes(party))).map((row) => row.id) : null
   return { AND: [where, hidden.length > 0 ? { id: { notIn: hidden } } : {}, naming ? { id: { in: naming } } : {}] }
 }
+
+/** N33: the customer filter of a list and the customers its filter bar asks, as one ask. */
+export const customersAsked = (partyId: string | undefined, customers: readonly string[] | undefined): readonly string[] | undefined => (partyId && customers ? customers.filter((id) => id === partyId) : partyId ? [partyId] : customers)
 
 /** A hold the permission reaches: its company and site, and every customer of what it holds. */
 export async function reachesHold(db: Reader, actor: Actor, permission: Permission, hold: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly subjectType: string; readonly subjectIds: readonly string[] }): Promise<boolean> {

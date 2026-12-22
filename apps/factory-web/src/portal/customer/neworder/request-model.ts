@@ -37,11 +37,9 @@ export function opensCatalogueDoor(search: Pick<URLSearchParams, 'get'> | null, 
 }
 
 // ---- F-CP-152 (customer page plan C5, 12 §2 Doors): which page `/orders/new` opens --------------------------------------------
-/** "Just write it in words": the request like an e-mail (door A), from the draft start. */
+/** `?way=words`: the request like an e-mail (door A). FR-3 (R1 l.103): the address opens it; no screen links there (a draft's described
+ * line is the way to write an order in words). */
 export const WORDS_WAY = 'words'
-
-/** `/p/<party>/orders/new?way=words` — door A, the request written like an e-mail. */
-export const wordsHref = (prefix: string): string => `${prefix}/orders/new?way=${WORDS_WAY}`
 
 /**
  * The page `/orders/new` opens: the draft order (its start with no term — Pick styles, Reorder a past order, Upload a sheet, the
@@ -122,7 +120,7 @@ export function receiptOf(answer: SendAnswer, draft: ComposeDraft, choices: read
     wantedDate: view.wantedDate,
     shipTo,
     at: at(view.receivedAt),
-    requestHref: requestHref(prefix, view.id),
+    requestHref: requestHref(prefix, view.id, { email: true }), // FR-10 (R2 #3): the request just sent is an e-mail request
     mailed: answer.receipt.mailed ?? null, // th-backend-g step 2: no fake "sent"
   }
 }
@@ -132,7 +130,7 @@ export function openItems(rows: readonly RequestRow[], prefix: string, locale: L
   return requestOrder(rows)
     .filter((row) => row.state.open)
     .slice(0, max)
-    .map((row) => ({ id: row.id, href: requestHref(prefix, row.id), yours: yourNumberText(row.yourNumber, locale), subject: row.subject, state: { words: row.state.words[locale], tone: stateTone(row.state.code) }, when: when(row.updatedAt) }))
+    .map((row) => ({ id: row.id, href: requestHref(prefix, row.id, { email: true }) /* FR-10 (R2 #3) */, yours: yourNumberText(row.yourNumber, locale), subject: row.subject, state: { words: row.state.words[locale], tone: stateTone(row.state.code) }, when: when(row.updatedAt) }))
 }
 
 /** A refused send's words (a key of `portal-ordering`), from the API error's kind. */
