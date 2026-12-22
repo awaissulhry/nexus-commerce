@@ -50,8 +50,8 @@ export interface AppConfig {
   /** Signs cookies (@fastify/cookie). */
   readonly cookieSecret: string
   /**
-   * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per client address without a session), `perAddressMax`
-   * per client address over every request (left out: ten times `max`). Left out: the Owner's 300 and 3000 a minute.
+   * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per caller without a session), `perAddressMax`
+   * per caller over every request (left out: ten times `max`). Left out: 600, 300 and 3000 a minute.
    */
   readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number }
   /** FACTORY_QUEUE_PREFIX: the rate-limit counters sit under it (rateLimitNamespace). Default `factory`. */

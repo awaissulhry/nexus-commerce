@@ -2,10 +2,11 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { photosDeleteAfterFor, UNSENT_PHOTO_DAYS } from '@nexus/factory-domain/sales/measure-link/rules'
-import { callerFor, command, type CommandCaller } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { removeContent } from '../../../platform/files/gone'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { photosOf, PROFILE_RECORD, type Reader } from './store'
@@ -39,8 +40,7 @@ export interface PhotoRetentionOptions {
 
 const BATCH = 500
 const SHIPPED = ['SHIPPED', 'DELIVERED'] as const
-const FILE_COLUMNS = { id: true, companyId: true, status: true, storeAccountId: true, storageKey: true, thumbnailKey: true, retainUntil: true } as const
-type FileRow = { id: string; companyId: string | null; status: string; storeAccountId: string; storageKey: string; thumbnailKey: string | null; retainUntil: Date | null }
+const FILE_COLUMNS = { id: true, companyId: true, status: true } as const
 
 /** The revisions with photos and no deletion day, with the day their garment first shipped (none: not yet). */
 async function dueToSchedule(db: Reader): Promise<Array<{ id: string; deleteAfter: Date; shippedAt: Date }>> {
@@ -63,16 +63,6 @@ async function dueToSchedule(db: Reader): Promise<Array<{ id: string; deleteAfte
     if (first) out.push({ id: candidate.id, deleteAfter: photosDeleteAfterFor(first), shippedAt: first })
   }
   return out
-}
-
-async function removeObjects(files: FilesRuntime | null, caller: CommandCaller, rows: readonly FileRow[], now: Date): Promise<void> {
-  if (!files) return
-  for (const row of rows) {
-    for (const key of [row.storageKey, row.thumbnailKey].filter((value): value is string => value !== null)) {
-      // The row is DELETED: an object left behind is invisible, removed again by a later sweep.
-      await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: row.retainUntil }, now).catch(() => undefined)
-    }
-  }
 }
 
 const deletable = (now: Date) => ({ status: { not: 'DELETED' as const }, legalHold: false, OR: [{ retainUntil: null }, { retainUntil: { lte: now } }] })
@@ -124,7 +114,7 @@ export async function runPhotoRetention(options: PhotoRetentionOptions): Promise
           }
           return null
         })
-        await removeObjects(files, caller, expired.flatMap((entry) => entry.files), now)
+        if (files) await removeContent(files, caller, expired.flatMap((entry) => entry.files.map((row) => row.id)), now)
         totals.deleted += expired.reduce((sum, entry) => sum + entry.files.length, 0)
       }
 
@@ -149,7 +139,7 @@ export async function runPhotoRetention(options: PhotoRetentionOptions): Promise
           }
           return null
         })
-        await removeObjects(files, caller, leftovers, now)
+        if (files) await removeContent(files, caller, leftovers.map((row) => row.id), now)
         totals.leftovers += leftovers.length
       }
 

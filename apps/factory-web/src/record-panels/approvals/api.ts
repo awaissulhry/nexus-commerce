@@ -58,7 +58,7 @@ export const recordRequestsSchema = z.object({
 export type RecordRequests = z.infer<typeof recordRequestsSchema>
 
 /** `request` null: a factory designer's design went to the office (`withOffice`), nothing to the customer. */
-export const askAnswerSchema = z.object({ request: officeRequestSchema.nullable(), withOffice: z.object({ messageId: z.string(), told: z.number() }).optional().catch(undefined), url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() })
+export const askAnswerSchema = z.object({ request: officeRequestSchema.nullable(), withOffice: z.object({ messageId: z.string(), told: z.number(), /** What waits: "take it back" until the office answered; absent: an older answer. */ passId: z.string().optional().catch(undefined), version: z.number().optional().catch(undefined) }).optional().catch(undefined), url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() })
 export type AskAnswer = z.infer<typeof askAnswerSchema>
 
 export interface AskBody {
@@ -68,6 +68,8 @@ export interface AskBody {
   question: string
   dueAt: string
   fileIds: string[]
+  /** A factory designer's word to the office beside the design; the customer never reads it. */
+  officeNote?: string
   send: boolean
   email?: string
   language?: 'it' | 'en'

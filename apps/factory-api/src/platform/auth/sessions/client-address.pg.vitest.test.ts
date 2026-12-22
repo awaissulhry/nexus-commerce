@@ -112,7 +112,7 @@ describe('the rate limit behind the web proxy', () => {
     // without a session, its budget; core/rate-limit.ts).
     const keys = await h.redis.keys(`${h.redisPrefix}:test:rate-limit:*`)
     expect(keys.map((key) => key.slice(`${h.redisPrefix}:test:rate-limit:`.length)).sort()).toEqual(
-      [`address:${BROWSER_A}`, `address:${BROWSER_B}`, `anonymous:${BROWSER_A}`, `anonymous:${BROWSER_B}`].sort(),
+      [`address:${BROWSER_A}`, `address:${BROWSER_B}`, `anonymous:address:${BROWSER_A}`, `anonymous:address:${BROWSER_B}`].sort(),
     )
   })
 
@@ -124,7 +124,7 @@ describe('the rate limit behind the web proxy', () => {
       statuses.push((await stranger.get('/health')).status)
     }
     expect(statuses).toEqual([...Array<number>(LIMIT).fill(200), 429])
-    expect(await h.redis.exists(`${h.redisPrefix}:test:rate-limit:anonymous:${STRANGER}`)).toBe(1)
+    expect(await h.redis.exists(`${h.redisPrefix}:test:rate-limit:anonymous:address:${STRANGER}`)).toBe(1)
     expect(await h.redis.exists(`${h.redisPrefix}:test:rate-limit:address:${STRANGER}`)).toBe(1)
     for (const forged of FORGED) expect(await h.redis.keys(`${h.redisPrefix}:test:rate-limit:*${forged}`), forged).toEqual([])
   })

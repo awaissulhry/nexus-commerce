@@ -6,7 +6,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_RECORD, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
@@ -15,7 +15,7 @@ import { lockAll, lockMoney } from './locks'
 import { reverseMatch } from './matching/accept'
 import { refundedOf } from './refunds'
 import { officeContextOf, officePayment, paymentDetail, readPayment, type PaymentDetail } from './store'
-import { depositUndoVerdict } from './undo'
+import { depositUndoVerdict, reopenEmptyDeposits } from './undo'
 import { reverseWriteOffInCommand } from './write-offs/write-offs'
 
 /**
@@ -49,7 +49,10 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
   const payment = await officePayment(caller, paymentId, PAYMENTS_VOID)
   const context = officeContextOf(caller)
   if (!can(actorOf(context), PAYMENTS_RECORD, { companyId: payment.companyId, partyId: payment.partyId })) throw new ForbiddenError()
-  if (payment.status !== 'RECEIVED') throw new InvalidStateError('This payment is taken back already.')
+  // The same press again after a lost answer: the first answer once more, never "taken back already".
+  const byBank = await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey)
+  const again = byBank || (await answeredBefore(caller, 'payments.takeBack', idempotencyKey))
+  if (payment.status !== 'RECEIVED' && !again) throw new InvalidStateError('This payment is taken back already.')
   const reason = body.reason.trim()
   // What it pays, as it stands: said in the answer, and the way back the bank's own line takes.
   const before = await caller.withClient(async (db) => {
@@ -59,11 +62,11 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
       const target = (row.invoiceId ?? row.depositRequestId)!
       sums.set(target, (sums.get(target) ?? 0) + row.amount)
     }
-    const on = (target: string | null): target is string => target !== null && (sums.get(target) ?? 0) > 0
+    const on = (target: string | null): target is string => target !== null && (again || (sums.get(target) ?? 0) > 0)
     return {
       invoices: await db.invoice.findMany({ where: { id: { in: [...new Set(allocations.map((row) => row.invoiceId).filter(on))] } }, select: { id: true, number: true }, orderBy: { number: 'asc' } }),
       depositRequests: [...new Set(allocations.map((row) => row.depositRequestId).filter(on))].sort(),
-      match: await db.bankMatch.findFirst({ where: { paymentId: payment.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true, version: true, invoiceIds: true, depositRequestIds: true } }),
+      match: await db.bankMatch.findFirst({ where: { paymentId: payment.id, acceptedAt: { not: null }, ...(byBank ? {} : { reversedAt: null }) }, orderBy: { acceptedAt: 'desc' }, select: { id: true, version: true, invoiceIds: true, depositRequestIds: true } }),
     }
   })
   const answer = async (bankLine: boolean) => ({
@@ -71,7 +74,8 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
     takenBack: { invoices: before.invoices, depositRequests: before.depositRequests, bankLine },
   })
   if (before.match && before.match.invoiceIds.length + before.match.depositRequestIds.length > 0) {
-    await reverseMatch(caller, before.match.id, { version: before.match.version, reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
+    // (Taken back once, the match is one version on and frozen: the first press named the one before.)
+    await reverseMatch(caller, before.match.id, { version: before.match.version - (byBank ? 1 : 0), reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
     return answer(true)
   }
   await command(
@@ -94,13 +98,14 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
   const requestIds = live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))
   const invoiceIds = live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : []))
-  await lockAll(tx, tools.context, 'deposit', requestIds)
+  // (Also those its money lay on once: one that is empty now is asked for again.)
+  await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
   await lockAll(tx, tools.context, 'invoice', invoiceIds)
   if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.')
   if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
   if (live.some((row) => row.carriedFromId !== null)) throw new DomainError('conflict', UNDO_HELD_WORDS.CARRIED.en, [{ path: 'refusal/CARRIED', message: UNDO_HELD_WORDS.CARRIED.en, words: UNDO_HELD_WORDS.CARRIED }])
   for (const request of await tx.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })) {
-    const verdict = await depositUndoVerdict(tx, request, false)
+    const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
     if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
   }
   const receivedOn = current.receivedOn.toISOString().slice(0, 10)
@@ -118,6 +123,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
     tools.emit({ type: 'payment.allocation_reversed', subject: paymentId, companyId: current.companyId, payload: { paymentId, allocationId: id, reversalOfId: allocation.id, target, targetId, partyId: current.partyId } })
     reversed.push(allocation.id)
   }
+  await reopenEmptyDeposits(tools, paymentId, reason)
   await tx.payment.update({ where: { id: paymentId }, data: { status: 'VOIDED', voidedAt: now, voidReason: reason }, select: { id: true } })
   tools.audit({ action: 'payments.void', recordType: 'Payment', recordId: paymentId, companyId: current.companyId, before: { status: 'RECEIVED' }, after: { status: 'VOIDED', reversed }, reason })
   tools.emit({ type: 'payment.voided', subject: paymentId, companyId: current.companyId, payload: { paymentId, partyId: current.partyId } })

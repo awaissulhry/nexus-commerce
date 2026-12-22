@@ -42,6 +42,9 @@ export interface HomeModel {
 export interface HomeActions {
   readonly onAct?: (act: LineAct, line: Line) => void
   readonly onDisconnect?: () => void
+  /** A new password for the same mailbox: what waits goes on. */
+  readonly onNewKey?: () => void
+  readonly onOther?: () => void
   readonly onTest?: () => void
   readonly onCheckAll?: () => void
   readonly onRetry?: () => void
@@ -124,9 +127,10 @@ function Acts({ line, mail, busy, actions, t }: { readonly line: Line; readonly 
           triggerProps={{ className: 'nds-btn sm', 'aria-label': t('act.more') }}
           items={[
             ...(mail.status === 'PAUSED' ? [] : [{ id: 'test', label: t('act.test'), onSelect: () => actions?.onTest?.() }]),
-            { id: 'other', label: t('act.other'), description: t('act.otherHint'), onSelect: () => actions?.onAct?.('reconnect', line) },
+            { id: 'key', label: t('act.newKey'), description: t('act.newKeyHint'), onSelect: () => actions?.onNewKey?.() },
+            { id: 'other', label: t('act.other'), description: t('act.otherHint'), onSelect: () => actions?.onOther?.() },
             { id: 'disconnect', label: t('act.disconnect'), tone: 'danger' as const, description: t('act.disconnectHint'), onSelect: () => actions?.onDisconnect?.() },
-          ].filter((item) => !(mail.status === 'PAUSED' && item.id === 'other'))}
+          ].filter((item) => !(mail.status === 'PAUSED' && (item.id === 'other' || item.id === 'key')))}
         />
       )}
     </span>

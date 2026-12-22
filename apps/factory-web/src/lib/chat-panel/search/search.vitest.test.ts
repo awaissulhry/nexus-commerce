@@ -110,7 +110,7 @@ describe('the list store and the jump ask', () => {
   })
   it('both doors’ threads take the ask with the jump they already have (source pins); a hit opens the chat first', () => {
     const office = readFileSync(new URL('../../../areas/_shared/record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')
-    expect(office).toContain('useJumpAsk(key, feedReady, jumpInView)')
+    expect(office).toContain('useJumpAsk(key, feedReady, (messageId) => {') // and the box starts with that message’s reader
     const portal = readFileSync(new URL('../../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
     expect(portal).toContain("useJumpAsk({ type, id }, state === 'ready', jumpTo)")
     const containers = readFileSync(new URL('./containers.tsx', import.meta.url), 'utf8')

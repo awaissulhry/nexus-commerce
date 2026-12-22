@@ -5,10 +5,12 @@ import { callerFor, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { CONTENT_REMOVED, removeContent } from '../../../platform/files/gone'
 import { madePapersOf } from '../../../platform/files/made'
+import { processFiles } from '../../../platform/files/service'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import type { Reader } from '../packages/store'
-import { emptyStoreOf, LEFT_STORE, removePhotos, takenPhotos } from './photo'
+import { removePhotos, takenPhotos } from './photo'
 
 /**
  * The photos packers took of boxes are deleted a year after they were made: each shows a label with a name and an address. Hourly, per tenant in
@@ -43,7 +45,7 @@ async function argued(db: Reader, shipmentIds: readonly string[], now: Date): Pr
 }
 
 /** What a photo's removal asks of its row. */
-const PHOTO = { id: true, companyId: true, recordId: true, status: true, storeAccountId: true, storageKey: true, thumbnailKey: true, legalHold: true, retainUntil: true } as const
+const PHOTO = { id: true, companyId: true, recordId: true, status: true } as const
 const OF_A_BOX = { recordType: 'Shipment', kind: 'PHOTO', floorSiteId: { not: null } } as const
 
 export interface PurgedPhotos {
@@ -89,11 +91,11 @@ async function tryStoreAgain(caller: CommandCaller, now: Date): Promise<number> 
     const { rows, still } = await caller.withClient(async (db: Reader) => {
       const found = await db.storedFile.findMany({ where: { ...OF_A_BOX, status: 'DELETED', deletedAt: { gte: new Date(now.getTime() - TRY_AGAIN_MS) }, ...(after === null ? {} : { id: { gt: after } }) }, select: PHOTO, orderBy: { id: 'asc' }, take: BATCH })
       const taken = await takenPhotos(db, [...new Set(found.map((row) => row.recordId))])
-      const gone = new Set((await db.auditLog.findMany({ where: { recordType: 'StoredFile', recordId: { in: found.map((row) => row.id) }, action: LEFT_STORE }, select: { recordId: true } })).map((row) => row.recordId))
+      const gone = new Set((await db.auditLog.findMany({ where: { recordType: 'StoredFile', recordId: { in: found.map((row) => row.id) }, action: CONTENT_REMOVED }, select: { recordId: true } })).map((row) => row.recordId))
       return { rows: found, still: found.filter((row) => taken.has(row.id) && !gone.has(row.id)) }
     })
     if (rows.length === 0) return left
-    if (still.length > 0) left += await emptyStoreOf(caller, still)
+    if (still.length > 0) left += (await removeContent(processFiles(), caller, still.map((row) => row.id))).left
     after = rows.at(-1)!.id
   }
 }

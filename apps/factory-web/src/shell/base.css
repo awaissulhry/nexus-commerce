@@ -238,6 +238,12 @@ body {
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-bottombar .nds-bottombar-tab.on::before {
   background: transparent;
 }
+/* A tab's name is read whole ("Health surveillance"): two lines when it must, never "Health surveilla…". */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-bottombar .nds-bottombar-lbl {
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+}
 
 /* owr-b-32 (32.1, look S5 W-98 (1), W-6 (4); shared-asks 2026-11-30 12:11 (2)): THE FLOOR'S DONE IN DARK as the design draws it — its dark
    green with white words (prototype css/v2.css:334 `.bigbtn.ok{--t-solid:#047857}` over v2.css:329 `.bigbtn{…border:3px solid

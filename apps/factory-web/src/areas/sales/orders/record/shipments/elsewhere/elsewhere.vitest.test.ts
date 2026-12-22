@@ -204,11 +204,11 @@ describe('Warehouse shows a shipment made elsewhere as it is (no "issue the repl
       // owr-b-22b (B2/B3; brief owr-b-22, the band diet): "Made elsewhere" is no state flag — it left the band's chips; the body's
       // notice names the paper DDT on every tab (and the Documents tab keeps its tag).
       expect(textOf(chipsOf(bandOf(html)))).not.toContain('Made elsewhere')
-      expect(text).toContain('Recorded as made elsewhere: it left with paper DDT n. 123/2026')
+      expect(text).toContain('Recorded as made elsewhere: it left with the paper delivery note 123/2026')
       expect(text).not.toContain('issue the replacement DDT')
       // Documents: the tag, and the DDT card says the paper DDT is the document (no draft, no Issue DDT).
       if (tab === 'documents') {
-        expect(text).toContain('Made elsewhere · DDT 123/2026')
+        expect(text).toContain('Made elsewhere · Delivery note 123/2026')
       }
     }
   })

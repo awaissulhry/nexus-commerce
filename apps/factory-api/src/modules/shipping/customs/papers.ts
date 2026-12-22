@@ -26,6 +26,7 @@ import { officeContextOf } from '../access'
 import { closeAsksInCommand } from '../papers-needed/came'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
+import { partRefused, pieceOnItsWay, type PieceOnItsWay } from '../warehouse-parts/store'
 import { customsFactsOf, needsEori, type CustomsFacts } from './facts'
 
 /**
@@ -68,9 +69,9 @@ function needValues(context: OfficeContext): void {
 
 const DOC_SELECT = { id: true, kind: true, version: true, number: true, language: true, fingerprint: true, fileId: true, createdAt: true } as const
 
-/** The shipment's customs papers, newest version first per kind. */
-export const customsDocumentsOf = (db: CommandTx, shipmentId: string) =>
-  db.generatedDocument.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, kind: { in: [...CUSTOMS_KINDS] } }, select: DOC_SELECT, orderBy: [{ kind: 'asc' }, { version: 'desc' }] })
+/** The customs papers of the shipment, or with `number` those of a piece of it, newest version first per kind (each piece's carry its own number). */
+export const customsDocumentsOf = (db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, number: string = shipment.number) =>
+  db.generatedDocument.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, number, kind: { in: [...CUSTOMS_KINDS] } }, select: DOC_SELECT, orderBy: [{ kind: 'asc' }, { version: 'desc' }] })
 
 type DocRow = Awaited<ReturnType<typeof customsDocumentsOf>>[number]
 
@@ -85,9 +86,9 @@ export const documentView = (row: DocRow, current: boolean) => ({
   current,
 })
 
-/** The newest version of the kind(s), or undefined. */
-async function newestOf(db: CommandTx, shipmentId: string, kinds: readonly CustomsKind[]): Promise<DocRow | undefined> {
-  return (await db.generatedDocument.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, kind: { in: [...kinds] } }, select: DOC_SELECT, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }], take: 1 }))[0]
+/** The newest version of the kind(s) under this number, or undefined. */
+async function newestOf(db: CommandTx, shipmentId: string, number: string, kinds: readonly CustomsKind[]): Promise<DocRow | undefined> {
+  return (await db.generatedDocument.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, number, kind: { in: [...kinds] } }, select: DOC_SELECT, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }], take: 1 }))[0]
 }
 
 const lockPapers = (tx: CommandTx, shipmentId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.customs-papers', ${shipmentId}::uuid), 0))`
@@ -95,6 +96,7 @@ const lockPapers = (tx: CommandTx, shipmentId: string) => tx.$executeRaw`SELECT 
 /** What stops every customs paper of the shipment (the refusal, or null). */
 export function papersHeld(shipment: ShipmentHeader, facts: CustomsFacts): CustomsRefusal | null {
   if (shipment.status === 'CANCELLED') return 'CANCELLED'
+  if (facts.inPieces) return 'IN_PIECES'
   if (facts.destination === null) return 'NO_DESTINATION'
   if (facts.destination !== 'EXPORT') return 'NOT_EXPORT'
   if (needsEori(facts)) return 'NO_EORI'
@@ -128,11 +130,21 @@ export interface PaperBody {
   readonly notes?: string | undefined
 }
 
-/** POST /shipping/shipments/:shipmentId/export/commercial-invoice. */
-export async function makeCommercialInvoice(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PaperBody, idempotencyKey?: string) {
+/** What the paper is about: the whole shipment, or the pieces of it that left our warehouse on their own. */
+async function paperOf(caller: CommandCaller, shipment: ShipmentHeader, partId: string | undefined): Promise<{ readonly facts: CustomsFacts; readonly number: string; readonly piece: PieceOnItsWay | null }> {
+  return caller.withClient(async (db) => {
+    const piece = partId === undefined ? null : await pieceOnItsWay(db, shipment.id, partId)
+    if (partId !== undefined && !piece) throw new NotFoundError('Not found.')
+    if (piece?.takenBack) partRefused('TAKEN_BACK')
+    return { facts: await customsFactsOf(db, shipment, piece ?? undefined), number: piece?.number ?? shipment.number, piece }
+  })
+}
+
+/** POST /shipping/shipments/:shipmentId/export/commercial-invoice, and of some pieces of it (`partId`). */
+export async function makeCommercialInvoice(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PaperBody, idempotencyKey?: string, partId?: string) {
   const { context, shipment } = await customsShipment(caller, shipmentId, SHIPPING_CUSTOMS_MANAGE)
   needValues(context)
-  const facts = await caller.withClient((db) => customsFactsOf(db, shipment))
+  const { facts, number, piece } = await paperOf(caller, shipment, partId)
   const held = papersHeld(shipment, facts)
   if (held) refused(held, heldWords(held, facts))
   const problems = commercialInvoiceProblems(facts)
@@ -143,10 +155,11 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
   const reason: ExportReason = body.reason ?? 'SALE_OF_GOODS'
   if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', message: 'OTHER needs its words.' }])
   const language = body.language ?? facts.language
-  const invoice = await caller.withClient((db) => invoiceReferenceOf(db, shipment.id))
+  // The shipment's declaration names the invoice of the whole; a piece has none of its own.
+  const invoice = piece ? null : await caller.withClient((db) => invoiceReferenceOf(db, shipment.id))
   const references: DocumentReference[] = [...facts.references, ...(invoice ? [{ kind: 'INVOICE' as const, number: invoice.number, date: invoice.date }] : [])]
   const document = commercialInvoiceDocument({
-    number: shipment.number,
+    number,
     date: businessDate(serverClock.now()),
     language,
     currency: facts.currency,
@@ -162,7 +175,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
       reason,
       reasonText: reason === 'OTHER' ? body.reasonText!.trim() : null,
       destinationCountry: facts.country!,
-      packages: facts.parcels.length > 0 ? facts.parcels.length : null,
+      packages: facts.packages,
       grossWeightKg: facts.grossKg && facts.grossKg.greaterThan(0) ? facts.grossKg.toFixed(4) : null,
       netWeightKg: facts.netKg ? facts.netKg.toFixed(4) : null,
       origin: facts.origin,
@@ -170,13 +183,14 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
     },
   })
   const fingerprint = commercialInvoiceFingerprint(document)
-  const newest = await caller.withClient((db) => newestOf(db, shipment.id, ['COMMERCIAL_INVOICE']))
+  const newest = await caller.withClient((db) => newestOf(db, shipment.id, number, ['COMMERCIAL_INVOICE']))
   if (newest && newest.fingerprint === fingerprint && newest.language === language) return { status: 200 as const, document: { ...documentView(newest, true), made: false } }
 
   const composed = composeDocument({ ...document, company, sample: false })
   const pdf = await renderDocumentPdf(composed)
   return storePaper(files, caller, context, shipment, {
     kind: COMMERCIAL_INVOICE_KIND,
+    number,
     fingerprint,
     language,
     layout: composed.layout,
@@ -184,7 +198,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
     pdf,
     commandName: 'shipping.commercialInvoiceMade',
     idempotencyKey,
-    input: { shipmentId, ...body, fingerprint },
+    input: { shipmentId, partId, ...body, fingerprint },
     details: { reason, lines: document.lines.length },
   })
 }
@@ -207,14 +221,15 @@ export function postalChoiceOf(facts: CustomsFacts): { readonly form: PostalForm
   return { form: choice.form, because: [...choice.because], words: choice.because.map((reason) => CN23_BECAUSE_WORDS[reason]) }
 }
 
-/** POST /shipping/shipments/:shipmentId/export/postal-form. */
-export async function makePostalForm(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PostalFormBody, idempotencyKey?: string) {
+/** POST /shipping/shipments/:shipmentId/export/postal-form, and of some pieces of it (`partId`). */
+export async function makePostalForm(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PostalFormBody, idempotencyKey?: string, partId?: string) {
   const { context, shipment } = await customsShipment(caller, shipmentId, SHIPPING_CUSTOMS_MANAGE)
   needValues(context)
-  const facts = await caller.withClient((db) => customsFactsOf(db, shipment))
+  const { facts, number, piece } = await paperOf(caller, shipment, partId)
   const held = papersHeld(shipment, facts)
   if (held) refused(held, heldWords(held, facts))
-  if (facts.unpacked > 0 || facts.parcels.length === 0 || facts.parcels.some((parcel) => parcel.items.length === 0)) refused('NOT_PACKED')
+  // One form is of one parcel: pieces that go in several say nothing of which holds what.
+  if (facts.unpacked > 0 || facts.parcels.length === 0 || facts.packages !== facts.parcels.length || facts.parcels.some((parcel) => parcel.items.length === 0)) refused('NOT_PACKED')
   if (facts.parcels.some((parcel) => parcel.grossKg === null)) refused('NOT_WEIGHED')
   const noMass = [...new Set(facts.parcels.flatMap((parcel) => parcel.items.filter((item) => item.netKg === null).map((item) => item.code)))]
   if (noMass.length > 0) refused('CUSTOMS_DATA', `Every style on a CN 22 or CN 23 needs its net weight: ${noMass.join(', ')}.`)
@@ -225,7 +240,8 @@ export async function makePostalForm(files: FilesRuntime, caller: CommandCaller,
   if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', message: 'OTHER needs its words.' }])
   const language = body.language ?? facts.language
   const company = await companyLegalOf(caller, shipment.companyId)
-  const invoice = await caller.withClient((db) => invoiceReferenceOf(db, shipment.id))
+  // The shipment's declaration names the invoice of the whole; a piece has none of its own.
+  const invoice = piece ? null : await caller.withClient((db) => invoiceReferenceOf(db, shipment.id))
   const parcels: PostalParcel[] = facts.parcels.map((parcel) => ({
     seq: parcel.seq,
     grossKg: parcel.grossKg!.toFixed(4),
@@ -241,36 +257,39 @@ export async function makePostalForm(files: FilesRuntime, caller: CommandCaller,
   const document: PostalFormDocument = {
     form,
     language,
-    number: shipment.number,
+    number,
     date: businessDate(serverClock.now()),
     currency: facts.currency,
     sender: { name: company.tradeName?.trim() || company.legalName, lines: company.address ? [addressLine(company.address, language)] : [], eori: facts.eori },
     addressee: { name: facts.deliverTo?.name ?? facts.party.name, lines: facts.deliverTo ? [addressLine(facts.deliverTo, language)] : facts.party.address ? [addressLine(facts.party.address, language)] : [] },
     reason,
     reasonText: reason === 'OTHER' ? body.reasonText!.trim() : null,
-    invoiceNumber: form === 'CN23' ? (invoice?.number ?? shipment.number) : null,
+    invoiceNumber: form === 'CN23' ? (invoice?.number ?? number) : null,
     comments: form === 'CN23' ? body.comments?.trim() || null : null,
     parcels,
   }
   const fingerprint = postalFormFingerprint(document)
-  const newest = await caller.withClient((db) => newestOf(db, shipment.id, [form]))
+  const newest = await caller.withClient((db) => newestOf(db, shipment.id, number, [form]))
   if (newest && newest.fingerprint === fingerprint && newest.language === language) return { status: 200 as const, document: { ...documentView(newest, true), made: false } }
   const pdf = await renderPostalFormPdf(document)
   return storePaper(files, caller, context, shipment, {
     kind: form,
+    number,
     fingerprint,
     language,
     layout: POSTAL_FORM_LAYOUT[form],
-    fileName: `${form} ${shipment.number.replace(/[\\/]/g, '-')}.pdf`,
+    fileName: `${form} ${number.replace(/[\\/]/g, '-')}.pdf`,
     pdf,
     commandName: 'shipping.postalFormMade',
     idempotencyKey,
-    input: { shipmentId, ...body, form, fingerprint },
+    input: { shipmentId, partId, ...body, form, fingerprint },
     details: { reason, parcels: parcels.length, suggested: choice.form },
   })
 }
 
 interface StoreSpec {
+  /** The shipment's own, or the piece's. */
+  readonly number: string
   readonly kind: CustomsKind
   readonly fingerprint: string
   readonly language: DocumentLanguage
@@ -300,23 +319,24 @@ async function storePaper(files: FilesRuntime, caller: CommandCaller, context: O
   const { result } = await command(caller, { name: spec.commandName, idempotencyKey: spec.idempotencyKey, input: spec.input }, async (tools) => {
     const { tx, audit, emit, now } = tools
     await lockPapers(tx, shipment.id)
-    const last = await newestOf(tx, shipment.id, [spec.kind])
+    const last = await newestOf(tx, shipment.id, spec.number, [spec.kind])
     if (last && last.fingerprint === spec.fingerprint && last.language === spec.language) {
       // Made meanwhile by another press with the same contents: that version stands; the file put above is never named.
       audit({ action: spec.commandName, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { documentId: last.id, kind: spec.kind, version: last.version, unchanged: true } })
       return { status: 200 as const, view: documentView(last, true), made: false }
     }
-    const file = await recordGeneratedFile(tools, prepared, { details: { documentType: spec.kind, number: shipment.number, layout: spec.layout, language: spec.language } })
+    const file = await recordGeneratedFile(tools, prepared, { details: { documentType: spec.kind, number: spec.number, layout: spec.layout, language: spec.language } })
     const id = newId()
-    const version = (last?.version ?? 0) + 1
+    // One count of versions for the shipment, its pieces' papers among them.
+    const version = ((await tx.generatedDocument.aggregate({ where: { recordType: 'Shipment', recordId: shipment.id, kind: spec.kind }, _max: { version: true } }))._max.version ?? 0) + 1
     const row = await tx.generatedDocument.create({
-      data: { id, companyId: shipment.companyId, siteId: shipment.siteId, recordType: 'Shipment', recordId: shipment.id, kind: spec.kind, version, fingerprint: spec.fingerprint, language: spec.language, layout: spec.layout, number: shipment.number, fileId: file.id, createdAt: now, createdById: context.actorId },
+      data: { id, companyId: shipment.companyId, siteId: shipment.siteId, recordType: 'Shipment', recordId: shipment.id, kind: spec.kind, version, fingerprint: spec.fingerprint, language: spec.language, layout: spec.layout, number: spec.number, fileId: file.id, createdAt: now, createdById: context.actorId },
       select: DOC_SELECT,
     })
     audit({ action: spec.commandName, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { documentId: id, kind: spec.kind, version, language: spec.language, layout: spec.layout, fileId: file.id, fingerprint: spec.fingerprint, ...spec.details } })
-    emit(eventFor(customsMade, { subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, kind: spec.kind, documentId: id, version } }))
+    emit(eventFor(customsMade, { subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: spec.number, kind: spec.kind, documentId: id, version } }))
     // Whoever was asked for it has it now.
-    await closeAsksInCommand(tools, { type: 'Shipment', id: shipment.id }, [spec.kind === COMMERCIAL_INVOICE_KIND ? 'CUSTOMS_INVOICE' : 'POSTAL_FORM'], null, spec.commandName)
+    await closeAsksInCommand(tools, { type: 'Shipment', id: shipment.id }, [spec.kind === COMMERCIAL_INVOICE_KIND ? 'CUSTOMS_INVOICE' : 'POSTAL_FORM'], spec.number === shipment.number ? null : spec.number, spec.commandName)
     return { status: 201 as const, view: documentView(row, true), made: true }
   })
   return { status: result.status, document: { ...result.view, made: result.made } }

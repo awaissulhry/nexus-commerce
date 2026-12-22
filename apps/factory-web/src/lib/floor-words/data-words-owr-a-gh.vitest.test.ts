@@ -67,15 +67,18 @@ describe('owr-a-gh-floor-data-labels — on the floor in Urdu', () => {
     const tree: ReactElement = createElement(I18nProvider, { locale: baseLocaleOf(spoken), messages: messagesFor(spoken, FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: spoken }, createElement(view, { model })))
     return renderToString(tree)
   }
-  it('the help page: a standard type in Urdu, a renamed type ("Machine", not the standard "Machine problem") in its own English', () => {
-    const model = helpScreen.cases.find((entry) => entry.id === 'tiles')!.model
+  // Six pictures stand first and say the app's own words; the site's other calls have a row each under "More": there the data's words are read.
+  it('the help page, under "More": a standard type in Urdu, a renamed type ("Another team", not the standard\'s words) in its own English', () => {
+    const tiles = helpScreen.cases.find((entry) => entry.id === 'tiles')!.model
+    const row = (code: string, labelIt: string, labelEn: string) => ({ ...tiles.station!.tiles[0]!, type: { ...tiles.station!.tiles[0]!.type, id: `type-${code.toLowerCase()}`, code, labelIt, labelEn, labelI18n: {} } })
+    const model = { ...tiles, station: { ...tiles.station!, tiles: [...tiles.station!.tiles, row('TEAM_PEOPLE', 'Squadra: più persone oggi', 'Team: more people today'), row('TEAM_OTHER_TEAM', "Un'altra squadra", 'Another team')] } }
     const ur = onFloor('ur', helpScreen.view as ComponentType<{ model: unknown }>, model)
-    expect(ur).toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MATERIAL'])
-    expect(ur).toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MAINTENANCE'])
-    expect(ur).toContain('>Machine<')
+    expect(ur).toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.TEAM_PEOPLE'])
+    expect(ur).toContain('>Another team<')
+    expect(ur).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.TEAM_OTHER_TEAM'])
     const en = onFloor('en', helpScreen.view as ComponentType<{ model: unknown }>, model)
-    expect(en).toContain('Material')
-    expect(en).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MATERIAL'])
+    expect(en).toContain('Team: more people today')
+    expect(en).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.TEAM_PEOPLE'])
   })
 
   // owr-a-gh-floor-words-4 (pin moved, named): the fixed nine's catalogue names now have Urdu too — the floor draws the fixed table until

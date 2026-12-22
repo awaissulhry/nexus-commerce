@@ -1,6 +1,6 @@
 'use client'
 
-import { FilePlus2 } from 'lucide-react'
+import { Eye, FilePlus2 } from 'lucide-react'
 import { Banner, Menu } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { NO_REPORT_REASONS, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
@@ -18,6 +18,7 @@ export interface HurtCallsModel {
   readonly now: string
 }
 export interface HurtCallsActions {
+  readonly onOpen: (call: HurtCall) => void
   readonly onReport: (call: HurtCall) => void
   readonly onNoReport: (call: HurtCall, reason: NoReportReason) => void
   readonly onIsReport: (call: HurtCall, report: HurtCall['reports'][number]) => void
@@ -38,7 +39,8 @@ const placeWords = (call: HurtCall): string | null => call.station?.name ?? call
 
 /**
  * Above the list: somebody called for a person who was hurt, the call is closed, and there is no report of it. Three ways on: make it (the
- * time and the place are filled in), say which report it is already, or say why there is none. Nobody's name stands here.
+ * time and the place are filled in), say which report it is already, or say why there is none. Nobody's name stands here:
+ * who called and what was said opens in its own window, for who may read it.
  */
 export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actions?: HurtCallsActions | undefined }) {
   const t = useWords()
@@ -59,12 +61,18 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
                 <span>{call.site.name}</span>
                 {call.closedByNobody ? <Tag tone="warning">{t('hurtCall.byNobody')}</Tag> : null}
                 {call.calledOff ? <Tag tone="warning">{t('hurtCall.calledOff')}</Tag> : null}
+                {call.takenBack ? <Tag tone="warning">{t('hurtCall.takenBack')}</Tag> : null}
                 {call.came.length > 0 ? <span>{t('hurtCall.came', { people: cameWords(call.came, t, when.time) })}</span> : null}
                 <span>
                   {late ? <Tag tone="danger">{t('hurtCall.late')}</Tag> : null} {t(call.law ? 'hurtCall.dueLaw' : 'hurtCall.dueOwn', { at: when.at(call.dueAt), law: call.law ?? '' })}
                 </span>
               </span>
               <span className="fw-hurtcalls-acts">
+                {call.canOpen ? (
+                  <Button size="sm" variant="quiet" onClick={() => actions?.onOpen(call)}>
+                    <Eye size={14} aria-hidden /> {t('hurtCall.open')}
+                  </Button>
+                ) : null}
                 {call.canReport ? (
                   <Button size="sm" variant="primary" heldReason={waits} onClick={() => actions?.onReport(call)}>
                     <FilePlus2 size={14} aria-hidden /> {t('hurtCall.make')}

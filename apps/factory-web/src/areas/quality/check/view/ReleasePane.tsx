@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { CHECK_NS, eachThing, mayGoWithout, releaseHeldBy, thingKey } from '../model'
+import { CHECK_NS, mayGoWithout, releaseHeldBy } from '../model'
 import { PaneHead, PaneMenu } from './CheckPane'
 import type { OnAction, QualityCheckModel } from './model'
 import { usePeopleWords, WaitLine } from './Outcome'
@@ -51,8 +51,8 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
                   {standing.faults ? <span>{t('passedOver', { words: standing.faults })}</span> : null}
                   {waits.length > 0 || standing.secondPerson ? (
                     <ul className="fw-qc-things">
-                      {eachThing(waits).map((wait) => (
-                        <WaitLine key={thingKey(wait)} wait={wait} prefix={model.prefix} labelAct={model.labelAct} may={model.mayLabel} />
+                      {waits.map((wait) => (
+                        <WaitLine key={wait.code} wait={wait} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
                       ))}
                       {standing.secondPerson ? (
                         <li>

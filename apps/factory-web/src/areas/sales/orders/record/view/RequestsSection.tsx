@@ -1,5 +1,6 @@
 'use client'
 
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton' // N14
 import { createContext, useContext } from 'react' // owr-s2-f3: the page's windows a waiting row opens
 import Link from 'next/link'
@@ -184,7 +185,7 @@ export function WaitingRowItem({ row, order, model, actions, readOnly = false, m
   const approval = row.ref?.type === 'ApprovalRequest' ? ((model.askedOfCustomer?.value ?? []).find((entry) => entry.id === row.ref!.id) ?? null) : null
   const due = approval?.dueAt ? t('changes.onCustomer.due', { date: formatDate(approval.dueAt, { locale }) }) : null
   const words =
-    approval?.question ??
+    (approval?.question ? questionIn(approval.question, locale) : null) ??
     rowWordsOf(row, {
       t,
       kindWords: (kind) => w.t(`parts.request.kind.${kind}`),

@@ -48,8 +48,8 @@
   "scan": {
     "loading": "Looking for the return…",
     "label": "Scan the return",
-    "hint": "The RMA sheet in the box, or the box label.",
-    "where": "Open the parcel at the dock: its RMA number opens the right return."
+    "hint": "The paper in the box, or the label on it.",
+    "where": "A box came back? Open it. Its paper says which order it belongs to."
   },
   "condition": {
     "INTACT": "Box fine",
@@ -185,7 +185,7 @@
     "scanHint": "The label of {code}.",
     "noPlaceBody": "This site has no inspection place: ask the warehouse lead where returns wait.",
     "placed": "The goods are at {code}.",
-    "noLabel": "No label prints from the tablet yet: keep the RMA sheet with the goods."
+    "noLabel": "No label prints from here yet: keep the paper with the goods."
   },
   "done": {
     "title": "Return {number} received",

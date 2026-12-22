@@ -1,5 +1,7 @@
 'use client'
 
+import { printIsNext } from '../before-print/model'
+import { sentByCustomer } from '../overview/linked'
 import { useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
@@ -426,7 +428,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
       </Button>
     ) : step.kind ? (
       // owr-buildc-f5 (row 12; P office.js:71): "The carrier says: delivered" is the design's plain button, every other act its primary.
-      <Button size="sm" variant={step.kind === 'deliver' ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Button size="sm" variant={step.kind === 'deliver' || (step.kind === 'printStart' && !printIsNext(model.beforePrint)) ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
         {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
         {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
@@ -645,7 +647,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
                   {t('record.madeFrom', { number: model.madeFrom.number })}
                 </Link>
               )}
-              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && <Tag tone="neutral">{t('record.typed')}</Tag>}
+              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone="neutral">{t('record.typed')}</Tag>}
               {order.chain.quote &&
                 (model.can.viewQuotes ? (
                   <Link className="fw-so-link fw-so-hint" href={`${model.prefix}/sales/quotes/${order.chain.quote.id}`}>

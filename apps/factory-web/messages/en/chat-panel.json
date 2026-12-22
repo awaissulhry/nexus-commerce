@@ -1,6 +1,8 @@
 {
   "panel": {
-    "label": "Chat"
+    "label": "Chat",
+    "pick": "Pick a chat",
+    "facts": "The order"
   },
   "office": {
     "close": "Close the chat",
@@ -45,7 +47,9 @@
     },
     "none": "No chat here.",
     "failed": "The chats could not be read.",
-    "newGroup": "New group"
+    "newGroup": "New group",
+    "big": "Big: the list, the chat and the order side by side",
+    "small": "Small: beside the page"
   },
   "row": {
     "noMessage": "No message yet",

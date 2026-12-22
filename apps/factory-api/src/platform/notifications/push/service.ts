@@ -1,22 +1,26 @@
+import type { CommandCaller } from '../../../core/command'
 import { readFactoryVariables } from '../../../env'
+import { processGateway } from '../../gateway/service'
+import { officeQuietNow, type OfficeQuiet } from './quiet'
+import { gatewayPushTransport } from './transport'
 import { vapidProblem, type PushRequest, type VapidKeys } from './web-push'
 
 /**
  * The process's push runtime (B-W2b-385; PLT-140): the server's VAPID keys (the environment's secrets, never a table) and the
  * transport that hands a request to the push service.
  *
- * Every outside call of the factory goes through the gateway (platform/gateway: account, rate limit, circuit, one
- * IntegrationCall row), and the gateway needs an IntegrationAccount of the provider — there is no Web Push provider yet
- * (IntegrationProvider has no WEB_PUSH: a schema need named in this step's notes). So push runs on the FAKE push service only:
- * locally and in tests a mailbox in memory that records each request exactly as the push service would get it (encrypted,
- * signed) and answers 201, or what a test tells it; in staging and production there is no transport and push says it is not
- * connected yet (`available` false with why: nothing pretends to reach a phone). The real transport is an adapter
- * (src/adapters/web-push) behind the gateway once the provider exists; the requests are already made for it (web-push.ts).
+ *   staging, production   ./transport.ts: every push one gateway call of the tenant's WEB_PUSH account (adapters/web-push), so it has
+ *                         its limits, its kill switch and its line in the ledger. Without the three FACTORY_VAPID_… values nothing is
+ *                         sent, and push says that it is not switched on (`unavailable`): nothing pretends to reach a phone.
+ *   local, test           the FAKE push service: a mailbox in memory that records each request exactly as the push service would get
+ *                         it (encrypted, signed) and answers 201, or what a test tells it. No message leaves the machine.
+ *
+ * The office's phones are quiet at night and on days off (`quiet`, ./quiet.ts).
  */
 
 export interface PushTransport {
-  /** Hands one request to the push service; the HTTP status it answered. */
-  send(request: PushRequest): Promise<number>
+  /** Hands one request to the push service, for the tenant of `from`; the HTTP status it answered, 0: not reached. */
+  send(request: PushRequest, from: CommandCaller): Promise<number>
 }
 
 /** The FAKE push service (local and test only): every request kept in memory; answers 201 unless told otherwise per endpoint. */
@@ -42,12 +46,17 @@ export interface PushRuntime {
   readonly transport: PushTransport | null
   /** Why push cannot be used here, in words; null: it can. */
   readonly unavailable: string | null
+  /** Is the phone of an office person of this company left alone now (night, a day off)? */
+  readonly quiet: OfficeQuiet
 }
 
-export function createPushRuntime(options: { readonly vapid: VapidKeys | null; readonly transport: PushTransport | null }): PushRuntime {
-  const keyProblem = options.vapid ? vapidProblem(options.vapid) : 'Push needs the server’s VAPID keys (FACTORY_VAPID_PUBLIC_KEY, FACTORY_VAPID_PRIVATE_KEY, FACTORY_VAPID_SUBJECT).'
-  const unavailable = keyProblem ?? (options.transport ? null : 'Push to phones is not connected yet: the push service account comes with a later step.')
-  return Object.freeze({ vapid: keyProblem ? null : options.vapid, transport: options.transport, unavailable })
+/** Only tests leave the quiet hours out (they run at any hour of the day). */
+const NEVER_QUIET: OfficeQuiet = async () => false
+
+export function createPushRuntime(options: { readonly vapid: VapidKeys | null; readonly transport: PushTransport | null; readonly quiet?: OfficeQuiet }): PushRuntime {
+  const keyProblem = options.vapid ? vapidProblem(options.vapid) : 'Notices and alarms on phones are not switched on yet: the server has no keys for them (FACTORY_VAPID_PUBLIC_KEY, FACTORY_VAPID_PRIVATE_KEY, FACTORY_VAPID_SUBJECT).'
+  const unavailable = keyProblem ?? (options.transport ? null : 'Notices and alarms on phones are not switched on yet: this server has no way to the push services.')
+  return Object.freeze({ vapid: keyProblem ? null : options.vapid, transport: options.transport, unavailable, quiet: options.quiet ?? NEVER_QUIET })
 }
 
 let configured: PushRuntime | undefined
@@ -70,7 +79,7 @@ export function processPush(): PushRuntime {
     const env = readFactoryVariables()
     const local = env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test'
     const vapid = env.FACTORY_VAPID_PUBLIC_KEY && env.FACTORY_VAPID_PRIVATE_KEY && env.FACTORY_VAPID_SUBJECT ? { publicKey: env.FACTORY_VAPID_PUBLIC_KEY, privateKey: env.FACTORY_VAPID_PRIVATE_KEY, subject: env.FACTORY_VAPID_SUBJECT } : null
-    fromEnv = createPushRuntime({ vapid, transport: local ? new FakePushService() : null })
+    fromEnv = createPushRuntime({ vapid, transport: local ? new FakePushService() : gatewayPushTransport({ gateway: processGateway }), quiet: officeQuietNow })
   }
   return fromEnv
 }

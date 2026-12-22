@@ -71,7 +71,8 @@
     "add": "Add a cost…",
     "goal": "Goal…",
     "whole": "Everything about it",
-    "wholeNote": "From the quote to now, each line, each work order, its papers"
+    "wholeNote": "From the quote to now, each line, each work order, its papers",
+    "notBooked": "{number} is finished, but nothing is booked for: {parts}."
   },
   "add": {
     "title": "Add a cost to {number}",

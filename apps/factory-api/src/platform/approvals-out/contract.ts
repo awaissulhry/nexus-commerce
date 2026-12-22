@@ -87,6 +87,8 @@ export const askContract = defineContract({
     dueAt: instant().optional(),
     fileIds: z.array(id()).max(APPROVAL_LIMITS.files).optional(),
     send: z.boolean(),
+    /** A factory designer's word to the office beside the design they give it (the designer's wall): the customer never reads it; anybody else's is left out. */
+    officeNote: z.string().trim().max(500).optional(),
     language: locale.optional(),
     /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
     sendOutside: z.boolean().optional(),
@@ -100,7 +102,7 @@ export const askContract = defineContract({
       url: z.string().nullable(),
       delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable(),
       /** The designer's wall: the office note that carries the finished design, and how many office people are told. */
-      withOffice: output({ messageId: id(), told: z.number().int() }).optional(),
+      withOffice: output({ messageId: id(), told: z.number().int(), /** What waits, and its version: "take it back" until the office answered. */ passId: id(), version: z.number().int() }).optional(),
     }),
   },
 })

@@ -1,0 +1,149 @@
+// The alarm on a phone that sleeps (apps/factory-api modules/production/calls/phone-ring and platform/auth/floor/alarm): a call for help
+// reaches the phones of the people who must come also when the page is closed and the screen is off (Web Push).
+//
+//   PhoneAlarm   one person's own enrolled phone (Device.mode PHONE): can it ring, and when not, why not. Its push address and its
+//                keys (sealed as a SecretValue of purpose `notifications.push`) stand here only while the alarm is on.
+//   CallAlarm    the alarm of one call for help: how many times it rang, when it rings again, and why it stopped.
+//   CallRing     one phone that this alarm was sent to: what the push service answered, and when the phone said that it showed it.
+//
+// An office person's phone is a PushSubscription (notify-depth.prisma), rung by the same alarm.
+//
+// WHEN a floor phone rings is never written here: it is asked at that moment (the person is at work in it: signed in in this shift,
+// also when the site's idle minutes signed them out, and they did not sign out themselves; the phone is not taken away; the person did not
+// leave). So the alarm ends with the shift, with a sign-out and with the phone, whatever else happens.
+//
+// Read and written by the office's role only, in the tenant's system context; the floor's role and the brands read and write nothing
+// here. No figure about a person is made of it (Statuto dei Lavoratori art. 4): it says which phone was told of a call, never how fast
+// somebody came. The hand-written migration …_phone_alarm_guards holds the rules Prisma does not model.
+
+/// Can this phone ring?
+enum PhoneAlarmState {
+  /// Its person turned the alarm on; its push address and its sealed keys are here.
+  ON
+  /// Not turned on yet, or turned off by its person.
+  OFF
+  /// The phone's own settings refuse notifications of the page.
+  BLOCKED
+  /// An iPhone: the page must stand on the home screen first.
+  NEEDS_HOME_SCREEN
+  /// The phone's browser cannot do it.
+  NOT_SUPPORTED
+  /// It was on, and the push service says that this address is gone.
+  LOST
+}
+
+model PhoneAlarm {
+  id           String          @id @db.Uuid
+  tenantId     String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId       String          @db.Uuid
+  /// The enrolled phone: one row for each. Never changes.
+  deviceId     String          @db.Uuid
+  /// Whose phone it was when it last told its state; the alarm is theirs only (another person turns it on anew).
+  workerId     String          @db.Uuid
+  state        PhoneAlarmState
+  /// The push service's address of this phone (https) and its sealed keys: both exactly while it is ON.
+  endpoint     String?
+  keysSecretId String?         @db.Uuid
+  turnedOnAt   DateTime?       @db.Timestamptz(3)
+  /// The fingerprint of the server's own push key when this address was made (never a key): another key now, and the phone cannot ring until
+  /// its page was opened once.
+  keyPrint     String?
+  /// Its person said no: turned off, or "do not ask again". The step never comes by itself again; they turn it on themselves.
+  declinedAt   DateTime?       @db.Timestamptz(3)
+  /// The last ring the push service took, the last one it refused or that did not reach it, and the last one the phone said it showed.
+  lastSentAt   DateTime?       @db.Timestamptz(3)
+  lastFailedAt DateTime?       @db.Timestamptz(3)
+  lastShownAt  DateTime?       @db.Timestamptz(3)
+  /// When the phone last told its state.
+  reportedAt   DateTime        @db.Timestamptz(3)
+  version      Int             @default(1)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+
+  device Device       @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  worker Worker       @relation(fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  keys   SecretValue? @relation(fields: [tenantId, keysSecretId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  rings  CallRing[]
+
+  @@unique([tenantId, siteId, deviceId])
+  // One phone per sealed secret.
+  @@unique([tenantId, keysSecretId])
+  // The target of the rings' reference.
+  @@unique([tenantId, siteId, id])
+  // The site's phones of these people.
+  @@index([tenantId, siteId, workerId])
+}
+
+/// Why an alarm is quiet. (One that rang as often as it may is not: nobody came, and it is silenced when somebody does.)
+enum CallAlarmEnd {
+  /// Somebody said "I am coming".
+  COMING
+  SOLVED
+  /// Taken back by who called, or by the office.
+  CANCELLED
+}
+
+model CallAlarm {
+  id          String        @id @db.Uuid
+  tenantId    String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId      String        @db.Uuid
+  /// The call it rings for: one alarm for each. Never changes.
+  callId      String        @db.Uuid
+  startedAt   DateTime      @db.Timestamptz(3)
+  /// How many times it rang so far, and the last time.
+  rounds      Int           @default(0)
+  lastRoundAt DateTime?     @db.Timestamptz(3)
+  /// When it rings again by itself (a person hurt, while nobody comes); null: not by itself.
+  nextRoundAt DateTime?     @db.Timestamptz(3)
+  /// Quiet since then, and why; cleared when it rings anew.
+  endedAt     DateTime?     @db.Timestamptz(3)
+  endReason   CallAlarmEnd?
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  call  HelpCall   @relation(fields: [tenantId, siteId, callId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  rings CallRing[]
+
+  @@unique([tenantId, siteId, callId])
+  // The target of the rings' reference.
+  @@unique([tenantId, siteId, id])
+  // What rings again now.
+  @@index([tenantId, nextRoundAt])
+}
+
+/// What the push service answered to the last ring it was asked for.
+enum CallRingOutcome {
+  /// It took it. That is not yet "the phone rang": `shownAt` is.
+  SENT
+  /// It does not know this phone any more.
+  GONE
+  /// It did not take it, or was not reached.
+  FAILED
+}
+
+model CallRing {
+  id                 String          @id @db.Uuid
+  tenantId           String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId             String          @db.Uuid
+  alarmId            String          @db.Uuid
+  /// The phone of a person of the floor, or the device of an office person: exactly one of them. Never changes.
+  phoneAlarmId       String?         @db.Uuid
+  pushSubscriptionId String?         @db.Uuid
+  rounds             Int             @default(1)
+  outcome            CallRingOutcome
+  lastSentAt         DateTime?       @db.Timestamptz(3)
+  /// The first time the phone itself said that it showed the call. Set once.
+  shownAt            DateTime?       @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+
+  alarm            CallAlarm         @relation(fields: [tenantId, siteId, alarmId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and siteId.
+  phoneAlarm       PhoneAlarm?       @relation(fields: [tenantId, siteId, phoneAlarmId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  pushSubscription PushSubscription? @relation(fields: [tenantId, pushSubscriptionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One row for each phone and alarm.
+  @@unique([tenantId, alarmId, phoneAlarmId])
+  @@unique([tenantId, alarmId, pushSubscriptionId])
+}

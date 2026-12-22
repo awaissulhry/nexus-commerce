@@ -6,8 +6,8 @@
   "done": {
     "left_one": "{numbers} è partita. Il cliente lo sa tra 10 secondi.",
     "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
-    "undone_one": "{numbers} è di nuovo qui. Aspetta l'autista.",
-    "undone_other": "{numbers} sono di nuovo qui. Aspettano l'autista.",
+    "undone_one": "{numbers} è di nuovo qui. Aspetta di partire.",
+    "undone_other": "{numbers} sono di nuovo qui. Aspettano di partire.",
     "onTheWay": "{number} è di nuovo in viaggio."
   },
   "undo": {
@@ -38,7 +38,8 @@
     "ready": {
       "driver": "L'autista non l'ha presa",
       "wrong": "È stata segnata la scatola sbagliata",
-      "more": "Deve entrare ancora un pezzo"
+      "more": "Deve entrare ancora un pezzo",
+      "customer": "Non l’hanno ritirata"
     },
     "titleArrived": "{number} non è arrivata?",
     "subArrived": "È segnata come arrivata",
@@ -72,5 +73,26 @@
   "papers": {
     "title": "{number} non può ancora partire",
     "text": "Manca un documento di legge."
+  },
+  "unpaid": {
+    "title": "Un pagamento è ancora aperto",
+    "sub_one": "Era dovuto prima della partenza",
+    "sub_other": "Era dovuto prima della partenza di queste {count}",
+    "of": "{customer}: {numbers}",
+    "what": "La storia ricorda che sono partite lo stesso, con il tuo nome.",
+    "go_one": "È partita lo stesso",
+    "go_other": "Tutte e {count} sono partite lo stesso"
+  },
+  "took": {
+    "title": "Chi l’ha ritirata?",
+    "name": "Nome",
+    "nameFirst": "Scrivi chi l’ha ritirata.",
+    "plate": "Targa del veicolo",
+    "plateHint": "Puoi lasciarla vuota",
+    "plateWrong": "Scrivi la targa solo con lettere e numeri.",
+    "later": "Il documento di trasporto firmato: aggiungilo alla spedizione quando ce l’hai.",
+    "reason": "Consegnata al cliente; il documento firmato arriva dopo",
+    "go_one": "L’hanno ritirata",
+    "go_other": "Le hanno ritirate tutte e {count}"
   }
 }

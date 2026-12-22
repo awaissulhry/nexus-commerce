@@ -41,7 +41,7 @@
 }
 
 .fw-pd-linkish:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 

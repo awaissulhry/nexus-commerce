@@ -165,7 +165,7 @@
   cursor: pointer;
 }
 .fw-rgr-photobtn:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 
@@ -196,7 +196,7 @@
   cursor: pointer;
 }
 .fw-rgr-same-btn:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-rgr-differ {
@@ -520,7 +520,7 @@
 }
 .fw-rgr-edit:focus-visible,
 .fw-rgr-held:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-rgr-card .fw-prs-fprice {

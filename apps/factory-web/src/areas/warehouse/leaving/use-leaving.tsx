@@ -20,15 +20,19 @@ import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
+import { recordCollection } from '../shipments/collection/api'
+import { UnpaidWindow } from './view/UnpaidWindow'
+import { WhoTookWindow, type WhoTook } from './view/WhoTookWindow'
 import '../pack-window/pack-window.css'
-import { BACK_STOPS, backLines, LEAVING_NS, numbers, oldNotes, passedWith, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Passed, type Stopped } from './model'
+import { answerFor, BACK_STOPS, backLines, LEAVING_NS, nextQuestion, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, warningsOf, WHO_TOOK, WHY, whyHeld, type LeavingRow, type Passed, type Stopped, type Waiting } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
  * The message carries Undo (who may take it back); later the same way stands in the row's menu, "Take back…", with a word why.
  *
  *   one whose note says another day than today asks first: a new note, and it left (the first choice), or the old one goes with it
- *   one that a warning stops asks it, each stop with its own yes · one that a law paper stops says which, with the way to it · of several, those
+ *   what a warning stops is asked once for all of the press, after those that may go have gone: open payments in one window (whose, one
+ *   press), who took the goods a customer fetches in one, every other stop with its own yes · one that a law paper stops says which, with the way to it · of several, those
  *   that go are gone and the message names those that stay
  */
 export interface Leaving {
@@ -67,6 +71,20 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
   }
 }
 
+/** One of a press, with what the person passed for it. */
+interface Going {
+  readonly row: LeavingRow
+  readonly passed: Passed
+}
+const going = (row: LeavingRow): Going => ({ row, passed: {} })
+/** What became of the press so far: gone, stays with why, still waits for an answer. */
+interface Before {
+  readonly gone: readonly LeavingRow[]
+  readonly stays: readonly { readonly row: LeavingRow; readonly stopped: Stopped }[]
+  readonly waiting: readonly Waiting[]
+}
+const NOTHING_YET: Before = { gone: [], stays: [], waiting: [] }
+
 /** Every new note went to a printer, or none was made: there is nothing to open. */
 class NoPaper extends Error {}
 
@@ -82,7 +100,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
-  const [ask, setAsk] = useState<{ readonly row: LeavingRow; readonly stopped: Extract<Stopped, { kind: 'ask' }>; readonly passed: Passed; readonly gone: readonly LeavingRow[]; readonly rest: readonly LeavingRow[]; readonly fresh: boolean } | null>(null)
+  /** What is asked now (`items`), what is asked after it, and what became of the others of the same press. */
+  const [ask, setAsk] = useState<({ readonly fresh: boolean; readonly before: Before } & NonNullable<ReturnType<typeof nextQuestion>>) | null>(null)
   const [old, setOld] = useState<{ readonly rows: readonly LeavingRow[]; readonly prints: boolean } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
   const [why, setWhy] = useState('')
@@ -93,15 +112,15 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
 
   /** `fresh`: a note of another day is annulled and made again with the press. The answer: the shipments whose new note must still open as a PDF. */
-  const run = async (rows: readonly LeavingRow[], first: Passed = {}, before: readonly LeavingRow[] = [], fresh = false): Promise<string[]> => {
+  const run = async (rows: readonly Going[], before: Before, fresh: boolean): Promise<string[]> => {
     setBusy(true)
-    const gone = [...before]
+    const gone = [...before.gone]
+    const stays = [...before.stays]
+    const waiting = [...before.waiting]
     const open: string[] = []
-    const stays: { readonly row: LeavingRow; readonly stopped: Stopped }[] = []
     try {
-      for (const [index, row] of rows.entries()) {
+      for (const { row, passed } of rows) {
         try {
-          const passed = index === 0 ? first : {}
           if (fresh && row.noteDay) {
             const made = await finishPack(api, row.id, row.version, { leaves: true, newNote: true, ...passed }, newIdempotencyKey())
             if (made.left && made.note.id !== null && !made.note.printed) open.push(row.id)
@@ -113,18 +132,22 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
           }
         } catch (error) {
           const stopped = stoppedOf(error)
-          // Asked at once; the ones after it go on after the answer.
-          if (stopped.kind === 'ask') {
-            setAsk({ row, stopped, passed: index === 0 ? first : {}, gone, rest: rows.slice(index + 1), fresh })
-            return open
-          }
-          stays.push({ row, stopped })
+          if (stopped.kind === 'ask') waiting.push({ row, stopped, passed })
+          else stays.push({ row, stopped })
         }
       }
     } finally {
       setBusy(false)
       onDone()
     }
+    // Asked once for all that wait for the same answer; the message comes after the last one.
+    const next = nextQuestion(waiting)
+    if (next) setAsk({ ...next, fresh, before: { gone, stays, waiting: next.later } })
+    else end({ gone, stays })
+    return open
+  }
+  /** What left says so, with Undo; what stays says why. */
+  const end = ({ gone, stays }: Pick<Before, 'gone' | 'stays'>) => {
     setAsk(null)
     said(gone)
     // The first one that waits for a paper of the law opens it, with who makes it; the others are named.
@@ -134,17 +157,34 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       if (row === paper) continue
       toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
     }
-    return open
   }
   /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
-  const press = (rows: readonly LeavingRow[], first: Passed, before: readonly LeavingRow[], fresh: boolean) => {
-    if (!fresh || old?.prints) return void run(rows, first, before, fresh)
+  const press = (rows: readonly Going[], before: Before, fresh: boolean) => {
+    if (!fresh || old?.prints) return void run(rows, before, fresh)
     openPdfWhenMade(async () => {
-      const ids = await run(rows, first, before, fresh)
+      const ids = await run(rows, before, fresh)
       if (ids.length === 0) throw new NoPaper()
       return papersOf(api, ids)
     }, 'delivery-notes.pdf').catch((error: unknown) => (error instanceof NoPaper ? undefined : toast(t('note.notOpened'), 'danger')))
   }
+  /** Who took the goods is kept on each of them, then they leave; the note they signed is still to come, and the history says so. */
+  const whoTook = async (who: WhoTook) => {
+    if (!ask) return
+    setBusy(true)
+    const items: Going[] = []
+    const stays = [...ask.before.stays]
+    for (const item of ask.items) {
+      try {
+        const kept = await recordCollection(api, item.row.id, { version: item.row.version, collectedByName: who.name, ...(who.plate ? { vehiclePlate: who.plate } : {}) }, newIdempotencyKey())
+        items.push({ row: { ...item.row, version: kept.shipment.version }, passed: kept.missing.length === 0 ? item.passed : answerFor(item, { reason: t('took.reason'), codes: [WHO_TOOK] }) })
+      } catch (error) {
+        stays.push({ row: item.row, stopped: stoppedOf(error) })
+      }
+    }
+    press(items, { ...ask.before, stays }, ask.fresh)
+  }
+  /** What went is gone and says so; what was asked about stays. */
+  const notNow = () => (busy ? undefined : ask ? end(ask.before) : undefined)
   const askOldNotes = (rows: readonly LeavingRow[]) => {
     setOld({ rows, prints: false })
     readPack(api, oldNotes(rows)[0]!.id).then((facts) => setOld((now) => (now?.rows === rows ? { rows, prints: printsItself(facts) } : now)), () => undefined)
@@ -184,22 +224,24 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const stop = door ? (!door.offered ? t('back.notOffered') : code && (BACK_STOPS as readonly string[]).includes(code) ? t(`back.stop.${code}`) : door.held) : null
 
   return {
-    left: (rows) => (rows.length === 0 || busy ? undefined : oldNotes(rows).length > 0 ? askOldNotes(rows) : void run(rows)),
+    left: (rows) => (rows.length === 0 || busy ? undefined : oldNotes(rows).length > 0 ? askOldNotes(rows) : void run(rows.map(going), NOTHING_YET, false)),
     takeBack: openBack,
     busy,
     mayTakeBack,
     mayTakeBackArrival,
     windows: (
       <>
+        {ask?.question === 'WHO_TOOK' ? <WhoTookWindow rows={ask.items.map(({ row }) => row)} busy={busy} onClose={notNow} onGo={(who) => void whoTook(who)} /> : null}
+        {ask?.question === 'UNPAID' ? (
+          <UnpaidWindow rows={ask.items.map(({ row }) => row)} busy={busy} onClose={notNow} onGo={() => press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, { reason: '', codes: [] }) })), ask.before, ask.fresh)} />
+        ) : null}
         <DoItAnywayWindow
-          open={ask !== null}
-          onClose={() => {
-            // What went is gone and says so; the one that was asked stays, and those after it too.
-            if (ask) said(ask.gone)
-            setAsk(null)
-          }}
-          warnings={ask?.stopped.warnings ?? []}
-          act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press([ask.row, ...ask.rest], passedWith(ask.stopped, override, ask.passed), ask.gone, ask.fresh) : undefined) }}
+          // A question of its own starts empty: no answer of the one before stands in it.
+          key={ask ? ask.items.map(({ row, passed }) => `${row.id}.${row.version}.${passed.override?.codes.length ?? 0}`).join() : 'none'}
+          open={ask?.question === 'OTHER'}
+          onClose={notNow}
+          warnings={ask?.question === 'OTHER' ? warningsOf(ask.items) : []}
+          act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, override) })), ask.before, ask.fresh) : undefined) }}
         />
         {papersOfRow && ask === null && old === null ? (
           <WindowShell open onClose={() => setPapersOfRow(null)} icon={FileWarning} tone="yellow" title={t('papers.title', { number: papersOfRow.number })} subtitle={t('papers.text')}>
@@ -213,7 +255,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             busy={busy}
             onClose={() => setOld(null)}
             onGo={(fresh) => {
-              press(old.rows, {}, [], fresh)
+              press(old.rows.map(going), NOTHING_YET, fresh)
               setOld(null)
             }}
           />
@@ -238,16 +280,16 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
               ) : null}
               {stop ? null : (
                 <>
-                  <Field label={t('back.why')} hint={t('back.whyHint')}>
-                    <Textarea rows={2} maxLength={WHY.max} value={why} onChange={(event) => setWhy(event.target.value)} />
-                  </Field>
                   <span className="fw-leaving-chips">
-                    {(['driver', 'wrong', 'more'] as const).map((key) => (
+                    {([fetched ? 'customer' : 'driver', 'wrong', 'more'] as const).map((key) => (
                       <FilterChip key={key} pressed={why === t(`back.ready.${key}`)} onClick={() => setWhy(t(`back.ready.${key}`))}>
                         {t(`back.ready.${key}`)}
                       </FilterChip>
                     ))}
                   </span>
+                  <Field label={t('back.why')} hint={t('back.whyHint')}>
+                    <Textarea rows={2} maxLength={WHY.max} value={why} onChange={(event) => setWhy(event.target.value)} />
+                  </Field>
                 </>
               )}
               {problem ? <Banner tone="danger" title={problem} /> : null}

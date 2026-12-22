@@ -11,8 +11,8 @@ const read = (path: string) => readFileSync(join(here, path), 'utf8')
 
 describe('gh-s1-desk', () => {
   it('E6: a design request, a floor ask or an order event moves the desk; other events do not', () => {
-    expect(DESK_EVENTS).toEqual(['approval_request.', 'help_call.', 'sales_order.'])
-    for (const type of ['approval_request.answered', 'approval_request.asked', 'help_call.raised', 'help_call.answered', 'sales_order.confirmed']) expect(movesDesk(type), type).toBe(true)
+    expect(DESK_EVENTS).toEqual(['approval_request.', 'help_call.', 'sales_order.', 'thread.designer_'])
+    for (const type of ['approval_request.answered', 'approval_request.asked', 'help_call.raised', 'help_call.answered', 'sales_order.confirmed', 'thread.designer_answered']) expect(movesDesk(type), type).toBe(true)
     for (const type of ['invoice.issued', 'thread.message_posted', 'workorder.released', 'approval.rule_changed']) expect(movesDesk(type), type).toBe(false)
   })
 

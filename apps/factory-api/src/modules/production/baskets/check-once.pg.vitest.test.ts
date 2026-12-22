@@ -17,11 +17,15 @@ import { seed as seedQuality } from '../../../../../../packages/factory-db/seed/
 import { seedDepartmentId } from '../../../../../../packages/factory-db/seed/product'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
+import { ruleContext } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { RELEASE_WAIT_RULES } from '../../quality/final/notices'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
 
 /**
@@ -72,6 +76,9 @@ const SESSIONS: Record<string, SessionContext> = {
   sew1: floor(A.sew1),
   pack: floor(A.pack),
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
+  // Who keeps the papers, with their own Today; the same for another customer only.
+  keeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'])]), companyId: A.companyA } as SessionContext,
+  otherKeeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'], [newId()])]), companyId: A.companyA } as SessionContext,
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
@@ -411,7 +418,52 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect([still.status, checksOf(still.body.error)]).toEqual([409, ['DOCUMENTS']])
 
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.papers.id]))[0]!.r
-    for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
+    // The window that adds them asks exactly what this release waits for: both papers, in both languages of the label, for the order's revision.
+    const asks = `/compliance/papers-to-add?styleId=${A.style}&workOrderId=${WO.papers.id}`
+    const both = [
+      { kind: 'DECLARATION_OF_CONFORMITY', needed: ['it', 'en'], choices: [] },
+      { kind: 'USER_INFORMATION', needed: ['it', 'en'], choices: [] },
+    ]
+    expect(await ok('keeper', 'GET', asks)).toMatchObject({ style: { id: A.style }, revision: { id: revisionId }, papers: both, mayAdd: true })
+    // From the bell or Today, without the order: the one whose pieces wait.
+    expect((await ok('keeper', 'GET', `/compliance/papers-to-add?styleId=${A.style}`)).papers).toEqual(both)
+    expect((await call('viewer', 'GET', asks)).statusCode).toBe(403)
+    // Today of who adds them says it, with the basket that lies still; of nobody else.
+    const today = async (session: string) => ((await ok(session, 'GET', '/home/today?kind=PAPER_MISSING')).items as Json[]).map((item) => [item.record.id, item.words.sentence.key, item.words.blocks.params.baskets])
+    expect(await today('keeper')).toEqual([[A.style, 'PAPER_MISSING.BOTH', basket.code]])
+    expect(await today('otherKeeper')).toEqual([])
+    // The bell names the papers and opens Quality check at the basket; who does not work there gets the window itself.
+    const [told] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.release_waits' AND subject = $1`, [answer.inspection.id])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    const drafts = async (permissions: Permission[]) =>
+      system.withClient((client) =>
+        client.$transaction((tx) => RELEASE_WAIT_RULES[0]!.drafts({ ...ruleContext(tx, A.tenant, new Date()), people: async () => [A.brand], reader: async () => ({ actor: { audience: 'office', tenantId: A.tenant, userId: A.brand, grants: [grant(permissions)] } }) } as never, told!.payload)),
+      )
+    expect(await drafts(['home.view', 'compliance.declarations.manage', 'quality.inspections.view'])).toEqual([expect.objectContaining({ messageKey: 'notifications.quality.releaseBothPapers', anchor: `basket-check:${basket.id}`, record: expect.objectContaining({ label: basket.code }) })])
+    expect(await drafts(['home.view', 'compliance.declarations.manage'])).toEqual([expect.objectContaining({ anchor: `add-paper:${A.style}` })])
+    expect(await drafts(['home.view'])).toEqual([])
+
+    // An older check of the same product that waits for something else (a second person, an undone press) does not hide it.
+    const elsewhere = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "Inspection" SELECT (jsonb_populate_record(NULL::"Inspection", to_jsonb(i) || jsonb_build_object('id', '${elsewhere}', 'number', 'MADE-UP-OLD', 'workOrderId', '${WO.floor.id}', 'bundleId', '${BASKETS.floor[0]!.id}', 'decidedAt', now() - interval '9 days'))).* FROM "Inspection" i WHERE i.id = '${answer.inspection.id}';
+      END $$`)
+    expect((await ok('keeper', 'GET', `/compliance/papers-to-add?styleId=${A.style}`)).papers).toEqual(both)
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "Inspection" WHERE id = '${elsewhere}'; END $$`)
+    // The bell rings until the last paper is in, then it is over; the release ends every one of this check.
+    const bell = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "Notification" (id, "tenantId", "userId", category, "eventId", "eventType", "recordType", "recordId", "recordLabel", "messageKey", params, "updatedAt")
+      VALUES ('${bell}', '${A.tenant}', '${A.brand}', 'ASSIGNMENT', gen_random_uuid(), 'quality.release_waits', 'Inspection', '${answer.inspection.id}', '${basket.code}', 'notifications.quality.releaseBothPapers', '{}', now());
+      END $$`)
+    const over = (payload: Json) => system.withClient((client) => client.$transaction((tx) => RELEASE_WAIT_RULES[1]!.settles!(ruleContext(tx, A.tenant, new Date()), payload)))
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
+    expect(await over({ styleId: A.style })).toEqual([])
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'en')
+    expect(await over({ styleId: A.style })).toEqual([bell])
+    expect(await over({ inspectionId: answer.inspection.id })).toEqual([bell])
+    expect((await ok('keeper', 'GET', asks)).papers).toEqual([])
+    expect(await today('keeper')).toEqual([])
     expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })
     const released = await pressBench(basket)
     expect(released).toMatchObject({ released: true, resumed: true, waits: [], inspection: { id: answer.inspection.id }, labels: { printed: 1 } })

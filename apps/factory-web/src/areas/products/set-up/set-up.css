@@ -81,7 +81,7 @@
 .fw-su-chip:focus-visible,
 .fw-su-colour:focus-visible,
 .fw-su-kinds button:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-su-chips {

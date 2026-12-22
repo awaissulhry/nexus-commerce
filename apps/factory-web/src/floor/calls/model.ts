@@ -88,8 +88,24 @@ export function pressCard(cards: Cards, call: Pick<CallForMe, 'id' | 'group' | '
   }
 }
 
+/**
+ * Did a press do nothing only because the buttons stand there since this very moment? Then the card says "Press once more" in the same place:
+ * a press is never thrown away in silence, or somebody runs while everybody else is still being called.
+ */
+export const pressedTooSoon = (cards: Cards, callId: string, now: number): boolean => {
+  const card = cards[callId]
+  return card !== undefined && !card.saving && now - card.at < PRESS_PAUSE_MS
+}
+
 /** The card's buttons stand on the screen since now: the pause counts from here, however late the answer came. */
 export const drawnCard = (cards: Cards, callId: string, now: number): Cards => ({ ...cards, [callId]: { stage: cards[callId]?.stage ?? null, saving: cards[callId]?.saving ?? false, at: now } })
+
+/**
+ * The same for the call whose notice was touched, while nothing of it was pressed yet: its person came for this very button, so their first
+ * press counts at once, however often the page is drawn. A press that is thrown away there would send them running while everybody else is
+ * still being called.
+ */
+export const openedCard = (cards: Cards, callId: string, now: number): Cards => drawnCard(cards, callId, cards[callId]?.saving ? now : now - PRESS_PAUSE_MS)
 
 /** The answer of this card is kept on the phone, or could not be: the card takes a press again. */
 export const savedCard = (cards: Cards, callId: string): Cards => (cards[callId] ? { ...cards, [callId]: { ...cards[callId], saving: false } } : cards)
@@ -103,6 +119,14 @@ export function ticksOf(view: { readonly ticks: TickState; readonly refusal: { r
 /** The calls on the screen: one solved here goes at once (it comes back when the office did not take that). */
 export const shownCalls = (calls: readonly CallForMe[], sent: SentAnswers, cards: Cards = {}): CallForMe[] =>
   calls.filter((call) => (call.closed ? cards[call.id]?.stage !== 'gone' : sent[call.id]?.step !== 'SOLVED' || sent[call.id]?.ticks === 'refused'))
+
+/** The call whose notice was touched first; a person hurt still stands before every other call. */
+export function firstOf(calls: readonly CallForMe[], tapped: string | null): readonly CallForMe[] {
+  const one = tapped === null ? undefined : calls.find((call) => call.id === tapped)
+  if (!one) return calls
+  const rest = calls.filter((call) => call !== one)
+  return one.hurt ? [one, ...rest] : [...rest.filter((call) => call.hurt), one, ...rest.filter((call) => !call.hurt)]
+}
 
 /** The number on the tab: the calls that wait for somebody, not those I am on the way to. */
 export const waitingOf = (calls: readonly CallForMe[], sent: SentAnswers): number => shownCalls(calls, sent).filter((call) => !call.closed && !mineOf(call, sent[call.id]).comes).length

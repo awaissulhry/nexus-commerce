@@ -158,7 +158,7 @@ jobs:
     name: Typecheck — ${{ matrix.workspace }}
     needs: setup
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -214,10 +214,10 @@ jobs:
           retention-days: 7
 
   units:
-    name: Unit tests (no database, ${{ needs.changes.outputs.mode }}) — ${{ matrix.part }}
+    name: Unit tests (no database, ${{ needs.changes.outputs.mode }}) — ${{ matrix.part }}${{ matrix.shard && format(' ({0})', matrix.shard) }}
     needs: [setup, changes]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -234,9 +234,27 @@ jobs:
             # Read by factory-api's test-database guard only (loopback, factory_test…). Nothing listens on it here, and
             # no test of this part connects to it.
             database-url: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
+          # 2026-12-22: the web's unit tests filled one job past its 15 minutes on the merge of round 2: cancelled, and nobody could say
+          # whether one was red. Four shards, as in the end check; the summary checks that 1..4 each reported once and adds them up.
           - part: unit-web
+            shard: 1/4
             dir: apps/factory-web
-            args: ''
+            args: --shard=1/4
+            heap: '8192'
+          - part: unit-web
+            shard: 2/4
+            dir: apps/factory-web
+            args: --shard=2/4
+            heap: '8192'
+          - part: unit-web
+            shard: 3/4
+            dir: apps/factory-web
+            args: --shard=3/4
+            heap: '8192'
+          - part: unit-web
+            shard: 4/4
+            dir: apps/factory-web
+            args: --shard=4/4
             heap: '8192'
     steps:
       # An affected run needs the history for vitest's `git diff <base>...HEAD`; a full run one commit.
@@ -256,7 +274,8 @@ jobs:
           [ -n "$DATABASE_URL_FOR_GUARD" ] && export FACTORY_DATABASE_URL="$DATABASE_URL_FOR_GUARD"
           [ -n "$HEAP" ] && export NODE_OPTIONS="--max-old-space-size=$HEAP"
           changed=()
-          [ "$MODE" = affected ] && changed=(--changed "$BASE")
+          # A shard may hold none of the few tests a change can reach: that is no failure.
+          [ "$MODE" = affected ] && changed=(--changed "$BASE" --passWithNoTests)
           set +e
           npx vitest run ${{ matrix.args }} "${changed[@]}" --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json"
           rc=$?; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
@@ -264,11 +283,12 @@ jobs:
         if: always()
         env:
           MODE: ${{ needs.changes.outputs.mode }}
-        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" --kind vitest --scope "${MODE:-full}" --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --scope "${MODE:-full}" --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factory-result-${{ matrix.part }}
+          # strategy.job-index keeps the four web shards apart (an artifact's name may hold no slash).
+          name: factory-result-${{ matrix.part }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/results/
           if-no-files-found: warn
           overwrite: true

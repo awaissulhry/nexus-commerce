@@ -8,6 +8,7 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { problemOf } from '../model'
 import { useWhen, useWords } from '../view/parts'
 import { readHurtCalls, sayNoReport, setReportCall, takeBackNoReport, type HurtCall, type HurtCalls } from './api'
+import { HurtCallWindow } from './HurtCallWindow'
 import { cameWords, HurtCallsView } from './HurtCallsView'
 
 /**
@@ -23,6 +24,7 @@ export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: 
   const [found, setFound] = useState<HurtCalls>({ calls: [], more: false })
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const asked = useRef(0)
 
   const read = useCallback(() => {
@@ -63,29 +65,33 @@ export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: 
   }
 
   return (
-    <HurtCallsView
-      model={{ calls: found.calls, more: found.more, busy, problem, now: new Date().toISOString() }}
-      actions={{
-        onReport: (call) => onReport(call, call.came.some((one) => !one.withdrew) ? t('hurtCall.cameInReport', { people: cameWords(call.came, t, when.time) }) : ''),
-        onNoReport: (call, reason: NoReportReason) =>
-          void press(
-            call,
-            async () => {
-              await sayNoReport(api, call.id, reason, newIdempotencyKey())
-              return () => takeBackNoReport(api, call.id, newIdempotencyKey())
-            },
-            t('hurtCall.saidNone'),
-          ),
-        onIsReport: (call, report) =>
-          void press(
-            call,
-            async () => {
-              const now = await setReportCall(api, report.id, { version: report.version, callId: call.id }, newIdempotencyKey())
-              return () => setReportCall(api, report.id, { version: now.version, callId: null }, newIdempotencyKey())
-            },
-            t('hurtCall.saidIs', { number: report.number }),
-          ),
-      }}
-    />
+    <>
+      <HurtCallsView
+        model={{ calls: found.calls, more: found.more, busy, problem, now: new Date().toISOString() }}
+        actions={{
+          onOpen: (call) => setOpened(call.id),
+          onReport: (call) => onReport(call, call.came.some((one) => !one.withdrew) ? t('hurtCall.cameInReport', { people: cameWords(call.came, t, when.time) }) : ''),
+          onNoReport: (call, reason: NoReportReason) =>
+            void press(
+              call,
+              async () => {
+                await sayNoReport(api, call.id, reason, newIdempotencyKey())
+                return () => takeBackNoReport(api, call.id, newIdempotencyKey())
+              },
+              t('hurtCall.saidNone'),
+            ),
+          onIsReport: (call, report) =>
+            void press(
+              call,
+              async () => {
+                const now = await setReportCall(api, report.id, { version: report.version, callId: call.id }, newIdempotencyKey())
+                return () => setReportCall(api, report.id, { version: now.version, callId: null }, newIdempotencyKey())
+              },
+              t('hurtCall.saidIs', { number: report.number }),
+            ),
+        }}
+      />
+      {opened ? <HurtCallWindow callId={opened} onClose={() => setOpened(null)} /> : null}
+    </>
   )
 }

@@ -18,10 +18,11 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   type: { code: 'TEAM_LEADER', kind: 'SUPERVISOR', labelIt: 'Capo squadra', labelEn: 'Team leader', labelI18n: {} },
   group: null,
   hurt: false,
-  place: { told: 'NEAR', name: 'Stitching' },
+  place: { told: 'NEAR', name: 'Stitching', maybe: null },
   basket: null,
   note: null,
   by: 'Seed Caller',
+  device: null,
   sentAt: new Date(NOW - 3 * 60_000).toISOString(),
   escalated: false,
   mine: false,
@@ -76,6 +77,17 @@ describe('somebody calls me', () => {
     for (const words of ['I am here<', 'I cannot come', 'Solved']) expect(html).not.toContain(words)
   })
 
+  it('a call that names nobody says the device it came from, so that they can be found', () => {
+    const html = draw([hurt('h', { by: null, device: 'Seed tablet 3', place: { told: 'UNKNOWN', name: null, maybe: null } })])
+    for (const words of ['A person is hurt', 'Place not said yet', 'From the device “Seed tablet 3”']) expect(html).toContain(words)
+    expect(draw([hurt('h')])).not.toContain('From the device')
+  })
+
+  it('called again from a phone whose department was picked before: the station, and under it where they may be too', () => {
+    const html = draw([hurt('h', { place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })])
+    expect(html).toMatch(/At SEW-01 · Sewing 1<[^]*Called again from a phone: maybe near Packing/)
+  })
+
   it('they called again after I said that I am there: it asks me to say it anew, and sounds for me too', () => {
     const html = draw([hurt('h', { mine: true, here: false, again: true, rung: 1 })])
     expect(html).toContain('They called again.')
@@ -85,7 +97,7 @@ describe('somebody calls me', () => {
   })
 
   it('the person went to another place: who was coming reads the new one and the one of before, and it sounds', () => {
-    const moved = hurt('new', { place: { told: 'NEAR', name: 'Warehouse' }, before: 'SEW-01 · Sewing 1' })
+    const moved = hurt('new', { place: { told: 'NEAR', name: 'Warehouse', maybe: null }, before: 'SEW-01 · Sewing 1' })
     const html = draw([moved])
     for (const words of ['Near Warehouse', 'They are in another place now, not at SEW-01 · Sewing 1 any more.', 'I am coming']) expect(html).toContain(words)
     expect(soundFor([hurt('old', { mine: true })], [moved])).toBe('error')
@@ -144,11 +156,11 @@ describe('somebody calls me', () => {
   })
 
   it('the words of a call that names nobody, about a basket, with no place said', () => {
-    const html = draw([call('a', { by: null, place: { told: 'BASKET', name: null }, basket: { id: 'b', code: 'WO-1-01', name: 'B-0001J2' } })])
+    const html = draw([call('a', { by: null, place: { told: 'BASKET', name: null, maybe: null }, basket: { id: 'b', code: 'WO-1-01', name: 'B-0001J2' } })])
     expect(html).toContain('Somebody needs you')
     expect(html).toContain('With basket B-0001J2')
-    expect(placeKey(call('a', { place: { told: 'BASKET', name: null }, basket: null }))).toBe('place.UNKNOWN')
-    expect(draw([call('a', { place: { told: 'UNKNOWN', name: null } })])).toContain('Place not said yet')
+    expect(placeKey(call('a', { place: { told: 'BASKET', name: null, maybe: null }, basket: null }))).toBe('place.UNKNOWN')
+    expect(draw([call('a', { place: { told: 'UNKNOWN', name: null, maybe: null } })])).toContain('Place not said yet')
   })
 
   it('a question of a basket: I take it or Answered; the ask for a locked basket is only answered', () => {

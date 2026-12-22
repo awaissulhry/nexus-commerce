@@ -239,6 +239,10 @@
         "scanPending": {
           "name": "Virus scan of held uploads",
           "what": "Every 5 minutes: uploads still waiting for their virus scan are scanned."
+        },
+        "sweepDeleted": {
+          "name": "Content of deleted files removed",
+          "what": "Every night at 03:35: what deleted files left in the file store is removed."
         }
       },
       "imports": {
@@ -398,6 +402,10 @@
           "name": "Help call escalation",
           "what": "Every minute: a floor help call nobody came to goes to the office after its type’s minutes."
         },
+        "forgetRings": {
+          "name": "Old rings of help calls deleted",
+          "what": "Every night at 03:20: which phone rang for which call for help is deleted after 90 days."
+        },
         "issueEscalation": {
           "name": "Unanswered customer issues",
           "what": "Every 15 minutes: an issue a customer reported that is still unanswered goes to the backup (or the production managers) after 1 working day, to the Owner and Admin after 2, at 08:00 company time."
@@ -514,6 +522,12 @@
       "unknown": {
         "name": "{code}",
         "what": "A job without words yet: it is not in the jobs catalogue."
+      },
+      "threads": {
+        "chatWaitSweep": {
+          "name": "Chat messages that did not go yet",
+          "what": "Every minute: a chat message whose ten seconds are over and that nothing sent goes now."
+        }
       }
     },
     "jobState": {

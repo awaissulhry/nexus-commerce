@@ -259,7 +259,7 @@ describe('language packs per market (PRD-351) and the version per batch (PRD-352
     { code: 'CH', name: 'Switzerland', companyId: null, userInfoLanguages: ['de', 'fr', 'it'], switchedOn: false },
     { code: 'XX', name: 'Other company', companyId: '00000000-0000-4000-8000-0000000000aa', userInfoLanguages: ['es'], switchedOn: true },
   ]
-  const doc = (id: string, language: string, over: Partial<PackDocument> = {}): PackDocument => ({ id, language, revision: 2, status: 'DRAFT', origin: 'GENERATED', translationOfId: null, translationStatus: null, marketCode: null, number: null, ...over })
+  const doc = (id: string, language: string, over: Partial<PackDocument> = {}): PackDocument => ({ id, language, revision: 2, status: 'DRAFT', origin: 'GENERATED', translationOfId: null, translationStatus: null, marketCode: null, number: null, hasFile: over.origin === 'SIGNED', ...over })
   const documents: PackDocument[] = [
     doc('00000000-0000-4000-8000-0000000000b1', 'it', { origin: 'SIGNED', status: 'ISSUED', number: 'UI-1' }),
     doc('00000000-0000-4000-8000-0000000000b2', 'it'),
@@ -272,6 +272,9 @@ describe('language packs per market (PRD-351) and the version per batch (PRD-352
     expect(packs[0]).toMatchObject({ live: true, missing: [], languages: [{ language: 'it', state: 'ISSUED' }] })
     expect(packs[1]).toMatchObject({ live: false, missing: [], languages: [{ language: 'de', state: 'CHECKED' }] })
     expect(packs[2]).toMatchObject({ live: false, missing: ['fr'] })
+    // The signed one was taken back: the generated draft shows again, and the pack cannot travel.
+    const back = documents.map((entry) => ({ ...entry, hasFile: false }))
+    expect(languagePacks(markets, back, '00000000-0000-4000-8000-0000000000bb')[0]).toMatchObject({ live: false, languages: [{ language: 'it', state: 'DRAFT', signed: null }] })
     expect(packLanguage('fr', [doc('00000000-0000-4000-8000-0000000000b4', 'fr', { status: 'WITHDRAWN' })]).state).toBe('WITHDRAWN')
   })
 

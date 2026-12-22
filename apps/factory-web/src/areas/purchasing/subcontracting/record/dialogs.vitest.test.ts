@@ -42,7 +42,7 @@ describe('the record’s dialogs', () => {
       return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'subcontracting', 'subcontract-order', 'lists', 'records']) }, createElement(View, { model: item.model })))
     }
     expect(render('send')).toContain('N-STORE-01 · LT-DEMO-FOD-11')
-    expect(render('send')).toContain('DDT for work on our behalf')
+    expect(render('send')).toContain('Delivery note for work on our behalf')
     expect(render('send-no-ddt-right')).toContain('the kit goes without one')
     expect(render('receive')).toContain('Cucitura tasca aperta')
     expect(render('receive-held')).toMatch(/only \d+ pieces are at the workshop/)

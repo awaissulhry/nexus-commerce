@@ -420,3 +420,10 @@
 .fw-cpp-stack { display: inline-flex; }
 .fw-cpp-stack > .fw-cpp-face { margin-inline-start: -4px; border: 2px solid var(--nds-surface); }
 .fw-cpp-stack > .fw-cpp-face:first-child { margin-inline-start: 0; }
+
+/* ── beside its chat (the panel's big view): the same facts in a narrow column, one line per person ───────────────────── */
+.fw-cpp.is-beside .fw-cpp-hero { padding: 16px 14px 12px; }
+.fw-cpp.is-beside .fw-cpp-sec { margin-block-start: 0; border-block-start: 0; }
+.fw-cpp.is-beside .fw-cpp-sec-h svg { flex: none; }
+.fw-cpp.is-beside .fw-cpp-p { flex-wrap: nowrap; gap: 8px; }
+.fw-cpp.is-beside .fw-cpp-p-text { flex: 1 1 0; }

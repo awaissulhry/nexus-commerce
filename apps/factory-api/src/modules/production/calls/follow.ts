@@ -16,7 +16,7 @@ import { leftStation, whereaboutsOf } from './whereabouts'
 export async function followPerson(caller: CommandCaller, context: FloorContext): Promise<void> {
   try {
     const where = await whereaboutsOf(caller, context)
-    if (where.departmentId === null) return
+    if (where.departmentId === null && !where.atWarehouse) return
     const calls = await caller.withClient(async (db) => {
       const named = await namedWorker(db, context.siteId, context.actorId)
       if (!named && (await db.device.findUnique({ where: { id: context.deviceId }, select: { mode: true } }))?.mode !== 'PHONE') return []

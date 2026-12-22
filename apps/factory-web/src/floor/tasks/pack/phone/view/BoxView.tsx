@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Check, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, TriangleAlert, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, Trash2, TriangleAlert, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -229,6 +229,11 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
         {stage === 'taken' ? <TakenCard model={model} page={page} t={t} onAction={onAction} /> : null}
         {stage === 'hold' ? <StopCard icon={<Pause />} title={t('hold.title')} body={t('hold.body')} /> : null}
         {scans ? <OpenBoxes model={model} page={page} t={t} onAction={onAction} /> : null}
+        {scans && page.bench.cartons.some((carton) => carton.id === model.openBoxId && carton.marksPrintedBefore) ? (
+          <TaskLine tone="warning" icon={<Trash2 />}>
+            {t('box.oldLabel')}
+          </TaskLine>
+        ) : null}
         {scans && stage !== 'full' ? (
           <>
             {phone ? <PackCamera camera={camera} resting={model.resting} hint={model.busy ? t('box.wait') : t('box.show')} said={model.said} label={t('box.show')} onCode={(code) => onAction({ type: 'code', code })} /> : <SaidLine said={model.said} />}

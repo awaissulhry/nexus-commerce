@@ -19,6 +19,7 @@ import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@
 import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { heardOut } from './heard-contract'
+import { departmentView } from '../baskets/contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -93,6 +94,10 @@ export const callOut = output({
   saidPlace: output({ name: z.string().nullable() }).nullable(),
   /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
   calledBy: z.string().nullable(),
+  /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
+  emergency: z.string().nullable(),
+  /** A person hurt: how often everybody was called anew, when somebody last said "I am coming", whether somebody is there, and whether phones still ring for it. Null: every other kind. */
+  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean() }).nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -209,15 +214,33 @@ export const sendContract = defineContract({ body: sendBody, response: { 201: se
 
 export const deviceHurtSendContract = defineContract({
   /** `sentAt`: the device's clock at the send, against which `occurredAt` is put right. */
-  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional() }),
+  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional(), another: z.boolean().optional() }),
   response: { 201: output({ call: output({ id: id() }), existing: z.boolean() }), 200: output({ call: output({ id: id() }), existing: z.boolean() }) },
+})
+/** Where the person is, told on the device after the call; and the call taken back in its first two minutes. */
+export const deviceHurtPlaceContract = defineContract({ body: input({ callId: id(), departmentId: id() }), response: { 200: output({ call: output({ id: id() }), place: z.string() }) } })
+export const deviceHurtMistakeContract = defineContract({ body: input({ callId: id() }), response: { 200: output({ call: output({ id: id() }) }) } })
+const deviceCall = output({
+  id: id(),
+  status: z.enum(CALL_STATUSES),
+  minutes: z.number().int(),
+  heard: z.boolean(),
+  comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })),
+  place: z.string().nullable(),
+  asksPlace: z.boolean(),
+  changesPlace: z.boolean(),
+  mistake: z.boolean(),
 })
 export const deviceHurtContract = defineContract({
   response: {
     200: output({
       emergency: z.string(),
-      /** The device's open call. Nobody is named: who comes is only counted. */
-      call: output({ id: id(), status: z.enum(CALL_STATUSES), minutes: z.number().int(), heard: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
+      /** The device's newest open call. Nobody is named: who comes is only counted. */
+      call: deviceCall.nullable(),
+      /** All of them, the oldest first: one for each person hurt. */
+      calls: z.array(deviceCall),
+      /** The factory's departments, only while a call is open whose place is told here. */
+      departments: z.array(departmentView),
       closed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
@@ -253,11 +276,13 @@ export const forMeContract = defineContract({
           group: z.enum(FLOOR_CALL_GROUPS).nullable(),
           hurt: z.boolean(),
           /** Where to go; `name` in the words it was said in. */
-          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable() }),
           basket: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           note: z.string().nullable(),
           /** Who calls: only where the site names workers. */
           by: z.string().nullable(),
+          /** A person hurt whose call names nobody: the device it came from. */
+          device: z.string().nullable(),
           sentAt: z.string(),
           minutes: z.number().int(),
           escalated: z.boolean(),

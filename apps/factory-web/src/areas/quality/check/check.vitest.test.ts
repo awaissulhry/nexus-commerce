@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachThing, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachPaper, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
@@ -85,16 +85,20 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line({ label: 'NOT_PRINTABLE', message: 'Certificate 1 grants class AA.' })).toContain('Its garment label cannot be printed. Certificate 1 grants class AA.')
   })
 
-  it('a paper that is missing in one language says the language; two papers are two lines, each with its own button', () => {
+  it('a paper that is missing in one language says the language; the papers are one line, for one window adds them all', () => {
     const papers = { ...LABEL, code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'], languages: ['en', 'it'], lacks: [{ paper: 'DECLARATION_OF_CONFORMITY', languages: ['it'] }, { paper: 'USER_INFORMATION', languages: ['en', 'it'] }] }
-    const [declaration, leaflet] = eachThing([papers]).map((wait) => line(wait))
-    expect(declaration).toContain('The EU declaration is missing in Italian.')
-    expect(declaration).toContain('href="/w/A/compliance/declarations?new=1&style=style-1&newKind=DECLARATION_OF_CONFORMITY&lang=it"')
-    expect(leaflet).toContain('The paper for the user is missing in English and Italian.')
-    expect(leaflet).toContain('newKind=USER_INFORMATION')
-    expect(eachThing([{ ...papers, papers: [], lacks: [] }])).toHaveLength(1)
-    expect(line({ ...papers, papers: ['USER_INFORMATION'], languages: [], lacks: [] })).toContain('The paper for the user is missing.')
-    expect(aheadGroups([L], new Map([[L.bundleId, [papers]]]))).toHaveLength(2)
+    const both = 'The EU declaration is missing in Italian. The paper for the user is missing in English and Italian.'
+    expect(eachPaper(papers)).toHaveLength(2)
+    expect(line(papers)).toContain(both)
+    expect(line(papers).match(/<a |<button/g)).toHaveLength(1)
+    expect(aheadGroups([L], new Map([[L.bundleId, [papers]]]))).toHaveLength(1)
+    expect(eachPaper({ ...papers, papers: [], lacks: [] })).toHaveLength(1)
+    expect(line({ ...papers, papers: ['USER_INFORMATION'], languages: [], lacks: [{ paper: 'USER_INFORMATION', languages: [] }] })).toContain('The paper for the user is missing.')
+    // With the window of the page there is one button, and no link beside it.
+    const drawn = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [CHECK_NS]) }, createElement(WaitLine, { wait: papers, prefix: '/w/A', may, paperAct: (styleId: string) => createElement('button', { type: 'button' }, `Add the paper (${styleId})`) })))
+    expect(drawn).toContain(both)
+    expect(drawn).toContain('Add the paper (style-1)')
+    expect(drawn).not.toContain('<a ')
   })
 
   it('a label that is still to come is not looked at: its points are not shown, hold nothing and are not sent', () => {

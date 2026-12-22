@@ -140,6 +140,8 @@ export const ATTENTION_KINDS = [
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
   'LEFT_SIGN_IN_OPEN',
+  // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
+  'PAPER_MISSING',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -312,6 +314,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     live: [
       'style.compliance_document_issued',
       'style.compliance_document_replaced',
+      'style.compliance_document_taken_back',
       'style.revision_released',
       'compliance.certificate_expired',
       'compliance.label_assigned',
@@ -505,6 +508,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: ['users.deactivate'],
     decide: 'OPEN',
     live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
+  }),
+  // A paper that checked pieces wait for (modules/insights/sources/missing-papers.ts), added in one window.
+  PAPER_MISSING: rule({
+    kind: 'PAPER_MISSING',
+    category: 'ALERT',
+    label: 'Papers that checked pieces wait for',
+    view: CERTIFICATES_VIEW,
+    act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
+    decide: 'OPEN',
+    live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

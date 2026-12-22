@@ -15,6 +15,7 @@ import { shortDateOf, dayOf, timeOf } from '../../parts/time'
 import { amountOffered, AMOUNT_CURRENCIES } from '../../helpers/amount'
 import { AmountField } from '../../helpers/view/AmountField'
 import {
+  filesStay,
   floorLocked,
   toCustomer,
   audienceName,
@@ -87,8 +88,6 @@ export interface ComposerProps {
   onEscape?: () => void
   /** Files dropped or pasted on the box. */
   onFiles?: (files: File[]) => void
-  /** owr-s1-c1: the camera's photo — sent at once in a chat (RecordThread's onFilesNow); absent: onFiles. */
-  onFilesNow?: (files: File[]) => void
   /** A line in the foot: "Draft kept on this device · saved 10:42" (TH-1c's DraftLine). */
   hint?: ReactNode
   /** B-TH-300: Saved replies (TH-1c's B-TH-208) — tw- W2.3: an icon inside the box; "/" in an empty box and "+ › Saved replies" open it. */
@@ -412,7 +411,9 @@ export function Composer(props: ComposerProps) {
   ) : null
 
   // ── the chips row: whom on the floor, the follow-up, the amount, what it is about — only when one is on ────────────────────────────
-  const about = aboutWords(draft)
+  const said = aboutWords(draft)
+  // Taken back after the page was opened anew: only which part it is came back, so its kind is said.
+  const about = said === '' && draft.about?.ref ? t(`about.kind.${draft.about.ref.kind}`) : said
   // In the chat panel no follow-up chip: the same reminder stands in the message's own menu ("Remind me").
   const followUp = inPanel ? null : (props.followUp ?? null)
   const floorTo = draft.forFloor && !draft.ask && !answersFloor(draft) && !context.floorHeld ? floorToOf(draft, context) : null
@@ -449,7 +450,7 @@ export function Composer(props: ComposerProps) {
     </div>
   ) : null
   // The microphone stands where Send stands while the box is empty: every reader but an e-mail's.
-  const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context))
+  const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context) && !filesStay(draft, context))
   const mic = micShows ? { label: t('voice.office.record'), onRecord: voice.start } : null
   const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party })
 
@@ -471,7 +472,7 @@ export function Composer(props: ComposerProps) {
       }
       chips={chips}
       plus={plus}
-      camera={props.onFiles && draft.body.trim() === '' && !props.hasFiles ? <CameraButton canUpload onFiles={props.onFilesNow ?? props.onFiles} label={t('photo.office')} /> : null}
+      camera={props.onFiles && draft.body.trim() === '' && !props.hasFiles && !filesStay(draft, context) ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
       mic={mic}
       recording={voice.bar}
       box={{

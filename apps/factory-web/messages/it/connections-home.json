@@ -147,8 +147,10 @@
     "look": "Guarda",
     "more": "Altro per la casella",
     "test": "Manda una email di prova",
+    "newKey": "Nuova password…",
+    "newKeyHint": "Stessa casella. Le email che aspettano partono",
     "other": "Un’altra casella…",
-    "otherHint": "Un nuovo indirizzo o una nuova password",
+    "otherHint": "Un altro indirizzo. Le email che aspettano non partono da lì",
     "disconnect": "Scollega…",
     "disconnectHint": "La password viene buttata"
   },
@@ -160,6 +162,15 @@
   "connect": {
     "title": "Collega la tua casella",
     "titleAgain": "Ricollega la tua casella",
+    "titleKey": "Nuova password per la tua casella",
+    "keyKeeps_one": "Indirizzo e limite restano. 1 email aspetta: parte con la nuova password.",
+    "keyKeeps_other": "Indirizzo e limite restano. {count} email aspettano: partono con la nuova password.",
+    "keyStays": "Indirizzo e limite restano. Finché la nuova password non funziona, si usa quella vecchia.",
+    "other": {
+      "title_one": "1 email aspetta {address}",
+      "title_other": "{count} email aspettano {address}",
+      "body": "Ciò che aspetta non parte da un’altra casella. Lo trovi in “Email non partite”, per mandarlo di nuovo."
+    },
     "subtitle": "Le email partono dal tuo indirizzo",
     "locked": "Tenuta sotto chiave. Nessuno può rileggerla.",
     "go": "Collega e prova",
@@ -242,6 +253,7 @@
     "from": "D’ora in poi le email partono da {address}. Le risposte arrivano nella stessa casella.",
     "gone_one": "1 email aspettava. Parte ora.",
     "gone_other": "{count} email aspettavano. Partono ora.",
+    "oldKey": "Ora cancella la vecchia password da {service}: fino ad allora apre ancora la tua casella.",
     "waited_one": "1 cosa è stata fatta quando non c’era posta. Guardala, poi mandala.",
     "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
     "sendWaited_one": "Guardala…",

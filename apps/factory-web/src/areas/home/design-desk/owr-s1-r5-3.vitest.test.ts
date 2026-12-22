@@ -32,7 +32,7 @@ describe('owr-s1-r5-3: a Draft / Sent order on the design desk', () => {
     const body = designAskBodyOf({ orderId: 'r-1', recordType: 'PortalOrderRequest', number: 'Race kit', pictureFileId: 'f-pic', language: 'en', today: '2026-12-08', question: (n) => `Approve ${n}` })
     expect(body).toEqual({ kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: 'r-1', question: 'Approve Race kit', dueAt: '2026-12-15T12:00:00.000Z', fileIds: ['f-pic'], send: false, language: 'en' })
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', language: 'it', today: '2026-12-08', question: (n) => n }).recordType).toBe('SalesOrder')
-    expect(read('./DesignDeskPage.tsx')).toContain("type: card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.orderId")
+    expect(read('./DesignDeskPage.tsx')).toContain("type: card.kind === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const), id: card.id")
   })
 
   it('the help card of a Draft order sends at once; the request cards open its page; a change card sends too', () => {
@@ -43,14 +43,14 @@ describe('owr-s1-r5-3: a Draft / Sent order on the design desk', () => {
     expect(page).toContain('href="/w/demo/sales/orders/new?draft=r-3"')
     expect(page).not.toContain('/sales/orders/r-2')
     expect(page).not.toContain('/sales/orders/r-3')
-    // A draft without its number reads "New order", never an empty number.
-    expect(page).toContain('New order · Spring kit')
+    // Each by what it is, never an empty number.
+    for (const name of ['Race kit', 'Winter kit', 'Spring kit']) expect(page).toContain(`>${name}<`)
     expect(html(createElement(DesignDeskView, { model: model(desk, { maySend: false }) }))).not.toContain('Look and send…')
   })
 
   it('an older answer without `record` is a confirmed order', () => {
     const parsed = deskSchema.parse({ ...desk, approvals: [{ approvalId: 'a-9', orderId: 'o-9', number: 'SO-9', subject: null, kind: 'ARTWORK', sentAt: '2026-12-08T10:00:00Z', state: 'OPEN' }] })
     expect(parsed.approvals[0]!.record).toBeUndefined()
-    expect(html(createElement(DesignDeskView, { model: model(parsed) }))).toContain('href="/w/demo/sales/orders/o-9?tab=changes#confirmation"')
+    expect(html(createElement(DesignDeskView, { model: model(parsed) }))).toContain('href="/w/demo/sales/orders/o-9"')
   })
 })

@@ -333,6 +333,7 @@
         "WorkerNoticeAck": "Prese visione dell'informativa lavoratori",
         "StaffNoticeAck": "Prese visione dell'informativa personale",
         "Message": "Messaggi scritti dalla persona",
+        "ChatWait": "Loro messaggi della chat non partiti",
         "InboundEmail": "Mail ricevute dalla persona",
         "EmailOutbound": "Mail inviate alla persona",
         "AuditLog": "Storico della sua scheda",
@@ -673,6 +674,11 @@
         "why": "Perché"
       },
       "purge": {
+        "callRings": {
+          "what": "Quale telefono di chi ha suonato per quale richiesta di aiuto, e quando l’ha mostrata",
+          "when": "90 giorni dopo lo squillo, ogni notte; la richiesta resta",
+          "why": "Serve per capire un infortunio e per trovare un telefono che non suona (art. 5(1)(e) GDPR)"
+        },
         "measurementPhotos": {
           "what": "Foto del corpo inviate con le misure, foto del su misura in ufficio e foto delle prove",
           "when": "90 giorni dopo la spedizione del capo (ognuna alla sua data); le misure restano",

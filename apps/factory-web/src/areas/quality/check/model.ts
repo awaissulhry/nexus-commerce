@@ -203,7 +203,7 @@ export function aheadOf(rows: readonly WaitingRow[], baskets: readonly CheckBask
 export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<string, readonly Wait[]>): readonly { readonly wait: Wait; readonly sizes: string | null }[] {
   const found = new Map<string, { wait: Wait; rows: WaitingRow[] }>()
   for (const row of rows) {
-    for (const wait of eachThing(ahead.get(row.bundleId) ?? [])) {
+    for (const wait of ahead.get(row.bundleId) ?? []) {
       const key = [wait.code, wait.styleId, ...(wait.papers ?? []), ...(wait.languages ?? []), wait.label ?? '', JSON.stringify(wait.labelWhy ?? null), knownWait(wait.code) ? '' : wait.message].join('|')
       const one = found.get(key)
       if (one) one.rows.push(row)
@@ -283,17 +283,14 @@ export interface LabelRights {
   readonly personReview: boolean
 }
 
-/** Each missing thing as a line of its own, with its own button: two papers are two lines. */
-export const eachThing = (waits: readonly Wait[]): readonly Wait[] =>
-  waits.flatMap((wait) => {
-    const lacks = wait.code !== 'DOCUMENTS' ? [] : (wait.lacks ?? (wait.papers ?? []).map((paper) => ({ paper, languages: wait.languages ?? [] })))
-    return lacks.length === 0 ? [wait] : lacks.map(({ paper, languages }) => ({ ...wait, papers: [paper], languages, lacks: [{ paper, languages }] }))
-  })
+/** The papers a wait names, one by one, each with the languages it is missing in: one window adds them all, so they are one line of the list. */
+export const eachPaper = (wait: Wait): readonly Wait[] => {
+  const lacks = wait.code !== 'DOCUMENTS' ? [] : (wait.lacks ?? (wait.papers ?? []).map((paper) => ({ paper, languages: wait.languages ?? [] })))
+  return lacks.length === 0 ? [wait] : lacks.map(({ paper, languages }) => ({ ...wait, papers: [paper], languages, lacks: [{ paper, languages }] }))
+}
+
 /** What a label's own plan need not say again: the release says it for the same pieces. */
 export const asksSaid = (waits: readonly Pick<Wait, 'code'>[]): readonly ('PAPER' | 'CERTIFICATE')[] => [...(waits.some((wait) => wait.code === 'DOCUMENTS') ? (['PAPER'] as const) : []), ...(waits.some((wait) => wait.code === 'CERTIFICATE') ? (['CERTIFICATE'] as const) : [])]
-/** The key of such a line in a list. */
-export const thingKey = (wait: Pick<Wait, 'code' | 'papers'>): string => [wait.code, ...(wait.papers ?? [])].join(':')
-
 /** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
 export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'styleId'>, prefix: string, may: LabelRights): { readonly key: string; readonly href: string } | null {
   if (wait.code !== 'LABELS') return null
@@ -346,6 +343,18 @@ export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers' | 
     default:
       return null
   }
+}
+
+/**
+ * The work order whose pieces wait for this product's paper: of the baskets chosen, else of what the last press left waiting. The window asks
+ * exactly what THAT release waits for (its revision, its label's languages); null: the product's own answer.
+ */
+export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[], baskets: readonly CheckBasket[], outcome: Outcome | null, waiting: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[]): string | null {
+  const names = (waits: readonly Pick<Wait, 'styleId'>[] | undefined) => (waits ?? []).some((wait) => wait.styleId === styleId)
+  const chosen = baskets.find((basket) => names(basket.check?.standing?.waits) || names(basket.check?.rights?.waits))
+  if (chosen && rows.some((row) => row.workOrderId === chosen.basket.workOrderId)) return chosen.basket.workOrderId
+  const left = outcome?.waits.find((row) => names(row.waits))
+  return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
 }
 
 /** What the press did, basket by basket. */

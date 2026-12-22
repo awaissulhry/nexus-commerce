@@ -83,9 +83,10 @@ describe('owb-of3 step 2 — the office columns, filters and tiles', () => {
   })
 
   // owb-of-wf2 (W2): a tab's count is the read's own count of its filter (`counts`), no longer a tile's; each tile still opens its filter.
-  it('each tab says the read’s count of its filter (a 0 too; All with the withdrawn), and each tile opens its filter', () => {
+  it('each tab says the read’s count of its filter (a 0 too; All with the withdrawn only while they are drawn), and each tile opens its filter', () => {
     const counts = Object.fromEntries(filtersOf(COUNTS, t).map((filter) => [filter.id, filter.count]))
-    expect(counts).toEqual({ all: 12, drafts: 0, incoming: 3, confirmed: 2, production: 7, ready: 5, shipped: 1, delivered: 1 })
+    expect(counts).toEqual({ all: 10, drafts: 0, incoming: 3, confirmed: 2, production: 7, ready: 5, shipped: 1, delivered: 1 })
+    expect(filtersOf(COUNTS, t, true).find((filter) => filter.id === 'all')!.count).toBe(12)
     const picked: string[] = []
     tilesOf(TILES, t, (filter) => picked.push(filter)).forEach((tile) => tile.onPick())
     // Video fix PR-1 (O1): Late opens All (with the bar's promised:late — owr-s5-f11's test), no longer In production.

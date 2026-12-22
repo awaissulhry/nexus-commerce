@@ -2,6 +2,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { photosDeleteAfterFor } from '@nexus/factory-domain/sales/measure-link/rules'
 import { MTM_PHOTO_CATEGORIES, type MtmPhotoCategory } from '@nexus/factory-domain/sales/mtm-photos/rules'
 import { command, type CommandCaller } from '../../../../core/command'
+import { removeContent } from '../../../../platform/files/gone'
 import type { FilesRuntime } from '../../../../platform/files/service'
 import type { Reader } from '../store'
 
@@ -21,8 +22,8 @@ import type { Reader } from '../store'
 
 const BATCH = 500
 const SHIPPED = ['SHIPPED', 'DELIVERED'] as const
-const FILE_COLUMNS = { id: true, companyId: true, status: true, recordType: true, recordId: true, category: true, storeAccountId: true, storageKey: true, thumbnailKey: true, retainUntil: true } as const
-type FileRow = { id: string; companyId: string | null; status: string; recordType: string; recordId: string; category: string | null; storeAccountId: string; storageKey: string; thumbnailKey: string | null; retainUntil: Date | null }
+const FILE_COLUMNS = { id: true, companyId: true, status: true, recordType: true, recordId: true, category: true, retainUntil: true } as const
+type FileRow = { id: string; companyId: string | null; status: string; recordType: string; recordId: string; category: string | null; retainUntil: Date | null }
 
 /** The profile each photo is of (a revision's, or its fitting result's), with its customer. */
 async function profilesOf(db: Reader, rows: readonly FileRow[]): Promise<Map<string, { id: string; partyId: string }>> {
@@ -112,14 +113,7 @@ export async function lookAfterMtmPhotos(caller: CommandCaller, files: FilesRunt
       for (const [profileId, entry] of perProfile) emit({ type: 'measurement_photo.deleted', subject: profileId, companyId: entry.companyId, payload: { profileId, partyId: entry.partyId, files: entry.files } })
       return null
     })
-    if (files) {
-      for (const { row } of expired) {
-        for (const key of [row.storageKey, row.thumbnailKey].filter((value): value is string => value !== null)) {
-          // The row is DELETED: an object left behind is invisible, removed again by a later sweep.
-          await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: row.retainUntil }, now).catch(() => undefined)
-        }
-      }
-    }
+    if (files) await removeContent(files, caller, expired.map(({ row }) => row.id), now)
   }
   return { scheduled: due.length, deleted: expired.length }
 }

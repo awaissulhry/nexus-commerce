@@ -76,6 +76,8 @@ export const mayTellSupplier = (actor: Actor, place: Place): boolean =>
   can(actor, INVENTORY_DISCREPANCIES_MANAGE, place) && can(actor, INVENTORY_DISCREPANCIES_REPORT, place) && can(actor, PURCHASING_VIEW, place) && can(actor, PURCHASING_CLAIMS_MANAGE, place)
 
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
+/** Why a part is not good, in the company's language, with the person's own word behind it. */
+export const notGoodWords = (locale: 'it' | 'en', fault: NotGoodFault, word: string | null): string => `${HOLD_WORDS[locale][fault]}${word ? `. ${word}` : ''}`
 const HOLD_WORDS: Readonly<Record<'it' | 'en', Readonly<Record<NotGoodFault, string>>>> = {
   en: { BROKEN: 'Not good at the delivery: broken or faulty', WRONG_THING: 'Not good at the delivery: the wrong thing', WRONG_COLOUR: 'Not good at the delivery: the wrong colour', OTHER: 'Not good at the delivery' },
   it: { BROKEN: 'Non buono alla consegna: rotto o difettoso', WRONG_THING: 'Non buono alla consegna: articolo sbagliato', WRONG_COLOUR: 'Non buono alla consegna: colore sbagliato', OTHER: 'Non buono alla consegna' },
@@ -200,13 +202,13 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
   return result
 }
 
-/** The window's lines as the receipt takes them; a thing of which nothing came is left out. All problems at once. */
-function planCame(lines: readonly CameLine[], orderLines: readonly OrderLineRow[], items: ReadonlyMap<string, ItemRow>, locale: 'it' | 'en'): { readonly lines: LineBody[]; readonly bad: BadPart[]; readonly badQuantity: Map<string, string> } {
+/** The window's lines as the receipt takes them; a thing of which nothing came is left out. All problems at once. The floor's phone uses it too. */
+export function planCame(lines: readonly CameLine[], orderLines: readonly OrderLineRow[], items: ReadonlyMap<string, ItemRow>, locale: 'it' | 'en'): { readonly lines: LineBody[]; readonly bad: BadPart[]; readonly badQuantity: Map<string, string> } {
   const problems: Issue[] = []
   const planned: LineBody[] = []
   const bad: BadPart[] = []
   const badQuantity = new Map<string, string>()
-  const holdReason = (fault: NotGoodFault, word: string | null) => `${HOLD_WORDS[locale][fault]}${word ? `. ${word}` : ''}`
+  const holdReason = (fault: NotGoodFault, word: string | null) => notGoodWords(locale, fault, word)
   lines.forEach((line, index) => {
     const at = `body/lines/${index}`
     const orderLine = orderLines.find((entry) => entry.id === line.purchaseOrderLineId)

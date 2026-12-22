@@ -778,7 +778,8 @@ button.fw-bk-stepbar:focus-visible {
   flex: none;
   max-width: 100%;
 }
-.fw-bk-dock-main .fw-bk-nx {
+.fw-bk-dock-main .fw-bk-nx,
+.fw-bk-big .fw-bk-nx {
   max-width: 100%;
 }
 .fw-bk-dock-row:is(.is-three, .is-four) .fw-bk-nx {
