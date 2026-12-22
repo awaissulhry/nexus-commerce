@@ -8,6 +8,8 @@ import { ddtInvoiceProblems, type DdtFacts } from '@nexus/factory-domain/invoici
 import { amountText, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
 import { treatmentKey } from '@nexus/factory-domain/tax/vat-treatment'
 import { depositPlacesOf, waitingDepositsOf } from '../../payments/deposit-waiting'
+import { serverClock } from '../../../core/time'
+import { orderVatOf } from '../order-vat/facts'
 import type { InvoiceRow, LineRow, Reader } from '../store'
 import { storedSourceOf, termsOfOrders } from '../terms'
 import { creditedInvoiceOf, depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, readDdts, shippedOf } from './store'
@@ -25,6 +27,7 @@ import { depthRelatedOf } from '../self-invoices/hooks'
  *                    net less their credit notes (from-shipment/deductions);
  *   DEPOSIT_NOT_OFF  a warning: a deposit of the orders of its goods could still come off this invoice and does not (a draft made
  *                    before the deposit was paid, or its deduction removed), or money of it still waits for its own invoice;
+ *   VAT_DIFFERS      a warning: Italian VAT although the order says VAT 0 (the customer's number is not proven now);
  *   DEPOSIT_TWICE    a TD02 of money that belongs on the goods' invoice (a warning);
  *   TERMS_DIFFER, PRICE_ZERO  warnings: its orders have different payment terms; goods at a price of zero;
  *   CREDIT_*         a TD04: its reason, the invoice it credits (issued, not rejected, not a credit note) and what is still
@@ -100,6 +103,7 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
     const free = lines.filter((line) => line.kind === 'GOODS' && line.netAmount === 0)
     if (free.length > 0) problems.push({ code: 'PRICE_ZERO', path: `lines/${lines.indexOf(free[0]!)}/unitPrice`, message: `${free.length === 1 ? `Line ${free[0]!.seq} (${free[0]!.description.slice(0, 80)}) is` : `${free.length} lines are`} invoiced at 0.00: a gift, or a price nobody typed?` })
   }
+  problems.push(...(await vatDiffers(db, invoice, lines)))
   if (invoice.docType === 'TD02' && invoice.depositRequestId) {
     const places = await depositPlacesOf(db, invoice.depositRequestId)
     const own = places.reduce((sum, place) => sum + (place.goes === 'OWN_INVOICE' ? place.amount : 0), 0)
@@ -112,6 +116,18 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
     problems.push(...(await returnCreditIssueProblems(db, invoice, lines)))
   }
   return problems
+}
+
+/** Italian VAT on an invoice of goods (or of their deposit) whose order says VAT 0: nobody said that to the customer (domain invoicing/order-vat). */
+async function vatDiffers(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
+  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24' && invoice.docType !== 'TD02') return []
+  if (!lines.some((line) => line.kind === 'GOODS' && line.vatNature === null && line.netAmount > 0)) return []
+  const orderIds = invoice.docType === 'TD02' ? (invoice.salesOrderId ? [invoice.salesOrderId] : []) : await ordersOfGoods(db, lines)
+  for (const orderId of orderIds) {
+    const vat = await orderVatOf(db, orderId, serverClock.now())
+    if (vat?.words) return [{ code: 'VAT_DIFFERS', path: 'party/taxIdentity', message: vat.words.en }]
+  }
+  return []
 }
 
 /** Orders of different payment terms on one paper: it falls due by the customer's, unless a person typed how it is paid. */

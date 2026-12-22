@@ -17,6 +17,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { openInvoices, settingsFor } from '../../receivables/store'
 import { invoiceWall } from '../invoices'
+import { depositsWaitingForVat } from '../order-vat/reads'
 import { termsOfOrders } from '../terms'
 import { mayOn, officeContextOf, type Reader } from '../store'
 import { ddtDeadlines } from '../from-shipment/deadlines'
@@ -227,6 +228,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
     return {
       asOf: today,
       goods,
+      vat: await depositsWaitingForVat(db, context, company),
       refused: await refusedOf(db, where, now),
       notSent: await notSentOf(db, where, today),
       said: holds(actor, PAYMENTS_VIEW) ? await saidOf(db, { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentNoticeWhereInput, company] }) : null,

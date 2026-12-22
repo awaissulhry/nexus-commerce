@@ -1,14 +1,21 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyGoes, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
+import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyGoes, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
+import { asMoney } from '@nexus/factory-domain/money/marked'
+import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { serverClock } from '../../core/time'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
+import type { FilesRuntime } from '../../platform/files/service'
 import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
+import { filesAfterIssue } from '../invoicing/issue'
+import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { mayOn } from '../invoicing/store'
 import { carryInCommand, carryRefused } from './deposit-carry'
-import { goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
+import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
 import { lockAll, lockMoney } from './locks'
+import { assertMay, officeContextOf } from './store'
 
 /**
  * The deposit invoice (TD02) of a deposit whose payment's own command did not make it (B-W2b-F48, after B-W2b-436's bug 2;
@@ -43,6 +50,11 @@ import { lockAll, lockMoney } from './locks'
  * after they left): no deposit invoice is due any more, or the same money would be invoiced twice. It goes onto the goods' invoice by itself
  * (`depositOntoGoodsInvoice`: the carry of deposit-carry.ts), whole; what fits on no invoice waits for the next one, or for a person.
  *
+ * The order says VAT 0 and nothing proves it now (domain invoicing/order-vat: the check of the customer's number is missing, old or not valid):
+ * the invoice would have Italian VAT for good, so it is held, stands in what is to do and on the order, and a person checks the number or makes
+ * it with one press (`depositInvoiceByPerson`). Checked meanwhile and valid: goods for the EU need no deposit invoice, the money waits for the
+ * invoice of the goods.
+ *
  * A bank line's acceptance taken back (matching/accept.ts reverseMatch, B-W2b-406's "Take back") follows the office's
  * reversal (payments.ts reverseAllocation): a PAID request whose TD02 went keeps its money; a
  * part payment's is (allocation reversed, payment voided) and the TD02 made for it STAYS ISSUED — an issued invoice never
@@ -76,6 +88,8 @@ function namesOf(through: PaidThrough, depositRequestId: string): { readonly iss
 
 /** The history row of a deposit's invoice made before the invoice of its goods. */
 const FIRST = 'payments.depositInvoiceFirst'
+/** … and of one a person made with one press, its VAT said (`depositInvoiceByPerson`). */
+const BY_PERSON = 'payments.depositInvoiceByPerson'
 
 type Owed = { readonly outcome: 'not_required' | 'exists' | 'onto'; readonly companyId: string } | { readonly outcome: 'owed'; readonly amount: number; readonly companyId: string }
 
@@ -91,7 +105,7 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const decision = depositInvoiceDecision({ fiscalDocument: request.fiscalDocument, fiscalRule: request.fiscalRule, paidAmount: placed, paidOn: paid.paidOn, goodsLeftOn: left?.on ?? null, writtenBeforeTheyLeft: left !== null && !!payment && left.at > payment.createdAt })
   if (placed <= 0 || request.fiscalDocument !== 'TD02') return { outcome: 'not_required', companyId: request.companyId }
   // Made already, before the invoice of its goods (depositInvoicesFirst): that much of this payment. (More of it may lie here since.)
-  const first = await db.auditLog.findMany({ where: { recordType: 'DepositRequest', recordId: request.id, action: FIRST, after: { path: ['paymentId'], equals: paid.paymentId } }, select: { after: true } })
+  const first = await db.auditLog.findMany({ where: { recordType: 'DepositRequest', recordId: request.id, action: { in: [FIRST, BY_PERSON] }, after: { path: ['paymentId'], equals: paid.paymentId } }, select: { after: true } })
   const firstIds = first.flatMap((row) => ((row.after as { invoiceId?: string } | null)?.invoiceId ? [(row.after as { invoiceId: string }).invoiceId] : []))
   const made = firstIds.length === 0 ? 0 : ((await db.invoice.aggregate({ where: { id: { in: firstIds } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0)
   if ((await db.invoice.count({ where: { depositRequestId: request.id, docType: 'TD02', status: 'DRAFT' } })) > 0) return { outcome: 'exists', companyId: request.companyId }
@@ -99,7 +113,7 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const amount = Math.min(placed - made, paidOnRequest - invoiced)
   if (amount <= 0) return { outcome: 'exists', companyId: request.companyId }
   // An invoice of the goods that did not take this money off stands: it goes onto that one, never on a second invoice.
-  const goes = depositMoneyGoes({ amount, due: decision.required, whole: amount === placed, goods: await goodsInvoicedOf(db, request) })
+  const goes = depositMoneyGoes({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request.partyId, serverClock.now())), whole: amount === placed, goods: await goodsInvoicedOf(db, request) })
   return goes === 'OWN_INVOICE' ? { outcome: 'owed', amount, companyId: request.companyId } : { outcome: goes === 'GOODS_INVOICE' ? 'onto' : 'not_required', companyId: request.companyId }
 }
 
@@ -251,4 +265,36 @@ export function allocatedDepositInvoiceHandler(): EventHandler {
       await afterDepositAllocation(tools.caller, { ...payload, placedBy: event.source }, event.eventId)
     },
   })
+}
+
+// ---- a person makes it: its VAT is not the one the order says -----------------------------------------------------------------------
+
+/**
+ * POST /payments/deposit-requests/:depositRequestId/invoice (invoices.issue + a fresh code): the invoice of the deposit's money that waits for
+ * one, with the VAT of today, although the order says VAT 0 (domain invoicing/order-vat). It never goes by itself then: this press is the
+ * person's word, kept with its reason.
+ */
+export async function depositInvoiceByPerson(files: FilesRuntime, caller: CommandCaller, depositRequestId: string, idempotencyKey: string | undefined, stepUp: () => void) {
+  const context = officeContextOf(caller)
+  const seen = await caller.withClient((db) => readDepositRequest(db, depositRequestId))
+  assertMay(context, PAYMENTS_VIEW, INVOICES_ISSUE, seen ? { companyId: seen.companyId, partyId: seen.partyId } : null, 'Deposit request')
+  stepUp()
+  const { result } = await command(caller, { name: BY_PERSON, idempotencyKey, input: { depositRequestId } }, async (tools) => {
+    await lockMoney(tools.tx, tools.context, 'deposit', depositRequestId)
+    const request = (await readDepositRequest(tools.tx, depositRequestId))!
+    if ((await tools.tx.invoice.count({ where: { depositRequestId, docType: 'TD02', status: 'DRAFT' } })) > 0) throw firstHeld('DEPOSIT_INVOICE_DRAFT')
+    const due = ownInvoicesDue(await depositPlacesOf(tools.tx, depositRequestId))
+    if (due.length === 0) throw new DomainError('conflict', 'No money of this deposit waits for an invoice of its own.', [{ path: 'refusal/NOTHING_WAITS', message: 'No money of this deposit waits for an invoice of its own.' }])
+    const invoiceIds: string[] = []
+    for (const money of due) {
+      const invoiceId = await issueDeposit(tools, request, money.amount, money.paidOn, undefined, { reason: 'Invoiced with the VAT of today: the VAT 0 of the order is not proven.', codes: ['VAT_DIFFERS'] })
+      const number = (await tools.tx.invoice.findUnique({ where: { id: invoiceId }, select: { number: true } }))?.number ?? null
+      tools.audit({ action: BY_PERSON, recordType: 'DepositRequest', recordId: depositRequestId, companyId: request.companyId, after: { paymentId: money.paymentId, invoiceId, number } })
+      invoiceIds.push(invoiceId)
+    }
+    return { invoiceIds }
+  })
+  for (const invoiceId of result.invoiceIds) await filesAfterIssue(files, caller, invoiceId)
+  const rows = await caller.withClient((db) => db.invoice.findMany({ where: { id: { in: result.invoiceIds } }, select: { id: true, number: true, grossTotal: true, currency: true }, orderBy: { number: 'asc' } }))
+  return { invoices: rows.map((row) => ({ id: row.id, number: row.number!, gross: asMoney('price', row.grossTotal), currency: row.currency })) }
 }

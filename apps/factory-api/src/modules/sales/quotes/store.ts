@@ -6,12 +6,12 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isCustomer, type PartyKind, type PartyRole, type PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type PartyTaxMode, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
-import { viesStanding } from '@nexus/factory-domain/parties/vies'
+import { viesProves, viesStanding } from '@nexus/factory-domain/parties/vies'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { priceText, type MoneyLine, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
-import { TaxRuleError } from '@nexus/factory-domain/tax/rules'
+import { goodsVatFor } from '@nexus/factory-domain/tax/goods-vat'
 import { STANDARD_VAT_RATE, isItalianVatRate } from '@nexus/factory-domain/tax/vat-rates'
-import { decideVatTreatment, LEGAL_WORDING, nonTaxable, taxable, type CustomerTaxProfile, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
+import { LEGAL_WORDING, nonTaxable, taxable, type CustomerTaxProfile, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { dateText, TAX_COLUMNS, taxFieldsOf, VIES_COLUMNS, viesFactsOf } from '../../parties/store'
@@ -258,7 +258,7 @@ export async function quotePartyOf(db: Reader, partyId: string, date: BusinessDa
   const identity = current ? taxFieldsOf(current) : null
   const checks = current ? await db.viesCheck.findMany({ where: { taxIdentityId: current.id }, select: VIES_COLUMNS }) : []
   const vies = viesStanding(identity, checks.map(viesFactsOf), instant)
-  const viesValid = vies.state === 'VALID' && vies.proof !== null
+  const viesValid = viesProves(vies)
   return {
     row,
     isCustomer: isCustomer(row.roles),
@@ -270,14 +270,10 @@ export async function quotePartyOf(db: Reader, partyId: string, date: BusinessDa
   }
 }
 
-/** The VAT of a garment sold to this customer (FIN-098), or why it cannot be decided. */
+/** The VAT of a garment sold to this customer (FIN-098), or why it cannot be decided: the one function of every paper (tax/vat-treatment goodsVatFor). */
 export function treatmentFor(profile: CustomerTaxProfile): VatTreatment | { readonly problem: string } {
-  try {
-    return decideVatTreatment({ customer: profile, supply: 'GOODS', rate: STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment
-  } catch (error) {
-    if (error instanceof TaxRuleError) return { problem: error.message }
-    throw error
-  }
+  const vat = goodsVatFor(profile)
+  return 'treatment' in vat ? vat.treatment : vat
 }
 
 const NATURE_WORDING: Readonly<Record<string, string>> = { 'N3.2': LEGAL_WORDING.INTRA_EU_SUPPLY, 'N3.1': LEGAL_WORDING.EXPORT }

@@ -35,9 +35,10 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * the customer would be asked for it twice. A person may take it off the next invoice of the order instead: they say so.
  * DEPOSIT_TWICE — the deposit's own invoice, though the goods left or were invoiced before its money came.
  * TERMS_DIFFER — the orders of its goods were made with different payment terms, and one invoice falls due by one of them.
+ * VAT_DIFFERS — Italian VAT although the order says VAT 0: the customer's VAT number is not proven now.
  * PRICE_ZERO — goods at a price of zero: a gift, or a price nobody typed.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

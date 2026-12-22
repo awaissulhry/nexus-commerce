@@ -55,6 +55,8 @@ import { fromDdtsCandidates } from './from-shipment/candidates'
 import { createFromShipment } from './from-shipment/without-ddt'
 import { shippedNotInvoiced } from './from-shipment/queue'
 import { getSettlement } from './from-shipment/settlement'
+import { orderVatContract } from './order-vat/contract'
+import { readOrderVat } from './order-vat/reads'
 import { correctSdiContract, getSdiContract, sendSdiContract } from './sdi/contract'
 import { correctInvoice } from './sdi/correct'
 import { processSdi } from './sdi/runtime'
@@ -179,6 +181,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.get('/invoicing/settings', { schema: settingsContract }, async (request) => financeSettings(request))
   app.get('/invoicing/settings/topics', { schema: moneyTopicsContract }, async (request) => moneyTopics(request, request.query))
 
+  app.get('/invoicing/orders/:orderId/vat', { schema: orderVatContract }, async (request) => readOrderVat(request, request.params.orderId))
   app.get('/invoicing/orders/:orderId/settlement', { schema: settlementContract }, async (request) => getSettlement(request, request.params.orderId))
 
   // B-W2a-61: a customer return's credit notes, and their drafts from its decided lines.

@@ -1,4 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { depositInvoiceDecision, depositRuleNow, type DepositInvoiceDecision } from '@nexus/factory-domain/invoicing/deposit'
@@ -16,6 +17,7 @@ import { lockMoney } from './locks'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
 import { allocateInCommand, checkPayment, insertPayment, recordingCommand } from './payments'
 import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type PaymentDetail } from './store'
+import { orderVatOf, type OrderVat } from '../invoicing/order-vat/facts'
 import { goodsInvoicedOf, goodsLeftAt } from './deposit-waiting'
 
 /**
@@ -64,6 +66,9 @@ export interface DepositReceivedAnswer {
   }
 }
 
+/** An invoice whose VAT would not be the one the order says is not made by itself: the money is written down, a person decides (deposit-invoice.ts). */
+const vatDecision = (decision: DepositInvoiceDecision, vat: OrderVat | null): DepositInvoiceDecision & { readonly held?: boolean } => (decision.required && vat?.words ? { ...decision, reason: vat.words.en, held: true } : decision)
+
 /** The day the order's first goods left (a shipment SHIPPED or later), or null. */
 const goodsLeftOn = async (db: CommandTx, orderId: string | null): Promise<string | null> => (await goodsLeftAt(db, orderId))?.on ?? null
 
@@ -84,10 +89,11 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId), goods: await goodsInvoicedOf(client, current) })
     const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now())
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
-    return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
+    const vat = current.orderId ? await orderVatOf(client, current.orderId, serverClock.now(), facts) : null
+    return { paidAmount, decision: vatDecision(decision, vat), ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })
   if (plan.paidAmount <= 0 && !again) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
-  const issuing = plan.decision.required && body.issueDepositInvoice !== false
+  const issuing = plan.decision.required && plan.decision.held !== true && body.issueDepositInvoice !== false
   if (issuing) {
     if (!mayOn(context, INVOICES_ISSUE, { companyId: current.companyId, partyId: current.partyId })) {
       // B-W2b-F55: without it the TD02 follows by itself right after (deposit-invoice.ts); the words say so.
@@ -102,9 +108,9 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
       // Allocate BEFORE issuing: the payment's lock, then the request's (allocateInCommand), then the series.
       const [allocation] = await allocateInCommand(tools, payment, [{ depositRequestId: current.id }], 'body/allocations', { settle: false })
-      const decision: DepositInvoiceDecision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId), goods: await goodsInvoicedOf(tools.tx, current) })
+      const decision: DepositInvoiceDecision & { readonly held?: boolean } = vatDecision(depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId), goods: await goodsInvoicedOf(tools.tx, current) }), current.orderId ? await orderVatOf(tools.tx, current.orderId, tools.now) : null)
       let invoiceId: string | null = null
-      if (decision.required && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, allocation!.amount, checked.receivedOn, body.periodLockOverride)
+      if (decision.required && decision.held !== true && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, allocation!.amount, checked.receivedOn, body.periodLockOverride)
       const status = (await tools.tx.depositRequest.findUnique({ where: { id: current.id }, select: { status: true } }))!.status
       // B-W1-51: the order's settlement, announced at the end (after the TD02's series).
       await settleOrders(tools, current.orderId ? [current.orderId] : [])
@@ -131,12 +137,12 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
  * B-W2b-F48: also the worker's, for a deposit paid online or through an accepted bank line (deposit-invoice.ts): one code
  * makes every TD02 of a payment.
  */
-export async function issueDeposit(tools: CommandTools, request: NonNullable<Awaited<ReturnType<typeof readDepositRequest>>>, amount: number, paidOn: string, periodLockOverride?: PeriodLockOverride): Promise<string> {
+export async function issueDeposit(tools: CommandTools, request: NonNullable<Awaited<ReturnType<typeof readDepositRequest>>>, amount: number, paidOn: string, periodLockOverride?: PeriodLockOverride, override?: OverrideInput): Promise<string> {
   await lockMoney(tools.tx, tools.context, 'deposit', request.id)
   if ((await seriesKindFor(tools.tx, request.companyId, 'TD02')) === null) {
     throw refusal([{ code: 'SERIES', path: 'numbering', message: 'This company has no active deposit invoice or invoice number series: an admin sets it up under numbering.' }])
   }
   const invoiceId = await insertDepositDraft(tools, request, amount, paidOn)
-  await issueInCommand(tools, invoiceId, periodLockOverride)
+  await issueInCommand(tools, invoiceId, periodLockOverride, override)
   return invoiceId
 }

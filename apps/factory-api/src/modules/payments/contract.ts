@@ -309,6 +309,8 @@ export const openItemsContract = defineContract({
           /** A deposit asked for: the day the first goods of its order left, and the issued invoice of the goods its money goes onto (then it gets no invoice of its own). */
           goodsLeftOn: businessDate().nullable(),
           goodsInvoice: z.string().nullable(),
+          /** Its own invoice: by itself in ten minutes; not needed (goods for a business of the EU); or first a person's word on its VAT. */
+          ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']).nullable(),
           /** B-W2b-21: what carried deposits place on this invoice (part of what is paid on it). */
           carriedDepositAmount: money.price(z.number().int()),
         }),
@@ -527,4 +529,10 @@ export const carryDepositContract = defineContract({
       invoices: z.array(output({ id: id(), number: z.string().nullable(), openAmount: money.price(z.number().int()) })),
     }),
   },
+})
+
+/** POST /payments/deposit-requests/:depositRequestId/invoice: the deposit's own invoice with the VAT of today, by a person's word. */
+export const depositInvoiceByPersonContract = defineContract({
+  params: input({ depositRequestId: id() }),
+  response: { 200: output({ invoices: z.array(output({ id: id(), number: z.string(), gross: money.price(z.number().int()), currency: z.string() })) }) },
 })

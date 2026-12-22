@@ -8,7 +8,9 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'
 import { paymentTermsOf } from '../invoicing/facts'
 import { balancesOf, unplacedPayments } from './credit-balance'
+import { serverClock } from '../../core/time'
 import { depositsToCarry } from './deposit-carry'
+import { noDepositInvoiceNow, orderVatOf } from '../invoicing/order-vat/facts'
 import { goodsLeftAt, orderInvoicesOpen } from './deposit-waiting'
 import { refundedOf } from './refunds'
 import { allocatedOf, assertMay, officeContextOf } from './store'
@@ -67,12 +69,14 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     // B-W2b-21: what PAID NONE deposits of the invoices' orders still hold (not carried yet), and what carries place on each invoice.
     const toCarry = await depositsToCarry(client, orderIds)
     // A deposit asked for whose goods left or are invoiced already: its money goes onto their invoice, no invoice of its own is made.
-    const goods = new Map<string, { goodsLeftOn: string | null; goodsInvoice: string | null }>()
+    const goods = new Map<string, { goodsLeftOn: string | null; goodsInvoice: string | null; ownInvoice: 'BY_ITSELF' | 'NOT_NEEDED' | 'VAT_FIRST' }>()
+    const now = serverClock.now()
+    const noneNow = requests.some((request) => request.fiscalDocument === 'TD02') && (await noDepositInvoiceNow(client, query.partyId, now))
     for (const request of requests) {
       if (request.fiscalDocument !== 'TD02' || !request.orderId || goods.has(request.id)) continue
       const open = openOnDeposit(request.amount, paidRequests.find((entry) => entry.depositRequestId === request.id)?._sum.amount ?? 0)
       const onto = (await orderInvoicesOpen(client, { companyId: query.companyId, partyId: query.partyId, orderId: request.orderId })).find((invoice) => invoice.currency === request.currency && invoice.open >= open)
-      goods.set(request.id, { goodsLeftOn: (await goodsLeftAt(client, request.orderId))?.on ?? null, goodsInvoice: onto?.number ?? null })
+      goods.set(request.id, { goodsLeftOn: (await goodsLeftAt(client, request.orderId))?.on ?? null, goodsInvoice: onto?.number ?? null, ownInvoice: noneNow ? 'NOT_NEEDED' : (await orderVatOf(client, request.orderId, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
     }
     const carriedRows = invoiceIds.length === 0 ? [] : await client.paymentAllocation.findMany({ where: { invoiceId: { in: invoiceIds }, carriedFromId: { not: null } }, select: { id: true, invoiceId: true, amount: true } })
     const carriedBack = carriedRows.length === 0 ? [] : await client.paymentAllocation.findMany({ where: { reversalOfId: { in: carriedRows.map((row) => row.id) } }, select: { reversalOfId: true } })
@@ -103,6 +107,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
           depositToCarry: [] as { depositRequestId: string; amount: number }[],
           goodsLeftOn: goods.get(request.id)?.goodsLeftOn ?? null,
           goodsInvoice: goods.get(request.id)?.goodsInvoice ?? null,
+          ownInvoice: request.fiscalDocument === 'NONE' ? ('NOT_NEEDED' as const) : (goods.get(request.id)?.ownInvoice ?? ('BY_ITSELF' as const)),
           carriedDeposit: 0,
         }
       }),
@@ -123,6 +128,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
         noInvoiceDeposit: noInvoiceDepositOf(invoice.salesOrderId),
         goodsLeftOn: null,
         goodsInvoice: null,
+        ownInvoice: null,
         depositToCarry: invoice.salesOrderId ? (toCarry.get(invoice.salesOrderId) ?? []) : [],
         carriedDeposit: carriedOn(invoice.id),
       })),

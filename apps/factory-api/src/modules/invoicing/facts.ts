@@ -7,7 +7,7 @@ import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/
 import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
-import { viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
+import { viesProves, viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A17)
@@ -68,7 +68,7 @@ export async function partyFacts(db: Reader, partyId: string, date: BusinessDate
     party,
     identity,
     vies,
-    profile: identity ? customerTaxProfile(party, identity, vies.state === 'VALID') : null,
+    profile: identity ? customerTaxProfile(party, identity, viesProves(vies)) : null,
     address: registered ? { line1: registered.line1, line2: registered.line2, postalCode: registered.postalCode, city: registered.city, province: registered.province, country: registered.country } : null,
     warnings,
     viesProof: identity?.taxMode === 'EU_B2B' ? proof : null,

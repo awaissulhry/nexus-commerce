@@ -3,7 +3,9 @@ import { depositMoneyPlaces, ownInvoicesDue, type DepositMoneyPlace, type GoodsI
 import type { CarryInvoice } from '@nexus/factory-domain/payments/deposit-carry'
 import { openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import type { CommandTx } from '../../core/command'
+import { serverClock } from '../../core/time'
 import { depositInvoicesOf } from '../invoicing/from-shipment/store'
+import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 // An order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
 
@@ -88,6 +90,7 @@ export async function depositPlacesOf(db: CommandTx, depositRequestId: string): 
     invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
     goodsLeftAt: await goodsLeftAt(db, request.orderId),
     goods: await goodsInvoicedOf(db, request),
+    noneNow: await noDepositInvoiceNow(db, request.partyId, serverClock.now()),
   })
 }
 

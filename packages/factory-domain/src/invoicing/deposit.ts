@@ -2,8 +2,8 @@ import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import { depositDocumentFor, type DepositDocumentDecision } from '../tax/deposit-rule'
 import { TaxRuleError } from '../tax/rules'
-import { STANDARD_VAT_RATE } from '../tax/vat-rates'
-import { decideVatTreatment, type CustomerTaxProfile, type VatTreatment } from '../tax/vat-treatment'
+import { goodsVatFor } from '../tax/goods-vat'
+import type { CustomerTaxProfile, VatTreatment } from '../tax/vat-treatment'
 import { customerNumberOf } from '../sales/customer-numbers' // owr-s3-11
 import { formatDateIt } from './fatturapa/format'
 import type { CoreLine } from './invoices'
@@ -132,6 +132,8 @@ export interface DepositMoneyFacts {
   readonly invoicedOnce: MinorUnits
   readonly goodsLeftAt: { readonly at: Date; readonly on: BusinessDate } | null
   readonly goods?: GoodsInvoiced | null
+  /** By the customer's tax details of today a deposit has no invoice of its own (a business of the EU whose number is checked). */
+  readonly noneNow?: boolean
 }
 
 export interface DepositMoneyPlace extends WaitingDepositMoney {
@@ -162,7 +164,7 @@ export function depositMoneyPlaces(facts: DepositMoneyFacts): DepositMoneyPlace[
       writtenBeforeTheyLeft: facts.goodsLeftAt !== null && facts.goodsLeftAt.at > payment.writtenAt,
     })
     const whole = taken === 0
-    const goes = depositMoneyGoes({ amount, due: decision.required, whole, goods: facts.goods ? { open, stillToInvoice: still } : null })
+    const goes = depositMoneyGoes({ amount, due: decision.required && facts.noneNow !== true, whole, goods: facts.goods ? { open, stillToInvoice: still } : null })
     if (goes === 'GOODS_INVOICE') open[open.findIndex((left) => left >= amount)]! -= amount
     else if (goes !== 'BY_HAND') still -= amount
     places.push({ paymentId: payment.paymentId, allocationId: payment.allocationId ?? null, paidOn: payment.paidOn, writtenAt: payment.writtenAt, amount, whole, goes })
@@ -192,14 +194,7 @@ export function depositRuleNow(profile: CustomerTaxProfile): DepositDocumentDeci
 }
 
 /** The VAT of a deposit: the goods' treatment for this customer (exports assumed: goods paid in advance are shipped). */
-export function depositTreatment(profile: CustomerTaxProfile): { readonly treatment: VatTreatment } | { readonly problem: string } {
-  try {
-    return { treatment: decideVatTreatment({ customer: profile, supply: 'GOODS', rate: STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment }
-  } catch (error) {
-    if (error instanceof TaxRuleError) return { problem: error.message }
-    throw error
-  }
-}
+export const depositTreatment = goodsVatFor
 
 export interface DepositDraftInput {
   readonly amount: MinorUnits
