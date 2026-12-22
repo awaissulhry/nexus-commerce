@@ -1,15 +1,17 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_REFUSALS, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
+import { PEOPLE_STRUCTURE_MANAGE } from '@nexus/factory-domain/people/structure/permissions'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
-import { serverClock } from '../../../core/time'
-import { liveAssignment } from '../../../platform/auth/roles/access'
-import { createTask, mayBeAssigned } from '../../../platform/tasks/tasks'
+import { actorOf } from '../../../core/context'
+import { askHolder } from '../../../platform/tasks/ask-holder'
 import { assertMay } from '../../sales/orders/access'
 import { emitFlagChanges, type SignalBasket } from '../baskets/flags'
 import { auditUnchanged } from '../baskets/moves'
@@ -31,6 +33,7 @@ import type { Reader } from '../scans/store'
  *                                                  the station waited ended with "solved" and is not counted further
  *   POST /production/now/orders/:orderId/ask-sales one card, due today, for the person in Sales who may answer for this customer: the customer's
  *                                                  own office person first, then who took the order, then anybody with the right
+ *   POST /production/now/ask-team                  one card, due today, for a person who may make a team ("Ask for a new team…")
  *
  * Each basket, call and order is found inside the reader's customers (the brand wall): another customer's is "not found".
  */
@@ -125,28 +128,17 @@ export async function askSales(caller: CommandCaller, orderId: string, body: { r
   const context = officeOf(caller)
   const order = await caller.withClient((db) => readOrder(db, orderId))
   assertMay(context, ORDERS_VIEW, order)
-  const now = serverClock.now()
-  const answerer = await caller.withClient(async (db) => {
-    const scope = { companyId: order.companyId, siteId: null, partyId: order.partyId }
+  const first = await caller.withClient(async (db) => {
     const own = (await db.partyOfficePerson.findMany({ where: { partyId: order.partyId, companyId: order.companyId, endedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId)
     const maker = (await db.salesOrder.findUnique({ where: { id: order.id }, select: { createdById: true } }))?.createdById ?? null
-    const holders = await db.roleAssignment.findMany({
-      where: { ...liveAssignment(now), user: { status: 'ACTIVE' }, role: { audience: 'OFFICE', permissions: { has: ORDERS_MANAGE } }, AND: [{ OR: [{ allCompanies: true }, { companyIds: { has: order.companyId } }] }, { OR: [{ partyIds: { isEmpty: true } }, { partyIds: { has: order.partyId } }] }] },
-      orderBy: [{ userId: 'asc' }],
-      select: { userId: true, role: { select: { key: true } } },
-      take: 200,
-    })
-    const may = new Set(holders.map((row) => row.userId))
-    // Sales before the Owner: the Owner may answer everything, and is asked only when nobody else is there.
-    const rest = [...holders].sort((a, b) => Number(b.role.key === 'sales') - Number(a.role.key === 'sales')).map((row) => row.userId)
-    for (const userId of new Set([...own, ...(maker ? [maker] : []), ...rest])) {
-      if (userId === context.actorId || !may.has(userId)) continue
-      if (await mayBeAssigned(db, context.tenantId, userId, scope, true, now, 'SalesOrder')) return userId
-    }
-    return null
+    return [...own, ...(maker ? [maker] : [])]
   })
-  const site = await caller.withClient((db) => db.site.findFirst({ where: { companyId: order.companyId }, orderBy: { code: 'asc' }, select: { timezone: true } }))
-  const { task } = await createTask(caller, { title: body.title, description: body.note ?? null, record: { type: 'SalesOrder', id: order.id }, assigneeId: answerer, dueDate: businessDate(now, site?.timezone ?? undefined) }, idempotencyKey)
-  const name = answerer ? ((await caller.withClient((db) => db.user.findUnique({ where: { id: answerer }, select: { displayName: true } })))?.displayName ?? null) : null
-  return { task: { id: task.id, version: task.version }, asked: name }
+  return askHolder(caller, { permission: ORDERS_MANAGE, roleFirst: 'sales', first, scope: { companyId: order.companyId, siteId: null, partyId: order.partyId }, record: { type: 'SalesOrder', id: order.id }, ...body }, idempotencyKey)
+}
+
+export async function askTeam(caller: CommandCaller, body: { readonly siteId: string; readonly title: string; readonly note?: string | undefined }, idempotencyKey?: string) {
+  const context = officeOf(caller)
+  const site = await caller.withClient((db) => db.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true } }))
+  if (!site || !can(actorOf(context), WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
+  return askHolder(caller, { permission: PEOPLE_STRUCTURE_MANAGE, roleFirst: null, first: [], scope: { companyId: site.companyId, siteId: null, partyId: null }, record: null, title: body.title, note: body.note }, idempotencyKey)
 }

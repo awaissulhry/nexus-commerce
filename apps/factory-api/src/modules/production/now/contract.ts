@@ -191,3 +191,9 @@ export const askSalesContract = defineContract({
   /** `asked`: who has it now; null: nobody holds the right yet, the card waits for one. */
   response: { 201: output({ task: output({ id: id(), version: z.number().int() }), asked: z.string().nullable() }) },
 })
+
+/** "Ask for a new team…": one card on the Today of a person who may make one. */
+export const askTeamContract = defineContract({
+  body: input({ siteId: id(), title: z.string().trim().min(3).max(TITLE_MAX), note: z.string().trim().min(1).max(500).optional() }),
+  response: { 201: output({ task: output({ id: id(), version: z.number().int() }), asked: z.string().nullable() }) },
+})

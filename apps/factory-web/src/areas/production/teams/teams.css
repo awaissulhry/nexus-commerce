@@ -602,3 +602,70 @@
 .fw-tm-dseg[data-state='NOW'] {
   box-shadow: 0 0 0 2px var(--fw-dept-bg);
 }
+
+/* Who has what now: a person a line, the basket under the name; the lists of the small windows. */
+.fw-tm-now,
+.fw-tm-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-tm-now > li,
+.fw-tm-share {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-height: 44px;
+  min-width: 0;
+}
+.fw-tm-now .fw-tm-col-t,
+.fw-tm-choices .fw-tm-col-t {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fw-tm-now > li[data-free] {
+  padding-inline: var(--nds-space-6);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-primary-soft);
+}
+.fw-tm-share[data-stopped] .fw-tm-col-sub {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-tm-share > .nds-select {
+  flex: 0 1 45%;
+  min-width: 0;
+}
+.fw-tm-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-tm-choice:hover:not(:disabled) {
+  background: var(--nds-surface-hover);
+}
+.fw-tm-choice:disabled {
+  cursor: default;
+}
+.fw-tm-choice:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+/* a card dragged over a team */
+.fw-tm-col[data-over] {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}

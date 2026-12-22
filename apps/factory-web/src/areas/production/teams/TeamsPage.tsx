@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { useDepartments } from '../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { basketNameOf } from '../../../lib/production/basket-name'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { termOfAddress } from '../../../list-frame/filters/model' // N33
 import { WithMessages } from '../../../record-panels/i18n'
@@ -27,7 +31,15 @@ import {
 import { TeamAsksPart } from '../baskets/parts/TeamAsksPart'
 import { HandPerson } from '../hand/HandPerson'
 import { HISTORY_RIGHT } from '../history/model'
+import { useCoalesced, useLive } from '../_shared/hooks'
+import { HAND_NS } from '../hand/model'
+import { takeBackTask } from '../now/api'
+import { askForTeam, readTeamsNow, type PersonNow, type TeamsNow, type Waiting } from './now-api'
+import { givesOf, shareRowsOf, TEAMS_NOW_NS, withBasket, withStopped, type ShareRow } from './now-model'
 import { useGiveWindow } from './use-give'
+import { usePickTeam } from './use-pick-team'
+import { useShareOut } from './use-share-out'
+import { GivePersonWindow, ShareOutWindow } from './view/NowWindows'
 import { useLendWindow } from './use-lend'
 import { GiveTeamsWindow } from './view/GiveTeamsWindow'
 import { LendWindow } from './view/LendWindow'
@@ -47,9 +59,12 @@ import { TeamsBoardView } from './view/TeamsBoardView'
  * hook, people/structure/use-unit-window.ts), with the structure read for it (only for a reader who may make units). A new team → its
  * People tab on People › Factory structure; an edit → "The profile is saved." here and the board read again; Cancel stays here.
  */
+/** A burst of scans is one read. */
+const LIVE_WAIT_MS = 1500
+
 export function TeamsPage() {
   return (
-    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, /* N33: the departments' names */ 'department', /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
+    <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, TEAMS_NOW_NS, HAND_NS, /* N33: the departments' names */ 'department', /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
       {/* S5 N25: the hand acts' toasts and their Undo stand in the shell's one place, so they outlive the person's window */}
       <TeamsContainer />
     </WithMessages>
@@ -63,6 +78,7 @@ function TeamsContainer() {
   const locale = useLocale()
   const router = useRouter()
   const tStructure = useT(STRUCTURE_NS)
+  const tNow = useT(TEAMS_NOW_NS)
   const pathname = usePathname()
   const prefix = pathname.replace(/\/production\/teams\/?$/, '')
   const f = termOfAddress(useSearchParams()) // N33
@@ -167,7 +183,58 @@ function TeamsContainer() {
       .catch((error: unknown) => setNotice({ key: problemKeyOf(error, false) }))
   }
 
+  // ---- who has what now, a basket for one person, share out, a team for one order: one press each, each with its Undo ----
+  const [now, setNow] = useState<TeamsNow | null>(null)
+  const loadNow = useCallback(() => {
+    if (!hands || siteId === null) return setNow(null)
+    readTeamsNow(api, siteId)
+      .then(setNow)
+      .catch(() => setNow(null)) // the page stands without it: the faces, as before
+  }, [api, hands, siteId])
+  useEffect(() => loadNow(), [loadNow])
+  const changed = useCallback(() => {
+    load()
+    loadNow()
+  }, [load, loadNow])
+  const soon = useCoalesced(changed, LIVE_WAIT_MS)
+  useLive((change) => (/^(production\.|workorder\.|sales_order\.)/.test(change.type) ? soon() : undefined), soon)
+
+  const { departments } = useDepartments(api)
+  const departmentsById = useMemo(() => new Map(departments.flatMap((department) => (department.id ? [[department.id, department] as const] : []))), [departments])
+  const [givingTo, setGivingTo] = useState<PersonNow | null>(null)
+  const [sharing, setSharing] = useState<readonly ShareRow[] | null>(null)
+  const share = useShareOut({
+    onDone: () => {
+      setGivingTo(null)
+      setSharing(null)
+    },
+    onChanged: changed,
+    onStopped: (stopped) => setSharing((rows) => (rows ? withStopped(rows, stopped) : rows)),
+  })
+  const giveBasket = (person: PersonNow, basket: Waiting) => {
+    const code = basketNameOf(basket.code)
+    share.send([{ workerId: person.workerId, bundleIds: [basket.bundleId] }], { button: tNow('give.act', { code, name: person.name }), done: tNow('said.gave', { code, name: person.name }) })
+  }
+  const pick = usePickTeam(api, { board: board.value, onWhole: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`), onChanged: changed })
+
+  // "New team…" for who may not make one: a card for a person who may.
+  const { doneWithUndo } = useUndo()
+  const askNewTeam = () => {
+    if (siteId === null) return
+    askForTeam(api, { siteId, title: tNow('newTeam.title', { site: scope.sites.find((site) => site.id === siteId)?.name ?? '' }) }, newIdempotencyKey())
+      .then((asked) =>
+        doneWithUndo({
+          message: asked.asked ? tNow('newTeam.asked', { name: asked.asked }) : tNow('newTeam.askedNobody'),
+          undo: async (key) => void (await takeBackTask(api, asked.task, key)),
+        }),
+      )
+      .catch((error: unknown) => setNotice({ key: problemKeyOf(error, false) }))
+  }
+
   const model = {
+    now,
+    gives: session.permissions.includes('production.dispatch.manage'),
+    asksTeam: !rights.newTeam && rights.give && session.permissions.includes('tasks.manage'),
     prefix,
     rights,
     state: mustChoose ? ('site' as const) : board.value ? ('ready' as const) : board.problem ? ('failed' as const) : ('reading' as const),
@@ -188,7 +255,17 @@ function TeamsContainer() {
         actions={{
           onRetry: load,
           onSite: (id) => scope.setSite(id),
-          onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
+          onGive: pick.open,
+          onDropOrder: pick.give,
+          onGiveBasket: (person) => {
+            share.clear()
+            setGivingTo(person)
+          },
+          onShareOut: () => {
+            share.clear()
+            setSharing(now ? shareRowsOf(now) : null)
+          },
+          onAskNewTeam: askNewTeam,
           onLend: (member, teamId) => lend.open(member, teamId),
           onPerson: (member, team) => setHandOf({ member, team }),
           onNewTeam: () => setNewAsked(true),
@@ -197,6 +274,23 @@ function TeamsContainer() {
           onFilter: (term) => router.replace(term ? `${pathname}?f=${encodeURIComponent(term)}` : pathname, { scroll: false }),
         }}
       />
+      {pick.window}
+      {givingTo && now ? <GivePersonWindow person={givingTo} now={now} departments={departmentsById} busy={share.busy} problem={share.problem} onGive={(basket) => giveBasket(givingTo, basket)} onClose={() => setGivingTo(null)} /> : null}
+      {sharing && now ? (
+        <ShareOutWindow
+          rows={sharing}
+          now={now}
+          busy={share.busy}
+          problem={share.problem}
+          onRow={(workerId, bundleId) => setSharing(withBasket(sharing, workerId, bundleId))}
+          onShare={() => {
+            const gives = givesOf(sharing)
+            share.send(gives, { button: tNow('share.act', { count: gives.length }), done: tNow('said.shared', { count: gives.length }) })
+          }}
+          onClose={() => setSharing(null)}
+        />
+      ) : null}
+      {share.window}
       <GiveTeamsWindow model={give.model} actions={give.actions} />
       <LendWindow model={lend.model} actions={lend.actions} />
       {handOf ? (
@@ -214,7 +308,7 @@ function TeamsContainer() {
               : null
           }
           onClose={closeHand}
-          onChanged={load}
+          onChanged={changed}
         />
       ) : null}
       <UnitWindow model={unitWindow.model} actions={unitWindow.actions} />

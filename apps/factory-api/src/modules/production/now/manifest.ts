@@ -11,6 +11,8 @@ export const manifest = defineManifest({
   // "Do this first" from the office: who gives the work out says what goes first.
   'POST /production/now/first': { audiences: ['office'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/now/calls/:callId/reopen': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },
+  // A card for who may make a team: the asker keeps tasks (platform/tasks asks it).
+  'POST /production/now/ask-team': { audiences: ['office'], permission: 'tasks.manage', scope: 'record' },
   // A card for Sales: whoever may make tasks on the order (platform/tasks asks it over the order).
   'POST /production/now/orders/:orderId/ask-sales': { audiences: ['office'], permission: 'tasks.manage', scope: 'record' },
 })

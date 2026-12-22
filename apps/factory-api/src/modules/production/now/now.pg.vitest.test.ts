@@ -28,6 +28,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *                  asks, on hold, late
  *   the walls      another customer's order is not there; no money for anybody; no worker's name while the site shows none; no call for a
  *                  reader who may not read calls; a floor device never
+ *   who has what   every person with what they have, and what nobody has, only where the names are shown
  *   the acts       "Do this first" set and taken off (the phone's own mark); a solved call opened again; a card for Sales
  */
 
@@ -180,6 +181,72 @@ describe('the walls', () => {
     expect((await call('lead', 'GET', '/production/now')).statusCode).toBe(403)
     SESSIONS.nobody = office(['orders.view'])
     expect((await call('nobody', 'GET', '/production/now')).statusCode).toBe(403)
+  })
+})
+
+/** The site's legal gate for names, open only inside `work`. */
+async function withNames(work: () => Promise<void>): Promise<void> {
+  const [notice] = await admin<{ id: string }>(`SELECT id FROM "PrivacyNotice" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'WORKER_FLOOR' AND status = 'PUBLISHED' LIMIT 1`, [A.tenant, A.companyA])
+  const [dpia] = await admin<{ id: string }>(`SELECT id FROM "PrivacyDpia" WHERE "tenantId" = $1 AND "companyId" = $2 AND status = 'STORED' LIMIT 1`, [A.tenant, A.companyA])
+  const id = newId()
+  await replica(
+    `INSERT INTO "PeopleLegalGate" (id, "tenantId", "companyId", "siteId", purpose, basis, "basisReference", "noticeId", "dpiaId", "switchedOnAt", "switchedOnById", "updatedAt")
+     VALUES ($1, $2, $3, $4, 'PERFORMANCE', 'NOT_REQUIRED', 'SAMPLE - made-up counsel opinion (art. 4 c.2)', $5, $6, now(), $7, now())`,
+    [id, A.tenant, A.companyA, A.siteA1, notice?.id ?? newId(), dpia?.id ?? newId(), newId()],
+  )
+  try {
+    await work()
+  } finally {
+    await replica('DELETE FROM "PeopleLegalGate" WHERE id = $1', [id])
+  }
+}
+
+describe('who has what, of every team at once', () => {
+  const teams = (session = 'manager') => ok(session, 'GET', `/production/now/teams?siteId=${A.siteA1}`)
+
+  it('with the names shown: each person with what they have; a given basket leaves the waiting ones; no figure of a person, no money', async () => {
+    await withNames(async () => {
+      const before = await teams()
+      expect(before.named).toBe(true)
+      const waiting = before.waiting as Json[]
+      expect(waiting.length).toBeGreaterThan(0)
+      const operator = (before.people as Json[]).find((person) => person.workerId === A.operator)!
+      expect(operator).toBeDefined()
+      const basket = waiting[0]!
+      const given = await ok('manager', 'POST', '/production/dispatch/give', { gives: [{ workerId: A.operator, bundleIds: [basket.bundleId] }], override: { reason: 'Made up for the test', codes: ['NOT_QUALIFIED', 'OVERRIDE_REASON_NEEDED'] } }, 201)
+      const after = await teams()
+      expect((after.waiting as Json[]).map((one) => one.bundleId)).not.toContain(basket.bundleId)
+      const now = (after.people as Json[]).find((person) => person.workerId === A.operator)!
+      expect(now.free).toBe(false)
+      expect([...now.given, ...now.works].map((one: Json) => one.bundleId)).toContain(basket.bundleId)
+      for (const person of after.people as Json[]) expect(Object.values(person).filter((value) => typeof value === 'number')).toEqual([])
+      expect(pathsOf(after).filter((path) => MONEY.test(path))).toEqual([])
+      // The page Now names the same people for who gives work out, and nobody for who only reads the page.
+      expect(((await read()).people as Json[]).some((person) => person.workerId === A.operator)).toBe(true)
+      expect((await read('noCalls')).people).toBeNull()
+      await ok('manager', 'POST', `/production/dispatch/give-groups/${given.groupId}/undo`)
+      expect(((await teams()).waiting as Json[]).map((one) => one.bundleId)).toContain(basket.bundleId)
+    })
+  })
+
+  it('WALLS: no names, nothing told; another customer’s baskets are not there; no right to see who has what, a floor device, another site: refused', async () => {
+    expect(await teams()).toMatchObject({ named: false, people: [], waiting: [] })
+    await withNames(async () => {
+      const theirs = await teams('onlyP2')
+      expect(JSON.stringify(theirs)).not.toContain(A.bundle1)
+      expect(JSON.stringify(theirs)).not.toContain(A.bundle2)
+    })
+    expect((await call('sales', 'GET', `/production/now/teams?siteId=${A.siteA1}`)).statusCode).toBe(403)
+    expect((await call('lead', 'GET', `/production/now/teams?siteId=${A.siteA1}`)).statusCode).toBe(403)
+    expect((await call('manager', 'GET', `/production/now/teams?siteId=${newId()}`)).statusCode).toBe(404)
+  })
+
+  it('"Ask for a new team…": a card due today for a person who may make one, never for the asker; its Undo is the task’s', async () => {
+    const asked = await ok('manager', 'POST', '/production/now/ask-team', { siteId: A.siteA1, title: 'Please make a new team' }, 201)
+    const [task] = await admin(`SELECT "dueDate"::text AS due, "companyId"::text AS company, "assigneeId"::text AS who FROM "Task" WHERE id = $1`, [asked.task.id])
+    expect(task).toMatchObject({ due: businessDate(h.clock.now()), company: A.companyA })
+    expect(task!.who === null).toBe(asked.asked === null)
+    await ok('manager', 'POST', `/tasks/${asked.task.id}/status`, { version: asked.task.version, status: 'CANCELLED' })
   })
 })
 

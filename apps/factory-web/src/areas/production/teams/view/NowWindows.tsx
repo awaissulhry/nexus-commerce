@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ArrowRightLeft, Hand, Users } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
-import { formatTime } from '../../../../lib/i18n/format'
+import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { Department } from '../../../../lib/department/model'
@@ -15,18 +15,16 @@ import { lateKeyOf } from '../../../../lib/production/late'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { TeamFace } from '../api'
 import type { PersonNow, TeamsNow, Waiting } from '../now-api'
-import { choicesOf, givesOf, TEAMS_NOW_NS, waitingFor, type ShareRow } from '../now-model'
+import { choicesOf, dayWords, givesOf, TEAMS_NOW_NS, waitingFor, whenWords, type ShareRow } from '../now-model'
 
 /**
  * The Teams page's three small windows: a basket for one person (one press on a basket is the act), "Share out…" (every person with nothing in
  * hand, with a basket proposed; one press gives them all), and a team for one order (one press on a team is the act). Layout only.
  */
 
-const day = (date: string): string => `${date.slice(8, 10)}/${date.slice(5, 7)}`
-
 /** "Race jacket · SO-0101 · waits since 08:40 · of team Two" */
-function basketLine(basket: Waiting, person: Pick<PersonNow, 'teamIds'> | null, now: string, t: Translate, locale: 'en' | 'it'): string {
-  const since = basket.since === null ? null : basket.since.slice(0, 10) === now.slice(0, 10) ? t('give.since', { time: formatTime(basket.since, { locale }) }) : t('give.sinceDay', { day: day(basket.since) })
+function basketLine(basket: Waiting, person: Pick<PersonNow, 'teamIds'> | null, now: string, t: Translate, locale: Locale): string {
+  const since = basket.since === null ? null : t('give.since', { when: whenWords(basket.since, now, locale) })
   const other = basket.teams.length > 0 && !basket.teams.some((team) => person?.teamIds.includes(team.id)) ? t('give.ofTeam', { name: basket.teams[0]!.name }) : null
   return [basket.label, basket.number, since, other].filter(Boolean).join(' · ')
 }
@@ -35,7 +33,7 @@ function DayTag({ basket }: { readonly basket: Waiting }) {
   const t = useT(TEAMS_NOW_NS)
   if (basket.first) return <Tag tone="info">{t('give.first')}</Tag>
   if (basket.late) return <Tag tone={basket.late.why === 'DAY_OVER' ? 'danger' : 'warning'}>{t(lateKeyOf('late', basket.late), { count: basket.late.days })}</Tag>
-  return basket.due ? <Tag tone="neutral">{day(basket.due)}</Tag> : null
+  return basket.due ? <Tag tone="neutral">{dayWords(basket.due)}</Tag> : null
 }
 
 export function GivePersonWindow({ person, now, departments, busy, problem, onGive, onClose }: { readonly person: PersonNow; readonly now: TeamsNow; readonly departments: ReadonlyMap<string, Department>; readonly busy: boolean; readonly problem: string | null; readonly onGive: (basket: Waiting) => void; readonly onClose: () => void }) {
@@ -84,7 +82,7 @@ export function ShareOutWindow({ rows, now, busy, problem, onRow, onShare, onClo
       onClose={onClose}
       icon={ArrowRightLeft}
       tone="violet"
-      width={640}
+      width={760}
       title={t('share.title')}
       subtitle={t('share.line')}
       closeHeld={busy ? t('busy') : null}
@@ -140,7 +138,7 @@ export function PickTeamWindow({ title, teams, busy, problem, onPick, onShare, o
       title={t('team.title', { order: title })}
       subtitle={t('team.line')}
       closeHeld={busy ? t('busy') : null}
-      doors={
+      more={
         <Button variant="link" size="sm" onClick={onShare}>
           {t('team.share')}
         </Button>

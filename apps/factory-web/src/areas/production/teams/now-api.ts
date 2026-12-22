@@ -36,3 +36,7 @@ export const teamsNowSchema = z.object({ named: z.boolean(), asOf: z.string(), p
 export type TeamsNow = z.infer<typeof teamsNowSchema>
 
 export const readTeamsNow = (api: ApiClient, siteId: string, signal?: AbortSignal): Promise<TeamsNow> => api.get('/production/now/teams', { query: { siteId }, schema: teamsNowSchema, signal })
+
+/** "Ask for a new team…": one card on the Today of a person who may make one. */
+export const askForTeam = (api: ApiClient, body: { readonly siteId: string; readonly title: string }, key: string) =>
+  api.post('/production/now/ask-team', { body, schema: z.object({ task: z.object({ id: z.string(), version: z.number() }), asked: z.string().nullable() }), idempotencyKey: key })
