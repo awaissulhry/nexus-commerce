@@ -431,6 +431,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (`areas/_shared/record-thread`) and the record frame use. A record page is RecordFrame + `<OfficeRecordThread docked />`;
   no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint; owr-b-27: no `printHref`); its custom fields are the frame's
   `fields` slot on its first tab.
+- Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
+  outside thing, "Connect your mailbox" (the password lives in the window's draft only), the mail card, `?view=not-sent|blocked`; the page
+  of before is `?view=technician` (`#mail` and `#capture` lead there). `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
+  every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record
   panels' email send went through `useMisSend` (`POST /threads/:type/:id/emails/check`, then the panel's own send; Send held while checking, on
   an office-only file and until the warnings are ticked). `src/areas/home/mail/{team-inbox,create-inquiry,capture}/` = Home › Mail

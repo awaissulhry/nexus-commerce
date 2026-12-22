@@ -164,6 +164,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    bound to the person's party, sign-in codes (15 minutes, 5 tries, hashes only, one live per person and purpose: a partial
    unique; dead codes never open again), portal settings, company branding, the portal terms' acknowledgements append-only;
    its own triggers on User, Session, Invitation, Role and RoleAssignment, no earlier function redefined),
+   `…_mailbox_guards` (one mailbox account per tenant, for no single company, without a key once disconnected; why a mail waits only
+   while it is queued; it redefines `factory_email_outbound_guard`: a mail that never left goes back into the queue),
    `…_portal_password_guards` (no generated part; it redefines the User and Session functions of `…_portal_identity_w2b_guards`: a
    CUSTOMER's person may have a password (with the day it was set) and a kept session of 30 days; supplier, workshop, adviser and preview as before),
    `…_files_depth_w2b_guards` (W2b wave 18/22, files in depth: versions numbered in their series, one new version at a time and
