@@ -202,8 +202,8 @@ describe('the call for help in one tap', () => {
 
   it('one tap sends; a call on this tablet or open at the station is shown, never a second one', () => {
     const safety = type('SAFETY', 'OTHER')
-    expect(helpPress(station([safety]), safety, []).kind).toBe('send')
-    expect(helpPress(station([safety]), safety, [{ clientEventId: 'e1', typeId: safety.id, at: '' }])).toEqual({ kind: 'queued', clientEventId: 'e1' })
+    expect(helpPress(station([safety]), safety, [], new Date()).kind).toBe('send')
+    expect(helpPress(station([safety]), safety, [{ clientEventId: 'e1', typeId: safety.id, at: '', workerId: 'w1' }], new Date())).toEqual({ kind: 'queued', clientEventId: 'e1' })
   })
 })
 

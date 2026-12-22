@@ -95,6 +95,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // Two own phones where no department is picked: their people stand at no station.
   phone: floorAt(A.phone, A.operator, ['floor.work']),
   otherPhone: floorAt(A.otherPhone, A.lead, ['floor.work']),
+  // Another person on the tablet of SEW-01.
+  leadAtSew: floorAt(A.sewTablet, A.lead, ['floor.work']),
   b1Operator: floorAt(A.b1Tablet, A.b1Operator, ['floor.work'], { companyId: A.companyB, siteId: A.siteB1 }),
 }
 
@@ -508,48 +510,40 @@ describe('what a material call asks (B-W2b-81; MES-137)', () => {
   })
 })
 
-describe('a call from no station: it never names the station it hangs on, and never takes the place of another call', () => {
+describe('a call for help is never refused, never waits behind another person\'s call, and names the right place', () => {
   const NOT_KNOWN = /^(Place not known|Luogo non noto)$/
   const send = (session: string, typeId: string, status = 201) => ok(session, 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, status)
   const cancel = (session: string, id: string) => ok(session, 'POST', `/production/calls/station/${id}/cancel`, {})
-  const carrierOf = async (id: string) => (await admin<{ stationId: string }>('SELECT "stationId" FROM "HelpCall" WHERE id = $1', [id]))[0]!.stationId
+  const kept = async (id: string) => (await admin<Json>('SELECT "stationId", "standsElsewhere", place, note, "workerId", "perPerson" FROM "HelpCall" WHERE id = $1', [id]))[0]!
   const toldOf = (id: string) => admin<{ messageKey: string; recordLabel: string; title: string }>(`SELECT DISTINCT "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY "messageKey"`, [id])
-  /** Every trigger off for one statement (calls that only fill the stations). */
-  const replica = async (sql: string, values: unknown[]) => {
-    await admin('BEGIN')
-    try {
-      await admin("SET LOCAL session_replication_role = 'replica'")
-      await admin(sql, values)
-      await admin('COMMIT')
-    } catch (error) {
-      await admin('ROLLBACK')
-      throw error
-    }
-  }
+  let safetyTypeId = ''
+
+  beforeAll(async () => {
+    safetyTypeId = (await ok('manager', 'POST', '/production/calls/types', { siteId: A.siteA1, code: 'SAFETY', kind: 'OTHER', responderTeamId: A.teamA, escalateAfterMinutes: 2 }, 201)).type.id
+  })
 
   it('whoever stands at that station gets an own call when they press the same help; the board and the notices name the right place', async () => {
     const typeId = andon.typeIds.material
     await fanOutSince([])
     const lost = await send('phone', typeId)
-    expect(lost.call).toMatchObject({ saidPlace: { name: null }, line: null })
+    expect(lost.call).toMatchObject({ saidPlace: { name: null }, line: null, note: null })
     expect(lost.call.station.code).toMatch(NOT_KNOWN)
-    expect(await carrierOf(lost.call.id)).toBe(A.sew1)
+    expect(await kept(lost.call.id)).toMatchObject({ stationId: A.sew1, standsElsewhere: true, place: null, note: null })
 
-    // At SEW-01 nothing is open: the tile is free, and one tap sends a call of its own.
+    // At SEW-01 nothing is open: the tile is free, and one tap sends a call of its own, from there.
     const seen = await ok('operator', 'GET', '/production/calls/station')
     expect(seen.open.map((row: Json) => row.id)).not.toContain(lost.call.id)
     expect(seen.tiles.find((tile: Json) => tile.type.id === typeId).open).toBeNull()
     const real = await send('operator', typeId)
-    expect(real).toMatchObject({ existing: false, call: { station: { id: A.sew1, code: 'SEW-01' }, line: { code: 'L1' }, saidPlace: null, note: null, waitingBooked: true } })
+    expect(real).toMatchObject({ existing: false, call: { station: { id: A.sew1, code: 'SEW-01' }, line: { code: 'L1' }, saidPlace: null, waitingBooked: true } })
     expect(real.call.id).not.toBe(lost.call.id)
-    expect(await carrierOf(real.call.id)).not.toBe(A.sew1)
-    expect(await waitingOf(real.call.id)).toMatchObject([{ status: 'OPEN', stationId: A.sew1 }])
+    expect(await kept(real.call.id)).toMatchObject({ stationId: A.sew1, standsElsewhere: false })
     // Each second tap shows the own call; nobody but its sender closes the one from no station here.
     expect(await send('operator', typeId, 200)).toMatchObject({ existing: true, call: { id: real.call.id } })
     expect(await send('phone', typeId, 200)).toMatchObject({ existing: true, call: { id: lost.call.id } })
-    expect(refusalOf(await no('operator', 'POST', `/production/calls/station/${lost.call.id}/solve`, {}, 409))).toBe('refusal/NOT_THIS_STATION')
+    expect(refusalOf(await no('leadAtSew', 'POST', `/production/calls/station/${lost.call.id}/solve`, {}, 409))).toBe('refusal/NOT_THIS_STATION')
 
-    // The line's board and the TV: SEW-01 calls once, the station that only carries the call does not call; the list has both calls.
+    // The line's board and the TV: SEW-01 calls once; the list has both calls.
     const board = await ok('manager', 'GET', `/production/calls/board?lineId=${A.lineL1}`)
     const states = Object.fromEntries(board.stations.map((station: Json) => [station.code, [station.state, station.calls.length]]))
     expect(states).toMatchObject({ 'SEW-01': ['CALLING', 1], 'SEW-02': ['CLEAR', 0] })
@@ -574,43 +568,209 @@ describe('a call from no station: it never names the station it hangs on, and ne
     expect(await toldOf(real.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalated', recordLabel: 'SEW-01', title: expect.stringMatching(/^Material · L1 · \d+ min$/) }]))
     await cancel('phone', lost.call.id)
     await cancel('operator', real.call.id)
-    expect(await waitingOf(real.call.id)).toMatchObject([{ status: expect.not.stringMatching('OPEN') }])
   })
 
-  it('two people at no station in the same moment both get through', async () => {
+  it('people at no station in the same moment all get through; two taps of one person are one call', async () => {
     const typeId = andon.typeIds.maintenance
     const [one, two] = await Promise.all([send('phone', typeId), send('otherPhone', typeId)])
     expect([one!.existing, two!.existing]).toEqual([false, false])
     expect(one!.call.id).not.toBe(two!.call.id)
-    expect(await carrierOf(one!.call.id)).not.toBe(await carrierOf(two!.call.id))
     await cancel('phone', one!.call.id)
     await cancel('otherPhone', two!.call.id)
+    const twice = await Promise.all([0, 1].map(() => call('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() })))
+    expect(twice.map((response) => response.statusCode).sort()).toEqual([200, 201])
+    expect(new Set(twice.map((response) => response.json().call.id)).size).toBe(1)
+    await cancel('phone', twice[0]!.json().call.id)
   })
 
-  it('goes on past the line while a station of the site is free; with none left it says that the call did not go out, never "already sent"', async () => {
-    const typeId = andon.typeIds.teamLeader
-    const stations = await admin<{ id: string; lineId: string | null }>(`SELECT id, "lineId" FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE' ORDER BY ("lineId" IS NOT DISTINCT FROM $2) DESC, code, id`, [A.siteA1, A.lineL1])
-    const last = stations.at(-1)!
-    const fill = (station: { id: string; lineId: string | null }) => replica(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", status, "sentAt") VALUES ($1, $2, $3, $4, $5, $6, 'SENT', now())`, [newId(), A.tenant, A.siteA1, typeId, station.id, station.lineId])
-    for (const station of stations.slice(0, -1)) await fill(station)
-    const sent = await send('phone', typeId)
-    expect(sent.existing).toBe(false)
-    expect(await carrierOf(sent.call.id)).toBe(last.id)
-    const refused = await no('otherPhone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() }, 409)
-    expect(refusalOf(refused)).toBe('refusal/ALL_OPEN')
-    expect(refused.message).toContain('did not go out')
-    await replica(`DELETE FROM "HelpCall" WHERE "tenantId" = $1 AND "typeId" = $2 AND "deviceId" IS NULL`, [A.tenant, typeId])
-    // A place is free again: it goes.
-    const now = await send('otherPhone', typeId)
-    expect(now.existing).toBe(false)
-    await cancel('phone', sent.call.id)
-    await cancel('otherPhone', now.call.id)
+  // ---- a call kept on the device with no network, and sent when somebody else is signed in ----------------------------------------------
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+  const pressed = (typeId: string, occurredAt: Date, extra: Json = {}) => ({ clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: occurredAt.toISOString(), workerId: A.operator, payload: { typeId }, ...extra })
+  const sync = async (session: string, events: Json[], sentAt?: Date) => (await ok(session, 'POST', '/floor/sync', { ...(sentAt ? { sentAt: sentAt.toISOString() } : {}), events })).events as Json[]
+  /** A saved press of the operator, sent while the team leader is signed in on the same tablet; the id of the call that answers it. */
+  const saved = async (typeId: string, occurredAt: Date, sentAt?: Date, status = 'accepted') => {
+    const [answer] = await sync('leadAtSew', [pressed(typeId, occurredAt)], sentAt)
+    expect(answer).toMatchObject({ status, result: { type: 'HelpCall' } })
+    return answer!.result.id as string
+  }
+  /** The operator was signed in on the tablet of SEW-01 from 120 to 60 minutes ago. */
+  const signedInThere = async () => {
+    const session = newId()
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $8, 'SIGNED_OUT')`,
+      [session, A.tenant, A.siteA1, A.sewTablet, A.operator, `made-up-${session}`, minutesAgo(120), minutesAgo(60), minutesAgo(-300)],
+    )
+  }
+  const clockAt = async (at: Date) => {
+    const [site] = await admin<{ timezone: string }>('SELECT timezone FROM "Site" WHERE id = $1', [A.siteA1])
+    return new Intl.DateTimeFormat('en-GB', { timeZone: site!.timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
+  }
+
+  it('a SAFETY call saved with no network goes when anybody is signed in: as the call of who pressed only if they were signed in there then', async () => {
+    const own = await send('leadAtSew', safetyTypeId)
+    await signedInThere()
+    await fanOutSince([])
+    // They were signed in 90 minutes ago: their call, not the one of who is signed in now; the audit says who sent it for whom.
+    const at = minutesAgo(90)
+    const theirs = await saved(safetyTypeId, at)
+    expect(theirs).not.toBe(own.call.id)
+    expect(await kept(theirs)).toMatchObject({ workerId: A.operator, stationId: A.sew1 })
+    expect((await admin<Json>(`SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY at LIMIT 1`, [theirs]))[0]).toMatchObject({ actorId: A.lead, after: { workerId: A.operator, savedByAnother: true } })
+    // Its notice says that it came late and when it was pressed.
+    await fanOutSince(['help_call.raised'])
+    const [told] = await admin<Json>(`SELECT "messageKey", params FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [theirs])
+    expect(told).toMatchObject({ messageKey: 'notifications.calls.raisedLate', params: { title: 'Safety · L1 · Seed Worker A1-1' } })
+    expect(told!.params.time).toContain(await clockAt(at))
+    await cancel('operator', theirs)
+    // The device's clock is three hours behind: the same moment, by the server's clock.
+    const paper = (await ok('leadAtSew', 'GET', '/production/calls/station')).tiles.find((tile: Json) => tile.type.code === 'PAPER').type.id as string
+    const slow = await saved(paper, minutesAgo(90 + 180), minutesAgo(180))
+    expect(await kept(slow)).toMatchObject({ workerId: A.operator })
+    const [row] = await admin<{ sentAt: Date }>('SELECT "sentAt" FROM "HelpCall" WHERE id = $1', [slow])
+    expect(Math.abs(row!.sentAt.getTime() - minutesAgo(90).getTime())).toBeLessThan(60_000)
+    await cancel('operator', slow)
+    // A name the device cannot show a sign-in for: the call goes out and names nobody.
+    const claimed = await saved(safetyTypeId, minutesAgo(20))
+    expect(claimed).not.toBe(own.call.id)
+    expect(await kept(claimed)).toMatchObject({ workerId: null, stationId: A.sew1, perPerson: true })
+    await cancel('leadAtSew', claimed)
+    await cancel('leadAtSew', own.call.id)
   })
 
-  it('words that a person at a station types never read as a place', async () => {
-    const sent = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.maintenance, clientEventId: clientId(), note: 'Where: at the back door' }, 201)
-    expect(sent.call).toMatchObject({ station: { code: 'SEW-01' }, saidPlace: null, line: { code: 'L1' } })
-    expect(sent.call.note.trim()).toBe('Where: at the back door')
-    await cancel('operator', sent.call.id)
+  it('SAFETY, at one station: two people hurt are two calls; the same person pressing again is one, on any device; the notice says who', async () => {
+    await fanOutSince([])
+    const first = await send('operator', safetyTypeId)
+    expect(first).toMatchObject({ existing: false, call: { station: { code: 'SEW-01' }, caller: { name: 'Seed Worker A1-1' } } })
+    // Another person signs in on the same tablet: the tile is free for them, and the first call is not theirs to close.
+    const seen = await ok('leadAtSew', 'GET', '/production/calls/station')
+    expect(seen.tiles.find((tile: Json) => tile.type.id === safetyTypeId).open).toBeNull()
+    const second = await send('leadAtSew', safetyTypeId)
+    expect(second.existing).toBe(false)
+    expect(second.call.id).not.toBe(first.call.id)
+    expect(refusalOf(await no('leadAtSew', 'POST', `/production/calls/station/${first.call.id}/cancel`, {}, 409))).toBe('refusal/NOT_THIS_STATION')
+    // Again: each their own, the first person also from their phone.
+    expect(await send('operator', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: first.call.id } })
+    expect(await send('phone', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: first.call.id } })
+    expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
+    await fanOutSince(['help_call.raised'])
+    expect(await toldOf(first.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1 · Seed Worker A1-1' }])
+    await cancel('operator', first.call.id)
+    await cancel('leadAtSew', second.call.id)
+  })
+
+  it('SAFETY pressed again at a station tells the place of the call that nobody knew the place of', async () => {
+    const lost = await send('phone', safetyTypeId)
+    expect(lost.call.saidPlace).toEqual({ name: null })
+    const again = await send('operator', safetyTypeId, 200)
+    expect(again).toMatchObject({ existing: true, call: { id: lost.call.id, saidPlace: { name: expect.stringMatching(/^SEW-01 · /) } } })
+    await cancel('phone', lost.call.id)
+  })
+
+  it('a saved press rings nobody when the same person called again another way and that call was closed; a press of after it rings', async () => {
+    await signedInThere()
+    const again = await send('phone', safetyTypeId)
+    await cancel('phone', again.call.id)
+    await fanOutSince([])
+    const before = Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)
+    expect(await saved(safetyTypeId, minutesAgo(80), undefined, 'duplicate')).toBe(again.call.id)
+    expect(Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall"'))[0]!.n)).toBe(before)
+    expect(await fanOutSince(['help_call.raised'])).toBe(0)
+    // Pressed now, after it was closed: a new call.
+    const [now] = await sync('operator', [pressed(safetyTypeId, new Date())])
+    expect(now).toMatchObject({ status: 'accepted' })
+    expect(now!.result.id).not.toBe(again.call.id)
+    await cancel('operator', now!.result.id)
+  })
+
+  it('only a press of now tells the place of a call: a saved one says where they stood then', async () => {
+    await signedInThere()
+    const lost = await send('phone', safetyTypeId)
+    expect(await saved(safetyTypeId, minutesAgo(70), undefined, 'duplicate')).toBe(lost.call.id)
+    expect(await kept(lost.call.id)).toMatchObject({ standsElsewhere: true, place: null })
+    // The same tablet, now, through its queue as every tap goes.
+    const [now] = await sync('operator', [pressed(safetyTypeId, new Date())])
+    expect(now).toMatchObject({ status: 'duplicate', result: { id: lost.call.id } })
+    expect((await kept(lost.call.id)).place).toMatch(/^SEW-01 · /)
+    await cancel('phone', lost.call.id)
+  })
+
+  it('who read "place not known" is told the place once it is known, once', async () => {
+    await fanOutSince([])
+    const lost = await send('phone', andon.typeIds.material)
+    await fanOutSince(['help_call.raised'])
+    const [cutting] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 2`, [A.tenant])
+    const near = (await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { departmentId: cutting!.id })).call.saidPlace.name
+    expect(await fanOutSince(['help_call.changed'])).toBe(1)
+    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.placeTold', recordLabel: near, title: 'Material · Seed Worker A1-1' }]))
+    await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { note: 'Made-up: the blue thread.' })
+    expect(await fanOutSince(['help_call.changed'])).toBe(0)
+    await cancel('phone', lost.call.id)
+  })
+
+  it('with no name on the record a second tap of the minute is one call, a later press is another; the notice names the device', async () => {
+    await fanOutSince([])
+    // The team leader has not read the notice: their calls name nobody.
+    const early = await ok('leadAtSew', 'POST', '/floor/sync', { events: [{ ...pressed(safetyTypeId, minutesAgo(5)), workerId: A.lead }] })
+    const first = early.events[0].result.id as string
+    expect(await kept(first)).toMatchObject({ workerId: null, perPerson: true })
+    // The tile is free for whoever stands there now; the call is still in the list.
+    const seen = await ok('leadAtSew', 'GET', '/production/calls/station')
+    expect(seen.tiles.find((tile: Json) => tile.type.id === safetyTypeId).open).toBeNull()
+    expect(seen.open.map((row: Json) => row.id)).toContain(first)
+    const second = await send('leadAtSew', safetyTypeId)
+    expect(second).toMatchObject({ existing: false })
+    expect(second.call.id).not.toBe(first)
+    expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
+    await fanOutSince(['help_call.raised'])
+    expect(await toldOf(second.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1 · Sewing tablet 1' }])
+    await cancel('leadAtSew', first)
+    await cancel('leadAtSew', second.call.id)
+  })
+
+  it('a saved call that is refused is told to who pressed, never to who is signed in; the office is told; one that names nobody to whoever is there', async () => {
+    await signedInThere()
+    // QUALITY was switched off above, after the press was made.
+    await fanOutSince([])
+    const [refused] = await sync('leadAtSew', [pressed(qualityTypeId, minutesAgo(85))])
+    expect(refused).toMatchObject({ status: 'refused', refusal: { code: 'TYPE_INACTIVE' } })
+    const mineOf = async (session: string) => (await ok(session, 'GET', '/floor/sync')).refused.map((row: Json) => row.id)
+    expect(await mineOf('operator')).toContain(refused!.refusal.id)
+    expect(await mineOf('leadAtSew')).not.toContain(refused!.refusal.id)
+    expect(await fanOutSince(['floor.action_refused'])).toBeGreaterThanOrEqual(1)
+    const told = await admin<Json>(`SELECT "userId", "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'FloorRefusedAction' AND "recordId" = $1`, [refused!.refusal.id])
+    expect(told).toEqual(expect.arrayContaining([{ userId: A.member, messageKey: 'notifications.calls.notSent', recordLabel: 'Sewing tablet 1', title: 'Quality · SEW-01 · Seed Worker A1-1' }]))
+    // Not signed in there at that moment: nobody's, so whoever is at the tablet reads it.
+    const [nobodys] = await sync('leadAtSew', [pressed(qualityTypeId, minutesAgo(20))])
+    expect(await mineOf('leadAtSew')).toContain(nobodys!.refusal.id)
+  })
+
+  it('an action before it that fails does not stop a call: it is out, and the send is safe to send again', async () => {
+    await admin(`CREATE FUNCTION test_refused_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'made-up failure' USING ERRCODE = 'internal_error'; END $$`)
+    await admin(`CREATE TRIGGER test_refused_fails BEFORE INSERT ON "FloorRefusedAction" FOR EACH ROW EXECUTE FUNCTION test_refused_fails()`)
+    const bad = { clientEventId: clientId(), seq: 1, kind: 'made.up.kind', occurredAt: new Date().toISOString(), workerId: A.operator, payload: {} }
+    const help = pressed(safetyTypeId, new Date(), { seq: 2 })
+    try {
+      expect((await call('operator', 'POST', '/floor/sync', { events: [bad, help] })).statusCode).toBeGreaterThanOrEqual(500)
+      expect(await admin('SELECT status::text AS status FROM "HelpCall" WHERE "clientEventId" = $1', [help.clientEventId])).toEqual([{ status: 'SENT' }])
+    } finally {
+      await admin('DROP TRIGGER test_refused_fails ON "FloorRefusedAction"')
+      await admin('DROP FUNCTION test_refused_fails()')
+    }
+    const after = await sync('operator', [bad, help])
+    expect(after.map((event) => [event.seq, event.status])).toEqual([[1, 'refused'], [2, 'duplicate']])
+    await cancel('operator', after[1]!.result.id)
+  })
+
+  it('only a site with no station at all cannot send: it says that the call did not go out, and to call out loud', async () => {
+    const stations = await admin<{ id: string }>(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE' RETURNING id`, [A.siteA1])
+    try {
+      const refused = await no('phone', 'POST', '/production/calls/station', { typeId: safetyTypeId, clientEventId: clientId() }, 409)
+      expect(refusalOf(refused)).toBe('refusal/NO_STATION')
+      expect(refused.message).toContain('did not go out')
+      expect(JSON.stringify(refused.issues)).toContain('Call out loud now')
+    } finally {
+      await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [stations.map((station) => station.id)])
+    }
   })
 })

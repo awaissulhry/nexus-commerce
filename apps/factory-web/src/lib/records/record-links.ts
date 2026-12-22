@@ -177,6 +177,8 @@ export const RECORD_PAGES: Readonly<Record<string, string>> = Object.freeze({
   ReworkOrder: '/production/scrap?open=rework:[id]',
   // B-W2b-58: a help call opens in its DetailModal on Production › Help calls (SCR-142; the bell's call alerts).
   HelpCall: '/production/calls?open=[id]',
+  // A call for help kept on a device that did not go out: the site's help calls (it has no record of its own there).
+  FloorRefusedAction: '/production/calls',
   // B-W2b-GB29 (G217): a published schedule version (the line leaders' bell) opens the dispatch list it changed.
   PlanVersion: '/production/dispatch',
   // B-W2b-GB29 (G221): a pre-production gate (its owner's bell) opens in its dialog on Time & action.
