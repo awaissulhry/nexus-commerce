@@ -9,11 +9,12 @@ import { markValuesOf, netWeightKg, type MarkTemplate } from '@nexus/factory-dom
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
-import { marksPdf, marksStockProblems, marksZpl } from '../../../platform/print/layouts/shipping-marks'
+import { markLogoArt, marksPdf, marksStockProblems, marksZpl, type MarkLogoArt } from '../../../platform/print/layouts/shipping-marks'
 import { readPrinter } from '../../../platform/print/printers'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
+import { markLogoBytes } from './logos'
 import { contentsOf, numberedOf, readBench, renumberCartons, type Bench } from './store'
 import { shipmentMarkTemplate } from './template'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
@@ -111,6 +112,10 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
   })
 }
 
+/** The logos of the cartons' label (one template: the same on each), read and decoded once, outside any command's transaction. */
+const logosOf = async (reader: CommandCaller, shipment: ShipmentHeader, marked: readonly { marks: CartonMarks }[]): Promise<MarkLogoArt> =>
+  markLogoArt(await markLogoBytes(reader, shipment.companyId, [...new Set(marked.flatMap((entry) => entry.marks.logos.map((logo) => logo.fileId)))], shipment.partyId))
+
 /** Inside the command: the cartons as they were when their marks were made, numbered "n of N" (a DRAFT), marks recorded. */
 async function recordMarks(
   caller: CommandCaller,
@@ -173,7 +178,8 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
   const problems = marked.flatMap((entry) => marksStockProblems(entry.marks, stock))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.slice(0, 1))
-  const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies)]))
+  const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
+  const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies, art)]))
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
 
   return recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, async ({ tx, audit, emit, now, context: inside }) => {
@@ -221,8 +227,9 @@ export async function marksPdfOf(callers: { caller: CommandCaller; system: (tena
   const cartons = chosenCartons(bench, body.parcelIds)
   const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
+  const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
   await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
-  const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1)
+  const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1, art)
   const fileName = marked.length === 1 ? `${marked[0]!.marks.code.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` : `${shipment.number.replace(/[^A-Za-z0-9._-]/g, '_')}-marks.pdf`
   return { pdf, fileName }
 }

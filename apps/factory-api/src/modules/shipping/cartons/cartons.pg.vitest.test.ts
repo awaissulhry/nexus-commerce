@@ -285,8 +285,10 @@ describe('Close carton: its contents, packaging, weight, "n of N" and marks (LOG
     expect(closed.bench.problems).toEqual([])
     const job = (await admin<{ labelKind: string; recordType: string; scanId: string; zpl: string }>(`SELECT "labelKind", "recordType", "scanId", zpl FROM "PrintJob" WHERE id = $1`, [closed.marks.jobIds[0]]))[0]!
     expect(job).toMatchObject({ labelKind: 'CARTON', recordType: 'Parcel', scanId: `${ids.number}-1` })
-    expect(job.zpl).toContain('Carton 1 of 1')
-    expect(job.zpl).toContain('52 _C3_97 2 _C2_B7 54 _C3_97 1')
+    // The box label (2026-12-22): "1 / 1", a cell per size, and the QR code that opens this box.
+    expect(job.zpl).toContain('^FD1 / 1^FS')
+    for (const cellText of ['52', '54']) expect(job.zpl).toContain(`^FD${cellText}^FS`)
+    expect(job.zpl).toMatch(new RegExp(`\\^BQN,2,\\d+\\^FH\\^FDMA,https?://[^\\^]*/box/${ids.number}-1\\^FS`))
     expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE subject = $1 AND type = 'shipping.carton_packed'`, [ids.shipment])).toHaveLength(1)
     // A closed carton takes no more garments.
     await refusedFor('packer', `${url()}/scan`, { code: (await skuOf('SEED-JKT-02', 'BLK', '54')).sku, parcelId: ids.carton1 }, 'CARTON_CLOSED')

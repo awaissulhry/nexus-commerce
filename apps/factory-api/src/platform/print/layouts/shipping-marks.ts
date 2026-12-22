@@ -52,7 +52,7 @@ export function marksStockProblems(marks: CartonMarks, stock: LabelStock, at = '
   const width = Math.max(MIN_LABEL_WIDTH_MM, Math.ceil(MARKS_PAGE_WIDTH_MM * scale))
   const height = Math.ceil(MARKS_PAGE_HEIGHT_MM * scale)
   if (stock.widthMm < width || stock.widthMm > MAX_LABEL_MM || stock.heightMm < height || stock.heightMm > MAX_LABEL_MM) {
-    problems.push({ path: at, message: `This box label needs a label at least ${width} mm wide and ${height} mm high (best: ${MARKS_PAGE_WIDTH_MM} × ${MARKS_PAGE_HEIGHT_MM} mm): choose a printer with such labels, or print the PDF.` })
+    problems.push({ path: at, message: `These marks need a label at least ${width} mm wide and ${height} mm high: choose a printer with such labels, or print the PDF.` })
   }
   return problems
 }
