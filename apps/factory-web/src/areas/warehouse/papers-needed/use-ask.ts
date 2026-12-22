@@ -19,7 +19,7 @@ export function useAskForPaper(of: { readonly shipmentId?: string; readonly sale
       toast(name ? t('asked.now', { name }) : t('asked.nobody'), name ? 'success' : 'warning')
       onAsked()
     } catch (error) {
-      toast(isApiError(error) && error.kind !== 'server' && error.message ? error.message : t('asked.failed'), 'danger')
+      toast(isApiError(error) && ['conflict', 'invalid', 'forbidden'].includes(error.kind) && error.message ? error.message : t('asked.failed'), 'danger')
     } finally {
       setBusy(false)
     }
