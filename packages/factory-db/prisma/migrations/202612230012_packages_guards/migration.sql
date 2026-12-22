@@ -1,4 +1,4 @@
--- Written by hand (Prisma does not model checks, partial indexes or triggers), after the generated …_packages_schema and before the policy
+-- Written by hand (Prisma does not model checks, partial indexes or triggers), after the generated …_designer_packages_looks_help_schema and before the policy
 -- migration. When the migrations are renumbered, keep this file as it is under its new timestamp (between the two).
 --
 -- Packages: what a customer asks for and the factory's answer (packages.prisma). ADDITIVE: no earlier function is redefined, no earlier row

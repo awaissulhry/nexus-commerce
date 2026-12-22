@@ -850,10 +850,16 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
    `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field),
    `…_designer_contact_guards` (a factory designer's contact with a customer, 2026-12-22, after its generated
-   `…_designer_contact_schema`: NEW `factory_designer_contact_office_person`, `factory_designer_contact_guard` (born open, for an order of its
+   `…_designer_packages_looks_help_schema`: NEW `factory_designer_contact_office_person`, `factory_designer_contact_guard` (born open, for an order of its
    own customer or all of them, only ended, once) and `factory_designer_pass_guard` (what goes through the office only moves, a version at a
    time), and the partial uniques `DesignerContact_one_open_all` / `DesignerContact_one_open_record`, `DesignerPass_one_ask_waits` /
    `DesignerPass_shown_once`; no earlier function redefined),
+   `…_packages_guards` (packages a customer asks for, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: Package,
+   its lines, offers, steps and rules — never deleted, the state only moves along its ways, what was asked never changes, an offer is
+   closed once, steps append-only, a package holds the pieces of one company, "the same piece" is the same product, colour and size —
+   by NEW `factory_package_guard`, `factory_package_line_guard`, `factory_package_line_offer_guard`, `factory_package_rule_guard` and
+   `factory_shipment_package_guard` (a shipment keeps its package; one packer at most); the partial uniques `PackageLineOffer_open_key`,
+   `PackageRule_company_key` / `PackageRule_party_key`; it uses `factory_customer_seq_give` as it is; no earlier function redefined),
    `…_quality_check_once_guards` (one check at the quality step, 2026-12-22, after its generated `…_quality_check_once_schema`: NEW
    `factory_quality_scan_is_making` (a scan at an INSPECTION or PACKING step is no making), `factory_production_office_check` (the
    office's own check of a basket names no worker), `factory_quality_basket_check` (an inspection and a release of one basket) and the
@@ -867,7 +873,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    came back was moved on by a hand that is not its mender's (a scan only forgotten says nothing) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
    `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: a
    signed check was asked the inspector's sentence at its signature, and is not asked again at the release),
-   `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_document_looks_schema`: DocumentLook — a version
+   `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_designer_packages_looks_help_schema`: DocumentLook — a version
    names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
    never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its
    key `look:<companyId>:<everybody | partyId | paper-<id>>:<revision>` — and Invoice: a look it names is in use, of its company, for
@@ -875,7 +881,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
    not removed; no earlier function redefined),
    `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
-   `…_production_help_call_place_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
+   `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two

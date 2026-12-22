@@ -1,4 +1,4 @@
--- Written by hand (Prisma does not model checks, partial uniques or triggers), after the generated …_designer_contact_schema and before the
+-- Written by hand (Prisma does not model checks, partial uniques or triggers), after the generated …_designer_packages_looks_help_schema and before the
 -- policy migration. When the migrations are renumbered, keep this file as it is under its new timestamp (between the two).
 --
 -- A factory designer has no contact with a customer until the office opens one, and what goes between them goes through the office. ADDITIVE:

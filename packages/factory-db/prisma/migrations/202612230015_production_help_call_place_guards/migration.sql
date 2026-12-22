@@ -1,5 +1,5 @@
 -- Written by hand (Prisma does not model checks, partial unique indexes or triggers), after the generated
--- 202612230000_production_help_call_place_schema and before the policy migration. When the migrations are renumbered, keep this file
+-- 202612230010_designer_packages_looks_help_schema and before the policy migration. When the migrations are renumbered, keep this file
 -- as it is under its new timestamp.
 --
 -- A call for help is never refused and never waits behind the call of another person. apps/factory-api checks all of this first

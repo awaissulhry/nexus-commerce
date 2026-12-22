@@ -1387,6 +1387,24 @@ CREATE POLICY "factory_partner_runtime_select" ON "public"."DepositRequest" AS P
 CREATE POLICY "factory_runtime_select" ON "public"."DepositRequest" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."DepositRequest" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."DepositRequest" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."DesignerContact"
+ALTER TABLE "public"."DesignerContact" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."DesignerContact" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'DesignerContact' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'DesignerContact'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."DesignerContact" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."DesignerContact" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."DesignerContact" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."DesignerContact" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."DesignerContact" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."DesignerPass"
+ALTER TABLE "public"."DesignerPass" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."DesignerPass" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'DesignerPass' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'DesignerPass'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."DesignerPass" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."DesignerPass" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."DesignerPass" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."DesignerPass" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."DesignerPass" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."DesignerShare"
 ALTER TABLE "public"."DesignerShare" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."DesignerShare" FORCE ROW LEVEL SECURITY;
@@ -1476,6 +1494,16 @@ GRANT SELECT, INSERT, UPDATE ON TABLE "public"."DistributorNotice" TO "factory_r
 CREATE POLICY "factory_runtime_select" ON "public"."DistributorNotice" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."DistributorNotice" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."DistributorNotice" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."DocumentLook"
+ALTER TABLE "public"."DocumentLook" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."DocumentLook" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'DocumentLook' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'DocumentLook'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."DocumentLook" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."DocumentLook" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."DocumentLook" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."DocumentLook" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."DocumentLook" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_delete" ON "public"."DocumentLook" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."DocumentTemplate"
 ALTER TABLE "public"."DocumentTemplate" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."DocumentTemplate" FORCE ROW LEVEL SECURITY;
@@ -3705,6 +3733,58 @@ CREATE POLICY "factory_floor_runtime_select" ON "public"."OvertimeRequest" AS PE
 CREATE POLICY "factory_runtime_select" ON "public"."OvertimeRequest" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."OvertimeRequest" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."OvertimeRequest" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."Package"
+ALTER TABLE "public"."Package" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."Package" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'Package' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'Package'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."Package" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ("answerWord", "answeredAt", "askedAt", "companyId", "courier", "courierName", "createdAt", "customerSeq", "id", "labelFileId", "leavesOn", "madeBy", "partyId", "payer", "refusalCode", "refusalWords", "remindedAt", "state", "stopAskedAt", "tenantId", "toCity", "toCountry", "toFrom", "toLines", "toName", "toPhone", "toPostcode", "transportCurrency", "transportPrice", "updatedAt", "version", "wantedOn", "whenNotReady", "word") ON TABLE "public"."Package" TO "factory_partner_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."Package" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."Package" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."Package" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."Package" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."Package" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."PackageLine"
+ALTER TABLE "public"."PackageLine" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PackageLine" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'PackageLine' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'PackageLine'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."PackageLine" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ON TABLE "public"."PackageLine" TO "factory_partner_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."PackageLine" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."PackageLine" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."PackageLine" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."PackageLine" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."PackageLine" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."PackageLineOffer"
+ALTER TABLE "public"."PackageLineOffer" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PackageLineOffer" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'PackageLineOffer' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'PackageLineOffer'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."PackageLineOffer" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ON TABLE "public"."PackageLineOffer" TO "factory_partner_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."PackageLineOffer" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."PackageLineOffer" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."PackageLineOffer" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."PackageLineOffer" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."PackageLineOffer" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."PackageRule"
+ALTER TABLE "public"."PackageRule" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PackageRule" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'PackageRule' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'PackageRule'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."PackageRule" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."PackageRule" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."PackageRule" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."PackageRule" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."PackageRule" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."PackageStep"
+ALTER TABLE "public"."PackageStep" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PackageStep" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'PackageStep' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'PackageStep'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."PackageStep" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ("at", "fromState", "id", "kind", "packageId", "partyId", "seq", "side", "tenantId", "toState", "transportPrice", "undoesId") ON TABLE "public"."PackageStep" TO "factory_partner_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."PackageStep" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."PackageStep" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."PackageStep" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."PackageStep" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."PackagingDefault"
 ALTER TABLE "public"."PackagingDefault" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."PackagingDefault" FORCE ROW LEVEL SECURITY;
@@ -6025,8 +6105,8 @@ ALTER TABLE "public"."Shipment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Shipment" FORCE ROW LEVEL SECURITY;
 DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'Shipment' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'Shipment'); END LOOP; END $$;
 REVOKE ALL ON TABLE "public"."Shipment" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
-GRANT SELECT ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "createdById", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "freightBasis", "id", "integrationAccountId", "internalNote", "manifestId", "manualTrackingNumber", "number", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportEvidenceById", "transportEvidenceNote", "transportMode", "updatedAt", "vehiclePlate", "version"), UPDATE ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "createdById", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "freightBasis", "id", "integrationAccountId", "internalNote", "manifestId", "manualTrackingNumber", "number", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportEvidenceById", "transportEvidenceNote", "transportMode", "updatedAt", "vehiclePlate", "version") ON TABLE "public"."Shipment" TO "factory_floor_runtime";
-GRANT SELECT ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "externalDdtDate", "externalDdtNumber", "freightBasis", "freightCharge", "id", "manifestId", "manualTrackingNumber", "manualTrackingUrl", "number", "origin", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportMode", "updatedAt", "vehiclePlate", "version") ON TABLE "public"."Shipment" TO "factory_partner_runtime";
+GRANT SELECT ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "createdById", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "freightBasis", "id", "integrationAccountId", "internalNote", "manifestId", "manualTrackingNumber", "number", "packageId", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportEvidenceById", "transportEvidenceNote", "transportMode", "updatedAt", "vehiclePlate", "version"), UPDATE ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "createdById", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "freightBasis", "id", "integrationAccountId", "internalNote", "manifestId", "manualTrackingNumber", "number", "packageId", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportEvidenceById", "transportEvidenceNote", "transportMode", "updatedAt", "vehiclePlate", "version") ON TABLE "public"."Shipment" TO "factory_floor_runtime";
+GRANT SELECT ("cancelReason", "cancelledAt", "carrierCode", "carrierName", "carrierReturnReceivedAt", "carrierShipmentId", "collectedByName", "collectionSignatureFileId", "companyId", "createdAt", "ddtRequired", "deliveredAt", "dutyPayer", "expectedDeliveryAt", "express", "externalDdtDate", "externalDdtNumber", "freightBasis", "freightCharge", "id", "manifestId", "manualTrackingNumber", "manualTrackingUrl", "number", "origin", "packageId", "packedAt", "paperless", "partyId", "podAt", "podFileId", "podSignedBy", "returnedAt", "salesOrderId", "serviceCode", "shipTo", "shipToAddressId", "shippedAt", "siteId", "splitFromId", "splitReason", "status", "tenantId", "transportBy", "transportEvidence", "transportEvidenceAt", "transportMode", "updatedAt", "vehiclePlate", "version") ON TABLE "public"."Shipment" TO "factory_partner_runtime";
 GRANT SELECT, INSERT, UPDATE ON TABLE "public"."Shipment" TO "factory_runtime";
 CREATE POLICY "factory_floor_runtime_select" ON "public"."Shipment" AS PERMISSIVE FOR SELECT TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_floor_runtime_update" ON "public"."Shipment" AS PERMISSIVE FOR UPDATE TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
