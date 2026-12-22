@@ -555,6 +555,7 @@
           "register": "the record of processing activities",
           "publicNotice": "the public privacy notice",
           "staffNotice": "the staff notice",
+          "portalTerms": "the portal rules",
           "workerNotice": "the worker notice",
           "dpia": "the signed DPIA"
         },

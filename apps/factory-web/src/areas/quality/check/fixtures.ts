@@ -16,6 +16,7 @@ export const waitingRow = (extra: Partial<WaitingRow> = {}): WaitingRow => ({
   promised: '2026-12-23',
   workOrderId: 'wo-1',
   workOrderNumber: 'SEED-WO-0104',
+  workOrderSizeId: 'cell-L',
   late: false,
   onHold: false,
   madeBy: ['Seed Sewer'],

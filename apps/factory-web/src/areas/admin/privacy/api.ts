@@ -50,8 +50,8 @@ const overviewSchema = z.object({
   companies: z.array(
     z.object({
       company,
-      duties: z.array(z.object({ key: z.enum(['register', 'publicNotice', 'staffNotice', 'workerNotice', 'dpia']), done: z.boolean() })),
-      notices: z.object({ WORKER_FLOOR: inForce, OFFICE_STAFF: inForce, PRIVACY_PUBLIC: inForce }),
+      duties: z.array(z.object({ key: z.enum(['register', 'publicNotice', 'staffNotice', 'portalTerms', 'workerNotice', 'dpia']), done: z.boolean() })),
+      notices: z.object({ WORKER_FLOOR: inForce, OFFICE_STAFF: inForce, PRIVACY_PUBLIC: inForce, PORTAL_TERMS: inForce }),
       dpia: z.object({ id: z.string(), versionNo: z.number(), signedOn: z.string().nullable(), reviewDueOn: z.string().nullable() }).nullable(),
       activities: z.number(),
       sites: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), readyForFloor: z.boolean() })),
@@ -121,7 +121,7 @@ const oneActivity = z.object({ activity: activitySchema })
 
 /** GET /privacy/overview: the duties of every company this person's privacy.view reaches, and each site's floor gate. */
 export const privacyOverview = (api: ApiClient, signal?: AbortSignal) => api.get('/privacy/overview', { schema: overviewSchema, signal }).then((answer) => answer.companies)
-/** GET /privacy/notices?companyId=: every version of the company's three notices. */
+/** GET /privacy/notices?companyId=: every version of the company's notices. */
 export const listNotices = (api: ApiClient, companyId: string, signal?: AbortSignal) =>
   api.get('/privacy/notices', { query: { companyId }, schema: z.object({ company, notices: z.array(noticeSchema) }), signal }).then((answer) => answer.notices)
 export const getNotice = (api: ApiClient, noticeId: string, signal?: AbortSignal) => api.get(`/privacy/notices/${seg(noticeId)}`, { schema: oneNotice, signal }).then((answer) => answer.notice)
@@ -145,7 +145,7 @@ export const listActivities = (api: ApiClient, companyId: string, signal?: Abort
 
 // ---- notices -----------------------------------------------------------------------------------------------------------------
 
-export const createNotice = (api: ApiClient, body: { companyId: string; kind: NoticeKind; label?: string; copyTexts: boolean }, idempotencyKey: string) =>
+export const createNotice = (api: ApiClient, body: { companyId: string; kind: NoticeKind; label?: string; copyTexts: boolean; sample: boolean }, idempotencyKey: string) =>
   api.post('/privacy/notices', { body, schema: oneNotice, idempotencyKey }).then((answer) => answer.notice)
 export const putText = (api: ApiClient, noticeId: string, locale: string, body: string, version: number) =>
   api.request('PUT', `/privacy/notices/${seg(noticeId)}/texts/${seg(locale)}`, { body: { body, version }, schema: oneNotice, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.notice)

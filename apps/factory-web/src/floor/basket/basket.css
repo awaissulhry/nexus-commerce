@@ -765,15 +765,30 @@ button.fw-bk-stepbar:focus-visible {
   width: 1.625rem;
   height: 1.625rem;
 }
+/* whole words, always: where the word and the next department's pill have no room beside each other, the pill goes under the word */
 .fw-bk-dock-main .nds-floor-btn-label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-4) var(--nds-space-8);
   min-width: 0;
 }
 .fw-bk-dock-word {
-  min-width: 0;
+  flex: none;
+  max-width: 100%;
+}
+.fw-bk-dock-main .fw-bk-nx {
+  max-width: 100%;
+}
+.fw-bk-dock-row:is(.is-three, .is-four) .fw-bk-nx {
+  gap: var(--nds-space-6);
+  padding-block: var(--nds-space-2);
+  padding-inline: var(--nds-space-2) var(--nds-space-10);
+}
+.fw-bk-dock-row:is(.is-three, .is-four) .fw-bk-nx-dn {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 .fw-bk-dock-arrow {
   flex: none;

@@ -539,6 +539,17 @@ describe('the basket home at 390 px', () => {
     expect(otherTeam(0, {}, { ...empty, checks })).not.toContain('fw-bk-here')
   })
 
+  it('a basket that only named people may open stands here: how many, and the team leader; never "No basket here now"', () => {
+    const empty = basketHome({ here: [], comingNext: [] })
+    const say = (onlyNamed: number, locale: 'en' | 'it' = 'en') => draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: homeOf({ ...empty, onlyNamed }, []) }), onAction: () => undefined }), locale)
+    expect(say(1)).toContain('1 basket here is only for named people')
+    expect(say(1)).toContain('Ask your team leader')
+    expect(say(1)).not.toContain('No basket here now')
+    expect(say(2)).toContain('2 baskets here are only for named people')
+    expect(say(2, 'it')).toContain('2 cesti qui sono solo per persone indicate')
+    expect(say(0)).toContain('No basket here now')
+  })
+
   it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {
     const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', step: null, stepsDone: 1, steps: 6 } }), onAction: () => undefined }), 'en')
     expect(html).toContain('1/6')

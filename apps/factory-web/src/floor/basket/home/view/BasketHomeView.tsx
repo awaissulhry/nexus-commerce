@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { departmentIconOf } from '../../../../lib/department/icons'
@@ -36,7 +36,8 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
  *   To check       for who checks: the baskets at the quality step and the checked ones whose release waits, then "Released today"
  *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"; under them ONE neutral line when
  *                  baskets of another team wait here for hands: how many and "Help: take it", never which ones, whose or for whom. A tap
- *                  opens Scan: the card of the basket the worker sees opens it, and "Help: take it" stands there
+ *                  opens Scan: the card of the basket the worker sees opens it, and "Help: take it" stands there. The same for baskets
+ *                  that only the people they were given to may open: how many, and that the team leader opens them (their card has the ask)
  *   Coming next    the baskets whose next step is here, read only
  *   Done today     how many this person reported today: one tap to correct a count
  *   Chains         the device's chain, when it stands on one (one tap → Chains)
@@ -107,6 +108,10 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   const mine = lists ? myNextOf(lists) : null
   const others = (rows: readonly BasketRow[]) => (mine ? rows.filter((row) => row.bundleId !== mine.bundleId) : rows)
   const known = new Map<string, BasketRow>([...(lists?.given ?? []), ...(lists?.here ?? []), ...(lists?.toCheck?.rows ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
+  // No "0" over a line that says baskets stand here.
+  const hereRows = lists ? others(lists.here) : []
+  const hereCount = !lists || (hereRows.length === 0 && (lists.otherTeam || lists.onlyNamed)) ? null : hereRows.length
+  const scanPage = phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null
   const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
@@ -176,10 +181,11 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
-        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam ? (
-          <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? others(lists.here).length : null} tone={department?.tone ?? null}>
-            <HereBody model={model} rows={lists ? others(lists.here) : []} mine={mine !== null} changed={changed} rtl={rtl} onAction={onAction} />
-            {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null} /> : null}
+        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam || lists.onlyNamed ? (
+          <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={hereCount} tone={department?.tone ?? null}>
+            <HereBody model={model} rows={hereRows} mine={mine !== null} changed={changed} rtl={rtl} onAction={onAction} />
+            {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={scanPage} /> : null}
+            {lists?.onlyNamed ? <OnlyNamedLine count={lists.onlyNamed} onScan={scanPage} /> : null}
           </HomeSection>
         ) : null}
         {lists?.released ? <ReleasedTodayPart released={lists.released} online={model.frame.online} rtl={rtl} onUndo={(row) => onAction({ type: 'undoRelease', row })} /> : null}
@@ -238,8 +244,9 @@ function HereBody({ model, rows, mine, changed, rtl, onAction }: { readonly mode
       </FloorState>
     )
   }
-  // Another team's basket waits here: "No basket here now" would not be true, and the line under this says it.
-  if (rows.length === 0 && model.lists.otherTeam) return null
+  // A basket of another team, or one that only named people may open, stands here: "No basket here now" would not be true, and the line
+  // under this says it.
+  if (rows.length === 0 && (model.lists.otherTeam || model.lists.onlyNamed)) return null
   if (rows.length === 0) {
     return (
       <div className={`fw-hempty ${model.lists.next.length > 0 || model.lists.given.length > 0 || mine ? 'is-row' : ''}`}>
@@ -258,14 +265,25 @@ function HereBody({ model, rows, mine, changed, rtl, onAction }: { readonly mode
 function OtherTeamLine({ count, onScan }: { readonly count: number; readonly onScan: (() => void) | null }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
+  return <CountLine icon={<Hand />} title={tb('homePage.otherTeam', { count })} words={fw('lock.helpTake')} onScan={onScan} />
+}
+
+/** "1 basket here is only for named people · Ask the team leader": its card, scanned, has the ask (one tap). */
+function OnlyNamedLine({ count, onScan }: { readonly count: number; readonly onScan: (() => void) | null }) {
+  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
+  return <CountLine icon={<Lock />} title={tb('homePage.onlyNamed', { count })} words={fw('dock.askLeader')} onScan={onScan} />
+}
+
+function CountLine({ icon, title, words, onScan }: { readonly icon: ReactNode; readonly title: string; readonly words: ReactNode; readonly onScan: (() => void) | null }) {
   const body = (
     <>
       <span className="fw-fy-icon" aria-hidden="true">
-        <Hand />
+        {icon}
       </span>
       <span className="fw-fy-text">
-        <span className="fw-fy-title">{tb('homePage.otherTeam', { count })}</span>
-        <span className="fw-fy-words">{fw('lock.helpTake')}</span>
+        <span className="fw-fy-title">{title}</span>
+        <span className="fw-fy-words">{words}</span>
       </span>
     </>
   )

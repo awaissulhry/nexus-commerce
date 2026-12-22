@@ -133,6 +133,7 @@ export async function basketChecks(caller: CommandCaller) {
       promised: (fact.salesOrderId && orders.get(fact.salesOrderId)?.promiseDate?.toISOString().slice(0, 10)) || null,
       workOrderId: fact.workOrderId,
       workOrderNumber: fact.workOrderNumber,
+      workOrderSizeId: fact.workOrderSizeId,
       late: fact.late !== null,
       onHold: fact.onHold,
       madeBy: madeBy(fact.bundleId),

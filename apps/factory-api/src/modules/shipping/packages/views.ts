@@ -426,6 +426,25 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
   }
 }
 
+/**
+ * The same package for a factory designer (platform/threads/designer-wall: what the customer and the office say to each other is not theirs
+ * to read). Left out, unannounced: the words of both sides, the customer's people by name, who receives the package and the phone, and the
+ * customer's own label (it says all of that). What the bench says to the office, the pieces, the days and the place stay.
+ */
+export function withoutCustomerWords(view: OfficePackageView): OfficePackageView {
+  return {
+    ...view,
+    askedBy: null,
+    to: view.to === null ? null : { ...view.to, name: '', phone: null },
+    label: null,
+    word: null,
+    answer: view.answer === null ? null : { ...view.answer, words: null },
+    refusal: view.refusal === null ? null : { ...view.refusal, words: null },
+    news: view.news === null ? null : { ...view.news, fields: view.news.fields.filter((field) => field !== 'WORD') },
+    steps: view.steps.map((step) => ({ ...step, by: step.side === 'CUSTOMER' ? null : step.by, words: step.kind === 'PROPOSED' ? step.words : null })),
+  }
+}
+
 const changedByBench = (line: { readonly id: string; readonly answer: unknown; readonly instead: unknown }, now: readonly PackageLineFacts[]): boolean => {
   const was = now.find((entry) => entry.id === line.id)
   return was === undefined || was.answer !== line.answer || JSON.stringify(was.instead) !== JSON.stringify(line.instead)

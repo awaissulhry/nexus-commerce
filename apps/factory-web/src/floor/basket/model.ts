@@ -2,7 +2,7 @@ import { departmentOfAnswer, type Department } from '../../lib/department/model'
 import { baseLocaleOf, floorLocaleOf } from '../../lib/i18n/locales'
 import type { RowPicture } from '../../lib/record-picture/model'
 import type { BasketHome, BasketPicture, BasketRead, BasketRow, BasketStep, DepartmentLook, ForYouItem, QualityStep, ReleasedToday, StepState } from './api'
-import { passesHere, toCheckOf, waitingCheckOf } from './check/model'
+import { passesHere, releasesToo, toCheckOf, waitingCheckOf } from './check/model'
 import { unseenForYou } from './home/seen'
 
 /**
@@ -179,6 +179,8 @@ export type Dock =
       readonly kind: 'working'
       /** `release`: every point of the final check is ticked by a person who may release: "Passed and release" (their PIN signs it). */
       readonly main: 'done' | 'passed' | 'packed' | 'release'
+      /** `release` that signs the check only: a paper is missing, or another person releases it. The button then says "Passed". */
+      readonly waits?: boolean
       readonly pause: boolean
       readonly held: boolean
       readonly back: BasketStep | null
@@ -198,6 +200,8 @@ export interface DockInput {
   /** fl6's Steps window is built (until then Change the step is not offered: never a dead button). */
   readonly stepsReady: boolean
   readonly quality: QualityProgress | null
+  /** The reason given for a garment label that cannot be printed (then the press releases too). */
+  readonly labelReason?: string | null
 }
 
 /** In another department: a department is picked on this phone and it is not the basket's (no pick: the basket's own step). */
@@ -210,7 +214,7 @@ export const elsewhereOf = (view: Pick<BasketView, 'here'>): boolean => view.her
  */
 export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.quality !== null && view.quality.atQuality !== false
 
-export function dockOf({ view, scanned, leader, designPending, stepsReady, quality }: DockInput): Dock {
+export function dockOf({ view, scanned, leader, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
   if (view.restricted === 'RESTRICTED') return { kind: 'none' }
   // Who checks opens a basket whose signed check still waits, wherever it stands: what it waits for, and the next basket.
   if (waitingCheckOf(view.check) && (readyOf(view.route.steps) || elsewhereOf(view))) return { kind: 'nextBasket' }
@@ -238,16 +242,18 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   const atQuality = atQualityOf(view)
   const passes = atQuality && passesHere(view.check)
   const back = atQuality && view.can.moveBack ? previousStepOf(view) : null
+  const signs = passes && quality?.complete === true
   return {
     kind: 'working',
-    // The last tick turns Done into "Passed and release", for who may check and release it here.
-    main: passes && quality?.complete === true ? 'release' : atQuality ? 'passed' : view.next.operationId === null ? 'packed' : 'done',
+    // The last tick turns Done into "Passed and release", for who may check and release it here ("Passed" while its release would wait).
+    main: signs ? 'release' : atQuality ? 'passed' : view.next.operationId === null ? 'packed' : 'done',
     // owr-s5-16 (look W-6; P/fplus.js:134 floorDock — Pause beside Done whoever has it open): the team leader pauses another's work
     // too (the server writes it for that person: terminal/timing.ts); a worker keeps Pause on their own work only.
     pause: view.work.mine || leader,
     // owr-s5-43 step 5: a check the Done waits for holds it at any step (it says what is left); Passed and the send back only at Quality.
     held: view.quality !== null && !(quality?.complete ?? false),
     back,
+    ...(signs && !releasesToo(view.check, labelReason) ? { waits: true } : {}),
     ...(passes && back ? { notGood: true } : {}),
   }
 }
@@ -290,6 +296,8 @@ export interface HomeLists {
   readonly released?: readonly ReleasedToday[] | null
   /** How many baskets of another team wait here for hands (0: no line): a number, never which ones. */
   readonly otherTeam?: number
+  /** How many baskets stand here that only the people they were given to may open (0: no line): a number, never which ones. */
+  readonly onlyNamed?: number
 }
 
 /**
@@ -321,6 +329,7 @@ export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonl
     next: home.comingNext.filter((row) => !first.has(row.bundleId)).sort((a, b) => a.code.localeCompare(b.code)),
     ...(home.checks ? { toCheck: check ? { rows: check.rows } : null, released: home.checks.released } : {}),
     otherTeam: home.otherTeam ?? 0,
+    onlyNamed: home.onlyNamed ?? 0,
   }
 }
 

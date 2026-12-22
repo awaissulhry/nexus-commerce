@@ -285,13 +285,14 @@
 }
 
 /* The job sheet prints alone (the browser prints it, or saves it as a PDF). */
+/* Only while the job sheet is on the page: a stylesheet stays loaded when the reader goes on. */
 @media print {
-  body * {
+  body:has(.fw-pjob-sheet) * {
     visibility: hidden;
   }
 
-  .fw-pjob-sheet,
-  .fw-pjob-sheet * {
+  body:has(.fw-pjob-sheet) .fw-pjob-sheet,
+  body:has(.fw-pjob-sheet) .fw-pjob-sheet * {
     visibility: visible;
   }
 

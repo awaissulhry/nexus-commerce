@@ -280,3 +280,42 @@ section > .fw-ck-head {
 .fw-bk-dock-row.is-four {
   grid-template-columns: auto auto auto minmax(0, 1fr);
 }
+
+/* before the check: what will be missing for the release */
+.fw-ck-aheadnote {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-block-start: 1px solid var(--nds-border);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+
+/* ── the signature: what is signed is not released yet, and why ── */
+.fw-ck-notyet {
+  display: flex;
+  gap: var(--nds-space-8);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-ck-notyet > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: 0.125rem;
+}
+/* the keys keep their size, closer in height: with this line above them, 0 and Cancel still stand on a phone's screen */
+.fw-ck-notyet ~ .nds-floor-pin .nds-floor-pin-keys {
+  row-gap: var(--nds-space-16);
+}
+.fw-ck-card:focus {
+  outline: none;
+}
+
+/* "Release without the label…" under what is missing */
+.fw-ck-aheadact {
+  padding: 0 var(--nds-space-12) var(--nds-space-12);
+}

@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { CHECK_ITEMS, NOTE_MAX } from '@nexus/factory-domain/quality/final/rules'
 import { NOT_ON_IT } from '@nexus/factory-domain/quality/final/tiles'
+import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import { RELEASE_CHECKS } from '@nexus/factory-domain/quality/release/rules'
 
 /**
@@ -37,9 +38,15 @@ const passFields = {
   /** "I did not make these garments": asked where the site records the station only. */
   notMakerStatement: z.boolean().optional(),
   printerId: id().optional(),
+  /** Why the garments go without a label printed here (GARMENT_LABELS_OUTSIDE, a batch style's): asked while none can be printed. */
+  override: overrideField().optional(),
 }
 export const passAndReleaseBody = input(passFields)
 export type PassAndReleaseBody = z.infer<typeof passAndReleaseBody>
+
+/** The papers of a style that a release asks for, beside its certificate. */
+export const PAPERS = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
+export type Paper = (typeof PAPERS)[number]
 
 export const clearerOut = output({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 export const waitOut = output({
@@ -50,6 +57,15 @@ export const waitOut = output({
   paper: z.boolean(),
   people: z.array(clearerOut),
   toldAt: instant().nullable(),
+  /** This reader's own role clears it: their screen gives the way to it. */
+  mine: z.boolean(),
+  /** The style whose paper it is, and (DOCUMENTS) which of its papers are not on file. */
+  styleId: id(),
+  papers: z.array(z.enum(PAPERS)),
+  /** The override code this wait is passed with, by whoever may release the basket, with a reason; null: no reason passes it. */
+  pass: z.string().nullable(),
+  /** LABELS: why none can be printed. */
+  label: z.enum(LABEL_WAITS).nullable(),
 })
 
 export const passAndReleaseAnswer = output({

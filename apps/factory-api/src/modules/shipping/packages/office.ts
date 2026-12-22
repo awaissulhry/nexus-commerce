@@ -4,10 +4,13 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { assertTellsCustomer } from '../../../platform/threads/designer-wall'
+import { readsCustomerWords } from '../../../platform/threads/records'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
 import { assertMay, mayOn, mayPlanShipments, officeContextOf } from '../access'
@@ -17,15 +20,21 @@ import { planAsk, type AskBody } from './ask'
 import { customerPieces, pieceNames, warehouseBoxes } from './pieces'
 import { ruleOf } from './rule'
 import { boxesOfPackages, lockCustomer, readPackage, readPackages, stageOfPackage, type Actor, type PackageRow } from './store'
-import { factsOf, officeFacts, officePieceView, officeShareView, officeView, othersView, type Names } from './views'
+import type { OfficePackageView } from './contract'
+import { factsOf, officeFacts, officePieceView, officeShareView, officeView, othersView, withoutCustomerWords, type Names } from './views'
 
 /**
  * The office's side of packages. Reading: shipping.view over the package's company and customer, so a person limited to some customers
- * gets another customer's package as an unknown one. Answering: who plans shipments (shipping.plan or shipping.manage). Every list
+ * gets another customer's package as an unknown one. Answering: who plans shipments (shipping.plan or shipping.manage), never a factory
+ * designer: an answer goes to the customer, and only the office writes to one (a contact "may write" is for the chat of an order). Every list
  * of pieces starts from the package's customer: there is no way to ask here for anybody else's.
  */
 
 const asOffice = (caller: CommandCaller): Actor => ({ side: 'OFFICE', userId: officeContextOf(caller).actorId, workerId: null })
+
+/** Who answers this customer (see the head): the buttons ask it here, the acts refuse in words (assertTellsCustomer). */
+const mayAnswer = (context: ReturnType<typeof officeContextOf>, place: { readonly companyId: string; readonly partyId: string }): boolean =>
+  mayPlanShipments(context, place) && !isFactoryDesigner(actorOf(context), { companyId: place.companyId, partyId: place.partyId })
 
 async function visible(caller: CommandCaller, packageId: string): Promise<PackageRow> {
   const context = officeContextOf(caller)
@@ -34,15 +43,19 @@ async function visible(caller: CommandCaller, packageId: string): Promise<Packag
   return pack as PackageRow
 }
 
+/** The package as this person reads it: a factory designer without what the customer and the office say to each other, as in the chat. */
+const asRead = (context: ReturnType<typeof officeContextOf>, view: OfficePackageView): OfficePackageView =>
+  readsCustomerWords(actorOf(context), 'Party', { companyId: view.companyId, siteId: null, partyId: view.party.id }) ? view : withoutCustomerWords(view)
+
 async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
   const read = await caller.withClient(async (client) => {
     const facts = await factsOf(client, packs, now)
-    return { facts, own: await officeFacts(client, facts, (pack) => mayPlanShipments(context, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now) }
+    return { facts, own: await officeFacts(client, facts, (pack) => mayAnswer(context, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now) }
   })
   const own = { ...read.own, names: await pictured(caller, read.own.names, (lineId) => read.own.partyOfLine.get(lineId) ?? null) }
-  return packs.map((pack) => officeView(read.facts.get(pack.id)!, own))
+  return packs.map((pack) => asRead(context, officeView(read.facts.get(pack.id)!, own)))
 }
 
 /** The same names, each with the small picture of its product; read for its own customer, and after the other read is over. */
@@ -114,10 +127,10 @@ export async function getPackage(caller: CommandCaller, packageId: string) {
     const all = await factsOf(client, [pack], now)
     const of = all.get(pack.id)!
     const extra = of.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))
-    return { fact: of, facts: await officeFacts(client, all, (row) => mayPlanShipments(context, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra) }
+    return { fact: of, facts: await officeFacts(client, all, (row) => mayAnswer(context, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra) }
   })
   const own = { ...facts, names: await pictured(caller, facts.names, () => pack.partyId) }
-  return { package: officeView(fact, own), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
+  return { package: asRead(context, officeView(fact, own)), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
 }
 
 // ---- the acts --------------------------------------------------------------------------------------------------------------------------------
@@ -126,6 +139,7 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
   const context = officeContextOf(caller)
   const pack = await visible(caller, packageId)
   if (!mayPlanShipments(context, pack)) throw new ForbiddenError()
+  assertTellsCustomer(context, 'Party', { companyId: pack.companyId, siteId: null, partyId: pack.partyId })
   await command(caller, { name, idempotencyKey, input: { packageId, ...body }, record: { type: 'Package', id: pack.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } }, async (tools) => {
     await work(tools, asOffice(caller))
     return { packageId: pack.id }
@@ -169,6 +183,7 @@ async function customerOf(caller: CommandCaller, place: { readonly companyId: st
   const party = await caller.withClient((client) => client.party.findUnique({ where: { id: place.partyId }, select: { companyId: true, roles: true } }))
   if (!party || (party.companyId !== null && party.companyId !== place.companyId) || !mayOn(context, SHIPPING_VIEW, place)) throw new NotFoundError('Customer not found.')
   if (!mayPlanShipments(context, place)) throw new ForbiddenError()
+  assertTellsCustomer(context, 'Party', { companyId: place.companyId, siteId: null, partyId: place.partyId })
   if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer.', [{ path: 'body/partyId', message: 'Expected a customer.' }])
 }
 

@@ -152,13 +152,13 @@ const basketSchema = z.object({
 
 const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
 /** What the release of a checked basket waits for, and who can clear it. */
-const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable() })
+const releaseWaitSchema = z.object({ code: z.string(), paper: z.boolean(), people: z.array(clearerSchema), toldAt: z.string().nullable(), /** This reader's own role clears it. */ mine: z.boolean().optional(), /** The override code a reason passes it with (a label nobody can print here). */ pass: z.string().nullable().optional(), /** Why no label can be printed. */ label: z.string().nullable().optional() })
 export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
 
 /** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
 const checkSchema = z.object({
   way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
-  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional(), /** What the release would wait for if the check were signed now. */ waits: z.array(releaseWaitSchema).optional() }).nullable(),
   standing: z
     .object({
       passedAt: z.string(),
@@ -311,6 +311,8 @@ export const basketHomeSchema = z.object({
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
   /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
   otherTeam: z.number().int().optional(),
+  /** How many baskets stand here that only the people they were given to may open. Optional (no default), as `worker`. */
+  onlyNamed: z.number().int().optional(),
 })
 export type BasketHome = z.infer<typeof basketHomeSchema>
 

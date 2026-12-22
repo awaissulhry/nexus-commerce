@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { labelReasonWords } from '@nexus/factory-domain/quality/release/basket'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
 import { useConfirmFeedback } from '@nexus/ui/floor'
@@ -23,7 +24,7 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, signAfter, signOpened, takenOff, ticked, type SignHeld } from '../check/model'
+import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
@@ -123,6 +124,12 @@ type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readon
 /** The step a timing action and a report name: the one it is at. */
 const hereOperationOf = (view: BasketView): string | null => view.route.steps.find((step) => step.state === 'HERE')?.operationId ?? view.place.operationId
 
+/**
+ * Why the baskets of an order go without a garment label, as this person said it for one of them: the next one shows the same words (they
+ * can change them), so that ten baskets of one order do not ask ten times. This visit only, never written on the device.
+ */
+const labelReasons = new Map<string, string>()
+
 export function BasketPage({ code }: { readonly code: string }) {
   const store = useFloor()
   const router = useFloorRouter()
@@ -163,6 +170,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [pointsCode, setPointsCode] = useState<string | null>(null)
   const [notGood, setNotGood] = useState<'words' | 'photo' | null>(null)
   const [sign, setSign] = useState<SignHeld | null>(null)
+  const [justPassed, setJustPassed] = useState(false)
+  const [labelSaid, setLabelSaid] = useState<string | null>(null)
+  const [labelOpen, setLabelOpen] = useState(false)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -260,7 +270,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   const note = view ? (gate.notes[view.basket.workOrderId] ?? null) : null
   const pendingNote = gateOf([note], gotIt)
   const quality = view ? qualityOf(view.quality, steps) : null
-  const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality }) : ({ kind: 'none' } as const)
+  const labelKey = view ? `${me.worker.id}:${view.basket.workOrderId}` : ''
+  const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
+  const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
@@ -609,7 +621,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       const next = signAfter(held, answer.problem)
       setSign(next)
-      if (next) return
+      // The PIN is asked: what they sign is read again now (a paper added, or missing, since the page was opened).
+      if (next) return void read(scanned)
       feedback('error')
       setProblem(said(answer.problem))
       return void read(scanned)
@@ -622,14 +635,15 @@ export function BasketPage({ code }: { readonly code: string }) {
       undoStore.put(me.worker.id, { kind: 'release', releaseId: release.id, bundleId: view.basket.id, code: view.basket.code, ...(labels.problem ? { labelProblem: true } : {}), pic })
       return goHome()
     }
-    // Checked and signed; its release waits: the page says what for.
+    // Checked and signed; its release waits: the page says so first, and what for.
+    setJustPassed(true)
     await read(scanned)
   }
 
-  const openSign = (act: SignHeld['act']) => {
+  const openSign = (act: SignHeld['act'], reason: string | null = labelReason) => {
     if (!view || sign) return
     if (!online) return setProblem(tb('check.needsNetwork'))
-    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null })
+    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null, labelReason: reason })
     setProblem(null)
     if (held.stage === 'statement') return setSign(held)
     void sendSign(held)
@@ -823,6 +837,17 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setNotGood('words')
       case 'notGoodClose':
         return setNotGood(null)
+      case 'labelOpen':
+        return setLabelOpen(true)
+      case 'labelClose':
+        return setLabelOpen(false)
+      case 'labelReason':
+        if (!view) return
+        labelReasons.set(labelKey, action.reason)
+        setLabelSaid(action.reason)
+        setLabelOpen(false)
+        // A basket that is checked already waited for this alone: its reason, then the PIN.
+        return view.check?.standing?.mayRelease && waitingCheckOf(view.check) ? openSign('release', action.reason) : undefined
       case 'signStatement':
         return sign ? void sendSign({ ...sign, stage: 'sending', body: { ...sign.body, notMakerStatement: true } }) : undefined
       case 'signPin':
@@ -883,7 +908,9 @@ export function BasketPage({ code }: { readonly code: string }) {
         points: steps.find((step) => step.code === pointsCode) ?? null,
         notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
         notGoodPhoto: notGood === 'photo',
-        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false } : null,
+        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
+        justPassed,
+        label: { reason: labelReason, open: labelOpen, language: locale },
         sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
       }}
       onFrame={onFrame}

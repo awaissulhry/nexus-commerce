@@ -161,8 +161,11 @@ describe('session 6 (N22): a quote’s, an invoice’s, a return’s, a complain
     expect(count!.n).toBe(1)
   })
 
-  it('the designer’s other conversations stay: a customer’s opens as before', async () => {
-    expect((await call('designer', 'GET', `/threads/Party/${records.Party}`)).statusCode).toBe(200)
+  it('a customer’s general conversation: Sales reads it, for a designer it is not there — word for word as a customer that does not exist', async () => {
+    expect((await call('salesRole', 'GET', `/threads/Party/${records.Party}`)).statusCode).toBe(200)
+    const hidden = await call('designer', 'GET', `/threads/Party/${records.Party}`)
+    expect(hidden.statusCode, hidden.body).toBe(404)
+    expect(hidden.json().error.message).toBe((await call('designer', 'GET', `/threads/Party/${newId()}`)).json().error.message)
   })
 })
 // ── end session 6 ──
