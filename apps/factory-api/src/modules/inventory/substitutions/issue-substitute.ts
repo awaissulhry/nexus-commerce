@@ -4,13 +4,13 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
-import { issueRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { issueRefusal, leftToGive, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { stockContextOf } from '../ledger/access'
 import { issueInCommand, type IssueInput, type IssueResult } from '../issue/issue'
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader } from '../issue/store'
-import { changed, lockSubstitution, readItemsOf, readSubstitution, refuse, substitutionViews, SUBSTITUTION_COLUMNS } from './store'
+import { changed, givenOf, lockSubstitution, readItemsOf, readSubstitution, refuse, substitutionViews, SUBSTITUTION_COLUMNS } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
 import { otherCustomersLotIds } from '../trace/wall'
 
@@ -21,8 +21,9 @@ import { otherCustomersLotIds } from '../trace/wall'
  * issue lock first, then the substitution's row): the substitution APPROVED (else refused in words), then W1's
  * `issueInCommand` for each piece of stock — the issue's own rules (a hide whole, a lot by quantity, chromium VI and quality
  * holds, another order's reservation, the shade rule, over-issue only by the office with inventory.issue.over and the
- * reason) — against what the substitution allows (`plannedAs`: what the work order held of the substitute before, plus the
- * substitution's quantity), never against the work order's plan of its own material. Then ISSUED with its moves (the
+ * reason) — against what the substitution allows (`plannedAs`: what the work order held of the substitute before, plus what is
+ * left to give of it), never against the work order's plan of its own material. Then its moves, and ISSUED once all of it is given;
+ * less than that, it stays APPROVED and the rest is asked on the same yes (the
  * database checks they are ISSUE moves of the work order and the substitute, of its lot when named), its audit row and
  * inventory.substitution_changed; the issue's own audit and inventory.issued follow as for any issue (a RELEASED work order
  * starts on its first issue).
@@ -101,9 +102,10 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     refs.push({ itemId: item.id, itemColourId: row.toItemColourId, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })
   }
 
-  // What the substitution allows: what the work order held of the substitute before it, plus its quantity.
+  // What the substitution allows: what the work order held of the substitute before it, plus what is left to give of it.
+  const soFar = (await givenOf(tx, [row])).get(row.id) ?? ZERO
   const before = (await readAtWorkOrder(tx, row.siteId, workOrderId, { itemId: row.toItemId, itemColourId: row.toItemColourId })).reduce((sum, entry) => sum.plus(new Dec(entry.quantity)), ZERO)
-  const plannedAs = quantityText(before.plus(new Dec(row.baseQuantity.toString())))
+  const plannedAs = quantityText(before.plus(leftToGive('APPROVED', row.baseQuantity.toString(), soFar)))
   const results: IssueResult[] = []
   for (const [index, ref] of refs.entries()) {
     results.push(
@@ -118,21 +120,26 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     )
   }
   const moveIds = results.flatMap((result) => result.issue.moves.map((move) => move.id))
+  const issued = results.reduce((sum, result) => sum.plus(new Dec(result.issue.baseQuantity)), ZERO)
+  // Less than all of it: it stays approved, and the rest is asked on the same yes.
+  const whole = leftToGive('APPROVED', row.baseQuantity.toString(), soFar.plus(issued)).lte(ZERO)
+  const all = [...row.moveIds, ...moveIds]
+  // Which lot it took is said once all of it is given and came of one: until then any lot of the material may give the rest.
+  const lots = whole && row.toLotId === null && lotUsed ? await tx.stockMove.findMany({ where: { id: { in: all } }, select: { lotId: true }, distinct: ['lotId'] }) : []
   const after = await tx.materialSubstitution.update({
     where: { id: row.id },
-    data: { status: 'ISSUED', issuedAt: now, moveIds, ...(row.toLotId === null && lotUsed ? { toLotId: lotUsed } : {}), version: { increment: 1 }, updatedAt: now },
+    data: { ...(whole ? { status: 'ISSUED' as const, issuedAt: now } : {}), moveIds: all, ...(lots.length === 1 ? { toLotId: lots[0]!.lotId } : {}), version: { increment: 1 }, updatedAt: now },
     select: SUBSTITUTION_COLUMNS,
   })
   const header = (await readPickHeader(tx, workOrderId))!
-  const issued = results.reduce((sum, result) => sum.plus(new Dec(result.issue.baseQuantity)), ZERO)
   tools.audit({
     action: 'inventory.issueSubstitute',
     recordType: 'MaterialSubstitution',
     recordId: row.id,
     companyId: header.companyId,
     siteId: row.siteId,
-    before: { status: row.status },
-    after: { status: 'ISSUED', moveIds, toLotId: after.toLotId, baseQuantity: quantityText(issued) },
+    before: { status: row.status, moveIds: [...row.moveIds] },
+    after: { status: after.status, moveIds: all, toLotId: after.toLotId, baseQuantity: quantityText(issued) },
   })
   changed(tools, after, header.companyId, 'ISSUED')
   const [view] = await substitutionViews(tx, [after], { requests: tools.context.audience !== 'floor' })

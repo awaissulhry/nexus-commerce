@@ -213,6 +213,12 @@ export function tooMuchRefusal(facts: { readonly asked: DecimalInput; readonly o
   }
 }
 
+/** What is left to give of an approved substitute (its base unit): less than all was given, the rest is asked on the same yes. */
+export const leftToGive = (status: SubstitutionStatus, asked: DecimalInput, given: DecimalInput): Decimal => (status === 'WAITING' || status === 'APPROVED' ? Dec.max(ZERO, new Dec(asked).minus(new Dec(given))) : ZERO)
+
+/** What a substitute counts for on its line: all that was asked while it stands; once it ended, what was given, never more than was asked. */
+export const countsFor = (status: SubstitutionStatus, asked: DecimalInput, given: DecimalInput): Decimal => (status === 'ISSUED' ? Dec.min(new Dec(asked), new Dec(given)) : new Dec(asked))
+
 /** Why an issue of the substitute is refused now (its status), or null. */
 export function issueRefusal(status: SubstitutionStatus): SubstitutionRefusal | null {
   switch (status) {
