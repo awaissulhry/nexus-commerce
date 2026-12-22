@@ -1,5 +1,5 @@
--- Written by hand (Prisma does not model triggers). It redefines the two functions of …_people_past_stays_guards and adds one; their
--- triggers stay. When the migrations are renumbered, keep this file as it is under its new timestamp, after that folder.
+-- Written by hand (Prisma does not model triggers). It redefines the two functions of …_people_past_stays_guards, adds one, and lets the
+-- guard of EmployeePastStay run AFTER the row, as the later guards do: a row of another tenant meets row-level security first. When the migrations are renumbered, keep this file as it is under its new timestamp, after that folder.
 --
 -- What only the app held until now, held by the database too. Every refusal is a check_violation (SQLSTATE 23514).
 --   1. A person who left works again only with the time that ended kept beside the record (an EmployeePastStay row of exactly those days).
@@ -56,6 +56,10 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+DROP TRIGGER "EmployeePastStay_guard" ON "EmployeePastStay";
+CREATE TRIGGER "EmployeePastStay_guard" AFTER INSERT OR UPDATE OR DELETE ON "EmployeePastStay"
+  FOR EACH ROW EXECUTE FUNCTION "factory_employee_past_stay_guard"();
 
 -- Employee: added by mistake. As before, and set only on somebody new.
 CREATE OR REPLACE FUNCTION "factory_employee_added_by_mistake_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
