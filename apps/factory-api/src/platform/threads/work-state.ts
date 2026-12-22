@@ -1,11 +1,12 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { mayOnThread } from './records'
-import { contextOf, officeRecord, type RecordRef } from './threads'
+import { openedRecord } from './office-record'
+import { contextOf, type RecordRef } from './threads'
 
 /**
  * B-TH-093 (threads plan TH-9, N18; T1-F13 "Done"; wall W08 / W34): Done — a work state apart from Close. The conversation stays
@@ -42,8 +43,7 @@ export async function setThreadDone(caller: CommandCaller, record: RecordRef, bo
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { thread, scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { thread, scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Marking a conversation done needs the right to write on it.')
   if (!thread) throw refusal('NO_THREAD')
   const { result } = await command(caller, { name: body.done ? 'threads.markDone' : 'threads.reopenWork', idempotencyKey, input: { recordType: record.type, recordId: record.id, done: body.done } }, async (tools) => {

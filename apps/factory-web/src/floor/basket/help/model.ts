@@ -134,10 +134,10 @@ export function raiseOutcome(result: { readonly kept: { readonly clientEventId: 
 
 // ---- the red card (problem) and the ask card ------------------------------------------------------------------------------------
 
-export type CardState = 'TOLD' | 'COMES' | 'OFFICE' | 'SOLVED'
+export type CardState = 'TOLD' | 'SEEN' | 'COMES' | 'OFFICE' | 'SOLVED'
 
 /**
- * Told → The team leader comes → Solved; a told call past its type's minutes (the server's `escalated`) is "at the office now".
+ * Told → Seen → The team leader comes → Solved (seen is not yet coming: On my way still stands); a told call past its type's minutes (the server's `escalated`) is "at the office now".
  * Someone on the way wins over the office (the design's probState). A cancelled call shows no card.
  */
 export function cardStateOf(flag: Pick<CallFlag, 'state' | 'escalated'> | null | undefined): CardState | null {
@@ -146,6 +146,7 @@ export function cardStateOf(flag: Pick<CallFlag, 'state' | 'escalated'> | null |
     case 'SENT':
       return flag.escalated ? 'OFFICE' : 'TOLD'
     case 'SEEN':
+      return flag.escalated ? 'OFFICE' : 'SEEN'
     case 'ON_THE_WAY':
       return 'COMES'
     case 'SOLVED':
@@ -160,7 +161,7 @@ export function cardStateOf(flag: Pick<CallFlag, 'state' | 'escalated'> | null |
 export const cardWordsKey = (state: CardState): string => `card.state.${state}`
 
 /** The card's tone: told amber, coming blue, at the office red, solved green (never colour alone: an icon and words with it). */
-export const CARD_TONE: Readonly<Record<CardState, 'warning' | 'info' | 'danger' | 'success'>> = { TOLD: 'warning', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' }
+export const CARD_TONE: Readonly<Record<CardState, 'warning' | 'info' | 'danger' | 'success'>> = { TOLD: 'warning', SEEN: 'info', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' }
 
 /** The ask card's words: asked → works on it → (owr-s5-f2, P fplus.js:50) with the customer → answered. */
 export function askStateKey(flag: Pick<CallFlag, 'state' | 'withCustomer'>): 'ask.state.asked' | 'ask.state.taken' | 'ask.state.customer' | 'ask.state.answered' | null {
@@ -168,8 +169,8 @@ export function askStateKey(flag: Pick<CallFlag, 'state' | 'withCustomer'>): 'as
   if (flag.withCustomer === true && (flag.state === 'SENT' || flag.state === 'SEEN' || flag.state === 'ON_THE_WAY')) return 'ask.state.customer'
   switch (flag.state) {
     case 'SENT':
-      return 'ask.state.asked'
     case 'SEEN':
+      return 'ask.state.asked'
     case 'ON_THE_WAY':
       return 'ask.state.taken'
     case 'SOLVED':
@@ -216,7 +217,7 @@ export function pendingAfter<R>(pending: PendingAnswer<R>, ticks: TickState, rea
 /** The leader's buttons on a call that waits for them: On my way while nobody comes, Solved while it is open. */
 export function leaderButtons(flag: Pick<CallFlag, 'state' | 'escalated'>): readonly ('ON_THE_WAY' | 'SOLVED')[] {
   const state = cardStateOf(flag)
-  if (state === 'TOLD' || state === 'OFFICE') return ['ON_THE_WAY', 'SOLVED']
+  if (state === 'TOLD' || state === 'SEEN' || state === 'OFFICE') return ['ON_THE_WAY', 'SOLVED']
   if (state === 'COMES') return ['SOLVED']
   return []
 }

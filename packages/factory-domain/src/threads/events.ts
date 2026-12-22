@@ -57,6 +57,9 @@ export const events = [
       // owr-s3-asks (N14 item 8): the approval request this message is the partner's answer to (written by its settle): the followers'
       // bell leaves out whoever the answer's own notice told, so one answer is one bell item per person. Set by the API only.
       approvalRequestId: z.uuid().optional(),
+      // The designer's wall: the office's press "Send" on what a designer handed over has an Undo: the customer's bell and mail wait its seconds
+      // and tell nothing when the message was taken back (portal/notifications/undo-wait). Set by the API only.
+      undoable: z.literal(true).optional(),
     }),
     live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
   }),

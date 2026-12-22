@@ -225,6 +225,7 @@
       "more": "The earlier messages could not be read."
     },
     "designer": {
+      "writesWithYou": "{name}, our designer, writes with you on this order.",
       "ask": "Ask {name}, factory designer",
       "hint": "{name} gets your message at once; the rest of the factory reads it as always.",
       "typeAt": "Type @ to ask {name}.",

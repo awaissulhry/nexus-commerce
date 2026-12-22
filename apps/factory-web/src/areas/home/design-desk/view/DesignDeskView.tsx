@@ -214,6 +214,66 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const side = { when, onDay, hrefOf: (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }) => deskHrefOf(model.prefix, row), picture: (id: string, number: string, source: 'order' | 'portalOrder') => picture(id, number, source, 'line') }
   const filesOf = (row: DeskWork): CellFile[] => row.files.map((file) => ({ ...file, status: 'AVAILABLE' }))
   const answering = model.answer ? (read.floor.find((row) => row.callId === model.answer!.callId) ?? null) : null
+  // What the floor asks comes first; with nothing asked its card goes last, and the work leads.
+  const floorCard = (
+    <OfficeCard id={deskAnchorOf('floor')} icon={Factory} tone="red" quiet={read.floor.length === 0} title={t('floor.title')} count={read.floor.length}>
+      {read.floor.length === 0 ? (
+        <OfficeEmpty>{t('floor.none')}</OfficeEmpty>
+      ) : (
+        <RowCards>
+          {floor.asks.map((row) => (
+            <RowCard
+              key={row.callId}
+              tone={row.state === 'ASKED' ? 'red' : 'blue'}
+              picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+              title={askWords(row.what)}
+              sub={floorSub(row, when(row.since))}
+              chip={
+                <OfficeFlag tone={FLOOR_STATE_LOOK[row.state].tone} icon={FLOOR_STATE_LOOK[row.state].icon}>
+                  {t(`floor.state.${row.state}`)}
+                </OfficeFlag>
+              }
+            >
+              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
+              {model.mayAnswer ? (
+                <>
+                  {row.state === 'ASKED' ? (
+                    <Button size="sm" variant="secondary" heldReason={model.taking ? t('busy') : null} onClick={() => actions?.onTake?.(row.callId)}>
+                      <Play size={14} aria-hidden /> {t('floor.take')}
+                    </Button>
+                  ) : null}
+                  <Button size="sm" variant="primary" onClick={() => actions?.onAnswerOpen?.(row.callId)}>
+                    <Send size={14} aria-hidden /> {t('floor.answer')}
+                  </Button>
+                </>
+              ) : null}
+              {/* owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:180 askCustBtns): the order page's ONE door — Ask the customer, then
+                  Give the answer to the floor… (the server's `may`: sales, or the designer on the order). */}
+              {floorDoor(row)}
+            </RowCard>
+          ))}
+          {/* owr-s2-5 (O4; prototype office.js:79): the floor's "Design not clear" — a red card, Chat · Mockup · It is clear now. */}
+          {floor.unclear.map((row) => (
+            <RowCard
+              key={row.callId}
+              tone="red"
+              problem
+              picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+              title={askWords(row.what)}
+              sub={floorSub(row, null)}
+            >
+              {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
+              {model.mayAnswer ? (
+                <Button size="sm" variant="secondary" heldReason={model.clearing ? t('busy') : null} onClick={() => actions?.onClear?.(row.callId)}>
+                  <Check size={14} aria-hidden /> {t('floor.clear')}
+                </Button>
+              ) : null}
+            </RowCard>
+          ))}
+        </RowCards>
+      )}
+    </OfficeCard>
+  )
   return (
     <div className="fw-desk">
       <OfficeTiles
@@ -263,65 +323,10 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
           )}
         </section>
         <div className="fw-desk-side">
-          <OfficeCard id={deskAnchorOf('floor')} icon={Factory} tone="red" quiet={read.floor.length === 0} title={t('floor.title')} count={read.floor.length}>
-            {read.floor.length === 0 ? (
-              <OfficeEmpty>{t('floor.none')}</OfficeEmpty>
-            ) : (
-              <RowCards>
-                {floor.asks.map((row) => (
-                  <RowCard
-                    key={row.callId}
-                    tone={row.state === 'ASKED' ? 'red' : 'blue'}
-                    picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
-                    title={askWords(row.what)}
-                    sub={floorSub(row, when(row.since))}
-                    chip={
-                      <OfficeFlag tone={FLOOR_STATE_LOOK[row.state].tone} icon={FLOOR_STATE_LOOK[row.state].icon}>
-                        {t(`floor.state.${row.state}`)}
-                      </OfficeFlag>
-                    }
-                  >
-                    {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
-                    {model.mayAnswer ? (
-                      <>
-                        {row.state === 'ASKED' ? (
-                          <Button size="sm" variant="secondary" heldReason={model.taking ? t('busy') : null} onClick={() => actions?.onTake?.(row.callId)}>
-                            <Play size={14} aria-hidden /> {t('floor.take')}
-                          </Button>
-                        ) : null}
-                        <Button size="sm" variant="primary" onClick={() => actions?.onAnswerOpen?.(row.callId)}>
-                          <Send size={14} aria-hidden /> {t('floor.answer')}
-                        </Button>
-                      </>
-                    ) : null}
-                    {/* owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:180 askCustBtns): the order page's ONE door — Ask the customer, then
-                        Give the answer to the floor… (the server's `may`: sales, or the designer on the order). */}
-                    {floorDoor(row)}
-                  </RowCard>
-                ))}
-                {/* owr-s2-5 (O4; prototype office.js:79): the floor's "Design not clear" — a red card, Chat · Mockup · It is clear now. */}
-                {floor.unclear.map((row) => (
-                  <RowCard
-                    key={row.callId}
-                    tone="red"
-                    problem
-                    picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
-                    title={askWords(row.what)}
-                    sub={floorSub(row, null)}
-                  >
-                    {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
-                    {model.mayAnswer ? (
-                      <Button size="sm" variant="secondary" heldReason={model.clearing ? t('busy') : null} onClick={() => actions?.onClear?.(row.callId)}>
-                        <Check size={14} aria-hidden /> {t('floor.clear')}
-                      </Button>
-                    ) : null}
-                  </RowCard>
-                ))}
-              </RowCards>
-            )}
-          </OfficeCard>
+          {read.floor.length > 0 ? floorCard : null}
           <WayCard rows={way} words={side} busy={model.takingBack ?? null} onTakeBack={(waits) => actions?.onTakeBack?.(waits)} />
           <YesCard done={yes.done} codes={yes.codes} words={side} mayPlace={model.mayPlace} prints={prints} onPlace={(id) => actions?.onPlace?.(id)} onPrint={(id) => actions?.onPrint?.(id)} />
+          {read.floor.length === 0 ? floorCard : null}
         </div>
       </div>
 

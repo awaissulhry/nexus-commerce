@@ -161,8 +161,9 @@ async function addInCommand(tools: CommandTools, chat: OpenedChat, person: { rea
     return true
   }
   // An office person: the order's follow row (the order wall's one source). Already following the order or its request: in already.
-  const follows = await tx.recordFollower.findFirst({ where: { userId: person.id, partyId: null, OR: pairWhere(chat.pair) }, select: { id: true } })
-  if (follows) return false
+  // A row they made themselves may be no key to the order (modules/sales/orders/on-the-order.ts): the office's is asked for beside it.
+  const follows = await tx.recordFollower.findMany({ where: { userId: person.id, partyId: null, OR: pairWhere(chat.pair) }, select: { createdById: true } })
+  if (follows.some((row) => row.createdById !== person.id)) return false
   const followed = followedOf(chat)
   const reason = addedReason(person.id, byId)
   const added = await followInCommand(tools, followed, person.id, reason, byId)

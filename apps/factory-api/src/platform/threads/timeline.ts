@@ -19,6 +19,7 @@ import { mayOnThread } from './records'
 import { namedFilesOn, readableLinesOn } from './file-sight' // session 6 (N22)
 import { wordsWhere } from './designer-wall' // the designer's wall
 import { readsCustomerWords } from './records'
+import { customerNameFor, faceChannel, inOwnLanguage, writtenFor } from './reader-words'
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 // B-W2b-399: the field lines of a change.
 import { fieldLinesOf } from './timeline/field-lines'
@@ -84,6 +85,7 @@ export async function readTimeline(
     if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
     if (!(await orderWallHolds(client, context, record, scope))) throw new NotFoundError('Record not found.') // owb- po2.4 (R20)
     const words = wordsWhere(actor, record.type, scope) // the designer's wall
+    const customer = await customerNameFor(client, actor, record.type, scope) // the name that stands for the customer's people
     const sources: Positioned<TimelineEntryView>[][] = []
 
     const messages =
@@ -136,11 +138,12 @@ export async function readTimeline(
     const goneByIds = readsText ? [...new Set([...gone.values()].flatMap((mark) => mark.byId ?? []))] : []
     const goneBy = new Map((goneByIds.length > 0 ? await client.user.findMany({ where: { id: { in: goneByIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
     // The writers' Face keys (the profile route's; the office names everybody, a portal post by who posted it).
-    const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, messages.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
+    const told = (await inOwnLanguage(client, context.actorId, messages)).map((row) => writtenFor(row, customer)) // as this reader reads them (./reader-words.ts)
+    const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, told.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: faceChannel(row, customer), quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
     // ---- end owr-s1-2
     if (kinds.has('message') && thread) {
       sources.push(
-        messages.map((row) => {
+        told.map((row) => {
           const authorHidden = row.authorKind === 'WORKER' && !gates.at(scope.siteId).open
           return {
             at: row.at,

@@ -2,7 +2,7 @@ import { MAX_NUMBER } from '@nexus/factory-domain/numbering/kinds'
 import { madeOf, missingReady, READY_DEPARTMENTS, READY_MORE, READY_NUMBERS, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { departmentOfAnswer, type Department, type DepartmentAnswer } from '../../../lib/department/model'
 import { workSayable } from '../../products/styles/routing/builder/manage'
-import type { FillBody, SetupAnswer } from './api'
+import type { FillBody, NamedCall, SetupAnswer } from './api'
 
 /**
  * "Fill in the usual things" and "Which departments do you have?" (Admin › All settings), pure: what a press would make (only what is
@@ -69,6 +69,21 @@ export function departmentTicks(rows: readonly DepartmentAnswer[], ticks: readon
 export const readyOffers = (rows: readonly DepartmentAnswer[], locale: string): { readonly number: number; readonly dept: Department }[] =>
   missingReady(READY_MORE, known(rows)).map((entry) => ({ number: entry.number, dept: lookOfReady(entry, locale) }))
 
+// ---- the help calls ---------------------------------------------------------------------------------------------------------------
+
+type CallsOfSite = NonNullable<SetupAnswer['helpCalls']>['sites'][number]
+/** A site is ready only when a person who is hurt can call there and none of the usual calls is missing. */
+export const lacksCalls = (site: Pick<CallsOfSite, 'safety' | 'missing'>): boolean => site.safety !== 'READY' || site.missing.length > 0
+/** The words of a call for this reader. */
+export const callWords = (call: NamedCall, locale: string): string => (locale === 'it' ? call.labelIt : call.labelEn)
+
+/** The calls a press made, in words: the first three by name, the rest counted (the window named every one before the press). */
+export function madeCallsWords(calls: readonly NamedCall[], locale: string, t: (key: string, params: Readonly<Record<string, string | number>>) => string): string {
+  const names = calls.map((call) => callWords(call, locale))
+  if (names.length <= 4) return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
+  return t('made.helpCallsMore', { calls: names.slice(0, 3).join(', '), count: names.length - 3 })
+}
+
 // ---- the press ------------------------------------------------------------------------------------------------------------------
 
 export interface FillPlan {
@@ -82,8 +97,8 @@ export interface FillPlan {
   readonly places: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly string[] }[]
   /** The plants where nobody switched the plan of every morning on, and the time a press sets. */
   readonly morningRun: readonly { readonly siteId: string; readonly name: string; readonly at: string }[]
-  /** The sites whose floor has no help button at all. */
-  readonly helpCalls: readonly { readonly siteId: string; readonly name: string }[]
+  /** The help calls a site lacks, SAFETY first; `safetyOff`: its SAFETY is switched off, a press switches it on again. */
+  readonly helpCalls: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly NamedCall[]; readonly safetyOff: boolean }[]
   readonly machines: number
 }
 
@@ -98,7 +113,7 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
     baskets: (setup.baskets?.sites ?? []).filter((site) => site.may && !site.on).map(({ siteId, name }) => ({ siteId, name })),
     places: (setup.places?.sites ?? []).filter((site) => site.may && site.missing.length > 0).map(({ siteId, name, missing }) => ({ siteId, name, missing: missing.map((place) => place.name) })),
     morningRun: (setup.morningRun?.sites ?? []).filter((site) => site.may && site.at === null).map(({ siteId, name }) => ({ siteId, name, at: setup.morningRun!.usual })),
-    helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && site.missing > 0).map(({ siteId, name }) => ({ siteId, name })),
+    helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && lacksCalls(site)).map(({ siteId, name, missing, safety }) => ({ siteId, name, missing, safetyOff: safety === 'OFF' })),
     machines: setup.machines?.may ? setup.machines.missing : 0,
   }
 }

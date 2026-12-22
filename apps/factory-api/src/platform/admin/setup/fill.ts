@@ -13,7 +13,7 @@ import { actorOf } from '../../../core/context'
 import { usualPlacesInCommand } from '../../../modules/inventory/locations/usual'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { mayManageLists, officeOf } from '../../../modules/plant/access'
-import { usualCallsInCommand } from '../../../modules/production/calls/usual'
+import { usualCallsInCommand, type NamedCall } from '../../../modules/production/calls/usual'
 import { addStarterInCommand } from '../../../modules/plant/lists/lists'
 import { mayWrite } from '../../../modules/product/materials/store'
 import { writeScaleInCommand } from '../../../modules/product/styles/scales'
@@ -36,7 +36,7 @@ import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from '
  *   baskets      production.settings.manage at the site
  *   places       inventory.locations.manage at the site, over every customer
  *   morningRun   planning.settings.manage at the site
- *   helpCalls    production.calls.manage at the site
+ *   helpCalls    production.calls.manage at the site (the usual calls it lacks, SAFETY first; SAFETY switched off is switched on again)
  *   machines     plant.machines.manage over every company
  *
  * A part asked for without its right is left out and named in `left`: the others are still made. With no right at all: 403.
@@ -53,7 +53,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     })
 
   const wantedSites = [...new Set([...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? [])])]
-  const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true } }))
+  const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true, name: true } }))
   if (sites.length !== wantedSites.length) throw new NotFoundError('Site not found.')
 
   const numbers = allowed('numbers', body.numbers ?? [], (entry) => can(actor, NUMBERING_MANAGE, { companyId: entry.companyId }))
@@ -101,7 +101,13 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     for (const site of baskets) if (await basketsAtPrintOnInCommand(tools, site)) made.baskets++
     for (const site of places) made.places += await usualPlacesInCommand(tools, site)
     for (const site of morningRun) if (await morningRunOnInCommand(tools, site)) made.morningRun++
-    for (const site of helpCalls) made.helpCalls += await usualCallsInCommand(tools, site)
+    const called: { siteId: string; name: string; added: NamedCall[]; safetyOn: boolean }[] = []
+    for (const site of helpCalls) {
+      const { added, safetyOn } = await usualCallsInCommand(tools, site)
+      if (added.length === 0 && !safetyOn) continue
+      made.helpCalls += added.length + (safetyOn ? 1 : 0)
+      called.push({ siteId: site.id, name: site.name, added: [...added], safetyOn })
+    }
 
     if (machines && (await missingMachines(tx)).missing > 0) {
       const added = await addStarterInCommand(tools)
@@ -110,7 +116,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
 
     // The press itself, also when everything was there already (every command is audited).
     tools.audit({ recordType: 'Tenant', recordId: office.tenantId, companyId: null, after: { filledIn: made } })
-    return { made, left: [...left] }
+    return { made, helpCalls: called, left: [...left] }
   }).catch((error: unknown) => {
     // Another person made one of the same things in the same moment.
     if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else is setting this up at the same time: load the page again.')

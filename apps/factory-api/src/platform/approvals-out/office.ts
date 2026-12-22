@@ -33,7 +33,7 @@ import { assertTellsCustomer } from '../threads/designer-wall' // the designer's
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
 import { designIsThePicture } from '../../modules/sales/orders/picture-set'
-import { designerSentDesign, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
+import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
@@ -592,14 +592,15 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
       const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
-      // The designer's wall: a design a designer handed over goes out with the office's ask.
+      // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
-        const theirs = await designSent(tools, { type: place.type as OrderType, id: place.id }, requestId, context.actorId)
+        const at = { type: place.type as OrderType, id: place.id }
+        const { files, designers } = await designSent(tools, at, requestId, context.actorId)
         // The customer reads it now: a designer's design is the picture of its order from here on (never before: nothing of it is the customer's to see).
-        const shown = body.kind === 'ARTWORK' ? picked.find((fileId) => theirs.includes(fileId) || path === 'on') : undefined
+        const shown = body.kind === 'ARTWORK' ? picked.find((fileId) => files.includes(fileId) || path === 'on') : undefined
         if (shown) await designIsThePicture(tools, { type: place.type, id: place.id }, shown, context.actorId)
+        if (path === 'on' || designers.length > 0) await designGone(tools, at, context.actorId, designers)
       }
-      if (path === 'on' && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) await designerSentDesign(tools, { type: place.type as OrderType, id: place.id }, context.actorId)
       return { requestId, outboundId }
     },
   )

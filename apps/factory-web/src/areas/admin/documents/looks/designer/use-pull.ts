@@ -66,6 +66,7 @@ export function usePull({ paper, may, onLand }: { readonly paper: RefObject<HTML
         window.removeEventListener('pointerup', up)
         window.removeEventListener('pointercancel', cancel)
         window.removeEventListener('keydown', key, true)
+        window.removeEventListener('dragstart', still, true)
         document.body.classList.remove('fw-lkd-pulling')
         stop.current = null
         setPull(null)
@@ -75,6 +76,8 @@ export function usePull({ paper, may, onLand }: { readonly paper: RefObject<HTML
       }
       const up = () => end(true)
       const cancel = () => end(false)
+      // A picture, or words that are marked: the browser would start a pull of its own and take the pointer away.
+      const still = (own: DragEvent) => own.preventDefault()
       const key = (pressed: KeyboardEvent) => {
         if (pressed.key !== 'Escape' || !current) return
         pressed.preventDefault()
@@ -85,6 +88,7 @@ export function usePull({ paper, may, onLand }: { readonly paper: RefObject<HTML
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', cancel)
       window.addEventListener('keydown', key, true)
+      window.addEventListener('dragstart', still, true)
       document.body.classList.add('fw-lkd-pulling')
       stop.current = cancel
     },

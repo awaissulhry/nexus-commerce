@@ -11,6 +11,7 @@ import { actorOf } from '../../core/context'
 import { erasedAmong, erasedForOutside } from './feed-depth'
 import { mayOnThread, mayShare, wallScopeOf } from './records'
 import { wordsWhere } from './designer-wall' // the designer's wall
+import { customerNameFor, inOwnLanguage, writtenFor } from './reader-words'
 import { orderWallHolds } from './order-wall'
 import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } from './threads'
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
@@ -136,7 +137,10 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
       // tw-s S.2 (B3, worker privacy): a pinned floor note names its writer only through the thread's site's gate, as its card does —
       // the gate read once, and only when a pinned message is a floor worker's.
       const gates = await workerGatesFor(client, [...pins.messages.values()].some((message) => message.authorKind === 'WORKER') ? [found.thread.siteId] : [])
-      return { pins, removed: await erasedAmong(client, [...pins.messages.values()]), workerShown: gates.at(found.thread.siteId).open, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
+      const removed = await erasedAmong(client, [...pins.messages.values()])
+      const customer = await customerNameFor(client, actor, record.type, found.scope) // the designer's wall: the customer, never its person
+      for (const message of await inOwnLanguage(client, context.actorId, [...pins.messages.values()])) pins.messages.set(message.id, writtenFor(message, customer))
+      return { pins, removed, workerShown: gates.at(found.thread.siteId).open, /* owr-s1-2 */ gone: new Set((await deletionsOf(client, { userId: null }, [...pins.messages.keys()])).erased.keys()) }
     }
     // Row-level security shows a partner only its own party's thread and pins; "none" and "not yours" look the same.
     const partyId = context.audience === 'partner' ? context.partyId : null

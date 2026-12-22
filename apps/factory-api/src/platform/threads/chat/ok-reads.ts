@@ -15,7 +15,7 @@ export interface OksView {
 }
 
 /** Of these messages, what people said under each (none: not in the map). `names`: every name of the office and the customer; one customer's own; none. */
-export async function oksOf(client: Reader, messageIds: readonly string[], reader: { readonly id: string; readonly names: 'ALL' | { readonly partyId: string } | null }): Promise<Map<string, OksView>> {
+export async function oksOf(client: Reader, messageIds: readonly string[], reader: { readonly id: string; readonly names: 'ALL' | { readonly partyId: string } | null; /** The name that stands for the customer's people, for a reader who knows no person of theirs (../reader-words.ts). */ readonly customer?: string | null }): Promise<Map<string, OksView>> {
   const out = new Map<string, OksView>()
   if (messageIds.length === 0) return out
   const rows = await client.messageOk.findMany({ where: { messageId: { in: [...messageIds] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], take: 2_000, select: { messageId: true, byKind: true, byId: true, partyId: true, word: true } })
@@ -25,12 +25,12 @@ export async function oksOf(client: Reader, messageIds: readonly string[], reade
   const people = new Map((named.length === 0 ? [] : await client.user.findMany({ where: { id: { in: named } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
   for (const row of rows) {
     const now = out.get(row.messageId) ?? { ok: 0, later: 0, mine: null, ...(names === null ? {} : { who: [] }) }
-    const name = people.get(row.byId)
+    const name = reader.customer && row.partyId !== null ? reader.customer : people.get(row.byId)
     out.set(row.messageId, {
       ok: now.ok + (row.word === 'OK' ? 1 : 0),
       later: now.later + (row.word === 'LATER' ? 1 : 0),
       mine: row.byId === reader.id ? row.word : now.mine,
-      ...(now.who ? { who: name && now.who.length < 5 ? [...now.who, name] : now.who } : {}),
+      ...(now.who ? { who: name && now.who.length < 5 && !(name === reader.customer && now.who.includes(name)) ? [...now.who, name] : now.who } : {}),
     })
   }
   return out

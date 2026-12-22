@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -63,7 +64,7 @@ describe('the invitation\u2019s own link', () => {
 })
 
 describe('the own password', () => {
-  it('its fault is said while typing, but "too short" only after a press; what the API refused is read from its path', () => {
+  it('its fault is said while typing, but "too short" only once the field was left or pressed; what the API refused is read from its path', () => {
     const person = { email: 'paolo@seed-moto.example', displayName: 'Paolo Prova' }
     expect(shownFault('three', person, false)).toBeNull()
     expect(shownFault('three', person, true)).toBe('short')
@@ -327,6 +328,39 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     expect(drawn('code-reset')).toContain('autoComplete="username"')
     for (const words of ['You have no password', 'The password you typed was not kept.', 'Go to the portal']) expect(drawn('no-password')).toContain(words)
     expect(drawn('new-password-company')).toContain('Do not use the name of your company or of the factory in it.')
+  })
+
+  it('the factory has one name on the page; the registered name stands in the fold of the company details', () => {
+    const drawn = (id: string, locale: 'en' | 'it', brand = {}) => {
+      const { model } = designScreen.cases.find((item) => item.id === id)! as { model: { brand: object } }
+      return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['portal-signin', 'ds-words']) }, createElement(View, { model: { ...model, brand: { ...model.brand, ...brand } } })))
+    }
+    const page = drawn('email', 'en', { name: 'Seed Factory A', contactEmail: null })
+    expect(page).toContain('Sign in to Seed Factory A')
+    expect(page).toContain('The portal is by invitation. Ask Seed Factory A.')
+    expect(page).toContain('>Privacy notice</a>')
+    expect(page.slice(0, page.indexOf('<details'))).not.toContain('Officina Demo')
+    expect(page.slice(page.indexOf('<details'))).toMatch(/Company details[\s\S]*Officina Demo S\.r\.l\./)
+    // Without a logo the square with the first letter stands in its place.
+    expect(drawn('email', 'en', { name: 'Seed Factory A', logoUrl: null, logoDarkUrl: null })).toMatch(/fw-psi-mark[^>]*>S</)
+    expect(page).not.toContain('fw-psi-mark')
+    // Paused, and no mail address to write to: the factory itself is whom to ask.
+    expect(drawn('paused', 'en', { name: 'Seed Factory A', contactEmail: null })).toContain('Your access to the Seed Factory A portal is paused. Contact Seed Factory A.')
+    expect(drawn('welcome', 'it')).toContain('Buongiorno, Anna')
+  })
+
+  it('the pages wear the same teal as the portal behind them, light and dark', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const teal = (css: string, selectors: string) => {
+      const at = css.indexOf(`${selectors} {`)
+      return at < 0 ? null : css.slice(css.indexOf('{', at), css.indexOf('}', at))
+    }
+    const shell = read('../shell/portal-shell.css')
+    const own = read('./signin.css')
+    for (const selectors of [(root: string) => `:root:has(${root})`, (root: string) => `:root:has(${root}) .dark,\n.dark:has(${root})`]) {
+      expect(teal(own, selectors('.fw-psi'))).toContain('--nds-primary:')
+      expect(teal(own, selectors('.fw-psi'))).toBe(teal(shell, selectors('.fw-portal')))
+    }
   })
 
   it('the access words name the company and whom to ask, in the reader\'s language', () => {

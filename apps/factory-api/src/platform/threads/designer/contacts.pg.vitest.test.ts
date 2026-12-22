@@ -8,12 +8,14 @@ import { freshGuard } from '../../auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
 import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
+import { PARTNER_RULES } from '../../portal/notifications/rules'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
 import { storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { inTenant } from '../../search/partner/testing/world'
 import { adminOf, DESIGNER, everywhere, fileOf, idOf, officeAs, onOrder, OWNER, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
+import { setContact, stopContacts } from './office-contacts'
 
 /**
  * The three steps of a factory designer's contact with a customer, through the real app, the real sign-ins and row-level security
@@ -57,6 +59,12 @@ const onThis = (step: string, more: Json = {}) => set({ recordType: 'SalesOrder'
 const stepHere = async (orderId = R.order) => (await ok(designer.get(`/threads/SalesOrder/${orderId}`))).contact
 const passes = async (who: Browser) => (await ok(who.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes as Json[]
 const handOver = (body: Json) => designer.post(`/threads/SalesOrder/${R.order}/designer-passes`, body, key())
+/** What the customer's people would be told of a message now (platform/portal/notifications). */
+const customerTold = async (payload: Json) =>
+  h.database.withScope({ audience: 'office', tenantId: world.tenantId, actorId: world.officeId }, (client) =>
+    client.$transaction(async (tx) => (await Promise.all(PARTNER_RULES.filter((rule) => rule.name === 'portalNews.messagePosted').map((rule) => rule.drafts({ tx, tenantId: world.tenantId, now: new Date(), event: {} } as never, payload)))).flat()),
+  )
+const customerUnread = async () => ((await ok(buyer.get('/portal/chat/conversations?tab=ALL&limit=50'))).rows as Json[]).find((row) => row.key.recordId === R.order)!.unread as number
 const customerReads = async () => (await ok(buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`))).messages as Json[]
 
 beforeAll(async () => {
@@ -117,8 +125,8 @@ describe('STEPS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await stepHere()).toBe('NONE')
     // The office and the designer read a line of each change; the customer none.
     const lines = (await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages.map((message: Json) => message.body)
-    expect(lines.filter((line: string) => line.includes('the office passes it on'))).toHaveLength(1)
-    expect(text(await customerReads())).not.toContain('passes it on')
+    expect(lines.filter((line: string) => line.includes('writes, the office sends'))).toHaveLength(1)
+    expect(text(await customerReads())).not.toContain('the office sends')
   })
 
   it("for all orders, and an order's own contact wins over it: may write everywhere, but not here", async () => {
@@ -177,6 +185,16 @@ describe('STEPS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     for (const path of ['/designer-contacts/open', `/threads/SalesOrder/${R.order}/designer-passes`]) expect((await buyer.get(path)).status).toBeGreaterThanOrEqual(401)
   })
 })
+describe('NEVER: a designer’s own yes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a designer who also holds the right to manage groups opens no contact, stops none and passes nothing on', async () => {
+    const person = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: designerId, grants: [everywhere(DESIGNER), everywhere(['threads.groups.manageOwn', 'threads.groups.manage'])], requestId: newId() })
+    const own = { userId: designerId, partyId: world.p1, recordType: 'SalesOrder' as const, recordId: R.order, step: 'WRITE' as const, until: 'NO_END' as const, untilDay: null }
+    await expect(setContact(person, own)).rejects.toThrow(/not found/i)
+    expect(await stopContacts(person, { partyId: world.p1 })).toEqual({ actId: null, stopped: 0 })
+    expect(await stepHere()).not.toBe('WRITE')
+  })
+})
+
 const onThisBy = (by: Browser) => by.put('/designer-contacts', { userId: designerId, partyId: world.p1, recordType: 'SalesOrder', recordId: R.order, step: 'WRITE' }, key())
 
 describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
@@ -198,6 +216,7 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const { pass } = await ok(handOver({ kind: 'MESSAGE', body: words, attachments: [R.picture] }), 201)
     expect(pass).toMatchObject({ state: 'WAITS', may: { send: false, takeBack: true } })
     expect(text(await customerReads())).not.toContain(words)
+    const unread = await customerUnread()
     const sent = (await ok(sales.post(`/designer-passes/${pass.id}/send`, { version: pass.version }))).pass
     expect(sent).toMatchObject({ state: 'SENT', may: { undo: true } })
     const theirs = (await customerReads()).find((message) => message.body === words)!
@@ -205,6 +224,11 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(theirs.attachments.map((file: Json) => file.id)).toEqual([R.picture])
     expect(text(theirs)).not.toContain(designerId)
     expect((await admin(`SELECT "authorId" FROM "Message" WHERE id = $1`, [sent.sentMessageId]))[0]).toEqual({ authorId: salesId })
+    // The customer is told by bell and mail — the Undo's seconds later (its event says so).
+    const event = (await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.message_posted' AND payload->>'messageId' = $1`, [sent.sentMessageId]))[0]!.payload
+    expect(event).toMatchObject({ undoable: true })
+    expect((await customerTold(event)).map((draft) => draft.messageKey)).toContain('portal.message.posted')
+    expect(await customerUnread()).toBe(unread + 1)
     // The designer reads what went over; nothing else of the customer's conversation.
     const own = text((await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)
     expect(own).toContain(words)
@@ -215,6 +239,9 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(back).toMatchObject({ state: 'WAITS', sentMessageId: null })
     expect(text(await customerReads())).not.toContain(words)
     expect((await admin(`SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1`, [R.picture]))[0]).toEqual({ visibility: ['OFFICE'], partyId: null })
+    // No bell, no mail, nothing new to read of what was taken back.
+    expect(await customerTold(event)).toEqual([])
+    expect(await customerUnread()).toBe(unread)
     // Changed by the office, then sent: the customer reads the office's words.
     const other = 'Made-up: 18 or 22 cm?'
     await ok(sales.post(`/designer-passes/${pass.id}/send`, { version: back.version, body: other }))
@@ -241,12 +268,30 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await sales.post(`/designer-passes/${second.id}/send`, { version: second.version })).status).toBe(409)
   })
 
-  it('one word of the customer passed on is read, that one alone; taken back, it is gone', async () => {
+  it('"Send" while the designer takes it back, or the contact is stopped, at the same moment: sent and said so, or not read at all', async () => {
+    for (const stop of [(pass: Json) => designer.post(`/designer-passes/${pass.id}/take-back`, { version: pass.version }, key()), () => onThis('NONE')]) {
+      await onThis('PASS')
+      const words = `Made-up: at the same moment ${++serial}`
+      const { pass } = await ok(handOver({ kind: 'MESSAGE', body: words }), 201)
+      const [sent] = await Promise.all([sales.post(`/designer-passes/${pass.id}/send`, { version: pass.version }), stop(pass)])
+      const after = (await passes(sales)).find((one) => one.id === pass.id) ?? (await admin(`SELECT state::text AS state FROM "DesignerPass" WHERE id = $1`, [pass.id]))[0]!
+      const read = text(await customerReads()).includes(words)
+      expect({ status: sent.status < 300, state: after.state === 'SENT' }).toEqual({ status: read, state: read })
+    }
+    await onThis('PASS')
+  })
+
+  it('one word of the customer passed on is read, that one alone, as the customer’s — never with the name of its person; taken back, it is gone', async () => {
     const { pass } = await ok(sales.post(`/threads/SalesOrder/${R.order}/designer-passes/show`, { userId: designerId, messageId: R.said }, key()), 201)
     const read = async () => text((await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)
     expect(await read()).toContain(CUSTOMER_WORDS)
     expect(await read()).not.toContain(OTHER_WORDS)
     expect(await read()).not.toMatch(/@brand|\+39/)
+    const party = (await admin<{ name: string }>(`SELECT coalesce("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [world.p1]))[0]!.name
+    const person = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "User" WHERE id = $1`, [world.people.buyer.id]))[0]!.name
+    const message = ((await ok(designer.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages as Json[]).find((one) => one.body === CUSTOMER_WORDS)!
+    expect(message.author.name).toBe(party)
+    for (const url of [`/threads/SalesOrder/${R.order}?limit=200`, `/threads/SalesOrder/${R.order}/timeline`, `/chat/threads/SalesOrder/${R.order}/people`, '/chat/conversations?tab=ALL&limit=50']) expect(text(await ok(designer.get(url))), url).not.toContain(person)
     await ok(sales.post(`/designer-passes/${pass.id}/undo`, { version: pass.version }, key()))
     expect(await read()).not.toContain(CUSTOMER_WORDS)
     // Only a word of the customer, and only to a designer.
@@ -275,8 +320,48 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await passes(designer)).find((pass) => pass.change)).toMatchObject({ kind: 'SHOWN', change: { requestId: request.id, words: 'CHANGEWORDS the blue is too dark' } })
     expect((await ok(designer.get('/design-desk'))).approvals).toMatchObject([{ approvalId: request.id, change: 'CHANGEWORDS the blue is too dark' }])
     expect((await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).changes).toEqual([])
+    // Who signed it is the office's to know: the designer reads the customer.
+    expect(await sees()).not.toContain('Made-up Buyer')
     // Every other word of the customer stays the office's.
     expect(await sees()).not.toContain('CUSTOMERWORDS')
+  })
+
+  it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
+    await ok(onThis('NONE'))
+    const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 2`, [R.other])
+    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'PHOTO', name: 'Made-up design.jpg' })], send: false, language: 'en' }, key()), 201)).request.id as string
+    const yes = async (id: string) => {
+      const page = await ok(buyer.get(`/portal/approvals/${id}`))
+      await ok(buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: page.request.version }, key()))
+    }
+    const there = (step: string, more: Json = {}) => set({ recordType: 'SalesOrder', recordId: R.other, step, until: 'DESIGN_APPROVED', ...more })
+    const first = await ask('SalesOrder', R.other)
+    const second = lines.length > 0 ? await ask('SalesOrderLine', lines[0]!.id) : null
+    await ok(there('PASS'))
+    await yes(first)
+    if (second) {
+      expect(await stepHere(R.other)).toBe('PASS')
+      await yes(second)
+    }
+    expect(await stepHere(R.other)).toBe('NONE')
+    const refused = await there('PASS')
+    expect(refused.status).toBe(400)
+    expect(paths(refused)).toEqual(['body/until'])
+    expect((await ok(sales.get(`/designer-contacts?recordType=SalesOrder&recordId=${R.other}`))).designApproved).toBe(true)
+    await ok(there('PASS', { until: 'NO_END' }))
+    await ok(there('NONE'))
+    await onThis('PASS')
+  })
+
+  it('a wish to write asked anew after a stop: the undo of the stop works, and the new wish is the one that waits', async () => {
+    await onThis('PASS')
+    const first = (await ok(handOver({ kind: 'ASK' }), 201)).pass
+    const { actId } = await ok(onThis('NONE'))
+    const second = (await ok(handOver({ kind: 'ASK' }), 201)).pass
+    await ok(sales.post(`/designer-contacts/acts/${actId}/undo`, {}, key()))
+    expect(await stepHere()).toBe('PASS')
+    expect(await admin(`SELECT id, state::text AS state FROM "DesignerPass" WHERE id = ANY($1::uuid[]) ORDER BY "createdAt"`, [[first.id, second.id]])).toEqual([{ id: first.id, state: 'DECLINED' }, { id: second.id, state: 'WAITS' }])
+    await ok(designer.post(`/designer-passes/${second.id}/take-back`, { version: second.version }, key()))
   })
 
   it('stopped: at once, and the words that waited did not go; the undo of the stop brings both back', async () => {
@@ -301,6 +386,10 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await ok(designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words, attachments: [own] }, key()), 201)
     const theirs = (await customerReads()).find((message) => message.body === words)!
     expect(theirs.author.name).toBeTruthy()
+    // The customer reads what they are, and is told once on the page that they write here.
+    expect(theirs.authorRole).toEqual({ en: 'Designer', it: 'Designer' })
+    expect((await ok(buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=1`))).designers).toHaveLength(1)
+    expect((await ok(buyer.get(`/portal/threads/SalesOrder/${R.other}?limit=1`))).designers).toBeUndefined()
     expect(theirs.attachments.map((file: Json) => file.id)).toEqual([own])
     expect((await designer.get(`/threads/Party/${world.p1}`)).status).toBe(404)
     expect(text((await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`))).messages)).toContain(words)

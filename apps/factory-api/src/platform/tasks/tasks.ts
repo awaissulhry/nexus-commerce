@@ -48,6 +48,7 @@ import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { followInCommand } from '../threads/followers'
 import { recordLabelOf } from '../threads/labels'
 import { mayOnThread, resolveRecord } from '../threads/records'
+import { ownOrderHolds, ownOrdersFilter } from '../threads/order-wall' // the designer's wall: a task on an order they are not on
 // B-SA-071: "Each order's supervisor" — the production supervisor of a sales order or a work order (the one resolver), else the
 // record's customer's default.
 import { customerDefaultsOf, supervisorOf } from '../../modules/production/supervisor/resolver'
@@ -126,10 +127,14 @@ export function officeOf(caller: Pick<CommandCaller, 'factoryContext'>): OfficeC
 
 const scopeOf = (row: Pick<TaskRow, 'companyId' | 'siteId' | 'partyId'>): ScopedRecord => ({ companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })
 
+/** Whether the task's record is an order this person is not on (a factory designer's wall); true for every other task and person. */
+const reachedBy = (client: Client | CommandTx, context: OfficeContext, row: Pick<TaskRow, 'recordType' | 'recordId' | 'companyId' | 'siteId' | 'partyId'>): Promise<boolean> =>
+  row.recordType && row.recordId ? ownOrderHolds(client, context, { type: row.recordType, id: row.recordId }, scopeOf(row)) : Promise.resolve(true)
+
 /** What the person may do with a task: see it (and why), and change it. */
-export function accessOf(actor: Actor, personId: string, row: Pick<TaskRow, 'createdById' | 'assigneeId' | 'recordType' | 'companyId' | 'siteId' | 'partyId'>): { readonly relation: TaskRelation; readonly canChange: boolean } {
+export function accessOf(actor: Actor, personId: string, row: Pick<TaskRow, 'createdById' | 'assigneeId' | 'recordType' | 'companyId' | 'siteId' | 'partyId'>, /* the order wall */ reached = true): { readonly relation: TaskRelation; readonly canChange: boolean } {
   const scope = scopeOf(row)
-  const relation = relationOf(row, personId, row.recordType !== null && mayOnThread(actor, THREADS_READ, row.recordType, scope))
+  const relation = relationOf(row, personId, row.recordType !== null && reached && mayOnThread(actor, THREADS_READ, row.recordType, scope))
   if (relation === null) return { relation, canChange: false }
   const manages = can(actor, TASKS_MANAGE, scope) || (row.recordType === null && holds(actor, TASKS_MANAGE))
   const canChange = manages && (relation !== 'RECORD' || mayOnThread(actor, THREADS_POST, row.recordType, scope))
@@ -171,7 +176,7 @@ export async function taskAssignees(caller: CommandCaller, query: { readonly rec
     let scope: ScopedRecord = { companyId: null, siteId: null, partyId: null }
     if (onRecord) {
       const found = await resolveRecord(client, query.recordType!, query.recordId!)
-      if (!found || !mayOnThread(actor, THREADS_READ, query.recordType, found)) throw new NotFoundError('Record not found.')
+      if (!found || !mayOnThread(actor, THREADS_READ, query.recordType, found) || !(await ownOrderHolds(client, context, { type: query.recordType!, id: query.recordId! }, found))) throw new NotFoundError('Record not found.')
       if (!mayOnThread(actor, THREADS_POST, query.recordType, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.')
       scope = found
     } else if (!holds(actor, TASKS_MANAGE)) throw new ForbiddenError()
@@ -237,7 +242,7 @@ export type TaskView = ReturnType<typeof taskView>
 /** The task as the person may see it, or a 404 (not there, or not theirs to see: the same answer). */
 async function readVisible(client: Client, context: OfficeContext, id: string): Promise<TaskRow> {
   const row = await client.task.findUnique({ where: { id }, select: TASK_COLUMNS })
-  if (!row || accessOf(actorOf(context), context.actorId, row).relation === null) throw new NotFoundError(NOT_FOUND)
+  if (!row || accessOf(actorOf(context), context.actorId, row, await reachedBy(client, context, row)).relation === null) throw new NotFoundError(NOT_FOUND)
   if (await onGoneGroup(client, row)) throw new NotFoundError(NOT_FOUND) // owr-s1-l48b: a task of a deleted chat group is not there
   return row
 }
@@ -335,7 +340,7 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     if (query.scope === 'RECORD') {
       if (!query.recordType || !query.recordId) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', message: 'A record list needs recordType and recordId.' }])
       const scope = await resolveRecord(client, query.recordType, query.recordId)
-      if (!scope || !mayOnThread(actor, THREADS_READ, query.recordType, scope)) throw new NotFoundError('Record not found.')
+      if (!scope || !mayOnThread(actor, THREADS_READ, query.recordType, scope) || !(await ownOrderHolds(client, context, { type: query.recordType, id: query.recordId }, scope))) throw new NotFoundError('Record not found.')
       where = { recordType: query.recordType, recordId: query.recordId }
     } else if (query.scope === 'PARTY') {
       // B-SA-072
@@ -351,7 +356,9 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     // owr-s1-l48b: a task of a deleted chat group leaves every list (its door opens nothing; the row stays).
     const base: Where = { AND: [where, text ? { title: { contains: text, mode: 'insensitive' } } : {}, notOnGoneGroupsOrNone(await goneGroupIds(client))] }
     const status = query.status ?? (query.tile === 'DONE_7D' ? 'DONE' : 'OPEN')
-    const seen = (row: Parameters<typeof accessOf>[2]) => (query.scope === 'PARTY' ? mayOnThread(actor, THREADS_READ, row.recordType, scopeOf(row)) /* B-SA-072 */ : accessOf(actor, context.actorId, row).relation !== null)
+    const onOrder = await ownOrdersFilter(client, context)
+    const reached = (row: Pick<TaskRow, 'recordType' | 'recordId' | 'companyId' | 'siteId' | 'partyId'>) => !row.recordType || !row.recordId || onOrder({ type: row.recordType, id: row.recordId }, scopeOf(row))
+    const seen = (row: Parameters<typeof accessOf>[2] & Pick<TaskRow, 'recordId'>) => (query.scope === 'PARTY' ? mayOnThread(actor, THREADS_READ, row.recordType, scopeOf(row)) && reached(row) /* B-SA-072 */ : accessOf(actor, context.actorId, row, reached(row)).relation !== null)
     // N33: the state, the tile and the bar are asked before the limit, the most urgent first: what is cut are the last ones.
     const read = await client.task.findMany({
       where: { AND: [base, barWhere(asks, today), asks.has('status') || status === 'ALL' ? {} : { status }, query.tile ? tileWhere(query.tile, today, now) : {}] },
@@ -363,7 +370,7 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
       where: { AND: [base, barWhere(ofTiles, today), { OR: TASK_TILES.map((tile) => tileWhere(tile, today, now)) }] },
       orderBy: ORDER,
       take: limit,
-      select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, companyId: true, siteId: true, partyId: true },
+      select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true },
     })
     const tileRows = counted.filter(seen).map((row) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, today, now))
     const tiles = TASK_TILES.map((tile) => ({ tile, count: tileRows.filter((entry) => entry === tile).length }))
@@ -449,7 +456,7 @@ export async function createTask(caller: CommandCaller, body: CreateBody, idempo
     let label: string | null = null
     if (record) {
       const found = await resolveRecord(tx, record.type, record.id)
-      if (!found || !mayOnThread(actor, THREADS_READ, record.type, found)) throw new NotFoundError('Record not found.')
+      if (!found || !mayOnThread(actor, THREADS_READ, record.type, found) || !(await ownOrderHolds(tx, context, record, found))) throw new NotFoundError('Record not found.')
       if (!mayOnThread(actor, THREADS_POST, record.type, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.')
       scope = found
       label = await recordLabelOf(tx, record.type, record.id)
@@ -529,7 +536,7 @@ async function insertTaskInCommand(tools: CommandTools, context: OfficeContext, 
 async function lockForChange(tools: CommandTools, context: OfficeContext, id: string, version: number): Promise<TaskRow> {
   await tools.tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${id}::uuid FOR UPDATE`
   const row = await tools.tx.task.findUnique({ where: { id }, select: TASK_COLUMNS })
-  const access = row ? accessOf(actorOf(context), context.actorId, row) : null
+  const access = row ? accessOf(actorOf(context), context.actorId, row, await reachedBy(tools.tx, context, row)) : null
   if (!row || !access || access.relation === null || (await onGoneGroup(tools.tx, row)) /* owr-s1-l48b */) throw new NotFoundError(NOT_FOUND)
   if (!access.canChange) throw new ForbiddenError('You may see this task but not change it.')
   if (row.version !== version) throw new StaleVersionError('Task', id, row.version, version)
@@ -772,7 +779,7 @@ export async function batchTasks(caller: CommandCaller, body: BatchBody, idempot
     }
     for (const record of body.records) {
       const found = await resolveRecord(tx, record.type, record.id)
-      if (!found || !mayOnThread(actor, THREADS_READ, record.type, found)) {
+      if (!found || !mayOnThread(actor, THREADS_READ, record.type, found) || !(await ownOrderHolds(tx, context, record, found))) {
         skip(record, null, 'NOT_FOUND')
         continue
       }

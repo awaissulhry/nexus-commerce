@@ -18,7 +18,7 @@ import { factoryPeopleOf } from '../../../modules/people/by-customer/given'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf } from '../../search/partner/session'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
 import { orderWallHolds } from '../order-wall'
-import { mayOnThread, type WallScope } from '../records'
+import { designerStepOf, mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { facesOf, type FaceBook } from './faces'
 import { designersAmong, knownToCustomerOf } from './known-people' // the designer's wall
@@ -193,7 +193,9 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
       if (!(await orderWallHolds(client, office, { type, id: key.id }, scope))) throw notFound()
       if (type === 'PortalOrderRequest' && (await client.portalOrderRequest.findUnique({ where: { id: key.id }, select: { status: true } }))?.status === 'DRAFT') throw notFound() // a draft has no office chat
       const pair = await orderPairOf(client, type, key.id)
-      const ids = [...(await officeFollowersOf(client, pair)), ...(await orderPortalPeopleOf(client, pair))]
+      // The designer's wall: a designer without a contact to write reads who of the office is here; the customer's people are the customer.
+      const step = designerStepOf(actor, type, scope)
+      const ids = [...(await officeFollowersOf(client, pair)), ...(step === null || step === 'WRITE' ? await orderPortalPeopleOf(client, pair) : [])]
       return withContacts(client, answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) }), scope, now)
     }
     if (kind === 'GROUP') {
