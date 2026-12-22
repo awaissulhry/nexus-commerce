@@ -199,7 +199,7 @@ export const mails: PersonSource = {
             // Nothing goes to an erased person: the mail is stopped before its recipients and subject go blank.
             const { count } = await tools.tx.emailOutbound.updateMany({
               where: { id: row.id, OR: [{ status: 'QUEUED' }, { status: 'SENDING', OR: [{ claimedUntil: null }, { claimedUntil: { lte: tools.now } }] }] },
-              data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError: STOPPED },
+              data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError: STOPPED, waitingFor: null, waitingSince: null }, // a mail that waits for the mailbox too
             })
             if (count === 1) tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' } }))
           }

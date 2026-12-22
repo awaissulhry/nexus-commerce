@@ -244,6 +244,38 @@ describe('mails through the mailbox', () => {
     expect((await mailOf(id)).status).toBe('SENT')
   })
 
+  it('that went are never said not to have gone, when only our own note of it fails', async () => {
+    server.reset()
+    // Our database refuses the note "it went", every time.
+    await rows(`CREATE FUNCTION made_up_no_note() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'made up: the note is refused'; END $$`)
+    await rows(`CREATE TRIGGER made_up_no_note BEFORE UPDATE ON "EmailOutbound" FOR EACH ROW WHEN (NEW.status = 'SENT') EXECUTE FUNCTION made_up_no_note()`)
+    const id = await write('erik@customer.example', 'It went.')
+    try {
+      await work(id)
+    } finally {
+      await rows(`DROP TRIGGER made_up_no_note ON "EmailOutbound"`)
+      await rows(`DROP FUNCTION made_up_no_note()`)
+    }
+    expect(server.taken.map((mail) => mail.to)).toEqual([['erik@customer.example']])
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE', textKept: true })
+    // It is not sent a second time by itself, and by a person only when they read that it may arrive twice.
+    await work(id)
+    const refused = await owner.post(`/email/delivery/${id}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path, server.taken.length]).toEqual([409, 'refusal/MAY_ARRIVE_TWICE', 1])
+  })
+
+  it('whose sending never ended (the worker died) are not sure, not lost, and not given a second time', async () => {
+    server.reset()
+    const [seen, back] = [await write('erik@customer.example', 'The worker died.'), await write('erik@customer.example', 'And its job came back.')]
+    for (const id of [seen, back]) await rows(`UPDATE "EmailOutbound" SET status = 'SENDING', attempts = 1, "claimedUntil" = now() - interval '3 minutes' WHERE id = $1`, [id])
+    await work(back) // the queue gives the job to another worker, later
+    expect(await mailOf(back)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE', textKept: true })
+    expect(await runMailboxQueue({ database: h.database, log })).toMatchObject({ lapsed: 1, failed: 0 }) // the other one, whose job never came back
+    expect(await mailOf(seen)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE', claimedUntil: null, textKept: true })
+    expect(server.taken).toEqual([])
+    expect((await owner.get('/email/delivery?notGone=true')).body.mails.filter((mail: Json) => [seen, back].includes(mail.id)).map((mail: Json) => [mail.code, mail.again])).toEqual([['NOT_SURE', 'SEND'], ['NOT_SURE', 'SEND']])
+  })
+
   it('never go to a blocked address', async () => {
     await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, 'dario@customer.example', 'MANUAL', now())`, [newId(), a.id])
     const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['dario@customer.example'], subject: 'x', body: 'Hello.' })

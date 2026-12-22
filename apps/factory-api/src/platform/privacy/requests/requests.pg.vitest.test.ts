@@ -375,7 +375,7 @@ describe('an erasure: previewed with the law’s exceptions, a fresh code and th
     const queued = newId()
     const sending = newId()
     await insertRow('EmailOutbound', outbound(delivered, { status: 'DELIVERED', sentAt: at, deliveredAt: at, attempts: 1 }))
-    await insertRow('EmailOutbound', outbound(queued, { to: [address], cc: ['boss.f54@example.com'] }))
+    await insertRow('EmailOutbound', outbound(queued, { to: [address], cc: ['boss.f54@example.com'], waitingFor: 'PAUSED', waitingSince: at })) // it waits for the factory's mailbox
     await insertRow('EmailOutbound', outbound(sending, { to: [address], status: 'SENDING', attempts: 1, claimedUntil: new Date(Date.now() + 120_000).toISOString() }))
     // Her record's history: one row holding her details, one that holds none.
     const named = newId()
@@ -432,7 +432,7 @@ describe('an erasure: previewed with the law’s exceptions, a fresh code and th
     }
     // The mails to her: her address and the subject blank, every other address stays; the queued one was stopped first.
     expect(await one(`SELECT "to", cc, subject, status::text FROM "EmailOutbound" WHERE id = $1`, [delivered])).toEqual({ to: ['', 'colleague.f54@example.com'], cc: [], subject: '', status: 'DELIVERED' })
-    expect(await one(`SELECT "to", cc, subject, status::text, "lastError" FROM "EmailOutbound" WHERE id = $1`, [queued])).toEqual({ to: [''], cc: ['boss.f54@example.com'], subject: '', status: 'FAILED', lastError: expect.stringContaining('asked to be erased') })
+    expect(await one(`SELECT "to", cc, subject, status::text, "waitingFor", "waitingSince", "lastError" FROM "EmailOutbound" WHERE id = $1`, [queued])).toEqual({ to: [''], cc: ['boss.f54@example.com'], subject: '', status: 'FAILED', waitingFor: null, waitingSince: null, lastError: expect.stringContaining('asked to be erased') })
     expect(await one(`SELECT "to", status::text FROM "EmailOutbound" WHERE id = $1`, [sending])).toEqual({ to: [''], status: 'SENT' })
     // Her record's history: her values null, the keys and the other row as they were; nothing removed.
     expect(await one(`SELECT before, after FROM "AuditLog" WHERE id = $1`, [named])).toEqual({ before: { name: null, email: null, roles: ['ORDERS'] }, after: { name: null, email: null, roles: ['ORDERS'] } })
