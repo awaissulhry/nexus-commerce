@@ -23,7 +23,7 @@ import { getPrismaClientClass } from './generated/prisma/internal/class'
  * transaction another scope opened. The settings are local to the transaction and end with it, as before.
  * shared-engine.pg.vitest.test.ts proves it on real PostgreSQL.
  *
- * Two things all scopes share beside it, and what holds for them:
+ * Three things all scopes share beside it, and what holds for them:
  *   the connections   Work that holds a connection of the pool never waits for another one of it. A second one asked for inside an open
  *                     transaction (for another scope, or for this scope's client instead of `tx`) comes from a small INNER LANE of its
  *                     own, whose work waits for nobody. It is refused while building and testing, unless the place says
@@ -32,8 +32,12 @@ import { getPrismaClientClass } from './generated/prisma/internal/class'
  *   the engine's life When its query compiler panics, Prisma stops its engine, and with it every open transaction. Here the engine
  *                     is only retired: the calls and transactions it has go on to their end on it, every new one goes to a new engine.
  *
- * This stands on two inner fields of Prisma's client (`_engine`, and `_originalClient`, the client behind its proxy), on
- * its option `__internal.configOverride` and on the symbol its transactions carry. None is a public promise, so the version is pinned
+ *   the same tick     Prisma starts everything one client was asked in a tick together, in the context of whoever asked first. Here each
+ *                     part runs in the context of its own requests, and work inside and outside a transaction is never joined
+ *                     (`ownContexts`): nobody's lane is somebody else's.
+ *
+ * This stands on three inner fields of Prisma's client (`_engine`, `_requestHandler.dataloader.options`, and `_originalClient`, the client
+ * behind its proxy), on its option `__internal.configOverride` and on the symbol its transactions carry. None is a public promise, so the version is pinned
  * here as well: a new Prisma version refuses to start until someone has read its engine again and moved
  * REVIEWED_PRISMA_VERSION. What is compared is the version written into the GENERATED client. The runtime that is loaded and
  * `@prisma/adapter-pg` have the same exact version in package.json, and `pg` (^8.20.0 there) is held by package-lock.json alone: an
@@ -71,9 +75,15 @@ interface TransactionOptions {
 const ENGINE_CALLS = ['start', 'stop', 'request', 'requestBatch', 'transaction'] as const
 
 type Transact = (this: unknown, work: unknown, options?: unknown) => Promise<unknown>
+/** How Prisma joins what one client is asked in one tick (class DataLoader): the key of what may be joined, and the two ways to run it. */
+interface Loader {
+  batchBy(request: object): string | undefined
+  singleLoader(request: object): Promise<unknown>
+  batchLoader(requests: readonly object[]): Promise<unknown>
+}
 /** The inner fields this file stands on. */
 interface ClientInternals {
-  _originalClient: { _engine: Engine; $transaction: Transact }
+  _originalClient: { _engine: Engine; $transaction: Transact; _requestHandler: { dataloader: { options: Loader } } }
   _engine: Engine
 }
 /** Prisma marks the client of an open transaction with it: `$transaction` on that one is a savepoint on the same connection. */
@@ -91,7 +101,7 @@ export interface DatabaseProblem {
 }
 
 export interface SharedEngineOptions {
-  /** A second connection asked for inside an open transaction without `besideTransaction`: refused (the default), or served and reported (a live server). */
+  /** A second connection asked for inside an open transaction without `besideTransaction`, or a third one: refused (the default), or served and reported (a live server). */
   readonly insideTransaction?: 'refuse' | 'report'
   /** The small pool such a connection comes from. Without one (tests), the usual pool. */
   readonly innerLane?: Pool | undefined
@@ -121,7 +131,7 @@ const beside = new AsyncLocalStorage<true>()
  * A read in another scope that must happen INSIDE the open transaction: while its locks are held, of rows its own role may not see.
  * It runs on the inner lane, so it never waits for a connection that a transaction holds. Only a read: the database refuses a write
  * there (it would stay when the transaction around it is rolled back), ends a statement after INNER_LANE_LIMIT_MS, and a transaction
- * on the lane may open nothing further. Everything else reads before the transaction, or on its `tx`.
+ * on the lane opens nothing further. Everything else reads before the transaction, or on its `tx`.
  */
 export const besideTransaction = <T>(read: () => Promise<T>): Promise<T> => beside.run(true, read)
 
@@ -191,10 +201,11 @@ export function sharedEngine(pool: Pool, options: SharedEngineOptions = {}): Sha
   function takesConnection(): Lane {
     const around = within.getStore()
     if (around?.open !== true) return 'main'
-    // The inner lane's own work asks for nothing more: it would wait for itself.
-    if (around.lane !== 'main') throw new TenantScopeError('inside_transaction', 'A third connection was asked for inside a transaction that stands inside another one.')
-    if (beside.getStore()) return 'inner-read'
-    const message = 'A second connection was asked for inside an open transaction. Read before the transaction, or on its own tx (packages/factory-db/CLAUDE.md, "One engine, many scopes").'
+    const lane = beside.getStore() ? 'inner-read' : 'inner'
+    // The inner lane's own work asks for nothing more. On a live server it is served as well: the lane's time limit ends what would wait for itself.
+    const third = around.lane !== 'main'
+    if (!third && lane === 'inner-read') return lane
+    const message = third ? 'A third connection was asked for inside a transaction that stands inside another one.' : 'A second connection was asked for inside an open transaction. Read before the transaction, or on its own tx (packages/factory-db/CLAUDE.md, "One engine, many scopes").'
     if (options.insideTransaction !== 'report') throw new TenantScopeError('inside_transaction', message)
     const lines = new Error('here').stack?.split('\n').slice(1) ?? []
     const stack = lines.join('\n')
@@ -204,7 +215,25 @@ export function sharedEngine(pool: Pool, options: SharedEngineOptions = {}): Sha
       told.add(place)
       report({ kind: 'inside_transaction', message, stack })
     }
-    return 'inner'
+    return lane
+  }
+
+  /** Each part of a tick runs in the context of its own requests; what stands inside a transaction is joined with nothing outside it. */
+  function ownContexts(loader: Loader): void {
+    const { batchBy, singleLoader, batchLoader } = loader
+    if (![batchBy, singleLoader, batchLoader].every((one) => typeof one === 'function')) throw new Error("factory-db: Prisma's client joins its reads in another way now: read packages/factory-db/src/shared-engine.ts.")
+    const contexts = new WeakMap<object, ReturnType<typeof AsyncLocalStorage.snapshot>>()
+    const inContextOf = <T>(request: object, work: () => T): T => (contexts.get(request) ?? ((run: () => T) => run()))(work)
+    // Prisma asks for the key as the request arrives, still in the caller's context.
+    loader.batchBy = (request) => {
+      const key = batchBy(request)
+      if (key === undefined) return key
+      contexts.set(request, AsyncLocalStorage.snapshot())
+      const around = within.getStore()
+      return around?.open === true ? `${key} inside ${around.lane} ${beside.getStore() === true}` : key
+    }
+    loader.singleLoader = (request) => inContextOf(request, () => singleLoader(request))
+    loader.batchLoader = (requests) => inContextOf(requests[0]!, () => batchLoader(requests))
   }
 
   /** A client's way to the shared engine: every call runs in this scope, and no call can name another one. */
@@ -295,6 +324,7 @@ export function sharedEngine(pool: Pool, options: SharedEngineOptions = {}): Sha
       const scoped = engineOfScope(definition, values)
       const original = internals._originalClient
       original._engine = scoped
+      ownContexts(original._requestHandler.dataloader.options)
       original.$transaction = transact(original.$transaction)
       if (internals._engine !== scoped) throw new Error("factory-db: Prisma's client did not take the scope's engine: read packages/factory-db/src/shared-engine.ts.")
       return client as PrismaClient

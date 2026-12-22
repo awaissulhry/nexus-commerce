@@ -15,19 +15,19 @@ export const manifest = defineManifest({
   'POST /production/calls/station/:callId/cancel': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // The open calls the person signed in here hears (./heard.ts): only who may answer one.
   'GET /production/calls/for-me': { audiences: ['floor'], permission: 'production.calls.answer', scope: 'site', urgent: true },
-  'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
+  'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record', urgent: true },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/solve': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/cancel': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/outcome': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },
-  'GET /production/calls': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
-  'GET /production/calls/counts': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
+  'GET /production/calls': { audiences: ['office'], permission: 'production.calls.view', scope: 'record', urgent: true },
+  'GET /production/calls/counts': { audiences: ['office'], permission: 'production.calls.view', scope: 'record', urgent: true },
   'GET /production/calls/by-hour': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
   'GET /production/calls/types': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
   'POST /production/calls/types': { audiences: ['office'], permission: 'production.calls.manage', scope: 'record' },
   'PATCH /production/calls/types/:typeId': { audiences: ['office'], permission: 'production.calls.manage', scope: 'record' },
-  'GET /production/calls/:callId': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
+  'GET /production/calls/:callId': { audiences: ['office'], permission: 'production.calls.view', scope: 'record', urgent: true },
   // ── owb-fl3 (S5 server B; order workflow, pick C): problems and asks on a phone (./floor.ts). The window's tiles and a photo or
   // voice note on the caller's own open call are the floor's own work (floor.work, every floor role); a basket's calls are read
   // by the floor (floor.work at its site) and the office (production.calls.view, the brand wall): one route, both rights, so the

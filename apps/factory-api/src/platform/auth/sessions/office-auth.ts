@@ -35,7 +35,10 @@ export interface AuthRateLimit {
 
 /** Per client address, on top of the app's global limit (A1 §3.10: rate limits on every public route). */
 export interface AuthRateLimits {
-  /** Sign-in: guessing across accounts from one address. */
+  /**
+   * Sign-in: tries for one e-mail from one network. The network as a whole: SIGN_IN_PEOPLE_OF_A_NETWORK times as many. The account itself
+   * locks after a few wrong passwords, wherever they come from (factory-domain auth/lockout).
+   */
   readonly signIn: AuthRateLimit
   /** Asking for a reset link (each one may mean an email). */
   readonly resetRequest: AuthRateLimit
@@ -48,6 +51,9 @@ export interface AuthRateLimits {
   /** Floor sign-in, switch and PIN change: per enrolled device (a plant's tablets may share one address). */
   readonly floorSignIn: AuthRateLimit
 }
+
+/** How many people sign in from one network in the same minute, each with every try of `signIn`: 6 × 10 = 60. */
+export const SIGN_IN_PEOPLE_OF_A_NETWORK = 6
 
 export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   signIn: { max: 10, timeWindowMs: 60_000 },
