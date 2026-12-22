@@ -1,6 +1,6 @@
 import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { localInstant } from '@nexus/factory-domain/calendars/dates'
-import { officeHoursOf, officeIsQuiet } from '@nexus/factory-domain/production/calls/ring'
+import { officeHoursOf, officeIsQuiet } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { CommandCaller } from '../../../core/command'
 import { workingTimeFor } from '../../calendars/service'
 
@@ -9,7 +9,7 @@ export type OfficeQuiet = (caller: CommandCaller, companyId: string | null, now:
 
 /**
  * The quiet hours of the office's phones: outside the hours the company keeps for the day in its calendar (none kept: the hours of
- * factory-domain calls/ring, by its own clock), and the days it does not work. What is not pushed waits in the bell. When the calendar cannot
+ * factory-domain calls/phone-ring, by its own clock), and the days it does not work. What is not pushed waits in the bell. When the calendar cannot
  * be read only the hours count: a notice too many costs less than one that nobody got.
  */
 export const officeQuietNow: OfficeQuiet = async (caller, companyId, now) =>

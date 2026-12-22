@@ -1,4 +1,4 @@
-import type { PhoneTells } from '@nexus/factory-domain/production/calls/ring'
+import type { PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { BrowserPush } from '../../lib/push/browser'
 import type { PhoneAlarm } from './api'
 

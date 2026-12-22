@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { mustRing, nextRingAt, rangOf, ringKindOf, ringsNow, ttlOf, type MustRing, type RingSays } from '@nexus/factory-domain/production/calls/ring'
+import { mustRing, nextRingAt, rangOf, ringKindOf, ringsNow, ttlOf, type MustRing, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
 import type { Prisma } from '@nexus/factory-db'
 import type { PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
@@ -19,11 +19,11 @@ import { lockWordsFor } from './words'
 
 /**
  * The alarm of a call for help on the phones that sleep. WHO: calls/hearers (../heard.ts), of them those whose own phone rings now
- * (./phones.ts); the office people are the ones the bell told. HOW OFTEN and WHAT IT SAYS: factory-domain calls/ring. Here it happens:
+ * (./phones.ts); the office people are the ones the bell told. HOW OFTEN and WHAT IT SAYS: factory-domain calls/phone-ring. Here it happens:
  *
  *   tendAlarm(caller, callId)        what this moment asks of the call's alarm: a ring, silence, or nothing. Called when anything happened to
  *                                    the call (./handler.ts) and by the clock that rings again (./again.ts). Any of them may come twice, late
- *                                    or in another order: each time the call and its alarm are read anew (factory-domain calls/ring mustRing,
+ *                                    or in another order: each time the call and its alarm are read anew (factory-domain calls/phone-ring mustRing,
  *                                    ringsNow), and a ring is claimed before it is sent, so one moment is one ring.
  *   ringOffice(caller, callId)       the same call on the phones of the office, after the bell told them (platform/notifications)
  *

@@ -1,5 +1,5 @@
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
-import { mustRing, RING } from '@nexus/factory-domain/production/calls/ring'
+import { mustRing, RING } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { Call } from '../api'
 
 /**

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { PUSH_LIMITS } from '@nexus/factory-domain/notifications/preferences/push'
-import { PHONE_READINESS, PHONE_TELLS } from '@nexus/factory-domain/production/calls/ring'
+import { PHONE_READINESS, PHONE_TELLS } from '@nexus/factory-domain/production/calls/phone-ring'
 import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 
 /** The alarm of a person's own phone (./phone.ts), which phones can ring (./phones-list.ts), and a phone's own answer (./shown.ts). */

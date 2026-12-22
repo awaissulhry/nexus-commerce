@@ -1,4 +1,4 @@
-// The alarm on a phone that sleeps (apps/factory-api modules/production/calls/ring and platform/auth/floor/alarm): a call for help
+// The alarm on a phone that sleeps (apps/factory-api modules/production/calls/phone-ring and platform/auth/floor/alarm): a call for help
 // reaches the phones of the people who must come also when the page is closed and the screen is off (Web Push).
 //
 //   PhoneAlarm   one person's own enrolled phone (Device.mode PHONE): can it ring, and when not, why not. Its push address and its

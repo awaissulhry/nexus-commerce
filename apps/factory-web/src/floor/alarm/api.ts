@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
-import { PHONE_TELLS, type PhoneTells } from '@nexus/factory-domain/production/calls/ring'
+import { PHONE_TELLS, type PhoneTells } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { ApiClient } from '../../lib/api/client'
 import type { BrowserSubscription } from '../../lib/push/browser'
 import { floorRead, floorWrite, type TaskOutcome } from '../tasks/shared/task-api'
 
-/** The alarm of this phone (apps/factory-api production/calls/ring/phone.ts): it rings when somebody calls for help, also when it sleeps. */
+/** The alarm of this phone (apps/factory-api production/calls/phone-ring/phone.ts): it rings when somebody calls for help, also when it sleeps. */
 
 const phone = z.object({
   ready: z.boolean(),

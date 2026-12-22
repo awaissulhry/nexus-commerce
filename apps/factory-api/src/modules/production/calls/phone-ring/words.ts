@@ -1,5 +1,5 @@
 import { placeFor, placeNamesOf, placeOfStation, readerLocaleOf, toldPlaceOf, type ReaderLocale } from '@nexus/factory-domain/production/calls/place'
-import { lockPlaceOf, lockWordsOf, type LockWords, type RingSays } from '@nexus/factory-domain/production/calls/ring'
+import { lockPlaceOf, lockWordsOf, type LockWords, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { placeLocalesOf, type Reader } from '../store'
 
@@ -13,7 +13,7 @@ export interface SaidCall {
   readonly station: { readonly companyId: string; readonly code: string; readonly name: string }
 }
 
-/** The words of a call on a lock screen, for each language a reader has: the kind and the place, nothing else (factory-domain calls/ring). */
+/** The words of a call on a lock screen, for each language a reader has: the kind and the place, nothing else (factory-domain calls/phone-ring). */
 export async function lockWordsFor(db: Reader, call: SaidCall, says: RingSays, nobodyThere = false): Promise<(locale: string | null) => LockWords> {
   const company = (await placeLocalesOf(db, [call.station.companyId]))(call.station.companyId)
   const typed = call.standsElsewhere && call.place !== null

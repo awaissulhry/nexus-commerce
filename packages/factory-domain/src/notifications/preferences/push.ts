@@ -9,7 +9,7 @@ import type { Grain } from '../../auth/grains/grains'
  * message for its device (RFC 8291, aes128gcm) and signs it with the server's VAPID key (RFC 8292).
  *
  * These are the office's. A person of the floor has only the alarm of a call for help, on their own phone and in their shift
- * (production/calls/ring); a shared tablet never gets a push. Each message is written FOR its
+ * (production/calls/phone-ring); a shared tablet never gets a push. Each message is written FOR its
  * reader at the moment it is sent: the notification's own params (made for them at the fan-out) cut again to the grains they
  * hold now (`paramsFor`), so a price reaches only a phone whose person may see prices.
  */

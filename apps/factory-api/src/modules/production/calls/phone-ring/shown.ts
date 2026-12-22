@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { rangOf } from '@nexus/factory-domain/production/calls/ring'
+import { rangOf } from '@nexus/factory-domain/production/calls/phone-ring'
 import { serverClock } from '../../../../core/time'
 import { processPush } from '../../../../platform/notifications/push/service'
 import { readShownWord } from '../../../../platform/notifications/push/shown'

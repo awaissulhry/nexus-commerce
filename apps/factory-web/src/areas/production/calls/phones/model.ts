@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PHONE_READINESS, type PhoneReadiness } from '@nexus/factory-domain/production/calls/ring'
+import { PHONE_READINESS, type PhoneReadiness } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { ApiClient } from '../../../../lib/api/client'
 
 /** Which phones of the floor can ring when somebody calls for help, of one site or of all the reader's (GET /production/calls/phones, production.calls.manage). */

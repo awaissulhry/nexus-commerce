@@ -1,4 +1,4 @@
-import { rangOf, type RangFacts } from '@nexus/factory-domain/production/calls/ring'
+import { rangOf, type RangFacts } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { Reader } from '../store'
 
 /** What the alarm of a call did on the phones so far; null: it did not ring. */

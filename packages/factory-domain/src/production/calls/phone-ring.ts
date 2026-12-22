@@ -3,7 +3,7 @@ import { isPerPersonCode, type ReaderLocale, type ToldPlace } from './place'
 import { isOpenCall, type CallKind } from './rules'
 
 /**
- * How a call for help rings on a phone that sleeps (apps/factory-api modules/production/calls/ring). WHO hears it is never decided here:
+ * How a call for help rings on a phone that sleeps (apps/factory-api modules/production/calls/phone-ring). WHO hears it is never decided here:
  * that is calls/hearers. Here: does it ring, how often, until when, and what the lock screen says. Pure.
  *
  *   HURT   a person is hurt: at once, then again and again until somebody says that they come (every 10 seconds for two minutes, then every

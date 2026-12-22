@@ -4,12 +4,12 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { choiceFor, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { notificationPage, pushMessageOf } from '@nexus/factory-domain/notifications/preferences/push'
 import { paramsFor, peopleOf, sentenceOf, type DigestLocale } from '@nexus/factory-domain/notifications/rules'
-import { notSentWordsOf } from '@nexus/factory-domain/production/calls/ring'
+import { notSentWordsOf } from '@nexus/factory-domain/production/calls/phone-ring'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../auth/roles/access'
 import { processEmail } from '../../email-out/service'
-import { ringOffice } from '../../../modules/production/calls/ring/engine'
+import { ringOffice } from '../../../modules/production/calls/phone-ring/engine'
 import { companyCodeOf, pushToPerson } from '../push/subscriptions'
 import { processPush } from '../push/service'
 import type { PushUrgency } from '../push/web-push'
@@ -50,7 +50,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
     const made = await client.notification.findMany({ where: { eventId, partyId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, select: NOTIFICATION_COLUMNS })
     const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true } }) : []
     const done = new Set(delivered.map((row) => `${row.notificationId}:${row.channel}`))
-    // A call for help rings by its own alarm (modules/production/calls/ring), with its own words: here it only has its mail.
+    // A call for help rings by its own alarm (modules/production/calls/phone-ring), with its own words: here it only has its mail.
     const wanted: { row: (typeof made)[number]; kind: EventKind; email: boolean; push: boolean }[] = []
     const matrices = new Map<string, Awaited<ReturnType<typeof matrixOf>>>()
     // A push only for a person with a live device (most have none): the push runtime is asked only then.

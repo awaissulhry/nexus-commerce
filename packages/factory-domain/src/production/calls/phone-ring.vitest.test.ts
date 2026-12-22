@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, mustRing, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, type AlarmFacts } from './ring'
+import { lockPlaceOf, lockWordsOf, mustRing, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, type AlarmFacts } from './phone-ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
 

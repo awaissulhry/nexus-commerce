@@ -1,6 +1,6 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_MANAGE } from '@nexus/factory-domain/production/calls/permissions'
-import { phoneReadiness } from '@nexus/factory-domain/production/calls/ring'
+import { phoneReadiness } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
 import { processPush } from '../../../../platform/notifications/push/service'

@@ -112,8 +112,8 @@ import { routingCheckpointHandlers } from './modules/product/routing-depth/check
 import { escalationCron } from './modules/plant/requests/escalation'
 import { callEscalationCron } from './modules/production/calls/escalation'
 // A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
-import { callRingHandler } from './modules/production/calls/ring/handler'
-import { ringAgainClock } from './modules/production/calls/ring/again'
+import { callRingHandler } from './modules/production/calls/phone-ring/handler'
+import { ringAgainClock } from './modules/production/calls/phone-ring/again'
 // B-W2b-108: CAPA actions reminded before their due day and escalated when overdue (tasks).
 import { capaRemindersCron } from './modules/quality/capa/reminders'
 // B-W2b-124: the reminders of statutory machine checks whose window opened.
@@ -560,7 +560,7 @@ if (mode === 'worker') {
   // managers; + 2 → the Owner and Admin; 08:00 company time), one system command per batch and step, each person checked on the order.
   crons.push(issueEscalationCron({ database, log }))
   // B-W2b-415: every cron's tick writes its run per tenant; the Run-now poller runs a person's request once, for that tenant.
-  // The alarm's clock ticks every few seconds and writes no run (./modules/production/calls/ring/again.ts says why).
+  // The alarm's clock ticks every few seconds and writes no run (./modules/production/calls/phone-ring/again.ts says why).
   const scheduler = startCrons([...recordedCrons(crons, { database, redis, prefix, log }), ringAgainClock({ database, log })], { redis, prefix, log })
   stops.push(() => scheduler.stop())
 }

@@ -1,6 +1,6 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { RING } from '@nexus/factory-domain/production/calls/ring'
+import { RING } from '@nexus/factory-domain/production/calls/phone-ring'
 import { callerFor } from '../../../../core/command'
 import { defineCron, type CronJob } from '../../../../core/cron'
 import type { Log } from '../../../../core/queue'
