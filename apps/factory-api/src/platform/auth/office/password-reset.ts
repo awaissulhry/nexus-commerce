@@ -9,6 +9,7 @@ import { PRE_SESSION_ACTOR_ID, type OfficeAuth } from '../sessions/office-auth'
 import { mintToken, parseToken, tokenHash } from '../sessions/secrets'
 import { endSessions } from '../sessions/session-store'
 import { normalizeEmail } from '../users/email'
+import { admitted } from '../token-gate'
 
 /**
  * Password resets (feature PLT-070), ported from Commerce's reset-request and reset routes:
@@ -91,7 +92,7 @@ export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Offi
 export const PARTNER_STATUS_ELSEWHERE = "A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there."
 
 export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyRequest, body: { token: string; password: string }): Promise<{ status: 'password_set' }> {
-  const token = parseToken(body.token)
+  const token = admitted(request, parseToken(body.token))
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const reset = await auth.inTenant(token.tenantId, token.userId, (client) =>

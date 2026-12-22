@@ -9,6 +9,7 @@ import type { EmailRuntime } from '../../../platform/email-out/service'
 import { systemContext } from '../../../platform/outbox/system'
 import { readShipment } from '../store'
 import { makeTrackingLinks } from './make'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * "Ask for a new link" on a dead tracking link (B-W2b-170; B-W2b-163's public POST /link/renew dispatches here through
@@ -25,7 +26,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
 }
 
 export async function renewTrackingLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
   if (!token) return 'NOT_A_TOKEN'
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()

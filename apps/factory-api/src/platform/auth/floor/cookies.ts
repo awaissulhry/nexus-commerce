@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { cookieToken, withProof } from '../token-gate'
 
 /**
  * The floor cookies (plan A1 §3.10 "Floor"), both `__Host-` (Secure, Path=/, no Domain), HttpOnly and SameSite=Lax:
@@ -25,11 +26,11 @@ const cookieOf = (request: FastifyRequest, name: string): string | null => {
   return typeof value === 'string' && value !== '' ? value : null
 }
 
-export const deviceCookieOf = (request: FastifyRequest): string | null => cookieOf(request, DEVICE_COOKIE)
+export const deviceCookieOf = (request: FastifyRequest): string | null => cookieToken(request, DEVICE_COOKIE)
 export const floorCookieOf = (request: FastifyRequest): string | null => cookieOf(request, FLOOR_COOKIE)
 
 export function setDeviceCookie(reply: FastifyReply, token: string): void {
-  void reply.setCookie(DEVICE_COOKIE, token, { ...base, maxAge: Math.floor(DEVICE_COOKIE_MAX_AGE_MS / 1000) })
+  void reply.setCookie(DEVICE_COOKIE, withProof(token), { ...base, maxAge: Math.floor(DEVICE_COOKIE_MAX_AGE_MS / 1000) })
 }
 
 export function setFloorCookie(reply: FastifyReply, token: string, until: Date, now: Date): void {

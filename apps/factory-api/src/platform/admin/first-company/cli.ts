@@ -2,6 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openFactoryDatabase } from '@nexus/factory-db'
+import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { loadFactoryEnv } from '../../../env'
 import { FirstCompanyError, makeFirstCompany, newOwnerLink, ownerResetTwoFactor, ownerSignInLink } from './first-company'
 
@@ -82,6 +83,8 @@ const env = (() => {
     return refuse((error as Error).message)
   }
 })()
+// The link it writes carries the server's proof, as the API's own (platform/auth/token-gate.ts).
+setTokenProofKey(env.FACTORY_COOKIE_SECRET)
 
 // The file first, empty and only this user's: a path that exists already, or a folder that cannot take it, stops here
 // before anything is written to the database.

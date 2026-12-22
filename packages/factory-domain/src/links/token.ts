@@ -1,12 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { tokenSecret } from '../auth/token-proof'
 import { isUuid } from '../core/ids'
 
 /**
  * The token of a one-off link (plan A1 §3.10 "Links"; feature SAL-099). It is the whole credential: whoever holds it
  * opens the link, so it is random, long, and never stored.
  *
- *   form     `<tenantId>.<partyId>.<linkId>.<secret>`; the secret is 256 random bits, base64url (43 characters), so
- *            the whole token is URL-safe. The ids say where to look: the tenant, and the party whose wall the lookup
+ *   form     `<tenantId>.<partyId>.<linkId>.<secret>`; the secret is 32 bytes, base64url (43 characters), at least 128
+ *            bits of them random and the rest the server's own proof (auth/token-proof.ts), so the whole token is URL-safe. The ids say where to look: the tenant, and the party whose wall the lookup
  *            runs behind (a token naming another party finds nothing); the secret proves the holder.
  *   stored   SHA-256 (hex) of the whole value, never the value: a database read gives no working link. SHA-256, not a
  *            slow hash: the secret is random, there is nothing to guess.
@@ -34,13 +35,13 @@ export interface LinkToken extends LinkTokenIds {
 /** A new token for a link. `random` (tests) defaults to node:crypto's randomBytes. */
 export function mintLinkToken(ids: LinkTokenIds, random: (size: number) => Uint8Array = randomBytes): LinkToken {
   for (const [name, id] of Object.entries(ids)) if (!isUuid(id)) throw new Error(`A link token needs a UUID ${name}.`)
-  const bytes = random(LINK_SECRET_BYTES)
-  if (bytes.length !== LINK_SECRET_BYTES) throw new Error(`A link secret is ${LINK_SECRET_BYTES} random bytes.`)
-  const secret = Buffer.from(bytes).toString('base64url')
   const tenantId = ids.tenantId.toLowerCase()
   const partyId = ids.partyId.toLowerCase()
   const linkId = ids.linkId.toLowerCase()
-  return { tenantId, partyId, linkId, value: `${tenantId}.${partyId}.${linkId}.${secret}` }
+  const head = `${tenantId}.${partyId}.${linkId}`
+  const bytes = tokenSecret(head, random)
+  if (bytes.length !== LINK_SECRET_BYTES) throw new Error(`A link secret is ${LINK_SECRET_BYTES} random bytes.`)
+  return { tenantId, partyId, linkId, value: `${head}.${Buffer.from(bytes).toString('base64url')}` }
 }
 
 /** Reads a token a client sent; null for anything that is not one (never an error: every bad link answers alike). */

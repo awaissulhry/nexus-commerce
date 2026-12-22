@@ -20,7 +20,7 @@ export default defineRoutes('auth-invitations', manifest, async (app) => {
     revokeInvitation(officeAuthOf(app), request, request.params.invitationId),
   )
   app.post('/auth/invitations/preview', { schema: previewInvitationContract, config: limited }, (request) =>
-    previewInvitation(officeAuthOf(app), request.body.token),
+    previewInvitation(officeAuthOf(app), request, request.body.token),
   )
   app.post('/auth/invitations/accept', { schema: acceptInvitationContract, config: limited }, (request, reply) =>
     acceptInvitation(officeAuthOf(app), request, reply, request.body),

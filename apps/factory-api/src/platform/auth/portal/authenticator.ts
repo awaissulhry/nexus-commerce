@@ -11,10 +11,11 @@ import type { Clock } from '../../../core/time'
 import { isFloorRequest } from '../floor/authenticator'
 import { assertCsrf, isUnsafeMethod, sessionCookieOf } from '../sessions/cookies'
 import { securityRulesIn } from '../sessions/rules'
-import { portalCookieOf } from './cookies'
+import { portalCookieOf, renewPortalCookie } from './cookies'
 // B-W2b-162: an office preview reads what the party's people could read (no write, no money).
 import { previewGrants } from '../partners/preview-grants'
 import { companyById, partnerById, partnerRoles, partyOf, portalOn, termsState, type PortalCompany, type TermsState } from './store'
+import { admitted, wasRight } from '../token-gate'
 
 /**
  * The partner authenticator (B-W2b-159; A1 §3.2 step 1, §3.10; design portal.frame). For a request to a partner route
@@ -107,7 +108,7 @@ const SESSION_SELECT = {
 
 export function portalAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const token: PortalToken | null = parsePortalToken('session', portalCookieOf(request))
+    const token: PortalToken | null = admitted(request, parsePortalToken('session', portalCookieOf(request)))
     if (!token) return null
     const now = core.clock.now()
     const partner = { audience: 'partner', tenantId: token.tenantId, actorId: token.userId, partyId: token.scopeId } as const
@@ -153,6 +154,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       return { company, party, person, terms, roles: await partnerRoles(client, person.id, now), previewGrants: [], ends, lengths }
     })
     if (!found) return null
+    wasRight(request, token, (reply) => renewPortalCookie(reply, token.value, found.ends.absoluteExpiresAt.getTime() - now.getTime()))
 
     if (isUnsafeMethod(request.method)) {
       assertCsrf(request)

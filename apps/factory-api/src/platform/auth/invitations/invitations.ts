@@ -21,6 +21,7 @@ import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
 import type { AcceptInvitationBody, InviteBody } from './contract'
 import { clientAddressOf } from '../../../core/client-address'
+import { admitted } from '../token-gate'
 
 /**
  * Invitations by email (feature PLT-015), ported from Commerce's invitation routes (apps/api/src/routes/auth.routes.ts):
@@ -169,8 +170,8 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
 }
 
 /** The open invitation of a link, or a 404 (unknown, used, revoked, expired: the same answer). */
-async function openInvitation(auth: OfficeAuth, text: string) {
-  const token = parseToken(text)
+async function openInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
+  const token = admitted(request, parseToken(text))
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const invitation = await auth.inTenant(token.tenantId, token.userId, (client) =>
@@ -201,15 +202,15 @@ async function openInvitation(auth: OfficeAuth, text: string) {
   return { token, invitation }
 }
 
-export async function previewInvitation(auth: OfficeAuth, text: string) {
-  const { token, invitation } = await openInvitation(auth, text)
+export async function previewInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
+  const { token, invitation } = await openInvitation(auth, request, text)
   const tenant = await auth.inTenant(token.tenantId, token.userId, (client) => client.tenant.findUniqueOrThrow({ where: { id: token.tenantId }, select: { name: true } }))
   return { tenant, email: invitation.email, displayName: invitation.user.displayName, expiresAt: toUtcIso(invitation.expiresAt) }
 }
 
 export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: AcceptInvitationBody) {
   assertCsrf(request)
-  const { token, invitation } = await openInvitation(auth, body.token)
+  const { token, invitation } = await openInvitation(auth, request, body.token)
   const displayName = body.displayName ?? invitation.user.displayName
   const problems = passwordProblems(body.password, { email: invitation.user.email, displayName })
   if (problems.length > 0) throw new ValidationError('Choose another password.', problems)

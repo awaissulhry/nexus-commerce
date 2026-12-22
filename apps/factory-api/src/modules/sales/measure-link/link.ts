@@ -27,6 +27,7 @@ import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { linkRuleChecks } from './checks'
 import { makeMeasureLinkInCommand } from './office'
 import { latestOf, linkTermsOf, measureNotice, noticeReadOf, NOTICE_READ_ACTION, pointsOf, PROFILE_COLUMNS, PROFILE_RECORD, revisionIdFor, viewOfName, zoned, type Reader } from './store'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * Send measurements by link (B-W2b-171; SAL-096, SAL-286; design links.measure, its screen SCR-195): a MEASUREMENTS link
@@ -349,7 +350,7 @@ const RENEW_COALESCE_MS = 10 * 60_000
  * the same photo rule and order, mailed to the same address (FAKE locally). The outcome code is only logged.
  */
 export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })
