@@ -21,6 +21,12 @@
   min-height: 0;
 }
 
+/* A scrollbar that lies over the page (every Mac, unless its person says otherwise) takes no room of its own: its strip lay on the last row
+ * of a list wider than its card and cut the row and its button in half. The rows leave the strip's room under them. */
+.fw-list-grid.fit .ag-root-wrapper:has(.ag-body-horizontal-scroll.ag-scrollbar-invisible:not(.ag-hidden)) .ag-grid-scrolling-rows {
+  padding-block-end: var(--nds-space-16);
+}
+
 /* Movements' one long grid (Owner answer W2 B): a fixed-height viewport that scrolls inside, the header in view; its
  * height follows the window so the page itself does not scroll past an empty band. */
 .fw-list-grid.endless {
