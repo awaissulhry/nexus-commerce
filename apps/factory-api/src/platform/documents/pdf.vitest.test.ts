@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { attachDocumentLogo, type CompanyLegal, type DocumentInput } from '@nexus/factory-domain/documents/model'
 import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
-import { READY_LOOKS, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
+import { BEFORE_DESIGN, READY_LOOKS, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { lookSample } from '@nexus/factory-domain/documents/look/sample'
 import { composeLabel } from '@nexus/factory-domain/labels/model'
@@ -178,6 +178,13 @@ describe('renderDocumentPdf with a look', () => {
       expect(pdfPageCount(pdf), paper).toBe(1)
       expect(sha256(await renderDocumentPdf(composeDocument(dressed(readyDesign(style), paper))))).toBe(sha256(pdf))
     }
+  })
+
+  it('begun from the paper as it was, what a person adds is printed: words in the foot, a line, another edge', async () => {
+    const words = (id: string, en: string) => ({ id, kind: 'text' as const, words: { it: '', en }, size: 8, bold: false, italic: false, ink: 'TEXT' as const })
+    const design: PaperDesign = { ...BEFORE_DESIGN, edge: 'WIDE', top: [...BEFORE_DESIGN.top, { id: 'mine', cells: [{ at: 0, span: 12, thing: words('hello', 'Hello from the top') }] }], foot: [{ id: 'more', cells: [{ at: 0, span: 12, thing: words('bye', 'Goodbye from the foot') }] }, ...BEFORE_DESIGN.foot] }
+    const text = pdfText(await renderDocumentPdf(composeDocument(dressed(design, 'INVOICE')))).replace(/\s+/g, ' ')
+    for (const expected of ['Hello from the top', 'Goodbye from the foot', 'Page 1 of 1', '€2,488.80']) expect(text).toContain(expected)
   })
 
   it('goes over as many pages as 200 lines with long words need: the head on each, the totals and the notice once, at the end', async () => {

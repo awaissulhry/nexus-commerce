@@ -73,7 +73,7 @@ export function ToolPanel({ model, actions, pictureSrc, onPull, mayPictures }: {
         <ColourDots value={design.colour ?? basics.colour ?? DEFAULT_COLOUR} label={t('whole.colour')} onPick={(colour) => actions?.onDesign?.({ ...design, colour: colour === basics.colour ? null : colour })} />
       </div>
       <Field label={t('whole.edge')}>
-        <Select size="sm" value={design.edge} disabled={design.style === 'BEFORE'} onChange={(event) => actions?.onDesign?.({ ...design, edge: event.target.value as Edge })}>
+        <Select size="sm" value={design.edge} onChange={(event) => actions?.onDesign?.({ ...design, edge: event.target.value as Edge })}>
           {EDGES.map((edge) => (
             <option key={edge} value={edge}>
               {t(`edge.${edge}`)}

@@ -91,7 +91,7 @@ export interface ArrangedPaper {
   readonly colour: string
   readonly inkMine: string
   readonly inkOnMine: string
-  /** The edge, in points (BEFORE keeps its own page: theme-independent margins of pdf.ts). */
+  /** The edge, in points (a paper no look dresses keeps its own page: pdf.ts BEFORE_PAGE). */
   readonly edge: number
   readonly top: readonly ArrangedRow[]
   readonly banner: string | null

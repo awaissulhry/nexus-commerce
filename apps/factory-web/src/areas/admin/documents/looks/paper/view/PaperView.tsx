@@ -334,7 +334,7 @@ export function SheetView({ paper, letters, marked = null, cellOf }: { readonly 
               const column = sheet.columns[index]!
               const type = index === sheet.main ? look.main : look.cell
               return (
-                <td key={column.key} className={mark(column.key)} style={{ padding: `${pt(look.padTop)} ${padX} ${pt(look.padBottom)}`, textAlign: column.align, verticalAlign: paper.style === 'BEFORE' ? 'top' : 'middle', fontSize: pt(type.size), lineHeight: lead(type.size, paper.letters), fontWeight: type.bold ? 700 : 400, color: inkOf(paper, type) }}>
+                <td key={column.key} className={mark(column.key)} style={{ padding: `${pt(look.padTop)} ${padX} ${pt(look.padBottom)}`, textAlign: column.align, verticalAlign: 'middle', fontSize: pt(type.size), lineHeight: lead(type.size, paper.letters), fontWeight: type.bold ? 700 : 400, color: inkOf(paper, type) }}>
                   {cellOf?.(at, column.key) ?? cell}
                   {index === sheet.main && row.detail && (
                     <div style={{ fontSize: pt(look.detail.size), lineHeight: lead(look.detail.size, paper.letters), fontWeight: 400, color: inkOf(paper, look.detail) }}>{row.detail}</div>

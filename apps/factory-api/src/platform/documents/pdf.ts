@@ -18,7 +18,8 @@ import type { PaperTheme, Type } from '@nexus/factory-domain/documents/look/them
  *
  * Each row is measured, then placed; one that does not fit goes to the next page, long words break line by line. So nothing can
  * cover anything, whatever the number of lines. A document without a look is painted exactly as every paper was before there were
- * looks (the style BEFORE: its numbers in look/theme.ts, its page here in BEFORE_PAGE).
+ * looks (the style BEFORE: its numbers in look/theme.ts, its page here in BEFORE_PAGE); a look a person begins from it keeps the style
+ * and is painted as every other look.
  *
  * Fonts (B-W2b-GF2, G076; owr-s3-7): embedded as subsets (./fonts.ts), so Polish, Greek, Czech and every other European letter
  * prints as written; a character the fonts lack (CJK, emoji) prints "?". Every box is measured in the font it prints.
@@ -40,7 +41,7 @@ type Pdf = PDFKit.PDFDocument
 /** The PDF of a composed document. */
 export async function renderDocumentPdf(document: ComposedDocument): Promise<Buffer> {
   const arranged = arrangePaper(document)
-  const before = arranged.style === 'BEFORE'
+  const before = isOld(document)
   const pdf = new PDFDocument({
     size: 'A4',
     margins: before ? BEFORE_PAGE.margins : { top: arranged.edge, bottom: FOOT_END, left: arranged.edge, right: arranged.edge },
@@ -65,11 +66,14 @@ export async function renderDocumentPdf(document: ComposedDocument): Promise<Buf
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  new Painter(pdf, arranged, await picturesOf(document, arranged)).paint(document)
+  new Painter(pdf, arranged, await picturesOf(document, arranged), before).paint(document)
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
+
+/** A paper no look dresses: painted on its old page, point for point. A look begun from it (style BEFORE) is painted as every look. */
+const isOld = (document: ComposedDocument): boolean => !document.look
 
 const sourceKey = (picture: PictureBox): string => (typeof picture.source === 'string' ? picture.source : picture.source.fileId)
 
@@ -114,7 +118,6 @@ const SLANT = 12
 
 class Painter {
   private readonly theme: PaperTheme
-  private readonly before: boolean
   private readonly left: number
   private readonly right: number
   private readonly width: number
@@ -126,9 +129,9 @@ class Painter {
     private readonly pdf: Pdf,
     private readonly paper: ArrangedPaper,
     private readonly pictures: ReadonlyMap<string, Buffer>,
+    private readonly before: boolean,
   ) {
     this.theme = paper.theme
-    this.before = paper.style === 'BEFORE'
     this.left = pdf.page.margins.left
     this.right = pdf.page.width - pdf.page.margins.right
     this.width = this.right - this.left
@@ -240,7 +243,7 @@ class Painter {
   // ── rows ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private box(cell: ArrangedCell): { readonly x: number; readonly width: number } {
-    const box = cellBox(cell, this.width, this.theme.gapCell, this.before)
+    const box = cellBox(cell, this.width, this.theme.gapCell, this.paper.style === 'BEFORE')
     return { x: this.left + box.left, width: box.width }
   }
 
@@ -512,12 +515,17 @@ class Painter {
     const columns = sheet.columns.map((column) => ({ ...column, width: (width * column.width) / 1000 }))
     const inner = (column: { readonly width: number }): number => column.width - 2 * theme.padX
     const headInk = theme.headFill === 'MINE' ? this.paper.inkOnMine : this.inkOf(theme.head)
+    // A name of one word too wide for its column is condensed, never broken in the word (the old page broke it).
+    const narrow = (column: { readonly label: string; readonly width: number }): boolean => !this.before && !/\s/.test(column.label.trim()) && pdf.font(this.face(theme.head.bold)).fontSize(theme.head.size).widthOfString(this.say(column.label)) > inner(column)
     const paintHead = (at: number): number => {
-      const height = Math.max(...columns.map((column) => this.heightOf(column.label, inner(column), theme.head.bold, theme.head.size))) + 2 * theme.headPad
+      const height = Math.max(...columns.map((column) => this.heightOf(narrow(column) ? 'X' : column.label, inner(column), theme.head.bold, theme.head.size))) + 2 * theme.headPad
       if (theme.headFill !== 'NONE') pdf.save().rect(left, at, width, height).fillColor(theme.headFill === 'MINE' ? this.paper.colour : this.theme.shade).fill().restore()
       let x = left
       for (const column of columns) {
-        this.text(column.label, x + theme.padX, at + theme.headPad, { bold: theme.head.bold, size: theme.head.size, ink: headInk, width: inner(column), align: column.align })
+        if (narrow(column)) {
+          pdf.font(this.face(theme.head.bold)).fontSize(theme.head.size).fillColor(headInk)
+          oneLine(pdf, column.label, x + theme.padX, at + theme.headPad, inner(column), column.align, this.paper.letters)
+        } else this.text(column.label, x + theme.padX, at + theme.headPad, { bold: theme.head.bold, size: theme.head.size, ink: headInk, width: inner(column), align: column.align })
         x += column.width
       }
       if (theme.headFill === 'NONE') pdf.save().moveTo(left, at + height).lineTo(right, at + height).lineWidth(1.2).strokeColor(this.theme.text).stroke().restore()
