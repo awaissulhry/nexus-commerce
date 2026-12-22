@@ -197,6 +197,23 @@ const sendAnswer = output({
 })
 export const sendContract = defineContract({ body: sendBody, response: { 201: sendAnswer, 200: sendAnswer } })
 
+// ---- the device alone (./device-call.ts): a person hurt, and nobody is signed in -------------------------------------------------
+
+export const deviceHurtSendContract = defineContract({
+  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional() }),
+  response: { 201: output({ call: output({ id: id() }), existing: z.boolean() }), 200: output({ call: output({ id: id() }), existing: z.boolean() }) },
+})
+export const deviceHurtContract = defineContract({
+  response: {
+    200: output({
+      emergency: z.string(),
+      /** The device's open call. Nobody is named: who comes is only counted. */
+      call: output({ id: id(), status: z.enum(CALL_STATUSES), minutes: z.number().int(), heard: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
+      closed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
+    }),
+  },
+})
+
 const callParams = input({ callId: id() })
 const callAnswer = output({ call: callRecordOut, replayed: z.boolean() })
 

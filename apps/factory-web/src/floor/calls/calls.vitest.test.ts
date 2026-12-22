@@ -83,7 +83,7 @@ describe('somebody calls me', () => {
     expect(draw([hurt('h')])).toContain('Badly hurt? Call 1122 too.')
     expect(draw([call('a')])).not.toContain('1122')
     const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toMatch(/hurtWaiting\(queuedCalls\(queueSnapshot\.items\), me\.worker\.id, null\)/)
+    expect(app).toMatch(/isHurt\(item\) && item\.state === 'waiting' && \(item\.workerId === me\.worker\.id \|\| item\.workerId === NOBODY\)/)
   })
 
   it('how long: minutes, then hours, then days, never fifty thousand minutes', () => {

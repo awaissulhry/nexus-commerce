@@ -1,4 +1,4 @@
-import { defineManifest, SIGNED_IN } from '../../../core/manifest'
+import { defineManifest, PUBLIC, SIGNED_IN } from '../../../core/manifest'
 
 /**
  * Help calls (B-W2b-35; MES-142 … MES-145, MES-147, MES-137; design floor.help SCR-172, production.calls SCR-142,
@@ -19,6 +19,9 @@ export const manifest = defineManifest({
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
+  // A person hurt where nobody is signed in: the enrolled device alone (its token, ./device-call.ts). Only this kind of call, of its own site.
+  'POST /production/calls/device/hurt': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'GET /production/calls/device/hurt': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /production/calls/:callId/here': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/not-coming': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/solve': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
