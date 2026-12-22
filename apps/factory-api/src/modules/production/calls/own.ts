@@ -59,10 +59,10 @@ export interface LatePress {
 }
 
 /**
- * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was closed after they pressed.
- * They called again another way and got their help, so the late press rings nobody. SAFETY is about the person, wherever they called from.
- * Every other kind is about a place: only a call from the same station answers it, or one from no station whose place nobody said or is
- * that station. In doubt it rings: help for another machine is no help for this one.
+ * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was SOLVED after they pressed.
+ * They called again another way and got their help, so the late press rings nobody. A call that was taken back answers nothing: nobody came.
+ * SAFETY is about the person, wherever they called from. Every other kind is about a place, and help for another machine is no help for
+ * this one: only a call from the same station answers it, or one from no station that is said to be there or whose place nobody said.
  */
 export function answeredSince(db: Reader, press: LatePress): Promise<CallRow | null> {
   const samePlace: Prisma.HelpCallWhereInput = isPerPersonCode(press.type.code) || press.bundleId !== null
@@ -71,7 +71,7 @@ export function answeredSince(db: Reader, press: LatePress): Promise<CallRow | n
       ? { standsElsewhere: true }
       : { OR: [{ standsElsewhere: false, stationId: press.station.id }, { standsElsewhere: true, place: null }, { standsElsewhere: true, place: placeOfStation(press.station) }] }
   return db.helpCall.findFirst({
-    where: { siteId: press.siteId, typeId: press.type.id, bundleId: press.bundleId, workerId: press.workerId, teamId: null, AND: [{ OR: [{ solvedAt: { gte: press.pressedAt } }, { cancelledAt: { gte: press.pressedAt } }] }, samePlace] },
+    where: { siteId: press.siteId, typeId: press.type.id, bundleId: press.bundleId, workerId: press.workerId, teamId: null, status: 'SOLVED', solvedAt: { gte: press.pressedAt }, AND: [samePlace] },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     select: CALL_COLUMNS,
   })
