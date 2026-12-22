@@ -44,6 +44,8 @@ const finishFields = {
   }).optional(),
   /** It leaves with this press (office, shipping.manage). */
   leaves: z.boolean().optional(),
+  /** Its note says another day than the one it leaves: annul it and make it again now (shipping.ddt.cancel and issue; the number stays used). */
+  newNote: z.boolean().optional(),
   /** Print the box labels and the note on the site's printers (default yes). */
   print: z.boolean().optional(),
   printerId: id().optional(),

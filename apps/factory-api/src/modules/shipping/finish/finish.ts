@@ -25,7 +25,7 @@ import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/s
 import { readShipment, type ShipmentHeader } from '../store'
 import { assertWeighed, finishRefused, putInBoxes, sayTransport, takeSerials, weighBoxes } from './boxes'
 import type { FinishBody, FinishNewBody } from './contract'
-import { FINISH_ACTION } from './seen'
+import { FINISH_ACTION, seenAtPacking } from './seen'
 
 /**
  * The end of the packing in ONE press (rules factory-domain shipping/finish):
@@ -67,11 +67,27 @@ const checkWeights = (boxes: FinishBody['boxes']): void => {
 const noteOf = async (tx: CommandTx, shipment: ShipmentHeader, mayIssue: boolean): Promise<FinishNote> =>
   (await liveDdtOf(tx, shipment.id)) ? 'THERE' : !shipment.ddtRequired ? 'NOT_NEEDED' : mayIssue ? 'MADE' : 'OFFICE'
 
+/** Why a note made on another day is annulled, in its history. */
+const NEW_DAY_WORDS = 'Made again on the day the goods leave'
+
 /** Everything the press writes, inside the command that holds the shipment's row. */
 async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
   const { tx } = tools
   let shipment = (await readShipment(tx, shipmentId))!
   if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
+  const seen = new Set<string>([...(await seenAtPacking(tx, shipment)), ...(body.overrides ?? [])])
+  // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
+  const credit = () => creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+  const packedBefore = shipment.status === 'PACKED'
+  let waits = body.leaves && packedBefore ? await credit() : null
+  // Goods that stay keep their note: the new one is made on the day they leave.
+  if (body.newNote && waits === null) {
+    const old = await liveDdtOf(tx, shipment.id)
+    if (old && packedBefore) {
+      if (!plan.company || !mayOn(plan.context, SHIPPING_DDT_CANCEL, shipment)) finishRefused('NOTE_RIGHT', `Delivery note ${old.number} of shipment ${shipment.number} is made: a person who may annul it makes it again.`)
+      await cancelDdtInCommand(tools, { ...old, companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id }, NEW_DAY_WORDS)
+    }
+  }
   const note = await noteOf(tx, shipment, plan.company !== null)
   const makesNote = note === 'MADE'
   if (shipment.status === 'PACKED' && !makesNote && !body.leaves) finishRefused('NOTHING_TO_DO', note === 'OFFICE' ? `Shipment ${shipment.number} is packed already: the office makes its delivery note.` : `Shipment ${shipment.number} is packed and has its paper.`)
@@ -88,21 +104,20 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     await weighBoxes(tools, shipment, body.boxes)
     if (makesNote) await assertWeighed(tx, shipment.id)
   }
-  // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
-  const waits = body.leaves ? await creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] }) : null
+  if (body.leaves && !packedBefore) waits = await credit()
   const leaves = body.leaves === true && waits === null
   if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
   else if (leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
-  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(body.overrides?.length ? { seen: body.overrides } : {}) } })
+  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
   return { shipmentId: after.id, note, left: leaves, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
-function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
-  if ((body.leaves || body.transport) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
+function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves' | 'newNote'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
+  if ((body.leaves || body.transport || body.newNote) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
 }
 
 const mayIssueOn = (context: ShippingContext, scope: { companyId: string; siteId: string; partyId: string }): boolean => context.audience === 'office' && mayOn(context, SHIPPING_DDT_ISSUE, scope)

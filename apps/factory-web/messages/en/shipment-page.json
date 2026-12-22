@@ -43,7 +43,8 @@
     "note": "Delivery note {number}",
     "left": "It left",
     "arrived": "Arrived",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "back": "Taken back: it is here again"
   },
   "parts": {
     "lines": "Lines and boxes",

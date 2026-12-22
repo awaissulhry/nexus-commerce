@@ -27,7 +27,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, officeContextOf } from '../access'
 import { printSafely } from './ddt'
 import { lockSource, readSource, readSourceFacts, sourceDdtView, type SourceDdtRow, type SourceDdtView, type SourceHeader, type SourceRef } from './sources-store'
-import { expectedDdtNumber, readAnyDdt } from './store'
+import { dayInSeries, expectedDdtNumber, readAnyDdt } from './store'
 
 /**
  * A DDT for another reason (B-W2a-17; LOG-056; DPR 472/1996): the goods of a source record travel without a sales
@@ -130,7 +130,7 @@ export async function previewSourceDdtPdf(caller: CommandCaller, source: SourceR
   const { draft, problems } = draftSourceDdt(facts, body, serverClock.now())
   if (problems.length > 0) throw issues(problems)
   const expected = await caller.withClient((client) => expectedDdtNumber(client, header.companyId, draft.documentDate))
-  const composed = composeDocument({ ...sourceDdtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency), company, sample: true })
+  const composed = composeDocument({ ...sourceDdtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency, { timeZone: facts.timeZone }), company, sample: true })
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }
 
@@ -174,7 +174,7 @@ export async function issueSourceDdtInCommand(tools: CommandTools, company: Comp
 
   // Only now the number: under the series row's lock, in this transaction (no gap, never twice).
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: header.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: draft.documentDate })
+  const number = await allocateNumber(tools, { companyId: header.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: await dayInSeries(tools.tx, header.companyId, draft.documentDate) })
   const internalNote = body.internalNote?.trim() ? body.internalNote.trim() : null
   await tools.tx.ddt.create({
     data: {

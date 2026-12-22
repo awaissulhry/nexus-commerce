@@ -98,7 +98,8 @@
         "body": "Goods to the customer travel with a sale transport document (DDT). Issue it in Warehouse, then send it on.",
         "link": "Open its documents in Warehouse"
       }
-    }
+    },
+    "lawMissing": "It can not go to the customer yet: a paper of the law is missing."
   },
   "warning": {
     "paymentDueAtShip": "A payment due before shipping is still open"

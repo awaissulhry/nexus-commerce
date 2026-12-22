@@ -34,12 +34,12 @@ import { Dec, type Decimal } from '../../tax/decimal'
 /** The member states of the European Union (ISO 3166-1 alpha-2; Greece is GR here, EL only in VAT numbers). */
 export const EU_COUNTRIES = ['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'] as const
 
-/** Where a shipment goes, seen from the company's country (Italy). */
+/** Where a shipment goes, seen from the country it leaves. */
 export const DESTINATION_CLASSES = ['DOMESTIC', 'EU', 'EXPORT'] as const
 export type DestinationClass = (typeof DESTINATION_CLASSES)[number]
 
-/** The company's own country: every factory company is Italian (VAT, SDI, DDT). */
-export const HOME_COUNTRY = 'IT'
+/** When neither the site nor its sender nor the company says a country: said on every page that uses it (`said` false). */
+const NOBODY_SAID = 'IT'
 
 export const isEuState = (country: string): boolean => (EU_COUNTRIES as readonly string[]).includes(country)
 
@@ -52,30 +52,53 @@ const countryIn = (address: unknown): string | null => {
 /**
  * The country goods of a site leave from: the site's own address, else the sender printed on its papers, else the company's country. `said`:
  * the site says it itself. When it does not, the company's is taken and every page that uses it says so: a factory may stand abroad.
+ * `other`: the site says Italy (what a site is made with) and the company stands somewhere else: the site is taken, and it is said.
  */
-export function homeCountryOf(site: { readonly address?: unknown; readonly sender?: unknown; readonly company?: string | null }): { readonly country: string; readonly said: boolean } {
+export function homeCountryOf(site: { readonly address?: unknown; readonly sender?: unknown; readonly company?: string | null }): { readonly country: string; readonly said: boolean; readonly other: string | null } {
+  const company = countryIn({ country: site.company })
   const own = countryIn(site.address) ?? countryIn(site.sender)
-  return { country: own ?? countryIn({ country: site.company }) ?? HOME_COUNTRY, said: own !== null }
+  return { country: own ?? company ?? NOBODY_SAID, said: own !== null, other: own === 'IT' && company !== null && company !== 'IT' ? company : null }
 }
 
-/** Where the EU's law on protective clothing holds: the EU, and the three states of the EEA that apply it too. */
+/** A place of an address beside its country: some have rules of their own. */
+type Place = Omit<TerritoryAddress, 'country'>
+const isNorthernIreland = (code: string, place: Place): boolean => code === 'XI' || (code === 'GB' && /^\s*BT/i.test(place.postalCode ?? ''))
+
+/**
+ * TWO QUESTIONS, never one. This one is the law of the PRODUCT: protective clothing may not be sold there without its declaration and leaflet.
+ * It holds in the EU with its overseas departments and Monaco, in the three states of the EEA beside it, and in Northern Ireland.
+ * `destinationClassOf` is the question of CUSTOMS: Norway is inside for the first and a foreign country for the second.
+ */
 const EEA_BESIDE_THE_EU: readonly string[] = ['NO', 'IS', 'LI']
-/** Whether goods for this country may not leave without the EU's papers of the law (declaration, leaflet); an unknown country: they may not. */
-export const euLawHolds = (country: string | null | undefined): boolean => {
+/** France's overseas departments (and Saint Martin) under a country code of their own: France for the product's law. */
+const FRENCH_DEPARTMENTS: readonly string[] = ['GF', 'GP', 'MF', 'MQ', 'RE', 'YT']
+/** Whether goods for this place may not leave without the EU's papers of the law; an unknown country: they may not. */
+export const euLawHolds = (country: string | null | undefined, place: Place = {}): boolean => {
   const code = countryIn({ country })
-  return code === null || isEuState(code) || EEA_BESIDE_THE_EU.includes(code)
+  if (code === null || isEuState(code) || EEA_BESIDE_THE_EU.includes(code) || FRENCH_DEPARTMENTS.includes(code) || isNorthernIreland(code, place)) return true
+  const territory = specialTerritoryOf({ country: code, ...place })
+  return territory !== null && territory.key !== 'FRENCH_OCT'
+}
+
+/** Small states inside or beside the EU's customs area, each with an agreement of its own. */
+const OWN_CUSTOMS: readonly string[] = ['SM', 'VA', 'AD', 'GI']
+/** A place whose customs rules are its own (Northern Ireland, San Marino, Livigno, the Canary Islands …): the app says the usual papers and "ask your customs agent". */
+export const ownCustomsRules = (country: string | null | undefined, place: Place = {}): boolean => {
+  const code = countryIn({ country })
+  return code !== null && (OWN_CUSTOMS.includes(code) || FRENCH_DEPARTMENTS.includes(code) || isNorthernIreland(code, place) || specialTerritoryOf({ country: code, ...place }) !== null)
 }
 
 /**
- * Where goods for this country go, seen from the country they leave (null: no country known). From outside the EU every other country is an
+ * Where goods for this country go, seen from the country they leave (null: one of the two is not known; nobody's home is taken for granted). From outside the EU every other country is an
  * EXPORT, a member state too. B-W2b-GF2 (G463): with the address's postal code and town,
  * the EU's special fiscal territories are told apart (tax/special-territories.ts): a place outside the EU's VAT area —
  * Livigno or Campione d'Italia at home, the Canary Islands, Ceuta, Melilla, Mount Athos, Heligoland, Büsingen, Åland,
  * France's overseas departments — is an EXPORT (export papers); Monaco is in the EU (France's VAT area).
  */
-export function destinationClassOf(country: string | null | undefined, home: string = HOME_COUNTRY, address: Omit<TerritoryAddress, 'country'> = {}): DestinationClass | null {
-  const code = typeof country === 'string' ? country.trim().toUpperCase() : ''
-  if (!/^[A-Z]{2}$/.test(code)) return null
+export function destinationClassOf(country: string | null | undefined, from: string | null | undefined, address: Place = {}): DestinationClass | null {
+  const code = countryIn({ country })
+  const home = countryIn({ country: from })
+  if (code === null || home === null) return null
   const territory = specialTerritoryOf({ country: code, ...address })
   // The EU's special territories are read from inside the EU; from outside it they are a foreign country like the rest.
   if (territory?.vat === 'OUTSIDE') return 'EXPORT'

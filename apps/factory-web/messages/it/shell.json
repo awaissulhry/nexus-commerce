@@ -284,7 +284,7 @@
     "shipping": {
       "area": "Spedizioni",
       "main": "Principali",
-      "readyToShip": "Pronto da spedire",
+      "readyToShip": "Spedizioni",
       "ourWarehouses": "I nostri magazzini",
       "boxLabels": "Etichette dei colli",
       "readyToShipCount_one": "Pronto da spedire, {count} ordine",

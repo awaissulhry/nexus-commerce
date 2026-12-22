@@ -109,6 +109,8 @@ export const linkDocumentView = output({
   sizeBytes: z.number().int(),
   sha256: z.string(),
   availableAt: instant(),
+  /** A delivery note that was annulled since: not valid any more. */
+  annulled: z.boolean(),
 })
 
 export const linkDocumentsView = output({

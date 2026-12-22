@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 
@@ -30,6 +30,8 @@ export const forwardContract = defineContract({
     trackingNumber: z.string().trim().max(100).nullable(),
     /** The warnings the person saw and goes on with (PAYMENT_DUE_AT_SHIP). */
     overrides: overridesSchema,
+    /** The papers of the law that are not on file, passed with a reason where that may be. */
+    override: overrideField().optional(),
   }),
   response: { 200: output({ shipmentId: id(), forwardedAt: instant(), forwardedWithoutLabel: z.boolean(), version: z.number().int() }) },
 })

@@ -124,6 +124,10 @@ export const shipmentSchema = output({
   leavesFrom: z.string().optional(),
   /** It travels with its invoice instead of a note, and the invoice is made: once it left it is not taken back. */
   invoiceTravels: z.boolean().optional(),
+  /** Each time its leaving was taken back: when, the moment it had left, and why. */
+  cameBack: z.array(output({ at: instant(), leftAt: instant().nullable(), reason: z.string().nullable() })).optional(),
+  /** Packed, and its note says another day than today at the site: a new one is offered when it leaves. */
+  noteDay: z.string().nullable().optional(),
   /** B-W2a-48 (LOG-105): the freight charged to the customer, in the order's currency (minor units). */
   freight: freightSchema,
   /** B-W2a-48 (LOG-090): the intra-EU transport evidence's state (GET …/evidence has the papers). */

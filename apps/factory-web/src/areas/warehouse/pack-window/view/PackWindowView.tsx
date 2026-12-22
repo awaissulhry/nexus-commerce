@@ -12,7 +12,7 @@ import type { PaperRow } from '../../papers-needed/api'
 import { openPapers } from '../../papers-needed/model'
 import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
-import { anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { leavesNow, anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
 import '../pack-window.css'
 
 /**
@@ -159,7 +159,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
           ))}
         </div>
         {draft.kind === 'COURIER' ? <Courier {...{ model, actions, facts, draft, set }} /> : null}
-        {draft.kind !== 'COURIER' && facts.may.leave && facts.note.state !== 'OFFICE' ? (
+        {draft.kind !== 'COURIER' && leavesNow(facts) ? (
           <label className="fw-pww-tick">
             <Checkbox checked={draft.leaves} onChange={(event) => set({ leaves: event.target.checked })} />
             <span>
@@ -170,7 +170,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
         ) : null}
       </Step>
 
-      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT') ? (
+      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT' || facts.papers.customs.fromSaid === false || facts.papers.customs.other) ? (
         <section className="fw-pww-step">
           <h3>{t(openPapers(facts.papers).some((row) => row.stops) ? 'papers.stops' : 'papers.title')}</h3>
           <PapersList papers={facts.papers} rows={openPapers(facts.papers)} prefix={model.prefix ?? ''} shipmentId={facts.shipment?.id ?? null} busy={model.asking === true} onAsk={(row) => actions.onAsk?.(row)} />

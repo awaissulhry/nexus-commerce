@@ -1,6 +1,7 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { postalAddressOf } from '@nexus/factory-domain/shipping/ddt'
 import { PART_WORDS, partBackHeld, partHeld, piecesLeft, lineLeft, serialsLeft, type PartRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
@@ -52,6 +53,17 @@ async function addressesOf(db: CommandTx, shipment: ShipmentHeader) {
     })
 }
 
+/** Who usually takes pieces from there: the courier of this customer's last ones, else the usual one of the warehouse, else of the factory. */
+async function usualCourier(db: CommandTx, warehouseSiteId: string, shipment: ShipmentHeader): Promise<string | null> {
+  const last = await db.shipmentWarehousePart.findFirst({ where: { warehouseSiteId, partyId: shipment.partyId, transportBy: 'CARRIER', carrierName: { not: null } }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: { carrierName: true } })
+  if (last?.carrierName) return last.carrierName
+  for (const id of [warehouseSiteId, shipment.siteId]) {
+    const code = (await db.shippingSettings.findUnique({ where: { id }, select: { defaultCarrierCode: true } }))?.defaultCarrierCode
+    if (code) return carrierNameFor('CARRIER', code) ?? code
+  }
+  return null
+}
+
 /** GET /shipping/shipments/:shipmentId/warehouse-parts (shipping.view). */
 export async function partsOf(caller: CommandCaller, shipmentId: string) {
   const context = officeContextOf(caller)
@@ -91,6 +103,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
           : []
       }),
       note: shipment!.ddtRequired,
+      courier: leg ? await usualCourier(client, leg.warehouseSiteId, shipment!) : null,
       paymentDue: refusal === null && (await leavingWarningsOf(client, shipment!, { toOurWarehouse: false })).length > 0,
       addresses: await addressesOf(client, shipment!),
       boxGrams: boxes.length > 0 && boxes.every((box) => box.grossWeightKg !== null) ? boxes.reduce((sum, box) => sum + Math.round(Number(box.grossWeightKg!.mul(1000).toFixed(0))), 0) : null,

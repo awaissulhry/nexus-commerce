@@ -15,10 +15,15 @@ export interface LeavingRow {
   readonly version: number
   /** Its invoice travels with it and stands: once it left it is not taken back, and that is said before the press. */
   readonly noWayBack?: boolean
+  /** The day its delivery note says, when that is not today: a new one is offered before it leaves. */
+  readonly noteDay?: string | null
   /** It is marked as arrived; `fetched`: the customer fetched it, so it left and arrived with one press. */
   readonly arrived?: boolean
   readonly fetched?: boolean
 }
+
+/** Those whose note says another day: asked once, for all of the press. */
+export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filter((row) => typeof row.noteDay === 'string')
 
 /** Why a shipment stays: warnings the person may pass (each with its own yes) or a sentence. */
 export type Stopped =
@@ -57,6 +62,8 @@ export const BACK_STOPS: readonly ShipUndoStopCode[] = SHIP_UNDO_STOPS
 
 /** An Undo right after the press, and a take-back with the person's own words. */
 export const undoWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [SHIP_UNDO] })
+/** Goods the customer fetched left and arrived with one press: both come back with one command. */
+export const undoFetchedWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO, SHIP_UNDO] })
 export const undoArrivalWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO] })
 export const WHY = Object.freeze({ min: 3, max: 300 })
 export const whyHeld = (why: string): boolean => why.trim().length < WHY.min

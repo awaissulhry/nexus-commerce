@@ -191,7 +191,9 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
                       onClick={() => actions?.onChoose?.(entry.versions.find((version) => version.fileId === shown?.fileId)?.fileId ?? entry.document.fileId)}
                     >
                       <span className="fw-dl-row-sub">
-                        {entry.document.kind === 'DDT'
+                        {entry.document.annulled
+                          ? t('annulled.row')
+                          : entry.document.kind === 'DDT'
                           ? kindWords(t, entry.document)
                           : entry.document.style
                             ? entry.document.style.revision === null
@@ -212,6 +214,11 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
               <h2 className="fw-dl-h2">
                 {KIND_ICON[shown.kind]} {kindWords(t, shown)}
               </h2>
+              {shown.annulled ? (
+                <Banner tone="danger" title={t('annulled.title')}>
+                  {t(documents.documents.some((document) => document.kind === 'DDT' && !document.annulled) ? 'annulled.another' : 'annulled.wait')}
+                </Banner>
+              ) : null}
               <KeyValue
                 dense
                 labelCase="sentence"

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -91,12 +92,55 @@ describe('the invitation’s own link', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     expect(again.body.error.message).toBe('This link does not work any more.')
   })
 
-  it('two presses at once: exactly one comes in', async () => {
+  /**
+   * Presses that have all read the person before one of them may write: the person's row is held until each of them waits for it, then
+   * `change` is written and the row is let go. Without it only chance decides which press reads first.
+   */
+  async function heldTogether<T>(userId: string, presses: readonly (() => Promise<T>)[], change?: Prisma.UserUpdateInput): Promise<T[]> {
+    let locked!: () => void
+    const holding = new Promise<void>((resolve) => (locked = resolve))
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const holder = h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, (client) =>
+      client.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`
+          locked()
+          await released
+          if (change) await tx.user.update({ where: { id: userId }, data: change, select: { id: true } })
+        },
+        { timeout: 30_000 },
+      ),
+    )
+    await Promise.race([holding, holder])
+    const answers = Promise.all(presses.map((press) => press()))
+    answers.catch(() => undefined)
+    try {
+      const waiting = async () => (await admin(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0]!.n as number
+      await expect.poll(waiting, { timeout: 20_000, interval: 25 }).toBe(presses.length)
+    } finally {
+      release()
+      await holder
+    }
+    return answers
+  }
+
+  it('two presses in the same moment: exactly one comes in, the other hears that the link is used', async () => {
     const one = await invited(alpha, 'twice')
     const [a, b] = await Promise.all([portalBrowser(h), portalBrowser(h)])
-    const answers = await Promise.all([startByLink(a, one.token), startByLink(b, one.token)])
+    const answers = await heldTogether(one.userId, [() => startByLink(a, one.token), () => startByLink(b, one.token)])
     expect(answers.map((answer) => answer.status).sort()).toEqual([200, 404])
+    expect(answers.find((answer) => answer.status === 404)!.body.error.message).toBe('This link does not work any more.')
     expect((await admin(`SELECT count(*)::int AS n FROM "Session" WHERE "userId" = $1`, [one.userId]))[0]!.n).toBe(1)
+  })
+
+  it('the office changes the person in the moment of the press: a 409, the link is not used and works at the next press', async () => {
+    const one = await invited(alpha, 'renamed')
+    const browser = await portalBrowser(h)
+    const [answer] = await heldTogether(one.userId, [() => startByLink(browser, one.token)], { displayName: 'Renamed Esempio', version: { increment: 1 } })
+    expect(answer!.status).toBe(409)
+    expect((await admin(`SELECT "acceptedAt" FROM "Invitation" WHERE id = $1`, [one.id]))[0]!.acceptedAt).toBeNull()
+    expect((await startByLink(browser, one.token)).status).toBe(200)
   })
 
   it('refused while the portal is off: said in the page, nothing is used, the same link works when it is on again', async () => {

@@ -60,8 +60,8 @@ async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
 }
 
 /**
- * The same names, each with its picture: the design of its own line (production/baskets/pictures.ts), else its product's, read for its own customer.
- * After the other read is over.
+ * The same names, each with its picture: its product's, as the customer sees it in the portal, read for its own customer; the design of its own line
+ * (production/baskets/pictures.ts) where the product has none. The design keeps two lines of one product apart (`fileId`). After the other read is over.
  */
 async function pictured(caller: CommandCaller, names: Names, partyOf: (lineId: string) => string | null): Promise<Names> {
   const byParty = new Map<string, { id: string; styleId: string; colourwayId: string }[]>()
@@ -75,10 +75,9 @@ async function pictured(caller: CommandCaller, names: Names, partyOf: (lineId: s
   const designs = await pictureViews(system, await caller.withClient((client) => piecePicturesOf(client, ids)))
   const out = new Map(names)
   for (const [partyId, lines] of byParty) {
-    const bare = lines.filter((line) => !designs.has(line.id))
-    for (const [id, picture] of await linePicturesFor((work) => caller.withClient(work), system, partyId, bare)) out.set(id, { ...names.get(id)!, picture })
+    for (const [id, picture] of await linePicturesFor((work) => caller.withClient(work), system, partyId, lines)) out.set(id, { ...names.get(id)!, picture })
   }
-  for (const [id, design] of designs) out.set(id, { ...names.get(id)!, picture: { small: { url: design.src, expiresAt: design.expiresAt }, fileId: design.fileId } })
+  for (const [id, design] of designs) out.set(id, { ...names.get(id)!, picture: { small: out.get(id)?.picture?.small ?? { url: design.src, expiresAt: design.expiresAt }, fileId: design.fileId } })
   return out
 }
 const oneView = async (caller: CommandCaller, packageId: string) => ({ package: (await viewsOf(caller, [await visible(caller, packageId)]))[0]! })

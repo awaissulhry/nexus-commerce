@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -50,7 +50,9 @@ export const partsContract = defineContract({
       goods: z.array(output({ shipmentLineId: id(), orderId: id(), order: z.string(), styleId: id(), name: z.string(), colour: z.string(), size: z.string(), left: z.number().int(), serials: z.array(z.string()) })),
       /** It travels with a delivery note, made in the same press. */
       note: z.boolean(),
-      paymentDue: z.boolean(),
+      /** The courier the window starts with; null: none is usual. */
+    courier: z.string().nullable(),
+    paymentDue: z.boolean(),
       /** Where it may go: the order's address first, then the customer's others. */
       addresses: z.array(addressView),
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */
@@ -75,6 +77,8 @@ export const sendPartContract = defineContract({
     grossWeightKg: kg,
     labelFileId: id().nullable().optional(),
     overrides: overridesSchema,
+    /** The papers of the law that are not on file, passed with a reason where that may be. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ partId: id(), seq: z.number().int(), pieces: z.number().int(), left: z.number().int(), note: z.string().nullable(), notePrinted: z.boolean(), version: z.number().int() }) },
 })

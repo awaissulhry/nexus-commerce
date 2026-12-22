@@ -152,6 +152,10 @@
   flex-direction: column;
   gap: var(--nds-space-12);
 }
+.fw-leaving-notes {
+  margin: 0;
+  padding-inline-start: var(--nds-space-20);
+}
 .fw-leaving-chips {
   display: flex;
   flex-wrap: wrap;

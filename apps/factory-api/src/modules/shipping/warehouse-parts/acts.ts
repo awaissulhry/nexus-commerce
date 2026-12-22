@@ -1,6 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_FORWARDED_ACTION, PART_SENT_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -12,10 +14,12 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { mayOn, officeContextOf } from '../access'
 import { cancelSourceDdtInCommand } from '../ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../ddt/sources'
 import { sourceLanguageOf } from '../ddt/sources-store'
+import { lawHoldsAt, lawPapersChecks } from '../documents/law'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment } from '../store'
@@ -47,6 +51,7 @@ export interface SendPartBody {
   readonly grossWeightKg: string
   readonly labelFileId?: string | null | undefined
   readonly overrides?: readonly OrderWarningKind[] | undefined
+  readonly override?: OverrideInput | undefined
 }
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => {
@@ -80,6 +85,9 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     if (!address || !body.to.name.trim()) partRefused('NO_ADDRESS')
     const label = body.labelFileId ? await labelFileOf(tools.tx, body.labelFileId) : null
     if (body.labelFileId && !partLabelFits(label, { shipmentId: current.id, partyId: current.partyId })) partRefused('NOT_A_LABEL')
+    // The papers of the law, of the styles that go and of the address THEY go to (../documents/law.ts).
+    const styles = await tools.tx.workOrder.findMany({ where: { id: { in: (await tools.tx.shipmentLine.findMany({ where: { id: { in: chosen.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderId: true } })).map((line) => line.workOrderId) } }, select: { styleId: true } })
+    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current), styleIds: styles.map((entry) => entry.styleId) }), body.override)
     // The goods leave to the customer now: a payment due is said, and passed on by who sends them.
     const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
 

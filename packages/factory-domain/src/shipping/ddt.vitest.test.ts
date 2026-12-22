@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { composeDocument } from '../documents/compose'
 import type { CompanyLegal } from '../documents/model'
 import { canTransition } from '../state/machine'
-import { cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, goodsDescription, invoicesOfDdt, issueStateProblems, SHIPMENT_DDT_REASONS, type DdtFacts, type DdtGoods, type DdtRequest } from './ddt'
+import { usualAppearance, cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, goodsDescription, invoicesOfDdt, issueStateProblems, SHIPMENT_DDT_REASONS, type DdtFacts, type DdtGoods, type DdtRequest } from './ddt'
 import { ddtReasonOf, type DdtLegFacts } from './ddt' // owb- (S3 ss1)
 import { ddtNotNeededWords, ddtRequiredRefusal } from './ddt' // B-OS-017
 import { handOverTimeProblems } from './shipments' // B-OS-014
@@ -106,6 +106,28 @@ describe('a DDT from a packed shipment (DPR 472/1996 art. 1 c. 3; LOG-054)', () 
       expect(composed.facts).toContainEqual({ label, value })
       expect(JSON.stringify(composed)).not.toContain('SO-2026-0002')
     }
+  })
+
+  it('says the day and the hour of the place the goods leave, and a line to write while nobody knows the hour', () => {
+    // Seven in the evening in Italy is eleven at night in Karachi; two hours later it is tomorrow there.
+    const late = new Date('2026-11-24T21:30:00.000Z')
+    const zone = 'Asia/Karachi'
+    expect(draftDdt(facts(), {}, late).draft.documentDate).toBe('2026-11-24')
+    const { draft } = draftDdt(facts({ timeZone: zone }), {}, late)
+    expect(draft.documentDate).toBe('2026-11-25')
+    const start = (at: Parameters<typeof ddtDocument>[3]) => composeDocument({ ...ddtDocument({ ...draft, number: '145/2026' }, 'en', 'EUR', at), company: COMPANY }).facts.find((fact) => fact.label.startsWith('Start of transport'))!.value
+    expect(start({ timeZone: zone })).toMatch(/25 Nov 2026.*02:30/)
+    expect(start({ timeZone: 'Europe/Rome' })).toMatch(/24 Nov 2026.*22:30/)
+    expect(start({ timeZone: zone, startAt: null })).toMatch(/^_+ \/ _+ \/ _+\s+_+ : _+$/)
+  })
+
+  it('names Italian law on an Italian company’s note only', () => {
+    const missing = (base: DdtFacts) => problemsOf({}, { ...base, defaultAppearance: null, billTo: { legalName: '' } }).join(' ')
+    expect(missing(facts())).toMatch(/DPR 472\/1996/)
+    const abroad = missing(facts({ company: { ...COMPANY, address: { line1: 'Plot 0, Made-up Road', postalCode: '51310', city: 'Sialkot', country: 'PK' } } }))
+    expect(abroad).not.toMatch(/DPR|aspetto esteriore/)
+    expect(abroad).toMatch(/what the goods look like/)
+    expect([usualAppearance(null, 'it'), usualAppearance({ defaultGoodsAppearance: ' ' }, 'en'), usualAppearance({ defaultGoodsAppearance: 'Pallet' }, 'en')]).toEqual(['scatole di cartone', 'cardboard boxes', 'Pallet'])
   })
 
   it('prints no place of delivery when the goods go to the buyer, and composes into a DDT the documents layout accepts', () => {
