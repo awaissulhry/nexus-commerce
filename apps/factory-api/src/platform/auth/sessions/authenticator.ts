@@ -113,7 +113,7 @@ async function companyOf(client: FactoryClient, request: FastifyRequest, row: Se
 
 export function officeAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const token = admitted(request, parseToken(sessionCookieOf(request)))
+    const token = admitted(request, parseToken(sessionCookieOf(request)), 'office-session')
     if (!token) return null
     const now = core.clock.now()
     return core.database.withScope({ audience: 'office', tenantId: token.tenantId, actorId: token.userId }, async (client) => {
@@ -123,7 +123,7 @@ export function officeAuthenticator(core: { readonly database: FactoryDatabase; 
       const lengths = sessionLengthsMs(security).office
       const ends = liveUntil(row, lengths)
       if (!isLiveAt(ends, now)) return null
-      wasRight(request, token, (reply) => renewSessionCookie(reply, token.value, ends.absoluteExpiresAt.getTime() - now.getTime()))
+      wasRight(request, token, 'office-session', (reply) => renewSessionCookie(reply, token.value, ends.absoluteExpiresAt.getTime() - now.getTime()))
       if (isUnsafeMethod(request.method)) assertCsrf(request)
       const companyId = await companyOf(client, request, row)
       const access = await sessionAccess(client, { id: token.userId, requireMfa: row.user.requireMfa }, row, now)

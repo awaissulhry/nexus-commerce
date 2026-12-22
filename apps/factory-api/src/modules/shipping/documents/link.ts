@@ -357,7 +357,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
  * logged by kind only (never the token, the link or the address).
  */
 export async function renewDocumentLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

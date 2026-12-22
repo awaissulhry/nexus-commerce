@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { CSRF_COOKIE } from '../sessions/cookies'
 import { SESSION_LIFETIME } from '../sessions/session-store'
-import { cookieToken, withProof } from '../token-gate'
+import { cookieToken, nothingOwed, withProof } from '../token-gate'
 
 /**
  * The portal cookie (B-W2b-159; A1 §3.10): `__Host-factory_portal` holds the portal session token (auth/portal/token.ts,
@@ -21,7 +21,7 @@ export const PORTAL_COOKIE = '__Host-factory_portal'
 const base = { path: '/', secure: true, sameSite: 'lax' as const }
 
 export function portalCookieOf(request: FastifyRequest): string | null {
-  return cookieToken(request, PORTAL_COOKIE)
+  return cookieToken(request, PORTAL_COOKIE, 'portal')
 }
 
 /** Sets the portal cookie until the session's end, and the CSRF cookie (the same token) with the office's lifetime, or as long as a kept session. */
@@ -32,10 +32,12 @@ export function setPortalCookies(reply: FastifyReply, token: string, csrfToken: 
 
 /** The portal cookie alone, with the server's proof (token-gate.ts); the CSRF token stays. */
 export function renewPortalCookie(reply: FastifyReply, token: string, maxAgeMs: number): void {
-  void reply.setCookie(PORTAL_COOKIE, withProof(token), { ...base, httpOnly: true, maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)) })
+  nothingOwed(reply.request)
+  void reply.setCookie(PORTAL_COOKIE, withProof('portal', token), { ...base, httpOnly: true, maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)) })
 }
 
 /** Clears the portal cookie only (an office session in the same browser keeps its CSRF token). */
 export function clearPortalCookie(reply: FastifyReply): void {
+  nothingOwed(reply.request)
   void reply.clearCookie(PORTAL_COOKIE, { ...base, httpOnly: true })
 }

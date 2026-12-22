@@ -103,7 +103,7 @@ export default defineRoutes('links', manifest, async (app) => {
   app.post('/link/renew', { schema: renewLinkContract, config: limited }, async (request, reply) => {
     const auth = officeAuthOf(app)
     const header = renewTokenOf(request)
-    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
     const guard = abuseGuardOf(app)
     // Per token and per network (PLT-066); a challenge after suspicious traffic. A token that names nothing counts.
     await guard.check(request, reply, 'links.renew', { ...(token ? { subject: token.linkId } : {}), proof: request.body?.proof })

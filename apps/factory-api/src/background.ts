@@ -5,7 +5,7 @@ import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexu
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
-import { loadFactoryEnv } from './env'
+import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { certificateExpiryCron } from './modules/compliance/certificates/expiry'
 // B-W2a-21: the work-order cost ledger after each stock move, scan and rework of a work order.
 import { costingHandlers } from './modules/costing/actual/handlers'
@@ -434,7 +434,7 @@ if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
 
 let database: FactoryDatabase
 try {
-  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 8 }, clientCapacity: env.FACTORY_DATABASE_CLIENTS })
+  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: DATABASE_POOL.background }, clientCapacity: env.FACTORY_DATABASE_CLIENTS, insideTransaction: insideTransactionOn(env.FACTORY_ENV), report: ({ kind, message, stack }) => log.error({ kind, stack }, message) })
 } catch (error) {
   refuse(`the database refused the boot: ${(error as Error).message}`)
 }

@@ -78,6 +78,12 @@ export const FACTORY_ENV_FILE = fileURLToPath(new URL('../.env', import.meta.url
 
 const PREFIX = 'FACTORY_'
 
+/** The connections of each process's database pool (beside them the inner lane's: factory-db). The worker and the scheduler each have the background's. */
+export const DATABASE_POOL = Object.freeze({ api: 10, background: 8 })
+
+/** A second database connection from inside an open transaction (factory-db): a mistake to find while building, never a reason to fail a customer. */
+export const insideTransactionOn = (environment: string): 'refuse' | 'report' => (environment === 'local' || environment === 'test' ? 'refuse' : 'report')
+
 export class FactoryEnvError extends Error {
   override name = 'FactoryEnvError'
 }

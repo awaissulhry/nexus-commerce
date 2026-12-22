@@ -32,9 +32,9 @@ export interface SiteToken {
 const secret = (): string => randomBytes(SECRET_BYTES).toString('base64url')
 
 /** A new device token or enrolment code for a row of a site. */
-export function mintSiteToken(tenantId: string, siteId: string, id: string): SiteToken {
+export function mintSiteToken(tenantId: string, siteId: string, id: string, kind: 'device' | 'enrolment' = 'device'): SiteToken {
   const head = `${tenantId}.${siteId}.${id}`
-  return { tenantId, siteId, id, value: `${head}.${Buffer.from(tokenSecret(head)).toString('base64url')}` }
+  return { tenantId, siteId, id, value: `${head}.${Buffer.from(tokenSecret(kind, head)).toString('base64url')}` }
 }
 
 /** Reads a device token or enrolment code sent by a client; null for anything that is not one. */

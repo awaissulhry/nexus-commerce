@@ -128,11 +128,12 @@ export async function createMarkup(runtime: FilesRuntime, caller: CommandCaller,
   const createdById = context.actorId
 
   if (target === 'pdf') {
+    const names = await namesOf(caller, [createdById])
     const { result } = await command(caller, { name: 'files.markUp', idempotencyKey, input: { fileId, ...input } }, async (tools) => {
       const fresh = await tools.tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, supersededAt: true } })
       if (!fresh || !isCurrentVersion(fresh)) throw new ConflictError(NOT_CURRENT)
       const row = await recordMarkupInCommand(tools, file, { page: input.page, shapes, note, resultFileId: null, partyId: null, createdById })
-      return { markup: viewOfMarkup(row, file.versionNo, await namesOf(caller, [createdById])), file: null as FileView | null }
+      return { markup: viewOfMarkup(row, file.versionNo, names), file: null as FileView | null }
     })
     return { ...result, upload: null }
   }

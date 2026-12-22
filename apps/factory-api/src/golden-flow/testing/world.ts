@@ -251,16 +251,20 @@ export async function admin<T = Json>(world: World, sql: string, values: unknown
 
 /**
  * The worker's job, in-process: the real relay (platform/outbox/relay.ts relayTenant) takes the tenant's PENDING events
- * in order and hands each to every handler of background.ts that handles its type, as the system caller of the event's
- * tenant (dispatch.ts runHandler), up to the handler's attempts as BullMQ would (each failed try is kept in
- * `world.retried`). Repeats until nothing is pending (handlers emit events of their own). A handler whose last try
+ * in order and puts them in a queue; once its transaction has ended, as with the real queue, each goes to every handler of
+ * background.ts that handles its type, as the system caller of the event's tenant (dispatch.ts runHandler), up to the
+ * handler's attempts as BullMQ would (each failed try is kept in `world.retried`). Repeats until nothing is pending (handlers emit events of their own). A handler whose last try
  * throws fails the step with its error. Returns the event types handled.
  */
 export async function drain(world: World, handlers: readonly EventHandler[] = workerHandlers()): Promise<string[]> {
   const seen: string[] = []
   const failures: string[] = []
+  const queue: EventEnvelope[] = []
   const publish = async (event: EventEnvelope) => {
     seen.push(event.type)
+    queue.push(event)
+  }
+  const run = async (event: EventEnvelope) => {
     for (const handler of handlers.filter((entry) => entry.events.includes(event.type))) {
       // As BullMQ runs a handler job: up to its attempts (here without the backoff); only the last failure counts.
       for (let attempt = 1; attempt <= handler.attempts; attempt++) {
@@ -278,6 +282,7 @@ export async function drain(world: World, handlers: readonly EventHandler[] = wo
   const settings = { ...RELAY_SETTINGS, publishTimeoutMs: 300_000, clock: { now: () => new Date(Date.now() + 365 * 24 * 3_600_000) } }
   for (let pass = 0; pass < 25; pass++) {
     const counts = await relayTenant(world.h.database, world.tenant.id, publish, settings)
+    await Promise.all(queue.splice(0).map(run))
     if (failures.length > 0) throw new Error(`the worker's handlers failed:\n${failures.join('\n')}`)
     if (counts.published === 0 && counts.failed === 0 && !counts.more) return seen
   }

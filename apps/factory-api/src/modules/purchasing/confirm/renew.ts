@@ -48,7 +48,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
 const SYSTEM_SENDER = { userId: SYSTEM_ACTOR_ID, name: 'Ufficio acquisti', email: null }
 
 export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()
