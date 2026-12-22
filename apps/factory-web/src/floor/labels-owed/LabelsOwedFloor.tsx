@@ -6,7 +6,7 @@ import type { LabelsOwedRead, OwedSubject, OwedWait } from '../../record-panels/
 import { WithMessages } from '../../record-panels/i18n'
 import { floorStepUp } from '../tasks/shared/step-up'
 import type { TaskProblem } from '../tasks/shared/task-api'
-import { printOwed, readOwed, sayElsewhere, undoElsewhere } from './api'
+import { printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
 import { FLOOR_OWED_NS, OwedCard, type OwedCardAction, type OwedCardModel, type OwedSheet } from './view/OwedCard'
 
 /**
@@ -98,6 +98,15 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       if (busy) return
       setBusy(action.noteId)
       const answer = await undoElsewhere(api, action.noteId, newIdempotencyKey())
+      setSaid(answer.ok ? null : saidOf(answer.problem))
+      await again()
+      return setBusy(null)
+    }
+    if (action.type === 'look' || action.type === 'lookBack') {
+      if (busy) return
+      const { workOrderSizeId } = action.line
+      setBusy(`${workOrderSizeId}.look`)
+      const answer = action.type === 'look' ? await sayLooked(api, workOrderSizeId, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
       setSaid(answer.ok ? null : saidOf(answer.problem))
       await again()
       return setBusy(null)

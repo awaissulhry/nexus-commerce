@@ -5,10 +5,10 @@ import { serverClock } from '../../../core/time'
 import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
-import { elsewhereContract, elsewhereUndoContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
+import { elsewhereContract, elsewhereUndoContract, lookedContract, lookedUndoContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
 import { printLabels, reprintCellLabels, reprintSerial, voidSerial } from './labels'
 import { manifest } from './manifest'
-import { printOwed, readLabelsOwed, sayElsewhere, takeBackElsewhere } from './owed'
+import { printOwed, readLabelsOwed, sayElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt } from './owed'
 import { labelsOfWorkOrder, scanForLabels, workOrderSerials } from './views'
 
 /**
@@ -29,6 +29,10 @@ export default defineRoutes('production.serials', manifest, async (app) => {
   app.post('/production/serials/owed/elsewhere', { schema: elsewhereContract }, async (request, reply) => reply.code(201).send(await sayElsewhere(request, request.body, { sign: sign(request), idempotencyKey: idempotencyKeyFrom(request) })))
 
   app.post('/production/serials/owed/elsewhere/:noteId/undo', { schema: elsewhereUndoContract }, async (request) => takeBackElsewhere(request, request.params.noteId, idempotencyKeyFrom(request)))
+
+  app.post('/production/serials/owed/looked', { schema: lookedContract }, async (request) => sayLookedAt(request, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/production/serials/owed/looked/undo', { schema: lookedUndoContract }, async (request) => takeBackLookedAt(request, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/serials/work-orders/:workOrderId', { schema: labelsViewContract }, async (request) => labelsOfWorkOrder(request, request.params.workOrderId, request.query))
 

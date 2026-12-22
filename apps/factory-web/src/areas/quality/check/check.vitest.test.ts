@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachThing, faulted, groupsOf, labelReasonOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachThing, faulted, groupsOf, labelReasonOf, labelsToCome, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
@@ -89,6 +89,22 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(eachThing([{ ...papers, papers: [], lacks: [] }])).toHaveLength(1)
     expect(line({ ...papers, papers: ['USER_INFORMATION'], languages: [], lacks: [] })).toContain('The paper for the user is missing.')
     expect(aheadGroups([L], new Map([[L.bundleId, [papers]]]))).toHaveLength(2)
+  })
+
+  it('a label that is still to come is not looked at: its points are not shown, hold nothing and are not sent', () => {
+    const wait = { ...LABEL, toCome: true }
+    const basket = checkBasket({ check: { rights: { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [wait] }, standing: null } })
+    const others = POINTS.filter((point) => point.group !== 'LABELS')
+    const draft = allGood(others, NEW_DRAFT)
+    const ahead = new Map([[L.bundleId, [wait]]])
+    expect([...labelsToCome(ahead, '')]).toEqual([L.bundleId])
+    expect(pressHeld({ rows: [L], baskets: [basket], points: POINTS, draft, toCome: labelsToCome(ahead, '') })).toBeNull()
+    expect(pressHeld({ rows: [L], baskets: [basket], points: POINTS, draft })).toEqual({ key: 'held.points', count: 6 })
+    // Ticked before the reason was given: nothing "good" is sent of a label that is not there.
+    expect(passBody(L, basket, GOOD, 'id-1', { reason: 'The label goes on before it leaves.', waits: [wait] }).points).toEqual(['ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED'])
+    // It is on the garment already: it is looked at like every other one.
+    expect(labelsToCome(ahead, 'The label is on the garment already.').size).toBe(0)
+    expect(passBody(L, basket, GOOD, 'id-1', { reason: 'The label is on the garment already.', waits: [wait] }).points).toContain('CE_MARK')
   })
 
   it('a label that is made right here: what its print asks stands in the same list, and what the release says already is not said again', () => {
@@ -353,6 +369,9 @@ describe('the page', () => {
     for (const words of ['This order was started without a garment label.', 'Release it without the label: why?', 'The label is on the garment already.', 'In your words']) expect(open).toContain(words)
     expect(open).not.toContain('Passed and release')
     expect(page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD, labelReason: 'The label is on the garment already.' })).toContain('Passed and release')
+    const coming = { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, toCome: true }] }, standing: null } })], problem: null }
+    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT })).toContain('Not on this garment: its label is still to come. You are asked when it is there.')
+    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT, labelReason: 'The label is on the garment already.' })).not.toContain('its label is still to come')
     // A number on each garment: no reason passes it; the label is made here, in one press.
     const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId, said) => createElement('li', null, said, createElement('button', { type: 'button' }, `Make the standard label (${styleId})`)) })
     expect(numbered).toContain('Each garment of this product has its own number, and the label carries it.')

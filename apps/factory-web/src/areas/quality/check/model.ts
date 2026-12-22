@@ -1,8 +1,9 @@
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
-import { notOnIt } from '@nexus/factory-domain/quality/final/tiles'
+import { LABEL_POINTS, notOnIt } from '@nexus/factory-domain/quality/final/tiles'
 import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
+import { asksNoLabelPoints } from '@nexus/factory-domain/production/serials/owed'
 import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
 
 /**
@@ -146,7 +147,7 @@ export function pointsOf(baskets: readonly CheckBasket[]): readonly Point[] {
 }
 
 export const allGood = (points: readonly Point[], draft: Draft): Draft => ({ ...draft, marks: Object.fromEntries(points.map((point) => [point.key, draft.marks[point.key] ?? 'GOOD'])) })
-export const isAllMarked = (points: readonly Point[], draft: Draft): boolean => points.every((point) => draft.marks[point.key] !== undefined)
+export const isAllMarked = (points: readonly Point[], draft: Draft): boolean => points.length > 0 && points.every((point) => draft.marks[point.key] !== undefined)
 
 /** One point's answer; pressed again it is open. Only a point of the final check can be "not on this garment". */
 export function marked(draft: Draft, key: string, mark: 'GOOD' | 'NOT_ON_IT'): Draft {
@@ -166,16 +167,19 @@ export interface Fault {
 }
 export const faultsOf = (draft: Draft): Fault[] => Object.entries(draft.faults).flatMap(([bundleId, faults]) => Object.entries(faults).map(([key, note]) => ({ bundleId, key, note })))
 
+const NONE: ReadonlySet<string> = new Set()
+/** The baskets whose garments have no label now: the check asks nothing of it. */
+export const labelsToCome = (ahead: ReadonlyMap<string, readonly Wait[]>, labelReason: string): ReadonlySet<string> => new Set([...ahead].filter(([, waits]) => asksNoLabelPoints(waits, labelReason)).map(([bundleId]) => bundleId))
 /** The points nobody answered yet for a basket: not ticked, and not said to be faulty. */
-const openFor = (points: readonly Point[], draft: Draft, bundleId: string): Point[] =>
-  points.filter((point) => point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
-export const openCount = (points: readonly Point[], draft: Draft, chosen: readonly string[]): number => new Set(chosen.flatMap((id) => openFor(points, draft, id).map((point) => point.key))).size
+const openFor = (points: readonly Point[], draft: Draft, bundleId: string, toCome: ReadonlySet<string>): Point[] =>
+  points.filter((point) => !(point.group === 'LABELS' && toCome.has(bundleId)) && point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
+export const openCount = (points: readonly Point[], draft: Draft, chosen: readonly string[], toCome: ReadonlySet<string> = NONE): number => new Set(chosen.flatMap((id) => openFor(points, draft, id, toCome).map((point) => point.key))).size
 
 export const NOTE_MIN = 3
 export { NOTE_MAX }
 
 /** Why the press waits, as a message key; null: it may go. */
-export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonly baskets: readonly CheckBasket[] | null; readonly points: readonly Point[]; readonly draft: Draft }): { readonly key: string; readonly count?: number } | null {
+export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonly baskets: readonly CheckBasket[] | null; readonly points: readonly Point[]; readonly draft: Draft; readonly toCome?: ReadonlySet<string> }): { readonly key: string; readonly count?: number } | null {
   const { rows, baskets, points, draft } = input
   if (baskets === null) return { key: 'held.reading' }
   if (rows.some((row) => row.onHold)) return { key: 'held.onHold' }
@@ -183,7 +187,7 @@ export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonl
   const faults = faultsOf(draft)
   if (faults.length > 0 && baskets.some((basket) => basket.check?.rights?.mayOverFault !== true)) return { key: 'held.noFaultRight' }
   if (faults.some((fault) => fault.note.trim().length < NOTE_MIN)) return { key: 'held.words' }
-  const open = openCount(points, draft, rows.map((row) => row.bundleId))
+  const open = openCount(points, draft, rows.map((row) => row.bundleId), input.toCome)
   if (open > 0) return { key: 'held.points', count: open }
   if (baskets.some((basket) => basket.check?.rights?.statementNeeded) && !draft.statement) return { key: 'held.statement' }
   return null
@@ -255,10 +259,12 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
   if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId, ...override }
   const faults = draft.faults[row.bundleId] ?? {}
   const own = basket ? ownSteps(basket).map((step) => step.code) : []
+  // Of a label that is still to come nothing is said: the server writes that it is not on the garment.
+  const noLabel = asksNoLabelPoints(without.waits, without.reason)
   return {
     bundleId: row.bundleId,
     clientEventId,
-    points: FINAL_POINTS.flatMap(({ key }) => (faults[key] !== undefined || draft.marks[key] === undefined ? [] : [draft.marks[key] === 'NOT_ON_IT' ? notOnIt(key) : key])),
+    points: FINAL_POINTS.flatMap(({ key }) => (faults[key] !== undefined || draft.marks[key] === undefined || (noLabel && (LABEL_POINTS as readonly string[]).includes(key)) ? [] : [draft.marks[key] === 'NOT_ON_IT' ? notOnIt(key) : key])),
     steps: own.filter((code) => draft.marks[`${STEP}${code}`] === 'GOOD'),
     ...(Object.keys(faults).length > 0 ? { faults: Object.entries(faults).map(([code, note]) => ({ code, note: note.trim() })) } : {}),
     ...(basket?.check?.rights?.statementNeeded && draft.statement ? { notMakerStatement: true } : {}),

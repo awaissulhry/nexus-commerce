@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { Printer, Tag } from 'lucide-react'
+import { Check, Printer, Tag } from 'lucide-react'
 import { ELSEWHERE_REASONS, elsewhereWords } from '@nexus/factory-domain/production/serials/owed'
 import { REASON_MAX } from '@nexus/factory-domain/production/serials/rules'
 import { Field } from '@nexus/ui/components'
@@ -10,7 +10,7 @@ import { Button, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { OverviewCard } from '../../../lib/record-overview/Overview'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../api'
-import { LABELS_OWED_NS, lineName, printable, quantityOf, reasonHeld, saidOf, wayOf, type OwedRights } from '../model'
+import { LABELS_OWED_NS, lineName, printable, quantityOf, reasonHeld, saidOf, titleOf, wayOf, type OwedRights } from '../model'
 import './labels-owed.css'
 
 /** "They have one from elsewhere" of one line: how many, and why. */
@@ -43,6 +43,9 @@ export type LabelsOwedAction =
   /** One press on a fixed reason, or the person's own words. */
   | { readonly type: 'say'; readonly line: OwedLine; readonly quantity: number; readonly reason: string }
   | { readonly type: 'takeBack'; readonly noteId: string }
+  /** "The label is on and good", and its undo. */
+  | { readonly type: 'look'; readonly line: OwedLine }
+  | { readonly type: 'lookBack'; readonly line: OwedLine; readonly at: string }
 
 /** The garments that were released and have no label: print now, or it comes from elsewhere. Nothing to say draws nothing. View only. */
 export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwedModel; readonly onAction: (action: LabelsOwedAction) => void }) {
@@ -55,8 +58,8 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
   return (
     <OverviewCard
       icon={<Tag aria-hidden />}
-      tone={read.total > 0 ? 'yellow' : 'slate'}
-      title={read.total > 0 ? t('title') : t('titleNone')}
+      tone={read.total > 0 || read.lines.some((line) => line.toLook > 0) ? 'yellow' : 'slate'}
+      title={t(titleOf(read.lines))}
       count={read.total > 0 ? read.total : null}
       {...(many
         ? {
@@ -118,12 +121,32 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
           ) : null}
         </span>
       ) : null}
+      {line.toLook > 0 ? (
+        <span className="fw-owed-note">
+          {t('toLook', { count: line.toLook })}{' '}
+          {line.may.look ? (
+            <Button size="sm" heldReason={held} onClick={() => onAction({ type: 'look', line })}>
+              {model.busy === `${line.workOrderSizeId}.look` ? <Spinner size={14} /> : <Check size={14} aria-hidden />} {t('look', { count: line.toLook })}
+            </Button>
+          ) : null}
+        </span>
+      ) : null}
       {draft ? <Elsewhere line={line} draft={draft} held={held} onAction={onAction} /> : null}
       {line.elsewhere.map((note) => (
         <span key={note.id} className="fw-owed-note">
           {t('from', { count: note.quantity, reason: elsewhereWords(note.reason, locale) })}{' '}
           {line.may.elsewhere ? (
             <Button size="sm" variant="ghost" heldReason={held} onClick={() => onAction({ type: 'takeBack', noteId: note.id })}>
+              {t('takeBack')}
+            </Button>
+          ) : null}
+        </span>
+      ))}
+      {line.looked.map((look) => (
+        <span key={look.at} className="fw-owed-note">
+          {t('looked', { count: look.quantity })}{' '}
+          {line.may.look ? (
+            <Button size="sm" variant="ghost" heldReason={held} onClick={() => onAction({ type: 'lookBack', line, at: look.at })}>
               {t('takeBack')}
             </Button>
           ) : null}

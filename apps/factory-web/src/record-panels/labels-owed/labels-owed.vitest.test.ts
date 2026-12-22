@@ -22,7 +22,9 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   unlabelled: 2,
   printerFailed: false,
   elsewhere: [],
-  may: { print: true, elsewhere: true },
+  toLook: 0,
+  looked: [],
+  may: { print: true, elsewhere: true, look: true },
   ...extra,
 })
 const every = owedRightsOf(['print.manage', 'product.styles.manage', 'compliance.labels.manage', 'compliance.certificates.manage', 'sales.measurements.view', 'sales.mtm.record', 'sales.mtm.review'])
@@ -46,9 +48,9 @@ describe('labels still to print', () => {
   })
 
   it('who may not print, or not release, has no button that would say no', () => {
-    expect(draw([line({ may: { print: false, elsewhere: false } })])).not.toContain('<button')
-    expect(draw([line({ may: { print: true, elsewhere: false } })])).not.toContain('from elsewhere')
-    expect(printable([line(), line({ workOrderSizeId: 'cell-2', may: { print: false, elsewhere: true } })])).toEqual({ count: 2, workOrders: ['wo-1'] })
+    expect(draw([line({ may: { print: false, elsewhere: false, look: false } })])).not.toContain('<button')
+    expect(draw([line({ may: { print: true, elsewhere: false, look: true } })])).not.toContain('from elsewhere')
+    expect(printable([line(), line({ workOrderSizeId: 'cell-2', may: { print: false, elsewhere: true, look: true } })])).toEqual({ count: 2, workOrders: ['wo-1'] })
   })
 
   it('says what the printer did not print, and what left without a label', () => {
@@ -73,6 +75,19 @@ describe('labels still to print', () => {
     expect(draw([noted])).toContain('2 garments have a label from elsewhere: It was sewn in before.')
     expect(draw([noted])).toContain('Take it back')
     expect(draw([noted], {}, 'it')).toContain('È stata cucita prima.')
+  })
+
+  it('a label that came after the check is looked at with one press, and that can be taken back', () => {
+    const later = line({ owed: 0, unlabelled: 0, toLook: 2 })
+    const html = draw([later])
+    for (const words of ['Labels to look at', '2 garments were checked before their labels were there.', 'The labels are on and good']) expect(html).toContain(words)
+    expect(html).not.toContain('Print the')
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(draw([line({ owed: 0, unlabelled: 0, toLook: 1, may: { print: true, elsewhere: true, look: false } })])).not.toContain('<button')
+    const said = draw([line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 1 }] })], {}, 'it')
+    expect(said).toContain('Etichette guardate')
+    expect(said).toContain('1 etichetta è sul capo ed è a posto.')
+    expect(said).toContain('Annulla')
   })
 
   it('a label that does not print now says why, with the way to it for who may', () => {

@@ -139,6 +139,17 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
               </span>
             )
           }
+          if (step.toCome) {
+            return (
+              <span key={step.code} className="fw-bk-qc-tile is-row">
+                <Icon aria-hidden="true" />
+                <span>
+                  {words}
+                  <span className="fw-ck-point-sub">{tb('check.labelToCome')}</span>
+                </span>
+              </span>
+            )
+          }
           if (model.tiles && !(step.photo && step.done)) {
             const tap = tapOf(step)
             const opens = opensPoints(step)

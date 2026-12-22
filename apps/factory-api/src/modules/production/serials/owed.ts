@@ -1,15 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledReleased, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At } from '@nexus/factory-domain/production/serials/owed'
+import { labelledReleased, labelsOwed, labelsToLookAt, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At, type BareRelease, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
-import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { labelNotLookedAt } from '@nexus/factory-domain/quality/final/tiles'
 import type { LabelWait } from '@nexus/factory-domain/quality/release/basket'
 import { SHIPPING_PACK, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -17,6 +18,8 @@ import { actorOf } from '../../../core/context'
 import { labelPrintGate } from '../../compliance/gates/at-steps'
 import { derivedId } from '../../inventory/unplanned/store'
 import { finalWorkOrder, inspectorOf, mayOn } from '../../quality/final/access'
+import { checklistAnswers } from '../../quality/final/inspections'
+import { holdOnLabels } from '../../quality/holds/checks'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, forWhomOf, pressPrinter } from './facts'
@@ -32,7 +35,8 @@ import { lockLabelCells, readCells, readHeader, readStyle, type LabelHeader, typ
  *   const { total } = await labelsOwedOn(db, { shipmentId })       the line another module calls before garments go on (`db`: the tenant's view)
  *
  * What a person does about it: the labels are printed now (printOwed), or they have one from elsewhere, with a reason (sayElsewhere, by who
- * may release; takeBackElsewhere undoes it). A garment with its own serial has no label from elsewhere: its label is printed again.
+ * may release; takeBackElsewhere undoes it). Garments that went without had no label to look at: once it is there, one press says that it is on
+ * and good (sayLookedAt; "from elsewhere" says it too). A garment with its own serial has no label from elsewhere: its label is printed again.
  */
 export interface OwedOn {
   readonly orderId?: string | undefined
@@ -66,12 +70,20 @@ export interface OwedLine {
   readonly printerFailed: boolean
   readonly serials: readonly { readonly id: string; readonly serial: string }[]
   readonly elsewhere: readonly FromElsewhere[]
+  /** Garments of the size that were released without their label, have it now, and nobody looked at it yet. */
+  readonly toLook: number
+  /** What was said lately to be on and good, press by press. */
+  readonly looked: readonly { readonly at: string; readonly quantity: number }[]
 }
 
 /** The note of a release that says "the label is on the garment already"; what takes a note back, or goes with garments taken back: each once, found by its cause. */
 export const noteOfRelease = (releaseId: string): string => derivedId(`label-elsewhere|${releaseId}`)
 const takenBackId = (noteId: string): string => derivedId(`label-elsewhere-back|${noteId}`)
 const wentWithId = (reversalId: string, noteId: string): string => derivedId(`label-elsewhere-reversal|${reversalId}|${noteId}`)
+
+/** The entries that say a release's label was looked at, one after the other, each found by the release; and what takes one back, found by it. */
+const lookedId = (releaseId: string, turn: number): string => derivedId(`label-looked|${releaseId}|${turn}`)
+const lookedBackId = (lookId: string): string => derivedId(`label-looked-back|${lookId}`)
 
 /** A shipment whose garments are not in the house: brought back by the carrier and received, they are here again (as shipping/cells counts them). */
 const GONE = { status: { in: ['SHIPPED', 'DELIVERED', 'RETURNED'] }, NOT: { status: 'RETURNED', carrierReturnReceivedAt: { not: null } } } satisfies Prisma.ShipmentWhereInput
@@ -97,7 +109,7 @@ async function standOf(db: Reader, cellIds: readonly string[], gone: ReadonlyMap
       const sum = (events: readonly At[]) => events.reduce((total, event) => total + event.quantity, 0)
       const net = sum(released)
       const labelled = labelledReleased(tally, released)
-      return [id, { ...owedWhere({ released: net, labelled, gone: sum(left), leftBare: leftBare({ tally, released, left }) }), unlabelled: labelsOwed(net, labelled), printerFailed: openFailures(tally).length > 0 }]
+      return [id, { tally, ...owedWhere({ released: net, labelled, gone: sum(left), leftBare: leftBare({ tally, released, left }) }), unlabelled: labelsOwed(net, labelled), printerFailed: openFailures(tally).length > 0 }]
     }),
   )
 }
@@ -163,6 +175,40 @@ async function elsewhereNotes(db: Reader, cellIds: readonly string[], since: Rea
   return out
 }
 
+interface Look extends BareRelease {
+  /** The id of its next entry. */
+  readonly next: string
+  /** Looked at: the entry that says so, and when. */
+  readonly said: { readonly id: string; readonly at: Date } | null
+}
+/** Of BATCH cells: the releases that went without their label, the oldest first, and what was said of it since. */
+async function looksOf(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>): Promise<Map<string, Look[]>> {
+  const ids = [...cellIds]
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: ids } }, select: { id: true, workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true } }, inspection: { select: { checklist: true } } }, orderBy: [{ releasedAt: 'asc' }, { id: 'asc' }] })
+  const entries = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, kind: { in: ['LOOKED', 'ELSEWHERE', 'MISSING'] } }, select: { id: true, kind: true, workOrderSizeId: true, createdAt: true } })
+  const said = new Map(entries.filter((row) => row.kind === 'LOOKED').map((row) => [row.id, row.createdAt]))
+  const missing = new Set(entries.filter((row) => row.kind === 'MISSING').map((row) => row.id))
+  // What was looked at in one press with "from elsewhere" goes with that word: taken back, the label is not there.
+  const gone = new Set(entries.filter((row) => row.kind === 'ELSEWHERE' && missing.has(takenBackId(row.id))).map((row) => `${row.workOrderSizeId}|${row.createdAt.getTime()}`))
+  const out = new Map<string, Look[]>(ids.map((id) => [id, []]))
+  for (const release of releases) {
+    if (release.releasedAt < (since.get(release.workOrderSizeId) ?? release.releasedAt) || !labelNotLookedAt(checklistAnswers(release.inspection.checklist))) continue
+    let turn = 0
+    while (said.has(lookedId(release.id, turn))) turn += 1
+    const last = turn === 0 ? null : { id: lookedId(release.id, turn - 1), at: said.get(lookedId(release.id, turn - 1))! }
+    const stands = last !== null && !said.has(lookedBackId(last.id)) && !gone.has(`${release.workOrderSizeId}|${last.at.getTime()}`)
+    out.get(release.workOrderSizeId)!.push({ releaseId: release.id, basketId: release.bundleId, garments: release.quantity - release.reversals.reduce((sum, entry) => sum + entry.quantity, 0), looked: stands, next: lookedId(release.id, turn), said: stands ? last : null })
+  }
+  return out
+}
+/** Those of a cell that somebody can look at now. */
+function toLookAt(looks: readonly Look[], tally: LabelTally, unlabelled: number): Look[] {
+  const failed = openFailures(tally)
+  const own = (basketId: string) => tally.log.filter((entry) => entry.basketId === basketId).reduce((sum, entry) => sum + entry.quantity, 0) - failed.filter((job) => job.basketId === basketId).reduce((sum, job) => sum + job.quantity, 0)
+  const ready = labelsToLookAt({ releases: looks, unlabelled, hasOwn: (release) => release.basketId !== null && own(release.basketId) >= release.garments })
+  return looks.filter((look) => ready.some((one) => one.releaseId === look.releaseId))
+}
+
 /** The labels still to print of what is asked, and those that come from elsewhere. `db` reads the tenant (a floor role reads no shipment). */
 export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | null = null): Promise<{ readonly total: number; readonly lines: OwedLine[] }> {
   const asked = await askedCells(db, on, companyId)
@@ -176,6 +222,7 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
   const stands = await standOf(db, batch, await goneOf(db, batch))
   const since = await countedFrom(db, cellIds)
   const elsewhere = await elsewhereNotes(db, batch, since)
+  const looks = await looksOf(db, batch, since)
   const others = cells.filter((cell) => cell.workOrder.style.garmentTracking === 'SERIAL').map((cell) => cell.id)
   const without = others.length === 0 ? [] : await serialsWithout(db, others, since, on.shipmentId ? { shipmentLine: { shipmentId: on.shipmentId } } : on.bundleId ? { bundleId: on.bundleId } : {})
 
@@ -186,7 +233,7 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
     if (style.garmentTracking === 'SERIAL') {
       const own = without.filter((serial) => serial.workOrderSizeId === cell.id)
       const here = own.filter((serial) => serial.status !== 'SHIPPED' || on.shipmentId)
-      return { ...base, owed: here.length, left: own.filter((serial) => serial.status === 'SHIPPED').length, unlabelled: own.length, printerFailed: own.length > 0, serials: here.map(({ id, serial }) => ({ id, serial })), elsewhere: [] }
+      return { ...base, owed: here.length, left: own.filter((serial) => serial.status === 'SHIPPED').length, unlabelled: own.length, printerFailed: own.length > 0, serials: here.map(({ id, serial }) => ({ id, serial })), elsewhere: [], toLook: 0, looked: [] }
     }
     const stand = stands.get(cell.id)!
     return {
@@ -198,10 +245,19 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
       printerFailed: stand.printerFailed,
       serials: [],
       elsewhere: elsewhere.get(cell.id) ?? [],
+      ...looksSaid(looks.get(cell.id) ?? [], stand.tally, stand.unlabelled, on.bundleId ?? null),
     }
   })
-  const open = lines.filter((line) => line.owed > 0 || line.left > 0 || line.elsewhere.length > 0).sort((a, b) => a.workOrder.number.localeCompare(b.workOrder.number, undefined, { numeric: true }) || a.colourway.code.localeCompare(b.colourway.code) || a.size.localeCompare(b.size, undefined, { numeric: true }))
+  const open = lines.filter((line) => line.owed > 0 || line.left > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0).sort((a, b) => a.workOrder.number.localeCompare(b.workOrder.number, undefined, { numeric: true }) || a.colourway.code.localeCompare(b.colourway.code) || a.size.localeCompare(b.size, undefined, { numeric: true }))
   return { total: open.reduce((sum, line) => sum + line.owed, 0), lines: open }
+}
+
+/** Of a cell, or of one basket of it: how many are to be looked at, and what was said press by press. */
+function looksSaid(looks: readonly Look[], tally: LabelTally, unlabelled: number, basketId: string | null): Pick<OwedLine, 'toLook' | 'looked'> {
+  const of = (look: Look) => basketId === null || look.basketId === basketId
+  const said = new Map<number, number>()
+  for (const look of looks.filter(of)) if (look.said && look.garments > 0) said.set(look.said.at.getTime(), (said.get(look.said.at.getTime()) ?? 0) + look.garments)
+  return { toLook: toLookAt(looks, tally, unlabelled).filter(of).reduce((sum, look) => sum + look.garments, 0), looked: [...said].map(([at, quantity]) => ({ at: toUtcIso(new Date(at)), quantity })) }
 }
 
 // ---- the read of a page --------------------------------------------------------------------------------------------------------------
@@ -215,6 +271,9 @@ const mayPrint = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['
 const reaches = (context: ReturnType<typeof inspectorOf>, permission: Permission, workOrder: OwedLine['workOrder']): boolean =>
   (context.audience === 'office' || context.siteId === workOrder.siteId) && reachesWorkOrder(actorOf(context), permission, workOrder)
 
+/** Who looks at the garments, puts the labels on, or releases them. */
+const mayLook = (context: ReturnType<typeof inspectorOf>, workOrder: OwedLine['workOrder']): boolean => ([QUALITY_INSPECTIONS_RECORD, QUALITY_GARMENTS_RELEASE, PRODUCTION_SERIALS] as const).some((permission) => reaches(context, permission, workOrder))
+
 const LATELY_MS = 24 * 3_600_000
 
 /** GET /production/serials/owed. Without a subject: the company's (or the device's site's), and what was said to come from elsewhere today. */
@@ -223,16 +282,19 @@ export async function readLabelsOwed(caller: CommandCaller, on: OwedOn & { reado
   const subjects = [on.orderId, on.workOrderId, on.shipmentId, on.bundleId].filter(Boolean)
   if (subjects.length > 1) throw new ValidationError('Ask about one thing.', [{ path: 'querystring', message: 'One of orderId, workOrderId, shipmentId, bundleId.' }])
   const { lines } = await asTenantSystem(caller).withClient((db: Reader) => labelsOwedOn(db, on, on.companyId ?? null))
-  const seen = lines.filter(({ workOrder }) => READS.some((permission) => reaches(context, permission, workOrder)))
-  const shown = subjects.length > 0 ? seen : seen.map((line) => ({ ...line, left: 0, elsewhere: line.elsewhere.filter((note) => Date.parse(note.at) > now.getTime() - LATELY_MS) })).filter((line) => line.owed > 0 || line.elsewhere.length > 0)
+  const lately = ({ at }: { readonly at: string }) => Date.parse(at) > now.getTime() - LATELY_MS
+  // "On and good" is said for a day, with its way back; then the label is simply there.
+  const seen = lines.filter(({ workOrder }) => READS.some((permission) => reaches(context, permission, workOrder))).map((line) => ({ ...line, looked: line.looked.filter(lately) })).filter((line) => line.owed > 0 || line.left > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
+  const shown = subjects.length > 0 ? seen : seen.map((line) => ({ ...line, left: 0, elsewhere: line.elsewhere.filter(lately) })).filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
   return {
     total: shown.reduce((sum, line) => sum + line.owed, 0),
     lines: shown.map(({ workOrder, ...line }) => ({
       ...line,
       elsewhere: line.elsewhere.map(({ id, quantity, reason, at }) => ({ id, quantity, reason, at })),
       serials: [...line.serials],
+      looked: [...line.looked],
       workOrder: { id: workOrder.id, number: workOrder.number },
-      may: { print: mayPrint(context, workOrder), elsewhere: line.tracking === 'BATCH' && reaches(context, QUALITY_GARMENTS_RELEASE, workOrder) },
+      may: { print: mayPrint(context, workOrder), elsewhere: line.tracking === 'BATCH' && reaches(context, QUALITY_GARMENTS_RELEASE, workOrder), look: mayLook(context, workOrder) },
     })),
   }
 }
@@ -323,8 +385,8 @@ async function owedNow(db: Reader, cellIds: readonly string[], gone?: ReadonlyMa
 
 // ---- from elsewhere -------------------------------------------------------------------------------------------------------------------
 
-/** One note in the label log, inside the caller's command (the cell's labels locked): garments with a label from elsewhere, or labels on no garment. */
-export async function recordLabelNote(tools: CommandTools, header: LabelHeader, note: { readonly id: string; readonly kind: 'ELSEWHERE' | 'MISSING'; readonly cellId: string; readonly quantity: number; readonly reason: string; /** The basket it is said of; null: of the size. */ readonly bundleId: string | null }): Promise<void> {
+/** One note in the label log, inside the caller's command (the cell's labels locked): garments with a label from elsewhere, labels on no garment, or labels looked at. */
+export async function recordLabelNote(tools: CommandTools, header: LabelHeader, note: { readonly id: string; readonly kind: LabelNoteKind; readonly cellId: string; readonly quantity: number; readonly reason: string; /** The basket it is said of; null: of the size. */ readonly bundleId: string | null }): Promise<void> {
   await recordLabelLog(tools, {
     id: note.id,
     kind: note.kind,
@@ -359,6 +421,8 @@ export async function sayElsewhere(caller: CommandCaller, body: { readonly workO
     if (!stands || quantity > stands.count) throw nothingOwed(stands?.count ?? 0)
     const id = newId()
     await recordLabelNote(tools, header, { id, kind: 'ELSEWHERE', cellId: cell.id, quantity, reason: body.reason.trim(), bundleId: null })
+    // Who says that the label is there has it before them: it is on and good with the same press.
+    await noteLooks(tools, header, cell.id, (looks) => { let left = quantity; return looks.filter((look) => (look.garments <= left ? ((left -= look.garments), true) : false)) })
     return { id, quantity }
   })
   return result
@@ -395,4 +459,59 @@ export async function takeBackWithGarments(tools: CommandTools, header: LabelHea
   for (const note of notesTakenBack(notes.map((one) => ({ ...one, by: byRelease.get(one.id) ?? ('CARD' as const) })), reversal.quantity)) {
     await recordLabelNote(tools, header, { id: wentWithId(reversal.id, note.id), kind: 'MISSING', cellId: reversal.cellId, quantity: note.quantity, reason: 'The garments were taken back after their release.', bundleId: notes.find((one) => one.id === note.id)?.bundleId ?? null })
   }
+}
+
+// ---- the label is on and good --------------------------------------------------------------------------------------------------------
+
+const IS_ON = 'The label is on the garment and good.'
+/** Inside the command, the cell's labels locked: the entries of the releases that can be looked at now (`chosen` of them); how many garments. */
+async function noteLooks(tools: CommandTools, header: LabelHeader, cellId: string, chosen: (looks: readonly Look[]) => readonly Look[] = (looks) => looks): Promise<number> {
+  const stand = (await standOf(tools.tx, [cellId], new Map())).get(cellId)!
+  const looks = chosen(toLookAt((await looksOf(tools.tx, [cellId], await countedFrom(tools.tx, [cellId]))).get(cellId)!, stand.tally, stand.unlabelled))
+  for (const look of looks) await recordLabelNote(tools, header, { id: look.next, kind: 'LOOKED', cellId, quantity: look.garments, reason: IS_ON, bundleId: look.basketId })
+  return looks.reduce((sum, look) => sum + look.garments, 0)
+}
+/** What was said at that moment is taken back: those labels are looked at again. */
+async function takeBackLooks(tools: CommandTools, header: LabelHeader, cellId: string, at: number): Promise<number> {
+  const looks = (await looksOf(tools.tx, [cellId], await countedFrom(tools.tx, [cellId]))).get(cellId)!.filter((look) => look.said?.at.getTime() === at && look.garments > 0)
+  for (const look of looks) await recordLabelNote(tools, header, { id: lookedBackId(look.said!.id), kind: 'LOOKED', cellId, quantity: look.garments, reason: 'Taken back: the label is looked at again.', bundleId: look.basketId })
+  return looks.reduce((sum, look) => sum + look.garments, 0)
+}
+/** Quality holds the order: nothing is said of its labels until the hold is lifted (the log's own rule). */
+async function notHeld(tools: CommandTools, workOrderId: string): Promise<void> {
+  const held = await holdOnLabels(tools.tx, tools.context, { workOrderId })
+  if (held) throw new DomainError('conflict', held, [{ path: 'refusal/WORK_ORDER_NOT_OPEN', message: held }])
+}
+
+async function lookCell(caller: CommandCaller, cellId: string): Promise<LabelHeader> {
+  const cell = isUuid(cellId) ? await caller.withClient((db: Reader) => db.workOrderSize.findUnique({ where: { id: cellId }, select: { workOrderId: true } })) : null
+  const header = cell && (await caller.withClient((db: Reader) => readHeader(db, cell.workOrderId)))
+  if (!header || !mayLook(inspectorOf(caller), header)) throw new NotFoundError('Work order not found.')
+  return header
+}
+
+/** "The label is on and good": one press for every garment of the size that went without its label and has it now. No code: it is a look, as a tick is. */
+export async function sayLookedAt(caller: CommandCaller, body: { readonly workOrderSizeId: string }, idempotencyKey?: string) {
+  const header = await lookCell(caller, body.workOrderSizeId)
+  const { result } = await command(caller, { name: 'production.labelLookedAt', idempotencyKey, input: { ...body } }, async (tools) => {
+    await lockCells(tools, header, [body.workOrderSizeId])
+    await notHeld(tools, header.id)
+    const quantity = await noteLooks(tools, header, body.workOrderSizeId)
+    if (quantity === 0) throw new ConflictError('No label of this size is to be looked at now.')
+    return { quantity, at: toUtcIso(tools.now) }
+  })
+  return result
+}
+
+/** The undo of it, for what was said at that moment. */
+export async function takeBackLookedAt(caller: CommandCaller, body: { readonly workOrderSizeId: string; readonly at: string }, idempotencyKey?: string) {
+  const header = await lookCell(caller, body.workOrderSizeId)
+  const { result } = await command(caller, { name: 'production.labelLookedAtUndo', idempotencyKey, input: { ...body } }, async (tools) => {
+    await lockCells(tools, header, [body.workOrderSizeId])
+    await notHeld(tools, header.id)
+    const quantity = await takeBackLooks(tools, header, body.workOrderSizeId, Date.parse(body.at))
+    tools.audit({ recordType: 'WorkOrder', recordId: header.id, companyId: header.companyId, siteId: header.siteId, after: { labelLookedAtUndone: { workOrderSizeId: body.workOrderSizeId, at: body.at, quantity } } })
+    return { quantity }
+  })
+  return result
 }

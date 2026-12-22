@@ -1,6 +1,8 @@
 {
   "title": "Labels still to print",
   "titleNone": "Labels from elsewhere",
+  "titleLook": "Labels to look at",
+  "titleLooked": "Labels looked at",
   "busy": "Wait: the last press is not finished.",
   "owed_one": "{count} garment was released without a label.",
   "owed_other": "{count} garments were released without a label.",
@@ -8,6 +10,12 @@
   "printerFailed_other": "The printer did not print all of them.",
   "left_one": "{count} garment left without a label.",
   "left_other": "{count} garments left without a label.",
+  "toLook_one": "{count} garment was checked before its label was there.",
+  "toLook_other": "{count} garments were checked before their labels were there.",
+  "look_one": "The label is on and good",
+  "look_other": "The labels are on and good",
+  "looked_one": "{count} label is on the garment and good.",
+  "looked_other": "{count} labels are on the garments and good.",
   "print_one": "Print the label",
   "print_other": "Print the {count} labels",
   "printAll": "Print all {count} labels",
@@ -28,7 +36,8 @@
     "printed_other": "{count} labels are on their way to the printer.",
     "elsewhere_one": "{count} garment has a label from elsewhere.",
     "elsewhere_other": "{count} garments have a label from elsewhere.",
-    "takenBack": "Taken back: the label is still to print."
+    "takenBack": "Taken back: the label is still to print.",
+    "lookedBack": "Taken back: the label is still to look at."
   },
   "problem": {
     "failed": "No answer came. Try again.",

@@ -71,7 +71,8 @@
     "ARMOUR": "Armour",
     "isDone": "Looked at, good.",
     "isOpen": "Not looked at yet.",
-    "isWrong": "Not good."
+    "isWrong": "Not good.",
+    "toCome": "Not on this garment: its label is still to come. You are asked when it is there."
   },
   "point": {
     "EN17092_CLASS_LABEL": "EN 17092 class",

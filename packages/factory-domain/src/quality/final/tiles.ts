@@ -34,6 +34,9 @@ export const CHECK_TILES: readonly PointTile[] = Object.freeze([
   { code: 'ARMOUR', words: { en: 'Armour', it: 'Protezioni', ur: 'آرمر' }, points: codesOf('ARMOUR') },
 ])
 
+/** The points that stand on the garment label: nobody can look at them while the garment has none. */
+export const LABEL_POINTS: readonly ChecklistCode[] = Object.freeze(codesOf('LABELS'))
+
 export const PACKING_TILES: readonly PointTile[] = Object.freeze([
   { code: 'HANGTAGS', words: { en: 'Hang tag', it: 'Cartellino', ur: 'ہینگ ٹیگ' }, points: ['HANGTAGS'] },
   { code: 'USER_INFORMATION', words: { en: 'Paper for the user', it: 'Foglio per chi la usa', ur: 'صارف کا پرچہ' }, points: ['USER_INFORMATION'] },
@@ -136,6 +139,14 @@ export function pointsTicked(tiles: readonly TileStep[], ticks: readonly TileTic
 }
 
 /** The tile is done: every one of its points is among the points answered. */
+/**
+ * A garment that is checked before its label is on it: the label's points are "not on this garment" by themselves, never "good", whatever was
+ * ticked. They are asked when the label is there (production/serials/owed: "The label is on and good").
+ */
+export const labelStillToCome = (answered: PointAnswers): PointAnswers => new Map([...answered, ...LABEL_POINTS.map((code) => [code, null] as const)])
+/** The signed check of such a garment: nobody looked at any point of its label. */
+export const labelNotLookedAt = (checklist: readonly { readonly code: string; readonly ok: boolean | null }[]): boolean => LABEL_POINTS.every((code) => checklist.some((answer) => answer.code === code && answer.ok === null))
+
 export const tileDone = (tile: TileStep, answered: PointAnswers): boolean => (tile.points ?? []).length > 0 && tile.points!.every((point) => answered.has(point))
 
 /** The step is done: a tile by its points, another step by the tick that stands (a photo step by its photo). */

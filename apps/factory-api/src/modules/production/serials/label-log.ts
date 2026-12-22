@@ -152,7 +152,7 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
   const since = await countedFrom(db, ids)
   const counts = (cellId: string, at: Date) => at >= (since.get(cellId) ?? at)
   const then = await labelledUntil(db, since)
-  const log = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, bundleId: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
+  const log = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, kind: { not: 'LOOKED' } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, bundleId: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
   const noted = new Set(log.filter((row) => row.kind === 'MISSING').map((row) => row.id))
   const basketOfJob = new Map(log.map((row) => [jobOfEntry(row.id), row.bundleId]))
   const jobs = (await db.printJob.findMany({ where: { ...CELL_JOBS, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true, status: true, reprints: { where: { status: { not: 'FAILED' } }, select: { id: true }, take: 1 } } })).filter((job) => counts(job.recordId, job.createdAt))

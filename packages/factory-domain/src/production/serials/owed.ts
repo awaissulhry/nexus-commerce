@@ -10,7 +10,7 @@ import { LABEL_REASONS } from '../../quality/release/basket'
  *              that was printed for a basket counts once that basket is released (onReleased)
  *   owed       what is released (less what was taken back) and has none
  */
-export const LABEL_NOTE_KINDS = ['ELSEWHERE', 'MISSING'] as const
+export const LABEL_NOTE_KINDS = ['ELSEWHERE', 'MISSING', 'LOOKED'] as const
 export type LabelNoteKind = (typeof LABEL_NOTE_KINDS)[number]
 
 export interface At {
@@ -176,8 +176,35 @@ export function notesTakenBack(notes: readonly { readonly id: string; readonly q
   })
 }
 
+/** Garments that were released before their label was on them, so nobody looked at it (quality/final/tiles labelNotLookedAt). */
+export interface BareRelease {
+  readonly releaseId: string
+  readonly basketId: string | null
+  /** Less what was taken back. */
+  readonly garments: number
+  /** Somebody said since that the label is on and good. */
+  readonly looked: boolean
+}
+/**
+ * The releases whose label is there now and still to be looked at. A basket is looked at whole: while one of its garments is owed a label
+ * nobody is asked. The labels name no garment, so of a size with labels missing it is asked for as many as must have theirs, those whose own
+ * basket has them first. `releases`: the oldest first.
+ */
+export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Without a label, here or gone. */ readonly unlabelled: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
+  const open = cell.releases.filter((release) => !release.looked && release.garments > 0)
+  let there = open.reduce((sum, release) => sum + release.garments, 0) - cell.unlabelled
+  return [...open.filter(cell.hasOwn), ...open.filter((release) => !cell.hasOwn(release))].filter((release) => {
+    if (release.garments > there) return false
+    there -= release.garments
+    return true
+  })
+}
+
 /** The reason that says the label is on the garment already: those garments need none. Every other reason leaves it owed. */
 export const saysItIsOnIt = (reason: string | null | undefined): boolean => LABEL_REASONS.find(({ code }) => code === 'ON_IT')!.words.en === reason?.trim()
+
+/** The check asks nothing of a label that is not there: none can be printed now, and nobody said that it is on the garment already. */
+export const asksNoLabelPoints = (waits: readonly { readonly toCome?: boolean | undefined }[], reason: string | null | undefined): boolean => waits.some((wait) => wait.toCome === true) && !saysItIsOnIt(reason)
 
 /** The words one tap gives for "it has one from elsewhere" (or a person's own). The record keeps the English ones; a screen shows its reader's. */
 export const ELSEWHERE_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([

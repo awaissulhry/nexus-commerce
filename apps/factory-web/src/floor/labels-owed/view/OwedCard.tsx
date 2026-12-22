@@ -47,10 +47,15 @@ export type OwedCardAction =
   | { readonly type: 'pin'; readonly pin: string }
   | { readonly type: 'close' }
   | { readonly type: 'undo'; readonly noteId: string }
+  /** "The label is on and good": one tap, and its undo. */
+  | { readonly type: 'look'; readonly line: OwedLine }
+  | { readonly type: 'lookBack'; readonly line: OwedLine; readonly at: string }
+
+const nameOf = (line: OwedLine): string => `${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`
 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT(FLOOR_OWED_NS)
-  const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0)
+  const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
   if (lines.length === 0 && !model.said) return null
   const held = model.busy ? t('busy') : null
   return (
@@ -65,7 +70,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                   <Tag aria-hidden="true" /> {t('owed', { count: line.owed })}
                 </b>
                 <span className="fw-fo-sub">
-                  <bdi>{`${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`}</bdi>
+                  <bdi>{nameOf(line)}</bdi>
                 </span>
                 {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed', { count: line.owed })}</span> : null}
                 {wait ? (
@@ -86,6 +91,33 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                 {!line.may.print && !line.may.elsewhere ? <span className="fw-fo-sub">{t('ask')}</span> : null}
               </>
             ) : null}
+            {line.toLook > 0 ? (
+              <>
+                <b className="fw-fo-title">
+                  <Tag aria-hidden="true" /> {t('toLook', { count: line.toLook })}
+                </b>
+                {line.owed > 0 ? null : (
+                  <span className="fw-fo-sub">
+                    <bdi>{nameOf(line)}</bdi>
+                  </span>
+                )}
+                {line.may.look ? (
+                  <FloorButton size="lg" variant="success" block icon={<Check />} heldReason={held} onClick={() => onAction({ type: 'look', line })}>
+                    {t('look', { count: line.toLook })}
+                  </FloorButton>
+                ) : null}
+              </>
+            ) : null}
+            {line.looked.map((look) => (
+              <div key={look.at} className="fw-fo-note">
+                <span className="fw-fo-sub">{t('looked', { count: look.quantity })}</span>
+                {line.may.look ? (
+                  <FloorButton size="md" variant="secondary" icon={<Undo2 className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'lookBack', line, at: look.at })}>
+                    {t('undo')}
+                  </FloorButton>
+                ) : null}
+              </div>
+            ))}
             {line.elsewhere.map((note) => (
               <div key={note.id} className="fw-fo-note">
                 <span className="fw-fo-sub">{t('from', { count: note.quantity, reason: elsewhereWords(note.reason, model.language) })}</span>

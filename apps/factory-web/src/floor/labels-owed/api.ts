@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../lib/api/client'
-import { labelsOwedSchema, owedPrintedSchema, type LabelsOwedRead, type OwedPrinted, type OwedSubject } from '../../record-panels/labels-owed/api'
+import { labelsOwedSchema, lookedSchema, owedPrintedSchema, type LabelsOwedRead, type OwedPrinted, type OwedSubject } from '../../record-panels/labels-owed/api'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
 
 /** Labels still to print, on the phone and the tablet: the same read and the same acts as the office's card (record-panels/labels-owed). */
@@ -12,3 +12,7 @@ export const sayElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: s
   floorWrite(api, 'POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
 
 export const undoElsewhere = (api: ApiClient, noteId: string, idempotencyKey: string): Promise<TaskOutcome<{ quantity: number }>> => floorWrite(api, 'POST', `/production/serials/owed/elsewhere/${seg(noteId)}/undo`, { schema: z.object({ quantity: z.number() }), idempotencyKey })
+
+export const sayLooked = (api: ApiClient, workOrderSizeId: string, idempotencyKey: string): Promise<TaskOutcome<{ quantity: number; at: string }>> => floorWrite(api, 'POST', '/production/serials/owed/looked', { body: { workOrderSizeId }, schema: lookedSchema, idempotencyKey })
+
+export const undoLooked = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly at: string }, idempotencyKey: string): Promise<TaskOutcome<{ quantity: number }>> => floorWrite(api, 'POST', '/production/serials/owed/looked/undo', { body, schema: z.object({ quantity: z.number() }), idempotencyKey })

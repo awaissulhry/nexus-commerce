@@ -71,7 +71,8 @@
     "ARMOUR": "Protezioni",
     "isDone": "Guardato, va bene.",
     "isOpen": "Non ancora guardato.",
-    "isWrong": "Non va bene."
+    "isWrong": "Non va bene.",
+    "toCome": "Non è su questo capo: l'etichetta deve ancora arrivare. Ti viene chiesto quando c'è."
   },
   "point": {
     "EN17092_CLASS_LABEL": "classe EN 17092",

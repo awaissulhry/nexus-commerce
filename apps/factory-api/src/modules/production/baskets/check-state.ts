@@ -84,6 +84,9 @@ export const paperLanguagesOf = (code: ReleaseWait['code'], gate: Pick<CellGate,
 export const lacksOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): { paper: Paper; languages: string[] }[] =>
   papersOf(code, gate).map((paper) => ({ paper, languages: [...new Set(gate.facts.documents.filter((document) => document.code === paper).flatMap((document) => document.languages ?? []))] }))
 
+/** The label of these garments is still to come: a style with a serial for each garment is not released without it. */
+export const labelToCome = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): boolean => code === 'LABELS' && gate.facts.tracking === 'BATCH'
+
 /** A wait with, for a label, why none can be printed. */
 type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: LabelRefusal['why'] }
 
@@ -95,6 +98,7 @@ const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wai
   mine: clearsIt(context, wait.code, header),
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),
+  toCome: labelToCome(wait.code, gate),
   languages: paperLanguagesOf(wait.code, gate),
   lacks: lacksOf(wait.code, gate),
   pass: waitPassedBy(wait.code, gate.facts.tracking, wait.label),

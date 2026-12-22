@@ -9,7 +9,7 @@ import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
-import { printLabelsOwed, readLabelsOwed, sayFromElsewhere, takeBackElsewhere, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
+import { printLabelsOwed, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
 
@@ -114,8 +114,24 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       await changed()
     })
 
+  const look = (line: OwedLine) =>
+    act(`${line.workOrderSizeId}.look`, async (key) => {
+      const { workOrderSizeId } = line
+      const { quantity, at } = await sayLookedAt(api, workOrderSizeId, key)
+      doneWithUndo({ message: t('looked', { count: quantity }), undo: async (undoKey) => void (await takeBackLookedAt(api, { workOrderSizeId, at }, undoKey)), onAnswer: () => void changed() })
+      await changed()
+    })
+
   const onAction = (action: LabelsOwedAction) => {
     switch (action.type) {
+      case 'look':
+        return void look(action.line)
+      case 'lookBack':
+        return void act(`${action.line.workOrderSizeId}.lookBack`, async (key) => {
+          await takeBackLookedAt(api, { workOrderSizeId: action.line.workOrderSizeId, at: action.at }, key)
+          toast(t('said.lookedBack'), 'success')
+          await changed()
+        })
       case 'print':
         return void print(action.line.workOrderSizeId, [action.line.workOrder.id], action.line)
       case 'printAll':

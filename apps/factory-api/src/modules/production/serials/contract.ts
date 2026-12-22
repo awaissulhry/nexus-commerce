@@ -195,7 +195,10 @@ export const labelsOwedContract = defineContract({
           serials: z.array(output({ id: id(), serial: z.string() })),
           /** "It has one from elsewhere": how many, why, when. */
           elsewhere: z.array(output({ id: id(), quantity: z.number().int(), reason: z.string(), at: instant() })),
-          may: output({ print: z.boolean(), elsewhere: z.boolean() }),
+          /** Went without their label, have it now, and nobody looked at it yet; and what was said of it today. */
+          toLook: z.number().int(),
+          looked: z.array(output({ at: instant(), quantity: z.number().int() })),
+          may: output({ print: z.boolean(), elsewhere: z.boolean(), look: z.boolean() }),
         }),
       ),
     }),
@@ -216,6 +219,14 @@ export const printOwedContract = defineContract({
 export const elsewhereContract = defineContract({
   body: input({ workOrderSizeId: id(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
   response: { 201: output({ id: id(), quantity: z.number().int() }) },
+})
+export const lookedContract = defineContract({
+  body: input({ workOrderSizeId: id() }),
+  response: { 200: output({ quantity: z.number().int(), at: instant() }) },
+})
+export const lookedUndoContract = defineContract({
+  body: input({ workOrderSizeId: id(), at: instant() }),
+  response: { 200: output({ quantity: z.number().int() }) },
 })
 export const elsewhereUndoContract = defineContract({
   params: input({ noteId: id() }),

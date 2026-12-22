@@ -16,6 +16,10 @@ export const printable = (lines: readonly OwedLine[]): { readonly count: number;
   return { count: own.reduce((sum, line) => sum + line.owed, 0), workOrders: [...new Set(own.map((line) => line.workOrder.id))] }
 }
 
+/** What the card is about: labels to print, labels to look at, or only what was said of them. */
+export const titleOf = (lines: readonly OwedLine[]): 'title' | 'titleLook' | 'titleNone' | 'titleLooked' =>
+  lines.some((line) => line.owed > 0) ? 'title' : lines.some((line) => line.toLook > 0) ? 'titleLook' : lines.some((line) => line.elsewhere.length > 0 || line.left > 0) ? 'titleNone' : 'titleLooked'
+
 export const reasonHeld = (reason: string): boolean => reason.trim().length < REASON_MIN || reason.trim().length > REASON_MAX
 
 /** Of how many garments "from elsewhere" is said first: those still here, else those that left. */

@@ -102,6 +102,8 @@ const waitSchema = z.object({
   lacks: z.array(z.object({ paper: z.string(), languages: z.array(z.string()) })).optional(),
   /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
   pass: z.string().nullable().optional(),
+  /** The garments have no label now: its points are asked when it is there. */
+  toCome: z.boolean().optional(),
   /** Why no label can be printed. */
   label: z.string().nullable().optional(),
   labelWhy: labelWhySchema.nullable().optional(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -153,5 +153,31 @@ describe('labels still to print', () => {
     expect(saysItIsOnIt('The label is on the garment already.')).toBe(true)
     expect([elsewhereWords('It was sewn in before.', 'it'), elsewhereWords('The label is on the garment already.', 'it'), elsewhereWords('From the old stock', 'it')]).toEqual(['È stata cucita prima.', "L'etichetta è già sul capo.", 'From the old stock'])
     for (const reason of ['The label goes on before it leaves.', 'No printer today', '', null, undefined]) expect(saysItIsOnIt(reason)).toBe(false)
+  })
+})
+
+describe('labels to look at', () => {
+  const release = (releaseId: string, garments: number, looked = false) => ({ releaseId, basketId: `basket-${releaseId}`, garments, looked })
+  const ids = (releases: readonly { readonly releaseId: string }[]) => releases.map((one) => one.releaseId)
+  const nobodys = () => false
+
+  it('a basket is looked at whole, once every one of its garments has a label', () => {
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 3, hasOwn: nobodys }))).toEqual([])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 1, hasOwn: nobodys }))).toEqual([])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3)], unlabelled: 0, hasOwn: nobodys }))).toEqual(['a'])
+    expect(ids(labelsToLookAt({ releases: [release('a', 3, true), release('b', 0)], unlabelled: 0, hasOwn: nobodys }))).toEqual([])
+  })
+
+  it('of two baskets with one label missing it is asked of the one that has its own', () => {
+    const releases = [release('a', 1), release('b', 1)]
+    expect(ids(labelsToLookAt({ releases, unlabelled: 1, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b'])
+    expect(ids(labelsToLookAt({ releases, unlabelled: 0, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b', 'a'])
+  })
+
+  it('the check asks nothing of a label that is still to come, unless somebody says that it is on the garment already', () => {
+    expect(asksNoLabelPoints([{ toCome: true }], '')).toBe(true)
+    expect(asksNoLabelPoints([{ toCome: true }], 'The label goes on before it leaves.')).toBe(true)
+    expect(asksNoLabelPoints([{ toCome: true }], 'The label is on the garment already.')).toBe(false)
+    expect(asksNoLabelPoints([{ toCome: false }, {}], null)).toBe(false)
   })
 })

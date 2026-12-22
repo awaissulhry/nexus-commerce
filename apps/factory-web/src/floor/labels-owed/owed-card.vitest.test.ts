@@ -32,7 +32,9 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   unlabelled: 2,
   printerFailed: false,
   elsewhere: [],
-  may: { print: true, elsewhere: true },
+  toLook: 0,
+  looked: [],
+  may: { print: true, elsewhere: true, look: true },
   ...extra,
 })
 const card = (lines: OwedLine[], extra: Partial<OwedCardModel> = {}, locale: (typeof LOCALES)[number] = 'en') =>
@@ -53,7 +55,7 @@ describe('labels still to print, on the floor', () => {
   })
 
   it('who may do neither reads whom to ask, and that the packing goes on; there is no button that would say no', () => {
-    const html = card([line({ may: { print: false, elsewhere: false } })])
+    const html = card([line({ may: { print: false, elsewhere: false, look: false } })])
     expect(html).not.toContain('<button')
     expect(html).toContain('You can go on packing.')
   })
@@ -72,7 +74,18 @@ describe('labels still to print, on the floor', () => {
     expect(card([noted])).toContain('2 garments have a label from elsewhere: It was sewn in before.')
     expect(card([noted], {}, 'ur')).toContain(ELSEWHERE_REASONS[0]!.words.ur)
     expect(card([noted])).toContain('Undo')
-    expect(card([{ ...noted, may: { print: true, elsewhere: false } }])).not.toContain('Undo')
+    expect(card([{ ...noted, may: { print: true, elsewhere: false, look: true } }])).not.toContain('Undo')
+  })
+
+  it('a label that came after the check: put it on, then one tap says that it is on and good; the tap can be taken back', () => {
+    const later = line({ owed: 0, unlabelled: 0, toLook: 1 })
+    for (const words of ['1 garment: put its label on', 'Seed suit · Black 50', 'The label is on and good']) expect(card([later])).toContain(words)
+    expect(card([later]).match(/<button/g)).toHaveLength(1)
+    expect(card([{ ...later, may: { print: false, elsewhere: false, look: false } }])).not.toContain('<button')
+    const said = line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 2 }] })
+    expect(card([said])).toContain('2 labels are on and good.')
+    expect(card([said])).toContain('Undo')
+    for (const locale of LOCALES) expect(card([later, said], {}, locale), locale).not.toMatch(/look_|looked_|toLook|\{\w+\}/)
   })
 
   it('the answer of a press is said on the card', () => {

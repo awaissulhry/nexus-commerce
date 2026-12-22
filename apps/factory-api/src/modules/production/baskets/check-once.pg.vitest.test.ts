@@ -1350,6 +1350,36 @@ describe('a label is on the basket it was printed for', () => {
     expect((await owedOf({ workOrderId: WO.ahead.id })).total).toBe(0)
   })
 
+  it('nobody looked at a label that was not there: its points are "not on this garment", and one press says later that it is on and good', async () => {
+    const pointsOf = async (basket: Json) => {
+      const [check] = await admin<{ checklist: Json }>('SELECT i.checklist FROM "Inspection" i WHERE i."bundleId" = $1 ORDER BY i."createdAt" DESC LIMIT 1', [basket.id])
+      return Object.fromEntries((Array.isArray(check!.checklist) ? check!.checklist : check!.checklist.answers).map((answer: Json) => [answer.code, answer.ok]))
+    }
+    // Every tile was ticked "good" at both; the first one had no label then.
+    expect(await pointsOf(bare)).toMatchObject({ CE_MARK: null, SIZE_LABEL: null, CARE_LABEL: null, ZIPS: true, ARMOUR_FITTED: true })
+    expect(await pointsOf(ahead)).toMatchObject({ CE_MARK: true, SIZE_LABEL: true, ZIPS: true })
+    // Its label is printed now: this one is to be looked at, the other one was.
+    const cell = { workOrderSizeId: cellOf('ahead') }
+    const lineOf = async (on: Json = { workOrderId: WO.ahead.id }) => (await owedOf(on)).lines.find((line: Json) => line.workOrderSizeId === cell.workOrderSizeId) as Json | undefined
+    expect(await lineOf()).toMatchObject({ owed: 0, toLook: 1, looked: [], may: { look: true } })
+    expect([(await lineOf({ bundleId: bare.id }))?.toLook, await lineOf({ bundleId: ahead.id })]).toEqual([1, undefined])
+    const said = await as(inspector1.browser, 'POST', '/production/serials/owed/looked', cell, 200)
+    expect(said).toMatchObject({ quantity: 1 })
+    expect(await lineOf()).toMatchObject({ toLook: 0, looked: [{ at: said.at, quantity: 1 }] })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', cell, 409)
+    // Taken back, and said again at the bench: no code is asked for a look.
+    expect(await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { ...cell, at: said.at }, 200)).toEqual({ quantity: 1 })
+    expect(await lineOf()).toMatchObject({ toLook: 1, looked: [] })
+    expect(await as(bench, 'POST', '/production/serials/owed/looked', cell, 200, freshKey())).toMatchObject({ quantity: 1 })
+    // While quality holds the order nothing is said of its labels.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'IN_PROGRESS', "holdReason" = 'Seed hold', "heldAt" = now() WHERE id = '${WO.ahead.id}'; COMMIT;`)
+    const [now] = (await lineOf())!.looked as Json[]
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { ...cell, at: now!.at }, 409)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = '${WO.ahead.id}'; COMMIT;`)
+    // It counts no label: nothing is owed more or less.
+    expect((await owedOf({ workOrderId: WO.ahead.id })).total).toBe(0)
+  })
+
   it('the database takes no basket of another size', async () => {
     const other = BASKETS.ahead.find((basket) => basket.size === '52')!
     await expect(admin(row('Made up', other.id, cellOf('ahead')))).rejects.toThrow(/of another size/)

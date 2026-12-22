@@ -19,7 +19,10 @@ const lineSchema = z.object({
   unlabelled: z.number(),
   printerFailed: z.boolean(),
   elsewhere: z.array(z.object({ id: z.string(), quantity: z.number(), reason: z.string(), at: z.string() })),
-  may: z.object({ print: z.boolean(), elsewhere: z.boolean() }),
+  /** Went without their label, have it now, and nobody looked at it yet; and what was said of it today, press by press. */
+  toLook: z.number(),
+  looked: z.array(z.object({ at: z.string(), quantity: z.number() })),
+  may: z.object({ print: z.boolean(), elsewhere: z.boolean(), look: z.boolean() }),
 })
 export type OwedLine = z.infer<typeof lineSchema>
 export const labelsOwedSchema = z.object({ total: z.number(), lines: z.array(lineSchema) })
@@ -49,5 +52,11 @@ export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: st
 
 export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
   api.request('POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
+
+/** "The label is on and good", for every garment of the size that went without it. */
+export const lookedSchema = z.object({ quantity: z.number(), at: z.string() })
+export const sayLookedAt = (api: ApiClient, workOrderSizeId: string, idempotencyKey: string): Promise<{ quantity: number; at: string }> => api.request('POST', '/production/serials/owed/looked', { body: { workOrderSizeId }, schema: lookedSchema, idempotencyKey })
+export const takeBackLookedAt = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly at: string }, idempotencyKey: string): Promise<{ quantity: number }> =>
+  api.request('POST', '/production/serials/owed/looked/undo', { body, schema: z.object({ quantity: z.number() }), idempotencyKey })
 
 export const takeBackElsewhere = (api: ApiClient, noteId: string, idempotencyKey: string): Promise<{ quantity: number }> => api.request('POST', `/production/serials/owed/elsewhere/${encodeURIComponent(noteId)}/undo`, { schema: z.object({ quantity: z.number() }), idempotencyKey })

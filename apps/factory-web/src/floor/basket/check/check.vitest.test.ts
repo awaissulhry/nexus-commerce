@@ -15,7 +15,7 @@ import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { refusalWordsOf } from '../refusal'
 import { runReleaseUndo } from '../undo/release'
 import { AheadCard, CheckCard } from './CheckCard'
-import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
+import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords, withoutItsLabel } from './model'
 import { SizeChip } from './SizeChip'
 
 /**
@@ -218,6 +218,25 @@ describe('"Passed and release"', () => {
       { path: '/production/baskets/bnd-1/release/undo', body: { clientEventId: 'undo-0001', releaseId: 'rel-1' } },
       { path: '/production/baskets/bnd-1/release/undo', body: { clientEventId: 'undo-0002', releaseId: 'rel-1' } },
     ])
+  })
+})
+
+describe('the tiles while the garment has no label', () => {
+  const tile = (code: string, points: readonly string[], done = false) => ({ code, words: code, required: true, photo: false, done, points: points.map((point) => ({ code: point, answer: done ? ('GOOD' as const) : null })) })
+  const steps = [tile('ZIPS', ['ZIPS', 'REFLECTIVES'], true), tile('LABELS', ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'])]
+  const check: BasketCheck = { ...TILES, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [{ code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_PRINTER', toCome: true }] } }
+
+  it('the label asks nothing and holds nothing: its label is still to come', () => {
+    const shown = withoutItsLabel(steps, check, null)
+    expect(shown[0]).toBe(steps[0])
+    expect(shown[1]).toMatchObject({ done: true, toCome: true })
+    expect(shown[1]!.points!.every((point) => point.answer === 'NOT_ON_IT')).toBe(true)
+    expect(withoutItsLabel(steps, check, 'The label goes on before it leaves.')[1]).toMatchObject({ toCome: true })
+  })
+
+  it('on the garment already, or with a label that prints, it is looked at like every other tile', () => {
+    expect(withoutItsLabel(steps, check, 'The label is on the garment already.')).toBe(steps)
+    expect(withoutItsLabel(steps, { ...check, rights: { ...check.rights!, waits: [] } }, null)).toBe(steps)
   })
 })
 
