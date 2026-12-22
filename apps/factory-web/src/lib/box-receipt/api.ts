@@ -13,7 +13,7 @@ const refusal = z.enum(BOX_REFUSALS).nullable()
 export const boxSchema = z.object({
   parcelId: z.string(),
   seq: z.number(),
-  /** The code printed on the box (absent: a server before it). */
+  /** The code printed on the box: the office's list only (the brand's reads never carry the office's number). */
   code: z.string().optional(),
   pieces: z.number(),
   contents: z.array(

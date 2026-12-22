@@ -14,8 +14,6 @@ export const boxView = output({
   parcelId: id(),
   /** "Box 2" of `boxes.length`. */
   seq: z.number().int(),
-  /** The code printed on the box's label, by which its reader tells two shipments' boxes apart. */
-  code: z.string(),
   pieces: z.number().int(),
   /** Grouped by order (as its reader names it), then product; `size` null: the order names none. */
   contents: z.array(
@@ -37,6 +35,9 @@ export const boxesView = output({
   may: output({ receive: z.boolean(), held: refusal, undoHeld: refusal }),
 })
 
+/** The office's boxes: with the code printed on each. The brand's never carry it (the office's series SH-, portal brand wall T02s). */
+export const officeBoxesView = boxesView.extend({ boxes: z.array(boxView.extend({ code: z.string() })) })
+
 const company = output({ id: id(), code: z.string(), name: z.string() })
 const code = z.string().trim().min(3).max(80)
 const shipmentParams = input({ shipmentId: id() })
@@ -54,14 +55,14 @@ export const officeBoxByCodeContract = defineContract({
       company,
       /** Other companies the reader reaches with a shipment of the same number that has this box (a company numbers its own). */
       alsoIn: z.array(company),
-      boxes: boxesView,
+      boxes: officeBoxesView,
     }),
   },
 })
 
-export const officeBoxesContract = defineContract({ params: shipmentParams, response: { 200: boxesView } })
-export const officeBoxContract = defineContract({ params: boxParams, body: none, response: { 200: boxesView } })
-export const officeAllBoxesContract = defineContract({ params: shipmentParams, body: none, response: { 200: boxesView } })
+export const officeBoxesContract = defineContract({ params: shipmentParams, response: { 200: officeBoxesView } })
+export const officeBoxContract = defineContract({ params: boxParams, body: none, response: { 200: officeBoxesView } })
+export const officeAllBoxesContract = defineContract({ params: shipmentParams, body: none, response: { 200: officeBoxesView } })
 
 // ---- the brand ----------------------------------------------------------------------------------------------------------------------
 
@@ -69,7 +70,7 @@ export const portalBoxByCodeContract = defineContract({
   querystring: input({ code }),
   response: {
     200: output({
-      /** The number of the code the reader holds (it is printed on the box). The order's Shipments read gives it only inside each box's `code`. */
+      /** The number of the code the reader holds (it is printed on the box). The order's reads never give it. */
       number: z.string(),
       seq: z.number().int(),
       /** The order whose Shipments tab shows the whole shipment. */

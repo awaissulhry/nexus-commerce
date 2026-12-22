@@ -1,10 +1,13 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { longBox, sampleBoxes, withReceived } from '../../../../lib/box-receipt/design-data'
+import { longBox, sampleBoxes, withCodes, withReceived } from '../../../../lib/box-receipt/design-data'
 import { BoxesCardView, type BoxesCardModel } from './view/BoxesCardView'
 
 /** SCR-067-boxes — the shipment record's card "Boxes received", on its Carrier & tracking tab (a section of SCR-067). Made-up data only. */
 
-const card = (over: Partial<BoxesCardModel> = {}): BoxesCardModel => ({ boxes: sampleBoxes(), failed: false, busy: null, failure: null, ...over })
+const card = (over: Partial<BoxesCardModel> = {}): BoxesCardModel => {
+  const { boxes = sampleBoxes(), ...rest } = over
+  return { failed: false, busy: null, failure: null, ...rest, boxes: boxes && withCodes(boxes) }
+}
 
 export const designScreen = defineDesignScreen<BoxesCardModel>({
   screen: 'SCR-067-boxes',

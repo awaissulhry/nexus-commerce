@@ -133,6 +133,10 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'payment_notice.answered': { permission: PORTAL_PAYMENTS_NOTIFY, party: 'partyId', partyFrom: 'payload', fields: ['noticeId', 'salesOrderId'] },
   'customer_file_ask.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['askId', 'recordType', 'recordId'] },
   // ── end owr-s3-asks
+  // ── box labels (2026-12-22): a box received or taken back, or the carrier's news, on a shipment of the customer's own orders: its
+  // Shipments tab reads again. No field at all (never the shipment's number, the status, or how many), the party from the payload.
+  'shipment.tracking_recorded': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: [] },
+  // ── end box labels
 })
 
 /**
