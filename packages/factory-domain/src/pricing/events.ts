@@ -9,7 +9,7 @@ import { defineEvent, livePartyId } from '../events/define'
  *   agreed_price.changed   the agreed prices of a customer's year read differently now: the grids, the price asks and every
  *                          draft and SENT order of the customer (they read the price live) re-read
  *   agreed_price.yes_held       the customer's yes that waits some seconds (modules/pricing/held-yes.ts)
- *   agreed_price.yes_not_taken  that yes could not be given at the end
+ *   agreed_price.yes_not_taken  that yes could not be given at the end, or our price changed in its seconds (`why`)
  *
  * The money wall: ids only — the customer and the year; never a price, a state, a count or who typed it. Live: only to an office
  * viewer who holds the PRICE grain over the customer (`money.price`: a Sales worker or the floor is never sent it). The brand wall:
@@ -33,12 +33,12 @@ export const agreedPriceYesHeld = defineEvent({
   payload: z.strictObject({ partyId: livePartyId(), year: z.number().int(), heldById: z.uuid(), rowIds: z.array(z.uuid()).min(1).max(500), finalAt: z.string() }),
 })
 
-/** That yes could not be given in the end (the person may not say yes any more): the customer's people are told. */
+/** That yes was not taken: the person may not say yes any more, or our price changed in its seconds. The customer's people are told which. */
 export const agreedPriceYesNotTaken = defineEvent({
   type: 'agreed_price.yes_not_taken',
   context: 'pricing',
   description: "A customer's yes to offered prices could not be given when its seconds were over: the prices wait for a yes again.",
-  payload: z.strictObject({ partyId: livePartyId(), year: z.number().int(), heldById: z.uuid(), count: z.number().int(), rowId: z.uuid() }),
+  payload: z.strictObject({ partyId: livePartyId(), year: z.number().int(), heldById: z.uuid(), count: z.number().int(), rowId: z.uuid(), why: z.enum(['NO_RIGHT', 'PRICE_CHANGED']).optional() }),
 })
 
 export const events = [agreedPriceChanged, agreedPriceYesHeld, agreedPriceYesNotTaken] as const

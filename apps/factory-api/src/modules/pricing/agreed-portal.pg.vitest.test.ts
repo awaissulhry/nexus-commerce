@@ -273,6 +273,23 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect(JSON.stringify(rows)).not.toContain('380')
   })
 
+  it('the same yes pressed again after a lost answer is the same yes; the page opened again offers its Undo, to that person alone', async () => {
+    const cell = { ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101 }
+    const { version } = await priceOf(seeded.prices.jkt01From101)
+    const press = () => portal.buyer.post('/portal/pricing/agreed/yes', { year: Y, cells: [{ ...cell, version }] }, { headers: { 'idempotency-key': `same-yes-${NS}` } })
+    expect((await press()).status).toBe(200)
+    h.clock.advance(3_000)
+    const again = await press()
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(again.body).toMatchObject({ agreed: 1 })
+    expect(again.body.undoSeconds).toBeLessThanOrEqual(7) // the seconds that are left of the first press
+    const { waiting } = await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    expect(waiting).toEqual([{ cells: [cell], undoSeconds: again.body.undoSeconds }])
+    for (const other of [portal.finance, portal.beta]) expect((await ok(other, 'GET', `/portal/pricing/agreed?year=${Y}`)).waiting).toEqual([])
+    await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: waiting[0].cells })
+    expect((await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)).waiting).toEqual([])
+  })
+
   it('left alone it becomes the yes: AGREED with the person and the time of the press; the price that stood before is cleared with it', async () => {
     const events = await eventCount()
     // The price both agreed before, which counts until the yes to the new one (the office's new offer writes it; here by hand).

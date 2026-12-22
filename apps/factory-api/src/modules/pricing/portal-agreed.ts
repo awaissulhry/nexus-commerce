@@ -118,7 +118,21 @@ export async function readPortalAgreed(app: FastifyInstance, request: FastifyReq
   const asks = portalAgreedAsks(scope.reader.actor, query.f) // N33 F1: 400 / 403 in words before anything is read
   const { year, years: all } = await yearsOf(app, scope, query.year)
   const may = mayAct(scope)
-  return { year, years: all, sheet: portalAgreedSheet(await sheetOf(scope, year), asks), may: { yes: may, ask: may } }
+  return { year, years: all, sheet: portalAgreedSheet(await sheetOf(scope, year), asks), may: { yes: may, ask: may }, waiting: may ? await ownWaiting(app, scope, year) : [] }
+}
+
+/** The person's own yeses that wait and whose Undo still stands, press by press (the prices of one press end at one moment). */
+async function ownWaiting(app: FastifyInstance, scope: PortalScope, year: number): Promise<PortalAgreedView['waiting']> {
+  const now = appClock(app).now()
+  const rows = await scope.reader.inTenant((client) =>
+    client.agreedPrice.findMany({ where: { partyId: scope.party.id, year, state: 'OFFER', yesHeldById: scope.reader.session.userId, yesHeldUntil: { gt: now } }, select: { styleId: true, materialValueId: true, stepId: true, yesHeldUntil: true }, orderBy: [{ yesHeldUntil: 'asc' }, { id: 'asc' }] }),
+  )
+  const presses = new Map<number, typeof rows>()
+  for (const row of rows) presses.set(row.yesHeldUntil!.getTime(), [...(presses.get(row.yesHeldUntil!.getTime()) ?? []), row])
+  return [...presses].flatMap(([finalAt, press]) => {
+    const undoSeconds = undoSecondsOf({ state: 'WAITING', finalAt: new Date(finalAt) }, now)
+    return undoSeconds === null ? [] : [{ cells: press.map((row) => ({ ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: row.stepId })), undoSeconds }]
+  })
 }
 
 /** N33 F1: a sheet's values for its bar: each product and leather of its rows once, by the grid's own names (a row without a leather: the bar's NONE). */

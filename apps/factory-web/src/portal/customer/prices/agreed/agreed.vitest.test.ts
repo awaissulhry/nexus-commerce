@@ -6,7 +6,8 @@ import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import { NS, cellChipsOf, offersOf, stepWordsOf, toastOf } from '../../../../lib/agreed-grid/model'
 import type { AgreedCell, AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { PORTAL_READ, PORTAL_READ_ONLY, SEED_SHEET } from '../../../../lib/agreed-grid/fixtures'
-import { readPortalAgreed, runPortalAct } from './api'
+import { ApiError } from '../../../../lib/api/errors'
+import { readPortalAgreed, runPortalAct, yesKeys } from './api'
 import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
 
 /**
@@ -132,6 +133,21 @@ describe('a new price: the old one beside it, the yes that waits, an ask taken b
     expect(cellChipsOf(cell({ yesWaits: true }), 'portal').map((chip) => chip.key)).toEqual(['cell.yesWaits'])
     const row = { styleId: 'a', materialValueId: 'b', product: { code: '', name: '', picture: null }, material: null, cells: [cell(), cell({ stepId: 't', yesWaits: true })], linesUsing: 0 }
     expect(offersOf([row]).map((pick) => pick.stepId)).toEqual(['s'])
+  })
+  it('no answer came: the same yes goes once more with the same key; a no of the server goes once', async () => {
+    const act = { kind: 'yes', cells: [{ ref: { styleId: 'a', materialValueId: 'b' }, stepId: 's', version: 1 }], scope: 'one' } as const
+    const keys: string[] = []
+    const answering = (first: unknown): ApiClient => ({ post: async (_path: string, options: { idempotencyKey: string }) => { keys.push(options.idempotencyKey); if (keys.length === 1) throw first; return { agreed: 1, undoSeconds: 6, sheet: SEED_SHEET } } }) as unknown as ApiClient
+    const keyOf = yesKeys()
+    expect(await runPortalAct(answering(new ApiError('unavailable', 0, 'network', 'No connection.')), 2027, act, undefined, keyOf)).toMatchObject({ count: 1, undoSeconds: 6 })
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    // Pressed again by hand it is still the same; another version of the price is another yes.
+    expect(keyOf({ year: 2027, cells: act.cells })).toBe(keys[0])
+    expect(keyOf({ year: 2027, cells: [{ ...act.cells[0], version: 2 }] })).not.toBe(keys[0])
+    keys.length = 0
+    await expect(runPortalAct(answering(new ApiError('conflict', 409, 'conflict', 'A yes waits already.')), 2027, act, undefined, keyOf)).rejects.toThrow('A yes waits already.')
+    expect(keys).toHaveLength(1)
   })
   it('what was just asked is what was not asked before', () => {
     const sheet = (ids: readonly string[]) => ({ rows: [{ styleId: 'a', materialValueId: 'b', product: { code: '', name: '', picture: null }, material: null, linesUsing: 0, cells: ids.map((id) => cell({ ask: { id, wish: null, at: '' } })) }] })

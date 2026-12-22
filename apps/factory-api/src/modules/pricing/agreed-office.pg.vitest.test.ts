@@ -18,6 +18,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { defaultStepId } from './sheet'
+import { HELD_ANSWER_RULES } from '../../platform/portal/notifications/rules/held-answers'
 
 /**
  * owr-s4-2 step 2.1 on the local stack (the runtime login: row-level security and every guard real), through the app's real routes:
@@ -219,6 +220,29 @@ describe('Finance › Agreed prices: the commands (owr-s4-2 step 2.1)', () => {
     const events = await eventCount()
     await ok('owner', 'PUT', '/pricing/agreed/cells', { partyId: P1, year: Y, ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, price: '425.00', version: before!.version + 1 })
     expect([await auditCount('pricing.priceChange'), await eventCount()]).toEqual([audits, events])
+  })
+
+  it('a new price in the seconds a customer\'s yes waits: that yes is not taken, and its person is told why; the same price again is no news', async () => {
+    const at = { partyId: P1, year: Y, ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1 }
+    const lost = () => admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'agreed_price.yes_not_taken'`, [T])
+    const before = (await priceRow(seeded.styles.jkt01, seeded.leather.cow, seeded.steps.from1))!
+    expect(before.state).toBe('OFFER')
+    const person = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", locale, status, audience, "partyId", "partnerKind") VALUES ($1, $2, 'yes.waits@example.com', 'Made-up Person', 'en', 'ACTIVE', 'PARTNER', $3, 'CUSTOMER')`, [person, T, P1])
+    await admin(`UPDATE "AgreedPrice" SET "yesHeldUntil" = now() + interval '20 seconds', "yesHeldById" = $2, version = version + 1, "updatedAt" = now() WHERE "partyId" = $3 AND "styleId" = $1 AND "materialValueId" = $4 AND "stepId" = $5`, [seeded.styles.jkt01, person, P1, seeded.leather.cow, seeded.steps.from1])
+    await ok('owner', 'PUT', '/pricing/agreed/cells', { ...at, price: '425', version: before.version + 1 })
+    expect(await lost()).toEqual([])
+    const { sheet } = await ok('owner', 'PUT', '/pricing/agreed/cells', { ...at, price: '430', version: before.version + 1 })
+    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[0]).toMatchObject({ price: '430', state: 'OFFER' })
+    const [event, ...more] = await lost()
+    expect(more).toEqual([])
+    expect(event!.payload).toMatchObject({ partyId: P1, year: Y, heldById: person, count: 1, why: 'PRICE_CHANGED' })
+    // The words of the message: the price changed, never "may not say yes any more".
+    const rule = HELD_ANSWER_RULES.find((one) => one.events.includes('agreed_price.yes_not_taken'))!
+    const drafts = await database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => rule.drafts({ tx: client } as never, event!.payload))
+    expect(drafts.map((draft) => [draft.messageKey, draft.params])).toEqual([['portal.prices.yes_price_changed', { who: 'Made-up Person' }]])
+    await ok('owner', 'PUT', '/pricing/agreed/cells', { ...at, price: '425', version: before.version + 2 })
+    expect((await lost()).length).toBe(1)
   })
 
   it('each refusal is a 4xx in words, never a 500 — and nothing is written', async () => {

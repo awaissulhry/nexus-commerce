@@ -15,9 +15,10 @@ import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
 import { NS, READ_ONLY, refusalWhyOf, type AgreedAct, type AgreedAnswer } from '../../../../lib/agreed-grid/model'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../../shell/frame'
 import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import { undoLost } from '../../../../lib/undo/model'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { pricesBandOf } from '../band'
-import { readPortalAgreed, runPortalAct, takeAsksBack, undoYes, type PortalAgreedRead } from './api'
+import { readPortalAgreed, runPortalAct, takeAsksBack, undoYes, yesKeys, type PortalAgreedRead } from './api'
 import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
 
 /**
@@ -76,6 +77,17 @@ function Waiting() {
 
 type Read = { readonly status: 'loading' } | { readonly status: 'failed' } | { readonly status: 'ready'; readonly value: PortalAgreedRead }
 
+type YesCells = NonNullable<PortalAgreedRead['waiting']>[number]['cells']
+/** The yeses whose Undo stands on the screen, until when: each press is offered once, also when the page is left and opened again. */
+const offered = new Map<string, number>()
+const pressOf = (cells: YesCells): string => cells.map(({ ref, stepId }) => `${ref.styleId}|${ref.materialValueId}|${stepId}`).sort().join(',')
+function offersNow(cells: YesCells, seconds: number): boolean {
+  const press = pressOf(cells)
+  if ((offered.get(press) ?? 0) > Date.now()) return false
+  offered.set(press, Date.now() + seconds * 1000)
+  return true
+}
+
 /** A live change is read once the burst is over. */
 const REREAD_MS = 400
 
@@ -125,19 +137,39 @@ function Open() {
   usePortalBand(pricesBandOf(t, 'agreed', frame.prefix, value ? value.year : dayYear()))
 
   const { doneWithUndo } = useUndo()
+  // N33 F1: an act's answer is the whole sheet; the page keeps of it what the bar keeps.
+  const show = useCallback((sheet: AgreedSheet) => setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, waiting: [], sheet: shownSheet(sheet, f) } } : current)), [f])
+  const offerUndo = useCallback(
+    (year: number, cells: YesCells, seconds: number) => {
+      if (!offersNow(cells, seconds)) return
+      doneWithUndo({
+        message: cells.length === 1 ? t('said.yesOne') : t('said.yesMany', { count: cells.length }),
+        seconds,
+        undone: t('said.undone'),
+        undo: async (key) => {
+          show((await undoYes(api, { year, cells }, key)).sheet)
+          offered.delete(pressOf(cells))
+        },
+        onAnswer: load,
+      })
+    },
+    [api, doneWithUndo, load, show, t],
+  )
+  // A yes that still waits when the page is opened again, or whose answer was lost: it can be taken back all the same.
+  useEffect(() => {
+    for (const press of value?.waiting ?? []) offerUndo(value!.year, press.cells, press.undoSeconds)
+  }, [value, offerUndo])
+  const keyOf = useRef(yesKeys())
   const onAct = useCallback(
     async (act: AgreedAct): Promise<AgreedAnswer> => {
       const year = read.status === 'ready' ? read.value.year : null
       if (year === null) return { ok: false, why: 'failed' }
       try {
-        const answer = await runPortalAct(api, year, act, read.status === 'ready' ? read.value.sheet : undefined)
-        // N33 F1: the answer is the whole sheet; the page keeps of it what the bar keeps.
-        const show = (sheet: AgreedSheet) => setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: shownSheet(sheet, f) } } : current))
+        const answer = await runPortalAct(api, year, act, read.status === 'ready' ? read.value.sheet : undefined, keyOf.current)
         show(answer.sheet)
         // The customer's yes waits some seconds on the server, an ask until it is answered: both are said with their Undo.
         if (act.kind === 'yes' && answer.count > 0 && answer.undoSeconds) {
-          const cells = act.cells.map(({ ref, stepId }) => ({ ref, stepId }))
-          doneWithUndo({ message: answer.count === 1 ? t('said.yesOne') : t('said.yesMany', { count: answer.count }), seconds: answer.undoSeconds, undone: t('said.undone'), undo: async (key) => show((await undoYes(api, { year, cells }, key)).sheet), onAnswer: load })
+          offerUndo(year, act.cells.map(({ ref, stepId }) => ({ ref, stepId })), answer.undoSeconds)
           return { ok: true, count: answer.count, said: true }
         }
         const before = read.status === 'ready' ? asksIn(read.value.sheet) : new Set<string>()
@@ -149,11 +181,12 @@ function Open() {
         return { ok: true, count: answer.count }
       } catch (error) {
         const why = refusalWhyOf(error, act.kind)
-        if (why === 'stale' || why === 'gone') load()
+        // Stale: read again. No answer at all: the server may have done it, and the read says so.
+        if (why === 'stale' || why === 'gone' || undoLost(error)) load()
         return { ok: false, why }
       }
     },
-    [api, doneWithUndo, f, load, read, t],
+    [api, doneWithUndo, load, offerUndo, read, show, t],
   )
   // N33 F1: no saved views in the portal; the bar asks the server for its choices (the rows on screen are already the bar's).
   const bar = listFilter(PORTAL_AGREED_FILTERS, {

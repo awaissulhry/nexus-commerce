@@ -167,6 +167,8 @@ interface Scope {
   readonly companyId: string | null
   readonly actorId: string
   readonly year: number
+  /** Yeses of the customer that waited their seconds on a price this act changes: they are to our price before, so their person is told. */
+  readonly lost: { readonly heldById: string; readonly rowId: string; readonly companyId: string }[]
 }
 
 /** One office write on a customer's year: the checks, ONE command, the event, the sheet after (a row only just added kept). */
@@ -175,12 +177,17 @@ async function onSheet<Result>(spec: SheetCommand, work: (tools: CommandTools, s
   const actor = actorOf(context)
   const { party, companyId } = await customerFor(spec.caller, actor, spec.partyId, PRICE_LISTS_MANAGE, context)
   if (!isAgreedYear(spec.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
-  const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year }
+  const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year, lost: [] }
   let result: Result | null = null
   try {
     const outcome = await command(spec.caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input }, async (tools) => {
+      scope.lost.length = 0
       const done = await work(tools, scope)
       tools.emit({ type: 'agreed_price.changed', subject: party.id, companyId, payload: { partyId: party.id, year: spec.year } })
+      for (const heldById of new Set(scope.lost.map((yes) => yes.heldById))) {
+        const own = scope.lost.filter((yes) => yes.heldById === heldById)
+        tools.emit({ type: 'agreed_price.yes_not_taken', subject: party.id, companyId: own[0]!.companyId, payload: { partyId: party.id, year: spec.year, heldById, count: own.length, rowId: own[0]!.rowId, why: 'PRICE_CHANGED' } })
+      }
       return done
     })
     result = outcome.result
@@ -239,7 +246,7 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
   const { tx, now } = tools
   const stored = await tx.agreedPrice.findFirst({
     where: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId },
-    select: { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, version: true },
+    select: { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, version: true, yesHeldById: true },
   })
   if (write.version !== undefined && (stored?.version ?? null) !== write.version) throw stale()
   const asks = await tx.agreedPriceAsk.findMany({
@@ -280,6 +287,7 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
       },
     })
     if (count !== 1) throw stale()
+    if (priceMoves && stored.yesHeldById !== null) scope.lost.push({ heldById: stored.yesHeldById, rowId: stored.id, companyId: stored.companyId })
     tools.audit({ action: 'pricing.priceChange', recordType: 'AgreedPrice', recordId: stored.id, companyId: stored.companyId, before: { unitPrice: markMoney('price', priceText(stored.unitPrice.toString())), state: stored.state }, after: { unitPrice: markMoney('price', unitPrice), state } })
     changed = true
   }

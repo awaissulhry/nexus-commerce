@@ -165,6 +165,8 @@ export const portalAgreedView = output({
   sheet: agreedSheetView,
   /** What this person may do (portal.salesOrders.ask + the price grain, lead 68 answer 1). */
   may: output({ yes: z.boolean(), ask: z.boolean() }),
+  /** This person's own yeses that still wait their seconds, press by press: a page opened again offers each its Undo. */
+  waiting: z.array(output({ cells: z.array(output({ ref: agreedRef, stepId: id() })), undoSeconds: z.number().int() })),
 })
 export type PortalAgreedView = z.output<typeof portalAgreedView>
 
