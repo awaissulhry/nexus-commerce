@@ -154,12 +154,12 @@ describe('the brand wall of packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
 
   it('a factory designer reads the package without what the customer and the office say to each other, and without the people in it', async () => {
     const [word, receiver, phone, ours] = ['Please ring at the blue gate', 'Rosa Rider', '+39 000 555 0199', 'The red one is on its way to you']
-    const sent = await world.people.buyer.post('/portal/packages', askOf([{ salesOrderLineId: world.lines.so2.RED, size: '52', quantity: 1 }], { word, to: { from: 'TYPED', name: receiver, lines: '2 Seed Street', postcode: '10001', city: 'Seedtown', country: 'IT', phone } }))
+    const sent = await world.people.buyer.post('/portal/packages', askOf([{ salesOrderLineId: world.lines.alpha2.BLK, size: '54', quantity: 1 }], { word, to: { from: 'TYPED', name: receiver, lines: '2 Seed Street', postcode: '10001', city: 'Seedtown', country: 'IT', phone } }))
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)
     const id = sent.body.package.id as string
     try {
       const line = (sent.body.package.lines as Json[])[0]!
-      const offered = await world.office('answerer', 'POST', `/shipping/packages/${id}/change`, { lines: [{ lineId: line.id, answer: 'LEFT_OUT', keeps: 0, instead: null, waitUntil: null, offers: [] }], words: ours })
+      const offered = await world.office('answerer', 'POST', `/shipping/packages/${id}/change`, { lines: [{ lineId: line.id, answer: 'WAIT_UNTIL', keeps: 0, instead: null, waitUntil: null, offers: [] }], words: ours })
       expect(offered.status, offered.text).toBe(200)
       const [{ name: buyer }] = (await world.admin(`SELECT u."displayName" AS name FROM "Package" p JOIN "User" u ON u.id = p."askedById" WHERE p.id = $1`, [id])) as [{ name: string }]
       const held = [word, receiver, phone, ours, buyer]
