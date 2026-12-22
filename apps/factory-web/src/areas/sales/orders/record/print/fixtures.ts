@@ -33,6 +33,10 @@ const PREVIEW: PrintPreview = {
     { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null, workOrderNumber: 'WO-2026-0042', codeNumber: 'WO-2026-0042', picture: null },
   ],
   placed: { done: 1, of: 2 },
+  floorFiles: [
+    { fileId: 'file-1', name: 'race-suit.pdf', of: 'LINE', lineIds: ['line-1'], stays: null },
+    { fileId: 'file-2', name: 'gloves with prices.png', of: 'LINE', lineIds: ['line-2'], stays: 'PRICES' },
+  ],
   designWaits: false,
   printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },

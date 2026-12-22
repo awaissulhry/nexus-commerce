@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "The floor sees the picture of the product: this piece has no design.",
+      "design": "the design",
+      "gets": {
+        "LINE": "The floor gets {name}.",
+        "ORDER": "The floor gets the picture of the order: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} stays in the office: it shows prices.",
+        "OTHER": "{name} stays in the office: the floor may not open it."
+      }
+    },
     "title": "Print and start the work",
     "act": "Print and start the work",
     "readFailed": "What prints could not be read",
@@ -159,6 +171,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Made to measure",
     "title": "The print sheet",
     "titleFirst": "First print · {number}",
     "titleAgain": "Print again · {number}",

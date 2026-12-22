@@ -58,6 +58,7 @@
   "orders_other": "{count} ordini",
   "serial": "matricola {serial}",
   "size": "taglia {size}",
+  "toMeasure": "su misura",
   "promised": "promesso per il {date}",
   "design": "Design",
   "groups": "{groups} gruppi, {points} punti",

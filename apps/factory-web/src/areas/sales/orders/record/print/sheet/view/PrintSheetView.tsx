@@ -144,7 +144,7 @@ function BasketCard({ card }: { card: PrintSheetViewModel['cardSheets'][number][
         paper
         code={card.qrSrc ? <img src={card.qrSrc} alt={t('sheet.qrOf', { code: card.code })} /> : null}
         basketNo={card.basketNo}
-        label={card.pieces > 1 ? `${card.label} · ${t('sheet.pieces', { count: card.pieces })}` : card.label}
+        label={[card.label, ...(card.toMeasure ? [t('sheet.toMeasure')] : []), ...(card.pieces > 1 ? [t('sheet.pieces', { count: card.pieces })] : [])].join(' · ')}
         customerCode={card.customerCode}
         due={card.dueDate ? t('sheet.due', { day: formatDate(card.dueDate, { locale }) }) : null}
         mark={card.mark ? t('sheet.mark', { n: card.mark.printNo, day: formatDate(card.mark.at, { locale }) }) : null}
