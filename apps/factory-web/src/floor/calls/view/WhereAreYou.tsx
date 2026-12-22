@@ -6,6 +6,7 @@ import { departmentIconOf } from '../../../lib/department/icons'
 import type { Department } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
+import '../../tasks/help/help.css'
 
 /** Where are you? The call is out already: one tap on a department adds the place to it. Never in the way of the call. */
 export function WhereAreYou({ departments, placing, online, send, t }: { departments: readonly Department[]; placing: 'busy' | 'failed' | null; online: boolean; send: (action: { readonly type: 'place'; readonly departmentId: string }) => void; t: Translate }) {

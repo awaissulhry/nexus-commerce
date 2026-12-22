@@ -41,6 +41,14 @@
 .fw-call :is(h2, p) {
   margin: 0;
 }
+/* The calls of a device where nobody is signed in: each with its lines and buttons apart. */
+.fw-call-alone {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-call-alone :is(p, h2) {
+  margin: 0;
+}
 .fw-call-who {
   font-size: calc(var(--nds-density-font-body) * 1.2);
   font-weight: var(--nds-font-weight-bold);

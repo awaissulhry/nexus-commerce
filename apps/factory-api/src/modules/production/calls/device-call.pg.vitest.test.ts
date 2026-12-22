@@ -216,6 +216,17 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[1].id })).status).toBe(200)
     expect([departments[1].name, ...Object.values(departments[1].nameI18n)]).toContain((await tablet.get(URL)).body.calls[0].place)
     expect([departments[0].name, ...Object.values(departments[0].nameI18n)]).toContain(told.calls[0].place)
+    // A place that could not be written is an error, never told as told: the helper would run to the old one.
+    const kept = (await tablet.get(URL)).body.calls[0].place
+    await admin(`CREATE FUNCTION made_up_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'made-up fault'; END $$`)
+    await admin(`CREATE TRIGGER made_up_fault BEFORE UPDATE OF place ON "HelpCall" FOR EACH ROW EXECUTE FUNCTION made_up_fault()`)
+    try {
+      expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[2].id })).status).toBe(409)
+      expect((await tablet.get(URL)).body.calls[0].place).toBe(kept)
+    } finally {
+      await admin(`DROP TRIGGER made_up_fault ON "HelpCall"`)
+      await admin('DROP FUNCTION made_up_fault()')
+    }
     // At a station the place is known: nothing is asked.
     await elsewhere.post(URL, press())
     expect((await elsewhere.get(URL)).body).toMatchObject({ calls: [{ asksPlace: false, changesPlace: false }], departments: [] })

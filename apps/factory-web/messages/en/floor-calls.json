@@ -56,7 +56,8 @@
     "askMistake": "Did somebody press it by mistake? After “Yes” nobody comes for this call.",
     "noMistake": "No, help must come",
     "yesMistake": "Yes, by mistake",
-    "another": "Another person is hurt: call for them too"
+    "another": "Another person is hurt: call for them too",
+    "rests": "One moment: the last call has only just gone out."
   },
   "notSent": {
     "title": "NOT SENT YET",
