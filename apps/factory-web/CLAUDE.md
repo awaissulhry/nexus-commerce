@@ -574,6 +574,16 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `invoices/balance/` (Balance before shipping on Deposits & payments), `payables/self-invoices/` (the TD17/18/19 section),
   `settings/{tax,sdi-test,terms-skip,deposit-cancel}/` (tax set-up with the accountant's switches and codes; test mode, Leave test
   mode? and Swap intermediary; skipped months in the terms dialog; refund on cancellation).
+- `src/areas/finance/money/` — Money, three lists with one top (`top/`): Came in (`/finance/payments`), Bank (`/finance/bank`), We must pay
+  (`/finance/payables`; the old list opens with any of its terms or `?show=all`). `came-in/` is THE window for money that came in, opened from the
+  desk, an invoice and the list; `to-pay/` the list with its foot. Catalogue `finance-money`.
+- `src/areas/finance/prices/` — Prices, three lists with one top (`top/`): Do we agree? (`/finance/prices-by-customer`, `agree/`: every order line,
+  their price beside ours; the sheet order by order is `?view=orders`), Agreed prices (`/finance/agreed-prices`), Price lists (`/sales/price-lists`).
+  The agreed grid is shared with the portal: `lib/agreed-grid/model.ts` `countsOf` says which price counts while something waits, `wayBackOf` how an
+  office act comes back. Catalogue `finance-prices`.
+- `src/areas/finance/costs/` — Costs & margins, three lists with one top (`top/`): By order (`/finance/margins`, `by-order/`; `?view=table` the big
+  table), By customer or product (`?by=group`), Plan against real (`/finance/costing`). The container is `margins/MarginsPage.tsx`. A cost that is not
+  known is said, never a guess. Catalogue `finance-costs`.
 - `src/areas/finance/settings/` (SCR-083): the topics on the left with what is true about each (`topics/model.ts topicRows`), the picked one on the right (`?topic=`); each panel is its own container (`reminders/`, `differences/`, `terms/`, `tax/`, …) or a card of the view. Reminders: the ready steps are a proposal until saved or switched on; Switch on is the Owner's, everybody else reads whom to ask. Catalogue `finance-setup`.
 - `src/areas/production/` — Production (SCR-069 … SCR-073): `work-orders/` the list (list frame; Export N, Release N) and
   New work order (`?new=1`); F-PR-03 `work-orders/list/model.ts`: sorted by risk (`?sort=risk|due|newest`, always written; the export
