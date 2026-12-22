@@ -39,7 +39,7 @@ const other = newId()
 const YEAR = businessDate(new Date()).slice(0, 4)
 
 const admin = async (sql: string, values: unknown[] = []): Promise<Json[]> => (await h.db.admin.query(sql, values)).rows as Json[]
-async function as(browser: Browser, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, status = 200): Promise<Json> {
+async function as(browser: Browser, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, status = 200): Promise<Json> {
   const answer = await browser.send(method, url, method === 'GET' ? undefined : (body ?? {}))
   expect(answer.status, `${method} ${url} ${JSON.stringify(answer.body)}`).toBe(status)
   return answer.body as Json
@@ -190,9 +190,9 @@ describe('only this invoice', () => {
     expect((await finance.send('PUT', `/invoicing/invoices/${draft.id}/paper-words`, { words: { amount: { [line!]: '1' } } })).status).toBe(400)
     // The line is said differently: its words go along. Another garment in its place never gets them.
     const line2 = { itemCode: 'SUIT-1-BLK-52', quantity: '2', uom: 'PZ', unitPrice: '305.00' }
-    await as(finance, 'PATCH', `/invoicing/invoices/${draft.id}`, { lines: [{ ...line2, description: 'Tuta racing, nera, taglia 52' }] })
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/lines`, { lines: [{ ...line2, description: 'Tuta racing, nera, taglia 52' }] })
     expect((await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).paperWords).toEqual({ 'own:rider': { 'SUIT-1-BLK-52||Tuta racing, nera, taglia 52': 'Rossi' } })
-    await as(finance, 'PATCH', `/invoicing/invoices/${draft.id}`, { lines: [{ ...line2, itemCode: 'GLOVE-1', description: 'Guanti' }] })
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/lines`, { lines: [{ ...line2, itemCode: 'GLOVE-1', description: 'Guanti' }] })
     expect((await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).paperWords).toEqual({ 'own:rider': {} })
   })
 
