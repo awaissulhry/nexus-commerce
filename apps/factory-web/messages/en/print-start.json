@@ -8,6 +8,8 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
+    "designBefore": "The customer said yes to the picture before this one.",
+    "designBeforeWhy": "The work gets the new picture. Ask the customer again, or print now: the history keeps that you went on.",
     "sum": {
       "pages_one": "{count} page",
       "pages_other": "{count} pages",

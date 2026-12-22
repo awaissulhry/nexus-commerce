@@ -8,6 +8,8 @@
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
     "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
     "designWaitsWhy": "Lo storico tiene che sei andato avanti.",
+    "designBefore": "Il cliente ha detto sì all’immagine precedente.",
+    "designBeforeWhy": "Il lavoro usa l’immagine nuova. Chiedi di nuovo al cliente, o stampa adesso: lo storico tiene che sei andato avanti.",
     "sum": {
       "pages_one": "{count} pagina",
       "pages_other": "{count} pagine",

@@ -15,6 +15,7 @@ import { readOrderLines } from '../work-orders/store'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
+import { yesForPictureBefore } from '../../../platform/approvals-out/picture-before'
 
 /**
  * The reads of "Print and start the work", "Print again" and the print sheet (owb- order workflow, S3 ss2; settles L1, L6, L7, L8):
@@ -284,15 +285,16 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
 
 /**
  * The design waits for the customer: its newest PROOF or ARTWORK approval (order or line; withdrawn ones aside) is OPEN. gh-s1-desk (E12): the
- * preview says it, and the print's audit row names it when the print went on past it.
+ * preview says it, and the print's audit row names it when the print went on past it. `before`: it said yes, and the order got another picture since:
+ * the yes was for the picture before (approvals-out/picture-before).
  */
-export async function designWaitsOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<boolean> {
+export async function designAnswerOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : []), ...(fromRequest ? [fromRequest] : [])] },
-    select: { status: true },
+    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  return newest?.status === 'OPEN'
+  return { waits: newest?.status === 'OPEN', before: await yesForPictureBefore(db, newest) }
 }

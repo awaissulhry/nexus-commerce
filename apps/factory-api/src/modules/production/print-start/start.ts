@@ -34,7 +34,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 
@@ -90,6 +90,8 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 /** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
+const DESIGN_BEFORE = 'DESIGN_BEFORE'
+const DESIGN_BEFORE_WORDS = 'The customer had said yes to the picture before this one: printed anyway.'
 
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -165,7 +167,9 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const warnings: { code: string; workOrderNumber: string | null; words: string }[] = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
         // gh-s1-desk (glitch hunt 12-07, E12): the window says "The history keeps that you went on." — the print's row now names the
         // design that still waited for the customer (the preview's own check), so the words are true.
-        if (await designWaitsOf(tx, current.id, lineIds)) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
+        const design = await designAnswerOf(tx, current.id, lineIds)
+        if (design.waits) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
+        if (design.before) warnings.push({ code: DESIGN_BEFORE, workOrderNumber: null, words: DESIGN_BEFORE_WORDS })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',

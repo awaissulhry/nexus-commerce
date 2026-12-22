@@ -42,6 +42,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
+import { orderPicturesOf, pictureMovedSince } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
@@ -226,23 +227,6 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
-}
-
-/** The picture of the orders whose design was asked, and since when: a question asks about a copy of it. */
-async function orderPicturesOf(client: Client, rows: readonly OfficeRow[]): Promise<Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>> {
-  const out = new Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>()
-  const idsOf = (type: string) => [...new Set(rows.filter((row) => row.kind === 'ARTWORK' && row.recordType === type).map((row) => row.recordId))]
-  const select = { id: true, pictureFileId: true, pictureSetAt: true } as const
-  const [orders, requests] = [idsOf('SalesOrder'), idsOf('PortalOrderRequest')]
-  if (orders.length > 0) for (const row of await client.salesOrder.findMany({ where: { id: { in: orders } }, select })) out.set(`SalesOrder:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
-  if (requests.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { id: { in: requests } }, select })) out.set(`PortalOrderRequest:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
-  return out
-}
-
-/** The order has another picture since the question went: the customer looks at, or said yes to, the picture before. */
-function pictureMovedSince(row: OfficeRow, picture: { readonly fileId: string | null; readonly setAt: Date | null } | undefined, files: readonly { readonly id: string; readonly sourceFileId: string | null }[]): boolean {
-  if (!picture?.fileId || !picture.setAt || picture.setAt.getTime() <= row.createdAt.getTime()) return false
-  return !files.some((file) => file.id === picture.fileId || file.sourceFileId === picture.fileId)
 }
 
 async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {

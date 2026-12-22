@@ -60,6 +60,8 @@ export const printStartPreviewContract = defineContract({
       placed: output({ done: z.number().int(), of: z.number().int() }),
       /** owb-ss-lm2a: the design still waits for the customer's yes (the window warns; it never stops the print). */
       designWaits: z.boolean(),
+      /** The customer said yes to the picture before this one. */
+      designBefore: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
       /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */

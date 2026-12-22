@@ -140,6 +140,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           <span className="fw-print-why">{t('start.designWaitsWhy')}</span>
         </Note>
       ) : null}
+      {preview.designBefore ? (
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
+          <b className="fw-print-note-b">{t('start.designBefore')}</b>
+          <span className="fw-print-why">{t('start.designBeforeWhy')}</span>
+        </Note>
+      ) : null}
       {groups.mustFix.length > 0 ? (
         <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: groups.mustFix.length })}>
           <ul className="fw-print-problems">

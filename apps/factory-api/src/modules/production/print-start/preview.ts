@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designAnswerOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
@@ -106,7 +106,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         picture: garments.get(line.id) ?? null,
       }
     })
-    const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
+    const design = await designAnswerOf(db, order.id, lines.map((line) => line.id))
     // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
     const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
     const printers = await namesOf(db, agains.map((row) => row.createdById))
@@ -131,7 +131,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       pages,
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
-      designWaits,
+      designWaits: design.waits,
+      designBefore: design.before,
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
     }

@@ -207,9 +207,13 @@ describe('2.2 the preview: what it would do', () => {
     try {
       expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(true)
       await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, [approvalId])
-      expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(false)
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: false })
+      // The yes, and then another picture on the order: the window says that the yes was for the picture before.
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now() + interval '1 minute' WHERE id = $1`, [ids.off, newId()])
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: true })
     } finally {
       await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [approvalId])
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL WHERE id = $1`, [ids.off])
     }
   })
 })
