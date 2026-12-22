@@ -151,6 +151,7 @@ describe('what the API said, in the page\'s terms', () => {
     expect(codeProblemOf(new ApiError('signed_out', 401, 'unauthenticated', 'x', null, [issue('code', 'That code does not match. 1 try left.')]))).toEqual({ kind: 'wrong', triesLeft: 1 })
     expect(codeProblemOf(new ApiError('signed_out', 401, 'unauthenticated', 'x', null, [issue('code/TRIED_OUT')]))).toEqual({ kind: 'triedOut' })
     expect(codeProblemOf(new ApiError('signed_out', 401, 'unauthenticated', 'x', null, [issue('code/EXPIRED')]))).toEqual({ kind: 'expired' })
+    expect(codeProblemOf(new ApiError('signed_out', 401, 'unauthenticated', 'x', null, [issue('code/USE_LINK')]))).toEqual({ kind: 'useLink' })
     expect(codeProblemOf(new ApiError('invalid', 400, 'invalid', 'x', null, [issue('body/code')]))).toEqual({ kind: 'format' })
     expect(codeProblemOf(new ApiError('rate_limited', 429, 'rate_limited', 'x', null, [issue('retryAfter', '240')]))).toEqual({ kind: 'wait', ms: 240_000 })
     expect(codeProblemOf(new ApiError('unavailable', 0, 'network', 'x'))).toEqual({ kind: 'failed' })

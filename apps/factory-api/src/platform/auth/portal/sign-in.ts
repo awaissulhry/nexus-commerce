@@ -341,6 +341,11 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   // What a new password lacks by itself is said before anything is looked up (it tells nothing of the address); the person's own name in
   // it only after the code was right (proveCode).
   if (body.password !== undefined) refuseWeakPassword(body.password, { email })
+  // The day's number of an e-mail, known here or not: counted before the code is looked at.
+  if ((await p.guard.hit('portal.signin.code', 'day', subject, PORTAL_CODE.dayMs)).count > PORTAL_CODE.triesADay) {
+    await answerFloor(startedAt, p.answerFloorMs)
+    throw codeError('code/USE_LINK', PORTAL_CODE_WORDS.useLink)
+  }
   const now = p.auth.clock.now()
 
   const target = await targetOf(p, body.tenant, body.company, email, now)
