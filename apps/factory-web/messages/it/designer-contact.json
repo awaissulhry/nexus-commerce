@@ -152,9 +152,13 @@
     "says": "{customer} riceve questa grafica e dice sì, o chiede una modifica.",
     "send": "Invia a {customer}",
     "alt": "La grafica per {customer}",
-    "open": "Apri la grafica",
+    "openFile": "Apri il file",
+    "openFirst": "Qui questo file non ha un’immagine. Aprilo prima, poi invialo.",
+    "opened": "Hai aperto il file.",
+    "page": "Pagina 1 di {pages}",
     "reading": "Lettura della grafica…",
     "none": "Non c’è ancora un’immagine della grafica.",
+    "failed": "La grafica non si legge. Chiudi e riprova.",
     "link": "Nessuna e-mail è partita. Passa questo link a {customer}."
   },
   "people": {

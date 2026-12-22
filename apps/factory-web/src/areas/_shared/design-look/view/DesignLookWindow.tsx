@@ -1,8 +1,8 @@
 'use client'
 
-import { Image as ImageIcon, Send } from 'lucide-react'
+import { ExternalLink, Image as ImageIcon, Send } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Skeleton } from '@nexus/ui/primitives'
+import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { DESIGNER_CONTACT_NS } from '../../../../lib/designer-contact/model'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
@@ -10,8 +10,9 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import '../design-look.css'
 
 /**
- * "Look and send…": the ONE way a design goes to a customer. The window shows the very file the customer is asked about, and its act says who
- * gets it. No page sends a design without this look.
+ * "Look and send…": the ONE way a design goes to a customer. The window shows the very file the customer is asked about — a PDF by its first page —
+ * with its name, so of several designs it is clear which one; its act says who gets it. No page sends a design without this look: a file this
+ * browser cannot draw is opened first.
  */
 export interface DesignLookModel {
   readonly open: boolean
@@ -19,15 +20,26 @@ export interface DesignLookModel {
   readonly customer: string
   /** The order as its page names it. */
   readonly order: string
-  /** The file's address: undefined while it is read, null when there is none to show. */
-  readonly src: string | null | undefined
+  /** The design: `none` there is no file, `seen` its picture stands here or the file was opened. */
+  readonly design: 'none' | 'reading' | 'failed' | { readonly name: string; readonly src: string | null; readonly pages: number | null; readonly seen: boolean }
   readonly busy: boolean
   readonly problem: string | null
 }
 
-export function DesignLookWindow({ model, onSend, onClose }: { readonly model: DesignLookModel; readonly onSend: () => void; readonly onClose: () => void }) {
+/** Why the design does not go yet, as a key of the window's words; null: it may go. */
+export const lookHeldKey = (design: DesignLookModel['design']): string | null => (design === 'reading' ? 'look.reading' : design === 'none' ? 'look.none' : design === 'failed' ? 'look.failed' : design.seen ? null : 'look.openFirst')
+
+export function DesignLookWindow({ model, onSend, onClose, onOpenFile }: { readonly model: DesignLookModel; readonly onSend: () => void; readonly onClose: () => void; readonly onOpenFile: () => void }) {
   const t = useT(DESIGNER_CONTACT_NS)
   const words = { customer: model.customer }
+  const { design } = model
+  const file = typeof design === 'string' ? null : design
+  const held = lookHeldKey(design)
+  const openFile = (
+    <Button size="sm" onClick={onOpenFile}>
+      <ExternalLink size={14} aria-hidden /> {t('look.openFile')}
+    </Button>
+  )
   return (
     <WindowShell
       open={model.open}
@@ -36,26 +48,28 @@ export function DesignLookWindow({ model, onSend, onClose }: { readonly model: D
       tone="pink"
       size="lg"
       title={t('look.title', words)}
-      subtitle={model.order}
-      act={{ words: t('look.send', words), icon: <Send size={14} aria-hidden />, onAct: onSend, held: model.src === undefined ? t('look.reading') : model.src === null ? t('look.none') : null, busy: model.busy }}
+      subtitle={file ? `${model.order} · ${file.name}` : model.order}
+      act={{ words: t('look.send', words), icon: <Send size={14} aria-hidden />, onAct: onSend, held: held ? t(held) : null, busy: model.busy }}
     >
-      <div className="fw-look-pic" aria-busy={model.src === undefined || undefined}>
-        {model.src === undefined ? (
+      <div className="fw-look-pic" aria-busy={design === 'reading' || undefined}>
+        {design === 'reading' ? (
           <Skeleton height={320} />
-        ) : model.src === null ? (
-          <p className="fw-look-none">{t('look.none')}</p>
+        ) : file?.src ? (
+          <StoreImage src={file.src} alt={`${t('look.alt', words)}: ${file.name}`} />
         ) : (
-          <StoreImage
-            src={model.src}
-            alt={t('look.alt', words)}
-            fallback={
-              <a className="nds-btn" href={model.src} target="_blank" rel="noreferrer">
-                {t('look.open')}
-              </a>
-            }
-          />
+          <div className="fw-look-none">
+            <p>{t(held ?? 'look.opened')}</p>
+            {file ? openFile : null}
+          </div>
         )}
       </div>
+      {file?.src ? (
+        <p className="fw-look-file">
+          <b>{file.name}</b>
+          {file.pages !== null && file.pages > 1 ? <span>{t('look.page', { pages: file.pages })}</span> : null}
+          {openFile}
+        </p>
+      ) : null}
       <p className="fw-look-says">{t('look.says', words)}</p>
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
     </WindowShell>

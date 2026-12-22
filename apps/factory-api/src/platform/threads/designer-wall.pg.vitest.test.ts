@@ -250,6 +250,18 @@ describe('KEEPS: the work, and the office', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect(text(desk.body)).not.toContain('SEED-SO-0003')
   })
 
+  it('the pictures of the orders and sent orders they were given, and of no other', async () => {
+    const requests = async () => ((await designer.post('/sales/order-requests/pictures', { requestIds: [R.sent] })).body.pictures as Json[]).map((picture) => picture.id)
+    expect(await requests()).toEqual([])
+    expect(((await designer.post('/sales/orders/pictures', { orderIds: [R.order, R.other] })).body.pictures as Json[]).map((picture) => picture.id)).toEqual([R.order])
+    await onOrder(h, world, 'PortalOrderRequest', R.sent, designerId)
+    try {
+      expect(await requests()).toEqual([R.sent])
+    } finally {
+      await admin(`DELETE FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [R.sent, designerId])
+    }
+  })
+
   it('the office reads and answers all of it, and learns who of its people has no contact', async () => {
     const thread = await buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`)
     expect(text(thread.body)).toContain(SHARED.reply)
