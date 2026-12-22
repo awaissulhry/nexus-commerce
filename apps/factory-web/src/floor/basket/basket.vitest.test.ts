@@ -507,6 +507,12 @@ describe('the basket home at 390 px', () => {
     const empty = basketHome({ here: [], comingNext: [] })
     expect(otherTeam(1, {}, empty)).not.toContain('No basket here now')
     expect(otherTeam(0, {}, empty)).toContain('No basket here now')
+    // Who checks has every basket here in "To check": the line still stands, in its own section, and without it the section is not drawn.
+    const checks = { waits: [{ ...basketHome().here[0]!, check: { state: 'RELEASE' as const, mine: false } }], released: [] }
+    const checker = otherTeam(1, {}, { ...empty, checks })
+    expect(checker).toContain('fw-bk-check')
+    expect(checker).toContain('1 basket of another team waits here')
+    expect(otherTeam(0, {}, { ...empty, checks })).not.toContain('fw-bk-here')
   })
 
   it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {
