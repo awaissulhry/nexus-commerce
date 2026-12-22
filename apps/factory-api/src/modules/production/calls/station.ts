@@ -230,7 +230,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     return answer(found ?? open, true, false)
   }
   if (pressedThen !== null && nameOnCall) {
-    const press = { siteId: context.siteId, typeId: type.id, bundleId: basketId, workerId: nameOnCall.workerId, pressedAt: pressedThen }
+    const press = { siteId: context.siteId, type, bundleId: basketId, workerId: nameOnCall.workerId, station: standsAt ? station : null, pressedAt: pressedThen }
     const met = await caller.withClient((db) => answeredSince(db, press))
     if (met) return answer(met, true, false)
   }
