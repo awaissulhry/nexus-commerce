@@ -234,7 +234,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
             : ok('INSPECTION', `${inspection.label} PASSED.`)
           : open(
               'INSPECTION',
-              `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
+              `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments.`,
               inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
               // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never, nor one whose
               // inspector is a maker, or that nobody signed while a maker is not named (the database refuses it, whatever the reason).
@@ -277,7 +277,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
         ? ok('LABELS', `${facts.labels.printed} garment label(s) printed for ${facts.cell.label}; ${facts.cell.netReleased} released.`)
         : open(
             'LABELS',
-            `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed (QHS-051: labels before packing).`,
+            `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed.`,
             'Print the garment labels first.',
           ),
     )
@@ -310,7 +310,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const reasons = facts.secondPerson.reasons
   checks.push(
     reasons.length === 0
-      ? notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone (Owner answer Q1 (a)).')
+      ? notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone.')
       : facts.secondPerson.releaserIsInspector === true
         ? open('SECOND_PERSON', `You signed the result; a second person must release it: ${secondPersonText(reasons)}.`, 'Another inspector, who made none of the garments, releases it.')
         : ok('SECOND_PERSON', `A second person releases it (${secondPersonText(reasons)}): ${facts.secondPerson.releaserIsInspector === false ? 'not the inspector who signed the result.' : 'someone other than the inspector who signed the result.'}`),

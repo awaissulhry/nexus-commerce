@@ -120,7 +120,7 @@
     "reason": "Why",
     "reasonHint": "Kept in the machine's history (no person is named there).",
     "lockedTitle": "Locked as unsafe",
-    "lockedBody": "Only a technician's sign-safe on the request that locked it frees this machine (Owner answer H1). Open the request in Machine requests.",
+    "lockedBody": "Only a technician's sign-safe on the request that locked it frees this machine. Open the request in Machine requests.",
     "doNotUseTitle": "Do not use needs a reason",
     "doNotUseBody": "Only a technician releases it, with a fresh authenticator code.",
     "releaseTitle": "You release a do-not-use machine",

@@ -97,7 +97,7 @@
     "title": "Class warnings",
     "none": "This label needs no class warning.",
     "draftTitle": "Not printed yet: the warnings wait for the PPE consultant",
-    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label's texts (GATE-PPE-TEXTS).",
+    "draftBody": "Their words come from the phrase library and stay drafts until a PPE consultant says yes to this label's texts.",
     "draft": "Draft",
     "languages": "Their translations: the Languages tab"
   },

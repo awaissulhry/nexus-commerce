@@ -134,8 +134,8 @@
     "noAgainTo": "Choose who is told the second time",
     "allOn": "Every rule chosen is on already",
     "allOff": "Every rule chosen is switched off already",
-    "h1Lock": "Owner answer H1 holds: anyone at the station locks",
-    "h1SignSafe": "Owner answer H1 holds: only a technician signs safe",
+    "h1Lock": "This rule is fixed: anyone at the station locks",
+    "h1SignSafe": "This rule is fixed: only a technician signs safe",
     "noChecks": "The check types are kept by a role that keeps the statutory checks over every company",
     "typeTaken": "The group already has a check type with this code",
     "noTypeWords": "Name the check in Italian and in English",
@@ -409,7 +409,7 @@
     "title": "Unsafe lock",
     "purpose": "Who may lock a machine as unsafe, and who signs it safe again.",
     "lawPlain": "Work equipment must be safe: a machine that is not safe is not used until it is checked and put right.",
-    "defaults": "Nothing saved for this site yet: these are the defaults (Owner answer H1).",
+    "defaults": "Nothing saved for this site yet: these are the defaults.",
     "readOnly": "You can view, not change: the lock is kept by a role that keeps the plant settings of this site.",
     "lockBy": "Who may lock a machine as unsafe",
     "by": {
@@ -423,8 +423,8 @@
       "TECHNICIANSHint": "Only a technician who checked it signs the machine safe; the office asks a fresh code.",
       "TECHNICIANS_AND_SAFETY_OFFICER": "A technician or the safety officer"
     },
-    "heldByH1": "Held by Owner answer H1: not offered until the Owner decides.",
-    "h1Title": "Owner answer H1 holds",
+    "heldByH1": "This rule is fixed: it is not offered here.",
+    "h1Title": "This rule is fixed",
     "h1Body": "Anyone at the station locks an unsafe machine at once, and only a technician signs it safe again. The other choices wait for the Owner's word.",
     "hazard": "A lock asks for a hazard report",
     "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
@@ -647,7 +647,7 @@
     }
   },
   "refusal": {
-    "H1_HELD": "Owner answer H1 holds: anyone at the station locks an unsafe machine at once, and only a technician signs it safe again.",
+    "H1_HELD": "This rule is fixed: anyone at the station locks an unsafe machine at once, and only a technician signs it safe again.",
     "ORDER_INCOMPLETE": "The rules changed while you moved them: the list was read again; move them once more.",
     "TYPE_TAKEN": "The group already has a check type with this code (it may be retired: make it active again instead).",
     "TOO_MANY_TYPES": "The group has the most check types it may keep: retire the ones no longer used first."

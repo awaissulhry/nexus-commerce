@@ -53,7 +53,7 @@
   },
   "cr6": {
     "title": "Prove del cromo VI",
-    "description": "Che cosa vale come prova che un lotto di pelle è sotto il limite del cromo VI (risposta del titolare Q14).",
+    "description": "Che cosa vale come prova che un lotto di pelle è sotto il limite del cromo VI.",
     "scope": "Di chi è la regola",
     "scopeCompany": "Questa azienda ({company})",
     "thisCompany": "questa azienda",
@@ -129,7 +129,7 @@
     "title": "Quale requisito blocca cosa",
     "note": "Il lucchetto è la legge: non si apre mai. Le altre celle sono una scelta dell'azienda.",
     "add": "Aggiungi requisito",
-    "writeW1": "Scrivi la regola W1 dei certificati come riga",
+    "writeW1": "Scrivi la regola dei certificati già presente come riga",
     "builtIn": "integrato",
     "builtInNote": "La regola originale dei certificati è integrata finché il primo blocco non la scrive come riga (o la scrivi ora); fino ad allora non si può cambiare.",
     "failed": "Non è stato possibile leggere i blocchi.",

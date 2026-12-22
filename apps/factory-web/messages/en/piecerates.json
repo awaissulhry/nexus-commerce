@@ -177,7 +177,7 @@
     "heldRight": "Starting piece pay needs the right “{right}”.",
     "hint": "Piece pay starts only when its legal preconditions are on record.",
     "honest": "What Nexus does here",
-    "honestBody": "It records what piece pay rests on; it does not judge it. Whether your CCNL allows piece work, the written notice of rates and your labour consultant’s yes on the make-up and the statement are yours (GATE-PIECE-PAY). Until they are on record the switch stays off.",
+    "honestBody": "It records what piece pay rests on; it does not judge it. Whether your CCNL allows piece work, the written notice of rates and your labour consultant’s yes on the make-up and the statement are yours. Until they are on record the switch stays off.",
     "law": "The law",
     "lawName": "c.c. arts. 2100–2101",
     "lawPlain": "Piece work must keep a fair pay, rates are told to the workers before they apply, and each worker gets the data of the work done.",

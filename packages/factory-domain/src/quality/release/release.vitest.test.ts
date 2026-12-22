@@ -63,7 +63,7 @@ describe('the release gate', () => {
     const byCode = new Map(releaseChecks(refused).map((check) => [check.code, check]))
     expect(byCode.get('QUANTITY')!.message).toBe('The inspection judged a lot of 6; 4 garment(s) of it are left to release (a reversed garment is released again only from a new inspection). 5 asked.')
     // 3 printed, 2 released, 5 asked: 7 needed, 4 more labels.
-    expect(byCode.get('LABELS')!.message).toBe('BLK 52 has 3 garment label(s) printed and 2 garment(s) released: 5 can be released until 4 more label(s) are printed (QHS-051: labels before packing).')
+    expect(byCode.get('LABELS')!.message).toBe('BLK 52 has 3 garment label(s) printed and 2 garment(s) released: 5 can be released until 4 more label(s) are printed.')
     expect(byCode.get('LOTS')!.message).toBe('Material lot(s) on hold: L-0231 failed chromium VI. Garments made from them are not released.')
     expect(releaseSummary(releaseChecks(refused))).toBe('Release · 7 checks open')
     expect(releaseRefusalIssues(releaseChecks(refused)).slice(0, 2)).toEqual([
@@ -112,7 +112,7 @@ describe('the release gate', () => {
     for (const status of ['OPEN', 'FAILED']) {
       const checks = releaseChecks(facts({ inspection: inspection(status) }))
       expect(checks.find((check) => check.code === 'INSPECTION')!.override).toBe(RELEASE_WITHOUT_PASSED)
-      expect(releaseStops(checks, all)).toEqual({ stops: [], warnings: [{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: `WO-0007 · inspection 1 is ${status}: only a PASSED inspection releases garments (QHS-058).`, overridable: true }] })
+      expect(releaseStops(checks, all)).toEqual({ stops: [], warnings: [{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: `WO-0007 · inspection 1 is ${status}: only a PASSED inspection releases garments.`, overridable: true }] })
       expect(releaseStops(checks, { ...all, unpassed: false }).stops.map((check) => check.code)).toEqual(['INSPECTION'])
     }
     const cancelled = releaseChecks(facts({ inspection: inspection('CANCELLED') }))

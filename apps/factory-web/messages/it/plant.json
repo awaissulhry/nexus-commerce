@@ -234,7 +234,7 @@
     "close": "Chiudi senza intervento",
     "makeJob": "Crea intervento",
     "lockedTitle": "{machine} è bloccata perché non sicura",
-    "lockedBody": "Prima un tecnico la controlla e la firma sicura; fino ad allora la richiesta non si unisce né si chiude (risposta H1).",
+    "lockedBody": "Prima un tecnico la controlla e la firma sicura; fino ad allora la richiesta non si unisce né si chiude.",
     "problem": "Problema",
     "noWords": "Nessuna descrizione scritta.",
     "reportedBy": "Segnalata da",
@@ -316,7 +316,7 @@
       "RUNNING": "La postazione può usarla subito.",
       "UNDER_MAINTENANCE": "Il tecnico continua a lavorarci."
     },
-    "law": "Solo un tecnico firma di nuovo sicura una macchina (D.Lgs. 81/2008 art. 71; risposta H1)."
+    "law": "Solo un tecnico firma di nuovo sicura una macchina (D.Lgs. 81/2008 art. 71)."
   },
   "report": {
     "title": "Segnala un problema",

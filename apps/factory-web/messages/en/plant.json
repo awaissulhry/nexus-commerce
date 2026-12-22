@@ -234,7 +234,7 @@
     "close": "Close without a job",
     "makeJob": "Make a job",
     "lockedTitle": "{machine} is locked as unsafe",
-    "lockedBody": "A technician checks it and signs it safe first; until then the request is neither merged nor closed (Owner answer H1).",
+    "lockedBody": "A technician checks it and signs it safe first; until then the request is neither merged nor closed.",
     "problem": "Problem",
     "noWords": "No words were written.",
     "reportedBy": "Reported by",
@@ -316,7 +316,7 @@
       "RUNNING": "The station may use it at once.",
       "UNDER_MAINTENANCE": "The technician keeps working on it."
     },
-    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71; Owner answer H1)."
+    "law": "Only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71)."
   },
   "report": {
     "title": "Report a problem",

@@ -324,7 +324,7 @@
   "lock": {
     "title": "Lock {machine} as unsafe",
     "reach": "The machine goes do-not-use: on its station, on the tablet and on every list; no work is sent to it.",
-    "reversal": "Only a technician signs it safe again (Owner answer H1).",
+    "reversal": "Only a technician signs it safe again.",
     "joins": "The lock joins this check's open job when it has one.",
     "law": "Work equipment is kept safe; a machine found unsafe is not used until it is put right.",
     "note": "Note for the technician",

@@ -120,7 +120,7 @@
     "reason": "Motivo",
     "reasonHint": "Resta nella storia della macchina (lì non compare nessuna persona).",
     "lockedTitle": "Bloccata non sicura",
-    "lockedBody": "Solo la firma di sicurezza di un tecnico sulla richiesta che l'ha bloccata libera questa macchina (risposta H1). Apri la richiesta in Richieste macchine.",
+    "lockedBody": "Solo la firma di sicurezza di un tecnico sulla richiesta che l'ha bloccata libera questa macchina. Apri la richiesta in Richieste macchine.",
     "doNotUseTitle": "Da non usare richiede un motivo",
     "doNotUseBody": "Solo un tecnico la sblocca, con un nuovo codice dell'autenticatore.",
     "releaseTitle": "Stai sbloccando una macchina da non usare",
