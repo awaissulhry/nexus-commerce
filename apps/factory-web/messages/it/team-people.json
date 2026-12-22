@@ -1,0 +1,54 @@
+{
+  "cancel": "Annulla",
+  "busy": "Un momento…",
+  "new": {
+    "title": "Nuova squadra",
+    "sub": "Con un clic crei la squadra e ci metti le persone.",
+    "name": "Nome della squadra",
+    "site": "Sede",
+    "pickSite": "Scegli la sede",
+    "go_one": "Crea la squadra con {count} persona",
+    "go_other": "Crea la squadra con {count} persone",
+    "goEmpty": "Crea la squadra"
+  },
+  "bring": {
+    "title": "Chi entra in {team}?",
+    "sub": "Da oggi. Lasciano la squadra in cui sono ora.",
+    "go_one": "Metti {count} persona",
+    "go_other": "Metti {count} persone"
+  },
+  "who": "Chi ne fa parte?",
+  "search": "Nome…",
+  "noTeam": "in nessuna squadra",
+  "now": "ora in {team}",
+  "nowLeads": "ora guida {team}: resterà senza capo",
+  "leads": "Guida la squadra",
+  "makeLead": "Guida?",
+  "nobody": "In questa sede non lavora ancora nessuno.",
+  "noMatch": "Nessuno si chiama “{text}”.",
+  "notThere": "Non è nell’elenco?",
+  "addNew": "Aggiungi una persona nuova…",
+  "why": {
+    "noRecord": "Non ha ancora una scheda: prima la crea HR",
+    "otherSite": "Non la puoi spostare tu"
+  },
+  "held": {
+    "site": "Scegli la sede.",
+    "name": "Scrivi il nome della squadra.",
+    "people": "Spunta chi entra."
+  },
+  "said": {
+    "made_one": "{team} c’è, con {count} persona.",
+    "made_other": "{team} c’è, con {count} persone.",
+    "came_one": "{count} persona è entrata in {team}.",
+    "came_other": "{count} persone sono entrate in {team}."
+  },
+  "problem": {
+    "internal": "Non è stato salvato. Riprova.",
+    "offline": "La fabbrica non risponde. Riprova.",
+    "forbidden": "Non puoi farlo.",
+    "nameTaken": "C’è già una squadra con questo nome. Scegli un altro nome, o metti le persone in quella.",
+    "noRecord": "Qualcuno non ha una scheda.",
+    "moves": "Nel frattempo qualcosa è cambiato. Chiudi la finestra e riaprila."
+  }
+}

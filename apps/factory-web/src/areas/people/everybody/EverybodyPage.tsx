@@ -239,6 +239,15 @@ function Container() {
     address({ print: null })
   }, [asked, all, address, setDialog])
 
+  // From another page's "Add somebody new…" (`?add=1`): the window is open.
+  const wantsAdd = params?.get('add') === '1'
+  useEffect(() => {
+    if (!wantsAdd || !all) return
+    address({ add: null })
+    void start('add')
+    // Once, when the people are read.
+  }, [wantsAdd, all !== null])
+
   // What the last day means for this person, read again for each day chosen.
   const leavesFor = dialog?.kind === 'leaves' && dialog.facts === null && dialog.lastDay !== '' ? `${dialog.person.employeeId}|${dialog.lastDay}` : null
   useEffect(() => {

@@ -23,6 +23,7 @@ import { nameOf } from '../employees/store'
  *   POST /people/teams/:teamId/archive   archived (only with nobody in it)
  *   PUT  /people/teams/:teamId/lead      its lead: a current member (the old lead's flag goes first), or none
  *   POST /people/teams/moves/preview     who moves where: old → new team and lead per person, the conflicts
+ *   POST /people/teams/with-people       a team and who is in it, in one act; and …/:teamId/people for one that stands (./people.ts)
  *   POST /people/teams/moves             the moves, all or none, effective today (memberships keep their history)
  */
 
@@ -92,9 +93,9 @@ export async function teamViews(client: Client, teams: readonly TeamRow[], today
 
 export const teamView = async (client: Client, team: TeamRow, today: BusinessDate) => (await teamViews(client, [team], today))[0]!
 
-const readTeam = (client: Client, id: string): Promise<TeamRow | null> => client.team.findUnique({ where: { id }, select: TEAM_SELECT })
+export const readTeam = (client: Client, id: string): Promise<TeamRow | null> => client.team.findUnique({ where: { id }, select: TEAM_SELECT })
 
-async function lockTeam(tx: CommandTx, id: string): Promise<TeamRow> {
+export async function lockTeam(tx: CommandTx, id: string): Promise<TeamRow> {
   await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${id}::uuid FOR UPDATE`
   return (await readTeam(tx, id))!
 }
@@ -164,7 +165,7 @@ export async function teamRecord(caller: CommandCaller, teamId: string, now: Dat
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
 
-const MANAGE_WORDS = 'Teams of this site are kept by a role that keeps them.'
+export const MANAGE_WORDS = 'Teams of this site are kept by a role that keeps them.'
 
 /** The line a team is on: a line of its site, active. */
 async function checkLine(tx: CommandTx, siteId: string, lineId: string | null | undefined): Promise<void> {
@@ -197,7 +198,7 @@ export async function createTeam(caller: CommandCaller, body: { readonly siteId:
   return { ...result, replayed }
 }
 
-async function writableTeam(caller: CommandCaller, context: OfficeContext, teamId: string): Promise<TeamRow> {
+export async function writableTeam(caller: CommandCaller, context: OfficeContext, teamId: string): Promise<TeamRow> {
   const team = isUuid(teamId) ? await caller.withClient((client) => readTeam(client, teamId)) : null
   if (!team) throw new NotFoundError('Team not found.')
   assertMay(context, PEOPLE_VIEW, team, 'Team')
@@ -360,38 +361,42 @@ async function writeMove(tools: CommandTools, employeeId: string, plan: Extract<
   }
 }
 
-/** POST /people/teams/moves: every move or none (a conflict refuses the whole set, each named at its row). */
+/** The moves inside a command: every one or none (a conflict refuses the whole set, each named at its row). */
+export async function movesInCommand(tools: CommandTools, context: OfficeContext, moves: readonly Move[], options: { readonly path?: string; readonly reason?: string | undefined } = {}) {
+  const { path = 'body/moves', reason } = options
+  const { tx, now } = tools
+  const today = todayOf(now)
+  // The people's rows in id order (a concurrent move of the same people waits).
+  const ids = [...new Set(moves.map((move) => move.employeeId))].sort()
+  for (const id of ids) await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id" = ${id}::uuid FOR UPDATE`
+  const { rows, teams } = await planMoves(tx, context, moves, today)
+  const conflicts = rows.flatMap((row, index) => (row.conflict ? [{ path: `${path}/${index}`, message: row.conflict }] : []))
+  if (conflicts.length > 0) refuse('MOVES_REFUSED', `${conflicts.length} of the moves cannot be made: nothing was moved.`, undefined, conflicts)
+  const touched = new Map<string, string[]>()
+  let moved = 0
+  for (const row of rows) {
+    if (row.plan.kind !== 'MOVE') continue
+    const siteId = (await tx.employee.findUnique({ where: { id: row.employeeId }, select: { siteId: true } }))!.siteId
+    await writeMove(tools, row.employeeId, row.plan, siteId)
+    moved += 1
+    for (const teamId of [row.from?.team.id, row.to?.team.id]) if (teamId) touched.set(teamId, [...(touched.get(teamId) ?? []), row.employeeId])
+  }
+  for (const [teamId, employeeIds] of touched) {
+    const team = teams.get(teamId)!
+    tools.audit({ action: 'people.moveTeamMembers', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, after: { moved: rows.filter((row) => employeeIds.includes(row.employeeId)).map((row) => ({ employeeId: row.employeeId, from: row.from?.team.code ?? null, to: row.to?.team.code ?? null })) }, ...(reason ? { reason: reason } : {}) })
+    tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'MEMBERS_MOVED', employeeIds } })
+  }
+  if (moved === 0) {
+    if (rows.length === 0) throw new ConflictError('Nothing to move.')
+    const first = (await tx.employee.findUnique({ where: { id: rows[0]!.employeeId }, select: { companyId: true, siteId: true } }))!
+    tools.audit({ action: 'people.moveTeamMembers', recordType: 'Employee', recordId: rows[0]!.employeeId, companyId: first.companyId, siteId: first.siteId, after: { unchanged: true } })
+  }
+  return { rows: rows.map(shownRow), moved, teams: [...touched.keys()] }
+}
+
+/** POST /people/teams/moves. */
 export async function applyMoves(caller: CommandCaller, body: { readonly moves: readonly Move[]; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  const { result } = await command(caller, { name: 'people.moveTeamMembers', idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
-    const today = todayOf(now)
-    // The people's rows in id order (a concurrent move of the same people waits).
-    const ids = [...new Set(body.moves.map((move) => move.employeeId))].sort()
-    for (const id of ids) await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id" = ${id}::uuid FOR UPDATE`
-    const { rows, teams } = await planMoves(tx, context, body.moves, today)
-    const conflicts = rows.flatMap((row, index) => (row.conflict ? [{ path: `body/moves/${index}`, message: row.conflict }] : []))
-    if (conflicts.length > 0) refuse('MOVES_REFUSED', `${conflicts.length} of the moves cannot be made: nothing was moved.`, undefined, conflicts)
-    const touched = new Map<string, string[]>()
-    let moved = 0
-    for (const row of rows) {
-      if (row.plan.kind !== 'MOVE') continue
-      const siteId = (await tx.employee.findUnique({ where: { id: row.employeeId }, select: { siteId: true } }))!.siteId
-      await writeMove(tools, row.employeeId, row.plan, siteId)
-      moved += 1
-      for (const teamId of [row.from?.team.id, row.to?.team.id]) if (teamId) touched.set(teamId, [...(touched.get(teamId) ?? []), row.employeeId])
-    }
-    for (const [teamId, employeeIds] of touched) {
-      const team = teams.get(teamId)!
-      tools.audit({ action: 'people.moveTeamMembers', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, after: { moved: rows.filter((row) => employeeIds.includes(row.employeeId)).map((row) => ({ employeeId: row.employeeId, from: row.from?.team.code ?? null, to: row.to?.team.code ?? null })) }, ...(body.reason ? { reason: body.reason } : {}) })
-      tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'MEMBERS_MOVED', employeeIds } })
-    }
-    if (moved === 0) {
-      if (rows.length === 0) throw new ConflictError('Nothing to move.')
-      const first = (await tx.employee.findUnique({ where: { id: rows[0]!.employeeId }, select: { companyId: true, siteId: true } }))!
-      tools.audit({ action: 'people.moveTeamMembers', recordType: 'Employee', recordId: rows[0]!.employeeId, companyId: first.companyId, siteId: first.siteId, after: { unchanged: true } })
-    }
-    return { rows: rows.map(shownRow), moved, teams: [...touched.keys()] }
-  })
+  const { result } = await command(caller, { name: 'people.moveTeamMembers', idempotencyKey, input: body }, (tools) => movesInCommand(tools, context, body.moves, { reason: body.reason }))
   return result
 }

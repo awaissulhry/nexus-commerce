@@ -36,15 +36,17 @@ export interface TeamsRights {
   readonly give: boolean
   /** Lend a person to another team: today's loans API (people.loans.manage). */
   readonly lend: boolean
-  /** Make a new team = a new unit that takes orders (People › Factory structure, people.structure.manage). */
+  /** Make a new team with its people: who keeps the teams (people.teams.manage), as the page tells the leader to ask; or who keeps the structure. */
   readonly newTeam: boolean
+  /** The profile of a team, a unit of the factory (people.structure.manage). */
+  readonly editTeam: boolean
   /** The teams' people (today's GET /people/teams, people.view): the person chips of each column. */
   readonly people: boolean
 }
 
 export function teamsRightsOf(permissions: readonly string[]): TeamsRights {
   const has = (permission: string) => permissions.includes(permission)
-  return { give: has('production.teams.assign'), lend: has('people.loans.manage'), newTeam: has('people.structure.manage'), people: has('people.view') }
+  return { give: has('production.teams.assign'), lend: has('people.loans.manage'), newTeam: has('people.teams.manage') || has('people.structure.manage'), editTeam: has('people.structure.manage'), people: has('people.view') }
 }
 
 // ── marks and load ───────────────────────────────────────────────────────────────────────────────────────────────────────────

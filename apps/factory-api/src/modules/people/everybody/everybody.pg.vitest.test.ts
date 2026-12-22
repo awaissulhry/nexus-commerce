@@ -511,6 +511,51 @@ describe('the office login', () => {
   })
 })
 
+describe('a team of the people who exist', () => {
+  const worker = async (who: Browser, displayName: string) => {
+    await stepped(who)
+    return (await ok(who.post('/auth/floor/workers', { siteId: site.id, displayName, roleIds: [operatorRole] }))).id as string
+  }
+  const recordOf = async (workerId: string) => (await admin(`SELECT "employeeId"::text AS id FROM "Worker" WHERE id = $1`, [workerId]))[0]!.id as string | null
+
+  it('a floor worker who is added gets the staff record in the same act, where the one who adds keeps records; never a second one', async () => {
+    const tariq = await worker(owner, 'Tariq Leader')
+    expect(await recordOf(tariq)).not.toBeNull()
+    expect(await rowOf(owner, 'Tariq Leader')).toMatchObject({ needs: expect.not.arrayContaining(['RECORD']) })
+    // The floor supervisor keeps no records: as before, the row says that the record is missing.
+    expect(await recordOf(await worker(supervisor, 'Sana Stitcher'))).toBeNull()
+    // One word is no name of a record; and somebody of this name in the register is most likely the same person.
+    expect(await recordOf(await worker(owner, 'Mononym'))).toBeNull()
+    await ok(hr.post('/people/employees', { siteId: site.id, firstName: 'Nadia', lastName: 'Known', locale: 'en', startDate: '2026-01-05' }), 201)
+    expect(await recordOf(await worker(owner, 'nadia known'))).toBeNull()
+  })
+
+  it('is made in one press with its people and its leader, by the role that keeps teams; nobody gets a new right', async () => {
+    const manager = await signedIn('manager@example.com', 'production_manager')
+    const [amir, bilal, ceri] = [await worker(owner, 'Amir Alpha'), await worker(owner, 'Bilal Beta'), await worker(supervisor, 'Ceri Gamma')]
+    const people = [{ employeeId: (await recordOf(amir))!, leads: true }, { workerId: bilal }]
+    // A worker without a record: the production manager may not make one, and nothing of the press stays.
+    const refused = await manager.post('/people/teams/with-people', { siteId: site.id, name: 'Red team', people: [...people, { workerId: ceri }] })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.message).toContain('Ceri Gamma has no staff record yet')
+    expect(await admin(`SELECT 1 FROM "Team" WHERE name = 'Red team'`)).toEqual([])
+
+    const made = await ok(manager.post('/people/teams/with-people', { siteId: site.id, name: 'Red team', people }), 201)
+    expect(made).toMatchObject({ came: ['Amir Alpha', 'Bilal Beta'], recordsMade: 0, team: { name: 'Red team', code: 'RED-TEAM', lead: { name: 'Amir Alpha' }, members: expect.arrayContaining([expect.objectContaining({ name: 'Bilal Beta' })]) } })
+    // It takes orders like every team: that is what it was made for.
+    expect(await admin(`SELECT "takesOrders" AS takes FROM "Team" WHERE id = $1`, [made.team.id])).toEqual([{ takes: true }])
+    expect((await manager.post('/people/teams/with-people', { siteId: site.id, name: 'red team', people: [] })).body.error.issues[0].path).toBe('refusal/NAME_TAKEN')
+
+    // Who may keep records brings the worker without one in the same press; the leader changes with it, one leader only.
+    const more = await ok(owner.post(`/people/teams/${made.team.id}/people`, { people: [{ workerId: ceri, leads: true }] }))
+    expect(more).toMatchObject({ came: ['Ceri Gamma'], recordsMade: 1, team: { lead: { name: 'Ceri Gamma' } } })
+    expect(more.team.members).toHaveLength(3)
+    expect((await manager.post(`/people/teams/${made.team.id}/people`, { people: [{ workerId: bilal, leads: true }, { workerId: amir, leads: true }] })).status).toBe(400)
+    // Sales keeps no teams.
+    expect((await (await signedIn('sal@example.com', 'sales')).post('/people/teams/with-people', { siteId: site.id, name: 'Blue team', people: [] })).status).toBe(403)
+  })
+})
+
 it('the wall between two factories holds', async () => {
   const user = await addUser(h, other, { email: 'owner@beta.example.com', role: 'owner' })
   const stranger = new Browser(h.app)
