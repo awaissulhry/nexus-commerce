@@ -17,7 +17,8 @@
     "everyCustomer": "Stock counts add up every customer's stock: they need access to all customers. Your role reaches only some."
   },
   "override": {
-    "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason."
+    "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason.",
+    "HOLD_PLACE": "It lies at a hold place without a lot of its own. On an open place it is stock again and everybody can use it: only with a reason."
   },
   "live": {
     "connecting": "Refreshes every 30 s",

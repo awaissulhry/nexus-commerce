@@ -3,13 +3,13 @@
 import Link from 'next/link'
 import { CheckCircle2, FilePlus2, Send } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { Combobox, DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
-import { ASK_NAMESPACE, materialOf, say, sendHeld, withMaterial, type AskActions, type AskModel } from '../model'
+import { ASK_NAMESPACE, FREE_UNITS, materialOf, say, sendHeld, withMaterial, withoutMaterial, type AskActions, type AskModel } from '../model'
 import '../../../../_shared/buying/buying.css'
 
 /**
@@ -84,7 +84,7 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
           </Banner>
           <KeyValue
             items={[
-              { label: t('field.material'), value: `${request.item?.code ?? ''} ${request.item?.name ?? ''}${request.colour ? ` · ${request.colour.name}` : ''}` },
+              { label: t('field.material'), value: request.item ? `${request.item.code} ${request.item.name}${request.colour ? ` · ${request.colour.name}` : ''}` : (request.description ?? '') },
               { label: t('field.quantity'), value: `${quantity(request.quantity, locale, 4)} ${t(`uom.${request.uom}`)}` },
               { label: t('field.needDate'), value: formatDate(dayAt(request.needDate), place) },
               ...(request.workOrder ? [{ label: t('field.workOrder'), value: request.workOrder.number }] : []),
@@ -176,40 +176,47 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
                 </Select>
               </Field>
             )}
-            <div className="fw-by-fields">
-              <Field label={t('field.material')} required hint={options?.more ? t('field.materialMore') : t('field.materialHint')}>
-                {options ? (
-                  <Combobox
-                    options={options.materials.map((item) => ({ value: item.id, label: `${item.code} · ${item.name}` }))}
-                    value={draft.itemId ?? ''}
-                    placeholder={t('field.materialPlaceholder')}
-                    onChange={(value) => actions?.onDraft?.(withMaterial(draft, materialOf(options, value || null)))}
-                  />
-                ) : (
-                  <span className="fw-by-hint">—</span>
-                )}
+            {draft.notInList ? (
+              <Field label={t('field.say')} required hint={t('field.sayHint')}>
+                <Input value={draft.description} maxLength={2000} placeholder={t('field.sayExample')} onChange={(event) => set({ description: event.target.value })} />
               </Field>
-              {material && material.colours.length > 0 && (
-                <Field label={t('field.colour')} required={material.colours.length > 1}>
-                  <Select value={draft.itemColourId ?? ''} onChange={(event) => set({ itemColourId: event.target.value || null })}>
-                    <option value="">{t('field.colourPick')}</option>
-                    {material.colours.map((colour) => (
-                      <option key={colour.id} value={colour.id}>
-                        {colour.code} · {colour.name}
-                      </option>
-                    ))}
-                  </Select>
+            ) : (
+              <div className="fw-by-fields">
+                <Field label={t('field.material')} required hint={options?.more ? t('field.materialMore') : t('field.materialHint')}>
+                  {options ? (
+                    <Combobox
+                      options={options.materials.map((item) => ({ value: item.id, label: `${item.code} · ${item.name}` }))}
+                      value={draft.itemId ?? ''}
+                      placeholder={t('field.materialPlaceholder')}
+                      onChange={(value) => actions?.onDraft?.(withMaterial(draft, materialOf(options, value || null)))}
+                    />
+                  ) : (
+                    <span className="fw-by-hint">—</span>
+                  )}
                 </Field>
-              )}
-            </div>
+                {material && material.colours.length > 0 && (
+                  <Field label={t('field.colour')} required={material.colours.length > 1}>
+                    <Select value={draft.itemColourId ?? ''} onChange={(event) => set({ itemColourId: event.target.value || null })}>
+                      <option value="">{t('field.colourPick')}</option>
+                      {material.colours.map((colour) => (
+                        <option key={colour.id} value={colour.id}>
+                          {colour.code} · {colour.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+              </div>
+            )}
+            <Checkbox label={t('field.notInList')} checked={draft.notInList === true} onChange={() => actions?.onDraft?.(withoutMaterial(draft, !draft.notInList))} />
             <div className="fw-by-fields">
               <Field label={t('field.quantity')} required>
                 <Input inputMode="decimal" value={draft.quantity} placeholder="0" onChange={(event) => set({ quantity: event.target.value })} />
               </Field>
               <Field label={t('field.unit')} required>
-                <Select value={draft.uom ?? ''} onChange={(event) => set({ uom: (event.target.value || null) as typeof draft.uom })} disabled={!material}>
-                  {!material && <option value="">{t('field.unitFirst')}</option>}
-                  {(material?.units ?? []).map((unit) => (
+                <Select value={draft.uom ?? ''} onChange={(event) => set({ uom: (event.target.value || null) as typeof draft.uom })} disabled={!material && !draft.notInList}>
+                  {!material && !draft.notInList && <option value="">{t('field.unitFirst')}</option>}
+                  {(draft.notInList ? FREE_UNITS : (material?.units ?? [])).map((unit) => (
                     <option key={unit} value={unit}>
                       {t(`uom.${unit}`)}
                     </option>
@@ -220,9 +227,11 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
                 <DateField value={draft.needDate} min={options?.today} onChange={(value) => set({ needDate: value })} />
               </Field>
             </div>
-            <Field label={t('field.description')} hint={t('field.descriptionHint')}>
-              <Input value={draft.description} maxLength={2000} onChange={(event) => set({ description: event.target.value })} />
-            </Field>
+            {draft.notInList ? null : (
+              <Field label={t('field.description')} hint={t('field.descriptionHint')}>
+                <Input value={draft.description} maxLength={2000} onChange={(event) => set({ description: event.target.value })} />
+              </Field>
+            )}
             <Field label={t('field.workOrder')} hint={t('field.workOrderHint')}>
               <Select value={draft.workOrderId ?? ''} onChange={(event) => set({ workOrderId: event.target.value || null })}>
                 <option value="">{t('field.noWorkOrder')}</option>

@@ -136,7 +136,8 @@
         "forbidden": "Il tuo ruolo non può spostare giacenza.",
         "offline": "Nessuna connessione con il server. Riprova quando torna.",
         "invalid": "Qualcosa non è stato accettato.",
-        "write": "Non è stato spostato. Riprova."
+        "write": "Non è stato spostato. Riprova.",
+        "onHold": "Lì è bloccato. Solo la Qualità può dire che va bene; fino ad allora va solo in un altro posto per la merce bloccata."
       }
     },
     "adj": {

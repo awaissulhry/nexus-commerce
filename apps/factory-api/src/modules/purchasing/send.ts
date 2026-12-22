@@ -177,7 +177,7 @@ async function sendWordsOf(db: Reader, order: OrderRow, facts: OrderFacts, langu
   return { changes, message, arrivalDay }
 }
 
-const refusal = (checks: readonly SendCheck[]): DomainError => {
+export const refusal = (checks: readonly SendCheck[]): DomainError => {
   const blocking = checks.filter((check) => check.severity === 'BLOCKS')
   return new DomainError('conflict', `The order cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, blocking.map((check): Issue => ({ path: check.path, message: check.message })))
 }
@@ -185,7 +185,7 @@ const refusal = (checks: readonly SendCheck[]): DomainError => {
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** owr-ov-f1: the send's checks sorted for the override kit, as this person may pass them. */
-const overridesOf = (context: OfficeContext, order: OrderRow, facts: OrderFacts, checks: readonly SendCheck[], outside: boolean): SendOverrides =>
+export const overridesOf = (context: OfficeContext, order: OrderRow, facts: OrderFacts, checks: readonly SendCheck[], outside: boolean): SendOverrides =>
   sendOverrides(checks, { supplierOverride: mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order), supplierArchived: facts.party.status === 'ARCHIVED', outside })
 
 /** B-W2b-305: an order waiting for its yes, approved, is checked and sent as the draft it was. */

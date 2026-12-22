@@ -136,7 +136,8 @@
         "forbidden": "Your role may not move stock.",
         "offline": "No connection to the server. Try again when it is back.",
         "invalid": "Something in it was not accepted.",
-        "write": "It was not moved. Try again."
+        "write": "It was not moved. Try again.",
+        "onHold": "It is on hold there. Only Quality can say that it is good; until then it goes only to another hold place."
       }
     },
     "adj": {

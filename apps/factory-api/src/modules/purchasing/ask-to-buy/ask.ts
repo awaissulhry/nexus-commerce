@@ -156,7 +156,8 @@ async function siteToAsk(tools: Tools, context: OfficeContext, siteId: string) {
 }
 
 interface Asked {
-  readonly itemId: string
+  /** null: a thing that is not in the list yet, said in the description. */
+  readonly itemId: string | null
   readonly itemColourId?: string | null | undefined
   readonly description?: string | null | undefined
   readonly quantity: string
@@ -170,6 +171,21 @@ interface Asked {
 async function checkAsked(tools: Tools, site: { id: string; companyId: string }, asked: Asked, today: BusinessDate): Promise<{ quantity: string; reason: string; description: string | null }> {
   const problems = askProblems(asked, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  const description = asked.description?.trim() ? asked.description.trim() : null
+  if (asked.itemId === null) {
+    if (description === null) throw new ValidationError(ASK_REFUSALS.SAY_WHAT, [{ path: 'body/description', message: ASK_REFUSALS.SAY_WHAT }])
+    if (asked.itemColourId) throw new ValidationError(ASK_REFUSALS.COLOUR_NOT_OURS, [{ path: 'body/itemColourId', message: ASK_REFUSALS.COLOUR_NOT_OURS }])
+  } else await checkMaterial(tools, site, { ...asked, itemId: asked.itemId })
+  if (asked.workOrderId) {
+    // B-PR-10: another customer's work order answers as one that is gone (the words of an unknown one).
+    const order = await tools.tx.workOrder.findFirst({ where: { AND: [{ id: asked.workOrderId, siteId: site.id, status: { in: [...OPEN_WORK_ORDER_STATUSES] } }, tools.context.audience === 'office' ? workOrderWhere(actorOf(tools.context), PURCHASING_REQUESTS_ASK) : {}] }, select: { id: true } })
+    if (!order) throw new ValidationError(ASK_REFUSALS.WORK_ORDER_GONE, [{ path: 'body/workOrderId', message: ASK_REFUSALS.WORK_ORDER_GONE }])
+  }
+  return { quantity: quantityOf(asked.quantity)!, reason: asked.reason.trim(), description }
+}
+
+/** The material, its colour and the unit: one we buy, active, counted in that unit. */
+async function checkMaterial(tools: Tools, site: { id: string; companyId: string }, asked: { readonly itemId: string; readonly itemColourId?: string | null | undefined; readonly uom: Uom }): Promise<void> {
   const item = await tools.tx.item.findUnique({ where: { id: asked.itemId }, select: { id: true, companyId: true, kind: true, status: true, baseUom: true, purchaseUom: true, purchaseFactor: true, consumptionUom: true, consumptionFactor: true } })
   if (!item || (item.companyId !== null && item.companyId !== site.companyId) || item.kind === 'FINISHED') throw new ValidationError(ASK_REFUSALS.NOT_A_MATERIAL, [{ path: 'body/itemId', message: ASK_REFUSALS.NOT_A_MATERIAL }])
   if (item.status !== 'ACTIVE') throw new ValidationError(ASK_REFUSALS.MATERIAL_ARCHIVED, [{ path: 'body/itemId', message: ASK_REFUSALS.MATERIAL_ARCHIVED }])
@@ -179,13 +195,6 @@ async function checkAsked(tools: Tools, site: { id: string; companyId: string },
   }
   const factor = baseFactor(asked.uom, unitsOf(item))
   if (factor === null || factor.lte(0)) throw new ValidationError(ASK_REFUSALS.UNIT_NOT_CONVERTED, [{ path: 'body/uom', message: ASK_REFUSALS.UNIT_NOT_CONVERTED }])
-  if (asked.workOrderId) {
-    // B-PR-10: another customer's work order answers as one that is gone (the words of an unknown one).
-    const order = await tools.tx.workOrder.findFirst({ where: { AND: [{ id: asked.workOrderId, siteId: site.id, status: { in: [...OPEN_WORK_ORDER_STATUSES] } }, tools.context.audience === 'office' ? workOrderWhere(actorOf(tools.context), PURCHASING_REQUESTS_ASK) : {}] }, select: { id: true } })
-    if (!order) throw new ValidationError(ASK_REFUSALS.WORK_ORDER_GONE, [{ path: 'body/workOrderId', message: ASK_REFUSALS.WORK_ORDER_GONE }])
-  }
-  const description = asked.description?.trim() ? asked.description.trim() : null
-  return { quantity: quantityOf(asked.quantity)!, reason: asked.reason.trim(), description }
 }
 
 /** Writes the request OPEN and asks the engine; PENDING_APPROVAL with the task when a rule holds. */
@@ -473,4 +482,31 @@ export async function askOptions(caller: CommandCaller, query: { readonly siteId
       more: materials.length > ASK_LIMITS.options,
     }
   })
+}
+
+/**
+ * purchasing.manage over the site: a request for something that was not in the list is given its material (and colour), in one of its units,
+ * so it can be ordered; who asked, when, why and the words of the request stay. Only while it is open.
+ */
+export async function nameMaterial(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly itemId: string; readonly itemColourId?: string | null | undefined; readonly quantity?: string | undefined; readonly uom: Uom }, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const { result } = await command(caller, { name: 'purchasing.askToBuyName', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
+    const { tx } = tools
+    if (!isUuid(requestId)) throw new NotFoundError('Request not found.')
+    await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${requestId}::uuid FOR UPDATE`
+    const row = await tx.purchaseRequest.findUnique({ where: { id: requestId }, select: ASKED_COLUMNS })
+    if (!row || !sees(context, row)) throw new NotFoundError('Request not found.')
+    if (!isBuyer(context, row)) throw new ForbiddenError('Naming the material is the buyer’s.')
+    if (row.status !== 'OPEN' || row.version !== body.version) throw new ConflictError('This request changed since it was read: read it again.')
+    if (row.itemId !== null) throw new ConflictError('This request names its material already.')
+    const quantity = body.quantity === undefined ? row.quantity.toFixed(QUANTITY_SCALE) : quantityOf(body.quantity)
+    if (quantity === null) throw new ValidationError('A quantity above 0, with at most four decimals.', [{ path: 'body/quantity', message: 'Above 0.' }])
+    await checkMaterial(tools, row, body)
+    await tx.purchaseRequest.update({ where: { id: row.id }, data: { itemId: body.itemId, itemColourId: body.itemColourId ?? null, quantity, uom: body.uom, version: { increment: 1 }, updatedAt: tools.now } })
+    tools.audit({ action: 'purchasing.askToBuy.named', recordType: 'PurchaseRequest', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { itemId: null, quantity: row.quantity.toFixed(QUANTITY_SCALE), uom: row.uom }, after: { itemId: body.itemId, itemColourId: body.itemColourId ?? null, quantity, uom: body.uom } })
+    tools.emit({ type: 'purchase_requests.status_changed', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { purchaseRequestId: row.id, siteId: row.siteId, from: 'OPEN', to: 'OPEN', purchaseOrderId: null, requestedById: row.requestedById } })
+    const [view] = await viewsOf(tx, [await readOne(tx, row.id)], context)
+    return { request: view! }
+  })
+  return result
 }

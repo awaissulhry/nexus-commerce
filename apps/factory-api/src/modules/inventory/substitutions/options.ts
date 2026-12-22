@@ -11,7 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { stockContextOf, type StockContext } from '../ledger/access'
 import { readLocations, readLots, readPickHeader, readSiteStock, type PickHeader, type Reader } from '../issue/store'
-import { heldByQualityHolds } from '../../quality/holds/stock'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import { certificateCovering } from '../../quality/lab/store'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { SUBSTITUTION_FIELDS, substitutionFacts } from './facts'
@@ -104,10 +104,12 @@ export async function approvalRouteFor(db: Reader, input: { readonly companyId: 
  * (the brand wall): never another customer's own lot (the work order's own rule, as its pick list: otherCustomersLotIds).
  */
 async function stockOf(db: Reader, header: PickHeader, itemId: string, itemColourId: string | null | undefined) {
-  const balances = await workOrderBalances(db, header, await readSiteStock(db, header.siteId, { itemIds: [itemId], ...(itemColourId !== undefined ? { itemColourId } : {}) }))
+  const every = await workOrderBalances(db, header, await readSiteStock(db, header.siteId, { itemIds: [itemId], ...(itemColourId !== undefined ? { itemColourId } : {}) }))
+  const holds = await heldByQualityHolds(db, { lotIds: every.map((row) => row.lotId), hideIds: every.map((row) => row.hideId), placeIds: placesWithoutLot(every) })
+  // What lies without a lot at a hold place is no substitute at all: its other places still are.
+  const balances = every.filter((row) => row.lotId !== null || !holds.holds(row))
   const lots = await readLots(db, unique(balances.map((row) => row.lotId)))
   const places = await readLocations(db, unique(balances.map((row) => row.locationId)))
-  const holds = await heldByQualityHolds(db, { lotIds: balances.map((row) => row.lotId), hideIds: balances.map((row) => row.hideId) })
   const byLot = new Map<string, { lotId: string | null; colourId: string | null; onHand: Decimal; held: Decimal; hides: Set<string>; places: Set<string> }>()
   for (const row of balances) {
     const key = `${row.lotId ?? '-'}|${row.itemColourId ?? '-'}`

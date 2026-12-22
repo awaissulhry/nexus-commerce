@@ -1,6 +1,6 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
-import { OrdersPage } from '../../../../../../areas/purchasing/orders/list/OrdersPage'
+import { OrderedOrAll } from '../../../../../../areas/purchasing/buying/Doors'
 
 export const generateMetadata = officeTitle('shell:nav.purchasing.orders')
 
@@ -12,7 +12,7 @@ export const generateMetadata = officeTitle('shell:nav.purchasing.orders')
 export default function PurchasingOrdersPage() {
   return (
     <Suspense>
-      <OrdersPage />
+      <OrderedOrAll />
     </Suspense>
   )
 }

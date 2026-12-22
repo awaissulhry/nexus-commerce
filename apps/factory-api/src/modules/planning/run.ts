@@ -77,7 +77,7 @@ async function work(tools: CommandTools, site: SiteRow, note: string | null, tri
     return (value.gt(0) ? value : new Dec('0.0001')).toFixed(QUANTITY_SCALE)
   }
   const { tx, now, context } = tools
-  if (context.audience !== 'office' && !(context.audience === 'system' && trigger === 'SCHEDULED')) throw new ForbiddenError()
+  if (context.audience !== 'office' && !(context.audience === 'system' && trigger !== 'MANUAL')) throw new ForbiddenError()
   const actorId = context.audience === 'office' ? context.actorId : null
   if (!(await lockSite(tools, context.tenantId, site.id))) throw new ConflictError('A planning run of this site is going; two runs never overlap. Look at its plan when it is done.')
   const running = await tx.planningRun.findFirst({ where: { siteId: site.id, status: 'RUNNING' }, select: { startedAt: true } })
@@ -281,6 +281,23 @@ export async function runScheduledPlan(caller: CommandCaller, site: SiteRow, day
     return { ...result, replayed }
   } catch (error) {
     if (!isDomainError(error)) await recordFailure(caller, site, 'SCHEDULED').catch(() => undefined)
+    throw error
+  }
+}
+
+/**
+ * The plan counted again because an order was confirmed (./after-confirm): as the nightly one, the tenant's system, trigger ORDER, one key
+ * for the event and site, so a repeated job answers from the first one's receipt.
+ */
+export async function runPlanAfterOrder(caller: CommandCaller, site: SiteRow, eventId: string): Promise<{ run: RunView; replayed: boolean }> {
+  const context = caller.factoryContext
+  if (context?.audience !== 'system') throw new UnauthenticatedError()
+  try {
+    const { result, replayed } = await runCommand(caller, { name: 'planning.run', idempotencyKey: `planning-order:${site.id}:${eventId}`, input: { siteId: site.id, orderEvent: eventId } }, (tools) => work(tools, site, null, 'ORDER'), { ...COMMAND_SETTINGS, timeoutMs: runTimeoutMs })
+    dropMaterialMemo({ tenantId: context.tenantId, companyId: site.companyId, siteId: site.id })
+    return { ...result, replayed }
+  } catch (error) {
+    if (!isDomainError(error)) await recordFailure(caller, site, 'ORDER').catch(() => undefined)
     throw error
   }
 }

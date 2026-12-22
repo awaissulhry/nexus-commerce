@@ -714,6 +714,50 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   risk; what each line blocks), `GET|POST …/chase` (purchasing.send; a mail without link or price; `purchase_order.chased`).
   Cancel of a waiting order withdraws its request (orders.ts). PG: `po-approvals/*.pg`, `expediting/*.pg`.
 
+## Buying in one press (`src/modules/purchasing/order-now/`, `modules/planning/{after-confirm.ts,always/}`)
+- `POST /purchasing/order-now` (purchasing.manage + .send; LATER: manage only): ONE command makes a NEW draft of one supplier and site from things of
+  the queue (at the versions read) and things added by hand, runs the send's checks now, and emits `purchase_order.going`. The order STAYS a draft for
+  the seconds of its Undo (factory-domain `purchasing/order-now`, the wait of undo-wait); the worker's `purchasing.orderGoes` (going.ts) then sends that
+  very version as the person who pressed (send.ts sendAs: MAIL with its link; WHATSAPP, PHONE = "outside the app"). Changed or refused meanwhile: it stays a
+  draft, an internal note names the person, `purchase_order.going_held`. `POST /purchasing/orders/:id/go` = a waiting draft goes the same way.
+- `POST /purchasing/orders/:id/back` {back: LIST | DRAFT} = the Undo: a compare-and-set on the draft, so exactly one of worker and Undo wins; LIST
+  removes the lines (plan lines and asked requests open again) and cancels the order. After it left: 409 `stands/PurchaseOrder/<id>`.
+- `ask-to-buy/convert.ts reopenAsked`: a request CONVERTED into a line of a DRAFT opens again when the line or the draft goes (the …_buying_request_back
+  guard allows exactly that). Its asker is told only once the order went (`tellAskers`). A request may name no material (words only); the buyer names it
+  with `POST /purchasing/ask-to-buy/:id/material` before it is ordered.
+- Reads: `POST …/order-now/window` (facts of the window: contact, language, price AGREED | LAST | USUAL), `GET …/order-now/things`, `GET /purchasing/ordered`
+  (the tab; our orders that wait only for a reader of every party), `GET /purchasing/buying/counts`, `GET /purchasing/who-may?act=BUY|SALES`.
+- Worker `planning.afterConfirm`: an order confirmed, taken back or cancelled → the plan of its sites again (trigger ORDER), only where the morning run is
+  on; a burst is one run. `GET|PUT /planning/always` = "you want 20 always": MIN_MAX over the same ItemPlanning row (factory-domain settings/always).
+
+## Deliveries in one press (`src/modules/inventory/deliveries/`)
+- `POST /inventory/deliveries` (inventory.receive): ONE command over the receipt's own work (`receipts/record.ts recordReceiptInCommand`, option `places`:
+  each order line straight to its place, `hold` + `badQuantity` for the part that is not good). A bad part = a lot of its own with a hold reason, or, for a
+  material without lots, its own move to the quarantine place. With inventory.discrepancies.manage + .report + purchasing.claims.manage it also writes a
+  discrepancy for each fault and one supplier claim (DRAFT). `inventory.delivery_telling` → the worker's `inventory.deliveryTells` (tell.ts) tells the
+  supplier after the Undo's seconds as the person who pressed, with the text they read (factory-domain inventory/deliveries `troubleText`), the claim
+  letter and the claim's photos (send.ts `withPhotos`: copies shared with that party). It waits up to a minute for the photos the page sends up.
+- `POST …/:receiptId/back` (inventory.reverse) = the Undo and "Take back…": `reverseReceiptInCommand` + the DRAFT claims cancelled + untold discrepancies
+  closed. A claim the supplier heard of stays and is named (`told`).
+- `materialPlaces` (places.ts) = THE usual place of a material: where its last goods went, else the site's usual place for its kind, else its store.
+  `noteForPerson` (purchasing/order-now/tell-person.ts) = a worker's note for the presser, or for the colleagues who may when they can not act any more.
+- `GET …/window`, `…/from-customer`, `…/without-order` = what each window shows; `GET /inventory/deliveries` = the tab; none of them holds money.
+
+## Stock: where it is, give, move, count (`src/modules/inventory/stock-now/`)
+- Reads (office, inventory.stock.view, a reader of every party; never money): `GET /inventory/now` (a row = one material and colour at a site, its
+  usable stock apart from what is on hold and from a customer's own; needs from planning `readiness/missing.ts stockNeedsOf`; `q` also finds a hide, a
+  basket with workorders.view, a box with shipping.view: find.ts), `…/item` (the side panel: lying parts, the orders that need it, the last acts),
+  `…/places`, `…/count` (what the app says lies at a place), `…/history`. `lying.ts` = THE read of what lies where and whether it is on hold.
+- An ACT = the moves one press posted, known by the front of their key (factory-domain `inventory/stock-now/acts`: `actPrefixOf`): `POST …/give` (one
+  command over `issueInCommand`: the work orders due first, the oldest lot first, never what is on hold; more than needed = inventory.issue.over + why),
+  `POST …/move` (one material, all of it unless a quantity; hides whole), `POST …/count` (counts.ts `startInCommand`, `submitInCommand`,
+  `applyInCommand` in one command; `says` = what the window showed, a move in between is refused and never written as a difference; a big difference waits
+  for a second person). `POST …/acts/:moveId/back` = the whole act, also a whole count: inventory.reverse, or who did it within 5 minutes with the act's
+  right. Give, move and back serve the floor too (own site, own device).
+- A material WITHOUT lots that lies at a QUARANTINE place is on hold everywhere: `quality/holds/stock.ts heldByQualityHolds(…).places` for whoever
+  offers or counts stock, and the ledger (`locations-depth/moves.ts placeRefusals`) refuses an ISSUE or a TRANSFER to an open place
+  (`warehouse/HOLD_PLACE`; with quality.lots.release or .override a warning passed with a reason).
+
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),
   { name, idempotent, idempotencyKey?, request? }, async (call) => …)`. It re-reads the IntegrationAccount (office or

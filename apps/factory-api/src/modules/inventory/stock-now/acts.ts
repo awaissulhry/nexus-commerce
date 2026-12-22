@@ -1,0 +1,303 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
+import { INVENTORY_ADJUST, INVENTORY_ISSUE, INVENTORY_REVERSE, INVENTORY_SCRAP, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
+import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { reverseGroup } from '../issue/issue'
+import { mayPick } from '../issue/picking'
+import { readPickHeader, type Reader } from '../issue/store'
+import { assertWholeWarehouse, assertWholeWarehouseList, mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
+import { reopenScrappedHide } from '../ledger/moves'
+import { LEDGER_SELECT, postMoves } from '../ledger/post-moves'
+import { PARTY_SELECT, partyName } from '../stock/read-kit'
+import { askAgainAfterUndoInCommand } from '../tasks/lifecycle'
+
+/**
+ * STOCK › HISTORY and the way back: the moves as the acts people remember (factory-domain stock-now/acts), newest first, each with its way
+ * back; and that way back, one press for the whole act.
+ *
+ *   history   inventory.stock.view over the warehouse, a person who reaches every customer. Who did it: an office person by name, a worker
+ *             only where the plant shows its workers' names. No value.
+ *   back      the act's moves the other way round, in one command: material given comes back to its shelf (../issue, so what is cut stays
+ *             cut and reservations hold again), a move, a correction, something thrown away, and a whole count with every line of it.
+ *             inventory.reverse, or the person who did it, with the act's own right, for a few minutes. Refused in words when what it brought
+ *             was used since.
+ */
+
+const MOVE = {
+  ...LEDGER_SELECT,
+  transferLineId: true,
+  item: { select: { id: true, name: true, kind: true, baseUom: true } },
+  itemColour: { select: { name: true } },
+  fromLocation: { select: { code: true, kind: true } },
+  toLocation: { select: { code: true, kind: true } },
+  reversals: { select: { id: true, createdAt: true } },
+  receiptLine: { select: { receipt: { select: { id: true, number: true, supplierId: true } } } },
+} as const satisfies Prisma.StockMoveSelect
+type MoveRow = Prisma.StockMoveGetPayload<{ select: typeof MOVE }>
+
+/** Places whose stock is another record's: a workshop's kit, goods between two plants, a customer's place. */
+const OF_RECORD_KINDS: ReadonlySet<string> = new Set(['SUBCONTRACTOR', 'TRANSIT', 'CUSTOMER'])
+const RIGHT_OF: Partial<Readonly<Record<ActKind, Permission>>> = { GIVEN: INVENTORY_ISSUE, BROUGHT_BACK: INVENTORY_ISSUE, MOVED: INVENTORY_TRANSFER, COUNTED: INVENTORY_ADJUST, CORRECTED: INVENTORY_ADJUST, THROWN_AWAY: INVENTORY_SCRAP }
+const keyOf = (move: { readonly id: string; readonly idempotencyKey: string }): string => actPrefixOf(move.idempotencyKey) ?? `one:${move.id}`
+const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => Boolean(value)))]
+
+const ofRecord = (moves: readonly MoveRow[], decided: ReadonlySet<string>): boolean =>
+  moves.some(
+    (move) =>
+      move.transferLineId !== null ||
+      decided.has(move.id) ||
+      (move.reference?.startsWith('Roll ') ?? false) ||
+      OF_RECORD_KINDS.has(move.fromLocation?.kind ?? '') ||
+      OF_RECORD_KINDS.has(move.toLocation?.kind ?? '') ||
+      (move.reason === 'SCRAP' && move.workOrderId !== null) ||
+      (move.item.kind === 'FINISHED' && move.reason !== 'COUNT' && move.reason !== 'TRANSFER'),
+  )
+
+/** Every move of the acts some moves belong to. */
+async function wholeActs(db: Reader, siteIds: readonly string[], keys: readonly string[]): Promise<Map<string, MoveRow[]>> {
+  const prefixes = keys.filter((key) => !key.startsWith('one:'))
+  const single = keys.filter((key) => key.startsWith('one:')).map((key) => key.slice(4))
+  const rows = await db.stockMove.findMany({ where: { siteId: { in: [...siteIds] }, OR: [...(single.length > 0 ? [{ id: { in: single } }] : []), ...prefixes.map((prefix) => ({ idempotencyKey: { startsWith: `${prefix}:` } }))] }, select: MOVE, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const acts = new Map<string, MoveRow[]>()
+  // startsWith is a LIKE: only the exact front counts.
+  for (const row of rows) if (keys.includes(keyOf(row))) acts.set(keyOf(row), [...(acts.get(keyOf(row)) ?? []), row])
+  return acts
+}
+
+interface ActContext {
+  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null }>
+  readonly cut: ReadonlySet<string>
+  /** Moves a decision about bad material made: that record takes them back. */
+  readonly decided: ReadonlySet<string>
+}
+async function contextOfActs(db: Reader, context: StockContext, acts: readonly (readonly MoveRow[])[]): Promise<ActContext> {
+  const counted = acts.flatMap((moves) => (moves[0]!.reason === 'COUNT' ? [moves[0]!.reversalOfId ?? moves[0]!.id] : []))
+  const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, location: { select: { code: true } } } } } })
+  const hides = unique(acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? moves.map((move) => move.hideId) : [])))
+  const cuts = hides.length === 0 ? [] : await db.cutLog.groupBy({ by: ['hideId', 'workOrderId'], where: { hideId: { in: hides }, reversalOfId: null, reversals: { none: {} } }, _count: { _all: true } })
+  // Those records are the office's: a tablet takes back only what it did itself, and it never makes one.
+  const decided = context.audience === 'office' ? await db.ncrDispositionLine.findMany({ where: { stockMoveId: { in: acts.flatMap((moves) => moves.map((move) => move.id)) } }, select: { stockMoveId: true } }) : []
+  return {
+    decided: new Set(decided.map((line) => line.stockMoveId!)),
+    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null }])),
+    cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
+  }
+}
+
+function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActContext, now: Date): ActBack {
+  const first = moves[0]!
+  const kind = actKindOf(first.reason)
+  const right = RIGHT_OF[kind]
+  const mine = context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)
+  return actBackOf({
+    kind,
+    isReversal: first.reversalOfId !== null,
+    takenBack: moves.every((move) => move.reversals.length > 0),
+    ofRecord: ofRecord(moves, facts.decided),
+    cut: moves.some((move) => move.hideId !== null && facts.cut.has(`${move.hideId}|${move.workOrderId}`)),
+    signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
+    mayReverse: context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, first),
+    ownNow: mine && right !== undefined && mayAt(context, right, first) && now.getTime() - first.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000,
+  })
+}
+
+// ---- history ---------------------------------------------------------------------------------------------------------------------
+
+export interface HistoryQuery {
+  readonly siteId?: string | undefined
+  readonly itemId?: string | undefined
+  /** Left out: every colour; 'none': the material without a colour. */
+  readonly itemColourId?: string | undefined
+  readonly q?: string | undefined
+  readonly kind?: ActKind | undefined
+  readonly cursor?: string | undefined
+  readonly limit: number
+}
+
+const CHUNK = 400
+/** The moves stand by when they were written; those of one press carry one time and stand by their id. */
+interface At {
+  readonly id: string
+  readonly createdAt: Date
+}
+const newer = (a: At, b: At): boolean => a.createdAt.getTime() > b.createdAt.getTime() || (a.createdAt.getTime() === b.createdAt.getTime() && a.id > b.id)
+const olderThan = (at: At): Prisma.StockMoveWhereInput => ({ OR: [{ createdAt: { lt: at.createdAt } }, { createdAt: at.createdAt, id: { lt: at.id } }] })
+const REASONS_OF: Readonly<Record<ActKind, readonly string[]>> = {
+  CAME: ['RECEIPT'], GIVEN: ['ISSUE'], BROUGHT_BACK: ['RETURN', 'REMNANT'], MOVED: ['TRANSFER'], COUNTED: ['COUNT'], CORRECTED: ['ADJUSTMENT'], THROWN_AWAY: ['SCRAP'], MADE: ['PRODUCTION_RECEIPT'],
+  LEFT: ['SHIPMENT'], FROM_CUSTOMER: ['CUSTOMER_RETURN'], TO_SUPPLIER: ['SUPPLIER_RETURN'], BETWEEN_PLANTS: ['TRANSFER_OUT', 'TRANSFER_IN'], START: ['OPENING'],
+}
+
+export async function actsOf(client: FactoryClient, context: StockContext, where: Prisma.StockMoveWhereInput, page: { readonly cursor?: string | undefined; readonly limit: number }) {
+  const keys = new Map<string, string>()
+  const from: At | null = page.cursor ? await client.stockMove.findUnique({ where: { id: page.cursor }, select: { id: true, createdAt: true } }) : null
+  if (page.cursor && !from) return { acts: [], next: null }
+  let cursor = from
+  for (let turn = 0; turn < 25; turn += 1) {
+    const rows = await client.stockMove.findMany({ where: { AND: [where, cursor ? olderThan(cursor) : {}] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: CHUNK, select: { id: true, siteId: true, idempotencyKey: true, createdAt: true } })
+    for (const row of rows) if (!keys.has(keyOf(row))) keys.set(keyOf(row), row.siteId)
+    cursor = rows.at(-1) ?? cursor
+    if (keys.size > page.limit || rows.length < CHUNK) break
+  }
+  const acts = [...(await wholeActs(client, unique([...keys.values()]), [...keys.keys()].slice(0, page.limit + 20))).values()]
+    // An act stands where its newest move stands; one that began on the page before was shown there.
+    .filter((moves) => !from || newer(from, moves.at(-1)!))
+    .sort((a, b) => (newer(a.at(-1)!, b.at(-1)!) ? -1 : 1))
+  const more = acts.length > page.limit
+  const shown = acts.slice(0, page.limit)
+  const facts = await contextOfActs(client, context, shown)
+  const every = shown.flat()
+  const gates = await workerGatesFor(client, every.filter((move) => move.deviceId !== null).map((move) => move.siteId))
+  const people = new Map([
+    ...(await client.user.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId ? null : move.createdById))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+    ...(await client.worker.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId && gates.at(move.siteId).open ? move.createdById : null))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+  ])
+  const work = new Map((await client.workOrder.findMany({ where: { id: { in: unique(every.map((move) => move.workOrderId)) } }, select: { id: true, number: true, sizes: { select: { salesOrderLine: { select: { order: { select: { id: true, number: true } } } } } } } })).map((row) => [row.id, row]))
+  const suppliers = new Map((await client.party.findMany({ where: { id: { in: unique(every.map((move) => move.receiptLine?.receipt.supplierId)) } }, select: PARTY_SELECT })).map((row) => [row.id, partyName(row)?.name ?? '']))
+  const now = serverClock.now()
+  return {
+    acts: shown.map((moves) => {
+      const first = moves[0]!
+      const count = facts.counts.get(first.reversalOfId ?? first.id) ?? null
+      const things = new Map<string, { name: string; colour: string | null; uom: Uom; signed: Decimal; moved: Decimal; hides: number }>()
+      for (const move of moves) {
+        const key = `${move.itemId}|${move.itemColourId ?? ''}`
+        const thing = things.get(key) ?? { name: move.item.name, colour: move.itemColour?.name ?? null, uom: move.item.baseUom as Uom, signed: ZERO, moved: ZERO, hides: 0 }
+        const quantity = new Dec(move.baseQuantity.toString())
+        thing.moved = thing.moved.plus(quantity)
+        thing.signed = move.fromLocationId && move.toLocationId ? thing.signed : move.toLocationId ? thing.signed.plus(quantity) : thing.signed.minus(quantity)
+        thing.hides += move.hideId ? 1 : 0
+        things.set(key, thing)
+      }
+      const orders = [...new Map(moves.flatMap((move) => (move.workOrderId ? (work.get(move.workOrderId)?.sizes ?? []).flatMap((cell) => (cell.salesOrderLine ? [[cell.salesOrderLine.order.id, cell.salesOrderLine.order] as const] : [])) : []))).values()]
+      const receipt = moves.find((move) => move.receiptLine)?.receiptLine?.receipt ?? null
+      const kind = actKindOf(first.reason)
+      return {
+        id: first.id,
+        kind,
+        isBack: first.reversalOfId !== null,
+        siteId: first.siteId,
+        at: toUtcIso(moves.at(-1)!.createdAt),
+        by: first.createdById ? (people.get(first.createdById) ?? null) : null,
+        moves: moves.length,
+        things: [...things.values()].slice(0, 5).map((thing) => ({ name: thing.name, colour: thing.colour, uom: thing.uom, quantity: quantityText(kind === 'MOVED' ? thing.moved : thing.signed), hides: thing.hides || null })),
+        moreThings: Math.max(0, things.size - 5),
+        from: unique(moves.map((move) => move.fromLocation?.code)).sort(),
+        to: unique(moves.map((move) => move.toLocation?.code)).sort(),
+        orders: orders.map((order) => ({ id: order.id, number: order.number })),
+        workOrders: unique(moves.map((move) => (move.workOrderId ? work.get(move.workOrderId)?.number : null))),
+        count: count ? { id: count.id, number: count.number, place: count.locationCode } : null,
+        receipt: receipt ? { id: receipt.id, number: receipt.number, supplier: suppliers.get(receipt.supplierId) ?? '' } : null,
+        note: first.reason === 'COUNT' && !first.reversalOfId ? null : first.note,
+        back: backOf(context, moves, facts, now),
+      }
+    }),
+    next: more ? shown.at(-1)!.at(-1)!.id : null,
+  }
+}
+
+export async function stockHistory(caller: CommandCaller, query: HistoryQuery) {
+  const context = officeContextOf(caller)
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId)
+  const q = query.q?.trim()
+  const has = (value: string) => ({ contains: value, mode: 'insensitive' as const })
+  const where: Prisma.StockMoveWhereInput = {
+    AND: [
+      scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput,
+      query.siteId ? { siteId: query.siteId } : {},
+      query.itemId ? { itemId: query.itemId } : {},
+      query.itemColourId ? { itemColourId: query.itemColourId === 'none' ? null : query.itemColourId } : {},
+      query.kind ? { reason: { in: [...REASONS_OF[query.kind]] as Prisma.EnumStockMoveReasonFilter['in'] } } : {},
+      q ? { OR: [{ item: { is: { OR: [{ name: has(q) }, { code: has(q) }] } } }, { lot: { is: { code: has(q) } } }, { hide: { is: { code: has(q) } } }, { reference: has(q) }, { note: has(q) }, { fromLocation: { is: { code: has(q) } } }, { toLocation: { is: { code: has(q) } } }] } : {},
+    ],
+  }
+  return caller.withClient((client) => actsOf(client, context, where, { cursor: query.cursor, limit: query.limit }))
+}
+
+// ---- back ------------------------------------------------------------------------------------------------------------------------
+
+const WHY: Readonly<Record<string, string>> = {
+  IS_BACK: 'This is a way back itself: do it again instead.',
+  TAKEN_BACK: 'It was taken back already.',
+  ITS_PAGE: 'Its own page takes it back.',
+  CUT: 'Something is cut from it already: it does not come back to the shelf.',
+  SIGNED: 'The year-end inventory is signed: its numbers stay.',
+  MAY_NOT: 'You may not take this back. Ask a colleague of the warehouse.',
+}
+const refuse = (why: string): DomainError => new DomainError(why === 'MAY_NOT' ? 'forbidden' : 'conflict', WHY[why] ?? why, [{ path: `refusal/${why}`, message: WHY[why] ?? why }])
+
+/** POST /inventory/now/acts/:moveId/back: any move of the act names it. */
+export async function takeActBack(caller: CommandCaller, moveId: string, body: { readonly note?: string | null | undefined }, idempotencyKey?: string) {
+  const context = stockContextOf(caller)
+  const now = serverClock.now()
+  const seen = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: MOVE })) : null
+  if (!seen) throw new NotFoundError('Nothing of this kind happened here.')
+  const permission = context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, seen) ? INVENTORY_REVERSE : (RIGHT_OF[actKindOf(seen.reason)] ?? INVENTORY_REVERSE)
+  if (!mayAt(context, permission, seen)) throw new NotFoundError('Nothing of this kind happened here.')
+  if (!seen.workOrderId) assertWholeWarehouse(context, permission, seen)
+  const note = body.note?.trim() || 'Taken back right after it was done.'
+  const base = `${ACT_BACK_COMMAND}:${idempotencyKey ?? `g-${newId()}`}`
+  const { result } = await runCommand(
+    caller,
+    { name: ACT_BACK_COMMAND, idempotencyKey, input: { moveId, ...body } },
+    async (tools) => {
+      const { tx } = tools
+      const moves = (await wholeActs(tx, [seen.siteId], [keyOf(seen)])).get(keyOf(seen)) ?? [seen]
+      const first = moves[0]!
+      const facts = await contextOfActs(tx, context, [moves])
+      const count = facts.counts.get(first.id)
+      if (count) await tx.$queryRaw`SELECT id FROM "StockCount" WHERE id = ${count.id}::uuid FOR UPDATE`
+      const back = backOf(context, moves, facts, now)
+      if (back.way === 'DELIVERY') throw refuse('ITS_PAGE')
+      if (back.way === 'NONE') throw refuse(back.why)
+      // What of it went back already on its own stays back.
+      const open = moves.filter((move) => move.reversals.length === 0)
+      const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base) : await movesBack(tools, open, note, base)
+      tools.audit({ action: 'inventory.actTakenBack', recordType: count ? 'StockCount' : 'StockMove', recordId: count?.id ?? first.id, companyId: first.companyId, siteId: first.siteId, after: { kind: actKindOf(first.reason), of: open.map((move) => move.id), moves: posted, ...(count ? { number: count.number } : {}) }, reason: note })
+      return { actId: first.id, kind: actKindOf(first.reason), moves: posted.length, count: count ? { id: count.id, number: count.number } : null }
+    },
+    { ...COMMAND_SETTINGS, timeoutMs: 60_000 },
+  )
+  return result
+}
+
+/** Material given (or brought back) goes the other way work order by work order, through the pick's own reversal. */
+async function workBack(tools: CommandTools, context: StockContext, permission: Permission, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
+  const parts = new Map<string, MoveRow>()
+  for (const move of moves) if (!parts.has(partPrefixOf(move.idempotencyKey))) parts.set(partPrefixOf(move.idempotencyKey), move)
+  const out: string[] = []
+  // The brand wall: every work order of the act is one this person reaches; the locks in one order.
+  const sorted = [...parts.values()].sort((a, b) => (a.workOrderId! < b.workOrderId! ? -1 : a.workOrderId! > b.workOrderId! ? 1 : a.id < b.id ? -1 : 1))
+  for (const [index, move] of sorted.entries()) {
+    const header = await readPickHeader(tools.tx, move.workOrderId!)
+    if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
+    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}` })
+    out.push(...reversal.moves.map((row) => row.id))
+  }
+  return out
+}
+
+async function movesBack(tools: CommandTools, moves: readonly MoveRow[], note: string, base: string): Promise<string[]> {
+  const posted = await postMoves(
+    tools,
+    moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
+    { key: `${base}:0`, issuePath: () => 'body' },
+  )
+  const first = moves[0]!
+  if (first.reason === 'SCRAP') for (const hideId of unique(moves.map((move) => move.hideId))) await reopenScrappedHide(tools, { hideId, companyId: first.companyId, siteId: first.siteId }, note)
+  if (first.reason === 'TRANSFER') await askAgainAfterUndoInCommand(tools, first.siteId, moves.map((move) => ({ itemId: move.itemId, lotId: move.lotId, hideId: move.hideId, fromLocationId: move.fromLocationId!, toLocationId: move.toLocationId!, postedAt: move.createdAt })))
+  return posted.map((move) => move.id)
+}
+
+/** A list of one site's acts of one material for the side panel (the caller checked who reads). */
+export const materialActs = (client: FactoryClient, context: StockContext, siteId: string, itemId: string, itemColourId: string | null, limit: number) =>
+  actsOf(client, context, { siteId, itemId, itemColourId }, { limit })

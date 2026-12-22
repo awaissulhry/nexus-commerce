@@ -33,7 +33,7 @@ export const APPROVED_SEND_HANDLER = 'purchasing.sendApproved'
 const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), taskId: z.uuid() })
 
 /** The person who asked, as their live roles make them now, over the system's client (no person, or one who left: no grants). */
-async function asPerson(system: CommandCaller, userId: string, now: Date): Promise<CommandCaller> {
+export async function asPerson(system: CommandCaller, userId: string, now: Date): Promise<CommandCaller> {
   const base = system.factoryContext
   if (!base || !('tenantId' in base) || !base.tenantId) throw new Error('purchasing.sendApproved: a caller outside a tenant')
   const grants = await system.withClient(async (client) => {
@@ -46,7 +46,7 @@ async function asPerson(system: CommandCaller, userId: string, now: Date): Promi
 }
 
 /** The reasons a refused send gives, as short codes for the event (the paths of its issues, else its code). */
-const codesOf = (error: DomainError): string[] => [...new Set((error.issues ?? []).map((issue) => String(issue.path).slice(0, 60)))].slice(0, 40).filter((code) => code.length > 0)
+export const codesOf = (error: DomainError): string[] => [...new Set((error.issues ?? []).map((issue) => String(issue.path).slice(0, 60)))].slice(0, 40).filter((code) => code.length > 0)
 
 /** The send could not go: the note for the person who asked, and the event. The order keeps its yes. */
 async function holdSend(system: CommandCaller, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly siteId: string }, askerId: string, taskId: string, error: DomainError, eventId: string): Promise<void> {

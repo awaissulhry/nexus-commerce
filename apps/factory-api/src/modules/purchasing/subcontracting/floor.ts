@@ -15,7 +15,7 @@ import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { balancesAt } from '../../inventory/counts/ledger-at'
-import { heldByQualityHolds } from '../../quality/holds/stock'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import { pdfFileIdsOf } from '../../shipping/ddt/store'
 import { quantityText, type Reader } from '../store'
 import { sendKitAs } from './kit'
@@ -201,7 +201,7 @@ async function kitView(db: Reader, order: OrderRow) {
   const stock = await balancesOf(db, order.siteId, unique(planned.map((line) => line.item.id)), places.map((place) => place.id))
   const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(stock.map((row) => row.lotId)) } }, select: { id: true, code: true, qualityStatus: true } })).map((row) => [row.id, row]))
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(stock.map((row) => row.hideId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
-  const quality = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId) })
+  const quality = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId), placeIds: placesWithoutLot(stock) })
   const sourcesFor = (line: (typeof detail.kitLines)[number]) =>
     stock
       .filter((row) => row.itemId === line.item.id && (line.colour === null || row.itemColourId === line.colour.id) && (line.lot === null || row.lotId === line.lot.id) && (line.hide === null || row.hideId === line.hide.id))

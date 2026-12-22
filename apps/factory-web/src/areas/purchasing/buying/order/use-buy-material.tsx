@@ -1,0 +1,82 @@
+'use client'
+
+import { useMemo, useState, type ReactNode } from 'react'
+import { useToast } from '@nexus/ui/components'
+import { useLocale } from '../../../../lib/i18n/provider'
+import type { ApiClient } from '../../../../lib/api/client'
+import { listRequests } from '../../requests/api'
+import { useAskToBuy } from '../../requests/ask/AskToBuy'
+import { findThings, type Uom } from '../api'
+import { useAskPerson } from '../ask/use-ask-person'
+import { asTyped, buyingRights } from '../model'
+import { useBuyingWords } from '../words'
+import { useOrderWindow } from './use-order-window'
+
+/** One material somebody looks at (the stock, an order's page), and how much of it is missing there. */
+export interface BuyMaterial {
+  readonly companyId: string
+  readonly siteId: string
+  readonly item: { readonly id: string; readonly code: string }
+  readonly colourId: string | null
+  /** What a person calls it. */
+  readonly name: string
+  readonly supplier: { readonly id: string } | null
+  /** In its base unit; null: nothing is missing, the number is still to type. */
+  readonly missing: string | null
+  readonly uom: Uom
+}
+/** ORDER: this person orders. ASK: asks to buy it. TELL: gives the buyer a task. Null: none of them. */
+export type BuyWay = 'ORDER' | 'ASK' | 'TELL' | null
+export const buyWayOf = (permissions: readonly string[]): BuyWay => {
+  const rights = buyingRights(permissions)
+  return rights.order ? 'ORDER' : rights.ask ? 'ASK' : rights.tasks ? 'TELL' : null
+}
+
+/**
+ * "Buy…" beside one material, for every page that shows one. Who orders gets the "Order from …" window with it: what the list "To buy" says
+ * of it already (so that line is done with the order), else the material with what is missing. Who may not order asks, in the window that is
+ * filled in for them.
+ */
+export function useBuyMaterial(input: { readonly api: ApiClient; readonly prefix: string; readonly companyId: string | null; readonly permissions: readonly string[]; readonly onChanged: () => void }) {
+  const { api, prefix, companyId, permissions, onChanged } = input
+  const t = useBuyingWords()
+  const comma = useLocale() === 'it'
+  const { toast } = useToast()
+  const rights = useMemo(() => buyingRights(permissions), [permissions])
+  const way = useMemo(() => buyWayOf(permissions), [permissions])
+  const [busy, setBusy] = useState(false)
+  const order = useOrderWindow({ api, prefix, companyId, seesCost: rights.cost, maySend: rights.order, onChanged })
+  const ask = useAskToBuy({ api, prefix, permissions, onAsked: onChanged })
+  const person = useAskPerson({ api })
+
+  const buy = async (material: BuyMaterial) => {
+    if (way === 'ASK') return ask.open(null, { siteId: material.siteId, itemId: material.item.id, itemColourId: material.colourId, quantity: asTyped(material.missing, comma), uom: material.uom })
+    if (way === 'TELL') return person.open({ act: 'BUY', companyId: material.companyId, siteId: material.siteId, words: t('person.wordsBuy', { thing: material.name }) })
+    if (way === null || busy) return
+    setBusy(true)
+    try {
+      const { requests } = await listRequests(api, { status: 'OPEN', siteId: material.siteId, q: material.item.code, limit: 100 })
+      const waiting = requests.filter((row) => row.item.id === material.item.id && (row.colour?.id ?? null) === material.colourId && row.supplier)
+      const supplierId = waiting[0]?.supplier?.id ?? material.supplier?.id
+      if (!supplierId) return void order.openNew()
+      const place = { companyId: material.companyId, siteId: material.siteId, supplierId }
+      const mine = waiting.filter((row) => row.supplier!.id === supplierId)
+      if (mine.length > 0) return order.open({ place, requests: mine.map((row) => ({ kind: row.kind, id: row.refId })) })
+      const things = await findThings(api, { companyId: material.companyId, supplierId, q: material.item.code })
+      const thing = things.find((entry) => entry.item.id === material.item.id && (entry.colour?.id ?? null) === material.colourId)
+      order.open({ place, requests: [], things: thing ? [{ thing, quantity: thing.uom === material.uom ? asTyped(material.missing, comma) : '' }] : [] })
+    } catch {
+      toast(t('readFailed'), 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const element: ReactNode = (
+    <>
+      {order.element}
+      {ask.element}
+      {person.element}
+    </>
+  )
+  return { way, busy, buy: (material: BuyMaterial) => void buy(material), element }
+}
