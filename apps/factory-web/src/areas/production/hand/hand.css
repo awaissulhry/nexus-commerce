@@ -213,9 +213,3 @@
 .fw-hd-marked > svg {
   flex: none;
 }
-
-.fw-hd-toast {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-12);
-}
