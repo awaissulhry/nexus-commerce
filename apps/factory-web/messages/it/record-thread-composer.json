@@ -140,7 +140,7 @@
     "NO_WORK_ORDER": "Questo ordine non ha ancora un ordine di lavoro: al reparto non è arrivato nulla.",
     "WORK_ORDER_OVER": "Questo lavoro è finito: il reparto non legge più note nuove.",
     "FLOOR_PRICE": "Il reparto non legge mai un prezzo. Togli l'importo dal testo.",
-    "FLOOR_FILE_STAYS": "Un file con prezzi o con le misure di una persona resta in ufficio. Toglilo per inviare il resto.",
+    "FLOOR_FILE_STAYS": "Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio. Toglilo per inviare il resto.",
     "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
     "TOO_MANY_VOICE": "Questa chat contiene già tutti i messaggi vocali possibili.",
     "GROUP_DELETED": "Questo gruppo è stato eliminato: non si può più scrivere.",

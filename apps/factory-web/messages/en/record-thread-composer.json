@@ -140,7 +140,7 @@
     "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
     "WORK_ORDER_OVER": "This work is finished: the floor reads no new note about it.",
     "FLOOR_PRICE": "The floor never reads a price. Take the amount out of the words.",
-    "FLOOR_FILE_STAYS": "A file with prices or a person’s measurements stays in the office. Take it off to send the rest.",
+    "FLOOR_FILE_STAYS": "A file with prices, a person’s measurements or a photo of a person’s body stays in the office. Take it off to send the rest.",
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
