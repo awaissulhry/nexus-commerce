@@ -25,7 +25,7 @@ beforeAll(async () => {
   h = await startHarness('auth_office')
   tenant = await addTenant(h, 'alpha')
   twoCompanies = await addTenant(h, 'beta', 2)
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

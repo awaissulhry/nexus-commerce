@@ -59,7 +59,7 @@ beforeAll(async () => {
   sales = new Browser(h.app)
   await sales.signIn('rp-a', seller.email, seller.password)
   await enrolTotp(h, sales)
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

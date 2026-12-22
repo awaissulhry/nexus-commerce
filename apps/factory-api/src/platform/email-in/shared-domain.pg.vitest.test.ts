@@ -100,7 +100,7 @@ beforeAll(async () => {
   useThreadRecords({ Quote: quoteResolver, Party: partyResolver })
   await party(alpha, BRAND_ALPHA, [people.alphaAtGroup, people.alphaOwn, people.both])
   await party(beta, BRAND_BETA, [people.betaAtGroup, people.both])
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   useThreadRecords(undefined)

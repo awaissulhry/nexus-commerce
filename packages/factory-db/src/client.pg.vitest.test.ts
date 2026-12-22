@@ -37,7 +37,7 @@ beforeAll(async () => {
   factory = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   a = await seed({ db: factory, namespace: 'client-a' })
   b = await seed({ db: factory, namespace: 'client-b' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

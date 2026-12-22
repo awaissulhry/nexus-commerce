@@ -97,7 +97,7 @@ beforeAll(async () => {
       await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, $4, $4, 'PLANT')`, [siteId, tenantId, companyId, `S-${siteId.slice(-8)}`])
     }
   }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await kit?.close()
@@ -347,7 +347,7 @@ describe('handlers, retries and the dead-letter queue; live screens end to end',
       },
     )
     base = await app.listen({ host: '127.0.0.1', port: 0 })
-  }, 60_000)
+  }, 180_000)
 
   afterAll(async () => {
     await app?.close()

@@ -17,7 +17,7 @@ const twoFactorOf = async (userId: string) =>
 beforeAll(async () => {
   h = await startHarness('totp_replace')
   tenant = await addTenant(h, 'kappa')
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

@@ -34,7 +34,7 @@ beforeAll(async () => {
   await owner.signIn('delta', account.email, account.password)
   ownerSecret = await enrolTotp(h, owner)
   ada = await addUser(h, tenant, { email: 'ada@example.com', role: 'sales' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

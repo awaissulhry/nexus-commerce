@@ -10,6 +10,7 @@ import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../../platform/search/partner/testing/world'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { readableText } from '../../../testing/readable'
 
 /**
  * The price of one order (./read, ./write, ./ask), through the app's real routes on a throwaway PostgreSQL 17 from the migrations: office people
@@ -232,7 +233,7 @@ describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     // Sales reads that the customer has it, and no amount anywhere.
     const seen = await as(sales, 'GET', `${priceUrl('REQUEST', order.id)}/state`)
     expect(seen).toMatchObject({ state: 'WAITS', mine: false, at: expect.any(String) })
-    expect(JSON.stringify([seen, await as(sales, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${order.id}`)])).not.toMatch(/620|1240/)
+    expect(readableText([seen, await as(sales, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${order.id}`)])).not.toMatch(/620|1240/)
 
     const back = await as(owner, 'POST', `${priceUrl('REQUEST', order.id)}/take-back`, { givenId: made.givenId })
     expect(back.view.state.state).toBe('MISSING')
@@ -251,7 +252,7 @@ describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     expect(await as(owner, 'GET', `${priceUrl('REQUEST', order.id)}/state`)).toMatchObject({ state: 'TOO_HIGH', words: 'Too high for us: 580 at most' })
     const toSales = await as(sales, 'GET', `${priceUrl('REQUEST', order.id)}/state`)
     expect(toSales.state).toBe('TOO_HIGH')
-    expect(JSON.stringify([toSales, await as(sales, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${order.id}`)])).not.toContain('580')
+    expect(readableText([toSales, await as(sales, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${order.id}`)])).not.toContain('580')
     // Never in the order's chat, which is read without the price right.
     expect(await admin(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'PortalOrderRequest' AND t."recordId" = $1 AND m."bodyText" LIKE '%580%'`, [order.id])).toEqual([])
     expect((await as(owner, 'GET', '/sales/order-price/waiting')).rows).toContainEqual(expect.objectContaining({ recordId: order.id, state: 'TOO_HIGH' }))

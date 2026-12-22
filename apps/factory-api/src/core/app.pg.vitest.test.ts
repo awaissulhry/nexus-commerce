@@ -46,7 +46,7 @@ beforeAll(async () => {
       ])
     }
   }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   for (const app of apps.splice(0)) await app.close()

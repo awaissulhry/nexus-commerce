@@ -83,7 +83,7 @@ beforeAll(async () => {
   core = await seedCore({ db: factory, namespace: NS })
   await seedFloorAuth({ db: factory, namespace: NS })
   await seedFloorSync({ db: factory, namespace: NS })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

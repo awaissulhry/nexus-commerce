@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { readableText } from './readable'
 
@@ -44,5 +47,19 @@ describe('readableText: what a person reads of rows — generated ids and times 
     expect(readableText(undefined)).toBe('')
     expect(readableText(null)).toBe('null')
     expect(readableText([])).toBe('[]')
+  })
+})
+
+describe('no test looks for a short figure in a text with generated ids', () => {
+  const SRC = fileURLToPath(new URL('..', import.meta.url))
+  // Of a random id one in 256 pairs of signs is "50", and one id has thirty pairs: with two to four digits such a test is red by chance.
+  const BY_CHANCE = /expect\((?:JSON\.stringify\(.+\)|[\w.]+\.(?:body|text))(?:, [^)]+)?\)\.not\.to(?:Contain\(['"`]\d{2,4}['"`]\)|Match\(\/\d{2,4}(?:\|\d{2,4})*\/\))/
+  const tests = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? tests(join(dir, entry.name)) : entry.name.endsWith('.test.ts') ? [join(dir, entry.name)] : []))
+
+  it('each asks readableText instead', () => {
+    expect(BY_CHANCE.test("expect(JSON.stringify(lines)).not.toContain('50')")).toBe(true)
+    expect(BY_CHANCE.test("expect(readableText(lines)).not.toContain('50')")).toBe(false)
+    const found = tests(SRC).filter((file) => !file.endsWith('readable.vitest.test.ts')).flatMap((file) => readFileSync(file, 'utf8').split('\n').flatMap((line, index) => (BY_CHANCE.test(line) ? [`${relative(SRC, file)}:${index + 1}`] : [])))
+    expect(found).toEqual([])
   })
 })

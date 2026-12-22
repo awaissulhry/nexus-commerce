@@ -36,6 +36,7 @@ import { addContract, changeContract } from '../carrier-accounts/contracts'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../documents/testing/compliance'
 import { createCarrierRuntime, useCarrier } from '../labels/carrier'
 import { setCarrierServices } from './plan'
+import { readableText } from '../../../testing/readable'
 
 /**
  * Carrier contracts and services (B-W2b-400; LOG-033, LOG-038, LOG-041, LOG-042; Owner answer Q20; Rule 1: express and export
@@ -220,7 +221,7 @@ describe('our own carrier contracts per company and site (LOG-033)', () => {
 
     const added = await addContract(secrets, desk(), body, () => {})
     expect(added).toMatchObject({ endsIn: '1234', contract: { companyId: A.companyA, siteId: A.siteA1, siteCode: 'A1', carrierCode: 'brt', carrierName: 'BRT', ownRatesOnly: false, active: true, numberOnFile: true, version: 1 } })
-    expect(JSON.stringify(added.contract)).not.toContain('1234')
+    expect(readableText(added.contract)).not.toContain('1234')
     S.brt = added.contract.id
     const sealed = (await admin<{ accountNumberSecretId: string }>(`SELECT "accountNumberSecretId" FROM "CarrierAccount" WHERE id = $1`, [S.brt]))[0]!.accountNumberSecretId
     expect(await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: DESK.actorId }, (client) => readSecret(client, secrets, { id: sealed, tenantId: A.tenant, purpose: 'shipping.carrier_account' }))).toBe('MADE-UP-BRT-1234')
