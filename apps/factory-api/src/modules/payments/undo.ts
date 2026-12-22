@@ -57,8 +57,8 @@ export async function depositUndoVerdict(tx: CommandTx, request: { readonly id: 
 }
 
 /**
- * The deposits this payment had paid once and that hold less than they ask now, its money being off: asked for again. What moved from a
- * deposit onto the invoice of the goods still counts as paid on it.
+ * The deposits this payment had paid once and that hold less than they ask now, its money being off: asked for again. One of which other money
+ * lies on the invoice of the goods stays as it is: that invoice asks for the rest, and the deposit would ask for all of it once more.
  */
 export async function reopenEmptyDeposits(tools: CommandTools, paymentId: string, reason: string): Promise<void> {
   const { tx } = tools
@@ -66,9 +66,9 @@ export async function reopenEmptyDeposits(tools: CommandTools, paymentId: string
   for (const requestId of once) {
     const asks = (await tx.depositRequest.findUnique({ where: { id: requestId }, select: { amount: true } }))?.amount ?? 0
     const left = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
-    const moved = await tx.paymentAllocation.findMany({ where: { carriedFrom: { depositRequestId: requestId } }, select: { id: true, amount: true } })
+    const moved = await tx.paymentAllocation.findMany({ where: { carriedFrom: { depositRequestId: requestId } }, select: { id: true } })
     const back = new Set((await tx.paymentAllocation.findMany({ where: { reversalOfId: { in: moved.map((row) => row.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId))
-    if (left + moved.filter((row) => !back.has(row.id)).reduce((sum, row) => sum + row.amount, 0) < asks) await reopenDepositInCommand(tools, requestId, reason)
+    if (left < asks && moved.every((row) => back.has(row.id))) await reopenDepositInCommand(tools, requestId, reason)
   }
 }
 

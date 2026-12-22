@@ -317,6 +317,21 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     expect(await state(request)).toEqual({ status: 'OPEN', held: 0 })
   })
 
+  it('two payments of one deposit on the goods’ invoice, one is wrong: that invoice asks for it, the deposit does not ask for everything again', async () => {
+    const open = (await openItem(goods.id)).openAmount
+    const request = await deposit(3000)
+    const [right, wrong] = [await pay(request, 1000, 'TRN-FIRST-0014', YESTERDAY()), await pay(request, 2000, 'TRN-FIRST-0015', YESTERDAY())]
+    await worker(right)
+    await worker(wrong)
+    expect((await openItem(goods.id)).openAmount).toBe(open - 3000)
+    await as('POST', `/payments/${wrong}/take-back`, { reason: 'Of another customer' })
+    expect((await openItem(goods.id)).openAmount).toBe(open - 1000)
+    expect(await state(request)).toEqual({ status: 'PAID', held: 0 })
+    await as('POST', `/payments/${right}/take-back`, { reason: 'Of another customer too' })
+    expect((await openItem(goods.id)).openAmount).toBe(open)
+    expect(await state(request)).toEqual({ status: 'OPEN', held: 0 })
+  })
+
   it('a deposit bigger than what is open there, for goods still to come: an invoice of its own, as ever', async () => {
     const [order] = await admin('SELECT "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId()])
     expect(order!.gross).toBeGreaterThan(48800 + 20000)

@@ -172,6 +172,7 @@
   },
   "paid": {
     "hide": "Nascondi",
+    "of": "di {whole}, meno le sue note di credito",
     "show_one": "Mostra {count}",
     "show_other": "Mostra {count}"
   },
@@ -194,6 +195,7 @@
     "no": {
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
+      "CREDITS_OVER": "le sue note di credito superano la fattura: pagala per intero, oppure fatti restituire i soldi dal fornitore",
       "CREDIT_NOTE_WAITS": "una sua nota di credito non ha ancora il sì: approvala prima, o paga la fattura intera",
       "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",
       "HARD_LOCKED": "il mese è chiuso per sempre",

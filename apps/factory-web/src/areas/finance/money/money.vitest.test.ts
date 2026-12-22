@@ -10,7 +10,7 @@ import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
 import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
-import { actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -142,5 +142,17 @@ describe('the money of a deposit: where it goes is said before the press', () =>
     expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-21')).toMatchObject({ key: 'deposit' })
     expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-22')).toMatchObject({ key: 'depositLeft' })
     expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-21', goodsInvoice: 'FT-7' }], '2026-12-20')).toEqual({ key: 'depositOnto', number: 'FT-7' })
+  })
+})
+
+describe('credit notes of what we must pay: asked before the bank’s data is copied', () => {
+  const note = (amount: number, hasYes: boolean) => ({ id: 'n', number: 'NC-1', amount, hasYes })
+  it('one without its yes, or more than the invoice: say yes, or pay it whole', () => {
+    expect(creditsAsk({ amount: 10_000, creditNotes: [] })).toBeNull()
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(2_000, true)] })).toBeNull()
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(2_000, false)] })).toBe('CREDIT_NOTE_WAITS')
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(9_000, true), note(2_000, true)] })).toBe('CREDITS_OVER')
+    // Without the right to see the sums only the missing yes can be known.
+    expect(creditsAsk({ creditNotes: [{ id: 'n', number: 'NC-1', hasYes: true }] })).toBeNull()
   })
 })

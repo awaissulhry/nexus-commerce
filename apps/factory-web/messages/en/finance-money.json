@@ -172,6 +172,7 @@
   },
   "paid": {
     "hide": "Hide",
+    "of": "of {whole}, less its credit notes",
     "show_one": "Show {count}",
     "show_other": "Show {count}"
   },
@@ -194,6 +195,7 @@
     "no": {
       "BANK_LINE": "the bank says it is paid: take the bank line back first",
       "CONFLICT": "it changed meanwhile: look again",
+      "CREDITS_OVER": "its credit notes are more than the invoice: pay it whole, or let the supplier send the money back",
       "CREDIT_NOTE_WAITS": "a credit note for it has no yes yet: say yes to it first, or pay the invoice whole",
       "FORBIDDEN": "you may not say paid: ask the owner",
       "HARD_LOCKED": "the month is closed for good",

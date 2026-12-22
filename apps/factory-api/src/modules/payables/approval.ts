@@ -21,7 +21,7 @@ import { detailInCommand, RefusedError } from './invoices'
 import { rematchInCommand } from './matching'
 // B-W2b-299 (SCM-293): the receiver of the goods never approves their invoice nor accepts its differences.
 import { receiverRefusals } from './matching'
-import { outOfDraftLists, takeCreditsOff } from './pay-with'
+import { keptByApprovedList, outOfDraftLists, takeCreditsOff, refreshDraftLines } from './pay-with'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
@@ -74,6 +74,7 @@ export async function approveInvoice(caller: CommandCaller, invoiceId: string, i
     if (dualApproval.step === 'FIRST') return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
     const note = input.note?.trim() || null
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: note }, select: { id: true } })
+    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, note } })
     tools.emit({ type: 'supplier_invoice.approved', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
     return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
@@ -103,6 +104,9 @@ export async function approveMany(caller: CommandCaller, input: { readonly items
   return { results, approved: results.filter((row) => row.approved).length, refused: results.filter((row) => !row.approved).length }
 }
 
+/** The invoice a credit note names, for the draft payment lists that hold it. */
+const creditedOf = (credit: { readonly creditOfId: string | null; readonly companyId: string }) => (credit.creditOfId ? { id: credit.creditOfId, companyId: credit.companyId } : null)
+
 /** payables.approve: the approval withdrawn before payment (back to received), with a reason. */
 export async function withdrawApproval(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
@@ -111,7 +115,9 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
   const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: 'Only an approved invoice not paid yet has its approval withdrawn.' }])
+    await keptByApprovedList(tools.tx, invoice)
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'RECEIVED', approvedAt: null, approvedById: null, approvalNote: null }, select: { id: true } })
+    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.withdrawApproval', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, reason: input.reason.trim(), before: { status: 'APPROVED', approvedById: invoice.approvedById }, after: { status: 'RECEIVED' } })
     tools.emit({ type: 'supplier_invoice.approval_withdrawn', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'RECEIVED', matchStatus: invoice.matchStatus } })
     return { invoice: await detailInCommand(tools, invoiceId) }
@@ -132,9 +138,12 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
     if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.` }])
     if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', message: 'Paid before it was issued.' }])
     await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoiceId } }], input.periodLockOverride)
+    await keptByApprovedList(tools.tx, invoice)
     await outOfDraftLists(tools, invoice)
     const creditNotes = await takeCreditsOff(tools, invoice, { paidOn: input.paidOn, paymentRef, whole: input.whole === true })
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef }, select: { id: true } })
+    // A credit note settled alone (the money came back) comes off no payment any more.
+    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef, ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}) } })
     tools.emit({ type: 'supplier_invoice.paid', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'PAID', matchStatus: invoice.matchStatus, paidOn: input.paidOn } })
     return { invoice: await detailInCommand(tools, invoiceId) }
