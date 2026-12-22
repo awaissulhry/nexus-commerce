@@ -385,8 +385,9 @@ export const issueBadge = (api: ApiClient, workerId: string, idempotencyKey: str
   })
 export const revokeBadge = (api: ApiClient, badgeId: string, status: 'LOST' | 'REVOKED') =>
   api.post(`/auth/floor/badges/${encodeURIComponent(badgeId)}/revoke`, { body: { status }, schema: z.object({ id: z.string(), status: z.string() }) })
-export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string) =>
-  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
+/** `stopBadge`: the badge is lost too; it stops with the old PIN. */
+export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string, stopBadge = false) =>
+  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: stopBadge ? { stopBadge } : {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
 
 // ---- platform/print ----------------------------------------------------------------------------------------------
 

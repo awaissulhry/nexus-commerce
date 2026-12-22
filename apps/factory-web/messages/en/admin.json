@@ -986,8 +986,10 @@
       },
       "lost": {
         "title": "Mark {name}'s badge lost?",
-        "body": "The badge and the PIN stop at once, and every tablet signs them out. Issue a new badge when they need it: it is a new PIN too.",
-        "go": "Mark lost"
+        "body": "The badge and the PIN stop at once, and every tablet signs them out. How do they work on?",
+        "go": "Only stop it for now",
+        "badge": "Print a new badge",
+        "pin": "No printer here: tell them a PIN"
       },
       "deactivate": {
         "title": "Deactivate {name}?",

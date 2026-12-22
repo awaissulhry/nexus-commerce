@@ -84,6 +84,36 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
     }
   }
 
+  // A badge and a PIN are asked from two places: their own buttons, and the window of a lost badge.
+  const issue = (): Promise<boolean> => {
+    if (!worker) return Promise.resolve(false)
+    keys.current.badge ??= newIdempotencyKey()
+    return change(
+      'stepUp.sentence.badge',
+      async () => {
+        const answer = await issueBadge(api, worker.id, keys.current.badge!)
+        keys.current.badge = null
+        const told = answer.signs ? { kind: 'pin' as const, value: answer.pin, owner: worker.displayName } : null
+        setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
+        afterReveal.current = told
+      },
+      null,
+    )
+  }
+  const tellPin = (stopBadge: boolean): Promise<boolean> => {
+    if (!worker) return Promise.resolve(false)
+    keys.current.pin ??= newIdempotencyKey()
+    return change(
+      'stepUp.sentence.pin',
+      async () => {
+        const answer = await resetPin(api, worker.id, keys.current.pin!, stopBadge)
+        keys.current.pin = null
+        setReveal({ kind: 'pin', value: answer.pin, owner: worker.displayName })
+      },
+      null,
+    )
+  }
+
   // B-TH-269: the worker's thread (notes only, docked closed by the view) with threads.read and workers.view.
   const record = worker && personThreadMounted('Worker', held) ? { type: 'Worker', id: worker.id, companyId, siteId: worker.siteId } : null
   const thread = worker && record ? <OfficeRecordThread docked record={record} title={worker.displayName} recordLabel={worker.displayName} party={null} /> : null
@@ -117,34 +147,15 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
           worker
             ? change('stepUp.sentence.default', () => editWorker(api, worker.id, { version: worker.version, displayName: draft.displayName.trim(), locale: draft.locale, employeeCode: draft.employeeCode.trim() || null }), 'worker.done.saved')
             : Promise.resolve(false),
-        onIssueBadge: () => {
-          if (!worker) return Promise.resolve(false)
-          keys.current.badge ??= newIdempotencyKey()
-          return change(
-            'stepUp.sentence.badge',
-            async () => {
-              const answer = await issueBadge(api, worker.id, keys.current.badge!)
-              keys.current.badge = null
-              const told = answer.signs ? { kind: 'pin' as const, value: answer.pin, owner: worker.displayName } : null
-              setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
-              afterReveal.current = told
-            },
-            null,
-          )
-        },
-        onMarkLost: (status) => (worker?.badge ? change('stepUp.sentence.badge', async () => void (await revokeBadge(api, worker.badge!.id, status)), 'worker.done.lost') : Promise.resolve(false)),
-        onResetPin: () => {
-          if (!worker) return Promise.resolve(false)
-          keys.current.pin ??= newIdempotencyKey()
-          return change(
-            'stepUp.sentence.pin',
-            async () => {
-              const answer = await resetPin(api, worker.id, keys.current.pin!)
-              keys.current.pin = null
-              setReveal({ kind: 'pin', value: answer.pin, owner: worker.displayName })
-            },
-            null,
-          )
+        onIssueBadge: issue,
+        onResetPin: () => tellPin(false),
+        onLost: async (then) => {
+          if (!worker?.badge) return false
+          // The PIN told in its place stops the badge in the same command; a new badge comes after the old one is written down as lost.
+          if (then === 'pin') return tellPin(true)
+          const badgeId = worker.badge.id
+          const stopped = await change('stepUp.sentence.badge', async () => void (await revokeBadge(api, badgeId, 'LOST')), then === 'none' ? 'worker.done.lost' : null)
+          return stopped && then === 'badge' ? issue() : stopped
         },
         onSaveRoles: async (roleIds) => {
           if (!worker) return false
