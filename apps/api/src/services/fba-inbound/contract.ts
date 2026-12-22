@@ -26,6 +26,7 @@
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit= (or open=1) → readPlanList → 200 FbaPlanListAnswer
  *   GET  /fba/inbound/plans/:id                                          → readPlan             → 200 FbaPlanView | 404
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → confirmChoice        → 200 FbaPlanView
+ *        FbaBookRequest: { shownPrice: { carrierCents, feeCents, currency } } = the price the button showed; none = refused
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → cancelPlan           → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → retryPlan            → 200 FbaPlanView
  *        { packingFee: { packingOptionId, feeCents, currency } } = the Owner accepts exactly this packing fee (nobody else, no other door)

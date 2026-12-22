@@ -12,12 +12,13 @@
  *      "Send to Amazon" at once without a shared key (two tabs) send it once and hold once.
  *   6. "Send 36 units" (Easy Send): two presses at once without a shared key make one draft with 36 units, not 72; a press for
  *      IT and one for DE at once (one Amazon stock) send the need once.
+ *   7. "Book" (Easy Send) in three tabs at once books one time, at the price it showed; another price never wins the race.
  *
  * Why a real server: on PGlite (one connection) every transaction queues, so none of these can race there.
  * Part B's job (dispatchFbaPlan) is a spy: nothing reaches Amazon.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL; without one the suite SKIPS. From the repo root:
- * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":6}]'`
+ * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":7}]'`
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -316,4 +317,28 @@ describe.skipIf(!concurrentDatabaseUrl())(`Step 4 Send to FBA — races on a rea
     }
     expect(dispatchFbaPlan).not.toHaveBeenCalled()
   }, 120_000)
+
+  it('7. "Book": three presses at once in three tabs book one time; a press with another price never wins the race', async () => {
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+    const options = { readAt: new Date().toISOString(), expiresAt, placements: [{
+      placementOptionId: 'po-1', status: 'OFFERED', expiresAt, fees: [], discounts: [],
+      shipments: [{ shipmentId: 'sh-1', destinationFc: 'MXP5', destinationTown: null, deliveryWindows: [], transport: [{
+        transportationOptionId: 'to-1', shipmentId: 'sh-1', carrierName: 'UPS', carrierCode: 'UPS', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER',
+        quote: { cost: { amount: 23.4, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] }],
+    }] }
+    const press = (planId: string, carrierCents: number) => app.inject({ method: 'POST', url: `/api/fba/inbound/plans/${planId}/choice`, headers: { 'idempotency-key': randomUUID() },
+      payload: { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: null }], shownPrice: { carrierCents, feeCents: 0, currency: 'EUR' } } })
+    for (let round = 0; round < 4; round++) {
+      const p = await seed()
+      const { planId } = await inBusiness(() => send.createSendPlan(createBody(p.productId), person, 'matrix'))
+      await q(`UPDATE "FbaInboundPlanV2" SET status='WAITING_FOR_CHOICE', "currentStep"='CONFIRM', "planId"=$2, options=$3::jsonb WHERE id=$1`, [planId, `wf-${planId}`, JSON.stringify(options)])
+      vi.mocked(dispatchFbaPlan).mockClear()
+      const presses = await Promise.all([press(planId, 2_200), press(planId, 2_340), press(planId, 2_340), press(planId, 2_340)])
+      expect(presses[0].statusCode).toBe(409)
+      expect(presses.slice(1).map((r) => r.statusCode).sort()).toEqual([200, 409, 409])
+      const [plan] = await q<{ status: string; choice: { agreed: unknown } }>(`SELECT status, choice FROM "FbaInboundPlanV2" WHERE id = $1`, [planId])
+      expect(plan).toMatchObject({ status: 'CONFIRMING', choice: { agreed: { carrierCents: 2_340, feeCents: 0, currency: 'EUR' } } })
+      expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
+    }
+  }, 60_000)
 })

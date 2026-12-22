@@ -419,9 +419,14 @@ export interface FbaChoiceRequest {
     /** FW-32: own carrier only — who carries it, what it costs and when it is picked up, as the person typed it. */
     own?: FbaOwnCarrier | null
   }>
-  /** Written by the server only, never taken from a request: the price a person approved away from the plan's window. The
-   *  job reads Amazon's price again and books only at this one. Absent = chosen in the window. */
+  /** Written by the server only, never taken from a request: the price a person said yes to. The job reads Amazon's price
+   *  again and books only at this one. Absent = Auto's own pick, a pallet, or a choice from before the price was kept. */
   agreed?: FbaAgreedPrice | null
+}
+/** The body of POST /api/fba/inbound/plans/:id/choice: the pick and the price its button showed (`fbaChoicePrice` of the
+ *  plan's `options` and `packing`). Without a price, or at another one than Amazon's now, nothing is booked. */
+export interface FbaBookRequest extends Omit<FbaChoiceRequest, 'agreed'> {
+  shownPrice: FbaAgreedPrice
 }
 /** The exact price of a choice: Amazon's carrier and Amazon's fees, in cents of `currency`. */
 export interface FbaAgreedPrice {
@@ -924,6 +929,8 @@ export interface FbaPlanView {
   lines: FbaPlanLineView[]
   steps: FbaPlanStepEntry[]
   options: FbaPlanOptions | null
+  /** The packing fees, a part of every price (`fbaChoicePrice`); null = no way of packing is picked yet. */
+  packing?: Pick<FbaPackingSnapshot, 'fees'> | null
   choice: FbaChoiceRequest | null
   shipments: FbaShipmentView[]
   /** FAILED: Amazon's problems verbatim (the failed step's). */
@@ -1253,6 +1260,8 @@ export const FBA_SEND_COPY = {
   confirmFinal: 'Final at Amazon: the shipments and fulfilment centres cannot change after this.',
   newOptions: 'Get new options',
   optionsExpired: 'Amazon\'s options expired. Get new options to choose again.',
+  /** A booking that does not name the price its button showed: a browser tab from before the change. */
+  noShownPrice: 'Reload the page: this booking came without the price you saw. Nothing was booked.',
   tryAgain: 'Try again',
   cancelPlan: 'Cancel plan',
   cancelConfirmed: 'Amazon may charge for a cancel outside the void window (partnered carrier only).',

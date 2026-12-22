@@ -375,7 +375,8 @@ describe('a person books what Auto did not', () => {
     vi.setSystemTime(clock.now())
     const booked = await inside(() => bookPlan(planId, { expectCents: 2_450 }, PERSON, clock.now(), chainDeps())).finally(() => vi.useRealTimers())
     expect(booked.words).toContain('Booked: UPS parcel · €24.50')
-    expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-anna' })
+    // The booking carries the price the dialog named: the job books at that price or not at all.
+    expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-anna', choice: { agreed: { carrierCents: 2_450, feeCents: 0, currency: 'EUR' } } })
     const decisions = await decisionsOf(planId)
     expect(decisions.map((d) => [d.level, d.verdict, d.decidedBy])).toEqual([['AUTO', 'NEEDS_PERSON', 'auto'], ['PROPOSE', 'PASS', 'anna@example.test']])
     expect(decisions[1].money).toMatchObject({ byPerson: true, estimateCents: 2_450, autoVerdict: 'NEEDS_PERSON' })

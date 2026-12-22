@@ -542,8 +542,9 @@ function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null
   return placement?.status === 'EXPIRED' || dates.some((d) => Date.parse(d) <= now.getTime())
 }
 
-/** A price a person approved away from the window (Claude's approval in Nexus): booked at exactly this price, or not at all. */
-export interface FbaApprovedPrice { agreed: FbaAgreedPrice }
+/** The price a person said yes to: booked at exactly this price, or not at all. `inWindow` = their own press on the button
+ *  that showed it; else an approval from elsewhere (Claude's, in Nexus), which never books a pallet. */
+export interface FbaApprovedPrice { agreed: FbaAgreedPrice; inWindow?: boolean }
 
 /** Only the Owner accepts an Amazon fee above €0 (Owner, 2026-12-16): every way to book asks here. */
 function assertFeeAccepted(plan: { options: unknown; packing: unknown }, placementOptionId: string, isOwner: boolean): void {
@@ -576,7 +577,7 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
     if (approved) {
       const read = fbaChoicePrice(options, plan.packing as unknown as FbaPackingSnapshot | null, choice, now.toISOString())
       if (read.ok === false) throw new FbaSendError('WRONG_STATE', `${read.words}. Nothing was booked.`)
-      if (read.price.mode === 'PALLET') throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
+      if (read.price.mode === 'PALLET' && !approved.inWindow) throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
       if (!samePrice(read.price, approved.agreed)) throw new FbaSendError('WRONG_STATE', `The price is now ${priceWords(read.price)}, not the approved ${priceWords(approved.agreed)}. Nothing was booked.`)
     }
     assertFeeAccepted(plan, choice.placementOptionId, who.isOwner === true)

@@ -173,6 +173,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
     const units = lines.reduce((sum, line) => sum + line.quantity, 0)
     const status = row.status as FbaPlanView['status']
     const feeStop = fbaPackingFeeStop({ status, step: row.currentStep, packing: row.packing })
+    const packing = object<FbaPackingSnapshot>(row.packing)
     const view: FbaPlanView = {
       id: row.id,
       name: row.name ?? '',
@@ -190,13 +191,13 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       shippedUnits: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
       ...planLineTotals(row.lines),
       ownerFees: Object.fromEntries((options?.placements ?? []).flatMap((p) => {
-        const { words } = fbaOwnerFee(options, object<FbaPackingSnapshot>(row.packing), p.placementOptionId)
+        const { words } = fbaOwnerFee(options, packing, p.placementOptionId)
         return words ? [[p.placementOptionId, words]] : []
       })),
       packingFee: feeStop && { offered: feeStop.offered },
       costs: fbaPlanCosts({
         units,
-        packing: object<FbaPackingSnapshot>(row.packing),
+        packing,
         options,
         choice: object<FbaChoiceRequest>(row.choice),
         confirmed: row.confirmedAt !== null,
@@ -206,6 +207,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       lines,
       steps,
       options,
+      packing: packing && packing.packingOptionId !== '' ? { fees: packing.fees ?? [] } : null,
       choice: object<FbaChoiceRequest>(row.choice),
       shipments: shipmentViews,
       problems: status === 'FAILED' ? failedProblems(steps) : [],

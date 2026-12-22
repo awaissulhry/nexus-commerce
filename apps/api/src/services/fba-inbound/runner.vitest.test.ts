@@ -9,6 +9,8 @@
  *   no person    a plan found CONFIRMING without a person's click goes back to WAITING_FOR_CHOICE; nothing is sent.
  *   confirm      with a person's choice: placement, delivery windows and carriers confirmed once each; FBAShipment rows by
  *                FBA15… id with their items and numbered boxes (case / mixed); READY_TO_SHIP; a second run sends nothing.
+ *   price        a booking carries the price the person saw: another price at Amazon = nothing confirmed, the plan has the
+ *                new price; the same price = booked once.
  *   crash        an answer lost after Amazon accepted: the create is found again by its unique name (never a second
  *                plan); a confirm is read from Amazon's state (never sent twice).
  *   polling      2, 3, 5, 8, 13, 20, 30 s, then the run hands over (`nextCheckAt` = now + 60 s); the next run polls the
@@ -25,7 +27,8 @@
  * Real SQL (PGlite with the production schema and row-level security).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FBA_SEND_COPY, MIXED_BOX_DEFAULT, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStepEntry, type FbaShipmentBox } from '@nexus/shared/fba-send'
+import { fbaChoicePrice } from '@nexus/shared/fba-booking'
+import { FBA_SEND_COPY, MIXED_BOX_DEFAULT, type FbaChoiceRequest, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStepEntry, type FbaShipmentBox } from '@nexus/shared/fba-send'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -294,6 +297,64 @@ describe('a person\'s choice → READY_TO_SHIP', () => {
     await setPlan(id, { nextCheckAt: clock.now() })
     await run(id)
     expect(fake.calls('updateShipmentTrackingDetails')).toHaveLength(1)
+  })
+})
+
+describe('the price the person saw (Easy Send)', () => {
+  /** The person's press in the window, with the price of the plan as it stands (as confirmChoice stores it). */
+  const pressAtShownPrice = async (id: string) => {
+    await choose(id, 0, true)
+    const plan = await planOf(id)
+    const choice = plan.choice as unknown as FbaChoiceRequest
+    const shown = fbaChoicePrice(plan.options as unknown as FbaPlanOptions, plan.packing as unknown as FbaPackingSnapshot, choice, clock.now().toISOString())
+    if (shown.ok === false) throw new Error(shown.words)
+    const { carrierCents, feeCents, currency } = shown.price
+    await setPlan(id, { choice: { ...choice, agreed: { carrierCents, feeCents, currency } } })
+    return shown.price
+  }
+  const atAmazon = async (id: string, change: (quote: any) => void) => {
+    for (const shipment of (await amazonPlanOf(id)).shipments.values()) for (const option of shipment.transportOptions) if (option.quote) change(option.quote)
+  }
+
+  it('Amazon moved the price: nothing is confirmed, the plan has the new price, and a press at the new price books', async () => {
+    fake.script.partnered = true
+    const id = await newPlan()
+    expect((await run(id)).status).toBe('WAITING_FOR_CHOICE')
+    const before = await pressAtShownPrice(id)
+    await atAmazon(id, (quote) => { quote.cost.amount += 0.7 })
+    expect((await run(id)).status).toBe('WAITING_FOR_CHOICE')
+    for (const op of ['confirmPlacementOption', 'confirmTransportationOptions'] as const) expect(fake.calls(op), op).toEqual([])
+    const back = await planOf(id)
+    expect(back).toMatchObject({ confirmedBy: null, confirmedAt: null })
+    expect(back.lastError).toContain('Nothing was booked')
+    // The window reads the plan: its button has the new price now, without asking Amazon again.
+    const after = await pressAtShownPrice(id)
+    expect(after.carrierCents).toBe(before.carrierCents + 70)
+    // The other placement options stay as they were.
+    expect((back.options as unknown as FbaPlanOptions).placements).toHaveLength(2)
+    expect((await run(id)).status).toBe('READY_TO_SHIP')
+    expect(fake.calls('confirmPlacementOption')).toHaveLength(1)
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+  })
+
+  it('the same price at Amazon: booked once', async () => {
+    fake.script.partnered = true
+    const id = await newPlan()
+    await run(id)
+    await pressAtShownPrice(id)
+    expect((await run(id)).status).toBe('READY_TO_SHIP')
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+  })
+
+  it('Amazon does not offer the option any more: nothing is confirmed', async () => {
+    fake.script.partnered = true
+    const id = await newPlan()
+    await run(id)
+    await pressAtShownPrice(id)
+    for (const option of (await amazonPlanOf(id)).placementOptions) option.status = 'EXPIRED'
+    expect((await run(id)).status).toBe('WAITING_FOR_CHOICE')
+    expect((await planOf(id)).lastError).toContain('Nothing was booked')
+    expect(fake.calls('confirmPlacementOption')).toEqual([])
   })
 })
 

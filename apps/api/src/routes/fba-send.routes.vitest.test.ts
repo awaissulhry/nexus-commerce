@@ -180,10 +180,15 @@ describe('/api/fba/inbound — Send to FBA', () => {
   })
 
   it('choice / cancel / retry: the person reaches the service; WRONG_STATE 409, OPTION_UNKNOWN 400, OPTIONS_EXPIRED 409', async () => {
-    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: 'dw-1' }] }
+    const shownPrice = { carrierCents: 2_340, feeCents: 0, currency: 'EUR' }
+    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: 'dw-1' }], shownPrice }
     vi.mocked(confirmChoice).mockResolvedValueOnce({ ...VIEW, status: 'CONFIRMING' } as never)
-    expect(await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })).toEqual({ status: 200, body: { ...VIEW, status: 'CONFIRMING' } })
-    expect(confirmChoice).toHaveBeenCalledWith('plan-1', choice, WHO)
+    const booked = await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })
+    expect(booked).toEqual({ status: 200, body: { ...VIEW, status: 'CONFIRMING' } })
+    expect(confirmChoice).toHaveBeenCalledWith('plan-1', choice, WHO, { agreed: shownPrice, inWindow: true })
+    // A double press with its one key books once.
+    expect(await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })).toEqual(booked)
+    expect(confirmChoice).toHaveBeenCalledTimes(1)
     // Who is the Owner comes from the session only (an Amazon fee is the Owner's to accept), never from the body.
     await call('POST', '/api/fba/inbound/plans/plan-1/choice', { ...choice, isOwner: true })
     expect(vi.mocked(confirmChoice).mock.lastCall![2]).toEqual(WHO)
@@ -208,6 +213,18 @@ describe('/api/fba/inbound — Send to FBA', () => {
       expect((await call('POST', '/api/fba/inbound/plans/plan-1/retry', { packingFee: wrong }, { 'x-test-owner': '1' })).body).toMatchObject({ ok: false, code: 'REFUSED' })
     }
     expect(retryPlan).toHaveBeenCalledTimes(1)
+  })
+
+  it('choice without the price the button showed (an old browser tab), or with a price that is not one: refused, nothing reaches the booking', async () => {
+    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: null }] }
+    const price = { carrierCents: 2_340, feeCents: 0, currency: 'EUR' }
+    // `agreed` is the server's own field: it never stands for the price that was shown.
+    for (const wrong of [{}, { agreed: price }, { shownPrice: null }, { shownPrice: 2_340 }, { shownPrice: { ...price, carrierCents: 23.4 } }, { shownPrice: { ...price, carrierCents: -1 } }, { shownPrice: { ...price, feeCents: '0' } }, { shownPrice: { ...price, currency: '' } }]) {
+      const answer = await call('POST', '/api/fba/inbound/plans/plan-1/choice', { ...choice, ...wrong }, { 'x-test-owner': '1' })
+      expect(answer).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: FBA_SEND_COPY.noShownPrice, problems: [] } })
+    }
+    expect(FBA_SEND_COPY.noShownPrice).toContain('Reload the page')
+    expect(confirmChoice).not.toHaveBeenCalled()
   })
 
   it('shipments: labels answer a fresh link (409 when unavailable); shipped passes the tracking and the person', async () => {

@@ -15,7 +15,7 @@
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → 202 { planId }      "Send to Amazon"
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit=  (or open=1) → 200 FbaPlanListAnswer
  *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404 (+ FB-17c window facts)
- *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView     FbaBookRequest: with the shown price
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → 200 FbaPlanView
  *   GET  /fba/inbound/shipments/:id/labels                               → 200 { downloadUrl }
@@ -26,8 +26,8 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
-  FBA_PLAN_VIEWS,
-  type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftFromNeedRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
+  FBA_PLAN_VIEWS, FBA_SEND_COPY,
+  type FbaAgreedPrice, type FbaBookRequest, type FbaDraftAddRequest, type FbaDraftFromNeedRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
   type FbaPackingFeeOffer, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
@@ -50,6 +50,15 @@ function packingFeeOf(value: unknown): FbaPackingFeeOffer | undefined {
     throw new FbaSendError('REFUSED', 'packingFee names packingOptionId, feeCents and currency. Nothing was accepted.')
   }
   return { packingOptionId, feeCents: feeCents as number, currency }
+}
+
+/** The price the pressed button showed. Missing (an old browser tab) or not a price = refused: nobody books a price not seen. */
+function shownPriceOf(value: unknown): FbaAgreedPrice {
+  const { carrierCents, feeCents, currency } = (value ?? {}) as Record<string, unknown>
+  if (!Number.isInteger(carrierCents) || (carrierCents as number) < 0 || !Number.isInteger(feeCents) || typeof currency !== 'string' || !currency) {
+    throw new FbaSendError('REFUSED', FBA_SEND_COPY.noShownPrice)
+  }
+  return { carrierCents: carrierCents as number, feeCents: feeCents as number, currency }
 }
 
 /** `a,b` or `productIds=a&productIds=b` → ['a', 'b']. */
@@ -142,7 +151,8 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
     const who = actorOf(request)
     return answer(reply, () => {
       if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
-      return confirmChoice(id, (request.body ?? {}) as FbaChoiceRequest, { ...who, userId: who.userId })
+      const body = (request.body ?? {}) as FbaBookRequest
+      return confirmChoice(id, body, { ...who, userId: who.userId }, { agreed: shownPriceOf(body.shownPrice), inWindow: true })
     })
   })
 
