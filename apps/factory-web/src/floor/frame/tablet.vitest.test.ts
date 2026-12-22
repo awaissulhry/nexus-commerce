@@ -156,13 +156,16 @@ describe('the station\'s Operation screen, ONE tap from the basket page (the doc
     expect(html.indexOf('Operation')).toBeLessThan(html.indexOf('Start'))
   })
 
-  it('worked on: Operation · Pause · Done in ONE row (three); without Pause, Operation · Done (two)', () => {
-    const three = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: true, held: false, back: null }, operation: true }, onAction: () => undefined }))
+  it('worked on: Operation · Pause · Not all good · Done in ONE row (four); without Pause, three; at Quality nothing is counted beside Passed', () => {
+    const four = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: true, held: false, back: null }, operation: true }, onAction: () => undefined }))
+    expect(four).toContain('fw-bk-dock-row is-four')
+    expect(['Operation', 'Pause', 'Not all good', 'Done'].map((word) => four.indexOf(word))).toEqual([...['Operation', 'Pause', 'Not all good', 'Done'].map((word) => four.indexOf(word))].sort((a, b) => a - b))
+    const three = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
     expect(three).toContain('fw-bk-dock-row is-three')
-    expect(three.indexOf('Operation')).toBeLessThan(three.indexOf('Pause'))
-    const two = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
-    expect(two).toContain('fw-bk-dock-row is-two')
-    expect(two).toContain('fw-bk-dock-op')
+    expect(three).toContain('fw-bk-dock-op')
+    const quality = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'passed', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
+    expect(quality).toContain('fw-bk-dock-row is-two')
+    expect(quality).not.toContain('Not all good')
   })
 
   it('a phone (no Operation tile) draws the dock as before; a hold, another department or a changed design draw no Operation', () => {

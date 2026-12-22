@@ -12,7 +12,7 @@ import { MeView, type MeModel } from './me/view/MeView'
 /**
  * owb-fl-lm12 (S5 LM round 4, the last; LF look/S5.md rows G1, 14, 18, 31) — web-only look fixes, as the prototype draws them:
  *   G1   the tiles the prototype draws in a tone's SOLID step (`--t-solid`) take `--fw-dept-solid` (lib/dept-solid), the words stay the
- *        tone's text step: the department window's tiles, Scan's Open, the basket's Ask tile, Do this first (chosen), the Ask window's
+ *        tone's text step: the department window's tiles, Scan's Open, Do this first (chosen), the Ask window's
  *        whom tiles, the leader's Ask the office.
  *   14   Me's "I can work in": icon + short name chips in their tone, no number disc (the chip beside Worker).
  *   18   "The office is told": a borderless pill; "−" held at 0: dashed on the sunken grey, not faded.
@@ -45,14 +45,6 @@ describe('G1: the tone tiles draw the solid step, the words stay the text step',
 
   it('Scan\'s Open: its line in the solid step (the primary colour with no department)', () => {
     expect(rule(css('./scan/view/basket-scan.css'), '.fw-bscan-type > .fw-bscan-open')).toContain(`border: 2px solid ${SOLID}, var(--nds-primary)));`)
-  })
-
-  it('the basket\'s Ask tile carries purple\'s tone class and draws its solid line', () => {
-    expect(src('./basket/help/HelpTiles.tsx')).toContain("className={`fw-h2-tile ${departmentToneClass('purple')}`} data-tone=\"ask\"")
-    const ask = rule(css('./basket/help/help2.css'), ".fw-h2-tile[data-tone='ask'].nds-floor-btn")
-    expect(ask).toContain(`border-color: ${SOLID}));`)
-    expect(ask).toContain('color: var(--fw-dept-fg);')
-    expect(ask).not.toContain('--nds-grid-tone-purple-fg')
   })
 
   it('Do this first, chosen: violet\'s tone class, its solid line and ring', () => {
@@ -218,7 +210,6 @@ describe('lm12b point 1: a coloured tile\'s icon — solid in light, the text st
     const icons: ReadonlyArray<readonly [string, string]> = [
       ['./basket/home/view/home.css', '.fw-dpick-icon'],
       ['./basket/home/view/home.css', '.fw-fy-seen .nds-floor-icon'],
-      ['./basket/help/help2.css', ".fw-h2-tile[data-tone='ask'] .nds-floor-icon"],
       ['./basket/help/help2.css', '.fw-h2-whom .nds-floor-icon'],
       ['./basket/basket.css', ".fw-bk-tile[data-tone='first'] .nds-floor-icon"],
       ['./basket/basket.css', '.fw-bk-whychip[data-on] .nds-floor-icon'],

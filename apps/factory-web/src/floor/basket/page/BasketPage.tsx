@@ -410,7 +410,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     const now = stepBarOf(view, locale).now
     // The basket's name, its step in words (never an Op number on the phone), the good of a Done; what holds it in the floor's words; the
     // reason tiles of the guards (the tablet's); who signs: a badge by the camera, or a name — never this phone's own person (four eyes).
-    const subject = { code: basketNameOf(view.basket.code), ...(now ? { step: now.dept?.name ?? now.name } : {}), ...(held.target === 'report' ? { good: garmentsHere(view.basket) } : {}) }
+    const subject = { code: basketNameOf(view.basket.code), ...(now ? { step: now.dept?.name ?? now.name } : {}), ...(held.target === 'report' ? { good: typeof held.body.good === 'number' ? held.body.good : garmentsHere(view.basket) } : {}) }
     const lines = held.codes.map((code) => ({ code, message: refusalWordsOf(code, tb) }))
     const people = (store.device?.roster ?? []).filter((person) => person.id !== me.worker.id).map((person) => ({ id: person.id, name: person.displayName }))
     setOverride(overrideOpened({ subject, lines, reasons: OVERRIDE_REASONS, people, online }))
