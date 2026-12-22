@@ -247,7 +247,8 @@
     "first": {
       "title": "Choose your own PIN",
       "new": "Type 6 numbers that only you know",
-      "back": "Back"
+      "back": "Back",
+      "notYou": "Not you? Scan your own badge."
     },
     "change": {
       "title": "Choose a new PIN",

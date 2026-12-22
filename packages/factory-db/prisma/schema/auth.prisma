@@ -363,6 +363,10 @@ model PasswordReset {
   createdAt DateTime          @default(now()) @db.Timestamptz(3)
   expiresAt DateTime          @db.Timestamptz(3)
   usedAt    DateTime?         @db.Timestamptz(3)
+  /// The code the office tells the person beside a mailed link of a new phone (hashed as a PIN is): the mailbox alone opens nothing.
+  /// Null: the link needs none. Five wrong ones end the link.
+  codeHash    String?
+  failedCodes Int     @default(0)
 
   user User @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 

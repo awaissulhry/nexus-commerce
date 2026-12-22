@@ -247,7 +247,8 @@
     "first": {
       "title": "Scegli il tuo PIN",
       "new": "Digita 6 numeri che sai solo tu",
-      "back": "Indietro"
+      "back": "Indietro",
+      "notYou": "Non sei tu? Scansiona il tuo badge."
     },
     "change": {
       "title": "Scegli un nuovo PIN",

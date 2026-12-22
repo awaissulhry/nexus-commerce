@@ -809,7 +809,9 @@
       "linkFor": "Sign-in link for {name}",
       "until": "It works until {when}.",
       "notSent": "No mail went out: try again later.",
-      "given": "The link was shown before and is not kept: make a new one."
+      "given": "The link was shown before and is not kept: make a new one.",
+      "codeTitle": "The link went by mail. Tell {name} this code",
+      "codeBody": "They type it on the page of the link. You see it once. Tell it by voice, not by mail."
     },
     "done": {
       "password": "A new password will be asked at the next sign-in.",

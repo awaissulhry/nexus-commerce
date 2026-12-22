@@ -39,6 +39,10 @@ const person = z.object({
       active: z.boolean(),
       badge: z.object({ hint: z.string(), issuedAt: z.string() }).nullable(),
       pin: z.enum(['CHOSEN', 'OFFICE', 'TO_CHOOSE', 'NONE']),
+      /** Signs with the PIN: the office tells one. */
+      signs: z.boolean(),
+      /** The PIN that stands was chosen with the badge alone: when and where. */
+      pinChosen: z.object({ at: z.string(), tablet: z.string().nullable() }).nullable(),
       lockedUntil: z.string().nullable(),
       everIn: z.boolean(),
       roles: z.array(z.object({ key: z.string(), name: z.string() })),
@@ -54,6 +58,7 @@ const person = z.object({
       email: z.string().nullable(),
       roles: z.array(z.string()),
       codeApp: z.boolean().nullable(),
+      ownerOnly: z.boolean(),
       invitedUntil: z.string().nullable(),
       self: z.boolean(),
     })
@@ -94,7 +99,10 @@ export const readAddOptions = (api: ApiClient) => api.get('/people/everybody/add
 
 const badge = z.object({ workerId: z.string(), name: z.string(), place: z.string(), hint: z.string(), code: z.string().nullable(), printed: z.string().nullable() })
 export type BadgePaper = z.infer<typeof badge>
-const badges = z.object({ badges: z.array(badge) })
+/** Who signs with the PIN gets one told, once; the others choose theirs with the badge. */
+const toTell = z.object({ workerId: z.string(), name: z.string(), pin: z.string().nullable() })
+export type PinToTell = Pick<z.infer<typeof toTell>, 'name' | 'pin'>
+const badges = z.object({ badges: z.array(badge), pins: z.array(toTell) })
 
 export interface AddBody {
   readonly siteId: string
@@ -104,7 +112,7 @@ export interface AddBody {
   readonly floorRoleId: string
   readonly locale: string
 }
-const added = z.object({ people: z.array(z.object({ name: z.string(), employeeId: z.string().nullable(), workerId: z.string().nullable() })), badges: z.array(badge), records: z.boolean(), signIns: z.boolean() })
+const added = z.object({ people: z.array(z.object({ name: z.string(), employeeId: z.string().nullable(), workerId: z.string().nullable() })), badges: z.array(badge), pins: z.array(toTell), records: z.boolean(), signIns: z.boolean() })
 export type Added = z.infer<typeof added>
 export const addPeople = (api: ApiClient, body: AddBody, idempotencyKey: string) => api.post('/people/everybody/add', { body, schema: added, idempotencyKey })
 export const takeBackAdded = (api: ApiClient, made: Added, idempotencyKey: string) =>
@@ -117,6 +125,9 @@ export const takeBackAdded = (api: ApiClient, made: Added, idempotencyKey: strin
 export const printBadges = (api: ApiClient, workerIds: readonly string[], idempotencyKey: string) => api.post('/people/everybody/badges', { body: { workerIds }, schema: badges, idempotencyKey })
 export const giveFloorSignIn = (api: ApiClient, employeeId: string, floorRoleId: string, idempotencyKey: string) =>
   api.post(`/people/employees/${seg(employeeId)}/floor-sign-in`, { body: { floorRoleId }, schema: badges, idempotencyKey })
+/** A PIN for one sign-in, told by the office. `stopBadge`: the badge is lost too, and opens nothing any more. */
+export const tellPin = (api: ApiClient, workerId: string, stopBadge: boolean, idempotencyKey: string) =>
+  api.post(`/auth/floor/workers/${seg(workerId)}/pin-reset`, { body: stopBadge ? { stopBadge } : {}, schema: z.object({ pin: z.string().nullable() }), idempotencyKey })
 /** The old PIN stops; the worker chooses a new one with the badge. */
 export const letChoosePin = (api: ApiClient, workerId: string, idempotencyKey: string) => api.post(`/auth/floor/workers/${seg(workerId)}/pin-choose`, { body: {}, schema: z.object({ choosesPin: z.literal(true) }), idempotencyKey })
 
@@ -156,7 +167,7 @@ export const linkRecord = (api: ApiClient, employeeId: string, version: number, 
 
 // ---- the office login --------------------------------------------------------------------------------------------------------------------
 
-const link = z.object({ delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional() })
+const link = z.object({ delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), code: z.string().optional() })
 export type LinkAnswer = z.infer<typeof link>
 export const newPhone = (api: ApiClient, userId: string, idempotencyKey: string) => api.post(`/auth/users/${seg(userId)}/new-phone`, { body: {}, schema: link, idempotencyKey })
 export const openLoginAgain = (api: ApiClient, userId: string, idempotencyKey: string) =>

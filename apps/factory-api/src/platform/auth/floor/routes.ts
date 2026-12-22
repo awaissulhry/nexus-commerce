@@ -134,6 +134,6 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.put('/auth/floor/workers/:workerId/roles', { schema: setWorkerRolesContract }, (request) => setWorkerRoles(auth(), request, request.params.workerId, request.body.roleIds))
   app.post('/auth/floor/workers/:workerId/badges', { schema: issueBadgeContract }, (request) => issueBadge(auth(), request, request.params.workerId))
   app.post('/auth/floor/badges/:badgeId/revoke', { schema: revokeBadgeContract }, (request) => revokeBadge(auth(), request, request.params.badgeId, request.body))
-  app.post('/auth/floor/workers/:workerId/pin-reset', { schema: resetPinContract }, (request) => resetPin(auth(), request, request.params.workerId))
+  app.post('/auth/floor/workers/:workerId/pin-reset', { schema: resetPinContract }, (request) => resetPin(auth(), request, request.params.workerId, request.body.stopBadge === true))
   app.post('/auth/floor/workers/:workerId/pin-choose', { schema: choosePinContract }, (request) => letChoosePin(auth(), request, request.params.workerId))
 })

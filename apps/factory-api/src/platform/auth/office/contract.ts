@@ -125,7 +125,7 @@ export const resetRequestContract = defineContract({
 })
 
 export const resetContract = defineContract({
-  body: input({ token: tokenText, password: passwordText }),
+  body: input({ token: tokenText, password: passwordText, /** Only for a link that asks it: the code the office told. */ code: z.string().trim().regex(/^\d{6}$/).optional() }),
   response: { 200: output({ status: z.literal('password_set') }) },
 })
 

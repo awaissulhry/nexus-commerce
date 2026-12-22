@@ -14,7 +14,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
-import { changeUser, invite, listRoles, listUsers, resetPin, setWorkerStatus, signInLink, editWorker } from '../../admin/shared/api'
+import { changeUser, invite, listRoles, listUsers, setWorkerStatus, signInLink, editWorker } from '../../admin/shared/api'
 import { isStepUpCancelled, useStepUp } from '../../admin/shared/step-up'
 import { applyMoves } from '../_shared/api'
 import { TIME_ZONE } from '../_shared/model'
@@ -26,6 +26,7 @@ import {
   linkRecord,
   makeRecord,
   newPhone,
+  tellPin,
   openLoginAgain,
   printBadges,
   readAddOptions,
@@ -41,6 +42,7 @@ import {
   type BadgePaper,
   type Everybody,
   type LinkAnswer,
+  type PinToTell,
   type Person,
 } from './api'
 import { badgeless, EVENTS, newDraft, NS, problemOf, readNames, shownPeople, showOf } from './model'
@@ -169,8 +171,11 @@ function Container() {
     afterPapers.current = after
     setPapers({ badges, locale: paperLocale })
   }
+  /** After the papers: the PINs of those who sign with it, to be told. */
+  const tell = (pins: readonly PinToTell[]) => (pins.length > 0 ? setDialog({ kind: 'officePin', pins }) : undefined)
   const sayLink = (name: string, answer: LinkAnswer) => {
     if (answer.delivery === 'link' || answer.delivery === 'link_given') return setDialog({ kind: 'link', name, link: answer.link ?? null })
+    if (answer.code) return setDialog({ kind: 'phoneCode', name, code: answer.code })
     toast(t(answer.delivery === 'not_sent' ? 'said.notSent' : 'said.sent', { name }), answer.delivery === 'not_sent' ? 'danger' : 'success')
   }
   const undoOf = (message: string, undo: (key: string) => Promise<unknown>) =>
@@ -266,24 +271,33 @@ function Container() {
         return run('stepUp.sentence.badge', async () => {
           const made = await addPeople(api, { siteId: draft.siteId, people: read.good.map(({ firstName, lastName }) => ({ firstName, lastName })), departmentId: draft.departmentId || null, teamId: draft.teamId || null, floorRoleId: draft.floorRoleId, locale: draft.locale }, key)
           setDialog(null)
-          print(made.badges, draft.locale, () => undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made, undoKey)))
+          print(made.badges, draft.locale, () => {
+            tell(made.pins)
+            undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made, undoKey))
+          })
         })
       }
       case 'badge':
         return run('stepUp.sentence.badge', async () => {
-          const { badges } = await printBadges(api, [dialog.person.floor!.workerId], key)
+          const { badges, pins } = await printBadges(api, [dialog.person.floor!.workerId], key)
           setDialog(null)
-          print(badges, dialog.person.locale, () => toast(t('said.badge', { name: dialog.person.name }), 'success'))
+          print(badges, dialog.person.locale, () => {
+            tell(pins)
+            toast(t('said.badge', { name: dialog.person.name }), 'success')
+          })
         })
       case 'badges':
         return run('stepUp.sentence.badge', async () => {
-          const { badges } = await printBadges(api, dialog.chosen, key)
+          const { badges, pins } = await printBadges(api, dialog.chosen, key)
           setDialog(null)
           const languages = new Set(all.people.filter((person) => person.floor && dialog.chosen.includes(person.floor.workerId)).map((person) => person.locale))
-          print(badges, languages.size === 1 ? [...languages][0]! : locale, () => toast(t('said.badges', { count: badges.length }), 'success'))
+          print(badges, languages.size === 1 ? [...languages][0]! : locale, () => {
+            tell(pins)
+            toast(t('said.badges', { count: badges.length }), 'success')
+          })
         })
       case 'pin':
-        return dialog.person.floor?.badge ? choose(dialog.person, key) : officePin(dialog.person, key)
+        return dialog.person.floor?.badge && !dialog.person.floor.signs ? choose(dialog.person, key) : officePin(dialog.person, false, key)
       case 'leaves':
         return run('stepUp.sentence.default', async () => {
           const leaving = await saveLastDay(api, dialog.person.employeeId!, dialog.lastDay, key)
@@ -298,7 +312,10 @@ function Container() {
           const { person } = dialog
           const back = await comeBack(api, person.employeeId!, { version: person.employeeVersion!, firstDay: dialog.firstDay, teamId: dialog.teamId || null }, key)
           setDialog(null)
-          print(back.badges, person.locale, () => undoOf(t(back.floor === 'NEEDED' ? 'said.backNoBadge' : 'said.back', { name: person.name }), (undoKey) => takeBackComeBack(api, person.employeeId!, back.stayId, undoKey)))
+          print(back.badges, person.locale, () => {
+            tell(back.pins)
+            undoOf(t(back.floor === 'NEEDED' ? 'said.backNoBadge' : 'said.back', { name: person.name }), (undoKey) => takeBackComeBack(api, person.employeeId!, back.stayId, undoKey))
+          })
         })
       case 'team':
         return run('stepUp.sentence.default', async () => {
@@ -323,9 +340,12 @@ function Container() {
         })
       case 'giveFloor':
         return run('stepUp.sentence.badge', async () => {
-          const { badges } = await giveFloorSignIn(api, dialog.person.employeeId!, dialog.floorRoleId, key)
+          const { badges, pins } = await giveFloorSignIn(api, dialog.person.employeeId!, dialog.floorRoleId, key)
           setDialog(null)
-          print(badges, dialog.person.locale, () => toast(t('said.badge', { name: dialog.person.name }), 'success'))
+          print(badges, dialog.person.locale, () => {
+            tell(pins)
+            toast(t('said.badge', { name: dialog.person.name }), 'success')
+          })
         })
       case 'giveOffice':
         return run('stepUp.sentence.default', async () => {
@@ -355,6 +375,7 @@ function Container() {
           sayLink(dialog.person.name, answer)
         })
       case 'link':
+      case 'phoneCode':
       case 'officePin':
         return setDialog(null)
     }
@@ -367,10 +388,10 @@ function Container() {
       setDialog(null)
       toast(t('said.pin', { name: person.name }), 'success')
     })
-  const officePin = (person: Person, key: string) =>
+  const officePin = (person: Person, badgeLost: boolean, key: string) =>
     run('stepUp.sentence.pin', async () => {
-      const answer = await resetPin(api, person.floor!.workerId, key)
-      setDialog({ kind: 'officePin', name: person.name, pin: answer.pin })
+      const answer = await tellPin(api, person.floor!.workerId, badgeLost, key)
+      setDialog({ kind: 'officePin', pins: [{ name: person.name, pin: answer.pin }] })
     })
 
   /** The language stands in two places for a person of the floor: the record (papers) and the sign-in (tablets). Who keeps one, sets it. */
@@ -450,7 +471,7 @@ function Container() {
       case 'now':
         return void now(action.now, action.person)
       case 'officePin':
-        return void officePin(action.person, pressKey.current)
+        return void officePin(action.person, true, pressKey.current)
       case 'closePapers': {
         setPapers(null)
         afterPapers.current?.()

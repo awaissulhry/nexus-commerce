@@ -214,7 +214,7 @@ export const signInLink = (api: ApiClient, userId: string, idempotencyKey: strin
   api.post(`/auth/users/${encodeURIComponent(userId)}/sign-in-link`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional() }),
+    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional() }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 
@@ -374,7 +374,8 @@ export const issueBadge = (api: ApiClient, workerId: string, idempotencyKey: str
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/badges`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ badge: z.object({ id: z.string(), hint: z.string(), issuedAt: z.string() }), code: z.string().nullable(), printed: z.string().nullable() }),
+    // `pin`: who signs with the PIN gets one told with the new badge, once.
+    schema: z.object({ badge: z.object({ id: z.string(), hint: z.string(), issuedAt: z.string() }), code: z.string().nullable(), printed: z.string().nullable(), signs: z.boolean(), pin: z.string().nullable() }),
   })
 export const revokeBadge = (api: ApiClient, badgeId: string, status: 'LOST' | 'REVOKED') =>
   api.post(`/auth/floor/badges/${encodeURIComponent(badgeId)}/revoke`, { body: { status }, schema: z.object({ id: z.string(), status: z.string() }) })

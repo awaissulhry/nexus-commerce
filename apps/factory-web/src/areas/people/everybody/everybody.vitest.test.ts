@@ -9,6 +9,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, everybody, OPTIONS, PEOPLE, person } from './fixtures'
 import { asksRegister, badgeless, newDraft, NS, paperLocale, problemOf, readNames, REFUSALS, shownPeople } from './model'
 import { PAPER_WORDS } from './paper-words'
+import { PersonSide } from './view/PersonSide'
 
 /** People › Everybody: which rows a chip shows, how a pasted list is read, which old addresses still open the register, and every view in both languages. */
 
@@ -93,4 +94,33 @@ describe('the words', () => {
       }
     })
   }
+})
+
+describe('the PIN and the new phone', () => {
+  const side = (over: { floor?: object; office?: object; may?: object }) => {
+    const base = designScreen.cases[0]!.model.all!.people.find((one) => one.floor && one.floor.pin === 'CHOSEN')!
+    return { ...base, floor: { ...base.floor!, ...over.floor }, ...(over.office ? { office: { ...OFFICE, ...over.office } } : {}), may: { ...base.may, ...over.may } }
+  }
+  const OFFICE = { userId: 'u', version: 1, status: 'ACTIVE' as const, email: 'fina@example.com', roles: ['Finance'], codeApp: true, ownerOnly: false, invitedUntil: null, self: false }
+  const draw = (person: ReturnType<typeof side>) =>
+    renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'people', 'admin', 'ds-words', NS]) }, createElement(PersonSide, { person, model: designScreen.cases[0]!.model, onAction: () => undefined } as never)))
+
+  it('says when and at which tablet the PIN was chosen, so a stranger’s choice is seen', () => {
+    expect(draw(side({ floor: { pin: 'CHOSEN', pinChosen: { at: '2026-12-22T06:02:00.000Z', tablet: 'Tablet Cutting 2' } } }))).toMatch(/chosen 22\/12\/2026, 07:02 at Tablet Cutting 2/)
+    expect(draw(side({ floor: { pin: 'CHOSEN', pinChosen: null } }))).not.toContain('chosen')
+  })
+
+  it('offers no new phone for a login that sees money the reader does not see, and says who may', () => {
+    const closed = draw(side({ office: { ownerOnly: true }, may: { newPhone: false } }))
+    expect(closed).toContain('only the Owner gives a new phone')
+    expect(closed).not.toContain('New phone…')
+    expect(draw(side({ office: {}, may: { newPhone: true } }))).not.toContain('only the Owner')
+  })
+
+  it('has its own words for each refusal', () => {
+    const no = (path: string) => problemOf(new ApiError('conflict', 409, 'x', 'server words', null, [{ path, message: 'server words' }]))
+    expect(no('refusal/SIGNS')).toBe('refusal.SIGNS')
+    expect(no('refusal/BADGE_UNUSED')).toBe('refusal.BADGE_UNUSED')
+    expect(problemOf(new ApiError('forbidden', 403, 'x', 'server words', null, [{ path: 'userId/onlyOwnerSeesMoney', message: 'server words' }]))).toBe('problem.ownerMoney')
+  })
 })

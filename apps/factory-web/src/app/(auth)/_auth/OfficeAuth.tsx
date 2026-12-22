@@ -6,7 +6,7 @@ import { readCookie, writeCookie } from '../../../lib/cookies'
 import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
-import { signedInDestination, TENANT_COOKIE, tokenFromFragment } from './auth-model'
+import { signedInDestination, TENANT_COOKIE, linkAsksCode, tokenFromFragment } from './auth-model'
 import { OfficeAuthView, type AuthAction, type AuthScreen, type OfficeAuthViewModel } from './view/OfficeAuthView'
 
 /**
@@ -122,10 +122,12 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
     if (started.current || (start !== 'reset' && start !== 'invite')) return
     started.current = true
     const token = tokenFromFragment(window.location.hash)
+    const asksCode = linkAsksCode(window.location.hash)
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     if (!token) return show({ kind: 'link-missing' })
     held.current.linkToken = token
     if (start === 'invite') readInvitation(token)
+    else if (asksCode) show({ kind: 'reset', code: true })
   }, [readInvitation, show, start])
 
   const onAction = async (action: AuthAction) => {
@@ -152,7 +154,7 @@ export function OfficeAuth({ start, company = '', next = null }: { start: AuthSt
           held.current.password = action.password
           return follow(await chooseRequiredPassword(api, { resetToken, company, email, password: action.password }, scope))
         }
-        const answer = await confirmReset(api, { token: held.current.linkToken ?? '', password: action.password })
+        const answer = await confirmReset(api, { token: held.current.linkToken ?? '', password: action.password, ...(action.code ? { code: action.code } : {}) })
         if (answer.kind === 'done') {
           held.current = {}
           return show({ kind: 'reset-done' })

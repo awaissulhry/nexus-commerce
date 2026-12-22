@@ -146,7 +146,10 @@
     "pauseFloor": "Metti in pausa il badge",
     "pauseOffice": "Metti in pausa l'accesso ufficio",
     "pauseSub": "Non apre niente finché non lo riapri. I permessi restano",
-    "since": "dal {day}"
+    "since": "dal {day}",
+    "pinOwnAt": "Suo · scelto {day}, {time} su {tablet}",
+    "pinOwnOn": "Suo · scelto {day}, {time}",
+    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo."
   },
   "office": {
     "INVITED": "Invitato",
@@ -218,18 +221,20 @@
   "badge": {
     "title": "Nuovo badge per {name}",
     "go": "Stampa il badge",
-    "stops": "Il badge che ha ora smette subito e non torna: potrebbe essere in mani sbagliate.",
+    "stops": "Il badge e il PIN che hanno ora si fermano subito, e ogni tablet li fa uscire: possono essere in mani sbagliate.",
     "first": "Il badge apre tutti i tablet dello stabilimento.",
-    "choosesPin": "Scelgono il loro PIN alla prima scansione. Nessun PIN viene stampato."
+    "choosesPin": "Scelgono un PIN nuovo quando passano il badge nuovo. Resta aperto 14 giorni. Nessun PIN viene stampato.",
+    "tellsPin": "Firmano con il PIN, quindi il badge da solo non ne sceglie uno. Dopo la stampa vedi un PIN: dillo alla persona. Lo cambia subito."
   },
   "pin": {
     "title": "Nuovo PIN per {name}",
     "go": "Ferma il vecchio PIN",
     "goOffice": "Crea un PIN",
-    "withBadge": "Il vecchio PIN smette ora. Alla prossima scansione del badge ne scelgono uno nuovo.",
+    "withBadge": "Il vecchio PIN si ferma ora. Al prossimo passaggio del badge ne scelgono uno nuovo. Resta aperto un giorno.",
     "withoutBadge": "Non c'è un badge. L'app crea un PIN per un accesso, tu lo comunichi e la persona sceglie il suo.",
     "locked": "Un PIN bloccato si riapre da solo dopo qualche minuto. Uno nuovo serve se l'hanno dimenticato.",
-    "byHand": "Ha perso anche il badge: comunica un PIN"
+    "byHand": "Hanno perso anche il badge: fermalo e di’ loro un PIN",
+    "signs": "Firmano con il PIN. L’app ne crea uno per un solo ingresso, tu lo dici alla persona, e lei sceglie il suo."
   },
   "leaves": {
     "title": "{name} esce",
@@ -301,7 +306,7 @@
   "phone": {
     "title": "Nuovo telefono per {name}",
     "go": "Crea un nuovo link",
-    "note": "Riceve un link. Con quello sceglie una nuova password, poi collega il nuovo telefono. I ruoli restano.",
+    "note": "Ricevono un link. Con quello scelgono una nuova password, poi collegano il telefono nuovo. I ruoli restano. Se il link va per e-mail, vedi un codice: dillo alla persona.",
     "final": "Il vecchio telefono e la vecchia password smettono subito. Non si torna indietro."
   },
   "openLogin": {
@@ -318,7 +323,9 @@
   "officePin": {
     "title": "PIN per {name}",
     "body": "Comunicalo ora. Si vede una volta sola. All'accesso ne sceglieranno uno loro.",
-    "gone": "Il PIN è già stato mostrato e non viene conservato. Creane uno nuovo."
+    "gone": "Il PIN è già stato mostrato e non viene conservato. Creane uno nuovo.",
+    "titleMany_one": "Un PIN da dire",
+    "titleMany_other": "{count} PIN da dire"
   },
   "papers": {
     "title_one": "{count} badge",
@@ -367,7 +374,8 @@
     "unavailable": "Nessuna risposta dal server. Riprova: non viene fatto due volte.",
     "internal": "Non ha funzionato. Riprova.",
     "ownerPrices": "Questo ruolo vede i prezzi: lo dà solo il titolare.",
-    "ownerOnly": "Solo il titolare cambia l'accesso di un titolare."
+    "ownerOnly": "Solo il titolare cambia l'accesso di un titolare.",
+    "ownerMoney": "Questa persona vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo."
   },
   "refusal": {
     "LEFT": "Questa persona è già uscita.",
@@ -392,7 +400,9 @@
     "SITE_ARCHIVED": "Questo stabilimento è archiviato.",
     "MOVES_REFUSED": "Questo cambio di squadra non è possibile.",
     "WORKER_LINKED": "Questo accesso ha già una scheda.",
-    "ACCOUNT_TAKEN": "L'accesso ufficio appartiene a un'altra scheda."
+    "ACCOUNT_TAKEN": "L'accesso ufficio appartiene a un'altra scheda.",
+    "SIGNS": "Firma con il PIN: digliene uno.",
+    "BADGE_UNUSED": "Nessuno ha usato questo badge nei primi 14 giorni, quindi non apre niente. Stampane uno nuovo: è anche un PIN nuovo."
   },
   "floorRole": {
     "operator": "Operaio",
@@ -406,5 +416,10 @@
     "team": "Squadra",
     "ways": "Accede con",
     "state": "Stato, ultimo accesso"
+  },
+  "phoneCode": {
+    "title": "Il codice per {name}",
+    "body": "Di’ questo codice alla persona. Lo scrive nella pagina del link. Lo vedi una volta sola.",
+    "why": "Dillo a voce, non per e-mail: la sola e-mail non deve aprire l’accesso."
   }
 }

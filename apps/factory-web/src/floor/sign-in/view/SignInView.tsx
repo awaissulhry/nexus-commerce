@@ -28,7 +28,8 @@ export type SignInStep =
   | { kind: 'pin'; forName: string | null }
   /** A new PIN after a reset: the office's PIN (when not typed at sign-in), the new one, then again. */
   /** `first`: the badge's person never had one, and chooses it now. */
-  | { kind: 'change'; stage: 'current' | 'new' | 'repeat'; first?: boolean }
+  /** `first`: the badge chooses its person's first PIN; their name stands big over the pad, so nobody chooses it for somebody else. */
+  | { kind: 'change'; stage: 'current' | 'new' | 'repeat'; first?: { readonly name: string } }
 
 export type SignInProblem = 'wrong' | 'rateLimited' | 'unavailable' | 'operatorActive' | 'pinNeeded' | 'crew'
 // Fix round 21 Dec (FR-5, R3 #13): every rule of the API by its own words (+ mirror, common, employee), and the office's PIN again (same).
@@ -196,8 +197,10 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
     case 'change':
       body = (
         <div className="fw-floor-stack fw-floor-center">
+          {step.first?.name ? <p className="fw-floor-title fw-floor-center-text">{step.first.name}</p> : null}
           <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
           <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
+          {step.first?.name ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.first.notYou')}</p> : null}
           {step.stage !== 'current' ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.change.rules')}</p> : null}
           <PinPad
             key={`change-${step.stage}`}

@@ -1,4 +1,5 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -6,11 +7,12 @@ import { addDays } from '@nexus/factory-domain/people/employees/rules'
 import { comeBackRefusal, type ComeBackRefusal } from '@nexus/factory-domain/people/everybody/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { endSessions } from '../../../platform/auth/floor/store'
+import type { TellPin } from '../../../platform/auth/floor/workers'
 import { assertMay, assertVersion, dateOf, dayOf, dayOrNull, officeOf, refuse, todayOf } from '../employees/access'
 import { auditedEmployee, currentMembership, lockEmployee, nameOf, readEmployee } from '../employees/store'
 import { teamChanged } from './add'
 import { mayGiveFloor, mayKeepRecords, mayMoveTeams, type StepUp } from './access'
-import { badgeInCommand, mintBadges, papersOf } from './badges'
+import { badgeInCommand, mintBadges, papersOf, pinsFor, pinsToTell } from './badges'
 
 /**
  * "Came back": a person who left works here again, on the same record (one person, one record; the history, the number, the papers and the
@@ -42,6 +44,7 @@ export async function comeBack(
   employeeId: string,
   body: { readonly version: number; readonly firstDay: BusinessDate; readonly teamId?: string | null | undefined; readonly contractEnd?: BusinessDate | null | undefined },
   stepUp: StepUp,
+  tellPin: TellPin,
   idempotencyKey?: string,
 ) {
   const context = officeOf(caller)
@@ -50,10 +53,11 @@ export async function comeBack(
   assertMay(context, PEOPLE_VIEW, known, 'Employee')
   if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.')
   if (body.teamId && !mayMoveTeams(context, known)) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.')
-  const before = await caller.withClient((client) => client.worker.findFirst({ where: { employeeId, siteId: known.siteId }, select: { id: true, userId: true } }))
+  const before = await caller.withClient((client) => client.worker.findFirst({ where: { employeeId, siteId: known.siteId }, select: { id: true, userId: true, employeeCode: true, roles: { where: { endedAt: null, role: { audience: 'FLOOR' } }, select: { role: { select: { permissions: true } } } } } }))
   const opensFloor = before !== null && mayGiveFloor(context, known) && before.userId !== context.actorId
   if (opensFloor) stepUp()
   const minted = opensFloor ? mintBadges(1) : []
+  const told = opensFloor ? await pinsFor([signsOnFloor(before.roles.map((entry) => entry.role))], tellPin, [before.employeeCode]) : []
   const stayId = newId()
   const { result, replayed } = await command(caller, { name: 'people.comeBack', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -79,7 +83,7 @@ export async function comeBack(
       const worker = await tx.worker.findUniqueOrThrow({ where: { id: before.id }, select: { id: true, companyId: true, siteId: true, status: true, site: { select: { name: true } } } })
       await tx.worker.update({ where: { id: worker.id }, data: { status: 'ACTIVE', pinHash: null, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'people.comeBack', recordType: 'Worker', recordId: worker.id, companyId: worker.companyId, siteId: worker.siteId, before: { status: worker.status }, after: { status: 'ACTIVE', choosesPin: true } })
-      badges.push(await badgeInCommand(tools, context.actorId, { ...worker, name: nameOf(record) }, worker.site.name, minted[0]!))
+      badges.push(await badgeInCommand(tools, context.actorId, { ...worker, name: nameOf(record) }, worker.site.name, minted[0]!, told[0]!))
     }
     const after = (await readEmployee(tx, employeeId))!
     tools.audit({ action: 'people.comeBack', recordType: 'Employee', recordId: employeeId, companyId: record.companyId, siteId: record.siteId, before: auditedEmployee(record), after: { ...auditedEmployee(after), stayId } })
@@ -87,7 +91,7 @@ export async function comeBack(
     const login = record.userId ? await tx.user.findUnique({ where: { id: record.userId }, select: { status: true } }) : null
     return { stayId, badges, floor: before === null ? ('NONE' as const) : opensFloor ? ('OPENED' as const) : ('NEEDED' as const), officeClosed: login?.status === 'DEACTIVATED' }
   })
-  return { ...result, badges: papersOf(result.badges, minted, replayed) }
+  return { ...result, badges: papersOf(result.badges, minted, replayed), pins: pinsToTell(result.badges, told, replayed) }
 }
 
 export async function takeBackComeBack(caller: CommandCaller, employeeId: string, body: { readonly stayId: string }, idempotencyKey?: string) {

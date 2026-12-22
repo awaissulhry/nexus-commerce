@@ -18,6 +18,10 @@ const floorOut = output({
   badge: output({ hint: z.string(), issuedAt: instant() }).nullable(),
   /** CHOSEN: the worker's own. OFFICE: a PIN the office gave, to be changed. TO_CHOOSE: the badge chooses it at the next scan. */
   pin: z.enum(['CHOSEN', 'OFFICE', 'TO_CHOOSE', 'NONE']),
+  /** A role signs with the PIN: the office tells one, the badge alone chooses none. */
+  signs: z.boolean(),
+  /** The PIN that stands was chosen with the badge alone: when, and at which tablet. */
+  pinChosen: output({ at: instant(), tablet: z.string().nullable() }).nullable(),
   lockedUntil: instant().nullable(),
   everIn: z.boolean(),
   roles: z.array(output({ key: z.string(), name: z.string() })),
@@ -33,6 +37,8 @@ const officeOut = output({
   email: z.string().nullable(),
   roles: z.array(z.string()),
   codeApp: z.boolean().nullable(),
+  /** They see money the reader does not see: only the Owner gives them a new phone. */
+  ownerOnly: z.boolean(),
   invitedUntil: instant().nullable(),
   self: z.boolean(),
 })
@@ -120,6 +126,10 @@ const badgeOut = output({
 })
 export type BadgePaper = z.infer<typeof badgeOut>
 
+/** Who signs with the PIN gets one told, once: they change it at the first sign-in (null on a repeat of the press). */
+const pinOut = output({ workerId: id(), name: z.string(), pin: z.string().nullable() })
+export type PinToTell = z.infer<typeof pinOut>
+
 export const addPeopleContract = defineContract({
   body: input({
     siteId: id(),
@@ -136,6 +146,7 @@ export const addPeopleContract = defineContract({
     201: output({
       people: z.array(output({ name: z.string(), employeeId: id().nullable(), workerId: id().nullable() })),
       badges: z.array(badgeOut),
+      pins: z.array(pinOut),
       records: z.boolean(),
       signIns: z.boolean(),
     }),
@@ -150,12 +161,12 @@ export const takeBackAddedContract = defineContract({
 export const giveFloorSignInContract = defineContract({
   params: input({ employeeId: id() }),
   body: input({ floorRoleId: id() }),
-  response: { 200: output({ badges: z.array(badgeOut) }) },
+  response: { 200: output({ badges: z.array(badgeOut), pins: z.array(pinOut) }) },
 })
 
 export const newBadgesContract = defineContract({
   body: input({ workerIds: z.array(id()).min(1).max(ADD_PEOPLE_LIMIT) }),
-  response: { 200: output({ badges: z.array(badgeOut) }) },
+  response: { 200: output({ badges: z.array(badgeOut), pins: z.array(pinOut) }) },
 })
 
 export const comeBackContract = defineContract({
@@ -165,6 +176,7 @@ export const comeBackContract = defineContract({
     200: output({
       stayId: id(),
       badges: z.array(badgeOut),
+      pins: z.array(pinOut),
       /** OPENED: the floor sign-in works again. NEEDED: somebody who keeps the badges opens it. NONE: the person had none. */
       floor: z.enum(['OPENED', 'NEEDED', 'NONE']),
       /** The office login is still closed: "Open again" gives its roles back. */

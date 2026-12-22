@@ -4,15 +4,16 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { cleanName, defaultDisplayName, employeeProblems, type EmployeeDraft } from '@nexus/factory-domain/people/employees/rules'
 import { addedRefusal, type AddedRefusal } from '@nexus/factory-domain/people/everybody/rules'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { addWorkerInCommand, floorRoles } from '../../../platform/auth/floor/workers'
+import { addWorkerInCommand, floorRoles, type TellPin } from '../../../platform/auth/floor/workers'
 import { assertMay, dateOf, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
 import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from '../employees/store'
 import { endMembership, insertEmployee } from '../employees/writes'
 import { mayGiveFloor, mayKeepRecords, mayMoveTeams, WORKERS_MANAGE, type StepUp } from './access'
-import { badgeInCommand, mintBadges, papersOf } from './badges'
+import { badgeInCommand, mintBadges, papersOf, pinsFor, pinsToTell } from './badges'
 import { everInOf } from './everybody'
 
 /**
@@ -61,7 +62,7 @@ export interface AddBody {
   readonly locale: string
 }
 
-export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: StepUp, idempotencyKey?: string, now: Date = new Date()) {
+export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: StepUp, tellPin: TellPin, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
   const placed = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true } }))
   const place = placed && { companyId: placed.companyId, siteId: placed.id }
@@ -81,6 +82,8 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
     if (problems.length > 0) throw problemsError(problems, 'Some names cannot be added as they are.')
   }
   const minted = signIns ? mintBadges(drafts.length) : []
+  const signs = signIns && (await roleSigns(caller, body.floorRoleId))
+  const told = await pinsFor(minted.map(() => signs), tellPin)
   const { result, replayed } = await command(caller, { name: 'people.addPeople', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, name: true, status: true } })
@@ -97,7 +100,7 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
       if (workerId) {
         const worker = { id: workerId, ...place, displayName: draft.displayName }
         await addWorkerInCommand(tools, context.actorId, { ...worker, locale: body.locale, employeeCode: null, userId: null, employeeId: record?.id ?? null }, roles)
-        badges.push(await badgeInCommand(tools, context.actorId, { ...worker, name }, site!.name, minted[index]!))
+        badges.push(await badgeInCommand(tools, context.actorId, { ...worker, name }, site!.name, minted[index]!, told[index]!))
       }
       if (record) {
         if (body.departmentId) await tx.employeeDepartment.create({ data: { id: newId(), employeeId: record.id, departmentId: body.departmentId, since: tools.now, createdById: context.actorId, createdAt: tools.now }, select: { id: true } })
@@ -109,7 +112,13 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
     if (body.teamId) await teamChanged(tools, body.teamId, people.flatMap((person) => (person.employeeId ? [person.employeeId] : [])))
     return { people, badges, records, signIns }
   })
-  return { answer: { ...result, badges: papersOf(result.badges, minted, replayed) }, replayed }
+  return { answer: { ...result, badges: papersOf(result.badges, minted, replayed), pins: pinsToTell(result.badges, told, replayed) }, replayed }
+}
+
+/** Does this floor role sign with the PIN? (An unknown id is refused in the command, in its own words.) */
+async function roleSigns(caller: CommandCaller, roleId: string): Promise<boolean> {
+  const role = await caller.withClient((client) => client.role.findFirst({ where: { id: roleId, audience: 'FLOOR' }, select: { permissions: true } }))
+  return role !== null && signsOnFloor([role])
 }
 
 async function openDepartment(tx: CommandTx, departmentId: string, companyId: string): Promise<void> {
@@ -210,7 +219,7 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
 
 // ---- a floor sign-in for a person of the register ---------------------------------------------------------------------------------------
 
-export async function giveFloorSignIn(caller: CommandCaller, employeeId: string, body: { readonly floorRoleId: string }, stepUp: StepUp, idempotencyKey?: string) {
+export async function giveFloorSignIn(caller: CommandCaller, employeeId: string, body: { readonly floorRoleId: string }, stepUp: StepUp, tellPin: TellPin, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
@@ -219,6 +228,7 @@ export async function giveFloorSignIn(caller: CommandCaller, employeeId: string,
   if (known.userId !== null && known.userId === context.actorId) throw new ForbiddenError('This person is you: another administrator gives you a floor sign-in.')
   stepUp()
   const minted = mintBadges(1)
+  const told = await pinsFor([await roleSigns(caller, body.floorRoleId)], tellPin, [known.employeeCode])
   const { result, replayed } = await command(caller, { name: 'people.giveFloorSignIn', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx } = tools
     const record = (await lockEmployee(tx, employeeId))!
@@ -229,10 +239,10 @@ export async function giveFloorSignIn(caller: CommandCaller, employeeId: string,
     const worker = { id: newId(), companyId: record.companyId, siteId: record.siteId, displayName: record.displayName }
     // One person, one account: the sign-in names the office login of the record, as the database asks.
     await addWorkerInCommand(tools, context.actorId, { ...worker, locale: record.locale, employeeCode: record.employeeCode, userId: record.userId, employeeId }, roles)
-    const badge = await badgeInCommand(tools, context.actorId, { ...worker, name: nameOf(record) }, site.name, minted[0]!)
+    const badge = await badgeInCommand(tools, context.actorId, { ...worker, name: nameOf(record) }, site.name, minted[0]!, told[0]!)
     tools.audit({ action: 'people.linkWorker', recordType: 'Employee', recordId: employeeId, companyId: record.companyId, siteId: record.siteId, after: { workerId: worker.id } })
     tools.emit({ type: 'employee.updated', subject: employeeId, companyId: record.companyId, siteId: record.siteId, payload: { employeeId, change: 'WORKER_LINKED', fields: [], workerId: worker.id, by: 'OFFICE' } })
     return { badges: [badge] }
   })
-  return { badges: papersOf(result.badges, minted, replayed) }
+  return { badges: papersOf(result.badges, minted, replayed), pins: pinsToTell(result.badges, told, replayed) }
 }

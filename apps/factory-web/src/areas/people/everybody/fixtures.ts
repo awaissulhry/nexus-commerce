@@ -13,8 +13,8 @@ const OWNER: Person['may'] = { ...NO, badge: true, pin: true, team: true, depart
 const SITE = { id: 'site-1', name: 'Seed plant A1' }
 const CUTTING = { id: 'dept-2', name: 'Cutting', nameI18n: { it: 'Taglio' } }
 
-const floor = (over: Partial<NonNullable<Person['floor']>> = {}): Person['floor'] => ({ workerId: 'w', version: 1, active: true, badge: { hint: '7KQ2', issuedAt: '2026-02-03T08:00:00.000Z' }, pin: 'CHOSEN', lockedUntil: null, everIn: true, roles: [{ key: 'operator', name: 'Operator' }], self: false, ...over })
-const office = (over: Partial<NonNullable<Person['office']>> = {}): Person['office'] => ({ userId: 'u', version: 3, status: 'ACTIVE', email: 'sara.sales@example.com', roles: ['Sales'], codeApp: true, invitedUntil: null, self: false, ...over })
+const floor = (over: Partial<NonNullable<Person['floor']>> = {}): Person['floor'] => ({ workerId: 'w', signs: false, pinChosen: { at: '2026-12-22T06:02:00.000Z', tablet: 'Tablet Cutting 2' }, version: 1, active: true, badge: { hint: '7KQ2', issuedAt: '2026-02-03T08:00:00.000Z' }, pin: 'CHOSEN', lockedUntil: null, everIn: true, roles: [{ key: 'operator', name: 'Operator' }], self: false, ...over })
+const office = (over: Partial<NonNullable<Person['office']>> = {}): Person['office'] => ({ userId: 'u', ownerOnly: false, version: 3, status: 'ACTIVE', email: 'sara.sales@example.com', roles: ['Sales'], codeApp: true, invitedUntil: null, self: false, ...over })
 
 export const person = (key: string, name: string, over: Partial<Person> = {}): Person => ({
   key,
@@ -128,7 +128,9 @@ export const DIALOGS: readonly Dialog[] = [
   { kind: 'newPhone', person: of('sara') },
   { kind: 'openLogin', person: of('eva') },
   { kind: 'link', name: 'Sara Sales', link: 'https://factory.example/accept-invitation#token=made-up' },
-  { kind: 'officePin', name: 'Petra Printer', pin: '482913' },
+  { kind: 'officePin', pins: [{ name: 'Petra Printer', pin: '482913' }] },
+  { kind: 'officePin', pins: [{ name: 'Tessa Technician', pin: '482913' }, { name: 'Ina Inspector', pin: '730561' }] },
+  { kind: 'phoneCode', name: 'Sara Sales', code: '482913' },
 ]
 
 export const designScreen = defineDesignScreen<EverybodyModel>({

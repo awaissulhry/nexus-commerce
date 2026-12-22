@@ -127,10 +127,10 @@ export async function requestReset(api: ApiClient, input: { company: string; ema
 }
 
 /** The new password from a mailed reset link: every session of the person ends (the API's rule). */
-export async function confirmReset(api: ApiClient, input: { token: string; password: string }): Promise<{ kind: 'done' } | { kind: 'link-invalid' } | Refused> {
+export async function confirmReset(api: ApiClient, input: { token: string; password: string; code?: string }): Promise<{ kind: 'done' } | { kind: 'link-invalid' } | Refused> {
   try {
     await api.get('/auth/csrf')
-    await api.post('/auth/office/password/reset', { body: { token: input.token, password: input.password }, schema: done })
+    await api.post('/auth/office/password/reset', { body: { token: input.token, password: input.password, ...(input.code ? { code: input.code } : {}) }, schema: done })
     return { kind: 'done' }
   } catch (error) {
     const problem = newPasswordProblem(apiErrorOf(error))

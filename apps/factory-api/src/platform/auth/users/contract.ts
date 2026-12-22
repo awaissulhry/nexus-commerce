@@ -76,6 +76,8 @@ export const signInLinkContract = defineContract({
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
       /** Only with `link`: the one-time link (72 hours). Never stored, never logged. */
       link: z.string().optional(),
+      /** Only with `sent`, for a person who waits for a new phone: the code to tell them by voice, once. Never in the mail, never stored. */
+      code: z.string().optional(),
     }),
   },
 })
