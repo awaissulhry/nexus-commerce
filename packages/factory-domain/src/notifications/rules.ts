@@ -63,6 +63,20 @@ export const MESSAGE_TEMPLATES = {
   // note's words ({customer}: the customer's name, told only to a slot person who reads the record's thread).
   'notifications.designerAsked': { en: '{customer} asks for help with the graphics of {record}', it: '{customer} chiede aiuto con la grafica di {record}' },
   // ---- end B-CP-079
+  // ---- the designer's wall (platform/notifications/rules/designer.ts): what waits for the office, and what the office answered the designer.
+  'notifications.designer.waits': { en: '{actor} wrote something for {customer} ({record}): look and send it', it: '{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia' },
+  'notifications.designer.asksToWrite': { en: '{actor} asks to write to {customer} ({record})', it: '{actor} chiede di scrivere a {customer} ({record})' },
+  'notifications.designer.wrote': { en: '{actor} writes to {customer} ({record}): you can read along', it: '{actor} scrive a {customer} ({record}): puoi leggere anche tu' },
+  'notifications.designer.sent': { en: '{actor} sent your words to the customer ({record})', it: '{actor} ha mandato le tue parole al cliente ({record})' },
+  'notifications.designer.declined': { en: '{actor} did not send your words ({record})', it: '{actor} non ha mandato le tue parole ({record})' },
+  'notifications.designer.designSent': { en: '{actor} sent your design to the customer ({record})', it: '{actor} ha mandato la tua grafica al cliente ({record})' },
+  'notifications.designer.designDeclined': { en: '{actor} did not send your design ({record})', it: '{actor} non ha mandato la tua grafica ({record})' },
+  'notifications.designer.askDeclined': { en: '{actor} did not open the contact with the customer ({record})', it: '{actor} non ha aperto il contatto con il cliente ({record})' },
+  'notifications.designer.shown': { en: '{actor} passed you a message of the customer ({record})', it: '{actor} ti ha passato un messaggio del cliente ({record})' },
+  'notifications.designer.contactPass': { en: '{actor}: write for the customer, the office passes it on ({record})', it: '{actor}: scrivi per il cliente, l’ufficio passa avanti ({record})' },
+  'notifications.designer.contactWrite': { en: '{actor}: you may write to the customer now ({record})', it: '{actor}: ora puoi scrivere al cliente ({record})' },
+  'notifications.designer.contactNone': { en: '{actor} closed the contact with the customer ({record})', it: '{actor} ha chiuso il contatto con il cliente ({record})' },
+  // ---- end the designer's wall
   'notifications.following.note': { en: '{actor} wrote a note on {record}, which you follow', it: '{actor} ha scritto una nota su {record}, che segui' },
   'notifications.following.mail_in': { en: 'A reply arrived on {record}, which you follow', it: 'È arrivata una risposta su {record}, che segui' },
   'notifications.following.mail_out': { en: '{actor} sent a message on {record}, which you follow', it: '{actor} ha inviato un messaggio su {record}, che segui' },

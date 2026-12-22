@@ -13,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../auth/roles/access'
 import { systemCallerOf } from '../../files/files'
 import type { PartnerCaller } from '../../search/partner/session'
+import { contactsInForce } from '../designer/contacts'
 import { officeReadersOf } from '../office-readers'
 import { mayOnThread, readsCustomerWords, type WallScope } from '../records'
 import { ensureThread, officeRecord, writeMessage, type RecordRef } from '../threads'
@@ -66,7 +67,8 @@ async function readersOf(db: Reader, tenantId: string, people: readonly SlotPers
   const out: string[] = []
   for (const person of people) {
     if (!person.active) continue
-    const actor: Actor = { audience: 'office', tenantId, userId: person.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(db, person.id, now), true) }
+    const grants = sessionGrants({ requireMfa: false }, await heldRoles(db, person.id, now), true)
+    const actor: Actor = { audience: 'office', tenantId, userId: person.id, grants, ...(await contactsInForce(db, person.id, grants, now)) }
     if (mayOnThread(actor, THREADS_READ, recordType, scope) && readsCustomerWords(actor, recordType, scope)) out.push(person.id)
   }
   return out

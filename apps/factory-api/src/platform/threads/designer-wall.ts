@@ -12,6 +12,9 @@ import { designerStepOf, readsCustomerWords, wallScopesOf, type WallScope } from
  * the order) and what they wrote themselves. The words the customer and the office share are left out, unannounced, before a page is cut:
  * no text, no file, no count, no name of who wrote them.
  *
+ * What went through the office (./designer/passes.ts) is theirs to read, that alone: a word of the customer it passed on to them, and the
+ * message it sent for them.
+ *
  *   wordsWhere        one conversation, its scope at hand: a part of the read's own `where`
  *   heldThreadIds     several conversations: the ones whose shared words this reader does not read, for a raw statement:
  *                       AND (NOT (m."threadId" = ANY(<held>)) OR m."audience" = 'OFFICE' OR <a quiet line of a fact> OR m."authorId" = <me>)
@@ -32,8 +35,14 @@ export interface WalledMessage {
   readonly authorId?: string | null
 }
 
+/** A message of the customer the office passed on to this designer (DesignerPass SHOWN, not taken back), and the one it sent for them. */
+const PASSED_ON = (userId: string): Prisma.MessageWhereInput[] => [{ designerPasses: { some: { userId, kind: 'SHOWN', state: 'SENT' } } }, { designerSent: { some: { userId, kind: 'MESSAGE', state: 'SENT' } } }]
+/** The same in a raw statement: `m` the message's alias, `me` the designer's id as SQL. */
+export const passedOnSql = (m: string, me: string): string =>
+  `EXISTS (SELECT 1 FROM "DesignerPass" dp WHERE dp."tenantId" = ${m}."tenantId" AND dp."userId" = ${me} AND dp."state" = 'SENT' AND ((dp."kind" = 'SHOWN' AND dp."messageId" = ${m}."id") OR (dp."kind" = 'MESSAGE' AND dp."sentMessageId" = ${m}."id")))`
+
 /** The messages a designer reads where the customer's words are held. */
-export const officeWordsWhere = (userId: string | undefined): Prisma.MessageWhereInput => ({ OR: [{ audience: 'OFFICE' }, { AND: [{ eventKey: { not: null } }, { eventKey: { notIn: [...CUSTOMER_WORDS_LINES] } }] }, ...(userId ? [{ authorId: userId }] : [])] })
+export const officeWordsWhere = (userId: string | undefined): Prisma.MessageWhereInput => ({ OR: [...(userId ? PASSED_ON(userId) : []), { audience: 'OFFICE' }, { AND: [{ eventKey: { not: null } }, { eventKey: { notIn: [...CUSTOMER_WORDS_LINES] } }] }, ...(userId ? [{ authorId: userId }] : [])] })
 
 /** The same for a message already read. */
 export const isOfficeWords = (message: WalledMessage, userId: string | undefined): boolean => message.audience === 'OFFICE' || (message.eventKey !== null && !(CUSTOMER_WORDS_LINES as readonly string[]).includes(message.eventKey)) || (userId !== undefined && message.authorId === userId)
@@ -52,6 +61,11 @@ export const holdsFile = (actor: Actor, recordType: string, scope: WallScope, fi
   (file.kind === 'AUDIO' || recordType === GENERAL_RECORD) &&
   !readsCustomerWords(actor, recordType, scope) &&
   !(actor.userId !== undefined && file.createdById === actor.userId)
+
+/** Whether the file came with a word the office passed on to this person (or sent for them): theirs to open, that one alone. */
+export async function passedFile(client: Client, userId: string, fileId: string): Promise<boolean> {
+  return (await client.message.findFirst({ where: { attachmentFileIds: { has: fileId }, OR: PASSED_ON(userId) }, select: { id: true } })) !== null
+}
 
 /** What a page tells its reader of the wall: a designer's contact with this record's customer; nothing for anybody else. */
 export function contactOf(actor: Actor, recordType: string, scope: WallScope): { readonly contact?: ContactStep } {

@@ -57,7 +57,7 @@ import { deletionsOf, notHiddenFor } from './deleted' // owr-s1-2 (R18); session
 import { quietFileOf } from '@nexus/factory-domain/threads/quiet-lines' // session 6 (N22)
 import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N22)
 import { CUSTOMER_WORDS_LINES, designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
-import { heldThreadIds, isOfficeWords, officeWordsWhere } from '../designer-wall'
+import { heldThreadIds, isOfficeWords, officeWordsWhere, passedOnSql } from '../designer-wall'
 // ---- end owr-s1-1 step 3
 
 /**
@@ -386,6 +386,13 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   // The designer's wall in SQL (factory-domain threads/designer/contact): a designer here holds orders.view.own and not orders.view over
   // the conversation; then the General is closed, and of an order's or a group's the messages are the office's, the quiet lines and their own.
   const noDesigner = designsSomewhere(actor) ? `(${canSql(actor, ORDERS_VIEW, order, values)} OR NOT ${canSql(actor, ORDERS_VIEW_OWN, order, values)})` : 'TRUE'
+  // … unless the office lets them write there: that order, or every order of that customer but one that has a step of its own.
+  const contacts = actor.contacts ?? []
+  const writes = contacts.filter((contact) => contact.step === 'WRITE')
+  const recordsOf = (list: typeof contacts): string[] => list.flatMap((contact) => contact.records ?? [])
+  const mayWrite = writes.length === 0
+    ? 'FALSE'
+    : `(t."recordId"::text = ANY(${values.ids(recordsOf(writes))}) OR (t."recordType" IN ('SalesOrder', 'PortalOrderRequest') AND t."partyId"::text = ANY(${values.ids(writes.filter((contact) => contact.records === null).map((contact) => contact.partyId))}) AND NOT (t."recordId"::text = ANY(${values.ids(recordsOf(contacts))}))))`
   const member = `EXISTS (SELECT 1 FROM "ChatGroupMember" gm WHERE gm."groupId" = t."recordId" AND gm."userId" = ${values.add(context.actorId)}::uuid AND gm."endedAt" IS NULL)`
   const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
       WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
@@ -408,7 +415,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
           WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
             -- owr-s1-c4b: a quiet line may be a chat's last line (never unread)
             AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
-            AND (${noDesigner} OR m."audience" = 'OFFICE' OR (m."eventKey" IS NOT NULL AND m."eventKey" NOT IN (${CUSTOMER_WORDS_LINES.map((line) => `'${line}'`).join(', ')})) OR m."authorId" = ${userId}::uuid)
+            AND (${noDesigner} OR ${mayWrite} OR ${passedOnSql('m', `${userId}::uuid`)} OR m."audience" = 'OFFICE' OR (m."eventKey" IS NOT NULL AND m."eventKey" NOT IN (${CUSTOMER_WORDS_LINES.map((line) => `'${line}'`).join(', ')})) OR m."authorId" = ${userId}::uuid)
           ORDER BY m."at" DESC, m."id" DESC
           LIMIT 1
        ) last

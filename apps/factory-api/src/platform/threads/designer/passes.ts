@@ -1,0 +1,424 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mayHandOver, mayUndoPass, PASS_WORDS, type DesignerPassKind, type DesignerPassState } from '@nexus/factory-domain/threads/designer/passes'
+import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { readOfficeReached, withRecordParty, type OfficeRow } from '../../files/files'
+import { fileLivePartyId } from '../../files/record-scope'
+import { normaliseVisibility } from '../../files/rules'
+import { designersAmong } from '../chat/known-people'
+import { onlyOffice } from '../designer-wall'
+import { orderWallHolds } from '../order-wall'
+import { designerStepOf, mayOnThread, wallScopeOf, type WallScope } from '../records'
+import { postPortalReply } from '../replies'
+import { attachmentProblems, contextOf, ensureThread, visibleAttachments } from '../threads'
+import type { PassView } from './contract'
+import { mayContact, orderPlaceOf, type OrderType } from './office-contacts'
+
+/**
+ * What goes between a factory designer and a customer THROUGH THE OFFICE, on one order (factory-domain threads/designer/passes; DesignerPass):
+ *
+ *   hand over   the designer writes words for the customer (at "you pass it on"), or asks to write. It waits; the office is told at once.
+ *   send        one press of the office: its own message to the customer, in its own name (`body`: its own words instead), with those pictures
+ *               only, which the press shows to the customer. Nothing reads "the designer" but "from our designer".
+ *   decline     it does not go; the designer reads why, when there are words.
+ *   take back   the designer, while it waits.
+ *   show        the office passes ONE word of the customer (a message, or the change it asks on a design) on to a designer: they read that one.
+ *   undo        the office's own press, for ten minutes: the message is deleted for everyone, the pictures are the office's again, the thing
+ *               waits. A word passed on is taken back at any time.
+ *
+ * Who of the office: whoever may open a contact with this customer (./office-contacts.ts mayContact). A designer reads their own things alone.
+ * The customer reads none of it (no grant). A finished design is made by its own press (../../approvals-out/design-to-office.ts) and goes out with
+ * the office's own ask (`designSent`, called there).
+ */
+
+type Client = FactoryClient | CommandTx
+type Place = { readonly type: OrderType; readonly id: string }
+
+const officeOf = (caller: CommandCaller): { readonly context: OfficeContext; readonly actor: Actor } => {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  return { context: context as OfficeContext, actor: actorOf(context) }
+}
+
+interface Opened {
+  readonly at: Place
+  readonly companyId: string
+  readonly partyId: string
+  readonly scope: WallScope
+  /** The reader is a designer here: their step; null: somebody of the office. */
+  readonly step: 'NONE' | 'PASS' | 'WRITE' | null
+  readonly mayPass: boolean
+}
+
+/** The order's conversation, as this person reaches it (its own walls), else not found. */
+async function opened(client: Client, context: OfficeContext, at: Place): Promise<Opened> {
+  const place = isUuid(at.id) ? await orderPlaceOf(client, at.type, at.id) : null
+  if (!place) throw new NotFoundError('Record not found.')
+  const actor = actorOf(context)
+  const scope = await wallScopeOf(client, { recordType: at.type, recordId: at.id, companyId: place.companyId, siteId: null, partyId: place.partyId })
+  if (!mayOnThread(actor, THREADS_READ, at.type, scope) || !(await orderWallHolds(client, context, at, scope))) throw new NotFoundError('Record not found.')
+  const step = designerStepOf(actor, at.type, scope)
+  return { at, companyId: place.companyId, partyId: place.partyId, scope, step, mayPass: step === null && mayContact(actor, place) && mayOnThread(actor, THREADS_POST, at.type, scope) }
+}
+
+const PASS = { id: true, version: true, kind: true, state: true, userId: true, partyId: true, recordType: true, recordId: true, bodyText: true, attachmentFileIds: true, messageId: true, approvalRequestId: true, sentMessageId: true, movedById: true, movedAt: true, movedWords: true, movedActId: true, createdAt: true, createdById: true } as const satisfies Prisma.DesignerPassSelect
+type Row = Prisma.DesignerPassGetPayload<{ select: typeof PASS }>
+
+/** The things as this reader reads them (its own file walls on the pictures). */
+async function viewsOf(client: Client, context: OfficeContext, rows: readonly Row[], place: Pick<Opened, 'step' | 'mayPass'>, now: Date): Promise<PassView[]> {
+  if (rows.length === 0) return []
+  const names = new Map((await client.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => [row.userId, row.movedById, row.createdById].filter((id): id is string => id !== null)))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+  const files = await visibleAttachments(client, context, rows.flatMap((row) => row.attachmentFileIds))
+  const changeIds = rows.flatMap((row) => (row.kind === 'SHOWN' && row.approvalRequestId ? [row.approvalRequestId] : []))
+  const changes = new Map((changeIds.length > 0 ? await client.approvalRequest.findMany({ where: { id: { in: changeIds } }, select: { id: true, status: true, answer: true } }) : []).map((row) => [row.id, row]))
+  const order = place.mayPass && rows.some((row) => row.kind === 'DESIGN' && row.state === 'WAITS') ? await orderFactsOf(client, { type: rows[0]!.recordType as OrderType, id: rows[0]!.recordId }) : null
+  return rows.map((row) => {
+    const kind = row.kind as DesignerPassKind
+    const state = row.state as DesignerPassState
+    const change = row.approvalRequestId ? changes.get(row.approvalRequestId) : undefined
+    const by = row.movedById ?? (kind === 'SHOWN' ? row.createdById : null)
+    const movedAt = row.movedAt ?? (kind === 'SHOWN' ? row.createdAt : null)
+    const waits = state === 'WAITS'
+    return {
+      id: row.id,
+      version: row.version,
+      kind,
+      state,
+      designer: { id: row.userId, name: names.get(row.userId) ?? '' },
+      words: row.bodyText,
+      attachments: row.attachmentFileIds.flatMap((id) => (files.has(id) ? [files.get(id)!] : [])),
+      messageId: row.messageId,
+      sentMessageId: row.sentMessageId,
+      change: change ? { requestId: change.id, status: change.status, words: change.answer } : null,
+      design: order && kind === 'DESIGN' && state === 'WAITS' ? { ...order, fileId: row.attachmentFileIds[0] ?? order.fileId } : null,
+      at: toUtcIso(row.createdAt),
+      moved: movedAt && !waits ? { at: toUtcIso(movedAt), by: by ? (names.get(by) ?? null) : null, words: row.movedWords, stopped: state === 'DECLINED' && row.movedActId !== null } : null,
+      may: {
+        send: place.mayPass && waits && kind === 'MESSAGE',
+        decline: place.mayPass && waits,
+        takeBack: place.step !== null && waits && row.userId === context.actorId,
+        undo: place.mayPass && mayUndoPass({ kind, state, movedAt: row.movedAt }, now),
+      },
+    }
+  })
+}
+
+/** What the office's ask of a design needs of its order (every row of one read is of one order). */
+async function orderFactsOf(client: Client, at: Place): Promise<{ readonly fileId: string | null; readonly number: string | null; readonly language: 'it' | 'en' }> {
+  const words = (language: string | null | undefined): 'it' | 'en' => (language === 'en' ? 'en' : 'it')
+  if (at.type === 'SalesOrder') {
+    const order = await client.salesOrder.findUnique({ where: { id: at.id }, select: { number: true, language: true, pictureFileId: true } })
+    return { fileId: order?.pictureFileId ?? null, number: order?.number ?? null, language: words(order?.language) }
+  }
+  const request = await client.portalOrderRequest.findUnique({ where: { id: at.id }, select: { number: true, pictureFileId: true, party: { select: { language: true } } } })
+  return { fileId: request?.pictureFileId ?? null, number: request?.number ?? null, language: words(request?.party.language) }
+}
+
+/** How long an answered thing stays on the office's card (what went over stays: its message says so), and how many a conversation lists. */
+const ANSWERED_SHOWS_MS = 24 * 60 * 60_000
+const PASSES_MAX = 100
+
+/** GET /threads/:recordType/:recordId/designer-passes */
+export async function passesHere(caller: CommandCaller, at: Place): Promise<{ party: { id: string; name: string } | null; passes: PassView[] }> {
+  const { context } = officeOf(caller)
+  const now = serverClock.now()
+  return caller.withClient(async (client) => {
+    const place = await opened(client, context, at)
+    // Neither the designer nor somebody who may pass things on: nothing here is theirs.
+    if (place.step === null && !place.mayPass) return { party: null, passes: [] }
+    const party = await client.party.findUnique({ where: { id: place.partyId }, select: { id: true, legalName: true, tradeName: true } })
+    const own: Prisma.DesignerPassWhereInput = place.step === null ? { OR: [{ state: 'WAITS' }, { kind: { in: ['MESSAGE', 'SHOWN'] }, state: 'SENT' }, { movedAt: { gte: new Date(now.getTime() - ANSWERED_SHOWS_MS) } }] } : { userId: context.actorId }
+    const rows = await client.designerPass.findMany({ where: { AND: [{ recordType: at.type, recordId: at.id }, own] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: PASSES_MAX, select: PASS })
+    return { party: party ? { id: party.id, name: party.tradeName ?? party.legalName } : null, passes: await viewsOf(client, context, rows.reverse(), place, now) }
+  })
+}
+
+/** One thing again after an act, as its reader reads it. */
+async function readBack(caller: CommandCaller, passId: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  return caller.withClient(async (client) => {
+    const row = await client.designerPass.findUniqueOrThrow({ where: { id: passId }, select: PASS })
+    const place = await opened(client, context, { type: row.recordType as OrderType, id: row.recordId })
+    return { pass: (await viewsOf(client, context, [row], place, serverClock.now()))[0]! }
+  })
+}
+
+/** POST /threads/:recordType/:recordId/designer-passes */
+export async function handOver(caller: CommandCaller, at: Place, body: { readonly kind: 'MESSAGE' | 'ASK'; readonly body: string; readonly attachments?: readonly string[] | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  const text = cleanBody(body.body)
+  const attachments = body.kind === 'MESSAGE' ? uniqueIds(body.attachments) : []
+  if (body.kind === 'MESSAGE') {
+    const problems = noteProblems({ bodyText: text, mentions: [], attachments, forFloor: false })
+    if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+  }
+  const place = await caller.withClient((client) => opened(client, context, at))
+  // Somebody of the office writes to the customer themself; a designer who may write does so in the chat; at no contact they ask first.
+  if (place.step === null) throw new ForbiddenError()
+  if (!mayHandOver(body.kind, place.step)) {
+    if (place.step === 'WRITE') throw new InvalidStateError(PASS_WORDS.WRITES_ALREADY.en)
+    throw onlyOffice('NOT_PASSED')
+  }
+  const { result } = await command(caller, { name: 'threads.designerPass.handOver', idempotencyKey, input: { recordType: at.type, recordId: at.id, kind: body.kind, bodyText: text, attachments } }, async (tools) => {
+    if (body.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { userId: context.actorId, recordType: at.type, recordId: at.id, kind: 'ASK', state: 'WAITS' }, select: { id: true } }))) throw new InvalidStateError(PASS_WORDS.ASKED_ALREADY.en)
+    if (attachments.length > 0) {
+      const { thread } = await ensureThread(tools, at, context.actorId)
+      const problems = await attachmentProblems(tools.tx, context, thread, attachments, 'OFFICE')
+      if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+    }
+    const id = newId()
+    await tools.tx.designerPass.create({ data: { id, partyId: place.partyId, userId: context.actorId, recordType: at.type, recordId: at.id, kind: body.kind, state: 'WAITS', bodyText: text, attachmentFileIds: attachments, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
+    tools.audit({ action: 'orders.designer.pass', recordType: at.type, recordId: at.id, companyId: place.companyId, after: { passId: id, kind: body.kind, state: 'WAITS' } })
+    tools.emit({ type: 'thread.designer_waits', subject: at.id, companyId: place.companyId, payload: { passId: id, kind: body.kind, recordType: at.type, recordId: at.id, userId: context.actorId, partyId: place.partyId } })
+    return id
+  })
+  return readBack(caller, result)
+}
+
+/** A thing the office may answer (or a designer their own), at the version read; else not found, or changed meanwhile. */
+async function passFor(caller: CommandCaller, passId: string, version: number, who: 'OFFICE' | 'DESIGNER'): Promise<{ readonly row: Row; readonly place: Opened }> {
+  const { context } = officeOf(caller)
+  const found = await caller.withClient(async (client) => {
+    const row = isUuid(passId) ? await client.designerPass.findUnique({ where: { id: passId }, select: PASS }) : null
+    if (!row) return null
+    const place = await opened(client, context, { type: row.recordType as OrderType, id: row.recordId })
+    return (who === 'OFFICE' ? place.mayPass : place.step !== null && row.userId === context.actorId) ? { row, place } : null
+  })
+  if (!found) throw new NotFoundError('Not found.')
+  if (found.row.version !== version) throw new ConflictError(PASS_WORDS.CHANGED.en)
+  return found
+}
+
+interface Move {
+  readonly state: DesignerPassState
+  readonly words?: string | null
+  readonly sentMessageId?: string | null
+}
+
+/** One move of a thing, once, at the version read; told to the designer and the open screens. */
+async function moveIn(tools: CommandTools, row: Pick<Row, 'id' | 'version' | 'kind' | 'userId' | 'partyId' | 'recordType' | 'recordId'>, companyId: string | null, byId: string, move: Move): Promise<void> {
+  const moved = await tools.tx.designerPass.updateMany({
+    where: { id: row.id, version: row.version },
+    data: { state: move.state, movedById: byId, movedAt: tools.now, movedWords: move.words ?? null, movedActId: null, ...(move.sentMessageId === undefined ? {} : { sentMessageId: move.sentMessageId }), version: { increment: 1 }, updatedAt: tools.now },
+  })
+  if (moved.count === 0) throw new ConflictError(PASS_WORDS.CHANGED.en)
+  tools.audit({ action: 'orders.designer.pass', recordType: row.recordType, recordId: row.recordId, companyId, after: { passId: row.id, kind: row.kind, state: move.state } })
+  tools.emit({ type: 'thread.designer_answered', subject: row.recordId, companyId, payload: { passId: row.id, kind: row.kind as DesignerPassKind, state: move.state, recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
+}
+
+/** Shows these pictures of the order to its customer (the send's own share: those files, that customer), each audited as every share. */
+async function shareFiles(caller: CommandCaller, context: OfficeContext, row: Row): Promise<void> {
+  const share: { readonly file: OfficeRow; readonly visibility: string[]; readonly partyId: string }[] = []
+  for (const [index, fileId] of row.attachmentFileIds.entries()) {
+    const file = await readOfficeReached(caller, fileId)
+    if (file.recordType !== row.recordType || file.recordId !== row.recordId || file.status !== 'AVAILABLE') throw new ValidationError('A picture is no longer a file of this order.', [{ path: `body/attachments/${index}`, message: 'This picture is no longer a file of this order.' }])
+    if (file.visibility.includes('PARTNER') && file.partyId === row.partyId) continue
+    const sharing = await withRecordParty(caller, file, { visibility: normaliseVisibility([...file.visibility, 'PARTNER']), companyId: file.companyId, floorSiteId: file.floorSiteId, partyId: row.partyId }, 'body')
+    if (sharing.partyId !== row.partyId) throw new ValidationError('A picture is not this customer’s.', [{ path: `body/attachments/${index}`, message: 'This picture is not of this customer.' }])
+    share.push({ file, visibility: [...sharing.visibility], partyId: row.partyId })
+  }
+  if (share.length === 0) return
+  await command(caller, { name: 'threads.designerPass.share', idempotencyKey: `designer-pass-share:${row.id}:${row.version}`, input: { passId: row.id, fileIds: share.map(({ file }) => file.id) } }, async (tools) => {
+    for (const { file, visibility, partyId } of share) {
+      const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { visibility: visibility as OfficeRow['visibility'], partyId, version: { increment: 1 }, updatedAt: tools.now } })
+      if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.')
+      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, forPassId: row.id } })
+      tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: visibility, partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
+    }
+    return null
+  })
+}
+
+/** POST /designer-passes/:passId/send */
+export async function sendPass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly body?: string | undefined; readonly namesNoOtherCustomer?: boolean | undefined; readonly pricesInWordsOk?: boolean | undefined }): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
+  if (row.kind !== 'MESSAGE' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  await shareFiles(caller, context, row)
+  // The office's own message, by its one way to the customer (every check of it: the mis-send text, a price in words, the portal's readers). The
+  // key is the thing's own: pressed twice, or again after a lost answer, the customer reads it once.
+  const sent = await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, pricesInWordsOk: body.pricesInWordsOk }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
+    // Not sent (a warning first, the chat closed meanwhile): its pictures are the office's again.
+    await command(caller, { name: 'threads.designerPass.unshare', input: { passId: row.id } }, async (tools) => {
+      await unshare(tools, row, place)
+      tools.audit({ action: 'orders.designer.pass', recordType: row.recordType, recordId: row.recordId, companyId: place.companyId, after: { passId: row.id, kind: row.kind, state: 'WAITS', notSent: true } })
+      return null
+    })
+    throw error
+  })
+  const { message } = sent
+  await command(caller, { name: 'threads.designerPass.sent', input: { passId, messageId: message.id } }, async (tools) => {
+    await moveIn(tools, row, place.companyId, context.actorId, { state: 'SENT', sentMessageId: message.id })
+    return null
+  })
+  return readBack(caller, passId)
+}
+
+/** POST /designer-passes/:passId/decline */
+export async function declinePass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly words?: string | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
+  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  await command(caller, { name: 'threads.designerPass.decline', idempotencyKey, input: { passId, version: body.version, words: body.words ?? null } }, async (tools) => {
+    await moveIn(tools, row, place.companyId, context.actorId, { state: 'DECLINED', words: cleanBody(body.words ?? '') || null })
+    return null
+  })
+  return readBack(caller, passId)
+}
+
+/** POST /designer-passes/:passId/take-back */
+export async function takeBackPass(caller: CommandCaller, passId: string, version: number, idempotencyKey?: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  const { row, place } = await passFor(caller, passId, version, 'DESIGNER')
+  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  await command(caller, { name: 'threads.designerPass.takeBack', idempotencyKey, input: { passId, version } }, async (tools) => {
+    await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
+    return null
+  })
+  return readBack(caller, passId)
+}
+
+/** POST /designer-passes/:passId/undo */
+export async function undoPass(caller: CommandCaller, passId: string, version: number, idempotencyKey?: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  const { row, place } = await passFor(caller, passId, version, 'OFFICE')
+  await command(caller, { name: 'threads.designerPass.undo', idempotencyKey, input: { passId, version } }, async (tools) => {
+    if (!mayUndoPass({ kind: row.kind as DesignerPassKind, state: row.state as DesignerPassState, movedAt: row.movedAt }, tools.now)) throw new InvalidStateError(PASS_WORDS.NO_UNDO.en)
+    if (row.kind === 'SHOWN') {
+      await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
+      return null
+    }
+    if (row.sentMessageId !== null) await unsend(tools, context, row, place)
+    await moveIn(tools, row, place.companyId, context.actorId, { state: 'WAITS', sentMessageId: null })
+    return null
+  })
+  return readBack(caller, passId)
+}
+
+/** The message a press sent, deleted for everyone (it reads as deleted, never as if it was not), and the pictures that press showed are the office's again. */
+async function unsend(tools: CommandTools, context: OfficeContext, row: Row, place: Opened): Promise<void> {
+  const { tx } = tools
+  const message = await tx.message.findUnique({ where: { id: row.sentMessageId! }, select: { id: true, threadId: true, partyId: true, authorId: true } })
+  if (message && !(await tx.messageErasure.findFirst({ where: { messageId: message.id }, select: { id: true } }))) {
+    await tx.messageErasure.create({ data: { id: newId(), threadId: message.threadId, messageId: message.id, partyId: message.partyId, byId: context.actorId, at: tools.now }, select: { id: true } })
+    tools.audit({ action: 'threads.messageDeleted', recordType: 'Message', recordId: message.id, companyId: place.companyId, after: { for: 'EVERYONE', threadId: message.threadId, forPassId: row.id } })
+    tools.emit({ type: 'thread.message_deleted', subject: row.recordId, companyId: place.companyId, payload: { threadId: message.threadId, messageId: message.id, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId } })
+  }
+  await unshare(tools, row, place)
+}
+
+/** The pictures the press of this thing showed to the customer are the office's again — but for one attached to another shared message since. */
+async function unshare(tools: CommandTools, row: Row, place: Opened): Promise<void> {
+  const { tx } = tools
+  if (row.attachmentFileIds.length === 0) return
+  const shares = await tx.auditLog.findMany({ where: { action: 'files.setVisibility', recordType: 'StoredFile', recordId: { in: row.attachmentFileIds }, after: { path: ['forPassId'], equals: row.id } }, orderBy: { at: 'desc' }, select: { recordId: true, before: true } })
+  const done = new Set<string>()
+  for (const share of shares) {
+    const before = (share.before ?? {}) as { visibility?: OfficeRow['visibility']; partyId?: string | null }
+    const fileId = share.recordId
+    if (!fileId || !before.visibility || done.has(fileId)) continue
+    done.add(fileId)
+    if (await tx.message.findFirst({ where: { audience: 'PARTNER', attachmentFileIds: { has: fileId }, ...(row.sentMessageId ? { id: { not: row.sentMessageId } } : {}) }, select: { id: true } })) continue
+    const hidden = await tx.storedFile.updateMany({ where: { id: fileId, partyId: row.partyId, visibility: { has: 'PARTNER' } }, data: { visibility: before.visibility, partyId: before.partyId ?? null, version: { increment: 1 }, updatedAt: tools.now } })
+    if (hidden.count > 0) tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: fileId, companyId: place.companyId, after: { visibility: before.visibility, partyId: before.partyId ?? null, undoneForPassId: row.id } })
+  }
+}
+
+/** POST /threads/:recordType/:recordId/designer-passes/show */
+export async function showToDesigner(caller: CommandCaller, at: Place, body: { readonly userId: string; readonly messageId?: string | undefined; readonly approvalRequestId?: string | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
+  const { context } = officeOf(caller)
+  if ((body.messageId === undefined) === (body.approvalRequestId === undefined)) throw new ValidationError('Name one word of the customer.', [{ path: 'body/messageId', message: 'Name a message, or an answer to a design.' }])
+  const read = await caller.withClient(async (client) => {
+    const place = await opened(client, context, at)
+    if (!place.mayPass) throw new ForbiddenError()
+    // Only to a designer who works on this order.
+    const works = await client.recordFollower.findFirst({ where: { userId: body.userId, OR: [{ recordType: at.type, recordId: at.id }, ...(await linkedTo(client, at))] }, select: { id: true } })
+    if (!works || !(await designersAmong(client, [body.userId], place.scope, serverClock.now())).has(body.userId)) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }])
+    const notTheirs = () => new ValidationError(PASS_WORDS.NOT_A_CUSTOMER_WORD.en, [{ path: 'body/messageId', message: PASS_WORDS.NOT_A_CUSTOMER_WORD.en, words: PASS_WORDS.NOT_A_CUSTOMER_WORD }])
+    if (body.messageId) {
+      const message = await client.message.findFirst({ where: { id: body.messageId, audience: 'PARTNER', held: false, eventKey: null, thread: { recordType: at.type, recordId: at.id } }, select: { id: true, threadId: true } })
+      if (!message) throw notTheirs()
+      return { place, threadId: message.threadId }
+    }
+    const request = await client.approvalRequest.findFirst({ where: { id: body.approvalRequestId!, partyId: place.partyId, kind: { in: ['ARTWORK', 'PROOF'] }, status: { in: ['REFUSED', 'APPROVED_WITH_CHANGES'] } }, select: { id: true } })
+    if (!request) throw notTheirs()
+    return { place, threadId: null }
+  })
+  const { result } = await command(caller, { name: 'threads.designerPass.show', idempotencyKey, input: { recordType: at.type, recordId: at.id, ...body } }, async (tools) => {
+    // Passed on already: the same one again.
+    const there = await tools.tx.designerPass.findFirst({ where: { userId: body.userId, kind: 'SHOWN', state: 'SENT', ...(body.messageId ? { messageId: body.messageId } : { approvalRequestId: body.approvalRequestId! }) }, select: { id: true } })
+    const id = there?.id ?? newId()
+    if (!there) {
+      await tools.tx.designerPass.create({ data: { id, partyId: read.place.partyId, userId: body.userId, recordType: at.type, recordId: at.id, kind: 'SHOWN', state: 'SENT', threadId: read.threadId, messageId: body.messageId ?? null, approvalRequestId: body.approvalRequestId ?? null, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
+      tools.emit({ type: 'thread.designer_answered', subject: at.id, companyId: read.place.companyId, payload: { passId: id, kind: 'SHOWN', state: 'SENT', recordType: at.type, recordId: at.id, userId: body.userId, byId: context.actorId, partyId: read.place.partyId } })
+    }
+    tools.audit({ action: 'orders.designer.pass', recordType: at.type, recordId: at.id, companyId: read.place.companyId, after: { passId: id, kind: 'SHOWN', state: 'SENT', userId: body.userId } })
+    return id
+  })
+  return readBack(caller, result)
+}
+
+/** The order made from a sent order, and the sent orders an order came from: a designer on one is on the other. */
+async function linkedTo(client: Client, at: Place): Promise<{ recordType: string; recordId: string }[]> {
+  if (at.type === 'SalesOrder') return (await client.portalOrderRequest.findMany({ where: { salesOrderId: at.id }, select: { id: true } })).map((row) => ({ recordType: 'PortalOrderRequest', recordId: row.id }))
+  const made = (await client.portalOrderRequest.findUnique({ where: { id: at.id }, select: { salesOrderId: true } }))?.salesOrderId
+  return made ? [{ recordType: 'SalesOrder', recordId: made }] : []
+}
+
+// ---- the finished design (../../approvals-out) ----------------------------------------------------------------------------------------------
+
+/** A designer's finished design waits for the office's look, beside its note in the chat. */
+export async function designWaits(tools: CommandTools, input: { readonly at: Place; readonly partyId: string; readonly companyId: string | null; readonly userId: string; readonly threadId: string; readonly noteId: string; readonly fileIds: readonly string[] }): Promise<string> {
+  // A newer design of the same person takes the place of the one that waits.
+  for (const row of await tools.tx.designerPass.findMany({ where: { recordType: input.at.type, recordId: input.at.id, userId: input.userId, kind: 'DESIGN', state: 'WAITS' }, select: PASS })) await moveIn(tools, row, input.companyId, input.userId, { state: 'TAKEN_BACK' })
+  const id = newId()
+  await tools.tx.designerPass.create({ data: { id, partyId: input.partyId, userId: input.userId, recordType: input.at.type, recordId: input.at.id, kind: 'DESIGN', state: 'WAITS', attachmentFileIds: [...input.fileIds], threadId: input.threadId, messageId: input.noteId, createdById: input.userId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
+  tools.emit({ type: 'thread.designer_waits', subject: input.at.id, companyId: input.companyId, payload: { passId: id, kind: 'DESIGN', recordType: input.at.type, recordId: input.at.id, userId: input.userId, partyId: input.partyId } })
+  return id
+}
+
+/** The office asked the customer to approve a design of this order: the designs that waited are sent with it. */
+export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<void> {
+  const linked = await linkedTo(tools.tx, at)
+  for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, select: PASS })) {
+    const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
+    if (moved.count > 0) tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
+  }
+}
+
+/** The ask was taken back before the customer answered: the design that went with it waits for the office again. */
+export async function designWithdrawn(tools: CommandTools, requestId: string, byId: string | null): Promise<void> {
+  if (byId === null) return
+  for (const row of await tools.tx.designerPass.findMany({ where: { kind: 'DESIGN', state: 'SENT', approvalRequestId: requestId }, select: { id: true, version: true } })) {
+    await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'WAITS', approvalRequestId: null, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
+  }
+}
+
+/** The designs of this person that wait for the office, by their order or sent order: "waits for the office", "take it back". */
+export async function waitingDesigns(client: Client, userId: string, recordIds: readonly string[]): Promise<Map<string, { readonly passId: string; readonly version: number }>> {
+  if (recordIds.length === 0) return new Map()
+  const rows = await client.designerPass.findMany({ where: { userId, kind: 'DESIGN', state: 'WAITS', recordId: { in: [...recordIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, version: true, recordId: true } })
+  return new Map(rows.map((row) => [row.recordId, { passId: row.id, version: row.version }]))
+}
+
+/** Of these approvals, the ones whose change the office passed on to this designer. */
+export async function passedChanges(client: Client, userId: string, requestIds: readonly string[]): Promise<Set<string>> {
+  if (requestIds.length === 0) return new Set()
+  const rows = await client.designerPass.findMany({ where: { userId, kind: 'SHOWN', state: 'SENT', approvalRequestId: { in: [...requestIds] } }, select: { approvalRequestId: true } })
+  return new Set(rows.map((row) => row.approvalRequestId!))
+}
+
+/** Of these messages the customer reads, the ones the office sent for a designer ("from our designer"); read in the tenant's scope. */
+export async function sentForDesigner(client: Client, at: { readonly type: string; readonly id: string }, messageIds: readonly string[]): Promise<Set<string>> {
+  if (messageIds.length === 0) return new Set()
+  const rows = await client.designerPass.findMany({ where: { recordType: at.type, recordId: at.id, kind: 'MESSAGE', state: 'SENT', sentMessageId: { in: [...messageIds] } }, select: { sentMessageId: true } })
+  return new Set(rows.map((row) => row.sentMessageId!))
+}
+

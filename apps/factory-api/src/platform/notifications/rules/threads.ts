@@ -151,7 +151,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       const told = payload.approvalRequestId ? await toldOfAnswer(context, payload.approvalRequestId) : payload.direction === 'INBOUND' && thread.recordType === 'SalesOrder' ? await toldOfAsk(context, payload.messageId) : null
       for (const userId of followers) {
         if (userId === actorId || message.mentionedUserIds.includes(userId)) continue
-        if (change && payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
+        if (payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
         if (told?.has(userId)) continue // owr-s3-asks
         const reader = await context.reader(userId)
         if (!reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, scope)) continue

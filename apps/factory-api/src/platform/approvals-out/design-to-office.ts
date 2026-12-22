@@ -5,6 +5,8 @@ import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
+import { designWaits } from '../threads/designer/passes'
+import type { OrderType } from '../threads/designer/office-contacts'
 import { officeReadersOf } from '../threads/office-readers'
 import { readsCustomerWords } from '../threads/records'
 import { attachmentProblems, ensureThread, writeMessage, type RecordRef } from '../threads/threads'
@@ -58,6 +60,8 @@ export async function designToOffice(request: FastifyRequest, body: AskBody, ide
       attachments,
       mentions: told,
     })
+    // It waits for one look and one press of the office (../threads/designer/passes.ts; the office's own ask sends it: ./office.ts).
+    await designWaits(tools, { at: { type: found.place.type as OrderType, id: found.place.id }, partyId: found.record.partyId!, companyId: thread.companyId, userId: context.actorId, threadId: thread.id, noteId: note.id, fileIds: attachments })
     tools.audit({ action: 'orders.design.ready', recordType: order.type, recordId: order.id, companyId: thread.companyId, after: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, messageId: note.id, told } })
     return { messageId: note.id, told: told.length }
   })

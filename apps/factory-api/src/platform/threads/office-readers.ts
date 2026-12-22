@@ -5,6 +5,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 import type { OfficeContext } from '../../core/context'
 import { heldRolesOf } from '../auth/roles/access'
+import { contactsInForce } from './designer/contacts'
 import { orderWallHolds } from './order-wall'
 import { mayOnThread, readsCustomerWords, type WallScope } from './records'
 import { MAX_MENTIONABLE, officeRecord, type RecordRef } from './threads'
@@ -40,9 +41,10 @@ export async function officeReadersOf(client: Reader, tenantId: string, record: 
   const people: OfficeReader[] = []
   for (const user of users) {
     const grants = sessionGrants({ requireMfa: false }, held.get(user.id) ?? [], true)
-    const actor: Actor = { audience: 'office', tenantId, userId: user.id, grants }
+    const contacts = await contactsInForce(client, user.id, grants, now) // the designer's wall (no read for anybody but a designer)
+    const actor: Actor = { audience: 'office', tenantId, userId: user.id, grants, ...contacts }
     if (!mayOnThread(actor, THREADS_READ, record.type, scope)) continue
-    const person: OfficeContext = { audience: 'office', tenantId, actorId: user.id, grants, requestId: `readers:${user.id}` }
+    const person: OfficeContext = { audience: 'office', tenantId, actorId: user.id, grants, requestId: `readers:${user.id}`, ...contacts }
     if (!(await orderWallHolds(client, person, record, scope))) continue
     people.push({ id: user.id, name: user.displayName, actor, follows: order.has(user.id), readsCustomer: readsCustomerWords(actor, record.type, scope) })
   }

@@ -15,7 +15,7 @@ import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
-import { holdsFile } from '../threads/designer-wall' // the designer's wall
+import { holdsFile, passedFile } from '../threads/designer-wall' // the designer's wall
 import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
@@ -298,12 +298,15 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
  */
 // The designer's wall (platform/threads/designer-wall holdsFile): a file named with its `kind` and `visibility` that is the customer's
 // words (a voice note, a file of its general conversation) is as unknown to a factory designer as a wrong id.
-async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null } & Partial<WordsFile>): Promise<boolean> {
+async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
-  return record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })
+  if (record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })) return true
+  // A word of the customer the office passed on to this designer brings its own file.
+  const { id: fileId } = record
+  return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
 }
 /** What the wall asks of a file. */
 interface WordsFile {

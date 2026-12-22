@@ -15,7 +15,7 @@ import { portalOf } from '../portal/service'
 import { heldRoles } from '../roles/access'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { mayChange } from './office'
-import { designersAmong } from '../../threads/chat/known-people' // the designer's wall
+import { designersAmong, writingWith } from '../../threads/chat/known-people' // the designer's wall
 import { lockParty, partyById, type PartnerParty } from './store'
 
 /**
@@ -199,11 +199,13 @@ export async function portalFactoryDesigner(app: FastifyInstance, request: Fasti
     const row = await db.portalSettings.findUnique({ where: { id: session.partyId }, select: { portalOn: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
     if (!row || !row.portalOn) throw new NotFoundError('Not found.')
     const slot = [row.factoryDesignerId, row.factoryDesignerBackupId].filter((id): id is string => id !== null)
-    const designers = await designersAmong(db, slot, { partyId: session.partyId }, new Date())
+    const now = new Date()
+    const designers = await designersAmong(db, slot, { partyId: session.partyId }, now)
+    const writes = await writingWith(db, [...designers], session.partyId, now)
     const person = async (userId: string | null) => {
       if (userId === null) return null
       const user = await db.user.findUnique({ where: { id: userId }, select: { displayName: true, audience: true, status: true } })
-      return user ? { name: user.displayName, active: user.audience === 'OFFICE' && user.status === 'ACTIVE' && !designers.has(userId) } : null
+      return user ? { name: user.displayName, active: user.audience === 'OFFICE' && user.status === 'ACTIVE' && (!designers.has(userId) || writes.has(userId)) } : null
     }
     return { name: portalDesignerName({ designer: await person(row.factoryDesignerId), backup: await person(row.factoryDesignerBackupId) }) }
   })

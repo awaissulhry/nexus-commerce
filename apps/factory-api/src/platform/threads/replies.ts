@@ -7,7 +7,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../core/context'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
-import { mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
+import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
 import { orderWallHolds } from './order-wall'
@@ -197,6 +197,8 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
       await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
       // ---- end owr-s1-3
+      // The designer's wall: a designer the office lets write is never alone with the customer: the office is told.
+      if (designerStepOf(actor, record.type, wall) !== null) tools.emit({ type: 'thread.designer_wrote', subject: thread.recordId, companyId: thread.companyId, payload: { messageId: message.id, recordType: thread.recordType, recordId: thread.recordId, userId: context.actorId, partyId: thread.partyId } })
       await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
       const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)

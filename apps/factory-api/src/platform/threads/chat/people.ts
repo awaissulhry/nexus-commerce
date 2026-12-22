@@ -3,13 +3,14 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type ActorContact, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { isChatRecordType, kindOfChat, type ChatKind, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
 import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
-import type { ContactStep } from '@nexus/factory-domain/threads/designer/contact'
+import { contactStepFor, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
+import { contactsOf } from '../designer/contacts'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -133,9 +134,20 @@ function withFloorPeople(answer: ChatPeopleAnswer, floor: { readonly faces: read
 
 /** The designer's wall, the office's read: each factory designer of the chat with the contact they have with its customer (a message the customer reads never names one who does not read it). */
 async function withContacts(client: Reader, answer: ChatPeopleAnswer, scope: WallScope, now: Date): Promise<ChatPeopleAnswer> {
+  const partyId = scope.partyId
   const designers = await designersAmong(client, answer.people.flatMap((person) => (person.side === 'FACTORY' && person.userId ? [person.userId] : [])), scope, now)
   if (designers.size === 0) return answer
-  return { ...answer, people: answer.people.map((person): ChatPerson => (person.userId && designers.has(person.userId) ? { ...person, contact: 'NONE', mentionable: false } : person)) }
+  // A step stands on an order (or its sent order) alone: in a group they stand at none.
+  const contacts = partyId && scope.wallOrderId ? await contactsOf(client, [...designers], now, partyId) : new Map<string, ActorContact[]>()
+  const stepOf = (userId: string): ContactStep => (scope.wallOrderId ? contactStepFor({ contacts: contacts.get(userId) ?? [] }, partyId, scope.wallOrderId) : 'NONE')
+  return {
+    ...answer,
+    people: answer.people.map((person): ChatPerson => {
+      if (!person.userId || !designers.has(person.userId)) return person
+      const contact = stepOf(person.userId)
+      return { ...person, contact, ...(contact === 'WRITE' ? {} : { mentionable: false }) }
+    }),
+  }
 }
 
 /** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */

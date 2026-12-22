@@ -654,10 +654,15 @@ describe('owb-b8: the office designer hands a design to the office on an order i
     expect(mailed.withOffice.told).toBeGreaterThan(0)
     const made = await as(owner, 'POST', '/approvals-out', artwork(orderId()), 201)
     expect(made.url).toContain('#token=')
+    // The design the designer handed over went with the office's own ask; the earlier one had made room for it.
+    const passOf = (noteId: string) => one('SELECT state::text AS state, "approvalRequestId" FROM "DesignerPass" WHERE "messageId" = $1', [noteId])
+    expect(await passOf(withSheet.withOffice.messageId)).toEqual({ state: 'TAKEN_BACK', approvalRequestId: null })
+    expect(await passOf(mailed.withOffice.messageId)).toEqual({ state: 'SENT', approvalRequestId: made.request.id })
     // A withdraw and a read by id stay today's rule: the order's write right, partners.approvals.view.
     await as(designer, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made up.' }, 403)
     await as(designer, 'GET', `/approvals-out/${made.request.id}`, undefined, 403)
-    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: done by the owner.' })
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: done by the owner.' })    // Taken back before the customer answered: the design waits for the office again.
+    expect(await passOf(mailed.withOffice.messageId)).toEqual({ state: 'WAITS', approvalRequestId: null })
   })
 
   it('the order-scoped read: only that order\'s ARTWORK / PROOF requests, the kinds it may ask, never a withdraw; another order: 404', async () => {

@@ -6,12 +6,13 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { designsSomewhere, knownToCustomer } from '@nexus/factory-domain/threads/designer/contact'
 import type { CommandTx } from '../../../core/command'
 import { heldRolesOf } from '../../auth/roles/access'
+import { contactsOf } from '../designer/contacts'
 
 /**
  * Which of our people a customer may know by name (the designer's wall, factory-domain threads/designer/contact): the office people the
  * owner gave to the customer (its open pool, PartyOfficePerson), less the factory's designers — unless the office lets one write to
  * them. Asked wherever a portal reads a name of ours: the faces of the chat, who wrote a message, the pick list, "Factory people for your
- * brand", the portal's search. The office's own reads of the pool (modules/people/by-customer) keep everybody.
+ * brand", the portal's search. A designer the office lets write is known without being in the pool: the contact names them. The office's own reads of the pool (modules/people/by-customer) keep everybody.
  *
  * Read in the TENANT's scope, after the caller's own check that the customer is the reader's: the partner role reads no role.
  */
@@ -41,6 +42,13 @@ export async function knownToCustomerOf(db: Reader, partyId: string, among: read
   const asked = among === null ? null : unique(among)
   if (asked !== null && asked.length === 0) return new Set()
   const pool = unique((await db.partyOfficePerson.findMany({ where: { partyId, endedAt: null, ...(asked === null ? {} : { userId: { in: asked } }) }, select: { userId: true } })).map((row) => row.userId))
-  const designers = await designersAmong(db, pool, { partyId }, now)
-  return new Set(pool.filter((userId) => knownToCustomer({ designer: designers.has(userId) })))
+  const designers = await designersAmong(db, asked ?? pool, { partyId }, now)
+  const writes = await writingWith(db, [...designers], partyId, now)
+  return new Set([...pool.filter((userId) => knownToCustomer({ designer: designers.has(userId) })), ...writes])
+}
+
+/** Of these designers, the ones the office lets write to this customer now, on any of its orders: the customer knows them by name. */
+export async function writingWith(db: Reader, designerIds: readonly string[], partyId: string, now: Date): Promise<Set<string>> {
+  const contacts = await contactsOf(db, designerIds, now, partyId)
+  return new Set(designerIds.filter((userId) => contacts.get(userId)?.some((contact) => contact.step === 'WRITE')))
 }

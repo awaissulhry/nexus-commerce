@@ -31,6 +31,38 @@ export const isContactRecord = (recordType: string | null | undefined): recordTy
 /** Quiet lines that repeat words the customer typed (what it asks for, and why): its words, not a fact of the order. */
 export const CUSTOMER_WORDS_LINES = ['quiet.fileAskedAgain'] as const
 
+/**
+ * The step the office gave this person with this customer on this order: the contact of the order itself, else the one for all orders, else
+ * none. Fails closed: no person, no customer or no order named is NONE, but for a contact on all of the customer's orders.
+ */
+export function contactStepFor(actor: Pick<Actor, 'contacts'>, partyId: string | null | undefined, recordId: string | null | undefined): ContactStep {
+  const own = (actor.contacts ?? []).filter((contact) => contact.partyId === partyId)
+  const here = recordId ? own.find((contact) => contact.records?.includes(recordId)) : undefined
+  return (here ?? own.find((contact) => contact.records === null))?.step ?? 'NONE'
+}
+
+/** Until when a contact stands: the design of its order is approved, a day (its last), or no end. */
+export const CONTACT_UNTILS = ['DESIGN_APPROVED', 'DAY', 'NO_END'] as const
+export type ContactUntil = (typeof CONTACT_UNTILS)[number]
+
+export interface ContactChoice {
+  readonly step: ContactStep
+  /** For all orders of the customer (else for one order). */
+  readonly all: boolean
+  readonly until: ContactUntil
+  readonly untilDay: string | null
+}
+
+/** Why a choice cannot be kept, by field; an empty list: it can. `today`: the factory's own day. */
+export function contactChoiceProblems(choice: ContactChoice, today: string): { readonly path: string; readonly message: string; readonly words: ContactWords }[] {
+  const problem = (path: string, words: ContactWords) => ({ path, message: words.en, words })
+  if (choice.step === 'NONE') return []
+  if (choice.until === 'DESIGN_APPROVED' && choice.all) return [problem('body/until', { en: 'For all orders, pick a last day or no end.', it: 'Per tutti gli ordini scegli un ultimo giorno o nessuna fine.' })]
+  if (choice.until !== 'DAY') return choice.untilDay === null ? [] : [problem('body/untilDay', { en: 'A day goes only with “a day”.', it: 'Il giorno va solo con “un giorno”.' })]
+  if (choice.untilDay === null) return [problem('body/untilDay', { en: 'Pick the last day.', it: 'Scegli l’ultimo giorno.' })]
+  return choice.untilDay < today ? [problem('body/untilDay', { en: 'The last day is over: pick another one.', it: 'L’ultimo giorno è passato: scegline un altro.' })] : []
+}
+
 /** The record type of a customer's general conversation. */
 export const GENERAL_RECORD = 'Party'
 
@@ -71,6 +103,7 @@ export interface ContactWords {
 export const CONTACT_WORDS = Object.freeze({
   ONLY_OFFICE: { it: 'Solo l’ufficio scrive al cliente. Scrivi una nota: l’ufficio la legge e decide.', en: 'Only the office writes to the customer. Write a note: the office reads it and decides.' },
   ONLY_OFFICE_SHARES: { it: 'Solo l’ufficio mostra un file al cliente. Aggiungilo all’ordine: l’ufficio lo legge e lo manda.', en: 'Only the office shows a file to the customer. Add it to the order: the office looks and sends it.' },
+  NOT_PASSED: { it: 'L’ufficio non ha aperto il contatto: chiedi di scrivere al cliente.', en: 'The office opened no contact: ask to write to the customer.' },
   ONLY_OFFICE_ASKS: { it: 'Solo l’ufficio chiede al cliente. Scrivi una nota: l’ufficio la legge e chiede.', en: 'Only the office asks the customer. Write a note: the office reads it and asks.' },
 } satisfies Record<string, ContactWords>)
 export type ContactWord = keyof typeof CONTACT_WORDS

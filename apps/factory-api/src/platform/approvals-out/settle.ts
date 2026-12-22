@@ -7,6 +7,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, ty
 import type { Clock } from '../../core/time'
 import { ensureThread, writeMessage } from '../threads/threads'
 import { readOwnMessage } from '../threads/reads' // pg-s1 S1.4
+import { endOnApproval } from '../threads/designer/office-contacts' // the designer's wall
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
@@ -102,6 +103,9 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
     // scope); an answer by link has no person (no mark), an internal note is never theirs to read.
     if (shared) await readOwnMessage(tools, thread, { userId: row.answeredByUserId }, answer)
   }
+
+  // The designer's wall: a contact that stands "until the design is approved" ends with this answer.
+  if ((kind === 'ARTWORK' || kind === 'PROOF') && status === 'APPROVED' && (where.type === 'SalesOrder' || where.type === 'PortalOrderRequest')) await endOnApproval(tools, { type: where.type, id: where.id })
 
   // The receipt (B-PR-30a: none for a decision we took for the party — nobody of theirs answered).
   const to = forParty !== null ? null : await answererAddress(tx, row)

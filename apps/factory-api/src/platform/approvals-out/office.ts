@@ -32,6 +32,8 @@ import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
+import { designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
+import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 // owr-s1-r5-2: an order's design approvals include the artwork asked on the Draft / Sent order it was confirmed from (read through).
@@ -148,12 +150,12 @@ export async function wordsOfDesign(client: Client, recordType: string, recordId
  * A view read on the designer's path: it never withdraws (that stays the record's write right), and it holds no way to a person of the
  * customer (no link, no address, no contact). `words`: the designer reads the customer's words here; else the answer is its yes or no.
  */
-function forDesigner(view: OfficeView, words: boolean): OfficeView {
+function forDesigner(view: OfficeView, words: boolean, passed = false): OfficeView {
   const may = { ...view.may, withdraw: false }
   if (words) return { ...view, contactId: null, links: [], may }
   return {
     ...view,
-    answer: view.answer ? { ...view.answer, typedName: '', words: null, personName: null, markup: null } : null,
+    answer: view.answer ? { ...view.answer, typedName: '', words: passed ? view.answer.words : null, personName: null, markup: passed ? view.answer.markup : null } : null,
     decidedForParty: view.decidedForParty ? { ...view.decidedForParty, evidence: null } : null,
     contactId: null,
     links: [],
@@ -336,11 +338,12 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
   const views = await request.withClient(async (client) => {
     const read = await officeReads(client, rows)
+    const passed = designOnly && !words ? await passedChanges(client, context.actorId, rows.map((row) => row.id)) : new Set<string>()
     const out = []
     for (const row of rows) {
-      if (!seesDesignAnswer(row.status, { words })) continue // the designer's wall: a change the customer asks is the office's to pass on
+      if (!seesDesignAnswer(row.status, { words, passed: passed.has(row.id) })) continue // the designer's wall: a change the customer asks is the office's to pass on
       const view = await officeView(client, row, viewer, read)
-      out.push(designOnly ? forDesigner(view, words) : view)
+      out.push(designOnly ? forDesigner(view, words, passed.has(row.id)) : view)
     }
     return out
   })
@@ -586,6 +589,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
       const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
+      // The designer's wall: a design a designer handed over goes out with the office's ask.
+      if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) await designSent(tools, { type: place.type as OrderType, id: place.id }, requestId, context.actorId)
       return { requestId, outboundId }
     },
   )
@@ -642,5 +647,6 @@ async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId:
   const revoked = await revokeLinksInCommand(tools, current, byId)
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
   tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
+  await designWithdrawn(tools, current.id, byId) // the designer's wall: the design that went with it waits again
   tools.emit({ type: 'approval_request.withdrawn', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind: current.kind as ApprovalKind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
 }
