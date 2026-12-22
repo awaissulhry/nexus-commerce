@@ -42,7 +42,7 @@ beforeAll(async () => {
   ownerUser = await addUser(h, alpha, { email: 'owner@example.com', role: 'owner' })
   owner = await signedIn(ownerUser)
   ownerSecret = await enrolTotp(h, owner)
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

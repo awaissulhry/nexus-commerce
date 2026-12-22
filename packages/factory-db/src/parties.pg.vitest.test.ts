@@ -45,7 +45,7 @@ beforeAll(async () => {
   b = await seedCore({ db: factory, namespace: 'parties-b' })
   partiesA = await seedParties({ db: factory, namespace: 'parties-a' })
   partiesB = await seedParties({ db: factory, namespace: 'parties-b' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

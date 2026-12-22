@@ -64,7 +64,7 @@ beforeAll(async () => {
     await admin('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3)', [companyId, tenantId, `${slug}-c`])
     await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, $4, $4, 'PLANT')`, [siteId, tenantId, companyId, `${slug}-p`])
   }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await database?.close()

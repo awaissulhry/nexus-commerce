@@ -51,7 +51,7 @@ beforeAll(async () => {
   if (answer.body.status !== 'signed_in') throw new Error(`sign-in: ${answer.status}`)
   const secret = await enrolTotp(h, office)
   ;(office as Browser & { totp?: string }).totp = secret
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

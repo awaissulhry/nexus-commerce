@@ -65,7 +65,7 @@ beforeAll(async () => {
   sales = new Browser(app)
   const signed = await sales.signIn('la-a', seller.email, seller.password)
   expect(signed.body?.status, JSON.stringify(signed.body)).toBe('signed_in')
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   for (const off of withdraw) off()

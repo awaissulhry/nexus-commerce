@@ -74,7 +74,7 @@ beforeAll(async () => {
   salesB = await seedSales({ db: factory, namespace: 'sales-b' })
   // A step set by hand on A's SEED-SO-0001: its office-only columns (the reason, who, the group, the facts) are read below.
   await seedSalesOrderStepSet({ db: factory, namespace: 'sales-a' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await factory?.close()

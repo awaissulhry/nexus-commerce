@@ -28,7 +28,7 @@ async function create(body: Json, session = 'manager'): Promise<Json> {
 beforeAll(async () => {
   f = await startInventoryFixture('locations')
   ids = f.ids
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await f?.close()

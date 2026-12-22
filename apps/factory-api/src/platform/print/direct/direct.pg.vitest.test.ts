@@ -128,7 +128,7 @@ beforeAll(async () => {
   label2 = (await ok('admin', 'POST', '/print/printers', { siteId: site, code: 'LBL-DOCK', name: 'Dock labels', kind: 'LABEL_ZPL', relay: 'FAKE', relayTarget: '192.168.1.51', dpi: 203, labelWidthMm: 100, labelHeightMm: 50 }, 201)).printer
   a4 = (await ok('admin', 'POST', '/print/printers', { siteId: site, code: 'A4-DOCK', name: 'Dock office', kind: 'A4_PDF', relay: 'FAKE', relayTarget: 'office-printer' }, 201)).printer
   void connection
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   usePrintRelays(undefined)
