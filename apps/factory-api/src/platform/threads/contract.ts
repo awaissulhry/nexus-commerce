@@ -293,6 +293,8 @@ export const waitingView = output({
   /** SENT: the message it became. */
   messageId: id().nullable(),
   replyToMessageId: id().nullable(),
+  /** The writer is reminded so many days after it went (absent: no reminder asked). */
+  remindInDays: z.number().int().optional(),
 })
 
 // ---- B-TH-027 (threads plan G10): the reader's own read mark ------------------------------------------------------------
@@ -467,9 +469,10 @@ export const postReplyContract = defineContract({
 /**
  * POST /threads/:recordType/:recordId/replies/waiting (threads.post, as a reply): the message is checked as a reply to the customer, and waits ten
  * seconds before it goes. The body is the reply's own (no batch); its files may still be the office's own: they are shown to the customer when it goes
- * (refusal/NO_SHARE_RIGHT without the right to share them).
+ * (refusal/NO_SHARE_RIGHT without the right to share them). `remindInDays`: the writer is reminded at this message so many days after it went, unless the
+ * customer answered; taken back or not sent, there is no reminder.
  */
-export const waitingReplyContract = defineContract({ params: recordParams, body: postReplyContract.body.omit({ batchId: true }), response: { 201: output({ waiting: waitingView }) } })
+export const waitingReplyContract = defineContract({ params: recordParams, body: postReplyContract.body.omit({ batchId: true }).extend({ remindInDays: z.number().int().min(1).max(60).optional() }), response: { 201: output({ waiting: waitingView }) } })
 /** POST /threads/waiting/:waitId/undo and …/send: its writer's alone (404 for anybody else); the answer says how it stands then. */
 export const waitingActContract = defineContract({ params: z.strictObject({ waitId: z.string() }), response: { 200: output({ waiting: waitingView }) } })
 // ---- end B-TH-044

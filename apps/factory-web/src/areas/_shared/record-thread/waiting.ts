@@ -21,7 +21,7 @@ export const waitingFrom = (read: WaitingRead, now: number = Date.now()): Waitin
 
 const enc = encodeURIComponent
 /** POST …/replies/waiting: checked as a reply to the customer, then it waits. */
-export const writeToCustomer = async (api: ApiClient, record: RecordKey, input: ReplyBody, idempotencyKey: string): Promise<WaitingMessage> => waitingFrom((await api.post(`${threadPath(record)}/replies/waiting`, { body: replyBodyOf(input), schema: answer, idempotencyKey })).waiting)
+export const writeToCustomer = async (api: ApiClient, record: RecordKey, input: ReplyBody & { readonly remindInDays?: number }, idempotencyKey: string): Promise<WaitingMessage> => waitingFrom((await api.post(`${threadPath(record)}/replies/waiting`, { body: replyBodyOf(input), schema: answer, idempotencyKey })).waiting)
 export const takeBackWaiting = async (api: ApiClient, id: string, idempotencyKey: string): Promise<WaitingRead> => (await api.post(`/threads/waiting/${enc(id)}/undo`, { body: {}, schema: answer, idempotencyKey })).waiting
 export const sendWaiting = async (api: ApiClient, id: string): Promise<WaitingMessage> => waitingFrom((await api.post(`/threads/waiting/${enc(id)}/send`, { body: {}, schema: answer })).waiting)
 

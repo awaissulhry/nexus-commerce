@@ -5,11 +5,13 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { CHAT_WAIT_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { portalPersonNow } from '../../auth/portal/authenticator'
 import { heldRoles } from '../../auth/roles/access'
@@ -48,6 +50,7 @@ const extraShape = z.object({
   about: z.object({ kind: z.string(), id: z.string() }).optional(),
   namesNoOtherCustomer: z.boolean().optional(),
   pricesInWordsOk: notMoney(z.boolean().optional()),
+  remindInDays: z.number().int().optional(),
 })
 type Extra = Pick<ReplyInput, 'replyToMessageId' | 'correctsMessageId' | 'mentions' | 'about' | 'namesNoOtherCustomer' | 'pricesInWordsOk'>
 
@@ -73,17 +76,21 @@ export interface WaitingView {
   readonly replyToMessageId: string | null
 }
 
-const viewOf = (row: Row, files: ReadonlyMap<string, AttachmentView>, now: Date): WaitingView => ({
-  id: row.id,
-  state: row.state,
-  body: row.bodyText,
-  attachments: row.attachmentFileIds.flatMap((id) => (files.has(id) ? [files.get(id)!] : [])),
-  at: toUtcIso(row.createdAt),
-  inMs: row.state === 'WAITS' ? undoLeftMs(row.goesAt, now) : 0,
-  problem: row.problem as ChatWaitProblem | null,
-  messageId: row.messageId,
-  replyToMessageId: extraShape.parse(row.extra).replyToMessageId ?? null,
-})
+const viewOf = (row: Row, files: ReadonlyMap<string, AttachmentView>, now: Date): WaitingView => {
+  const { replyToMessageId, remindInDays } = extraShape.parse(row.extra)
+  return {
+    id: row.id,
+    state: row.state,
+    body: row.bodyText,
+    attachments: row.attachmentFileIds.flatMap((id) => (files.has(id) ? [files.get(id)!] : [])),
+    at: toUtcIso(row.createdAt),
+    inMs: row.state === 'WAITS' ? undoLeftMs(row.goesAt, now) : 0,
+    problem: row.problem as ChatWaitProblem | null,
+    messageId: row.messageId,
+    replyToMessageId: replyToMessageId ?? null,
+    ...(remindInDays === undefined ? {} : { remindInDays }),
+  }
+}
 
 /** The reader's own messages for this chat's customer that have not gone: waiting, going, or not sent. */
 export async function waitingOf(client: Reader, context: OfficeContext, record: { readonly type: string; readonly id: string }): Promise<WaitingView[]> {
@@ -95,9 +102,10 @@ export async function waitingOf(client: Reader, context: OfficeContext, record: 
 }
 
 /** POST /threads/:recordType/:recordId/replies/waiting: checked as a reply, then it waits (see the file's head). */
-export async function writeToCustomer(caller: CommandCaller, record: { readonly type: string; readonly id: string }, input: Omit<ReplyInput, 'batchId' | 'keepDraft'>, idempotencyKey?: string): Promise<{ waiting: WaitingView }> {
+export async function writeToCustomer(caller: CommandCaller, record: { readonly type: string; readonly id: string }, input: Omit<ReplyInput, 'batchId' | 'keepDraft'> & { readonly remindInDays?: number | undefined }, idempotencyKey?: string): Promise<{ waiting: WaitingView }> {
   const { body: _body, attachments: _attachments, ...extra } = input
-  const { waitId } = await replyWaits(caller, record, input, { goesInMs: CHAT_WAIT_MS, extra: JSON.parse(JSON.stringify(extra)) as Prisma.InputJsonObject }, idempotencyKey)
+  const { remindInDays: _remindInDays, ...reply } = input
+  const { waitId } = await replyWaits(caller, record, reply, { goesInMs: CHAT_WAIT_MS, extra: JSON.parse(JSON.stringify(extra)) as Prisma.InputJsonObject }, idempotencyKey)
   return { waiting: await ownWaiting(caller, waitId) }
 }
 
@@ -157,7 +165,23 @@ function systemOver(caller: CommandCaller): CommandCaller {
 async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, shown: FilesToShow, now: Date): Promise<{ readonly id: string }> {
   const writer = await asWriter(system, row.authorId, now)
   if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, shown)
-  return (await postPortalReply(writer, record, { ...(extraShape.parse(row.extra) as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, `chat-wait-${row.id}`)).message
+  const { remindInDays, ...extra } = extraShape.parse(row.extra)
+  const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, `chat-wait-${row.id}`)
+  if (remindInDays !== undefined) await remindWriter(writer, record, message.id, new Date(now.getTime() + remindInDays * 86_400_000), row.id)
+  return message
+}
+
+/**
+ * The writer's own reminder at the message that went ("remind me if nobody answers"): set by the server with the message, so a page closed in the ten
+ * seconds loses nothing; an answer of the customer stops it (../follow-ups.ts). A person without reminders, or with too many of them, gets none: the
+ * message went, and that is what counts.
+ */
+async function remindWriter(writer: CommandCaller, record: RecordRef, messageId: string, at: Date, waitId: string): Promise<void> {
+  if (!holds(actorOf(writer.factoryContext as OfficeContext), HOME_VIEW)) return
+  const { setReminder } = await import('../../tasks/reminders/reminders') // read when used: it reads the threads
+  await setReminder(writer, { record, messageId, kind: 'AT_TIME', remindAt: toUtcIso(at), note: null }, `chat-wait-${waitId}-remind`).catch((error: unknown) => {
+    if (!(error instanceof DomainError)) throw error
+  })
 }
 
 /** The portal person's own post. */

@@ -125,6 +125,25 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     expect(await visible(third.id)).toEqual({ visibility: ['OFFICE'], partyId: null })
   })
 
+  it('"remind me if nobody answers" goes with the message, also with the page closed: one reminder at it, for its writer; taken back, none', async () => {
+    const reminders = () => adminOf(h)<{ userId: string; messageId: string; at: Date }>(`SELECT "userId"::text AS "userId", "messageId"::text AS "messageId", "remindAt" AS at FROM "Reminder" WHERE "recordId" = $1 ORDER BY "createdAt"`, [order])
+    const before = (await reminders()).length
+    const gone = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back', remindInDays: 3 }, `wait-${newId()}`)).waiting
+    expect(gone.remindInDays).toBe(3)
+    expect((await undoWaiting(owner(), gone.id)).waiting.remindInDays).toBe(3) // the box has its tick again
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: which leather?', remindInDays: 3 }, `wait-${newId()}`)
+    expect(await reminders()).toHaveLength(before)
+    later(CHAT_WAIT_MS + 1)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT') // the worker's: nobody's page is open
+    expect(await sendDue(system(), waiting.id)).toBe('SETTLED')
+    const [set, ...more] = (await reminders()).slice(before)
+    expect(more).toEqual([])
+    const sent = (await adminOf(h)<{ messageId: string }>(`SELECT "messageId"::text AS "messageId" FROM "ChatWait" WHERE id = $1`, [waiting.id]))[0]!
+    expect(set).toMatchObject({ userId: world.office.owner, messageId: sent.messageId })
+    expect(set!.at.getTime() - h.clock.now().getTime()).toBe(3 * 86_400_000)
+    expect(JSON.stringify((await buyer.get(`/portal/threads/SalesOrder/${order}`)).body)).not.toContain('remind')
+  })
+
   it('no right to share files: said at the press in words, nothing waits; a file the customer has already goes', async () => {
     const plain = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage')))
     const mine = await photo()

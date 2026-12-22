@@ -499,7 +499,10 @@ describe('TH-9 — pins, the draft on the server, Done, search, the follow-up', 
     const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain("setReminder(api, { record: key, messageId, kind: 'AT_TIME', remindAt: followUpAt(Date.now()), note: null })")
     expect(container).toContain('if (snapshot.followUp) void setFollowUp(messageId)')
-    expect(container).toContain('if (item.messageId && waitingWork.current.get(item.id)?.followUp) void setFollowUp(item.messageId)')
+    // On a message that waits, the server sets it when the message goes (the page may be closed by then); Undo brings the tick back.
+    expect(container).toContain('...(item.snapshot.followUp ? { remindInDays: FOLLOW_UP_DAYS } : {})')
+    expect(container).toContain("if (item.messageId && item.remindInDays !== undefined) setNotice({ ns: 'record-thread-helpers', key: 'followUp.set'")
+    expect(container).toContain('...(taken.remindInDays !== undefined ? { followUp: true } : {})')
     expect(container).toContain('void removeReminder(api, followUp)')
     // Never on an office note: the tick is offered on a message to the customer only.
     expect(container).toContain('followUpOffered(work.draft.mode, { remind: true })')

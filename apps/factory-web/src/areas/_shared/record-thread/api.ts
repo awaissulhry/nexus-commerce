@@ -91,6 +91,8 @@ export const waitingSchema = z.object({
   problem: z.enum(CHAT_WAIT_PROBLEMS).nullable().catch('OTHER'),
   messageId: z.string().nullable(),
   replyToMessageId: z.string().nullable(),
+  /** The writer is reminded so many days after it went, unless the customer answers. */
+  remindInDays: z.number().optional().catch(undefined),
 })
 export type WaitingRead = z.infer<typeof waitingSchema>
 
