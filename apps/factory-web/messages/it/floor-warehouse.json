@@ -76,7 +76,9 @@
     "closed": "Questo lavoro è chiuso. Non gli si dà più niente.",
     "offline": "Nessuna rete. Questo telefono non ha ancora letto questo lavoro.",
     "notFound": "Questo lavoro non è nella tua sede.",
-    "noRight": "Dare materiale non è nel tuo ruolo. Chiedi al capo squadra."
+    "noRight": "Dare materiale non è nel tuo ruolo. Chiedi al capo squadra.",
+    "instead": "al posto di {thing}",
+    "waits": "C’è, ma aspetta la Qualità: {things}"
   },
   "type": {
     "press": "Senza etichetta? Scrivi il numero",
@@ -107,8 +109,8 @@
     "given": "Dato",
     "saved": "Salvato su questo telefono, non ancora inviato",
     "back": "Ripreso",
-    "scanTheThing_one": "Scansiona la cosa, non lo scaffale",
-    "scanTheThing_other": "Su questo scaffale ci sono {count} cose. Scansiona la cosa",
+    "scanTheThing_one": "Scansiona la cosa stessa, o toccala qui sotto",
+    "scanTheThing_other": "Su questo scaffale ci sono {count} cose. Scansiona la cosa, o toccala qui sotto",
     "typo": "Etichetta non letta. Scansiona ancora",
     "otherFactory": "Etichetta di un’altra fabbrica",
     "badge": "È un badge, non materiale",
@@ -133,7 +135,8 @@
     "line": "{quantity} non ci sono.",
     "other": "Un altro lotto",
     "scanOther": "Scansiona un altro lotto dello stesso materiale. L’ufficio dice subito se va bene.",
-    "away": "Una parte è da {place}."
+    "away": "Una parte è da {place}.",
+    "waiting": "{quantity} sono qui e aspettano la Qualità."
   },
   "tell": {
     "extra": "In più: {thing}, {quantity}. È alla porta e non è preso in carico.",
@@ -233,7 +236,13 @@
       "offline": "Nessuna rete. Riprova quando torna",
       "unavailable": "L’ufficio non risponde. Riprova",
       "other": "Non si è potuta prendere"
-    }
+    },
+    "putThem": "Mettilo qui",
+    "mark": {
+      "title": "Per questi non si stampa etichetta. Scrivi il numero sopra"
+    },
+    "badAll": "Tutto: {quantity}",
+    "typeBad": "Scrivi quanti sono difettosi, ora {quantity}"
   },
   "putAway": {
     "row_one": "Metti a posto {count} cosa",
@@ -250,7 +259,7 @@
   "back": {
     "row_one": "Torna una scatola",
     "row_other": "Tornano {count} scatole",
-    "sub": "È arrivato qualcosa? Scansiona il foglio"
+    "sub": "Scansiona il foglio nella scatola"
   },
   "pad": {
     "half": "Metà",
@@ -259,5 +268,6 @@
     "back": "Indietro di una cifra",
     "empty": "Scrivi un numero",
     "ok": "OK"
-  }
+  },
+  "noOrder": "È arrivato qualcosa senza ordine"
 }

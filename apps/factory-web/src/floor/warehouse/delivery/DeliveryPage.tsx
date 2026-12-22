@@ -57,6 +57,7 @@ export function DeliveryPage() {
   const [area, setAreaOpen] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
   const [pad, setPad] = useState<string | null>(null)
+  const [badPad, setBadPad] = useState<string | null>(null)
   const [bad, setBadOpen] = useState<DeliveryViewModel['bad']>(null)
   const [now, setNow] = useState(() => Date.now())
   const press = useRef<{ readonly body: string; readonly key: string } | null>(null)
@@ -232,6 +233,15 @@ export function DeliveryPage() {
         setTouched(true)
         setCame((now) => setBad(now, line, { fault: action.fault, quantity: now[line.id]?.bad?.quantity ?? 1 }))
         return setBadOpen(null)
+      case 'badPad':
+        return setBadPad(action.lineId || null)
+      case 'badCount':
+        if (!line) return
+        setBadPad(null)
+        return setCame((now) => {
+          const at = now[line.id]?.bad
+          return at ? setBad(now, line, { fault: at.fault, quantity: action.count }) : now
+        })
       case 'badStep':
         if (!line) return
         return setCame((now) => {
@@ -260,7 +270,7 @@ export function DeliveryPage() {
   return (
     <>
       <DeliveryView
-        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, area, over: over && page ? overOf(page, came) : null, bad }}
+        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, badPad, area, over: over && page ? overOf(page, came) : null, bad }}
         onAction={onAction}
         onFrame={onFrame}
       />

@@ -86,6 +86,12 @@ describe('the page says only what is true', () => {
     expect(words).toContain('This needs the network. Your numbers stay here')
   })
 
+  it('where each thing goes, and the number to write on what gets no label', () => {
+    const words = text({ done: { ...done, placed: [{ name: 'Zip 60 cm', quantity: '198.0000', uom: 'PCS', place: 'A2-2' }], toMark: [{ name: 'Demo lining Grey', code: 'LA-000042', place: 'DOCK-1' }] } })
+    for (const said of ['Put it here', '198 pcs', 'A2-2', 'Write the number on it', 'LA-000042', 'DOCK-1']) expect(words, said).toContain(said)
+    expect(text({ done })).not.toContain('Put it here')
+  })
+
   it('what is missing and bad, where the bad part goes, and whether the office heard it', () => {
     const words = text({ done, undoOpen: true, told: 'told' })
     for (const said of ['2 things are in', 'Missing: Black leather, 50 ft²', 'Bad: Zip 60 cm, 2 pcs. Put it at HOLD', 'The office has it', 'Undo', '1 thing waits for its test. Put it at HOLD-2.', 'Put them away']) expect(words, said).toContain(said)

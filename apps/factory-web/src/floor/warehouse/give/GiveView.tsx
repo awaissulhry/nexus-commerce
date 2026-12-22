@@ -182,7 +182,7 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
         <strong>
           <bdi>{[line.name, line.colour].filter(Boolean).join(' · ')}</bdi>
         </strong>
-        {line.done ? <span className="fw-wh-sub">{t('give.given')}</span> : <span className="fw-wh-sub">{[amount(tu, line.quantity, line.uom, at), line.stops.length > 1 ? t('give.parts', { count: line.stops.length }) : null].filter(Boolean).join(' · ')}</span>}
+        {line.done ? <span className="fw-wh-sub">{[line.insteadOf ? t('give.instead', { thing: line.insteadOf }) : null, t('give.given')].filter(Boolean).join(' · ')}</span> : <span className="fw-wh-sub">{[line.insteadOf ? t('give.instead', { thing: line.insteadOf }) : null, amount(tu, line.quantity, line.uom, at), line.stops.length > 1 ? t('give.parts', { count: line.stops.length }) : null].filter(Boolean).join(' · ')}</span>}
       </span>
       {next && !line.done ? <Shelf code={next.location.code} /> : null}
       <span className="fw-wh-tick" data-on={line.done ? 'true' : undefined} aria-hidden="true">
@@ -206,14 +206,17 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
             <span>
               {t('short.line', { quantity: amount(tu, line.short, line.uom, at) })}
               {held ? ` ${t(`held.${held}`)}` : ''}
+              {!held && line.waiting > 0 ? ` ${t('short.waiting', { quantity: amount(tu, line.waiting, line.uom, at) })}` : ''}
               {line.awayAt.length > 0 ? ` ${t('short.away', { place: line.awayAt.join(', ') })}` : ''}
             </span>
           </p>
           {model.other === line.key ? <p className="fw-wh-sub">{t('short.scanOther')}</p> : null}
           <div className="fw-wh-two">
-            <FloorButton size="md" variant="secondary" icon={<ScanLine />} aria-pressed={model.other === line.key} onClick={() => onAction({ type: 'other', key: line.key })}>
-              {fw('short.other')}
-            </FloorButton>
+            {line.insteadOf ? null : (
+              <FloorButton size="md" variant="secondary" icon={<ScanLine />} aria-pressed={model.other === line.key} onClick={() => onAction({ type: 'other', key: line.key })}>
+                {fw('short.other')}
+              </FloorButton>
+            )}
             {model.told[line.key] === 'told' || model.told[line.key] === 'saved' ? (
               <p className="fw-wh-told" role="status">
                 {model.told[line.key] === 'told' ? <Check aria-hidden="true" /> : <CloudUpload aria-hidden="true" />}

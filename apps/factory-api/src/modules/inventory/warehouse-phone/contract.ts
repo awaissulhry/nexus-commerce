@@ -21,7 +21,7 @@ export const giveRow = output({
   /** The materials that still wait to be given. */
   things: z.number().int(),
   /** What cannot be given now, by name. */
-  missing: z.array(thing),
+  missing: z.array(thing.extend({ /** Some of it is here and waits for Quality's yes. */ waitsForQuality: z.boolean() })),
   nothingHere: z.boolean(),
 })
 
@@ -128,6 +128,10 @@ export const takeInContract = defineContract({
       /** What waits for its test or its paper: it is at the hold place already, by itself. */
       waiting: output({ things: z.number().int(), place: z.string() }).nullable(),
       onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+      /** What has no label of its own: the books say it lies there already, so that is where to put it. */
+      placed: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
+      /** What got a number and no label that prints: the number is written on it, or nobody can put it away by its scan. */
+      toMark: z.array(output({ name: z.string(), code: z.string(), place: z.string().nullable() })),
       /** What the order still waits for after this. */
       missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
       /** What is not good stands on the receipt with its fault: the office has it. False: it was not written, so the phone tells it. */

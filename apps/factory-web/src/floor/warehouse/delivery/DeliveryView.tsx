@@ -10,7 +10,7 @@ import { useFloorWindowLabels } from '../../basket/parts'
 import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
-import { amount, unitAlone, WAREHOUSE_NS } from '../view/parts'
+import { amount, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { DeliveryLine, DeliveryPage, TakenIn } from './api'
 import { asksArea, cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
 
@@ -35,6 +35,8 @@ export interface DeliveryViewModel {
   readonly photosLeft: number
   /** The thing whose number is typed. */
   readonly pad: string | null
+  /** The thing whose bad part is typed. */
+  readonly badPad?: string | null
   /** The leather whose area on the paper is typed now. */
   readonly area?: string | null
   /** The office refused more than was ordered: what is over. */
@@ -47,6 +49,8 @@ export type DeliveryAction =
   | { readonly type: 'step'; readonly lineId: string; readonly by: 1 | -1 }
   | { readonly type: 'pad'; readonly lineId: string }
   | { readonly type: 'count'; readonly lineId: string; readonly count: number }
+  | { readonly type: 'badPad'; readonly lineId: string }
+  | { readonly type: 'badCount'; readonly lineId: string; readonly count: number }
   | { readonly type: 'areaPad'; readonly lineId: string }
   | { readonly type: 'area'; readonly lineId: string; readonly area: number }
   | { readonly type: 'onlyOrdered' }
@@ -65,6 +69,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
   const { page, done } = model
   const state = page ? cameState(page, model.came) : null
   const line = model.pad ? (page?.lines.find((entry) => entry.id === model.pad) ?? null) : null
+  const badLine = model.badPad ? (page?.lines.find((entry) => entry.id === model.badPad) ?? null) : null
   const areaLine = model.area ? (page?.lines.find((entry) => entry.id === model.area) ?? null) : null
   const tu = useT('floor-issue')
   const maybe = page?.lines.filter(mayBeBad) ?? []
@@ -175,6 +180,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
         ) : null}
       </div>
       {line ? <PadWindow line={line} count={model.came[line.id]?.count ?? null} locale={locale} onAction={onAction} onClose={() => onAction({ type: 'pad', lineId: '' })} /> : null}
+      {badLine ? <BadPadWindow line={badLine} came={model.came} locale={locale} onAction={onAction} /> : null}
       {areaLine ? <AreaWindow line={areaLine} area={model.came[areaLine.id]?.area ?? null} locale={locale} onAction={onAction} /> : null}
       {model.bad && page ? <BadWindow lines={maybe} lineId={model.bad.lineId} came={model.came} onAction={onAction} /> : null}
     </FloorFrameView>
@@ -224,7 +230,9 @@ function CameRow({ line, came, locale, onAction }: { readonly line: DeliveryLine
           <span>{t(`delivery.fault.${now.bad.fault}`)}</span>
           <span className="fw-wh-count" role="group" aria-label={t('delivery.badCount')}>
             <FloorButton size="md" variant="secondary" icon={<Minus />} aria-label={t('one.less')} onClick={() => onAction({ type: 'badStep', lineId: line.id, by: -1 })} />
-            <output>{floorNumber(now.bad.quantity, locale, { maximumFractionDigits: decimalsOf(line) })}</output>
+            <FloorButton size="md" variant="quiet" className="fw-wh-number" aria-label={t('delivery.typeBad', { quantity: amount(tu, now.bad.quantity, unit, locale) })} onClick={() => onAction({ type: 'badPad', lineId: line.id })}>
+              <span>{floorNumber(now.bad.quantity, locale, { maximumFractionDigits: decimalsOf(line) })}</span>
+            </FloorButton>
             <FloorButton size="md" variant="secondary" icon={<Plus />} aria-label={t('one.more')} heldReason={now.bad.quantity >= (now.count ?? 0) ? t('delivery.badMost') : null} onClick={() => onAction({ type: 'badStep', lineId: line.id, by: 1 })} />
           </span>
         </span>
@@ -270,6 +278,47 @@ function PadWindow({ line, count, locale, onAction, onClose }: { readonly line: 
           rangeLabel={() => t('pad.empty')}
         />
         <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={value === null ? t('pad.empty') : null} onClick={() => onAction({ type: 'count', lineId: line.id, count: value ?? 0 })}>
+          {fw('pad.ok')}
+        </FloorButton>
+      </div>
+    </Modal>
+  )
+}
+
+/** How many are bad, typed; when all of it is, one press. */
+function BadPadWindow({ line, came, locale, onAction }: { readonly line: DeliveryLine; readonly came: Came; readonly locale: string; readonly onAction: (action: DeliveryAction) => void }) {
+  const t = useT(WAREHOUSE_NS)
+  const tu = useT('floor-issue')
+  const fw = useFloorWords(WAREHOUSE_NS)
+  const labels = useFloorWindowLabels()
+  const all = came[line.id]?.count ?? 0
+  const [value, setValue] = useState<number | null>(came[line.id]?.bad?.quantity ?? null)
+  const unit = unitOf(line)
+  return (
+    <Modal open onClose={() => onAction({ type: 'badPad', lineId: '' })} title={t('delivery.badCount')} size="sm" sheet className="fw-floor-dialog" labels={labels}>
+      <div className="fw-floor-dialog-body">
+        <div className="fw-wh-ready">
+          <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'badCount', lineId: line.id, count: all })}>
+            {t('delivery.badAll', { quantity: amount(tu, all, unit, locale) })}
+          </FloorButton>
+        </div>
+        <QuantityPad
+          label={`${nameOf(line)} (${unitAlone(tu, value ?? 0, unit, locale)})`}
+          value={value}
+          onChange={setValue}
+          min={0}
+          max={all}
+          decimals={decimalsOf(line)}
+          decimalSeparator={locale === 'it' ? ',' : '.'}
+          separatorLabel={t('pad.separator')}
+          decrementLabel={t('one.less')}
+          incrementLabel={t('one.more')}
+          clearLabel={t('pad.clear')}
+          backLabel={t('pad.back')}
+          emptyLabel={t('pad.empty')}
+          rangeLabel={() => t('delivery.badMost')}
+        />
+        <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={value === null ? t('pad.empty') : value > all ? t('delivery.badMost') : null} onClick={() => onAction({ type: 'badCount', lineId: line.id, count: value ?? 0 })}>
           {fw('pad.ok')}
         </FloorButton>
       </div>
@@ -381,6 +430,40 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
         <FloorButton size="md" variant="secondary" block icon={<Camera />} onClick={() => onAction({ type: 'photosAgain' })}>
           {fw('delivery.photosLeft', { count: model.photosLeft })}
         </FloorButton>
+      ) : null}
+      {(done.placed ?? []).length > 0 ? (
+        <section className="fw-wh-head">
+          <strong>{t('delivery.putThem')}</strong>
+          <ul className="fw-wh-put">
+            {done.placed!.map((part) => (
+              <li key={part.name}>
+                <span className="fw-wh-words">
+                  <bdi>{part.name}</bdi>
+                  <span className="fw-wh-sub">{amount(tu, part.quantity, part.uom, locale)}</span>
+                </span>
+                <Shelf code={part.place} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {(done.toMark ?? []).length > 0 ? (
+        <section className="fw-wh-head">
+          <strong>{t('delivery.mark.title')}</strong>
+          <ul className="fw-wh-put">
+            {done.toMark!.map((part) => (
+              <li key={part.code}>
+                <span className="fw-wh-words">
+                  <bdi>{part.name}</bdi>
+                  {part.place ? <bdi className="fw-wh-sub">{part.place}</bdi> : null}
+                </span>
+                <bdi dir="ltr" className="fw-wh-code">
+                  {part.code}
+                </bdi>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {done.waiting ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.waiting', { count: done.waiting.things, place: done.waiting.place })}</p> : null}
       {done.atDoor > 0 ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.atDoor', { count: done.atDoor })}</p> : null}

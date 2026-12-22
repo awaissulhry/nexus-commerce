@@ -117,6 +117,8 @@ export function WarehouseHome() {
         return router.push(givePath(action.workOrderId))
       case 'delivery':
         return router.push(`/floor/delivery?order=${encodeURIComponent(action.id)}`)
+      case 'noOrder':
+        return router.push(`${TASK_ROUTES.receive}?new=1`)
       case 'comesBack':
         return router.push(TASK_ROUTES.returnsin)
       case 'putAway':

@@ -48,6 +48,11 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     const [rack, dock] = [await lying(ZIP, RACK), await lying(A.lining, A.dock)]
     const first = await w.ok('phone', 'POST', at(order.id), all(page), 201, 'all-here')
     expect(first).toMatchObject({ things: 2, atDoor: 1, waiting: null, onHold: [], missing: [] })
+    // Where the books say it lies is where the person puts it; what gets no label has a number to write on it.
+    const code = async (id: string) => (await w.admin<{ code: string }>('SELECT code FROM "Location" WHERE id = $1', [id]))[0]!.code
+    expect(first.placed).toEqual([{ name: 'Seed zip black, 60 cm', quantity: '200.0000', uom: 'PCS', place: await code(RACK) }])
+    const [lot] = await w.admin<{ code: string }>(`SELECT l.code FROM "Lot" l JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $1`, [first.receiptId])
+    expect(first.toMark).toEqual([{ name: expect.stringContaining('Seed mesh lining'), code: lot!.code, place: await code(A.dock) }])
     const again = await w.ok('phone', 'POST', at(order.id), all(page), 201, 'all-here')
     expect(again.receiptId).toBe(first.receiptId)
     expect([await lying(ZIP, RACK), await lying(A.lining, A.dock)]).toEqual([rack + 200, dock + 40])
@@ -64,6 +69,8 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     const answer = await w.ok('phone', 'POST', at(order.id), { version: page.order.version, lines: [{ purchaseOrderLineId: zip!.id, came: '7', notGood: { fault: 'BROKEN', quantity: '2' } }, { purchaseOrderLineId: lining!.id, came: '30', notGood: { fault: 'WRONG_COLOUR', quantity: '10', word: 'too dark' } }] })
     expect(answer.missing).toEqual([expect.objectContaining({ quantity: '3.0000', uom: 'PCS' })])
     expect(answer.onHold.map((part: Json) => part.quantity)).toEqual(['2.0000', '10.0000'])
+    expect(answer.placed).toEqual([expect.objectContaining({ quantity: '5.0000' })])
+    expect(answer.toMark).toHaveLength(2)
     expect(await lying(ZIP, A.hold)).toBe(holdBefore + 2)
     expect(await statusOf(order.id)).toBe('PARTLY_RECEIVED')
     expect((await read(order.id)).lines).toEqual([expect.objectContaining({ id: zip!.id, open: '3.0000' })])
@@ -132,6 +139,11 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     const hides = await w.admin<{ area: string; defects: string | null }>(`SELECT h.area::text AS area, h.defects FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $1`, [answer.receiptId])
     expect(hides).toHaveLength(4)
     expect(hides.every((hide) => hide.defects !== null)).toBe(true)
+    // Who brought it in knows it is here: the list says that it waits for Quality, not that it is missing.
+    const needs = (await w.home()).give.rows.flatMap((row: Json) => row.missing as Json[])
+    const leather = needs.filter((thing: Json) => thing.itemId === A.leather && thing.colour === 'Black')
+    expect(leather.length).toBeGreaterThan(0)
+    expect(leather.every((thing: Json) => thing.waitsForQuality)).toBe(true)
   })
 
   it('two people press at the same moment: one takes it in, the other reads that it changed', async () => {

@@ -139,6 +139,19 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       if (error instanceof DomainError && error.code === 'conflict' && (error.issues ?? []).length > 0 && error.issues!.every((issue) => /^body\/lines\/\d+\/(quantity|differenceReason)$/.test(issue.path))) throw deliveryRefused('MORE', error.message)
       throw error
     })
+    // The good part of what has no label: where the books say it lies is where the person puts it.
+    const placed = loose.flatMap((line) => {
+      const place = places.get(line.id)
+      const came = planned.lines.find((entry) => entry.purchaseOrderLineId === line.id)
+      const good = new Dec(came?.quantity ?? '0').minus(new Dec(planned.badQuantity.get(line.id) ?? '0'))
+      return place && good.gt(0) ? [{ name: nameOf(line), quantity: quantityText(good), uom: line.uom as string, place: place.code }] : []
+    })
+    const numbered = await tx.lot.findMany({ where: { receiptLine: { receiptId: recorded.receiptId } }, orderBy: { code: 'asc' }, select: { id: true, code: true, receiptLine: { select: { purchaseOrderLineId: true } } } })
+    const lyingAt = new Map((numbered.length === 0 ? [] : await tx.stockMove.findMany({ where: { lotId: { in: numbered.map((lot) => lot.id) }, toLocation: { isNot: null } }, select: { lotId: true, toLocation: { select: { code: true } } } })).map((move) => [move.lotId, move.toLocation!.code]))
+    const toMark = numbered.flatMap((lot) => {
+      const line = orderLines.find((entry) => entry.id === lot.receiptLine?.purchaseOrderLineId)
+      return line && items.get(line.itemId)!.tracking === 'LOT' ? [{ name: nameOf(line), code: lot.code, place: lyingAt.get(lot.id) ?? null }] : []
+    })
     const onHold = planned.bad.map((part) => ({ name: nameOf(part.line), quantity: part.quantity, uom: part.uom as string, place: hold!.code }))
     // Where the things with a label lie now: at the door, to be put away; or, waiting for a test, at the hold place already.
     const labelled = new Set(planned.lines.map((line) => line.purchaseOrderLineId).filter((id) => !loose.some((line) => line.id === id)))
@@ -157,7 +170,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       return open.gt(0) && base.gt(0) ? [{ name: nameOf(line), quantity: quantityText(hide ? open : open.times(line.quantity.toString()).dividedBy(base)), uom: (hide ? items.get(line.itemId)!.baseUom : line.uom) as string }] : []
     })
     tools.audit({ action: 'inventory.takeIn', recordType: 'GoodsReceipt', recordId: recorded.receiptId, companyId: order.companyId, siteId: order.siteId, after: { number: recorded.number, purchaseOrderId: order.id, onHold: onHold.length, missing: missing.length } })
-    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, missing, faults: planned.bad.map((part) => ({ orderLineId: part.line.id, fault: part.fault, word: part.word, quantity: part.quantity, uom: part.uom as string })), undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
+    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, placed, toMark, missing, faults: planned.bad.map((part) => ({ orderLineId: part.line.id, fault: part.fault, word: part.word, quantity: part.quantity, uom: part.uom as string })), undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
   })
   // command() refused a floor write without a key before this point. The receipt stands whatever comes now; a resend of the press runs it again.
   const key = idempotencyKey!

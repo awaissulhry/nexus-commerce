@@ -73,7 +73,14 @@ export interface GiveLine {
   /** Where some of it lies outside the house (a workshop, a van), by name: nobody here can take it. */
   readonly awayAt: readonly string[]
   readonly done: boolean
+  /** Another material, approved: the name of what it stands in for. It has its own row, its own name and its own unit. */
+  readonly insteadOf: string | null
+  /** How much of it is here and waits for Quality: nobody may give it yet. */
+  readonly waiting: number
 }
+
+const WAITS_FOR_QUALITY = ['CR_VI_PENDING', 'QUALITY_HOLD']
+const sum = (rows: readonly WalkStop[]): number => Math.round(rows.reduce((all, stop) => all + num(stop.quantity), 0) * 10_000) / 10_000
 
 /** The stops a hand here can reach: what is outside the house is never one to walk to. */
 const reachable = (walk: Walk, taken: ReadonlySet<string>): WalkStop[] => openStops(walk, taken).filter((stop) => !isAway(stop.location.kind))
@@ -81,21 +88,47 @@ const reachable = (walk: Walk, taken: ReadonlySet<string>): WalkStop[] => openSt
 /** The lines of a work's material; `taken`: the stops given on this phone that the office has not read back yet. */
 export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
   const open = reachable(walk, taken)
-  return walk.lines.map((line) => {
-    const mine = open.filter((stop) => stop.lineKey === line.key)
-    const stops = mine.filter((stop) => stop.issuable)
-    const sum = (rows: readonly WalkStop[]) => rows.reduce((all, stop) => all + num(stop.quantity), 0)
-    const own = (stop: WalkStop) => stop.substitutionId === null
-    const gone = walk.stops.filter((stop) => stop.lineKey === line.key && taken.has(stopKey(stop)))
-    // `toPick` is the line's own material; an approved substitute that nobody brought yet is to give beside it.
-    const ownLeft = line.covered ? 0 : Math.max(0, num(line.toPick) - sum(gone.filter(own)))
-    const quantity = ownLeft + sum(openStops(walk, taken).filter((stop) => stop.lineKey === line.key && !own(stop)))
-    const here = sum(stops.filter(own))
-    // Hides are whole: the last one may be more than is needed.
-    const short = Math.max(0, Math.round((ownLeft - here) * 10_000) / 10_000)
-    const awayAt = [...new Set(openStops(walk, taken).filter((stop) => stop.lineKey === line.key && isAway(stop.location.kind)).map((stop) => stop.location.name))]
-    const heldStop = mine.find((stop) => !stop.issuable)
-    return { key: line.key, name: line.itemName, colour: line.colourCode, uom: line.baseUom, quantity, stops, short, held: heldStop ? stopHeld(heldStop) : null, awayAt, done: quantity <= 0 }
+  const left = openStops(walk, taken)
+  const shape = (stops: readonly WalkStop[], all: readonly WalkStop[]) => {
+    const heldStop = stops.find((stop) => !stop.issuable)
+    return { stops: stops.filter((stop) => stop.issuable), held: heldStop ? stopHeld(heldStop) : null, awayAt: [...new Set(all.filter((stop) => isAway(stop.location.kind)).map((stop) => stop.location.name))] }
+  }
+  return walk.lines.flatMap((line) => {
+    const mine = (rows: readonly WalkStop[], substitutionId: string | null) => rows.filter((stop) => stop.lineKey === line.key && stop.substitutionId === substitutionId)
+    const gone = (substitutionId: string | null) => mine(walk.stops, substitutionId).filter((stop) => taken.has(stopKey(stop)))
+    // `toPick` is the line's own material: what an approved substitute stands for is not in it.
+    const ownLeft = line.covered ? 0 : Math.max(0, num(line.toPick) - sum(gone(null)))
+    const own = shape(mine(open, null), mine(left, null))
+    const waiting = (line.held ?? []).filter((entry) => WAITS_FOR_QUALITY.includes(entry.reason)).reduce((all, entry) => all + num(entry.onHand), 0)
+    const ownLine: GiveLine = {
+      key: line.key,
+      name: line.itemName,
+      colour: line.colourCode,
+      uom: line.baseUom,
+      quantity: ownLeft,
+      ...own,
+      // Hides are whole: the last one may be more than is needed.
+      short: Math.max(0, Math.round((ownLeft - sum(own.stops)) * 10_000) / 10_000),
+      done: ownLeft <= 0,
+      insteadOf: null,
+      waiting,
+    }
+    const approved = line.substitutes ?? []
+    const ids = [...new Set([...approved.filter((entry) => ['APPROVED', 'ISSUED'].includes(entry.status)).map((entry) => entry.id), ...walk.stops.flatMap((stop) => (stop.lineKey === line.key && stop.substitutionId ? [stop.substitutionId] : []))])]
+    const others = ids.flatMap((id): GiveLine[] => {
+      const known = approved.find((entry) => entry.id === id)
+      const stop = walk.stops.find((entry) => entry.substitutionId === id)
+      const name = stop?.itemName ?? known?.substitute?.item.name
+      const uom = stop?.baseUom ?? known?.substitute?.item.baseUom
+      if (name === undefined || uom === undefined) return []
+      const part = shape(mine(open, id), mine(left, id))
+      const done = known?.status === 'ISSUED' || (gone(id).length > 0 && mine(left, id).length === 0)
+      const quantity = done ? 0 : Math.max(sum(mine(left, id)), num(known?.baseQuantity ?? '0'))
+      return [{ key: `instead|${id}`, name, colour: stop?.colourCode ?? known?.substitute?.colour?.code ?? null, uom, quantity, ...part, short: Math.max(0, Math.round((quantity - sum(part.stops)) * 10_000) / 10_000), done, insteadOf: line.itemName, waiting: 0 }]
+    })
+    // All of it is another material now: only that has a row.
+    const replaced = others.length > 0 && line.covered && num(line.substituted) > 0 && num(line.substituted) >= num(line.toIssue)
+    return replaced ? others : [ownLine, ...others]
   })
 }
 

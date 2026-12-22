@@ -41,6 +41,7 @@ export type WarehouseHomeAction =
   | { readonly type: 'putAway'; readonly task: WarehouseTask | null }
   | { readonly type: 'send' }
   | { readonly type: 'comesBack' }
+  | { readonly type: 'noOrder' }
   | { readonly type: 'count'; readonly code: string; readonly countId: string }
   | { readonly type: 'all' }
   | { readonly type: 'retry' }
@@ -55,6 +56,8 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
   const todo = home ? todoOf(home) : []
   const hidden = home?.give?.more ?? 0
   const shown = model.all ? todo : todo.slice(0, TODO_OPEN)
+  // Two deliveries of one supplier on a day: the number on the paper tells them apart.
+  const twice = new Set((home?.comesIn?.rows ?? []).filter((row, at, rows) => rows.some((other, index) => index !== at && other.supplier === row.supplier)).map((row) => row.id))
   const calls = callsInOrder(home?.calls ?? [])
   const waiting = calls.filter((call) => call.givenAt === null).length
   return (
@@ -101,7 +104,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
             <ul className="fw-bkc-list">
               {shown.map((entry) => (
                 <li key={keyOf(entry)}>
-                  <Row entry={entry} locale={locale} rtl={rtl} onAction={onAction} />
+                  <Row entry={entry} number={entry.kind === 'delivery' && twice.has(entry.row.id)} locale={locale} rtl={rtl} onAction={onAction} />
                 </li>
               ))}
             </ul>
@@ -114,6 +117,11 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
           </HomeSection>
         ) : null}
         {home && todo.length === 0 && home.unread.length === 0 ? <FloorState tone="success" icon={<Check />} title={t('empty.title')} text={t('empty.body')} /> : null}
+        {home?.comesIn ? (
+          <FloorButton size="lg" variant="secondary" block icon={<Truck />} onClick={() => onAction({ type: 'noOrder' })}>
+            {fw('noOrder')}
+          </FloorButton>
+        ) : null}
         {home?.comesIn && home.comesIn.later > 0 ? <p className="fw-floor-muted">{t('delivery.later', { count: home.comesIn.later })}</p> : null}
         {!home && model.state === 'loading' ? <FloorState tone="info" icon={<Warehouse />} title={t('loading')} busy /> : null}
         {!home && model.state === 'offline' ? <FloorState tone="warning" icon={<CloudOff />} title={t('offline')} /> : null}
@@ -134,7 +142,7 @@ const whole = (code: string): string => code.replaceAll('-', '-\u2060')
 
 const keyOf = (entry: Todo): string => (entry.kind === 'give' ? `give-${entry.row.workOrderId}` : entry.kind === 'delivery' ? `delivery-${entry.row.id}` : entry.kind === 'count' ? `count-${entry.row.countId}-${entry.row.locationId}` : entry.kind)
 
-function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly locale: string; readonly rtl: boolean; readonly onAction: (action: WarehouseHomeAction) => void }) {
+function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; readonly number: boolean; readonly locale: string; readonly rtl: boolean; readonly onAction: (action: WarehouseHomeAction) => void }) {
   const t = useT(WAREHOUSE_NS)
   const tu = useT('floor-issue')
   switch (entry.kind) {
@@ -142,7 +150,12 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
       const { row } = entry
       const to = deptOf(row.to, locale)
       const name = row.basket ?? row.number
-      const missing = row.missing.map((thing) => `${[thing.name, thing.colour].filter(Boolean).join(' ')} (${amount(tu, thing.quantity, thing.uom, locale)})`)
+      const words = (rows: typeof row.missing) => {
+        const all = rows.map((thing) => `${[thing.name, thing.colour].filter(Boolean).join(' ')} (${amount(tu, thing.quantity, thing.uom, locale)})`)
+        return all.length > 2 ? `${all.slice(0, 2).join(', ')} +${all.length - 2}` : all.join(', ')
+      }
+      const missing = row.missing.filter((thing) => !thing.waitsForQuality)
+      const waits = row.missing.filter((thing) => thing.waitsForQuality)
       return (
         <TodoRow
           icon={<Hand />}
@@ -150,7 +163,7 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
           rtl={rtl}
           title={t('give.row', { name: whole(name) })}
           sub={[row.product, t('things', { count: row.things }), to ? t('give.to', { place: to.shortName }) : null].filter(Boolean).join(' · ')}
-          warn={missing.length > 0 ? t('give.missing', { things: missing.length > 2 ? `${missing.slice(0, 2).join(', ')} +${missing.length - 2}` : missing.join(', ') }) : null}
+          warn={[missing.length > 0 ? t('give.missing', { things: words(missing) }) : null, waits.length > 0 ? t('give.waits', { things: words(waits) }) : null].filter(Boolean).join('. ') || null}
           onOpen={() => onAction({ type: 'give', workOrderId: row.workOrderId })}
         />
       )
@@ -163,7 +176,7 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
           tone="blue"
           rtl={rtl}
           title={t(row.late ? 'delivery.late' : row.due === null ? 'delivery.some' : 'delivery.today')}
-          sub={[row.supplier, t('things', { count: row.things })].filter(Boolean).join(' · ')}
+          sub={[row.supplier, number ? whole(row.number) : null, t('things', { count: row.things })].filter(Boolean).join(' · ')}
           onOpen={() => onAction({ type: 'delivery', id: row.id, number: row.number })}
         />
       )

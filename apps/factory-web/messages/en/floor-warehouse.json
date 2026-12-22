@@ -76,7 +76,9 @@
     "closed": "This work is closed. Nothing goes to it any more.",
     "offline": "No network. This phone has not read this work yet.",
     "notFound": "This work is not at your site.",
-    "noRight": "Giving material is not in your role. Ask your team leader."
+    "noRight": "Giving material is not in your role. Ask your team leader.",
+    "instead": "instead of {thing}",
+    "waits": "Here, but waits for Quality: {things}"
   },
   "type": {
     "press": "No label? Type the number",
@@ -107,8 +109,8 @@
     "given": "Given",
     "saved": "Saved on this phone, not sent yet",
     "back": "Taken back",
-    "scanTheThing_one": "Scan the thing itself, not the shelf",
-    "scanTheThing_other": "{count} things lie on this shelf. Scan the thing itself",
+    "scanTheThing_one": "Scan the thing itself, or tap it below",
+    "scanTheThing_other": "{count} things lie on this shelf. Scan the thing, or tap it below",
     "typo": "This label could not be read. Scan again",
     "otherFactory": "This label is of another factory",
     "badge": "This is a badge, not material",
@@ -133,7 +135,8 @@
     "line": "{quantity} not here.",
     "other": "Another lot",
     "scanOther": "Scan another lot of the same material. The office says at once if it fits.",
-    "away": "Some of it is at {place}."
+    "away": "Some of it is at {place}.",
+    "waiting": "{quantity} are here and wait for Quality."
   },
   "tell": {
     "extra": "Extra: {thing}, {quantity}. It lies at the door and is not taken in.",
@@ -233,7 +236,13 @@
       "offline": "No network. Try again when it is back",
       "unavailable": "The office does not answer. Try again",
       "other": "This could not be taken in"
-    }
+    },
+    "putThem": "Put it here",
+    "mark": {
+      "title": "No label prints for these. Write the number on it"
+    },
+    "badAll": "All of it: {quantity}",
+    "typeBad": "Type how many are bad, now {quantity}"
   },
   "putAway": {
     "row_one": "Put away {count} thing",
@@ -250,7 +259,7 @@
   "back": {
     "row_one": "A box comes back",
     "row_other": "{count} boxes come back",
-    "sub": "Something came? Scan its paper"
+    "sub": "Scan the paper in the box"
   },
   "pad": {
     "half": "Half",
@@ -259,5 +268,6 @@
     "back": "Back one digit",
     "empty": "Type a number",
     "ok": "OK"
-  }
+  },
+  "noOrder": "Something came without an order"
 }

@@ -95,6 +95,26 @@ div.fw-wh-line-press {
   font-weight: var(--nds-font-weight-semibold);
 }
 
+.fw-wh-put {
+  display: grid;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-wh-put > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+.fw-wh-code {
+  flex: none;
+  font-family: var(--nds-font-mono);
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+}
+
 /* ── who waits ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-wh-call {
   display: grid;
