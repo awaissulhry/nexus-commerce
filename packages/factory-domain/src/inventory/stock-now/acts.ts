@@ -62,12 +62,13 @@ export type ActBack =
  *   TAKEN_BACK  it was taken back already
  *   ITS_PAGE    its record holds the way back (a shipment, finished garments, goods at a workshop, between two plants, a customer's return)
  *   CUT         garments are cut from it already
+ *   PART_BACK   a part of what was given is back on the shelf: all of it would be more than there ever was
  *   SIGNED      the year-end inventory is signed: its numbers are the books'
  *   WAITS       its way back is asked already and waits for a second person
  *   QUALITY     it put goods on hold (or found them there): only Quality takes them off again
  *   MAY_NOT     this person may not take it back
  */
-export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT'] as const
+export const NO_BACK = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'PART_BACK', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT'] as const
 export type NoBackWhy = (typeof NO_BACK)[number]
 
 export interface ActFacts {
@@ -79,6 +80,8 @@ export interface ActFacts {
   readonly ofRecord: boolean
   /** Hides something was cut from. */
   readonly cut: boolean
+  /** Its work holds less of it than was given. */
+  readonly partBack: boolean
   /** A year-end inventory that is signed off. */
   readonly signed: boolean
   /** A count that needed a second person: null when none was needed; whether its way back is asked (WAITS), written (DONE) or neither (OPEN). */
@@ -99,6 +102,7 @@ export function actBackOf(facts: ActFacts): ActBack {
   if (facts.takenBack || facts.second === 'DONE') return none('TAKEN_BACK')
   if (facts.ofRecord || (facts.kind !== 'CAME' && !PRESSED.has(facts.kind))) return none('ITS_PAGE')
   if (facts.cut) return none('CUT')
+  if (facts.partBack) return none('PART_BACK')
   if (facts.signed) return none('SIGNED')
   if (facts.second === 'WAITS') return none('WAITS')
   if (facts.kind === 'CAME') return facts.mayReverse ? { way: 'DELIVERY' } : none('MAY_NOT')

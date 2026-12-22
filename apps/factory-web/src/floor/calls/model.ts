@@ -14,13 +14,13 @@ export interface SentAnswer {
 export type SentAnswers = Readonly<Record<string, SentAnswer>>
 
 /** What a button of a card says. */
-export type CardWord = 'coming' | 'here' | 'cannot' | 'solved' | 'helped' | 'notYet' | 'takeIt' | 'answered' | 'ok'
+export type CardWord = 'coming' | 'here' | 'withThem' | 'cannot' | 'solved' | 'helped' | 'notYet' | 'takeIt' | 'answered' | 'ok'
 export interface CallButton {
   readonly word: CardWord
 }
 
-/** What a card asks on this phone before it goes on: is the person helped? GONE: a closed call the person has read. */
-export type CardStage = 'asking' | 'gone'
+/** What a card asks on this phone before it goes on: am I with the person (ARRIVING), is the person helped (ASKING)? GONE: a closed call the person has read. */
+export type CardStage = 'arriving' | 'asking' | 'gone'
 export interface CardState {
   readonly stage: CardStage | null
   /** An answer of this card is being kept on the phone. */
@@ -35,8 +35,8 @@ export const PRESS_PAUSE_MS = 1_000
 
 /**
  * What a card offers. "I am coming", then "Solved"; a question of a basket: "I take it" and "Answered". For a person hurt "I am here" stands
- * between them, and "Solved" asks once if the person is helped: the call of a hurt person is never closed by the next tap in the same
- * place ("No, not yet" stands there). Whoever said that they come may take it back at any time: "I cannot come".
+ * between them. Each of the two asks once, because after it the call is quiet, or closed: am I with the person, is the person helped? The next
+ * tap in the same place, or a phone in a pocket, never says either ("No, not yet" stands there). Whoever said that they come may take it back at any time: "I cannot come".
  */
 export function buttonsOf(call: Pick<CallForMe, 'group' | 'hurt' | 'mine' | 'here' | 'closed' | 'type'>, sent: SentAnswer | undefined, stage: CardStage | null): readonly CallButton[] {
   if (call.closed) return [{ word: 'ok' }]
@@ -45,6 +45,7 @@ export function buttonsOf(call: Pick<CallForMe, 'group' | 'hurt' | 'mine' | 'her
   if (!comes) return [{ word: 'coming' }]
   if (!call.hurt) return [{ word: 'solved' }]
   if (stage === 'asking') return [{ word: 'notYet' }, { word: 'helped' }]
+  if (stage === 'arriving' && !here) return [{ word: 'notYet' }, { word: 'withThem' }]
   return [{ word: here ? 'solved' : 'here' }, { word: 'cannot' }]
 }
 
@@ -70,6 +71,8 @@ export function pressCard(cards: Cards, call: Pick<CallForMe, 'id' | 'group' | '
     case 'takeIt':
       return next(null, 'ON_THE_WAY')
     case 'here':
+      return next('arriving', null)
+    case 'withThem':
       return next(null, 'HERE')
     case 'cannot':
       return next(null, 'NOT_COMING')
@@ -85,8 +88,24 @@ export function pressCard(cards: Cards, call: Pick<CallForMe, 'id' | 'group' | '
   }
 }
 
+/**
+ * Did a press do nothing only because the buttons stand there since this very moment? Then the card says "Press once more" in the same place:
+ * a press is never thrown away in silence, or somebody runs while everybody else is still being called.
+ */
+export const pressedTooSoon = (cards: Cards, callId: string, now: number): boolean => {
+  const card = cards[callId]
+  return card !== undefined && !card.saving && now - card.at < PRESS_PAUSE_MS
+}
+
 /** The card's buttons stand on the screen since now: the pause counts from here, however late the answer came. */
 export const drawnCard = (cards: Cards, callId: string, now: number): Cards => ({ ...cards, [callId]: { stage: cards[callId]?.stage ?? null, saving: cards[callId]?.saving ?? false, at: now } })
+
+/**
+ * The same for the call whose notice was touched, while nothing of it was pressed yet: its person came for this very button, so their first
+ * press counts at once, however often the page is drawn. A press that is thrown away there would send them running while everybody else is
+ * still being called.
+ */
+export const openedCard = (cards: Cards, callId: string, now: number): Cards => drawnCard(cards, callId, cards[callId]?.saving ? now : now - PRESS_PAUSE_MS)
 
 /** The answer of this card is kept on the phone, or could not be: the card takes a press again. */
 export const savedCard = (cards: Cards, callId: string): Cards => (cards[callId] ? { ...cards, [callId]: { ...cards[callId], saving: false } } : cards)
@@ -100,6 +119,14 @@ export function ticksOf(view: { readonly ticks: TickState; readonly refusal: { r
 /** The calls on the screen: one solved here goes at once (it comes back when the office did not take that). */
 export const shownCalls = (calls: readonly CallForMe[], sent: SentAnswers, cards: Cards = {}): CallForMe[] =>
   calls.filter((call) => (call.closed ? cards[call.id]?.stage !== 'gone' : sent[call.id]?.step !== 'SOLVED' || sent[call.id]?.ticks === 'refused'))
+
+/** The call whose notice was touched first; a person hurt still stands before every other call. */
+export function firstOf(calls: readonly CallForMe[], tapped: string | null): readonly CallForMe[] {
+  const one = tapped === null ? undefined : calls.find((call) => call.id === tapped)
+  if (!one) return calls
+  const rest = calls.filter((call) => call !== one)
+  return one.hurt ? [one, ...rest] : [...rest.filter((call) => call.hurt), one, ...rest.filter((call) => !call.hurt)]
+}
 
 /** The number on the tab: the calls that wait for somebody, not those I am on the way to. */
 export const waitingOf = (calls: readonly CallForMe[], sent: SentAnswers): number => shownCalls(calls, sent).filter((call) => !call.closed && !mineOf(call, sent[call.id]).comes).length

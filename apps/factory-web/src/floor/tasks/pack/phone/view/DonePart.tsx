@@ -1,7 +1,7 @@
 'use client'
 
-import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Truck, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Trash2, Truck, Users } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { floorNumber } from '../../../../format'
@@ -24,23 +24,33 @@ export interface DoneModel {
   readonly fresh: boolean
   readonly online: boolean
   readonly busy: string | null
+  /** A press got no answer: the office may still be ending the packing, so nobody is asked to do it by hand yet. */
+  readonly settling: boolean
   readonly rtl: boolean
   readonly locale: string
   /** Lines to read: a basket whose step stays open, a label problem, why it is not packed. */
   readonly notes: readonly string[]
 }
 
-export type DoneAction = { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
+export type DoneAction = { readonly type: 'photoBack' } | { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
 
 export function DonePart({ model, t, onAction }: { readonly model: DoneModel; readonly t: Translate; readonly onAction: (action: DoneAction) => void }) {
   const { box, boxes } = model
   const [newest] = boxes
   const several = boxes.length > 1
   const held = model.online ? model.busy : t('wrong.offline.title')
+  // The window that closed gives its place back to what was pressed before it, far down the page: the packer reads "closed" and the label first.
+  const top = useRef<HTMLElement | null>(null)
+  const closedNow = model.fresh && newest ? newest.carton.id : null
+  useEffect(() => {
+    if (closedNow === null) return
+    const show = window.setTimeout(() => top.current?.scrollIntoView({ block: 'center' }), 80)
+    return () => window.clearTimeout(show)
+  }, [closedNow])
   return (
     <>
       {model.fresh && newest ? (
-        <section className="fw-px-ok" aria-label={t('done.title')}>
+        <section ref={top} className="fw-px-ok" aria-label={t('done.title')}>
           <div className="fw-px-ok-head">
             <span className="fw-px-tick" data-state="in" aria-hidden="true">
               <Check />
@@ -66,7 +76,7 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
           {note}
         </TaskLine>
       ))}
-      {box.status === 'DRAFT' && box.waits === null ? (
+      {box.status === 'DRAFT' && box.waits === null && !model.settling ? (
         <section className="fw-px-stop" data-tone="plain" aria-label={t('done.tell')}>
           <span className="fw-px-stop-icon" aria-hidden="true">
             <PackageCheck />
@@ -84,16 +94,19 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         {boxes.map(({ carton, label, why }) => (
           <Row
             key={carton.id}
-            icon={label === 'failed' ? <CircleAlert /> : label === 'printing' ? <Printer /> : <Check />}
-            tone={label === 'failed' ? 'bad' : label === 'printed' ? 'good' : 'plain'}
+            icon={label === 'failed' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
+            tone={label === 'failed' ? 'bad' : label === 'slow' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
             note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
             end={
               <>
-                <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
-                  {t(label === 'failed' ? 'done.print' : 'done.again')}
-                </FloorButton>
-                {label === 'failed' ? (
+                {/* A label on its way or waiting at the printer comes out by itself: one more press would make two of it. */}
+                {label === 'printing' || label === 'slow' ? null : (
+                  <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
+                    {t(label === 'failed' ? 'done.print' : 'done.again')}
+                  </FloorButton>
+                )}
+                {label === 'failed' || label === 'slow' ? (
                   <FloorButton size="md" variant="secondary" icon={<FileText />} heldReason={held} onClick={() => onAction({ type: 'pdf', boxId: carton.id })}>
                     {t('done.pdf')}
                   </FloorButton>
@@ -142,6 +155,15 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         </span>
         {model.rtl ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
       </button>
+      {box.lastPhoto ? (
+        <button type="button" className="fw-px-line" aria-disabled={held ? true : undefined} onClick={() => (held ? undefined : onAction({ type: 'photoBack' }))}>
+          <Trash2 aria-hidden="true" />
+          <span>
+            <strong>{t('done.photoBack')}</strong>
+            <span className="fw-px-sub">{held ?? t('done.photoBackHint')}</span>
+          </span>
+        </button>
+      ) : null}
       {box.openAgain === null ? (
         boxes.map(({ carton }) => (
           <button key={carton.id} type="button" className="fw-px-line" aria-disabled={held ? true : undefined} onClick={() => (held ? undefined : onAction({ type: 'openAgain', boxId: carton.id }))}>

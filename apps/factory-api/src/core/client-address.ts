@@ -46,6 +46,21 @@ export function clientAddressOf(request: FastifyRequest): string {
   return address
 }
 
+/** The network a request comes from: an IPv4 address whole, IPv6 by its /64 (one household or office). */
+export function networkOf(ip: string | undefined | null): string {
+  if (!ip) return 'unknown'
+  const clean = ip.replace(/^::ffff:/i, '').toLowerCase()
+  if (!clean.includes(':')) return clean
+  const [head, tail] = clean.split('::')
+  const front = head ? head.split(':') : []
+  const back = tail !== undefined && tail !== '' ? tail.split(':') : []
+  const full = [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back]
+  return `${full.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '') || '0').join(':')}::/64`
+}
+
+/** What every limit counts a request under when no session names a person: the network of its client address. */
+export const clientNetworkOf = (request: FastifyRequest): string => networkOf(clientAddressOf(request))
+
 /** True when the request's TCP peer is a trusted proxy (a header only a proxy may set, such as the place, can count). */
 export function cameThroughProxy(request: FastifyRequest): boolean {
   return cameThroughTrustedProxy({ socket: request.raw.socket?.remoteAddress }, trustedOf(request))

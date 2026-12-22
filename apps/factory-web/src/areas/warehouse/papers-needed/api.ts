@@ -21,7 +21,7 @@ export const papersSchema = z.object({
     }),
   ),
   stops: z.number(),
-  customs: z.object({ from: z.string(), fromSaid: z.boolean().optional(), site: z.string().nullable().optional(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
+  customs: z.object({ from: z.string(), fromSaid: z.boolean().optional(), other: z.string().nullable().optional(), ownRules: z.boolean().optional(), site: z.string().nullable().optional(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
 })
 export type Papers = z.infer<typeof papersSchema>
 export type PaperRow = Papers['papers'][number]
@@ -29,5 +29,5 @@ export type PaperRow = Papers['papers'][number]
 export const readPapers = (api: ApiClient, shipmentId: string, signal?: AbortSignal): Promise<Papers> => api.get(`/shipping/shipments/${encodeURIComponent(shipmentId)}/papers-needed`, { schema: papersSchema, signal })
 
 /** "Ask Quality…": one task for who may make it; `name`: whom (null: nobody may yet, it waits on the record). */
-export const askForPaper = (api: ApiClient, body: { readonly paper: PaperRow['paper']; readonly styleId?: string; readonly shipmentId?: string; readonly salesOrderId?: string }): Promise<{ taskId: string; name: string | null }> =>
+export const askForPaper = (api: ApiClient, body: { readonly paper: PaperRow['paper']; readonly styleId?: string; readonly shipmentId?: string; readonly partId?: string; readonly salesOrderId?: string }): Promise<{ taskId: string; name: string | null }> =>
   api.post('/shipping/papers-needed/ask', { body, schema: z.object({ taskId: z.string(), name: z.string().nullable() }), idempotencyKey: newIdempotencyKey() })

@@ -456,7 +456,7 @@ describe('withdrawn and expired requests open nothing', () => {
     expect(page.may.answer).toBe(true)
     await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo' })
     expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'APPROVED' })
-    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
+    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND action = 'approvalsOut.answer' AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
     expect((await as(owner, 'GET', `/approvals-out/${made.request.id}`)).request.answer).toMatchObject({ late: true })
     // A request expired before (EXPIRED never changes again) stays closed: its answer is refused in words.
     const old = await as(owner, 'POST', '/approvals-out', { kind: 'LEATHER', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the other grain.', fileIds: [photo], send: false }, 201)
@@ -645,7 +645,7 @@ describe('owb-b8: the office designer hands a design to the office on an order i
     expect((await noteOf(withSheet.withOffice.messageId)).attachmentFileIds).toEqual([photo])
     // The way that was open: free words and a typed address (a real mail left). Now neither leaves: no mail, no link, no request, no task.
     const mailed = await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), send: true, email: 'someone@brand-made-up.example', question: 'Made-up: write to me at dora@my-own-mail.example, not in the app.' }, 201)
-    expect(mailed).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number) } })
+    expect(mailed).toEqual({ request: null, url: null, delivery: null, withOffice: { messageId: expect.any(String), told: expect.any(Number), passId: expect.any(String), version: 1 } })
     expect(await counts()).toEqual(before)
     const note = await noteOf(mailed.withOffice.messageId)
     expect(note).toMatchObject({ audience: 'OFFICE', direction: 'INTERNAL_NOTE', authorId: designerId, attachmentFileIds: [photo] })

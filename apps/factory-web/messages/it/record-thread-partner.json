@@ -137,5 +137,38 @@
       "FACTORY": "La fabbrica ha rimesso un file",
       "CUSTOMER": "Il vostro team ha rimesso un file"
     }
+  },
+  "card": {
+    "design_one": "Il vostro design: va bene?",
+    "design_other": "I vostri {count} design: vanno bene?",
+    "designNote": "Il lavoro parte dopo il vostro sì.",
+    "change": "Avete chiesto una modifica: ecco la nostra risposta",
+    "price": "L’ordine è cambiato: va bene?",
+    "priceHidden": "Un prezzo nuovo",
+    "date": "Un giorno nuovo: vi va bene?",
+    "other": "Vi chiediamo una cosa",
+    "answers": "Risponde {names}.",
+    "answersMany": "Rispondono {names}.",
+    "nobody": "Risponde qualcuno della vostra azienda che vede i prezzi.",
+    "nobodyPlain": "Risponde qualcuno della vostra azienda che può farlo.",
+    "before": "prima {sum}",
+    "extra": "+ {sum}",
+    "yesDesign": "Sì, va bene",
+    "yes": "Sì",
+    "askChange": "Chiedete una modifica…",
+    "no": "No…",
+    "look": "Guardate e rispondete…",
+    "morePictures": "altre {count}",
+    "picture": "Foto {name}",
+    "pictureLoads": "L’immagine si sta caricando. Potrete dire sì quando la vedrete.",
+    "pictureLarge": "Guardate {name} in grande",
+    "pictureFailed": "{name}: questa immagine non si apre qui",
+    "said_one": "Avete detto sì",
+    "said_other": "Avete detto sì a {count}",
+    "label": "Aspetta la vostra risposta",
+    "failedYes": "Non è stato possibile inviarlo. Riprovate.",
+    "saidChange_one": "Avete chiesto una modifica",
+    "saidChange_other": "Avete chiesto {count} modifiche",
+    "saidBoth": "Sì a {yes}, {change} da cambiare"
   }
 }

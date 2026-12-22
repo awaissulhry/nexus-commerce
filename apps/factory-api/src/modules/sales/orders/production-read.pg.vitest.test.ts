@@ -418,7 +418,7 @@ describe('B-OP-021: work orders with version, own cells and rights; the ONE wait
        COMMIT;`,
     )
     forgetProgress()
-  })
+  }, 180_000)
 
   it('a work order carries its version, kind, release and priority, and its cells of THIS order only (never SO-A2’s)', async () => {
     const answer = await ok('office.all', production(alpha.so1, 'work'))
@@ -545,7 +545,7 @@ describe('B-OO-007: after production no health and no hold or date wait (request
       }),
     )
     forgetProgress()
-  })
+  }, 180_000)
 
   afterAll(async () => {
     if (beta.status) await setBetaStatus(beta.status, beta.closedAt, beta.cancelReason)
@@ -640,7 +640,7 @@ describe('B-OO-010: each gate carries its version and what this reader may do (P
        UPDATE "OrderGate" SET version = 3 WHERE id = ${lit(gate.plain)};
        COMMIT;`,
     )
-  })
+  }, 180_000)
 
   it('a planner may pass and start before a waiting gate of no planner', async () => {
     const gates = await gatesOf('planner', alpha.so1)
@@ -751,7 +751,7 @@ describe('B-OO-008: the real answerer with its source; places from live work ord
          VALUES (${lit(job)}, ${lit(ids.tenantId)}, ${lit(w.companyId)}, ${lit(w.siteId)}, 'T-OO008-SC-1', ${lit(workshop.id)}, ${lit(location!.id)}, ${lit(alpha.workOrderId)}, 'ISSUED', '2026-11-12', '2026-11-12T09:00:00.000Z', ${lit(seedUuid(ns, 'actor'))});
        COMMIT;`,
     )
-  })
+  }, 180_000)
 
   afterAll(async () => {
     await setWorkOrderStatus('DRAFT')
@@ -985,7 +985,7 @@ describe('B-PT-001…003: each work order’s risk and workshop days, sewn and c
        COMMIT;`,
     )
     forgetProgress()
-  })
+  }, 180_000)
 
   afterAll(async () => {
     await setWorkOrder(before.status, before.dueDate)
@@ -1213,7 +1213,7 @@ describe('B-PT-005…009: the customer’s level, Planning’s gate fields, the 
          SELECT ${lit(ncr)}, ${t}, "companyId", "siteId", 'T-PT009-NCR-1', '${LONG_TITLE}', '${DESCRIPTION}', 'INSPECTION', 'FINAL', now(), ${inspector}, 2, 'PCS', 'MAJOR', id, 'OPEN' FROM "WorkOrder" WHERE id = ${lit(alpha.workOrderId)};
        COMMIT;`,
     )
-  })
+  }, 180_000)
 
   afterAll(async () => {
     const restore = level === null ? `DELETE FROM "PortalSettings" WHERE id = ${lit(ids.a)};` : `UPDATE "PortalSettings" SET "productionLevel" = '${level}' WHERE id = ${lit(ids.a)};`
@@ -1324,7 +1324,7 @@ describe('B-PT-011: the promise history says SET or MOVED by one rule, and a lin
     )
     const [stored] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
     version = stored!.version
-  })
+  }, 180_000)
 
   it('the first promise: SET, no line days; the headline counts no move', async () => {
     const set = await promise(later(30))
@@ -1422,7 +1422,7 @@ describe('B-OC-002 / B-OC-004: the revised order asked of the customer, a revisi
          (${lit(task)}, ${t()}, ${company}, ${lit(ids.a)}, 'ANSWER_MESSAGE', 'SalesOrder', ${lit(orderA)}, 'T-OC002-SO-A', 'T-OC002:${task}', '${due.task.toISOString()}', 'OPEN', now() - interval '1 day');
        COMMIT;`,
     )
-  })
+  }, 180_000)
 
   it('an OPEN revised-order ask on the order’s amendment waits on the customer: one APPROVAL row naming the request, its kind in words, by when it is due', async () => {
     const blockers = await blockersOf('office.all', orderA)

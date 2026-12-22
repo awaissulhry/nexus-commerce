@@ -10,7 +10,7 @@ import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix, usesPart } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
+import { navAddresses, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { actsFor, GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
 import { NewBrand } from '../../sales/customers/new-brand/NewBrand'
 import { BankWindow, type BankOf } from '../new-company/BankWindow'
@@ -28,7 +28,7 @@ import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
 import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
 import { fillIn, switchPackages, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type OverviewViewModel, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
 import { overviewReads } from './reads'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { PartsWindow } from '../parts/PartsWindow'
@@ -42,10 +42,10 @@ import { FillWindow } from './view/FillWindow'
 const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])
 const CHECKING: Read<never> = { state: 'checking' }
 /** What this page keeps of its reads: the points' facts and the cards' (the same reads, once). */
-type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>> }
+type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>>; readonly phones: OverviewFacts['phones'] }
 type FactName = ReadName | 'more'
 const RIGHTS: Readonly<Record<FactName, string | null>> = { ...READ_RIGHTS, more: null }
-const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, more: CHECKING }
+const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, phones: CHECKING, more: CHECKING }
 /** What went wrong and stands on a card already is not said a second time. */
 const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { integrationFailing: 'connections', mailDomain: 'connections', tabletUnseen: 'floor' }
 
@@ -123,7 +123,7 @@ export function AdminOverview() {
   // ---- the cards: which this person may change something on, each from the facts
   const context = useMemo<CardContext>(() => {
     const can = (right: string) => held.has(right)
-    return { can, prefix, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: readAt }
+    return { can, prefix, opens: navAddresses(officeNavFor(can, OFFICE_NAV)), locale, now: readAt }
   }, [held, prefix, locale, readAt])
   const shown = useMemo(() => new Set(cardsFor(context.can)), [context])
   // The rules that are not the usual ones, beside the settings they stand on (the company's, and the site's of the top bar or the first one).

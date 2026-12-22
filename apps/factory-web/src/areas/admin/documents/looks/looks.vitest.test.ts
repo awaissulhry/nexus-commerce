@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -21,23 +22,32 @@ import { drawnSize, svgProportions } from './pictures'
  * account as typed, an SVG's size, the calls, and every design case of the page and the designer in both languages with no key left.
  */
 const page = { inUse: [look(4), look(2, { scope: 'CUSTOMER', party: RACING, papers: ['INVOICE'], design: { ...readyDesign('CLEAR'), letters: 'BOOK' } })], drafts: [], asBefore: [] }
+const START = { CLEAR: readyDesign('CLEAR'), BAND: readyDesign('BAND'), LETTER: readyDesign('LETTER') }
 const { design: _design, ...draft } = look(5, { usedAt: null, papers: [], dresses: [] })
 const t = (key: string, params?: Record<string, string | number>): string => (params ? `${key}:${Object.values(params).join(',')}` : key)
 
 describe('the three cards', () => {
   it('the one everybody has shows as it is in use, its colour too; the others as they start', () => {
     const green = { ...readyDesign('BAND'), colour: '#0b6e69' }
-    const cards = cardsOf({ inUse: [look(4, { design: green }), page.inUse[1]!] })
+    const cards = cardsOf({ inUse: [look(4, { design: green }), page.inUse[1]!], ready: START })
     expect(cards.map((card) => [card.ready, card.inUse?.revision ?? null])).toEqual([['CLEAR', null], ['BAND', 4], ['LETTER', null]])
     expect(cards[1]!.design.colour).toBe('#0b6e69')
   })
   it('a look of one’s own in use for everybody has a card before the three; a customer’s own has none', () => {
     const mine = { ...readyDesign('BAND'), letters: 'BOOK' as const }
-    const cards = cardsOf({ inUse: [look(6, { design: mine }), page.inUse[1]!] })
+    const cards = cardsOf({ inUse: [look(6, { design: mine }), page.inUse[1]!], ready: START })
     expect(cards.map((card) => [card.ready, card.inUse?.revision ?? null])).toEqual([[null, 6], ['CLEAR', null], ['BAND', null], ['LETTER', null]])
     // On some papers alone it is drawn on one of them; the ready one the others wear is in use too.
-    const some = cardsOf({ inUse: [look(6, { design: mine, papers: ['QUOTE', 'DDT'] }), look(4, { papers: ['INVOICE'] })] })
+    const some = cardsOf({ inUse: [look(6, { design: mine, papers: ['QUOTE', 'DDT'] }), look(4, { papers: ['INVOICE'] })], ready: START })
     expect(some.map((card) => [card.ready, card.inUse?.revision ?? null, card.paper])).toEqual([[null, 6, 'QUOTE'], ['CLEAR', 4, 'INVOICE'], ['BAND', null, 'INVOICE'], ['LETTER', null, 'INVOICE']])
+  })
+})
+
+describe('a ready look that is not in use', () => {
+  it('is shown as one press would use it: with the words these papers say today, not bare', () => {
+    const said = { ...readyDesign('LETTER'), colour: '#0b6e69' }
+    const cards = cardsOf({ inUse: [look(4)], ready: { ...START, LETTER: said } })
+    expect(cards.find((card) => card.ready === 'LETTER')).toMatchObject({ inUse: null, design: said })
   })
 })
 
@@ -138,6 +148,18 @@ describe('the calls', () => {
   it('the PDFs are plain addresses through /api', () => {
     expect(samplePdfHref('l1', 'DDT', 'it')).toBe('/api/documents/looks/l1/preview?paper=DDT&language=it')
     expect(invoicePdfHref('i1', 'l1', 'en')).toBe('/api/invoicing/invoices/i1/paper-preview?lookId=l1&language=en')
+  })
+})
+
+describe('"Use this look"', () => {
+  it('its foot keeps Cancel and Use it beside each other, whatever the way back says', () => {
+    // A window is drawn into the page's end, not by the server: what holds the two is read from its source, how wide they stand in the browser.
+    const foot = readFileSync(new URL('./designer/view/UseDialog.tsx', import.meta.url), 'utf8').match(/<span className="fw-lkd-go">([\s\S]*?)<\/span>/)?.[1] ?? ''
+    expect(foot.match(/<Button/g)).toHaveLength(2)
+    expect(foot).toMatch(/t\('cancel'\)[\s\S]*t\('useIt\.go'\)/)
+    const css = readFileSync(new URL('./designer/designer.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-lkd-back \{\s*flex: 1 1 0;\s*min-width: 0;/)
+    expect(css).toMatch(/\.fw-lkd-go \{\s*flex: none;/)
   })
 })
 

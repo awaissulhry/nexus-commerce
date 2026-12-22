@@ -8,6 +8,7 @@ import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord 
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { opensCallFiles } from './call-files'
 import { LIVE_FILE_STATUS } from './live' // s3-files (N11)
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
 import { actorOf, type RequestContext } from '../../core/context'
@@ -22,6 +23,7 @@ import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on 
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
+import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
 import {
@@ -66,6 +68,7 @@ import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order f
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
+import { namesOutside } from './chat-names'
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
@@ -86,7 +89,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
  *              Floor, portal and link callers presign as their tenant's system context: the gateway calls for office
  *              and system callers only
  *   delete     refused while on legal hold or before the retention date (the state machine's guard, the database's
- *              trigger) → DELETED, then the object is removed from the store
+ *              trigger) → DELETED, then the file, its stripped copy and its small preview are removed from the store (gone.ts)
  *   share      files.setVisibility; retention and legal hold: files.setRetention (the date only moves later)
  *   generated  storeGeneratedFile: bytes the API made itself (a rendered document) are written to the store first,
  *              then recorded AVAILABLE in one command (the module that made them names it and checked its permission)
@@ -261,6 +264,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   }
   // B-TH-029: and its record's own scope (the same 404: a file of a record out of reach is as unknown as a wrong id).
   if (office && !throughModule && !(await officeReachesRecord(caller, row))) throw new NotFoundError('File not found.')
+  // The photos and voice notes of a closed call for a person who is hurt: safety and the caller only (the same 404).
+  if (!(await opensCallFiles(caller, context, row))) throw new NotFoundError('File not found.')
   // owr-s1-2 (D2 a): a chat group's file outside the office only for the group's people and the customer's buyer (the same 404).
   if (!office && !(await outsideReachesGroupFile(caller, row))) throw new NotFoundError('File not found.')
   // s2-draft-files: a draft's file outside the office only for who reads that draft (the same 404).
@@ -275,10 +280,10 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   return asOutsideNames(caller, context, row)
 }
 
-/** Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand, for a reader outside the office: its plain name. */
+/** Session 5 N23 (the brand wall): a file a floor person or the office sent in a chat with the brand, for a reader outside the office: its plain name (./chat-names.ts). */
 async function asOutsideNames(caller: CommandCaller, context: RequestContext, row: Row): Promise<Row> {
   if (outsidePartyOf(context) === null) return row
-  return (await caller.withClient((client) => plainFloorNames(client, [row])))[0]!
+  return (await namesOutside(caller, [row]))[0]!
 }
 
 // ---- B-CP-014 (customer page plan, the money wall D6, L1, L6; review B1): the priced-file lock ------------------------------
@@ -971,10 +976,10 @@ export function systemCallerOf(request: FastifyRequest): (tenantId: string) => C
 }
 
 /** A presigned GET for a file the caller may see (A1 §3.6: 60 seconds, always an attachment). */
-export async function downloadFile(runtime: FilesRuntime, callers: Callers, fileId: string, path: UploadPath = {}) {
+export async function downloadFile(runtime: FilesRuntime, callers: Callers, fileId: string, path: UploadPath & { /** A module that shows what was taken back to the office opens it (its own page, its own right). */ readonly takenBack?: boolean } = {}) {
   const context = contextOf(callers.caller)
   const row = await readVisible(callers.caller, fileId, path)
-  if (row.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`)
+  if (row.status !== 'AVAILABLE' && !(path.takenBack && row.status === 'REMOVED' && context.audience === 'office')) throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`)
   // B-TH-083: a measurement sheet's opening is recorded (who, when, how).
   await recordSheetOpening(callers.caller, row, 'download')
   const storeCaller = context.audience === 'office' ? callers.caller : callers.system(tenantOf(context))
@@ -1007,6 +1012,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   if (readsThroughModule(record.recordType)) return []
   // B-TH-029: an office list asks the record's own scope first (a record out of reach lists nothing).
   if (!(await officeReachesRecord(caller, record))) return []
+  // A closed call for a person who is hurt: its files are for safety and the caller (else nothing).
+  if (!(await opensCallFiles(caller, context, record))) return []
   // owr-s1-2 (D2 a): a chat group's files outside the office only for the group's people and the customer's buyer (else nothing).
   if (!(await outsideReachesGroupFile(caller, record))) return []
   // s2-draft-files: a draft's files outside the office only for who reads that draft (else nothing).
@@ -1032,9 +1039,12 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
   // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
   const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
-  const open = listed.filter((row) => !walled.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
-  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
-  const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
+  // A customer's message in its ten seconds: its files are not the office's yet (they may still be taken back).
+  const unsent = context.audience === 'office' && listed.some((row) => row.visibility.includes('PARTNER')) ? await caller.withClient((client) => client.chatWait.findMany({ where: { recordType: record.recordType, recordId: record.recordId, fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { attachmentFileIds: true } })) : []
+  const waits = new Set(unsent.flatMap((row) => row.attachmentFileIds))
+  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
+  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name; what the office sent in the chat too.
+  const rows = outsidePartyOf(context) === null ? open : await namesOutside(caller, open)
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
   const opens = !rows.some(isMeasurementSheet) || (await opensMeasurementSheets(caller, { ...record, companyId: rows[0]?.companyId ?? null }))
   // B-CP-014: a reader who does not see prices sees a record's priced files locked (counted, never named, no checksum).
@@ -1067,7 +1077,7 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
   })
 }
 
-/** files.delete: refused while retained or on legal hold; then the object is removed from the store (best effort). */
+/** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */
 export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { version?: number | undefined; reason?: string | undefined }, idempotencyKey?: string) {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
@@ -1089,12 +1099,7 @@ export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, f
       return viewOf(row)
     },
   )
-  try {
-    await runtime.storage.remove(caller, before.storeAccountId, { key: before.storageKey, legalHold: before.legalHold, retainUntil: before.retainUntil }, runtime.clock.now())
-  } catch {
-    // The row is DELETED: the file is gone for every caller. An object left behind is invisible, and removed again by
-    // a later sweep; the gateway's ledger row records the failure.
-  }
+  await removeContent(runtime, caller, [fileId])
   return result
 }
 

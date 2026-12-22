@@ -294,7 +294,7 @@ const RENEW_COALESCE_MS = 10 * 60_000
  * in the last 10 minutes → a new claim link to the same address, mailed (FAKE locally). The outcome code is only logged.
  */
 export async function renewClaimLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

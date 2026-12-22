@@ -73,7 +73,7 @@ export type DepositRequestStatus = (typeof DEPOSIT_REQUEST_STATUSES)[number]
 // F-OM-103 (M3-B9): + CAPARRA_PENITENZIALE, the kind the DB stores (db/sales.prisma DepositKind): an order that carries one parses.
 export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA', 'CAPARRA_PENITENZIALE'] as const
 export const LINK_STATES = ['LIVE', 'REVOKED', 'USED_UP', 'EXPIRED'] as const
-export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close', 'openAgain'] as const
+export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close'] as const
 export type OrderAction = (typeof ORDER_ACTIONS)[number]
 /** B-W2a-30: the record's daily actions (factory-domain sales/orders/daily DAILY_ORDER_ACTIONS). */
 export const DAILY_ORDER_ACTIONS = ['amend', 'closeLines', 'reopenLines', 'copyAsQuote'] as const
@@ -578,6 +578,8 @@ export const orderLineSchema = z.object({
   // owr-s2-f3c (F3b's web read): the line has a mockup (an available ARTWORK file of the line or its quote line) — a yes / no for office
   // readers only (the order read's lines[].hasMockup); absent: an older read (no row says "no mockup" then).
   hasMockup: z.boolean().optional(),
+  /** Something of the line must be drawn (no product yet, or the customer's own design that is not finished). */
+  mustBeDrawn: z.boolean().optional(),
   // F-OL-01: a charge line's kind (DEVELOPMENT, SAMPLE, TOOLING; not money) for the Lines tab's Charges block; absent: not read.
   feeKind: z.string().nullable().optional(),
   // owr-s2-16b: the line's material (owr-s2-2: its chosen MATERIAL option, id + name; null: not decided yet) and — for price holders only
@@ -880,11 +882,6 @@ export async function markReady(api: ApiClient, id: string, body: { version: num
   return (await api.post(`${orderPath(id)}/ready`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
 }
 
-
-/** A closed order opened again, with why (from then on a person closes it). */
-export async function openOrderAgain(api: ApiClient, id: string, body: { version: number; reason: string }): Promise<Order> {
-  return (await api.post(`${orderPath(id)}/open-again`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
-}
 
 export async function closeOrder(api: ApiClient, id: string, body: { version: number; reason?: string | null }): Promise<Order> {
   return (await api.post(`${orderPath(id)}/close`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order

@@ -4,7 +4,9 @@ import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { serverClock } from '../../../core/time'
+import { zoneOf } from '../ddt/store'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
@@ -12,6 +14,7 @@ import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatus, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
+import { withdrawCreditAsk } from '../../sales/credit/check'
 import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
@@ -23,6 +26,7 @@ import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { draftLabelsDue, settleBoxes } from '../cartons/store'
+import { movedLabelsDue, sameKept } from '../mark-values/store'
 import { lockCells, mayShipUnreleased, releaseCap, releasedOnLines, tenantOf, type ReleaseCap } from '../cells'
 import { leavingFrom } from '../customs/facts'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
@@ -46,6 +50,22 @@ import { shipToOfDelivery } from '../deliver-to'
  */
 
 // ---- reading ------------------------------------------------------------------------------------------------------
+
+/** Each time a leaving was taken back, with the day it had left and why: the page's history says it, the shipment itself shows nothing of it any more. */
+async function cameBackOf(db: CommandTx, shipmentId: string): Promise<{ at: string; leftAt: string | null; reason: string | null }[]> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, action: 'shipping.shipUndone' }, select: { at: true, before: true, reason: true }, orderBy: { at: 'desc' }, take: 20 })
+  return rows.map((row) => ({ at: toUtcIso(row.at), leftAt: (row.before as { shippedAt?: string | null } | null)?.shippedAt ?? null, reason: row.reason }))
+}
+
+/** The day a note says, when that is not today at the site; null: it says today. */
+function otherDay(noted: Date, zone: string | null): string | null {
+  const date = noted.toISOString().slice(0, 10)
+  return date === businessDate(serverClock.now(), zone || BUSINESS_TIME_ZONE) ? null : date
+}
+async function noteDayOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'siteId'>): Promise<string | null> {
+  const live = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
+  return live ? otherDay(live.documentDate, await zoneOf(db, shipment.siteId)) : null
+}
 
 /** The office's shipment record: header, order, party and contents (inside a command or in a scoped client). */
 export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
@@ -72,6 +92,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     typedTrackingNumbers: await typedNumbersOf(db, shipment.id),
     leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
+    noteDay: shipment.status === 'PACKED' ? await noteDayOf(db, shipment) : null,
+    cameBack: await cameBackOf(db, shipment.id),
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
@@ -209,7 +231,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         expectedDeliveryAt: true,
         lines: { select: { quantity: true } },
         parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, trackingUrl: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
-        ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true }, take: 1 },
+        ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }], take: 1 },
+        site: { select: { timezone: true } },
       },
     }),
   )
@@ -281,6 +304,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
       ddtRequired: row.ddtRequired,
       invoiceTravels: billed.has(row.id),
+      noteDay: row.status === 'PACKED' && row.ddts[0] ? otherDay(row.ddts[0].documentDate, row.site.timezone) : null,
       package: row.package ? { id: row.package.id, seq: row.package.customerSeq } : null,
       packedAt: at(row.packedAt),
       shippedAt: at(row.shippedAt),
@@ -814,7 +838,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
     }
     const before = { shipToAddressId: current.shipToAddressId, transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, internalNote: current.internalNote, ...(body.transportMode !== undefined ? { transportMode: modeBefore } : {}) }
     await tools.tx.shipment.update({ where: { id: current.id }, data, select: { id: true } })
-    if (body.shipToAddressId) await draftLabelsDue(tools.tx, { shipmentId: current.id }) // the label says where it goes
+    if (shipTo && !sameKept(current.shipTo, shipTo)) await movedLabelsDue(tools.tx, { id: current.id }, 'SHIP_TO') // the label says where it goes
     const after = (await readShipment(tools.tx, current.id))!
     tools.audit({
       recordType: 'Shipment',
@@ -859,6 +883,8 @@ export async function cancelInCommand(tools: CommandTools, shipmentId: string, r
   await tools.tx.shipment.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason }, select: { id: true } })
   tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: 'CANCELLED', unpackedSerials: serials.map((serial) => serial.serial) }, reason })
   tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: 'CANCELLED', partyId: current.partyId /* B-SA-004 */ } })
+  // Nobody has to say yes to goods that do not go.
+  await withdrawCreditAsk(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: current.id, partyIds: [current.partyId] }, 'The shipment is cancelled.')
   changed(tools, current, 'CANCELLED', 'status')
   return current
 }

@@ -21,6 +21,7 @@ import { orderTermsSource } from '../terms'
 import { draftPlanOf, vatFor } from './draft'
 import { changeFeeLinesFor } from './fees'
 import { lockInvoicing } from './locks'
+import { depositInvoicesFirst } from '../../payments/deposit-invoice'
 import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf } from './store'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
 import { priceHoldsInvoice, refusePriceHolds } from '../../sales/order-price/may-invoice'
@@ -57,6 +58,8 @@ import { citableOnInvoice } from '@nexus/factory-domain/shipping/elsewhere'
  * (ddtRequired false) is a TD01 as before. UNVERIFIED (GATE-ACCOUNTANT, plan §7): how the invoice names a paper DDT.
  */
 
+/** The history's row of an invoice made from one shipment: its `after.shipment` is the shipment's number. */
+const FROM_SHIPMENT_ACTION = 'invoices.fromShipment'
 const LIVE = ['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED'] as const
 /** owb- (S3 ss1): straight to the customer (no leg through our warehouse), or its leg sent on. */
 const SENT_ON_OR_STRAIGHT: Prisma.ShipmentWhereInput = { OR: [{ warehouseLeg: { is: null } }, { warehouseLeg: { is: { forwardedAt: { not: null } } } }] }
@@ -144,10 +147,37 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
   return notInvoiced(placed.shipped, placed.invoiced).filter((row) => asked.has(row.ddtId))
 }
 
-/** Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never). */
+/**
+ * Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never).
+ * An invoice line names no shipment, and placing it by who left first (leftWithoutDdt) is right for a sum, not for one shipment: the box of
+ * Tuesday would lend its invoice to the box of Monday. So: the shipment its invoice was made from, as the history of the invoice says; an
+ * invoice made another way stands for every shipment of the same order line and size. So does one that bills more of a line and size than its
+ * own shipment carried: the rest is somebody else's garments, and nobody can say whose.
+ */
 export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly string[]): Promise<Set<string>> {
   const own = shipmentIds.length === 0 ? [] : await shipmentsWithoutDdt(db, { id: { in: [...shipmentIds] } })
-  return own.length === 0 ? new Set() : new Set((await leftWithoutDdt(db, own)).filter((row) => row.invoices.length > 0).map((row) => row.ddtId))
+  if (own.length === 0) return new Set()
+  const lineIds = [...new Set(own.flatMap((shipment) => shipment.lines.map((line) => line.salesOrderLineId)))]
+  const billed = await db.invoiceLine.findMany({
+    where: { ddtId: null, kind: 'GOODS', milestoneId: null, salesOrderLineId: { in: lineIds }, size: { not: null }, invoice: { docType: { in: ['TD01', 'TD24'] } } },
+    select: { invoiceId: true, salesOrderLineId: true, size: true, quantity: true },
+  })
+  if (billed.length === 0) return new Set()
+  const made = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...new Set(billed.map((line) => line.invoiceId))] }, action: FROM_SHIPMENT_ACTION }, select: { recordId: true, after: true } })
+  const madeFrom = new Map(made.map((row) => [row.recordId, (row.after as { shipment?: string } | null)?.shipment ?? null]))
+  // What each shipment an invoice was made from carried, and what the invoice bills, of each order line and size.
+  const sources = [...new Set([...madeFrom.values()].filter((number) => number !== null))]
+  const carried = new Map((sources.length === 0 ? [] : await shipmentsWithoutDdt(db, { number: { in: sources }, companyId: { in: [...new Set(own.map((shipment) => shipment.companyId))] } })).map((shipment) => [shipment.number, shipment]))
+  const same = (a: { salesOrderLineId: string | null; size: string | null }, b: { salesOrderLineId: string | null; size: string | null }): boolean => a.salesOrderLineId === b.salesOrderLineId && a.size === b.size
+  const billsMore = (line: (typeof billed)[number], from: string): boolean => {
+    const held = (carried.get(from)?.lines ?? []).filter((row) => same(row, line)).reduce((sum, row) => sum + row.quantity, 0)
+    return billed.filter((row) => row.invoiceId === line.invoiceId && same(row, line)).reduce((sum, row) => sum.plus(row.quantity.toString()), new Dec(0)).greaterThan(held)
+  }
+  const bills = (line: (typeof billed)[number], shipment: ShipmentRow): boolean => {
+    const from = madeFrom.get(line.invoiceId) ?? null
+    return (from === null || from === shipment.number || billsMore(line, from)) && shipment.lines.some((held) => held.salesOrderLineId === line.salesOrderLineId && held.size === line.size)
+  }
+  return new Set(own.filter((shipment) => billed.some((line) => bills(line, shipment))).map((shipment) => shipment.id))
 }
 export const billedWithoutDdt = async (db: Reader, shipmentId: string): Promise<boolean> => (await billedOfWithoutDdt(db, [shipmentId])).has(shipmentId)
 
@@ -344,6 +374,8 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   const goodsTotals = computeInvoiceTotals(goods.lines.map((line) => line.core), 'NET', currency)
   const goodsNet = new Map<string, number>()
   goods.lines.forEach((line, index) => goodsNet.set(treatmentKey(line.core.vat), (goodsNet.get(treatmentKey(line.core.vat)) ?? 0) + goodsTotals.lines[index]!.netAmount))
+  // Deposit money that still waits for its own invoice gets it first: this one takes it off.
+  await depositInvoicesFirst(tools, scope, orderIds)
   const deposits = await depositInvoicesOf(tx, { orderIds }, { deductions: 'all', except: null })
   const deductions = planDeductions(deposits.filter((deposit) => deposit.companyId === scope.companyId), goodsNet, currency)
 
@@ -379,7 +411,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
     lines,
   )
   tools.audit({
-    action: 'invoices.fromShipment',
+    action: FROM_SHIPMENT_ACTION,
     recordType: 'Invoice',
     recordId: id,
     companyId: scope.companyId,

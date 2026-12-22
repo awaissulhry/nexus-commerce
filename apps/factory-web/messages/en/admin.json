@@ -223,8 +223,7 @@
     "yes": "Allowed",
     "no": "Not allowed"
   },
-  "overview": {
-  },
+  "overview": {},
   "status": {
     "ACTIVE": "Active",
     "ARCHIVED": "Archived"
@@ -754,7 +753,10 @@
       "languageOn": "{language} is switched on for {site}",
       "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
       "languageLetter": "Open the letter…",
-      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language."
+      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language.",
+      "sameName": "A staff record is called {name} too",
+      "sameNameBody": "It has no floor sign-in, so it is most likely the same person. Until the two are joined, “Leaves…” on that record does not stop this badge.",
+      "join": "Join the two"
     },
     "bulk": {
       "suspend_one": "Suspend {count}",
@@ -990,8 +992,10 @@
       },
       "lost": {
         "title": "Mark {name}'s badge lost?",
-        "body": "The badge and the PIN stop at once, and every tablet signs them out. Issue a new badge when they need it: it is a new PIN too.",
-        "go": "Mark lost"
+        "body": "The badge and the PIN stop at once, and every tablet signs them out. How do they work on?",
+        "go": "Only stop it for now",
+        "badge": "Print a new badge",
+        "pin": "No printer here: tell them a PIN"
       },
       "deactivate": {
         "title": "Deactivate {name}?",
@@ -1381,12 +1385,12 @@
     "editTitle": "Printer {code}",
     "tableLabel": "Printers",
     "col": {
-      "relay": "Relay",
+      "relay": "Connection",
       "size": "Label size"
     },
     "kind": {
-      "LABEL_ZPL": "Labels (ZPL)",
-      "A4_PDF": "A4 (PDF)"
+      "LABEL_ZPL": "Labels",
+      "A4_PDF": "Paper, A4"
     },
     "status": {
       "ACTIVE": "Active",
@@ -1394,23 +1398,30 @@
       "ARCHIVED": "Archived"
     },
     "relay": {
-      "FAKE": "Test relay (prints nothing)"
+      "FAKE": "Practice (prints nothing)"
     },
     "empty": {
       "title": "No printers",
-      "body": "Labels print from the browser as PDF until one is added."
+      "body": "Without a label printer each piece asks for a reason at the final check. Other labels open as a PDF."
     },
     "form": {
       "code": "Use up to 24 capital letters, digits or hyphens.",
       "codeHint": "Unique on the site; it cannot change later.",
       "kindFixed": "A printer's kind never changes.",
-      "relayHint": "Only the test relay serves this environment until the Owner picks a print relay.",
-      "target": "Where the relay reaches it",
-      "targetHint": "Its network address or queue name, as the relay knows it.",
+      "prints": "What it prints",
+      "new": {
+        "LABEL_ZPL": "Label printer {n}",
+        "A4_PDF": "Office printer {n}"
+      },
+      "practice": "For now this is practice: the labels are written down, and nothing comes out of the printer.",
+      "technician": "For the technician",
+      "target": "Address of the printer",
+      "targetHint": "Its network address or its name on the network. Empty: its code.",
       "width": "Label width",
+      "sizeHint": "The size of one label on its roll.",
       "height": "Label height",
       "dpi": "Pick 203, 300 or 600 dpi.",
-      "dpiLabel": "Resolution",
+      "dpiLabel": "Dots per inch",
       "statusHint": "Paused: jobs wait. Archived: for good."
     },
     "done": {
@@ -1977,6 +1988,7 @@
     "receivables_statements_send": "E-mail a customer its statement of account",
     "receivables_settings_manage": "Change the reminder ladder and the late-payment rule",
     "receivables_reminders_switch": "Switch a company's payment reminders on or off",
+    "receivables_differences_limit": "Say up to how much a small difference in a payment may be closed (never above 50.00)",
     "receivables_riba_manage": "Prepare Ri.Ba. batches, make their CBI file and record each instalment paid or unpaid",
     "receivables_collections_switch": "Switch a company's Ri.Ba. and its payment received notices to customers on or off",
     "receivables_reminders_trust": "Set the reminder level up to which a customer's reminders go without a person",

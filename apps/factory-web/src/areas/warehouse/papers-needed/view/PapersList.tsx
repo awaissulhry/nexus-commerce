@@ -32,12 +32,31 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
           </Button>
         </div>
       ) : null}
+      {customs.other ? (
+        <div className="fw-pnd-row is-customs">
+          <MapPin size={16} aria-hidden />
+          <span className="fw-pnd-main">
+            <strong>{t('site.other', { site: customs.site ?? '', from: countryName(customs.from, locale), other: countryName(customs.other, locale) })}</strong>
+            <small>{t('site.otherTaken', { from: countryName(customs.from, locale) })}</small>
+          </span>
+        </div>
+      ) : null}
+      {customs.to === null ? (
+        <div className="fw-pnd-row is-customs">
+          <Globe2 size={16} aria-hidden />
+          <span className="fw-pnd-main">
+            <strong>{t('customs.noCountry')}</strong>
+            <small>{t('customs.noCountryText')}</small>
+          </span>
+        </div>
+      ) : null}
       {customs.destination === 'EXPORT' ? (
         <div className="fw-pnd-row is-customs">
           <Globe2 size={16} aria-hidden />
           <span className="fw-pnd-main">
             <strong>{t('customs.way', { from: countryName(customs.from, locale), to: countryName(customs.to, locale) })}</strong>
             <small>{t(`customs.by.${customs.by}`)}</small>
+            {customs.ownRules ? <small>{t('customs.ownRules')}</small> : null}
           </span>
         </div>
       ) : null}

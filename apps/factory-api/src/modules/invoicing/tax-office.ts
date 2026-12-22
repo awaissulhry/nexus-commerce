@@ -10,3 +10,13 @@ export async function taxOfficeOf(db: Reader, companyId: string): Promise<'none'
   const only = accounts.length === 1 && accounts[0]!.status === 'ACTIVE' ? accounts[0]! : null
   return only === null ? 'none' : only.mode === 'LIVE' ? 'linked' : 'practice'
 }
+
+/** The history row of "It went another way" (work/tax-office.ts). */
+export const SENT_ELSEWHERE = 'invoices.sentElsewhere'
+
+/** Of these invoices, those a person said went another way (the newest word counts). */
+export async function sentElsewhere(db: Reader, invoiceIds: readonly string[]): Promise<Set<string>> {
+  const rows = invoiceIds.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...invoiceIds] }, action: SENT_ELSEWHERE }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
+  const last = new Map(rows.map((row) => [row.recordId, (row.after as { sent?: unknown } | null)?.sent === true]))
+  return new Set([...last].flatMap(([id, sent]) => (id && sent ? [id] : [])))
+}

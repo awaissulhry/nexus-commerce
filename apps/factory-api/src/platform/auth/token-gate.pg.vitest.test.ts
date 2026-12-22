@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { getHeapStatistics, setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { mintPortalToken } from '@nexus/factory-domain/auth/portal/token'
-import { carriesProof, readProof, setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
+import { carriesProof, readProof, setTokenProofKey, type TokenKind } from '@nexus/factory-domain/auth/token-proof'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { buildApp } from '../../core/app'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { useAbuseGuard } from '../abuse/guard'
 import { LINK_HEADER } from '../links/authenticator'
@@ -77,6 +79,11 @@ async function tablet(name: string): Promise<Browser> {
 const HOME = { office: '/auth/office/me', portal: '/portal/me', floor: '/floor/me' } as const
 type Kind = keyof typeof HOME
 const COOKIE: Readonly<Record<Kind, string>> = { office: SESSION_COOKIE, portal: PORTAL_COOKIE, floor: DEVICE_COOKIE }
+const PROOF: Readonly<Record<Kind, TokenKind>> = { office: 'office-session', portal: 'portal', floor: 'device' }
+
+/** A request of a browser from an address of its own, on any app over the harness's database. */
+const from = async (browser: Browser, remoteAddress: string, method: 'GET' | 'POST', url: string, payload?: object, app = h.app) =>
+  app.inject({ method, url, remoteAddress, headers: { cookie: [...browser.cookies].map(([name, value]) => `${name}=${value}`).join('; '), ...(method === 'POST' ? { 'x-csrf-token': browser.csrfToken! } : {}) }, ...(payload ? { payload } : {}) })
 
 const secret = (): string => randomBytes(32).toString('base64url')
 /** A request with a token nobody was ever given, from an address. */
@@ -98,6 +105,11 @@ const heapMb = (): number => {
 
 /** A new minute for the gate, whatever the tests before used up. */
 let gateTime = Date.now()
+/** As after a restart: nobody is remembered, and a new minute begins. */
+const restarted = (): void => {
+  ;(h.app.tokenGate as unknown as { right: Map<string, true> }).right.clear()
+  gateTime += 2 * TOKEN_GATE.windowMs
+}
 beforeEach(() => {
   gateTime += 2 * TOKEN_GATE.windowMs
   vi.spyOn(h.app.tokenGate as unknown as { now: () => number }, 'now').mockImplementation(() => gateTime)
@@ -178,28 +190,29 @@ describe('unknown tokens', () => {
       }
     }
 
-    // Looks: at most one or two scopes for each token that was let through, and none for the others.
-    const letThrough = TOKEN_GATE.all + TOKEN_GATE.devicesPerAddress
-    expect(answers.get(429)).toBe([...answers.values()].reduce((sum, n) => sum + n, 0) - letThrough)
+    // Looks: one scope for each token that was let through, and none for the others. A device is always let through.
+    const devices = 150 + 142
+    const letThrough = TOKEN_GATE.all + devices
+    expect(answers.get(429)).toBe(1_700 - TOKEN_GATE.all)
     expect([...answers.keys()].sort()).toEqual([401, 404, 429])
     expect(opened.mock.calls.length - rounds * own).toBeLessThanOrEqual(letThrough)
     expect(heapMb() - heap).toBeLessThan(40)
     // As before: within the same few milliseconds, with room for a slow machine.
     expect(honest.sort((x, y) => x - y)[Math.floor(honest.length / 2)]!).toBeLessThan(before * 3 + 50)
 
-    // The number for everybody is used up. A tablet from before has its own and works; a person from before waits, and is not signed out.
-    expect((await oldTablet.get(HOME.floor)).status).toBe(200)
-    const waits = await oldPerson.get(HOME.office)
-    expect(waits.status).toBe(429)
-    expect(Number(waits.response.headers['retry-after'])).toBeGreaterThan(0)
-    expect(oldPerson.cookies.has(SESSION_COOKIE)).toBe(true)
-    gateTime += TOKEN_GATE.windowMs
-    expect((await oldPerson.get(HOME.office)).status).toBe(200)
+    // The number for everybody is used up. A tablet from before works, also behind the busiest address. A person from before waits there,
+    // and is not signed out; behind a quiet one they do not wait.
+    expect((await from(oldTablet, '203.0.113.9', 'GET', HOME.floor)).statusCode).toBe(200)
+    const waits = await from(oldPerson, '198.51.100.1', 'GET', HOME.office)
+    expect(waits.statusCode).toBe(429)
+    expect(Number(waits.headers['retry-after'])).toBeGreaterThan(0)
+    expect(waits.headers['set-cookie']).toBeUndefined()
+    expect((await from(oldPerson, '192.0.2.77', 'GET', HOME.office)).statusCode).toBe(200)
   }, 180_000)
 
   it('a proof alone opens nothing: a token this server made, but never gave to anybody, is no session', async () => {
     const token = mintPortalToken('session', { tenantId: tenant.id, scopeId: world.partyId, userId: newId() })
-    expect(carriesProof(token.value)).toBe(true)
+    expect(carriesProof('portal', token.value)).toBe(true)
     const answer = await h.app.inject({ method: 'GET', url: HOME.portal, headers: { cookie: `${PORTAL_COOKIE}=${token.value}` } })
     expect(answer.statusCode).toBe(401)
   })
@@ -209,11 +222,11 @@ describe.each(KINDS)('%s: a cookie from before the proof', (kind) => {
   it('stays signed in, also when a page asks many times at once, and gets the proof; its token stays the same', async () => {
     const person = await asBefore(() => signIn[kind](`before-${kind}`))
     const old = person.cookies.get(COOKIE[kind])!
-    expect(readProof(old)).toEqual({ token: old, proven: false })
+    expect(readProof(PROOF[kind], old)).toEqual({ token: old, proven: false })
     const page = await Promise.all(Array.from({ length: 6 }, () => person.get(HOME[kind])))
     expect(page.map((answer) => answer.status)).toEqual(Array(6).fill(200))
     const now = person.cookies.get(COOKIE[kind])!
-    expect(readProof(now)).toEqual({ token: old, proven: true })
+    expect(readProof(PROOF[kind], now)).toEqual({ token: old, proven: true })
     // From now on it needs no look: no place in any limit, whatever happens.
     const look = vi.spyOn(h.app.tokenGate, 'look')
     expect((await person.get(HOME[kind])).status).toBe(200)
@@ -226,12 +239,94 @@ describe.each(KINDS)('%s: a cookie from before the proof', (kind) => {
   it('after the server secret was changed nobody is thrown out: a new cookie passes the careful way once and gets a new proof', async () => {
     const person = await signIn[kind](`changed-${kind}`)
     const token = person.cookies.get(COOKIE[kind])!
-    expect(carriesProof(token)).toBe(true)
+    expect(carriesProof(PROOF[kind], token)).toBe(true)
     setTokenProofKey('another-server-secret-for-this-test-0123456789')
     expect((await person.get(HOME[kind])).status).toBe(200)
-    expect(readProof(person.cookies.get(COOKIE[kind])!)).toEqual({ token, proven: true })
+    expect(readProof(PROOF[kind], person.cookies.get(COOKIE[kind])!)).toEqual({ token, proven: true })
     const look = vi.spyOn(h.app.tokenGate, 'look')
     expect((await person.get(HOME[kind])).status).toBe(200)
     expect(look).not.toHaveBeenCalled()
+  }, 60_000)
+})
+
+// ---- what must never stop
+const REPORT = { floor: '/safety/floor/incidents', office: '/safety/incidents', call: '/production/calls/station' } as const
+
+describe('a tablet and a call for help', () => {
+  it('a tablet from before works while its own address uses up what an address has, and its reports arrive', async () => {
+    const old = await asBefore(() => tablet('busy-address'))
+    restarted()
+    const address = '203.0.113.20'
+    for (let i = 0; i < 2 * TOKEN_GATE.perNetwork; i++) await ask(i % 2 ? 'floor' : 'office', address)
+    expect(await ask('office', address)).toBe(429)
+    expect((await from(old, address, 'GET', HOME.floor)).statusCode).toBe(200)
+    // An empty report: it reached its route, which asks for its words.
+    for (const url of [REPORT.floor, REPORT.call]) expect((await from(old, address, 'POST', url, {})).statusCode, url).toBe(400)
+  }, 60_000)
+
+  it('one line with many addresses is one network: everybody else from before goes on', async () => {
+    const old = await asBefore(() => officePerson('other-line@example.com'))
+    restarted()
+    for (let i = 0; i < TOKEN_GATE.all + 50; i++) await ask('office', `2001:db8:1:2::${(i % 12).toString(16)}`)
+    expect(await ask('office', '2001:db8:1:2::1')).toBe(429)
+    expect((await from(old, '192.0.2.40', 'POST', REPORT.office, {})).statusCode).toBe(400)
+    expect((await from(old, '192.0.2.40', 'GET', HOME.office)).statusCode).toBe(200)
+  }, 60_000)
+
+  it('what an address may ask in all, used up by others behind it, stops no call for help, no injury report, no reload of the screen that has the button, and no signing out', async () => {
+    const [floor, office, old] = [await tablet('ceiling'), await officePerson('ceiling@example.com'), await asBefore(() => tablet('ceiling-before'))]
+    const app = await buildApp(
+      { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, webOrigin: 'http://localhost:3200', rateLimit: { max: 10, perAddressMax: 20, timeWindowMs: 60_000 } },
+      { database: h.database, officeAuth: h.auth, clock: h.clock, routesRoot: fileURLToPath(new URL('../..', import.meta.url)) },
+    )
+    try {
+      const address = '203.0.113.30'
+      for (let i = 0; i < 40; i++) await app.inject({ method: 'GET', url: '/health', remoteAddress: address })
+      expect((await app.inject({ method: 'GET', url: '/health', remoteAddress: address })).statusCode).toBe(429)
+      // Who brings the proof counts for their own cookie: the page opens. The tablet from before does so for urgent things only.
+      expect((await from(office, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(200)
+      expect((await from(old, address, 'GET', '/floor/me/profile', undefined, app)).statusCode).toBe(429)
+      for (const [browser, url] of [[floor, HOME.floor], [floor, '/floor/device'], [office, '/production/calls'], [office, '/production/calls/counts'], [office, '/production/calls/board']] as const) {
+        expect((await from(browser, address, 'GET', url, undefined, app)).statusCode, url).toBeLessThan(429)
+      }
+      for (const [browser, url] of [[floor, REPORT.floor], [floor, REPORT.call], [office, REPORT.office], [old, REPORT.floor], [old, REPORT.call]] as const) {
+        expect((await from(browser, address, 'POST', url, {}, app)).statusCode, url).toBe(400)
+      }
+      // Each has a number of its own: a machine gone wrong stops at it, and stops nobody else.
+      let last = 0
+      for (let i = 0; i < 25; i++) last = (await from(floor, address, 'POST', REPORT.call, {}, app)).statusCode
+      expect(last).toBe(429)
+      expect((await from(office, address, 'POST', REPORT.office, {}, app)).statusCode).toBe(400)
+      for (const [browser, url] of [[office, '/auth/office/sign-out'], [old, '/floor/sign-out']] as const) expect((await from(browser, address, 'POST', url, {}, app)).statusCode, url).toBe(200)
+    } finally {
+      await app.close()
+    }
+  }, 120_000)
+
+  it('a screen where nobody signs in gets the proof too', async () => {
+    const tv = await asBefore(() => tablet('line-tv'))
+    tv.cookies.delete(FLOOR_COOKIE)
+    const old = tv.cookies.get(DEVICE_COOKIE)!
+    expect((await tv.get('/floor/device')).status).toBe(200)
+    expect(readProof('device', tv.cookies.get(DEVICE_COOKIE)!)).toEqual({ token: old, proven: true })
+  }, 60_000)
+})
+
+describe('at the limit', () => {
+  it('signing out still works and clears the cookie; a page without a session says how long to wait', async () => {
+    const [office, portal] = [await asBefore(() => officePerson('leaves@example.com')), await asBefore(() => portalPerson('leaves@brand.example'))]
+    restarted()
+    const address = '203.0.113.41'
+    for (let i = 0; i < TOKEN_GATE.perNetwork; i++) await ask('office', address)
+    expect((await from(office, address, 'GET', HOME.office)).statusCode).toBe(429)
+    for (const [browser, url, cookie] of [[office, '/auth/office/sign-out', SESSION_COOKIE], [portal, '/portal/sign-out', PORTAL_COOKIE]] as const) {
+      const answer = await from(browser, address, 'POST', url, {})
+      expect(answer.statusCode, url).toBe(200)
+      expect(answer.cookies.find((one) => one.name === cookie)?.value, url).toBe('')
+      expect((await browser.get(url.startsWith('/portal') ? HOME.portal : HOME.office)).status, 'the session itself has ended').toBe(401)
+    }
+    const invitation = await from(office, address, 'POST', '/auth/invitations/preview', { token: `${newId()}.${newId()}.${secret()}` })
+    expect(invitation.statusCode).toBe(429)
+    expect(Number(invitation.headers['retry-after'])).toBeGreaterThan(0)
   }, 60_000)
 })

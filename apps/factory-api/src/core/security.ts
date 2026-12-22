@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import type { Redis } from 'ioredis'
-import { clientAddressOf } from './client-address'
+import { clientNetworkOf } from './client-address'
 import { EXPOSED_HEADERS } from './cors-expose'
 import { ApiError, sendError } from './errors'
 import { REQUEST_ID_HEADER } from './ids'
@@ -16,11 +16,12 @@ import { requestLimiter, type RequestLimiter, type RequestLimits } from './rate-
  *   CORS         only the configured web origin (FACTORY_WEB_ORIGIN), with credentials. A preflight from any other
  *                origin is refused, and so is any state-changing request that carries another Origin (a browser
  *                always sends Origin on those): a cross-site form or script cannot write, whatever its cookies.
- *   rate limit   B-W2b-GF6 (core/rate-limit.ts): 300 a minute per signed-in person, the same per client address
- *                for a request without a session, and 3000 a minute per client address over every request (the
+ *   rate limit   B-W2b-GF6 (core/rate-limit.ts): 600 a minute per signed-in person, 300 per caller for a request
+ *                without a session, and 3000 a minute per caller over every request: the request's own cookie when
+ *                it carries the server's proof, else its client address (the
  *                address: core/client-address.ts, the browser's behind the trusted proxies); in Redis when the app
  *                has one (shared by every replica), in memory otherwise. Routes can set a stricter `config.rateLimit`
- *                (sign-in, links), counted here by @fastify/rate-limit by the same address unless they key by
+ *                (sign-in, links), counted here by @fastify/rate-limit by the same network unless they key by
  *                something of their own (a floor device); it replaces the person's budget on that route.
  *   body size    1 MiB (files go to R2 by presigned URL, never through the API).
  */
@@ -113,7 +114,7 @@ export async function registerSecurity(app: FastifyInstance, options: SecurityOp
     ...(options.rateLimit.redis ? { redis: options.rateLimit.redis } : {}),
     nameSpace: options.rateLimit.namespace,
     // B-W2b-F57: the browser's address behind the web proxy, never a header from anybody else (route limits inherit it).
-    keyGenerator: clientAddressOf,
+    keyGenerator: clientNetworkOf,
     // When Redis is down the API keeps answering (unlimited) and /ready reports Redis as failed.
     skipOnError: true,
     errorResponseBuilder: () => new ApiError('rate_limited'),

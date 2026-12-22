@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { hurtStatus, isOldCall, lifeOf, pressRings, ringDue, type Comer, type HurtCall } from './ring'
+import { givesWay, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, type Comer, type HurtCall } from './ring'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
-const call = (extra: Partial<HurtCall> = {}): HurtCall => ({ status: 'SENT', sentAt: at(0), seenAt: null, pressedAgainAt: null, rungAt: null, ...extra })
+const call = (extra: Partial<HurtCall> = {}): HurtCall => ({ status: 'SENT', sentAt: at(0), createdAt: at(0), seenAt: null, pressedAgainAt: null, rungAt: null, ...extra })
 const comes = (minutes: number, here: number | null = null): Comer => ({ personId: `p${minutes}`, comingAt: at(minutes), hereAt: here === null ? null : at(here) })
 
 describe('a call for a person hurt rings until somebody is there', () => {
@@ -15,13 +15,35 @@ describe('a call for a person hurt rings until somebody is there', () => {
     expect(ringDue(call({ status: 'SEEN', seenAt: at(1) }), [comes(1)], at(3))).toBe(true)
   })
 
-  it('not when somebody is there, not when it is closed, and no more half an hour after the last sign of life', () => {
+  it('not when somebody is there, not when it is closed; half an hour after the last sign of life every ten minutes, for a shift', () => {
     expect(ringDue(call(), [comes(1), comes(1, 3)], at(9))).toBe(false)
     for (const status of ['SOLVED', 'CANCELLED']) expect(ringDue(call({ status }), [], at(9)), status).toBe(false)
     expect(ringDue(call({ rungAt: at(28) }), [], at(30))).toBe(true)
-    expect(ringDue(call({ rungAt: at(28) }), [], at(30, 1))).toBe(false)
+    expect([ringDue(call({ rungAt: at(28) }), [], at(37, 59)), ringDue(call({ rungAt: at(28) }), [], at(38)), ringDue(call({ rungAt: at(470) }), [], at(480)), ringDue(call({ rungAt: at(470) }), [], at(480, 1))]).toEqual([false, true, true, false])
     // Somebody came late: it rings on for them.
     expect(ringDue(call({ rungAt: at(28) }), [comes(29)], at(31))).toBe(true)
+  })
+})
+
+describe('"I am here" counts until the person calls again', () => {
+  const here = [comes(1, 3)]
+  it('a press after it: nobody is there after all, and it rings on every two minutes until somebody says it anew', () => {
+    const pressed = call({ status: 'SEEN', seenAt: at(1), pressedAgainAt: at(5), rungAt: at(5) })
+    expect(hereSince(call(), here[0]!)).toEqual(at(3))
+    expect(hereSince(pressed, here[0]!)).toBeNull()
+    expect([ringDue(pressed, here, at(6, 59)), ringDue(pressed, here, at(7)), ringDue({ ...pressed, rungAt: at(7) }, here, at(9))]).toEqual([false, true, true])
+    expect(ringDue(pressed, [comes(1, 6)], at(20))).toBe(false)
+    // One who came after the press is there; the other one's "here" is over.
+    expect(hurtNow(pressed, [comes(1, 3), comes(2, 6)])).toEqual({ calledAt: at(5), coming: ['p1', 'p2'], here: ['p2'] })
+  })
+})
+
+describe('a press kept with no network', () => {
+  it('counts from when it reached the office: it rings two minutes later and on, and is no old call', () => {
+    const late = call({ createdAt: at(40) })
+    expect([ringDue(late, [], at(41, 59)), ringDue(late, [], at(42)), ringDue({ ...late, rungAt: at(68) }, [], at(70)), ringDue({ ...late, rungAt: at(69) }, [], at(71))]).toEqual([false, true, true, false])
+    expect([isOldCall(late, [], at(41)), isOldCall(late, [], at(70, 1))]).toEqual([false, true])
+    expect(hurtNow(late, [])).toEqual({ calledAt: at(40), coming: [], here: [] })
   })
 })
 
@@ -32,17 +54,27 @@ describe('an old call never answers the press of today', () => {
     expect(isOldCall(call({ rungAt: at(28) }), [], at(31))).toBe(true)
     expect(isOldCall(call({ pressedAgainAt: at(20), rungAt: at(20) }), [], at(45))).toBe(false)
     expect(isOldCall(call({ seenAt: at(20) }), [], at(45))).toBe(false)
-    expect(isOldCall(call(), [comes(5, 25)], at(45))).toBe(false)
-    expect(lifeOf(call(), [comes(5, 25)])).toEqual(at(25))
+    // Somebody is there, and they wait for the ambulance: it is not old, for a shift.
+    expect([isOldCall(call(), [comes(5, 25)], at(90)), isOldCall(call(), [comes(5, 25)], at(25 + 480)), isOldCall(call(), [comes(5, 25)], at(25 + 480, 1))]).toEqual([false, false, true])
+    expect(isOldCall(call({ pressedAgainAt: at(30) }), [comes(5, 25)], at(61))).toBe(true)
+    expect(lifeOf(call(), [comes(5)])).toEqual(at(5))
     // Four days: somebody was on the way then, and nobody closed it.
     expect(isOldCall(call(), [comes(3)], new Date(at(0).getTime() + 4 * 86_400_000))).toBe(true)
   })
 
-  it('a press rings everybody again; the second tap of one press does not', () => {
-    expect(pressRings(call(), at(0, 9))).toBe(false)
-    expect(pressRings(call(), at(0, 10))).toBe(true)
-    expect(pressRings(call({ rungAt: at(5) }), at(5, 3))).toBe(false)
-    expect(pressRings(call({ status: 'SOLVED' }), at(5))).toBe(false)
+  it('one that names nobody may be another person\'s: today\'s press closes it only after a shift', () => {
+    expect([givesWay(call(), [], at(31), true), givesWay(call(), [], at(31), false), givesWay(call(), [], at(480), false), givesWay(call(), [], at(480, 1), false)]).toEqual([true, false, false, true])
+    expect(givesWay(call(), [], at(29), true)).toBe(false)
+  })
+
+  it('a press rings everybody again; the second tap of one press, and the next ones of half a minute, do not', () => {
+    expect(pressRings(call(), [], at(0, 29))).toBe(false)
+    expect(pressRings(call(), [], at(0, 30))).toBe(true)
+    expect(pressRings(call({ rungAt: at(5) }), [], at(5, 20))).toBe(false)
+    expect(pressRings(call({ status: 'SOLVED' }), [], at(5))).toBe(false)
+    // The clock rang a moment ago and somebody said "I am here" since: the press is about that, and never swallowed.
+    expect(pressRings(call({ rungAt: at(5) }), [comes(4, 5)], at(5, 6))).toBe(true)
+    expect(pressRings(call({ rungAt: at(5, 6), pressedAgainAt: at(5, 6) }), [comes(4, 5)], at(5, 7))).toBe(false)
   })
 })
 

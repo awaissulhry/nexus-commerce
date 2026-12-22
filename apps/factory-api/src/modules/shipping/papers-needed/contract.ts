@@ -31,7 +31,7 @@ export const papersView = output({
   /** How many of them stop it now. */
   stops: z.number().int(),
   /** `fromSaid` false: the site (`site`) does not say its country, the company's is taken. */
-  customs: output({ from: z.string(), fromSaid: z.boolean(), site: z.string().nullable(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
+  customs: output({ from: z.string(), fromSaid: z.boolean(), /** The site says Italy, its company stands here. */ other: z.string().nullable(), /** The place has customs rules of its own: ask the agent. */ ownRules: z.boolean(), site: z.string().nullable(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
 })
 export type PapersView = z.infer<typeof papersView>
 
@@ -43,8 +43,10 @@ export const askContract = defineContract({
     /** The product, for a paper of the law. */
     styleId: id().optional(),
     shipmentId: id().optional(),
+    /** The pieces of it that left our warehouse on their own, for their own customs papers. */
+    partId: id().optional(),
     /** Before there is a shipment: the order the window packs. */
     salesOrderId: id().optional(),
-  }).refine((body) => (body.shipmentId === undefined) !== (body.salesOrderId === undefined), 'Name the shipment, or the order that is packed.'),
+  }).refine((body) => (body.shipmentId === undefined) !== (body.salesOrderId === undefined), 'Name the shipment, or the order that is packed.').refine((body) => body.partId === undefined || body.shipmentId !== undefined, 'Name the shipment of these pieces.'),
   response: { 200: output({ taskId: id(), name: z.string().nullable() }), 201: output({ taskId: id(), name: z.string().nullable() }) },
 })

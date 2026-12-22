@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { callerFor, command } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { settleShipments } from '../packages/settle'
 import { packingWorld, type Json, type Order, type World } from './testing/world'
 
 /**
@@ -135,5 +138,35 @@ describe('a scan kept on the phone', () => {
     expect(answer.events.map((entry: Json) => entry.status)).toEqual(['accepted', 'accepted'])
     expect((await w.ok('pia', 'POST', '/floor/sync', { events: sent })).events.map((entry: Json) => entry.status)).toEqual(['duplicate', 'duplicate'])
     expect(await box(shipment.id)).toMatchObject({ pieces: 2, packed: 2 })
+  })
+})
+
+describe('the package gets another address after its box was closed', () => {
+  it('the printed label is due again on the phone and in the office, and the new one says the new address', { timeout: SLOW }, async () => {
+    await w.force('UPDATE "ShippingSettings" SET "labelPrinterId" = $1 WHERE "siteId" = $2', [w.ids.labelPrinter, w.ids.siteA1])
+    await w.force(`UPDATE "ShippingMarkTemplate" SET rows = NULL, fields = ARRAY['SHIP_TO', 'SIZES']::"ShippingMarkField"[] WHERE "partyId" = $1`, [w.ids.brand])
+    const order = await w.order(1)
+    const pack = await packageOf(order, 1)
+    if (pack.state !== 'CONFIRMED') await w.ok('warehouse', 'POST', `/shipping/packages/${pack.id}/yes`, {})
+    const { shipmentId } = await row(pack.id)
+    expect((await scan(shipmentId, order.baskets[0]!.code)).status).toBe(200)
+    const { bench: now } = await w.ok('pia', 'GET', `/floor/packing/${shipmentId}`)
+    expect(await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/boxes/${now.openCartonId}/close`, { grossWeightKg: '2' })).toMatchObject({ packed: true, label: { printed: true } })
+    const label = async () => (await w.ok('pia', 'GET', `/floor/packing/${shipmentId}`)).bench.cartons[0]
+    expect(await label()).toMatchObject({ closed: true, marksCurrent: true })
+    const settle = () => command(callerFor(w.h.database, systemContext(w.ids.tenant, 'another-address')), { name: 'shipping.packageAddress', input: { packageId: pack.id } }, async (tools) => {
+      await settleShipments(tools, pack.id, { strict: false, align: true })
+      tools.audit({ action: 'shipping.packageAddress', recordType: 'Package', recordId: pack.id, companyId: w.ids.companyA, after: {} })
+      return null
+    })
+    // Followed again with nothing changed, the label stays good.
+    await settle()
+    expect(await label()).toMatchObject({ marksCurrent: true })
+    await w.force(`UPDATE "Package" SET "toLines" = '77 Seed Harbour Road' WHERE id = $1`, [pack.id])
+    await settle()
+    expect(await label()).toMatchObject({ closed: true, marksCurrent: false, marksPrintedBefore: true })
+    const { jobs } = await w.ok('pia', 'POST', `/shipping/packing/${shipmentId}/cartons/marks/print`, {}, 201)
+    expect((await w.admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [jobs[0].jobId]))[0]!.zpl).toContain('77 Seed Harbour Road')
+    expect(await label()).toMatchObject({ marksCurrent: true })
   })
 })

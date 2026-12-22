@@ -1,0 +1,26 @@
+/*
+ * The pad of a sign-in and what stands around it: LAYOUT. Every key is on the screen without scrolling, also the 0 in the last row: on a
+ * tablet that lies down the words stand beside the pad, on a phone only what must be read first stands above it.
+ */
+.fw-pinstep { display: grid; justify-items: center; gap: var(--nds-density-gap); max-width: 560px; margin: 0 auto; }
+.fw-pinstep-say, .fw-pinstep-more { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-10); min-width: 0; text-align: center; }
+.fw-pinstep-pad { width: 100%; min-width: 0; }
+/* Whose PIN it is: read from an arm's length, so nobody chooses one for somebody else. */
+.fw-pinstep-name { margin: 0; font-size: calc(var(--nds-density-font-body) * 2.4); font-weight: var(--nds-font-weight-bold); line-height: 1.15; overflow-wrap: anywhere; }
+
+@media (orientation: landscape) and (min-width: 900px) {
+  .fw-pinstep { grid-template: 'say pad' auto 'more pad' 1fr / minmax(0, 1fr) minmax(360px, auto); justify-items: stretch; column-gap: var(--nds-space-40); max-width: 960px; }
+  .fw-pinstep-say { grid-area: say; align-items: flex-start; text-align: start; }
+  .fw-pinstep-more { grid-area: more; align-items: flex-start; text-align: start; }
+  .fw-pinstep-pad { grid-area: pad; }
+  .fw-pinstep .fw-floor-center-text { text-align: start; }
+}
+
+/* A very short phone: the title steps back (a screen reader still says it), the name and the one sentence that changes stay. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .fw-pinstep { gap: var(--nds-space-6); }
+  .fw-pinstep-say { gap: var(--nds-space-2); }
+  .fw-pinstep-name { font-size: calc(var(--nds-density-font-body) * 1.6); }
+  .fw-pinstep-say > .fw-floor-hero { display: none; }
+  .fw-pinstep-say > h1:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

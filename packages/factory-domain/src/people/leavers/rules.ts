@@ -72,10 +72,10 @@ export interface LeaverChoices {
   readonly ppeReturn: boolean
   /**
    * Only the steps somebody needs ("Leaves…" asks the last day and nothing else): what the system does by itself, and of what a person
-   * ticks only what there is — work to hand over when some is open, the payroll flag where the company makes payroll files. The badge is
+   * ticks only what there is — work to hand over when some is open. The payroll file finds the last day by itself, and the badge is
    * dead after the last day, handed back or not. So the leaving closes by itself. Left out: every step, as before.
    */
-  readonly onlyNeeded?: { readonly openWork: boolean; readonly payroll: boolean } | undefined
+  readonly onlyNeeded?: { readonly openWork: boolean } | undefined
 }
 
 export interface PlannedStep {
@@ -97,7 +97,9 @@ export function leaverStepsFor(facts: LeaverFacts, choices: LeaverChoices, lastW
   if (!only || only.openWork) wanted.push({ kind: 'WORK_HANDED_OVER', dueOn: lastWorkingDay })
   if (choices.ppeReturn) wanted.push({ kind: 'PPE_RETURNED', dueOn: lastWorkingDay })
   wanted.push({ kind: 'SHIFTS_CLEARED', dueOn: addDays(lastWorkingDay, 1) })
-  if (!only || only.payroll) wanted.push({ kind: 'PAYROLL_FLAGGED', dueOn: null })
+  // The payroll file takes the last day from the staff record (people/payroll/facts.ts), so nobody waits for it when only the last day is asked:
+  // else the person would stand as "leaves" until the next file, and could not come back.
+  if (!only) wanted.push({ kind: 'PAYROLL_FLAGGED', dueOn: null })
   if (choices.exitVisit) wanted.push({ kind: 'EXIT_VISIT', dueOn: null })
   return wanted.map((step, index) => ({ ...step, seq: index + 1, automatic: AUTOMATIC_STEPS.has(step.kind) }))
 }

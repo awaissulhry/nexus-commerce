@@ -57,7 +57,8 @@ export async function requireDevice(auth: OfficeAuth, request: FastifyRequest): 
   if (!token) throw notEnrolled()
   const device = await auth.database.withScope(siteScope(token), (client) => liveDevice(client, token))
   if (!device) throw notEnrolled()
-  wasRight(request, token)
+  // Also a line TV and a clock tablet, where nobody ever signs in.
+  wasRight(request, token, 'device', (reply) => setDeviceCookie(reply, token.value))
   return { device, token }
 }
 
@@ -129,7 +130,7 @@ export async function deviceInfo(auth: OfficeAuth, request: FastifyRequest) {
 export async function enrolDevice(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: { code: string; appVersion?: string | undefined }) {
   assertCsrf(request)
   const refused = () => new UnauthenticatedError('This enrolment code is not valid, was used or has expired. Ask for a new QR code.')
-  const code = admitted(request, parseSiteToken(body.code), 'device')
+  const code = admitted(request, parseSiteToken(body.code), 'enrolment')
   if (!code) throw refused()
   const now = auth.clock.now()
   const enrolment = await auth.database.withScope(siteScope(code), (client) =>

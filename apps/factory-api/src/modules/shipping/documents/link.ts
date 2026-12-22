@@ -8,6 +8,7 @@ import { fromLine, messageIdFor, replyAddress, threadingOf } from '@nexus/factor
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkState } from '@nexus/factory-domain/links/purposes'
+import { lastTakenBack } from '../notices/taken-back'
 import { linkTokenHash, matchesLinkHash, mintLinkToken, parseLinkToken } from '@nexus/factory-domain/links/token'
 import { documentTitle, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
 import { documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
@@ -24,6 +25,7 @@ import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { attachStateProblem } from './attach'
+import { closeByHandTask } from './by-hand'
 import { contactsOf, documentsClock, documentsCommand, lockShipmentDocuments, readDocuments } from './read'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
@@ -92,11 +94,15 @@ export interface SendRequest {
 
 export interface SentLink {
   readonly linkId: string
-  readonly email: string
+  /** Null: given by hand to a customer with no address. */
+  readonly email: string | null
   readonly expiresAt: string
   readonly maxUses: number
-  readonly outboundId: string
+  /** Null: no mail carries it (by-hand.ts). */
+  readonly outboundId: string | null
   readonly delivery: string
+  /** By hand only, and only in the answer to the press that made it. */
+  readonly url: string | null
 }
 
 export interface SendResult {
@@ -108,7 +114,7 @@ const normal = (email: string): string => email.trim().toLowerCase()
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The addresses asked for, checked against the party's contacts (never an address typed for the party). */
-function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[] {
+export function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[] {
   if (to.kind === 'address') return [normal(to.email)]
   if (to.kind === 'default') return linkRecipients(contacts).map((contact) => normal(contact.email!))
   const issues: Issue[] = []
@@ -124,7 +130,7 @@ function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[
   return [...new Set(addresses)]
 }
 
-const linkUrl = (email: EmailRuntime, token: string): string => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`
+export const linkUrl = (email: Pick<EmailRuntime, 'webOrigin'>, token: string): string => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`
 
 /** Sends the shipment's documents link to each address (see the file's comment). */
 export async function sendDocumentLinks(request: SendRequest): Promise<SendResult> {
@@ -185,27 +191,33 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         if (stateProblem) throw new InvalidStateError(stateProblem)
         const actorId = context.audience === 'office' ? context.actorId : SYSTEM_ACTOR_ID
         const existing = await tx.oneOffLink.findMany({
-          where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', email: { in: addresses } },
+          where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', OR: [{ email: { in: addresses } }, { email: null }] },
           select: { id: true, email: true, createdAt: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true },
         })
+        // A link that told a leaving which was taken back: the next leaving is news again, and its papers may be new ones.
+        const takenBackAt = request.reason === 'SHIPPED' ? await lastTakenBack(tx, current.id) : null
         const skippedNow: typeof skipped = []
         const sending: string[] = []
         for (const address of addresses) {
           const own = existing.filter((link) => link.email === address)
-          if (request.reason === 'SHIPPED' && own.some((link) => link.revokedAt === null)) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
+          if (request.reason === 'SHIPPED' && own.some((link) => link.revokedAt === null && (takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))) skippedNow.push({ email: address, reason: 'ALREADY_SENT' })
           else if (request.reason === 'ASKED_AGAIN' && own.some((link) => link.createdAt.getTime() > now.getTime() - RENEW_COALESCE_MS)) skippedNow.push({ email: address, reason: 'ASKED_RECENTLY' })
           else sending.push(address)
         }
         if (sending.length === 0) throw new NothingToSend(skippedNow)
 
-        // The office's new link replaces the address's older live one: one live link per address and shipment.
-        if (request.reason === 'OFFICE') {
-          for (const link of existing.filter((entry) => sending.includes(entry.email!) && linkState(entry, now) === 'LIVE')) {
+        // The office's new link replaces the address's older live one: one live link per address and shipment. One given by hand while nobody had an
+        // address (it names none) ends too: from now on the papers go by mail.
+        const ends = (email: string | null) => email === null || (request.reason === 'OFFICE' && sending.includes(email))
+        if (sending.length > 0) {
+          for (const link of existing.filter((entry) => ends(entry.email) && linkState(entry, now) === 'LIVE')) {
             await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: actorId } })
-            tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: 'Replaced by a new link to the same address.' })
+            tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: link.email === null ? 'Given by hand while nobody had an address; the papers go by mail now.' : 'Replaced by a new link to the same address.' })
           }
         }
 
+        // Goods that left while no mail could go had made a task of it: it is done with this sending.
+        if (request.reason === 'OFFICE') await closeByHandTask(tools, current, context.audience === 'office' ? context.actorId : null)
         const identity = await sendingIdentity(tx, current.companyId, null, 'CONVERSATION')
         const { thread } = await ensureThread(tools, { type: 'Shipment', id: current.id }, context.audience === 'office' ? context.actorId : null)
         const earlier = await tx.message.findMany({ where: { threadId: thread.id, emailMessageId: { not: null } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { emailMessageId: true } })
@@ -279,7 +291,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
             siteId: thread.siteId,
             after: { threadId: thread.id, messageId: message.id, identityId: identity.id, templateKey: 'thread.message', recipients: 1, attachments: 0, status: 'QUEUED', linkId },
           })
-          links.push({ linkId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, outboundId, delivery: 'QUEUED' })
+          links.push({ linkId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, outboundId, delivery: 'QUEUED', url: null })
         }
         tools.emit({
           type: 'shipment.documents_link_sent',
@@ -299,13 +311,14 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
 
   if (replayed) {
     // A repeat: its mails were sent (or failed) the first time; say where each is now.
-    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.map((link) => link.outboundId) } }, select: { id: true, status: true } }))
+    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.flatMap((link) => (link.outboundId ? [link.outboundId] : [])) } }, select: { id: true, status: true } }))
     return { links: result.links.map((link) => ({ ...link, delivery: statuses.find((row) => row.id === link.outboundId)?.status ?? link.delivery })), skipped: [...skipped, ...result.skipped] }
   }
 
   const tokens = new Map([...minted.values()].map((entry) => [entry.linkId, entry.token]))
   const sent: SentLink[] = []
   for (const link of result.links) {
+    if (link.outboundId === null) continue
     const url = linkUrl(email, tokens.get(link.linkId)!)
     const outcome = await deliverOutbound(email, request.delivery, link.outboundId, {
       retry: false,
@@ -357,7 +370,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
  * logged by kind only (never the token, the link or the address).
  */
 export async function renewDocumentLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

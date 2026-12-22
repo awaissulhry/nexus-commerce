@@ -1,6 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_FORWARDED_ACTION, PART_SENT_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -12,17 +14,21 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { mayOn, officeContextOf } from '../access'
 import { cancelSourceDdtInCommand } from '../ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../ddt/sources'
 import { sourceLanguageOf } from '../ddt/sources-store'
+import { closeAsksInCommand } from '../papers-needed/came'
+import { forgetAwaitedInCommand, markAwaitedInCommand } from '../documents/evidence'
+import { lawHoldsAt, lawPapersChecks } from '../documents/law'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment } from '../store'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { labelFileOf, legOf } from '../warehouse-leg/store'
 import { partFactsOf, readPart } from './read'
-import { partLinesOf, partRefused, PART_SELECT } from './store'
+import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
 
 /**
  * One piece out of our warehouse (rules factory-domain shipping/warehouse-leg/parts): one suit to one rider, the others stay.
@@ -47,6 +53,7 @@ export interface SendPartBody {
   readonly grossWeightKg: string
   readonly labelFileId?: string | null | undefined
   readonly overrides?: readonly OrderWarningKind[] | undefined
+  readonly override?: OverrideInput | undefined
 }
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => {
@@ -80,6 +87,9 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     if (!address || !body.to.name.trim()) partRefused('NO_ADDRESS')
     const label = body.labelFileId ? await labelFileOf(tools.tx, body.labelFileId) : null
     if (body.labelFileId && !partLabelFits(label, { shipmentId: current.id, partyId: current.partyId })) partRefused('NOT_A_LABEL')
+    // The papers of the law, of the styles that go and of the address THEY go to (../documents/law.ts).
+    const styles = await tools.tx.workOrder.findMany({ where: { id: { in: (await tools.tx.shipmentLine.findMany({ where: { id: { in: chosen.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderId: true } })).map((line) => line.workOrderId) } }, select: { styleId: true } })
+    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current), styleIds: styles.map((entry) => entry.styleId) }), body.override)
     // The goods leave to the customer now: a payment due is said, and passed on by who sends them.
     const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
 
@@ -129,6 +139,8 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
       })
       note = { ddtId: issued.ddtId, number: issued.number }
     }
+    // To another state of the EU: the proof that these pieces arrived there is kept from now on.
+    await markAwaitedInCommand(tools, current, { partId, siteId: leg.warehouseSiteId, shipTo: address })
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))
     // The last piece left: the shipment was sent on, whole, in parts.
     if (left === 0) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: leg.customerLabelFileId === null, version: { increment: 1 } }, select: { id: true } })
@@ -157,6 +169,9 @@ export async function takePartBack(caller: CommandCaller, partId: string, body: 
       await cancelSourceDdtInCommand(tools, live.id, reason) // an issued invoice that bills it refuses here, in its own words
     }
     await tools.tx.shipmentWarehousePart.update({ where: { id: now.id }, data: { takenBackAt: tools.now, takenBackById: actorIdOf(tools), takenBackWhy: reason, version: { increment: 1 } }, select: { id: true } })
+    await forgetAwaitedInCommand(tools, current, now.id)
+    // Nobody makes a customs paper for pieces that did not leave.
+    await closeAsksInCommand(tools, { type: 'Shipment', id: current.id }, ['CUSTOMS_INVOICE', 'POSTAL_FORM'], partNumber(now), 'shipping.warehousePart.takenBack')
     const leg = (await legOf(tools.tx, current.id))!
     if (leg.forwardedAt !== null) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: null, forwardedById: null, forwardedWithoutLabel: false, version: { increment: 1 } }, select: { id: true } })
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))

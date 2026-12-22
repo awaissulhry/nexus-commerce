@@ -16,6 +16,8 @@
     "notReady_other": "{count} non sono pronti",
     "paper": "Manca un documento: {name}",
     "paperOffice": "Manca un documento: ufficio",
+    "paperWaits": "Tutto dentro. Il documento lo fa {name}",
+    "paperWaitsOffice": "Tutto dentro. Il documento lo fa l'ufficio",
     "hold": "In attesa",
     "packs": "{name} lo sta imballando",
     "packsHidden": "Qualcuno lo sta imballando",
@@ -23,7 +25,10 @@
     "manyMore": "Ci sono altri colli. Scansiona l'etichetta di un collo per aprirlo.",
     "empty": "Nessun collo da imballare ora",
     "emptyHow": "Un collo arriva qui quando l'ufficio lo prepara e la Qualità ha approvato i capi.",
-    "baskets": "Ai cesti"
+    "baskets": "Ai cesti",
+    "wait_one": "{count} collo da imballare",
+    "wait_other": "{count} colli da imballare",
+    "waitAll": "Vedi tutti e {count}"
   },
   "day": {
     "today": "Oggi",
@@ -50,18 +55,22 @@
     "savedHow": "Parte quando torna la rete.",
     "look": "Cerca {codes}",
     "inside": "Dentro: {codes}",
-    "second": "2° collo",
     "nextNo": "Collo {n}",
+    "closeNo": "Chiudi il collo {n}",
     "left_one": "Ancora {count} da scansionare",
     "left_other": "Ancora {count} da scansionare",
     "weigh": "Pesa e chiudi",
     "firstClosed": "Il collo {box} è chiuso. L'etichetta si stampa. Continua con il collo {next}.",
+    "oldLabel": "Questo collo aveva un'etichetta. Buttala: ne esce una nuova quando chiudi il collo.",
+    "shutWith": "Il collo {box} è chiuso con {kg} kg",
+    "shutOther": "Hai scritto {typed} kg. È giusto? Allora riapri il collo.",
     "tap": "{name}: cosa c'è nel collo",
     "waitsUntil": "Aspetta fino al {day}. Concordato.",
     "waitsAgreed": "Aspetta finché è pronto. Concordato.",
     "at": "A {where}",
     "waitsOpen": "Quello che è pronto è dentro. Il collo aspetta qui, aperto.",
-    "gun": "Scansiona, o scrivi il numero"
+    "gun": "Scansiona, o scrivi il numero",
+    "into": "I capi vanno in"
   },
   "wrong": {
     "other": {
@@ -142,7 +151,20 @@
     "OTHER": {
       "title": "Nessuno ha chiesto questo",
       "body": "Chiedi all'ufficio di usarlo, o rimettilo a posto."
-    }
+    },
+    "CARD_NEEDED": {
+      "title": "È solo il cartellino del capo",
+      "body": "Scansiona il cartellino del cesto. Non c'è? Premi il capo nella lista."
+    },
+    "CARTON_CLOSED": {
+      "title": "Quel collo è chiuso",
+      "body": "Riaprilo, o scansiona ancora il capo per il prossimo collo."
+    },
+    "LABEL": {
+      "title": "È l'etichetta di un altro collo",
+      "body": "Questo collo non è ancora pronto."
+    },
+    "openLabel": "Vai a quel collo"
   },
   "weight": {
     "title_one": "È dentro. Quanto pesa?",
@@ -189,6 +211,8 @@
     "labelNo": "Etichetta del collo {box}",
     "printing": "In stampa…",
     "printed": "Stampata",
+    "slow": "Aspetta alla stampante. È accesa?",
+    "sent": "Inviata alla stampante. Non è uscito niente? Stampala di nuovo.",
     "failed": "Non è stata stampata",
     "again": "Di nuovo",
     "print": "Stampa",
@@ -241,7 +265,9 @@
       "forbidden": "Non è stata stampata: il tuo ruolo qui non stampa etichette. Chiedi al capo squadra.",
       "conflict": "Non è stata stampata: il collo è cambiato. Stampala di nuovo.",
       "other": "Non è stata stampata. Stampala di nuovo, o fai un PDF."
-    }
+    },
+    "photoBack": "Togli l'ultima foto",
+    "photoBackHint": "Per un'ora. Poi lo fa l'ufficio."
   },
   "courier": {
     "title": "Scansiona l'adesivo del corriere",

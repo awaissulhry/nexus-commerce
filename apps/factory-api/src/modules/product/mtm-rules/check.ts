@@ -11,7 +11,7 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { todayOf } from '../../compliance/certificates/certificates'
-import { bodyMeasuresOf, gateRequestFor, measurementsOf } from '../../compliance/certificates/gate'
+import { bodyMeasuresOf, gateRequestFor, measurementsOf, sizeMeasuresFor } from '../../compliance/certificates/gate'
 import { checkTemplateOf, contextOf, readTemplate, type Reader } from './store'
 
 /**
@@ -165,7 +165,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
         colourwayId: request.colourwayId,
         date: request.date,
         covers: request.covers,
-        madeToMeasure: { measurements: measures, sizeMeasures: Object.fromEntries(sizes.map((size) => [size.code, size.bodyMeasures])) },
+        madeToMeasure: { measurements: measures, ...(await sizeMeasuresFor(db, style)) },
       }
       certificate = certificateOf(certificateGate(unit))
     } else if (style) {

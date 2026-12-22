@@ -41,7 +41,7 @@ export function ConnectionsHome({ view }: { readonly view: View }) {
   )
 }
 
-type Open = { readonly kind: 'connect'; readonly again: boolean } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
+type Open = { readonly kind: 'connect'; readonly again: boolean; readonly only?: 'KEY' } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
 
 function Home({ view }: { readonly view: View }) {
   const t = useT(NS)
@@ -198,11 +198,12 @@ function Home({ view }: { readonly view: View }) {
   }
   const t2 = useT('admin')
 
-  const openConnect = (again: boolean) => {
-    const known = mail?.mailbox
+  /** `only`: a new password for the mailbox that is connected; `other`: the field for another address waits empty. */
+  const openConnect = (again: boolean, how: { readonly only?: 'KEY'; readonly other?: boolean } = {}) => {
+    const known = how.other ? null : mail?.mailbox
     setDraft(known ? { ...EMPTY_DRAFT, service: known.service, address: known.address, ...(known.service === 'OTHER' ? { host: known.host, port: known.port === 587 ? 587 : 465 } : {}) } : EMPTY_DRAFT)
     setSaid(again ? (known?.problem?.code ?? null) : null)
-    setOpen({ kind: 'connect', again })
+    setOpen({ kind: 'connect', again, ...(how.only ? { only: how.only } : {}) })
   }
 
   // Asked for from another page (Today, the bell: `?connect=1`): the window stands open at once, when there is something to repair.
@@ -374,7 +375,7 @@ function Home({ view }: { readonly view: View }) {
     void loadHome()
   }
 
-  const again = async (row: NotGoneMail, said: { twice?: boolean; newAddress?: boolean } = {}) => {
+  const again = async (row: NotGoneMail, said: { twice?: boolean; newAddresses?: readonly string[] } = {}) => {
     setBusyMail(row.id)
     try {
       const answer = await sendAgain(api, row.id, said)
@@ -410,7 +411,7 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
+        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
         actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )
@@ -439,14 +440,14 @@ function Home({ view }: { readonly view: View }) {
   } else if (open?.kind === 'tax' || open?.kind === 'carrier') window = <HowToWindow kind={open.kind} onClose={close} />
   else if (open?.kind === 'twice') window = <TwiceWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { twice: true })} onClose={close} />
   else if (open?.kind === 'stop') window = <StopWindow mail={open.mail} busy={busyMail === open.mail.id} refused={refused} onGo={() => void stop(open.mail)} onClose={close} />
-  else if (open?.kind === 'moved') window = <MovedWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { newAddress: true, twice: true })} onClose={close} />
+  else if (open?.kind === 'moved') window = <MovedWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { newAddresses: open.mail.moved.map((entry) => entry.to), twice: true })} onClose={close} />
   else if (open?.kind === 'let') window = <LetWindow row={open.row} busy={busy} refused={refused} onGo={() => void let_(open.row)} onClose={close} />
 
   return (
     <>
       <ConnectionsHomeView
         model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, notSentRead: notSent.count !== null, checking, busy, hrefOf }}
-        actions={{ onAct, onTest: () => void onTest(), onDisconnect: () => setOpen({ kind: 'disconnect' }), onCheckAll: () => void onCheckAll(), onRetry: () => void loadHome() }}
+        actions={{ onAct, onTest: () => void onTest(), onDisconnect: () => setOpen({ kind: 'disconnect' }), onNewKey: () => openConnect(true, { only: 'KEY' }), onOther: () => openConnect(false, { other: true }), onCheckAll: () => void onCheckAll(), onRetry: () => void loadHome() }}
         below={mail?.mailbox ? <MailCard model={{ state: mail, waited, now, busy }} actions={{ onTest: () => void onTest(), onWaited: openWaited, onDisconnect: () => setOpen({ kind: 'disconnect' }), onLimit: (dailyLimit) => void onLimit(dailyLimit) }} /> : undefined}
       >
         {view === 'not-sent' && (

@@ -1,3 +1,4 @@
+import type { BeforePrint } from './before-print/model'
 import type { Ended } from './take-back/use-end-undo'
 import type { ReactNode } from 'react' // B-W2b-340
 import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
@@ -94,7 +95,7 @@ export const PART_LOADING = { value: null, problem: null } as const
 // refused request named (its follow-up task has the request's id); a new date closes it in the same command (B-OP-025). Absent:
 // Change… (the band, Next dates' Promised row, Production › Dates).
 // F-OL-01: `lineIds` — a line's ⋯ "Ready-by date…" opens the ONE promise dialog on that line (absent: the whole order, as before).
-export type BandDialog = { kind: 'promise'; followUp?: { readonly requestId: string }; lineIds?: readonly string[] } | { kind: 'ready' } | { kind: 'close' } | { kind: 'openAgain' } | { kind: 'copyQuote' } | { kind: 'refuseYes'; taskId: string }
+export type BandDialog = { kind: 'promise'; followUp?: { readonly requestId: string }; lineIds?: readonly string[] } | { kind: 'ready' } | { kind: 'close' } | { kind: 'copyQuote' } | { kind: 'refuseYes'; taskId: string }
 /** use-lines-acts: the lines (close and reopen lines, the cancel; F-OP-111: the split; F-OP-106: the amendment has no dialog — its strip). */
 // F-OO-124: Close short / Reopen ONE line (Overview › Progress by line ⋯): `lineIds` — the lines the dialog opens ticked (absent: every
 // line it offers, as the band's ⋯ and the Lines tab open it).
@@ -314,6 +315,8 @@ export interface OrderRecordModel {
   madeFrom?: { readonly id: string; readonly number: string } | null
   /** B-TH-228: the source read still runs (the band says neither "Made from" nor "Typed by the office" yet). */
   madeFromReading?: boolean
+  /** What the first print still waits for (before-print/use-before-print), read once for the page; null or absent: nothing to say. */
+  beforePrint?: BeforePrint | null
   /** Someone changed the order while a dialog holds typed work: "Changed at 10:42 · Reload". */
   /** F-SA-239: the parts that changed under typed work (their last change names who: the order read's `lastChange`). */
   changed: { at: string; parts?: readonly string[]; by?: string | null } | null
@@ -377,6 +380,8 @@ export interface OrderRecordModel {
   lineCost?: (line: Order['lines'][number]) => ReactNode
   /** B-W2b-368 (XF1:02): "Waits for the factory review" (./review-banner), drawn by the container; absent: nothing to say. */
   reviewBanner?: ReactNode
+  /** The labels its released garments still need (record-panels/labels-owed): nothing to say draws nothing; absent: a design case. */
+  labelsOwed?: ReactNode
   /** B-TH-256: what points at the order (./links) — its complaints and returns, planning's open re-promises, the gates' refusals; absent: not read. */
   links?: LinksModel | null
   /** owr-s2-7 step 1: "Deliver directly to …" — the brand's delivery name + address on this order (S3's copy); null or absent: no row. */
@@ -553,7 +558,6 @@ export interface OrderRecordActions {
   // F-OO-142 (B-OO-009): the picked reason the customer reads and the office's own note (so/model.ts PromiseInput, promiseBodyOf).
   onPromise?: (input: PromiseInput) => void
   onReady?: (reason: string) => void
-  onOpenAgain?: (reason: string) => void
   onClose?: (reason: string | null) => void
   /** F-OM-202: `contactId` — the customer's contact picked (null: the default one). */
   onSendLink?: (requestId: string, message: string, contactId?: string | null) => void

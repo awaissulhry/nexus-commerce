@@ -5,11 +5,11 @@ import { typedSizeProblems, type BoxSize } from '@nexus/factory-domain/shipping/
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller } from '../../../core/command'
-import { codeOf, nameRefOf } from '../../production/baskets/read'
 import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { basketOutOfCarton, changeBasketOfLabel } from './baskets'
-import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
+import { benchShipment, changeContents, codesOf, moveGarment, pieceNamed, refused, refuseIfHeld } from './garments'
+import { removeParcelInCommand } from '../packing/packing'
 import { printMarks } from './marks'
 import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf, settleBaskets } from './store'
 import { hasBoxTypes } from './typed-sizes'
@@ -50,7 +50,7 @@ export async function getShipmentCartons(callers: PackCallers, shipmentId: strin
 export async function takeOut(callers: PackCallers, shipmentId: string, parcelId: string, body: { version?: number | undefined; code: string; cellId?: string | undefined }, idempotencyKey?: string) {
   const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
-  const code = nameRefOf(body.code) ? await codeOf(caller, body.code.trim(), shipment.siteId) : body.code
+  const codes = await codesOf(caller, body.code, shipment.siteId)
   const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(caller, { name: 'shipping.takeOutOfCarton', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
@@ -62,7 +62,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     if (!carton) throw new NotFoundError('Carton not found in this shipment.')
     if (carton.labelled) refused(cartonRefusal('CARTON_LABELLED', { seq: carton.seq }))
     const lines = cartonLinesOf(bench)
-    const piece = await pieceOf(tools.tx, code, body.cellId ?? null, bench.lines)
+    const piece = await pieceNamed(tools.tx, codes, body.cellId ?? null, bench.lines)
     if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
     const outOf = async (): Promise<{ readonly cellId: string; readonly fromLineId: string; readonly toLineId: string; readonly quantity: number }> => {
       if (piece.kind === 'BASKET') {
@@ -91,13 +91,20 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     const reopened = carton.closed
     if (reopened) await tools.tx.parcel.update({ where: { id: carton.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     else await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [carton.id] })
+    // An open box with nothing in it any more is no box: it would keep the shipment from being packed, and every label would count it. The
+    // only box stays, the next scan goes into it.
+    const gone = parcels.length > 1 && (await tools.tx.shipmentLine.count({ where: { parcelId: carton.id } })) === 0
+    if (gone) {
+      await removeParcelInCommand(tools, current, carton.id)
+      await renumberCartons(tools, current.id)
+    }
     tools.audit({
       action: 'shipping.takeOutOfCarton',
       recordType: 'Shipment',
       recordId: current.id,
       companyId: current.companyId,
       siteId: current.siteId,
-      after: { code: body.code.trim(), kind: piece.kind, parcelId: carton.id, cartonSeq: carton.seq, fromLineId: out.fromLineId, toLineId: out.toLineId, quantity: out.quantity, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened },
+      after: { code: body.code.trim(), kind: piece.kind, parcelId: carton.id, cartonSeq: carton.seq, fromLineId: out.fromLineId, toLineId: out.toLineId, quantity: out.quantity, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened, ...(gone ? { boxGone: true } : {}) },
     })
     tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: piece.kind === 'SERIAL' ? 'serials' : 'lines', partyId: current.partyId /* B-SA-004 */ } })
     const after = (await readShipment(tools.tx, current.id))!
@@ -115,6 +122,8 @@ export interface CloseBody {
   readonly print?: boolean | undefined
   readonly printerId?: string | undefined
   readonly copies?: number | undefined
+  /** Another box follows (./marks.ts): its label says no count. */
+  readonly more?: boolean | undefined
 }
 
 /** shipping.pack: closes a carton (its contents, packaging, weight and "n of N"), then prints its marks. */
@@ -190,7 +199,7 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
   let marks: { printed: boolean; jobIds: string[]; problem: { code: string; message: string } | null } = { printed: false, jobIds: [], problem: null }
   if (body.print !== false) {
     try {
-      const printed = await printMarks(callers, shipmentId, { parcelIds: [parcelId], ...(body.printerId ? { printerId: body.printerId } : {}), ...(body.copies ? { copies: body.copies } : {}) }, idempotencyKey ? `${idempotencyKey}.marks` : undefined)
+      const printed = await printMarks(callers, shipmentId, { parcelIds: [parcelId], ...(body.printerId ? { printerId: body.printerId } : {}), ...(body.copies ? { copies: body.copies } : {}), ...(body.more ? { more: true } : {}) }, idempotencyKey ? `${idempotencyKey}.marks` : undefined)
       marks = { printed: true, jobIds: printed.jobs.map((job) => job.jobId), problem: null }
     } catch (error) {
       if (!(error instanceof DomainError)) throw error

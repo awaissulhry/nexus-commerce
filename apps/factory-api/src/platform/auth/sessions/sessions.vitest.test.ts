@@ -15,14 +15,14 @@ const USER = '01a18208-e882-70ce-8bb6-0d4afb932bc2'
 
 describe('tokens', () => {
   it('carry the tenant and the user, and 256 random bits', () => {
-    const token = mintToken(TENANT, USER)
+    const token = mintToken('office-session', TENANT, USER)
     expect(token.value).toMatch(new RegExp(`^${TENANT}\\.${USER}\\.[A-Za-z0-9_-]{43}$`))
     expect(parseToken(token.value)).toEqual(token)
-    expect(mintToken(TENANT, USER).value).not.toBe(token.value)
+    expect(mintToken('office-session', TENANT, USER).value).not.toBe(token.value)
   })
 
   it('refuse anything else', () => {
-    const { value } = mintToken(TENANT, USER)
+    const { value } = mintToken('office-session', TENANT, USER)
     for (const bad of [undefined, '', 'x', `${TENANT}.${USER}`, `${value}.extra`, `not-a-uuid.${USER}.${'a'.repeat(43)}`, `${TENANT}.${USER}.${'a'.repeat(42)}`, `${TENANT}.${USER}.${'a'.repeat(42)}=`, value + 'x'.repeat(200)]) {
       expect(parseToken(bad), String(bad)).toBeNull()
     }

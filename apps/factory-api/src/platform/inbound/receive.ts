@@ -4,6 +4,7 @@ import type { IntegrationProvider } from '@nexus/factory-db'
 import { NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { command } from '../../core/command'
+import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { systemContext } from '../outbox/system'
 import { readSecret, SECRET_PURPOSES } from '../secrets/store'
 import type { InboundRuntime } from './providers'
@@ -59,6 +60,13 @@ const MAX_KEY = 255
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
 export async function receiveInbound(request: FastifyRequest, delivery: Delivery, runtime: InboundRuntime): Promise<InboundAnswer> {
+  // The address names the tenant: whether there is one is asked in the platform scope, before any scope of its own is opened.
+  request.factoryContext = { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId: String(request.id) }
+  const tenant = await request.withClient((client) => client.tenant.findUnique({ where: { id: delivery.tenantId }, select: { id: true } }))
+  if (!tenant) {
+    request.log.warn({ provider: delivery.provider, accountId: delivery.accountId }, 'inbound webhook for an unknown account: not stored')
+    throw new NotFoundError()
+  }
   // The webhook acts as its tenant's system: the scope that reads the account and writes the receipt (step 1).
   request.factoryContext = systemContext(delivery.tenantId, String(request.id))
   const where = { provider: delivery.provider, accountId: delivery.accountId }

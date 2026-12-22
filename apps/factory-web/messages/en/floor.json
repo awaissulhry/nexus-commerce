@@ -198,7 +198,8 @@
       "label": "Badge",
       "read": "Badge read",
       "scanOnly": "Scan it: a badge typed by hand is not taken.",
-      "noBadge": "No badge? Pick your name"
+      "noBadge": "No badge? Pick your name",
+      "phoneFirst": "Scan your badge once, then choose your PIN. No badge? The office prints one."
     },
     "names": {
       "title": "Pick your name",
@@ -563,7 +564,7 @@
     "lot": "Lot",
     "batch": "Batch",
     "serial": "Serial",
-    "carton": "Carton",
+    "carton": "Box",
     "location": "Location",
     "workOrder": "Work order",
     "roll": "Fabric roll",

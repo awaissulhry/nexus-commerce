@@ -43,6 +43,11 @@ export interface DepositInvoiceDecisionInput {
   readonly paidOn: BusinessDate
   /** The day the order's first goods left (a shipment SHIPPED), or null while nothing left. */
   readonly goodsLeftOn: BusinessDate | null
+  /**
+   * They left after this money was written down: it was paid before them, whatever the day of the bank says. The invoice of a deposit waits
+   * some minutes, and goods paid before shipping leave in them.
+   */
+  readonly writtenBeforeTheyLeft?: boolean
 }
 
 export interface DepositInvoiceDecision {
@@ -55,13 +60,72 @@ export function depositInvoiceDecision(input: DepositInvoiceDecisionInput): Depo
     return { required: false, reason: `The deposit request needs no deposit invoice (rule ${input.fiscalRule}): the payment is recorded, the final invoice carries the whole price.` }
   }
   if (input.paidAmount <= 0) return { required: false, reason: 'Nothing of this payment went to the deposit request: no deposit invoice.' }
-  if (input.goodsLeftOn !== null && input.goodsLeftOn <= input.paidOn) {
+  if (input.goodsLeftOn !== null && input.goodsLeftOn <= input.paidOn && input.writtenBeforeTheyLeft !== true) {
     return {
       required: false,
       reason: `The goods left on ${formatDateIt(input.goodsLeftOn)}, before this payment: it settles the sale's invoice, not an advance (DPR 633/1972 art. 6 c.4 is for payments before delivery).`,
     }
   }
   return { required: true, reason: 'Paid before the goods ship: a deposit invoice (TD02) is due for the amount paid (DPR 633/1972 art. 6 c.4).' }
+}
+
+// ---- the deposit's invoice goes before the invoice of its goods ----------------------------------------------------------------------
+
+/**
+ * Goods are invoiced while money of their deposit has no invoice of its own yet: that one goes first, in the same act, and the goods' invoice
+ * takes it off. When it cannot go first, the goods' invoice waits: else the deposit is invoiced twice, or lies on no invoice at all.
+ */
+export type DepositFirstHeld = 'DEPOSIT_INVOICE_WAITS' | 'DEPOSIT_INVOICE_DRAFT' | 'DEPOSIT_INVOICE_FIRST'
+export function depositFirstWords(code: DepositFirstHeld, facts: { readonly minutes?: number; readonly why?: string } = {}): { readonly en: string; readonly it: string } {
+  if (code === 'DEPOSIT_INVOICE_DRAFT') return { en: "A draft of the deposit's own invoice waits: issue it or delete it first. Then this invoice takes the deposit off.", it: "C'è una bozza della fattura d'acconto: prima emettila o eliminala. Poi questa fattura toglie l'acconto." }
+  if (code === 'DEPOSIT_INVOICE_FIRST') return { en: `The deposit's own invoice goes first, and it cannot be made now: ${facts.why ?? ''}`.trim(), it: `La fattura d'acconto va prima, e ora non si può fare: ${facts.why ?? ''}`.trim() }
+  const minutes = facts.minutes ?? 0
+  return minutes > 0
+    ? { en: `The deposit's own invoice goes first, by itself, in about ${minutes} minutes. Make this one after it, or ask somebody who may issue invoices.`, it: `La fattura d'acconto va prima, da sola, fra circa ${minutes} minuti. Fai questa dopo, o chiedi a chi può emettere fatture.` }
+    : { en: "The deposit's own invoice goes first and is not made yet: ask somebody who may issue invoices.", it: "La fattura d'acconto va prima e non è ancora fatta: chiedi a chi può emettere fatture." }
+}
+
+/** Money of a deposit that is on no invoice of its own yet, and one is due for it. */
+export interface WaitingDepositMoney {
+  readonly paymentId: string
+  readonly paidOn: BusinessDate
+  readonly writtenAt: Date
+  readonly amount: MinorUnits
+}
+
+export interface DepositMoneyFacts {
+  readonly fiscalDocument: 'TD02' | 'NONE'
+  readonly fiscalRule: string
+  /** What each payment has on the request now. */
+  readonly payments: readonly { readonly paymentId: string; readonly paidOn: BusinessDate; readonly writtenAt: Date; readonly amount: MinorUnits }[]
+  /**
+   * Its issued deposit invoices, their credit notes NOT taken off: money that was invoiced once does not wait. What a credit note opened
+   * again is a person's business (they invoice it by hand, or give it back).
+   */
+  readonly invoicedOnce: MinorUnits
+  readonly goodsLeftAt: { readonly at: Date; readonly on: BusinessDate } | null
+}
+
+/** What waits of a deposit, oldest money first: what was invoiced already is taken from the oldest. */
+export function waitingDepositMoney(facts: DepositMoneyFacts): WaitingDepositMoney[] {
+  let covered = Math.max(0, facts.invoicedOnce)
+  const waiting: WaitingDepositMoney[] = []
+  for (const payment of [...facts.payments].filter((row) => row.amount > 0).sort((a, b) => a.writtenAt.getTime() - b.writtenAt.getTime() || a.paymentId.localeCompare(b.paymentId))) {
+    const taken = Math.min(covered, payment.amount)
+    covered -= taken
+    const amount = payment.amount - taken
+    if (amount <= 0) continue
+    const decision = depositInvoiceDecision({
+      fiscalDocument: facts.fiscalDocument,
+      fiscalRule: facts.fiscalRule,
+      paidAmount: amount,
+      paidOn: payment.paidOn,
+      goodsLeftOn: facts.goodsLeftAt?.on ?? null,
+      writtenBeforeTheyLeft: facts.goodsLeftAt !== null && facts.goodsLeftAt.at > payment.writtenAt,
+    })
+    if (decision.required) waiting.push({ paymentId: payment.paymentId, paidOn: payment.paidOn, writtenAt: payment.writtenAt, amount })
+  }
+  return waiting
 }
 
 /** What the VAT rules of B-W1-05 say for this customer now (shown beside the request's own decision). */

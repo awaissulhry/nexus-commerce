@@ -5,6 +5,10 @@ import { hashPassword, PASSWORD_MAX_LENGTH, passwordProblems, SCRYPT_PARAMS, ver
 // Cheap parameters keep the round trips fast; the stored form carries them, so verify reads them back.
 const CHEAP: ScryptParams = { logN: 10, r: 8, p: 1 }
 const GOOD = 'tidy-lantern-orchard-47'
+/** GOOD, hashed once with a salt that makes the hash end in AA (one in about a thousand does). */
+const ENDS_IN_AA = '$scrypt$ln=10,r=8,p=1$UiTYrp5UB1z_g3pMmqgIwg$pRPCR_u1mHjn5kjWRENXyi8YvV2Q9nWafx4iGew9JAA'
+/** The same stored form with another end, whatever its end was. */
+const damaged = (stored: string): string => stored.slice(0, -2) + (stored.endsWith('AA') ? 'BA' : 'AA')
 
 describe('password hashing (scrypt)', () => {
   it('round-trips in the PHC string format; current parameters need no rehash', async () => {
@@ -41,7 +45,8 @@ describe('password hashing (scrypt)', () => {
 
   it('refuses a damaged hash and an input that is not a password', async () => {
     const stored = await hashPassword(GOOD, CHEAP)
-    expect((await verifyPassword(GOOD, stored.slice(0, -2) + 'AA')).ok).toBe(false)
+    expect((await verifyPassword(GOOD, ENDS_IN_AA)).ok).toBe(true)
+    for (const one of [stored, ENDS_IN_AA]) expect((await verifyPassword(GOOD, damaged(one))).ok).toBe(false)
     expect((await verifyPassword(GOOD, stored.replace('$scrypt$', '$scrypt2$'))).ok).toBe(false)
     expect((await verifyPassword(123, stored)).ok).toBe(false)
     expect((await verifyPassword('x'.repeat(PASSWORD_MAX_LENGTH + 1), stored)).ok).toBe(false)

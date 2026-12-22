@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, TriangleAlert, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, Trash2, TriangleAlert, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -14,7 +14,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../../../f
 import { FloorState } from '../../../../frame/view/FloorState'
 import { TaskLine } from '../../../shared/view/TaskParts'
 import type { Boxes, BoxPage, BoxRow, CloseBody, Package, PackageLine } from '../api'
-import { lineOfPiece, packageRows, type PieceRow, type Stage } from '../model'
+import { lineOfPiece, openBoxes, packageRows, type PieceRow, type Stage } from '../model'
 import { BoxesPart } from './BoxesPart'
 import { DonePart, type DoneAction, type DoneModel } from './DonePart'
 import { OtherSheet, type OtherPick } from './OtherSheet'
@@ -42,6 +42,10 @@ export interface BoxViewModel {
   readonly said: CameraSaid | null
   /** A wrong piece that could go in after all: the same piece of another order, or one the office is asked about. */
   readonly use: 'SAME' | 'OTHER' | null
+  /** The label of another box was read while this one is packed. */
+  readonly elsewhere: boolean
+  /** The box the pieces go into. */
+  readonly openBoxId: string | null
   /** The label just scanned names no size: a tap on a row says it. */
   readonly choose: boolean
   /** A window is open: the camera rests. */
@@ -70,6 +74,8 @@ export type BoxAction =
   | { readonly type: 'takeOver' }
   | { readonly type: 'use' }
   | { readonly type: 'scanNext' }
+  | { readonly type: 'openElsewhere' }
+  | { readonly type: 'pickBox'; readonly boxId: string }
   | { readonly type: 'weigh' }
   | { readonly type: 'weightClose' }
   | { readonly type: 'close'; readonly body: CloseBody }
@@ -222,10 +228,25 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
         {box.paper && stage !== 'taken' ? <PaperCard model={model} t={t} /> : null}
         {stage === 'taken' ? <TakenCard model={model} page={page} t={t} onAction={onAction} /> : null}
         {stage === 'hold' ? <StopCard icon={<Pause />} title={t('hold.title')} body={t('hold.body')} /> : null}
+        {scans ? <OpenBoxes model={model} page={page} t={t} onAction={onAction} /> : null}
+        {scans && page.bench.cartons.some((carton) => carton.id === model.openBoxId && carton.marksPrintedBefore) ? (
+          <TaskLine tone="warning" icon={<Trash2 />}>
+            {t('box.oldLabel')}
+          </TaskLine>
+        ) : null}
         {scans && stage !== 'full' ? (
           <>
             {phone ? <PackCamera camera={camera} resting={model.resting} hint={model.busy ? t('box.wait') : t('box.show')} said={model.said} label={t('box.show')} onCode={(code) => onAction({ type: 'code', code })} /> : <SaidLine said={model.said} />}
-            {model.said?.tone === 'bad' && model.use ? (
+            {model.said?.tone === 'bad' && model.elsewhere ? (
+              <div className="fw-px-two">
+                <FloorButton size="md" variant="secondary" icon={model.rtl ? <ArrowLeft /> : <ArrowRight />} onClick={() => onAction({ type: 'openElsewhere' })}>
+                  {t('wrong.openLabel')}
+                </FloorButton>
+                <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'scanNext' })}>
+                  {t('wrong.next')}
+                </FloorButton>
+              </div>
+            ) : model.said?.tone === 'bad' && model.use ? (
               <div className="fw-px-two">
                 <FloorButton size="md" variant="secondary" icon={<Repeat2 />} heldReason={model.busy ? t('box.wait') : null} onClick={() => onAction({ type: 'use' })}>
                   {t(model.use === 'SAME' ? 'wrong.useSame' : 'wrong.useOther')}
@@ -257,6 +278,22 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
         <Pieces model={model} t={t} onAction={onAction} />
       </div>
     </>
+  )
+}
+
+/** Two boxes are open (one was opened again): which one the pieces go into, the one on the screen. */
+function OpenBoxes({ model, page, t, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly onAction: (action: BoxAction) => void }) {
+  const open = openBoxes(page.bench)
+  if (open.length === 0) return null
+  return (
+    <div className="fw-px-open" role="radiogroup" aria-label={t('box.into')}>
+      <strong>{t('box.into')}</strong>
+      {open.map((carton) => (
+        <FloorButton key={carton.id} size="md" variant={carton.id === model.openBoxId ? 'primary' : 'secondary'} role="radio" aria-checked={carton.id === model.openBoxId} icon={carton.id === model.openBoxId ? <Check /> : <PackageIcon />} onClick={() => onAction({ type: 'pickBox', boxId: carton.id })}>
+          {t('box.nextNo', { n: carton.seq })}
+        </FloorButton>
+      ))}
+    </div>
   )
 }
 
@@ -352,7 +389,7 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
   const { page, stage } = model
   if (!page || !stage) return null
   const left = model.rows.reduce((sum, row) => sum + Math.max(0, row.quantity - row.packed - row.saved), 0)
-  const open = page.bench.cartons.find((carton) => carton.id === page.bench.openCartonId)
+  const open = page.bench.cartons.find((carton) => carton.id === model.openBoxId)
   const arrow = model.rtl ? <ArrowLeft /> : <ArrowRight />
   const next = model.next ? (
     <FloorButton size="lg" variant="primary" block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
@@ -363,9 +400,11 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
       {t('done.list')}
     </FloorButton>
   )
+  const several = openBoxes(page.bench).length > 1
   const second = open && open.garments > 0 && left > 0 ? (
-    <FloorButton size="lg" variant="secondary" className="fw-px-second" icon={<Plus />} onClick={() => onAction({ type: 'weigh' })}>
-      {t('box.second')}
+    <FloorButton size="lg" variant="secondary" className="fw-px-second" icon={several ? <PackageIcon /> : <Plus />} onClick={() => onAction({ type: 'weigh' })}>
+      {/* Another box stands open already: closing this one begins no new one. */}
+      {several ? t('box.closeNo', { n: open.seq }) : t('box.nextNo', { n: page.bench.cartons.length + 1 })}
     </FloorButton>
   ) : null
   const asked = (model.pack?.asked ?? null) !== null
@@ -406,7 +445,7 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
 function Windows({ model, t, camera, onAction }: { readonly model: BoxViewModel; readonly t: Translate; readonly camera?: CameraScanner; readonly onAction: (action: BoxAction) => void }) {
   const labels = useFloorWindowLabels()
   const f = useT('floor')
-  const openBox = model.page!.bench.cartons.find((carton) => carton.id === model.page!.bench.openCartonId)
+  const openBox = model.page!.bench.cartons.find((carton) => carton.id === model.openBoxId)
   const piece = model.takeOut
   const inside = piece?.inside.filter((basket) => basket.box === openBox?.seq) ?? []
   const otherLine = piece && !piece.done && !model.pack?.asked ? lineOfPiece(model.pack, piece) : null

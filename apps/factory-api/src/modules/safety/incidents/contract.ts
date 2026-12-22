@@ -1,3 +1,4 @@
+import { NO_REPORT_REASONS } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
@@ -156,6 +157,8 @@ export const recordContract = defineContract({
         ...whereOut,
         immediateAction: z.string().nullable(),
         maintenanceRequest: output({ id: id(), status: z.string(), unsafe: z.boolean() }).nullable(),
+        /** The call for help it came from: when somebody called. */
+        fromCall: output({ id: id(), calledAt: z.string() }).nullable(),
         severity: z.enum(INCIDENT_SEVERITIES).nullable(),
         status: z.enum(INCIDENT_STATUSES),
         reportedVia: z.enum(REPORTED_VIA),
@@ -206,9 +209,54 @@ export const reportContract = defineContract({
     immediateAction: words(INCIDENT_LIMITS.immediateAction).optional(),
     maintenanceRequestId: id().optional(),
     people: z.array(personIn).max(INCIDENT_LIMITS.people).optional(),
+    /** The call for a hurt person it is made of, and whether the one who called is the one who was hurt. */
+    helpCallId: id().optional(),
+    callerHurt: z.boolean().optional(),
   }),
   response: { 200: reportOut, 201: reportOut },
 })
+
+// ---- the calls for a hurt person that wait for a report (./hurt-calls.ts) ------------------------------------------------
+
+export const hurtCallsContract = defineContract({
+  querystring: input({ companyId: id().optional(), siteId: id().optional() }),
+  response: {
+    200: output({
+      calls: z.array(
+        output({
+          id: id(),
+          companyId: id(),
+          site: ref,
+          calledAt: z.string(),
+          closedAt: z.string().nullable(),
+          /** Nobody closed it: the system did, when its person called anew. */
+          closedByNobody: z.boolean(),
+          calledOff: z.boolean(),
+          /** The caller took it back when somebody stood there already. */
+          takenBack: z.boolean(),
+          /** The reader may open who called, the words and the files (safety.incidents.people; each opening recorded). */
+          canOpen: z.boolean(),
+          /** Everybody who came, with their times; a floor worker by name only where the site names who does what. */
+          came: z.array(output({ name: z.string().nullable(), office: z.boolean(), at: z.string(), here: z.string().nullable(), withdrew: z.boolean() })),
+          station: ref.nullable(),
+          place: z.string().nullable(),
+          dueAt: z.string(),
+          /** The law behind the time; null: the factory's own rule. */
+          law: z.string().nullable(),
+          callerKnown: z.boolean(),
+          /** Reports made near that time: it may be one of them. */
+          reports: z.array(output({ id: id(), number: z.string(), kind: z.enum(INCIDENT_KINDS), occurredAt: z.string(), version: z.number().int() })),
+          canReport: z.boolean(),
+          canAnswer: z.boolean(),
+        }),
+      ),
+      more: z.boolean(),
+    }),
+  },
+})
+const callParams = input({ callId: id() })
+export const noReportContract = defineContract({ params: callParams, body: input({ reason: z.enum(NO_REPORT_REASONS) }), response: { 200: output({ callId: id(), reason: z.enum(NO_REPORT_REASONS), replayed: z.boolean() }) } })
+export const noReportBackContract = defineContract({ params: callParams, response: { 200: output({ callId: id(), waits: z.boolean(), replayed: z.boolean() }) } })
 
 /** The tablet's report: kind, where, optional words and people; or without a name (a near miss or a hazard, nobody named). */
 export const floorReportBody = input({
@@ -247,6 +295,8 @@ export const floorIncidentContract = defineContract({
 // ---- the incident's own writes -----------------------------------------------------------------------------------------
 
 const changedOut = output({ incident: output({ id: id(), version: z.number().int(), status: z.enum(INCIDENT_STATUSES).optional() }), replayed: z.boolean() })
+/** null: it did not come from that call. */
+export const fromCallContract = defineContract({ params: incidentParams, body: input({ version: version(), callId: id().nullable() }), response: { 200: changedOut } })
 
 export const editContract = defineContract({
   params: incidentParams,
@@ -300,6 +350,30 @@ const personOut = output({
 export const openPeopleContract = defineContract({
   params: incidentParams,
   response: { 200: output({ incident: output({ id: id(), number: z.string() }), people: z.array(personOut), recorded: z.boolean(), law: z.string() }) },
+})
+
+/** POST …/calls/:callId/open: what was said and shown in the calls of one accident, the first one first. */
+export const openCallContract = defineContract({
+  params: input({ callId: id() }),
+  response: {
+    200: output({
+      calls: z.array(
+        output({
+          id: id(),
+          calledAt: instant(),
+          /** null: nobody was signed in on the tablet. */
+          caller: z.string().nullable(),
+          words: z.string().nullable(),
+          answer: z.string().nullable(),
+          files: z.array(output({ id: id(), name: z.string(), kind: z.string(), contentType: z.string() })),
+          /** Its health went for good after its term: nothing is left to read. */
+          erased: z.boolean(),
+        }),
+      ),
+      recorded: z.boolean(),
+      law: z.string(),
+    }),
+  },
 })
 
 export const showPeopleContract = defineContract({
@@ -418,3 +492,5 @@ export const downloadPhotoContract = defineContract({ params: input({ incidentId
 export const announceReceiptContract = defineContract({ params: filingParams, body: announceIn, response: { 201: uploadOut } })
 export const completeReceiptContract = defineContract({ params: input({ incidentId: id(), filingId: id(), fileId: id() }), response: { 200: fileOut } })
 export const openReceiptContract = defineContract({ params: input({ incidentId: id(), filingId: id(), fileId: id() }), response: { 200: downloadOut } })
+/** POST …/calls/:callId/files/:fileId/open: a photo or a voice note of such a call (a COPY recorded). */
+export const openCallFileContract = defineContract({ params: input({ callId: id(), fileId: id() }), response: { 200: downloadOut } })

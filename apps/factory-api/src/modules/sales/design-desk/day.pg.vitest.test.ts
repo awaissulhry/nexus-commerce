@@ -1,0 +1,166 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { useServerClock } from '../../../core/time'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard } from '../../../platform/auth/portal/testing/portal'
+import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { storeGeneratedFile } from '../../../platform/files/files'
+import { processFiles } from '../../../platform/files/service'
+import { adminOf, everywhere, fileOf, idOf, officeAs, OWNER, planted, portalAs, postedByPortal, s3World, written, type S3World } from '../../../platform/threads/chat/testing/s3-world'
+
+/**
+ * The designer's day on the Design desk, through the real app, the real roles and row-level security (./desk.ts, ./cards.ts): the card holds what the
+ * office passed on and nothing else of the customer; a design with a word goes to the office, comes back or goes out; the customer's yes; a file to the
+ * floor. Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/design-desk/day`.
+ */
+type Json = Record<string, any>
+const NS = 'deskday'
+const HELD = 'CUSTOMERWORDS our budget is small'
+const PASSED = 'Made-up: the lion big on the back'
+const WORD = 'OFFICEWORD the lion is 28 cm'
+
+let h: Harness
+let world: S3World
+let designer: Browser
+let designerId = ''
+let sales: Browser
+let buyer: Browser
+const R = { order: '', request: '', held: '', passed: '', photo: '', design: '' }
+let serial = 0
+
+const admin = <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => adminOf(h)<T>(sql, values)
+const key = () => ({ headers: { 'idempotency-key': `${NS}-${++serial}-${newId()}` } })
+const text = (value: unknown): string => JSON.stringify(value)
+const ok = async (work: Promise<Answer>, status = 200): Promise<Json> => {
+  const answer = await work
+  expect(answer.status, text(answer.body)).toBe(status)
+  return answer.body as Json
+}
+const desk = async (who: Browser = designer): Promise<Json> => ok(who.get('/design-desk'))
+const card = async (): Promise<Json> => (await desk()).asked.find((row: Json) => row.id === R.order)
+const pictureOf = async (): Promise<string | null> => (await admin<{ pictureFileId: string | null }>('SELECT "pictureFileId" FROM "SalesOrder" WHERE id = $1', [R.order]))[0]!.pictureFileId
+const ask = (fileId: string, more: Json = {}) => ({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: R.order, question: 'Made-up: is this design right?', dueAt: new Date(h.clock.now().getTime() + 7 * 86_400_000).toISOString(), fileIds: [fileId], send: false, language: 'en', ...more })
+const customerReads = async (): Promise<string> => text(await ok(buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`)))
+
+beforeAll(async () => {
+  h = await startHarness('design_desk_day')
+  h.clock.set(new Date())
+  useServerClock(h.clock)
+  freshGuard(h)
+  world = await s3World(h, NS)
+  buyer = await portalAs(h, world, world.people.buyer)
+  R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
+  const tenant = { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }
+  const made = await addUser(h, tenant, { email: `dora.designer.${NS}@seed-a.example.com`, role: 'designer' })
+  designerId = made.id
+  designer = new Browser(h.app)
+  expect((await designer.signIn(NS, made.email, made.password)).status).toBe(200)
+  const seller = await addUser(h, tenant, { email: `sam.sales.${NS}@seed-a.example.com`, role: 'sales' })
+  sales = new Browser(h.app)
+  expect((await sales.signIn(NS, seller.email, seller.password)).status).toBe(200)
+  await enrolTotp(h, sales)
+  // Sales gives them the order.
+  await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, values: [newId(), world.tenantId, R.order, designerId, seller.id] }])
+  const reply = await written(h, world, { type: 'SalesOrder', id: R.order }, { bodyText: 'Made-up: what shall we draw?', direction: 'OUTBOUND', channel: 'PORTAL' })
+  R.held = await postedByPortal(h, world, reply.threadId, world.p1, world.people.buyer, HELD)
+  R.passed = await postedByPortal(h, world, reply.threadId, world.p1, world.people.buyer, PASSED)
+  // Real files of the store: an ask to the customer and a file for the floor copy them.
+  const stored = async (name: string) => (await storeGeneratedFile(processFiles(), officeAs(h, world, world.office.owner, everywhere(OWNER)), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', body: Buffer.from(`made-up ${name}`) })).id
+  R.photo = await stored('Made-up photo.jpg')
+  R.design = await stored('Made-up lion 2.jpg')
+}, 900_000)
+
+beforeEach(() => freshGuard(h))
+
+afterAll(async () => {
+  useServerClock(undefined)
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await h?.close()
+})
+
+describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the card: who gave it, the files, the ONE word the office passed on; never another word of the customer, a priced file or a measurement sheet', async () => {
+    const priced = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up offer.jpg' })
+    const sheet = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up sizes.jpg' })
+    await planted(h, [
+      { sql: 'UPDATE "StoredFile" SET priced = true WHERE id = $1', values: [priced] },
+      { sql: `UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, values: [sheet] },
+    ])
+    const before = await card()
+    expect(before).toMatchObject({ why: 'GIVEN', givenBy: expect.stringMatching(/./), passed: null, sentBack: null, approvedAt: null, toOffice: true, companyId: world.companyA })
+    await ok(sales.post(`/threads/SalesOrder/${R.order}/designer-passes/show`, { userId: designerId, messageId: R.passed }, key()), 201)
+    const after = await card()
+    expect(after.passed).toMatchObject({ words: PASSED, by: expect.stringMatching(/./) })
+    const names = after.files.map((file: Json) => file.name)
+    expect(names).toEqual(expect.arrayContaining(['Made-up photo.jpg', 'Made-up lion 2.jpg']))
+    expect(names).not.toContain('Made-up offer.jpg')
+    expect(names).not.toContain('Made-up sizes.jpg')
+    expect(after.fileCount).toBe(names.length)
+    expect(text(await desk())).not.toContain('CUSTOMERWORDS')
+    // Taken back: the word leaves the card.
+    const pass = (await ok(designer.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.find((one: Json) => one.kind === 'SHOWN')
+    await ok(sales.post(`/designer-passes/${pass.id}/undo`, { version: pass.version }, key()))
+    expect((await card()).passed).toBeNull()
+  })
+
+  it('a designer may add their file to an order and to a sent order they are on, for the office alone', async () => {
+    const announce = (record: { type: string; id: string }, visibility: string[]) => designer.post('/files', { companyId: world.companyA, recordType: record.type, recordId: record.id, kind: 'ATTACHMENT', originalName: 'Made-up lion 3.pdf', contentType: 'application/pdf', sizeBytes: 1200, sha256: 'a'.repeat(64), visibility }, key())
+    expect((await announce({ type: 'SalesOrder', id: R.order }, ['OFFICE'])).status).toBe(201)
+    expect((await announce({ type: 'SalesOrder', id: R.order }, ['OFFICE', 'PARTNER'])).status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('the design with a word goes to the office: it waits there, the customer reads nothing of it, the order’s picture stays; not sent: it comes back with why', async () => {
+    const pictureBefore = await pictureOf()
+    const { withOffice, request } = await ok(designer.post('/approvals-out', ask(R.design, { officeNote: WORD }), key()), 201)
+    expect(request).toBeNull()
+    expect(withOffice).toMatchObject({ passId: expect.any(String), version: 1 })
+    expect((await card()).waits).toMatchObject({ passId: withOffice.passId, version: 1, since: expect.any(String) })
+    expect(await pictureOf()).toBe(pictureBefore)
+    // The office reads the word beside the design.
+    const waiting = (await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.find((one: Json) => one.id === withOffice.passId)
+    expect(waiting).toMatchObject({ kind: 'DESIGN', state: 'WAITS', words: WORD, design: { fileId: R.design } })
+    expect(text(await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`)))).toContain('OFFICEWORD')
+    expect(await customerReads()).not.toContain('OFFICEWORD')
+    expect(await customerReads()).not.toContain('Made-up lion 2')
+    await ok(sales.post(`/designer-passes/${withOffice.passId}/decline`, { version: 1, words: 'Made-up: the logo is cut.' }, key()))
+    const back = await card()
+    expect(back.waits).toBeNull()
+    expect(back.sentBack).toMatchObject({ words: 'Made-up: the logo is cut.', by: expect.stringMatching(/./) })
+  })
+
+  it('taken back by the designer; sent again and sent on by the office: the customer looks, and the design is the order’s picture from then on', async () => {
+    const first = (await ok(designer.post('/approvals-out', ask(R.design), key()), 201)).withOffice
+    await ok(designer.post(`/designer-passes/${first.passId}/take-back`, { version: 1 }, key()))
+    expect((await card()).waits).toBeNull()
+    await ok(designer.post('/approvals-out', ask(R.design), key()), 201)
+    expect((await card()).sentBack).toBeNull()
+    const { request } = await ok(sales.post('/approvals-out', ask(R.design), key()), 201)
+    const now = await desk()
+    expect(now.approvals.find((row: Json) => row.orderId === R.order)).toMatchObject({ approvalId: request.id, state: 'OPEN' })
+    expect((await card()).waits).toBeNull()
+    expect(await pictureOf()).toBe(R.design)
+    // The customer says yes.
+    await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = $2, "typedName" = 'Seed Buyer' WHERE id = $1`, values: [request.id, h.clock.now()] }])
+  })
+
+  it('the customer’s yes stands for a week with its scan codes; then the desk is calm', async () => {
+    const now = await desk()
+    expect(now.done).toMatchObject([{ record: 'ORDER', orderId: R.order, at: expect.any(String) }])
+    expect((await card()).approvedAt).toEqual(expect.any(String))
+    await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET "answeredAt" = "answeredAt" - interval '8 days' WHERE id = $1`, values: [now.done[0].approvalId] }])
+    expect((await desk()).done).toEqual([])
+  })
+
+  it('a file for the worker: the designer’s note lands on the basket with the work order’s own copy; the order’s file stays the office’s', async () => {
+    const workOrder = (await admin<{ id: string }>(`SELECT id FROM "WorkOrder" WHERE "tenantId" = $1 AND number = 'SEED-WO-0001'`, [world.tenantId]))[0]!.id
+    const basket = (await admin<{ id: string }>(`SELECT id FROM "Bundle" WHERE "tenantId" = $1 AND "workOrderId" = $2 AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [world.tenantId, workOrder]))[0]!.id
+    const answer = await ok(designer.post(`/chat/threads/SalesOrder/${R.order}/floor-notes`, { body: 'Made-up: here is the logo.', workOrderId: workOrder, basketId: basket, attachments: [R.photo] }, key()), 201)
+    const copy = (await admin<{ id: string; recordId: string; visibility: string[] }>(`SELECT id, "recordId", visibility::text[] AS visibility FROM "StoredFile" WHERE "sourceFileId" = $1`, [R.photo]))[0]!
+    expect(copy).toMatchObject({ recordId: workOrder, visibility: expect.arrayContaining(['FLOOR']) })
+    expect((await admin<{ attachmentFileIds: string[] }>('SELECT "attachmentFileIds" FROM "Message" WHERE id = $1', [answer.message.id]))[0]!.attachmentFileIds).toEqual([copy.id])
+    expect((await admin<{ visibility: string[] }>('SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [R.photo]))[0]!.visibility).not.toContain('FLOOR')
+  })
+})

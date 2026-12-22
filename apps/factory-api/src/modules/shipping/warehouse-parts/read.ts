@@ -1,18 +1,23 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
+import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
+import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { postalAddressOf } from '@nexus/factory-domain/shipping/ddt'
 import { PART_WORDS, partBackHeld, partHeld, piecesLeft, lineLeft, serialsLeft, type PartRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { assertMay, mayOn, officeContextOf } from '../access'
-import { leavingFrom } from '../customs/facts'
+import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
+import { customsDocumentsOf, seesValuesOf } from '../customs/papers'
 import { liveDdtOf } from '../ddt/store'
+import { openAskOf, titlesOf } from '../papers-needed/read'
 import { orderRefsOfShipment } from '../shipments/orders-of'
 import { readShipment, type ShipmentHeader } from '../store'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
-import { PART_SELECT, partLinesOf } from './store'
+import { PART_SELECT, partLinesOf, partNumber } from './store'
 
 /** What the window "Send pieces…" and the shipment's page show of one shipment in our warehouse (./contract.ts). */
 
@@ -52,6 +57,28 @@ async function addressesOf(db: CommandTx, shipment: ShipmentHeader) {
     })
 }
 
+/** Who usually takes pieces from there: the courier of this customer's last ones, else the usual one of the warehouse, else of the factory. */
+async function usualCourier(db: CommandTx, warehouseSiteId: string, shipment: ShipmentHeader): Promise<string | null> {
+  const last = await db.shipmentWarehousePart.findFirst({ where: { warehouseSiteId, partyId: shipment.partyId, transportBy: 'CARRIER', carrierName: { not: null } }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: { carrierName: true } })
+  if (last?.carrierName) return last.carrierName
+  for (const id of [warehouseSiteId, shipment.siteId]) {
+    const code = (await db.shippingSettings.findUnique({ where: { id }, select: { defaultCarrierCode: true } }))?.defaultCarrierCode
+    if (code) return carrierNameFor('CARRIER', code) ?? code
+  }
+  return null
+}
+
+/** What a customs border asks of some pieces on their own way: what is there, and who was asked for the rest. Null: they cross none. */
+async function customsOfPart(db: CommandTx, shipment: ShipmentHeader, piece: { readonly number: string; readonly shipTo: unknown; readonly from: string; readonly by: string }) {
+  if (destinationClassOf(countryOf(piece.shipTo), piece.from, shipToPlace(piece.shipTo)) !== 'EXPORT') return null
+  const made = await customsDocumentsOf(db, shipment, piece.number)
+  const invoice = made.find((document) => document.kind === 'COMMERCIAL_INVOICE')
+  const postal = [...made].filter((document) => document.kind !== 'COMMERCIAL_INVOICE').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+  const ask = invoice ? null : await openAskOf(db, { type: 'Shipment', id: shipment.id }, titlesOf('CUSTOMS_INVOICE', piece.number))
+  const asked = ask?.assigneeId ? await db.user.findUnique({ where: { id: ask.assigneeId }, select: { displayName: true } }) : null
+  return { invoice: invoice ? { documentId: invoice.id } : null, postalForm: postal ? { documentId: postal.id } : null, postal: piece.by === 'US', asked: ask ? { name: asked?.displayName ?? null, at: toUtcIso(ask.createdAt) } : null }
+}
+
 /** GET /shipping/shipments/:shipmentId/warehouse-parts (shipping.view). */
 export async function partsOf(caller: CommandCaller, shipmentId: string) {
   const context = officeContextOf(caller)
@@ -77,6 +104,9 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const annuls = mayOn(context, SHIPPING_DDT_CANCEL, shipment!)
     const noRight = shipment!.ddtRequired && !mayOn(context, SHIPPING_DDT_ISSUE, shipment!)
     const labels = await client.storedFile.findMany({ where: { recordType: 'Shipment', recordId: shipment!.id, status: 'AVAILABLE', category: 'CUSTOMER_LABEL' }, select: { id: true, originalName: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20 })
+    const border = await leavingFrom(client, leg?.warehouseSiteId ?? shipment!.siteId)
+    const customsOf = new Map<string, Awaited<ReturnType<typeof customsOfPart>>>()
+    for (const part of parts) if (part.takenBackAt === null) customsOf.set(part.id, await customsOfPart(client, shipment!, { number: partNumber(part), shipTo: part.shipTo, ...border }))
     return {
       shipment: { id: shipment!.id, number: shipment!.number, version: shipment!.version, garments: lines.reduce((sum, line) => sum + line.quantity, 0) },
       warehouse: site ? { siteId: site.id, name: site.name, city: text(site.address, 'city'), country: text(site.address, 'country') ?? '' } : null,
@@ -91,11 +121,12 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
           : []
       }),
       note: shipment!.ddtRequired,
+      courier: leg ? await usualCourier(client, leg.warehouseSiteId, shipment!) : null,
       paymentDue: refusal === null && (await leavingWarningsOf(client, shipment!, { toOurWarehouse: false })).length > 0,
       addresses: await addressesOf(client, shipment!),
       boxGrams: boxes.length > 0 && boxes.every((box) => box.grossWeightKg !== null) ? boxes.reduce((sum, box) => sum + Math.round(Number(box.grossWeightKg!.mul(1000).toFixed(0))), 0) : null,
       labelFiles: labels.map((file) => ({ id: file.id, name: file.originalName })),
-      customs: await leavingFrom(client, leg?.warehouseSiteId ?? shipment!.siteId),
+      customs: { from: border.from, by: border.by, mine: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment!) && seesValuesOf(context), sees: seesValuesOf(context) },
       parts: parts.map((part) => {
         const live = part.ddt !== null && part.ddt.cancellations.length === 0
         const back = partBackHeld({ takenBack: part.takenBackAt !== null }, shipment!.status) ?? (live && !annuls ? 'NOTE_RIGHT' : null)
@@ -112,6 +143,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
           sentAt: toUtcIso(part.sentAt),
           takenBackAt: part.takenBackAt ? toUtcIso(part.takenBackAt) : null,
           back: back ? held(back) : null,
+          customs: customsOf.get(part.id) ?? null,
         }
       }),
     }

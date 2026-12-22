@@ -52,7 +52,7 @@ export interface FilesRules {
  * server's flag says yes (Put back under "Removed"); Download all. Honest words: what may go up, how big, how many per order —
  * checked before a file is sent (the server checks again).
  */
-export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, filesInOrder, note, rules, lead, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; /** A made-to-measure line: the measurements have their own place beside the design's. */ readonly onMeasures?: (files: File[]) => void; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; readonly onClose: () => void }): ReactElement {
+export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, filesInOrder, note, rules, lead, start = null, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; /** A made-to-measure line: the measurements have their own place beside the design's. */ readonly onMeasures?: (files: File[]) => void; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; /** The file that is shown big at once. */ readonly start?: string | null; readonly onClose: () => void }): ReactElement {
   const t = useT(FILES_CELL_NS)
   const live = liveFiles(files)
   const removed = removedFiles(files)
@@ -117,6 +117,15 @@ export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, 
       })
       .catch(failed(file))
   }
+  // Opened at one file: it is big at once; one that cannot be drawn stays in the list with its download.
+  const started = useRef(false)
+  useEffect(() => {
+    const first = start && !started.current ? live.find((file) => file.id === start) : undefined
+    if (!first) return
+    started.current = true
+    if (fileActsOf(first, doorActs).includes('view')) view(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the window opens
+  }, [start])
   const closeBig = () => {
     if (madeByWindow(made.current, big?.url)) {
       made.current.delete(big!.url!)

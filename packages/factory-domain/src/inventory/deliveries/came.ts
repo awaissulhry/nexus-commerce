@@ -1,7 +1,7 @@
 import type { BusinessDate } from '../../core/time'
 import { formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
-import { uomText } from '../../purchasing/document'
+import { uomRead } from '../../purchasing/document'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { QUANTITY_SCALE } from '../ledger/moves'
 import type { DiscrepancyKind } from '../receipts/discrepancies'
@@ -151,7 +151,7 @@ const WORDS = {
 } as const
 
 const thing = (line: TroubleLine, language: DocumentLanguage): string =>
-  `${formatQuantity(line.quantity, language)} ${uomText(line.uom)} ${[line.name, line.colour].filter(Boolean).join(', ')}${line.code ? ` (${WORDS[language].code(line.code)})` : ''}`
+  `${formatQuantity(line.quantity, language)} ${uomRead(line.uom, language)} ${[line.name, line.colour].filter(Boolean).join(', ')}${line.code ? ` (${WORDS[language].code(line.code)})` : ''}`
 
 /** The body of the message between the greeting and the closing (both come with the mail). Null: nothing is wrong, nobody is written to. */
 export function troubleText(input: TroubleWords): string | null {

@@ -1,3 +1,4 @@
+import { USUAL_LABEL_STOCK } from '@nexus/factory-domain/labels/zpl'
 import type { Device, DeviceKind, Enrolment, FloorDeviceMode, Printer, PrinterKind, PrinterStatus } from '../shared/api'
 import { PRINTER_CODE } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
@@ -245,7 +246,6 @@ export function printerProblems(draft: PrinterDraft, taken: readonly string[], c
     else if (taken.includes(code)) out.code = 'form.codeTaken'
   }
   if (draft.name.trim() === '') out.name = 'form.required'
-  if (draft.relayTarget.trim() === '') out.relayTarget = 'form.required'
   if (draft.kind === 'LABEL_ZPL') {
     const width = Number(draft.labelWidthMm)
     const height = Number(draft.labelHeightMm)
@@ -256,8 +256,19 @@ export function printerProblems(draft: PrinterDraft, taken: readonly string[], c
   return out
 }
 
+/** What a new printer is called until somebody says otherwise: the next free code of its site, and the number its name gets too. */
+export function nextPrinter(kind: PrinterKind, taken: readonly string[]): { readonly code: string; readonly number: number } {
+  const head = kind === 'LABEL_ZPL' ? 'LBL' : 'A4'
+  let number = 1
+  while (taken.includes(`${head}-${number}`)) number++
+  return { code: `${head}-${number}`, number }
+}
+
+/** The fields only a technician fills in: they are folded, and open by themselves when one of them is wrong. */
+export const TECHNICAL_FIELDS = ['code', 'dpi', 'relayTarget'] as const
+
 export function printerDraft(printer: Printer | null, siteId: string): PrinterDraft {
-  if (!printer) return { siteId, code: '', name: '', kind: 'LABEL_ZPL', relayTarget: '', dpi: '203', labelWidthMm: '100', labelHeightMm: '50', status: 'ACTIVE' }
+  if (!printer) return { siteId, code: '', name: '', kind: 'LABEL_ZPL', relayTarget: '', dpi: String(USUAL_LABEL_STOCK.dpi), labelWidthMm: String(USUAL_LABEL_STOCK.widthMm), labelHeightMm: String(USUAL_LABEL_STOCK.heightMm), status: 'ACTIVE' }
   return {
     siteId: printer.siteId,
     code: printer.code,
@@ -271,12 +282,12 @@ export function printerDraft(printer: Printer | null, siteId: string): PrinterDr
   }
 }
 
-/** The printer body: label stock only for a label printer. */
+/** The printer body: label stock only for a label printer. Without an address it is known by its own code. */
 export function printerBody(draft: PrinterDraft): { name: string; relayTarget: string; dpi: number | null; labelWidthMm: number | null; labelHeightMm: number | null } {
   const label = draft.kind === 'LABEL_ZPL'
   return {
     name: draft.name.trim(),
-    relayTarget: draft.relayTarget.trim(),
+    relayTarget: draft.relayTarget.trim() || draft.code.trim(),
     dpi: label ? Number(draft.dpi) : null,
     labelWidthMm: label ? Number(draft.labelWidthMm) : null,
     labelHeightMm: label ? Number(draft.labelHeightMm) : null,

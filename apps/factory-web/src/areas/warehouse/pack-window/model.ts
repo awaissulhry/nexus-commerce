@@ -126,7 +126,7 @@ export function packHeld(input: { readonly target: PackFor; readonly facts: Pack
   if (open >= 0) return draft.boxes.length > 1 ? { key: 'held.weightOf', params: { box: open + 1 } } : { key: 'held.weight' }
   const missing = facts.numbers.reduce((sum, need) => sum + need.missing, 0)
   if (draft.serials.length < missing) return { key: 'held.numbers', params: { count: missing - draft.serials.length } }
-  if (draft.leaves && facts.notPaid.length > 0 && !draft.unpaid) return { key: 'held.unpaid' }
+  if (leavesWith(facts, draft) && facts.notPaid.length > 0 && !draft.unpaid) return { key: 'held.unpaid' }
   return null
 }
 
@@ -148,7 +148,7 @@ export function bodyOf(facts: PackFacts, draft: PackDraft): FinishInput {
     })),
     ...(draft.serials.length > 0 ? { serials: draft.serials } : {}),
     ...transportOf(facts, draft),
-    ...(draft.leaves && draft.kind !== 'COURIER' ? { leaves: true } : {}),
+    ...(leavesWith(facts, draft) ? { leaves: true } : {}),
     ...passedOf(facts, draft),
   }
 }
@@ -165,7 +165,7 @@ export function createsOf(target: PackFor & { kind: 'orders' }, draft: Pick<Pack
 export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): FinishInput => ({
   boxes: [{ grossWeightKg: weightOf(draft.weights[orderId] ?? '') ?? '0' }],
   ...transportOf(facts, { ...draft, number: '' }),
-  ...(draft.leaves && draft.kind !== 'COURIER' ? { leaves: true } : {}),
+  ...(leavesWith(facts, draft) ? { leaves: true } : {}),
   ...passedOf(facts, draft),
 })
 
@@ -196,7 +196,8 @@ export function packProblem(error: unknown): PackProblem {
  * where to print it), or that the papers opened as a PDF. `opened`: null when they were to print by themselves.
  */
 export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'notReady' | 'no' | null): string {
-  if (done.some((entry) => entry.note.state === 'OFFICE')) return 'done.packed'
+  // Who may not make the note reads who does; a label that did not come out is said here too.
+  if (done.some((entry) => entry.note.state === 'OFFICE')) return done.some((entry) => entry.labels.due && !entry.labels.printed) ? 'done.packedNoLabel' : 'done.packed'
   if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
   const label = { due: done.some((entry) => entry.labels.due), missing: done.some((entry) => entry.labels.due && !entry.labels.printed) }
   const note = { due: done.some((entry) => entry.note.id !== null), missing: done.some((entry) => entry.note.id !== null && !entry.note.printed) }
@@ -211,6 +212,11 @@ export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | nu
   const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))
   return waits.length === 0 ? null : waits.every((entry) => entry.asked) ? 'done.waitsAsked' : 'done.waitsToAsk'
 }
+
+/** "It leaves now" is offered only where it may: a paper of the law that is missing holds the goods here. The delivery note never does: this press makes it. */
+export const leavesNow = (facts: Pick<PackFacts, 'may' | 'note' | 'papers'>): boolean => facts.may.leave && facts.note.state !== 'OFFICE' && !(facts.papers?.papers ?? []).some((row) => row.stops && row.paper !== 'NOTE')
+/** It leaves with this press: ticked, and the tick still stands on the page (another way or address may have taken it away). */
+export const leavesWith = (facts: Pick<PackFacts, 'may' | 'note' | 'papers'>, draft: Pick<PackDraft, 'leaves' | 'kind'>): boolean => draft.leaves && draft.kind !== 'COURIER' && leavesNow(facts)
 
 /** The papers go to the site's printers by themselves; without one of them they open as one PDF to print. */
 export const printsItself = (facts: Pick<PackFacts, 'printers' | 'note'>): boolean => facts.printers.labels && (facts.printers.papers || facts.note.state === 'NOT_NEEDED' || facts.note.state === 'OFFICE')

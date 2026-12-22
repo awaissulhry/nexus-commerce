@@ -1,10 +1,13 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
+import { systemTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandTools } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { activeTenants, asSystem, systemContext } from '../../outbox/system'
+import { clearPinsOfNewSigners } from '../floor/new-signers'
 import { applySystemRoleChanges, systemRoleChanges } from './system-roles'
 
 /**
@@ -21,11 +24,16 @@ export interface SyncCounts {
 }
 
 /** The work of one sync inside an office or system command: the changes, written and audited. */
-export async function syncRolesInCommand({ tx, now, audit, context }: CommandTools): Promise<SyncCounts> {
+export async function syncRolesInCommand(tools: CommandTools): Promise<SyncCounts> {
+  const { tx, now, audit, context } = tools
   if (context.audience !== 'office' && context.audience !== 'system') throw new Error('The system roles are synced by an administrator or the system.')
   const changes = await systemRoleChanges(tx)
   await applySystemRoleChanges(tx, changes, { now, actorId: context.actorId })
   for (const change of changes) audit({ recordType: 'Role', recordId: change.roleId, before: change.before, after: { key: change.key, change: change.kind, ...change.after } })
+  // A floor role that signs from now on: its holders' PINs stop (./../floor/new-signers.ts).
+  for (const change of changes) {
+    if (change.kind !== 'created' && change.before && systemTemplateOf(change.key)?.audience === 'floor' && !signsOnFloor([change.before]) && signsOnFloor([change.after])) await clearPinsOfNewSigners(tools, { id: change.roleId, key: change.key })
+  }
   // A sync that raced another one and found nothing left still records that it ran (every command is audited).
   if (changes.length === 0) audit({ recordType: 'Tenant', recordId: context.tenantId, after: { created: 0, updated: 0 } })
   return { created: changes.filter((change) => change.kind === 'created').length, updated: changes.filter((change) => change.kind !== 'created').length }

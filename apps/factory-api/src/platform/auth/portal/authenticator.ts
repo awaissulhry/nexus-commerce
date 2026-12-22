@@ -1,11 +1,11 @@
 import type { FastifyRequest } from 'fastify'
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryClient, FactoryDatabase } from '@nexus/factory-db'
 import { partnerGrants, portalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import { isKept, PORTAL_SESSION, portalIdleExpiryAt, portalLengthsOf } from '@nexus/factory-domain/auth/portal/session'
 import { isLiveAt, liveUntil, sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { matchesPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
 import { ForbiddenError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
-import type { Authenticator, SessionContext } from '../../../core/context'
+import { withContextClient, type Authenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import type { RouteManifestEntry } from '../../../core/manifest'
 import type { Clock } from '../../../core/time'
 import { isFloorRequest } from '../floor/authenticator'
@@ -108,7 +108,7 @@ const SESSION_SELECT = {
 
 export function portalAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const token: PortalToken | null = admitted(request, parsePortalToken('session', portalCookieOf(request)))
+    const token: PortalToken | null = admitted(request, parsePortalToken('session', portalCookieOf(request)), 'portal')
     if (!token) return null
     const now = core.clock.now()
     const partner = { audience: 'partner', tenantId: token.tenantId, actorId: token.userId, partyId: token.scopeId } as const
@@ -154,7 +154,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       return { company, party, person, terms, roles: await partnerRoles(client, person.id, now), previewGrants: [], ends, lengths }
     })
     if (!found) return null
-    wasRight(request, token, (reply) => renewPortalCookie(reply, token.value, found.ends.absoluteExpiresAt.getTime() - now.getTime()))
+    wasRight(request, token, 'portal', (reply) => renewPortalCookie(reply, token.value, found.ends.absoluteExpiresAt.getTime() - now.getTime()))
 
     if (isUnsafeMethod(request.method)) {
       assertCsrf(request)
@@ -202,6 +202,61 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
 }
 
 const tokenHashOf = (token: PortalToken): string => portalTokenHash(token.value)
+
+/**
+ * A portal person's own act that the server finishes for them a moment later, when their page may be closed (threads/chat/waiting.ts: a message in its ten
+ * seconds): the request it would have been, for the services that ask one — the same person, party, company and language, with their roles and every access
+ * rule of the portal as they are NOW. Null: they may not use this portal any more, so nothing is done in their name. Never a session: no cookie, no
+ * token, no route is reached with it.
+ */
+export async function portalPersonNow(database: FactoryDatabase, who: { readonly tenantId: string; readonly userId: string; readonly partyId: string; readonly companyId: string }, now: Date, requestId: string): Promise<FastifyRequest | null> {
+  const office = { audience: 'office', tenantId: who.tenantId, actorId: who.userId } as const
+  const found = await database.withScope(office, async (client) => {
+    const company = await companyById(client, who.companyId)
+    const party = await partyOf(client, who.partyId)
+    const person = await partnerById(client, who.userId)
+    if (!company || !party || !person || person.partyId !== who.partyId) return null
+    const terms = await termsState(client, who.companyId, person.id)
+    if (portalAccessProblem({ user: person, party, portalOn: await portalOn(client, party.id), termsInForce: terms !== null }, now) !== null) return null
+    return { company, party, person, terms, roles: await partnerRoles(client, person.id, now) }
+  })
+  if (!found) return null
+  const context: SessionContext & { readonly requestId: string } = {
+    audience: 'partner',
+    tenantId: who.tenantId,
+    actorId: who.userId,
+    partyId: who.partyId,
+    grants: partnerGrants(found.roles, { companyId: who.companyId, partyId: who.partyId }, { termsAcknowledged: found.terms?.acknowledged === true, preview: false }),
+    requestId,
+  }
+  const request = {
+    id: requestId,
+    factoryContext: context,
+    // As the app's own (core/app.ts): in the scope of the context it carries, so a view of it (the tenant's system) reads in its own.
+    withClient<T>(this: { readonly factoryContext: RequestContext }, work: (client: FactoryClient) => Promise<T>): Promise<T> {
+      return withContextClient(database, this.factoryContext, work)
+    },
+    server: { officeAuth: { inTenant: <T>(tenantId: string, actorId: string, work: (client: FactoryClient) => Promise<T>) => database.withScope({ audience: 'office', tenantId, actorId }, work) } },
+  } as unknown as FastifyRequest
+  sessions.set(request, {
+    id: requestId,
+    tenantId: who.tenantId,
+    userId: who.userId,
+    partyId: who.partyId,
+    company: found.company,
+    createdAt: now,
+    idleExpiresAt: now,
+    absoluteExpiresAt: now,
+    idleMs: 0,
+    kept: false,
+    stepUpAt: null,
+    preview: false,
+    person: { email: found.person.email, displayName: found.person.displayName, locale: found.person.locale, partnerKind: found.person.partnerKind, accessUntil: found.person.accessUntil, passwordChangedAt: found.person.passwordChangedAt },
+    party: { id: found.party.id, name: found.party.name },
+    terms: found.terms,
+  })
+  return request
+}
 
 /**
  * The request goes to the portal authenticator: a route of partner sessions only (no office or floor audience) reads

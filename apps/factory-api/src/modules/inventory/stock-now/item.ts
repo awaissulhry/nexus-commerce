@@ -22,7 +22,7 @@ import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledg
 import { readAtWorkOrder } from '../issue/store'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { materialActs } from './acts'
-import { lyingAt, oldestFirst } from './lying'
+import { inRollsOf, lyingAt, oldestFirst } from './lying'
 import { freeHere, reservedOf } from './now'
 
 /**
@@ -84,6 +84,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
         forOrders: finished ? null : (need?.forOrders ?? quantityText(ZERO)),
         missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
         free: finished ? null : free,
+        inRolls: quantityText([...(await inRollsOf(client, here.filter((part) => part.hold === null && !part.place.blocked), item.baseUom)).values()].reduce<Decimal>((all, value) => all.plus(value), ZERO)),
       },
       short: need?.firstShort
         ? {

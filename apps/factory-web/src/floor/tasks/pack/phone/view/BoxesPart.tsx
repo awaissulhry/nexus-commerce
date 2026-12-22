@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, FileWarning, Hourglass, Package, PackageCheck, Pause, UserRound } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, FileWarning, Hourglass, List, Package, PackageCheck, Pause, UserRound } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { DepartmentTone } from '../../../../../lib/department/model'
 import { departmentToneClass } from '../../../../../lib/department/model'
@@ -8,7 +8,7 @@ import type { Translate } from '../../../../../lib/i18n/messages'
 import { useT } from '../../../../../lib/i18n/provider'
 import { HomeSection } from '../../../../basket/home/view/HomeSection'
 import { ToneFlag } from '../../../../basket/parts'
-import { SizeChip } from '../../../../basket/check/SizeChip'
+import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import type { Boxes, BoxRow } from '../api'
 import { dayWord } from '../model'
 import { BOX_NS, boxLine, PiecePic, shortDay } from './parts'
@@ -55,6 +55,29 @@ export function BoxesPart({ boxes, tone, rtl, now, onOpen }: { readonly boxes: B
   )
 }
 
+/** The first page of a device that stands nowhere: how many boxes wait, the first few with one tap into each, and the way to all of them. */
+export function BoxesWait({ boxes, rtl, now, onOpen, onAll }: { readonly boxes: Boxes; readonly rtl: boolean; readonly now: number; readonly onOpen: (shipmentId: string) => void; readonly onAll: () => void }) {
+  const t = useT(BOX_NS)
+  const words = t('home.wait', { count: boxes.waiting })
+  return (
+    <section className="fw-px-wait" aria-label={words}>
+      <h2 className="fw-floor-section-title">{words}</h2>
+      <ul className="fw-bkc-list">
+        {boxes.toPack.map((row) => (
+          <li key={row.shipmentId}>
+            <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row.shipmentId)} />
+          </li>
+        ))}
+      </ul>
+      {boxes.waiting > boxes.toPack.length ? (
+        <FloorButton size="md" variant="secondary" block icon={<List />} onClick={onAll}>
+          {t('home.waitAll', { count: boxes.waiting })}
+        </FloorButton>
+      ) : null}
+    </section>
+  )
+}
+
 function DayFlag({ row, today, t }: { readonly row: BoxRow; readonly today: string; readonly t: Translate }) {
   const word = dayWord(row.day, today)
   if (word === 'none') return null
@@ -84,7 +107,13 @@ function StateFlagOf({ row, t }: { readonly row: BoxRow; readonly t: Translate }
   if (row.paper) {
     return (
       <ToneFlag tone="red" icon={<FileWarning />}>
-        {row.paper.who ? t('home.paper', { name: row.paper.who.name }) : t('home.paperOffice')}
+        {row.status === 'DRAFT' && row.packed >= row.pieces
+          ? row.paper.who
+            ? t('home.paperWaits', { name: row.paper.who.name })
+            : t('home.paperWaitsOffice')
+          : row.paper.who
+            ? t('home.paper', { name: row.paper.who.name })
+            : t('home.paperOffice')}
       </ToneFlag>
     )
   }
@@ -140,12 +169,13 @@ function BoxLine({ row, today, t, now, rtl, onOpen }: { readonly row: BoxRow; re
       <span className="fw-bkc-text">
         <bdi className="fw-bkc-id">{row.customer}</bdi>
         <span className="fw-px-sub">{[boxLine(t, row), row.package ? t('home.pieces', { count: row.pieces }) : null].filter(Boolean).join(' · ')}</span>
+        {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{piece.size}</bdi> : null}
         <span className="fw-bkc-chips fw-px-chips">
           <DayFlag row={row} today={today} t={t} />
           {packed && !row.paper ? null : <StateFlagOf row={row} t={t} />}
         </span>
       </span>
-      {row.contents.length === 1 && row.contents[0]!.size ? (
+      {row.contents.length === 1 && isSizeCode(row.contents[0]!.size) ? (
         <SizeChip size={row.contents[0]!.size} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">

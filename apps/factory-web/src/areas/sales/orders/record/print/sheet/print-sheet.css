@@ -7,7 +7,8 @@
 .fw-psheet-root {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  /* Above every window: the print starts from windows too (the scan code's, the design desk's). */
+  z-index: calc(var(--nds-z-overlay) + 5);
   overflow: auto;
   background: var(--nds-surface-sunken);
 }

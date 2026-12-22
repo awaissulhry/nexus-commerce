@@ -2,6 +2,7 @@ import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrid
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -9,7 +10,7 @@ import { officePeopleWho } from '../../../platform/auth/who-may'
 import { serverClock } from '../../../core/time'
 import { NAMES_MAX, setsPrices } from '../order-price/read'
 import { confirmStops, printStops, type Ahead } from './ahead'
-import { willWaitFor, type WillWait } from './will-wait'
+import { askedWhenPriced, willWaitFor, type WillWait } from './will-wait'
 import { assertMay } from '../orders/access'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { usualDayFor } from '../orders/usual-day'
@@ -24,6 +25,7 @@ class LookAnswer extends Error {
     readonly held: string | null,
     readonly ahead: readonly Ahead[] = [],
     readonly waits: readonly WillWait[] = [],
+    readonly newAddresses: readonly AddressShown[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -50,17 +52,22 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
   const met = await meetConfirm(caller, context, requestId, body)
   const { questions, priceLater } = questionsOf(met.checks)
   const now = serverClock.now()
-  return caller.withClient(async (client) => ({
-    usualDay: await usualDayFor(client, scope, now),
-    sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
-    questions,
-    notes: [
-      ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
-      ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
-    ],
-    held: met.held,
-    ahead: [...met.ahead],
-  }))
+  return caller.withClient(async (client) => {
+    const later = priceLater && !met.waits.some((wait) => wait.code === 'WAITS_YES') ? await askedWhenPriced(client, scope, context, now) : null
+    return {
+      usualDay: await usualDayFor(client, scope, now),
+      sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
+      questions,
+      notes: [
+        ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
+        ...(later ? [later] : []),
+        ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
+      ],
+      newAddresses: met.newAddresses.map((address) => ({ ...address })),
+      held: met.held,
+      ahead: [...met.ahead],
+    }
+  })
 }
 
 async function meetConfirm(caller: CommandCaller, context: OfficeContext, requestId: string, body: SentAcceptBody): Promise<LookAnswer> {
@@ -69,7 +76,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [])
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

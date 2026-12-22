@@ -67,7 +67,7 @@ describe('PR-3 (B8): the window opens without a red date; a press or a typed day
   })
   it('the hook: opening touches nothing; a press and a typed day touch the field; the send still waits while the day is refused', () => {
     const hook = read('./use-confirm-order.ts')
-    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS })")
+    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })")
     const press = hook.indexOf('if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))')
     expect(press).toBeGreaterThan(0)
     expect(press).toBeLessThan(hook.indexOf('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return'))
@@ -100,7 +100,7 @@ describe('Session 2 PR 4 (D3): a line without a product is asked in the window',
   })
   it('without that right it waits for a product that is there', () => {
     const { asks, entries, facts } = opened(false)
-    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'] })
+    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'], count: 1 })
     const picked = { ...entries, lines: { ...entries.lines, [line.id]: { ...entries.lines[line.id]!, styleId: 's-1' } } }
     expect(confirmHeldOf(asks, picked, facts)).toBeNull()
     expect(confirmBodyOf(asks, picked, facts, false).body).toEqual({ as: 'ORDER', map: [{ lineId: line.id, into: [{ styleId: 's-1' }] }] })
@@ -138,6 +138,10 @@ describe('owb-of5 step 4: the open details are yellow lines (only what is not a 
         },
       },
     })
+    // How it is sized is no question of a row that names its sizes; without any it is.
+    const rows = productRowsOf(record.request)
+    const sizing = (sizes: readonly { size: string; quantity: number }[]) => openDetailsOf({ ...record.request.stillOpen!, items: [{ kind: 'SIZING', lineId: line.id, seq: 2, topic: null, state: 'NOT_DECIDED', confirmNeeds: false }] }, rows.map((row) => (row.id === line.id ? { ...row, pieces: sizes.length > 0 ? { mode: 'SIZES' as const, total: 1, sizes } : { mode: 'NONE' as const } } : row)), t)
+    expect([sizing([]).length, sizing([{ size: 'made to measure', quantity: 1 }]).length]).toEqual([1, 0])
     const open = openDetailsOf(record.request.stillOpen, productRowsOf(record.request), t)
     expect(open.map((entry) => entry.id)).toEqual([`row-${line.id}`, 'date'])
     expect(open[0]!.what).toBe('Leather')

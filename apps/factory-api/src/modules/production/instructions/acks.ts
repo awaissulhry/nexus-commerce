@@ -1,3 +1,4 @@
+import { besideTransaction } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -24,7 +25,7 @@ import { ACK_RECORD, assertMay, inWords, officeOf, operationsOf, readInstruction
  *                                                   production.instructions.people)
  *
  * The floor inserts an acknowledgement and never reads one (its grant): whether one is there is read in the tenant's system
- * scope, on its own connection, while the command holds the worker's and version's lock (any earlier Seen has committed).
+ * scope, on a connection of the inner lane, while the command holds the worker's and version's lock (any earlier Seen has committed).
  */
 
 /** One Seen per worker and version at a time. */
@@ -110,7 +111,7 @@ export async function acknowledge(caller: CommandCaller, body: SeenBody): Promis
       command(caller, { name: 'production.acknowledgeInstruction', idempotencyKey: keyOf(context, body.clientEventId), input: { ...body, locale }, ...(deviceTime ? { deviceTime } : {}) }, async (tools): Promise<SeenAnswer> => {
         const { tx, now } = tools
         await lockSeen(tx, facts.version.id, facts.worker.id)
-        const [earlier] = await seenRows(caller, facts.worker, [facts.version.id])
+        const [earlier] = await besideTransaction(() => seenRows(caller, facts.worker, [facts.version.id]))
         if (earlier) throw new AlreadySeen({ acknowledgement: { id: earlier.id, versionId: facts.version.id, versionNumber: facts.version.number, at: toUtcIso(earlier.acknowledgedAt) } })
         const id = newId()
         // The floor role inserts and cannot read the row back: no RETURNING.

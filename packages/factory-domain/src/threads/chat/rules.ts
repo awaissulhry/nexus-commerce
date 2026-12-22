@@ -100,10 +100,15 @@ export type DeleteFor = (typeof DELETE_FOR)[number]
 /** The answer to "delete this message" (core.js mayDelMe / mayDelAll): YES, or why not. */
 export type MessageDeleteAnswer = 'YES' | 'NO_RIGHT' | 'SYSTEM_LINE' | 'DELETE_OWN_ONLY'
 
-/** `mine`: the reader wrote it (a portal person's own post; read by the API, never a caller's word). */
+/**
+ * `mine`: the reader wrote it (read by the API, never a caller's word). Everybody deletes their OWN message for everyone, in the office, on the portal
+ * and on the floor (the floor's own route: floor/write.ts): the line "deleted" stays, and the Owner still reads the words. More than that — somebody
+ * else's message, or one hidden for oneself — is the Owner's and the customer's buyer's.
+ */
 export function messageDeleteAnswer(actor: Actor, at: ScopedRecord, message: { readonly authorKind: string; readonly eventKey: string | null }, mine: boolean, deleteFor: DeleteFor): MessageDeleteAnswer {
   const right = actor.audience === 'office' ? can(actor, THREADS_ERASED_READ, at) : actor.audience === 'partner' ? can(actor, PORTAL_CHAT_GROUPS_MANAGE, at) : false
-  if (!right) return 'NO_RIGHT'
+  const own = mine && deleteFor === 'EVERYONE' && (actor.audience === 'office' || actor.audience === 'partner')
+  if (!right && !own) return 'NO_RIGHT'
   if (message.authorKind === 'SYSTEM' || message.eventKey !== null) return 'SYSTEM_LINE'
   if (actor.audience === 'partner' && deleteFor === 'EVERYONE' && !mine) return 'DELETE_OWN_ONLY'
   return 'YES'

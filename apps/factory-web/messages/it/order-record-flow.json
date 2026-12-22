@@ -59,7 +59,10 @@
     "printed": "Stampato e avviato: l’ordine passa da solo a In produzione.",
     "onHold": "L’ordine è in sospeso. Togli la sospensione nella scheda Produzione per andare avanti.",
     "toWarehouse": "Viaggia verso il nostro magazzino.",
-    "waitsLabel": "Aspetta l’etichetta di spedizione del cliente."
+    "waitsLabel": "Aspetta l’etichetta di spedizione del cliente.",
+    "printStops_one": "Prima: {count} cosa ferma la stampa. È scritta in alto, con chi la risolve.",
+    "printStops_other": "Prima: {count} cose fermano la stampa. Sono scritte in alto, con chi le risolve.",
+    "printReading": "Controlliamo che cosa manca ancora alla stampa…"
   },
   "warehouse": {
     "labelHere": "L’etichetta è qui. Inoltralo.",
@@ -117,7 +120,7 @@
     "usualCustomer": "Il tempo solito per questo cliente: {days} giorni, dagli ultimi {count} ordini.",
     "laterThanWanted": "Il nostro giorno solito è più tardi.",
     "asQuote": "Come preventivo",
-    "backLater": "Puoi annullarla più tardi nell’ordine: menu, Annulla un passo…",
+    "backLater": "Si annulla anche dopo: menu, Annulla un passo…",
     "allAnswered": "Tutto risposto",
     "toAnswer_one": "{count} cosa a cui rispondere",
     "toAnswer_other": "{count} cose a cui rispondere",
@@ -125,6 +128,10 @@
     "clear": "È tutto chiaro",
     "clearWords": "Taglie, prezzi e indirizzo ci sono.",
     "clearNoPrice": "Taglie e indirizzo ci sono.",
+    "notChecked": {
+      "title": "Ora non possiamo controllare questo ordine",
+      "words": "Premi comunque Conferma: quello che manca viene chiesto allora, e non si perde niente."
+    },
     "or": "{one} o {other}",
     "price": {
       "title": "Ancora nessun prezzo",
@@ -159,15 +166,25 @@
         "field": "Il loro numero"
       },
       "SIZES_TO_FOLLOW": {
-        "title": "Riga {lines}: le taglie non ci sono ancora",
+        "title_one": "Riga {lines}: le taglie non ci sono ancora",
+        "title_other": "Righe {lines}: le taglie non ci sono ancora",
         "words": "I pezzi sono contati. Le taglie possono arrivare dopo."
       },
       "ADDRESS_LATER": {
         "title": "Manca l’indirizzo di consegna",
         "words": "La spedizione lo chiede prima che la merce parta."
       },
+      "INVOICE_ADDRESS_LATER": {
+        "title": "Manca l’indirizzo di fatturazione",
+        "words": "La fattura lo chiede."
+      },
+      "ADDRESSES_LATER": {
+        "title": "{customer} non ha ancora un indirizzo",
+        "words": "La spedizione chiede quello di consegna, la fattura il suo."
+      },
       "MTM_AS_ORDER": {
-        "title": "La riga {lines} è su misura",
+        "title_one": "La riga {lines} è su misura",
+        "title_other": "Le righe {lines} sono su misura",
         "words": "Le persone e le loro misure restano con l’ordine."
       },
       "OWN_DESIGN_COMPLETED": {
@@ -189,11 +206,13 @@
         "title": "Una taglia solo per questa riga"
       },
       "STYLE_NOT_SOLD": {
-        "title": "Riga {lines}: non è nel catalogo di questo cliente",
+        "title_one": "Riga {lines}: non è nel catalogo di questo cliente",
+        "title_other": "Righe {lines}: non sono nel catalogo di questo cliente",
         "words": "Puoi farlo lo stesso."
       },
       "SIZES_NOT_TOTAL": {
-        "title": "Riga {lines}: le taglie non fanno il totale",
+        "title_one": "Riga {lines}: le taglie non fanno il totale",
+        "title_other": "Righe {lines}: le taglie non fanno il totale",
         "words": "Contano i pezzi delle taglie."
       },
       "SHIP_TO_ARCHIVED": {
@@ -230,6 +249,18 @@
       "WAITS_MEASURES": "Questo ordine aspetterà: le misure non sono ancora controllate",
       "who": "È creato, non confermato. Lo chiediamo a {who}. Il cliente legge “confermato” solo dopo.",
       "nobody": "È creato, non confermato. Il cliente legge “confermato” solo dopo."
+    },
+    "yesWhenPriced": {
+      "title": "Quando c’è il prezzo si chiede a una seconda persona",
+      "who": "Fino ad allora l’ordine va avanti. {who} riceve la domanda sul totale.",
+      "nobody": "Fino ad allora l’ordine va avanti."
+    },
+    "newAddress": {
+      "title": "Nuovo indirizzo di consegna",
+      "words_one": "Con questo pulsante dici sì anche a questo indirizzo.",
+      "words_other": "Con questo pulsante dici sì anche a questi indirizzi.",
+      "readFirst_one": "Non è ancora partito niente. Leggi questo indirizzo, poi premi di nuovo: il pulsante dice sì anche a lui.",
+      "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
     }
   },
   "cr": {
@@ -257,6 +288,7 @@
     },
     "need": {
       "product": "scegli il prodotto",
+      "colour": "scegli il colore",
       "name": "scrivi il nome del nuovo prodotto",
       "kind": "scegli il tipo del nuovo prodotto",
       "size": "scrivi la taglia",
@@ -267,6 +299,10 @@
     "notYet_one": "Non ancora confermato: un punto da sistemare.",
     "notYet_other": "Non ancora confermato: {count} punti da sistemare.",
     "held": "{line}: {need}.",
+    "heldMore_one": "Aspetta anche {count} altra riga.",
+    "heldMore_other": "Aspettano anche altre {count} righe.",
+    "needs_one": "A {count} riga manca qualcosa prima della conferma",
+    "needs_other": "A {count} righe manca qualcosa prima della conferma",
     "product": "Prodotto",
     "makeNew": "Fanne un nuovo prodotto per {customer}",
     "existing": "Un prodotto che c’è già",
@@ -444,11 +480,12 @@
   },
   "design": {
     "send": "Invia la grafica per l’approvazione",
-    "look": "Guarda e invia…",
+    "look": "Manda la grafica…",
     "sendOffice": "Manda la grafica all’ufficio",
     "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "busy": "Invio…",
     "noPicture": "Scegli prima l’immagine dell’ordine (il mockup): è ciò che il cliente approva.",
+    "noDesign": "Ancora nessuna grafica: allegane prima una a una riga. È ciò che il cliente approva.",
     "waits": "Il cliente ha già la grafica da approvare.",
     "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
     "replacedBy": "Una grafica più nuova prende il suo posto.",
@@ -456,6 +493,7 @@
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
     "linkOnce": "Chiesto nel portale del cliente. Nessuna e-mail è partita (nessun indirizzo registrato, o ancora nessun indirizzo di invio): passa tu questo link se non usa il portale.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
+    "questionNew": "Vi chiediamo di approvare la grafica del vostro nuovo ordine. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {
       "HELP": "Grafica: il designer aiuta",
       "WAITS": "Grafica: attende l’approvazione del cliente",
@@ -504,7 +542,8 @@
       "waitYou_one": "{count} cosa aspetta te.",
       "waitYou_other": "{count} cose aspettano te.",
       "nothing": "Niente in attesa.",
-      "all": "Tutte le modifiche"
+      "all": "Tutte le modifiche",
+      "noQuestion": "Nessuna domanda in attesa. Ciò che è aperto è qui sotto."
     },
     "people": {
       "nobody": "Ancora nessuno su questo ordine."
@@ -1007,7 +1046,9 @@
       "deposit": "L’acconto non è più chiesto. Il prossimo sì lo chiede di nuovo.",
       "teams": "Le squadre restano sull’ordine.",
       "drafts": "Le bozze degli ordini di lavoro restano: {numbers}.",
-      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo."
+      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo.",
+      "asks_one": "{count} domanda è finita con l’ordine e resta chiusa. Falla di nuovo se ti serve ancora.",
+      "asks_other": "{count} domande sono finite con l’ordine e restano chiuse. Rifai quelle che ti servono ancora."
     },
     "why": "Perché",
     "whyHint": "Resta nella cronologia, con il tuo nome.",
@@ -1049,7 +1090,8 @@
       "madeFrom": "Nato da",
       "quote": "Preventivo {number}",
       "office": "Scritto dall’ufficio",
-      "more": "Altri dati e collegamenti"
+      "more": "Altri dati e collegamenti",
+      "portal": "Inviato dal portale da {name}"
     },
     "ended": {
       "CANCEL": "{number} è annullato.",
@@ -1083,9 +1125,12 @@
       "PRODUCTION": "Produzione",
       "FINANCE": "Amministrazione",
       "QUALITY": "Qualità",
-      "OFFICE": "Tu, su questo ordine"
+      "OFFICE": "Tu, su questo ordine",
+      "DECIDER": "La seconda persona, nelle Approvazioni"
     },
-    "noList": "Manca la lista dei materiali: nessuno può dire cosa manca"
+    "noList": "Manca la lista dei materiali: nessuno può dire cosa manca",
+    "reading": "Controlliamo che cos’altro serve…",
+    "notRead": "Non abbiamo potuto controllare che cos’altro serve. La finestra di stampa lo chiede di nuovo."
   },
   "ahead": {
     "confirm_one": "Una cosa ferma la conferma",

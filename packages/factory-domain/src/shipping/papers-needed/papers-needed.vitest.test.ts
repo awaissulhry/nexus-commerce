@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destinationClassOf, euLawHolds, homeCountryOf } from '../customs/rules'
+import { destinationClassOf, euLawHolds, homeCountryOf, ownCustomsRules } from '../customs/rules'
 import { askable, askWords, papersNeeded, stopping, type NeedFacts, type PaperNeed } from './rules'
 
 /** Which papers a shipment needs, who makes them, and from which country it leaves. Made-up data. */
@@ -10,7 +10,7 @@ const facts = (more: Partial<NeedFacts> = {}, customs: Partial<NeedFacts['custom
   note: { required: true, number: null },
   products: [],
   customs: { destination: 'DOMESTIC', by: 'AGENT', fromEu: true, invoice: false, postalForm: null, entry: null, ...customs },
-  may: { note: true, law: false, customs: true },
+  may: { note: true, law: false, customs: true, entry: true },
   ...more,
 })
 const gloves = { styleId: 'style-1', code: 'DEMO-GLV-01', name: 'Rider gloves', revision: 2, declaration: false, leaflet: true }
@@ -18,14 +18,17 @@ const said = (needs: readonly PaperNeed[]) => needs.map((need) => `${need.paper}
 
 describe('the country a box leaves', () => {
   it('is the site’s own, else the sender on its papers, else the company’s — and then it is said that nobody said it', () => {
-    expect(homeCountryOf({ address: { country: 'pk' }, sender: { country: 'IT' } })).toEqual({ country: 'PK', said: true })
-    expect(homeCountryOf({ address: null, sender: { country: 'PK' } })).toEqual({ country: 'PK', said: true })
-    expect(homeCountryOf({ address: { country: 'Pakistan' }, company: 'PK' })).toEqual({ country: 'PK', said: false })
-    expect(homeCountryOf({ company: 'IT' })).toEqual({ country: 'IT', said: false })
+    expect(homeCountryOf({ address: { country: 'pk' }, sender: { country: 'IT' } })).toEqual({ country: 'PK', said: true, other: null })
+    expect(homeCountryOf({ address: null, sender: { country: 'PK' } })).toEqual({ country: 'PK', said: true, other: null })
+    expect(homeCountryOf({ address: { country: 'Pakistan' }, company: 'PK' })).toEqual({ country: 'PK', said: false, other: null })
+    expect(homeCountryOf({ company: 'IT' })).toEqual({ country: 'IT', said: false, other: null })
+    // A site is made with Italy: where the company stands elsewhere, both are said and the site's is taken.
+    expect(homeCountryOf({ address: { country: 'IT' }, company: 'PK' })).toEqual({ country: 'IT', said: true, other: 'PK' })
+    expect(homeCountryOf({ address: { country: 'PK' }, company: 'IT' })).toEqual({ country: 'PK', said: true, other: null })
   })
   it('the law on protective clothing holds in the EU and beside it, not further', () => {
-    expect(['IT', 'DE', 'NO', 'IS', 'LI', null, '??'].map(euLawHolds)).toEqual([true, true, true, true, true, true, true])
-    expect(['US', 'CH', 'GB', 'PK'].map(euLawHolds)).toEqual([false, false, false, false])
+    expect(['IT', 'DE', 'NO', 'IS', 'LI', null, '??'].map((country) => euLawHolds(country))).toEqual([true, true, true, true, true, true, true])
+    expect(['US', 'CH', 'GB', 'PK'].map((country) => euLawHolds(country))).toEqual([false, false, false, false])
   })
   it('Pakistan to Germany crosses a border; Italy to Germany does not; Pakistan to Italy does', () => {
     expect(destinationClassOf('DE', 'PK')).toBe('EXPORT')
@@ -34,7 +37,34 @@ describe('the country a box leaves', () => {
     expect(destinationClassOf('DE', 'IT')).toBe('EU')
     expect(destinationClassOf('CH', 'IT')).toBe('EXPORT')
     expect(destinationClassOf('IT', 'IT', { postalCode: '23041', city: 'Livigno' })).toBe('EXPORT')
-    expect(destinationClassOf('DE')).toBe('EU')
+    expect(destinationClassOf('DE', 'IT')).toBe('EU')
+  })
+})
+
+describe('the law of the product and the customs border are two questions', () => {
+  // from, to, the place; where it goes for customs; whether the law on protective clothing holds; whether the agent is asked about the place.
+  it.each([
+    ['IT', 'IT', {}, 'DOMESTIC', true, false],
+    ['IT', 'PK', {}, 'EXPORT', false, false],
+    ['PK', 'IT', {}, 'EXPORT', true, false],
+    ['PK', 'PK', {}, 'DOMESTIC', false, false],
+    ['IT', 'NO', {}, 'EXPORT', true, false],
+    ['IT', 'CH', {}, 'EXPORT', false, false],
+    ['PK', 'NO', {}, 'EXPORT', true, false],
+    ['IT', 'GB', { postalCode: 'BT1 1AA' }, 'EXPORT', true, true],
+    ['IT', 'GB', { postalCode: 'SW1A 1AA' }, 'EXPORT', false, false],
+    ['IT', 'SM', {}, 'EXPORT', false, true],
+    ['IT', 'MC', {}, 'EU', true, true],
+    ['IT', 'RE', {}, 'EXPORT', true, true],
+    ['IT', 'GP', {}, 'EXPORT', true, true],
+    ['IT', 'MQ', {}, 'EXPORT', true, true],
+    ['IT', 'ES', { postalCode: '35001' }, 'EXPORT', true, true],
+    ['IT', 'IT', { postalCode: '23041', city: 'Livigno' }, 'EXPORT', true, true],
+  ] as const)('%s to %s %o', (from, to, place, border, law, agent) => {
+    expect([destinationClassOf(to, from, place), euLawHolds(to, place), ownCustomsRules(to, place)]).toEqual([border, law, agent])
+  })
+  it('takes nobody’s home for granted', () => {
+    expect([destinationClassOf('IT', null), destinationClassOf('IT', undefined), destinationClassOf('IT', '')]).toEqual([null, null, null])
   })
 })
 
@@ -48,7 +78,7 @@ describe('before the packing', () => {
     expect(said(needs)).toEqual(['DECLARATION MISSING QUALITY stops', 'LEAFLET THERE QUALITY', 'NOTE AFTER PACKING mine'])
     expect(stopping(needs)).toBe(1)
     expect(needs.filter(askable).map((need) => need.product?.name)).toEqual(['Rider gloves'])
-    expect(papersNeeded(facts({ products: [gloves], may: { note: true, law: true, customs: false } }))[0]).toMatchObject({ mine: true, stops: true })
+    expect(papersNeeded(facts({ products: [gloves], may: { note: true, law: true, customs: false, entry: false } }))[0]).toMatchObject({ mine: true, stops: true })
   })
 })
 

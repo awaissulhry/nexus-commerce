@@ -1,5 +1,6 @@
 'use client'
 
+import { asJpegs, cannotGo } from './photos'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -170,7 +171,12 @@ export function useCameWindow({ api, onChanged }: { readonly api: ApiClient; rea
             const list = hidesFromList(text, facts?.grades ?? [], comma)
             if (list.hides.length > 0) changeLine(lineId, { hides: list.hides })
           },
-          onPhotos: (photos) => setState((current) => (current ? { ...current, photos } : current)),
+          onPhotos: (photos) => {
+            setState((current) => (current ? { ...current, photos } : current))
+            if (cannotGo(photos) === 0) return
+            // Made ready while the person goes on; what they took away or added meanwhile stays as they left it.
+            void asJpegs(photos).then((ready) => setState((current) => (current ? { ...current, photos: current.photos.map((photo) => ready[photos.indexOf(photo)] ?? photo) } : current)))
+          },
           onPaperPhotos: (paperPhotos) => setState((current) => (current ? { ...current, paperPhotos } : current)),
           onPress: () => void press(),
           onRetry: () => void load(state.purchaseOrderId),

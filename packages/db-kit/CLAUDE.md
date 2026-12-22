@@ -17,11 +17,12 @@ Commerce keeps its own copy unchanged and nothing in Commerce imports this packa
     of one client). Each adapter adds an error listener to the shared pool: raise `pool.setMaxListeners` for many.
   - `SharedTenantPg`: the same walls under ONE query engine that several scopes share. Every call into the engine runs in
     `runInScope(scope, call)`; a call without a scope is refused (`scope_required`), and so is a statement, a savepoint or a COMMIT on a
-    transaction another scope opened (`scope_mismatch`). Only for a caller that keeps one client per scope in front of that
+    transaction another scope opened (`scope_mismatch`). A second pool may be given as an inner lane, for calls from inside an open
+    transaction (`runInScope(scope, call, 'inner')`; `'inner-read'`: the database refuses every write in it). Only for a caller that keeps one client per scope in front of that
     engine: `@nexus/factory-db`'s `shared-engine.ts`, where the per-scope clients and their cache live.
 - `sql-guard.ts`: `checkStatement`, run by the adapter on EVERY statement, Prisma's own included. It allows one
   SELECT, INSERT, UPDATE, DELETE or WITH. It refuses SET/RESET/DO/DDL, a second statement, `$` other than `$n`, `U&`,
-  `SELECT … INTO`, and names that change settings or run SQL from a string (`set_config`, `pg_settings`,
+  `SELECT … INTO`, advisory locks of the session (those of the transaction pass), and names that change settings or run SQL from a string (`set_config`, `pg_settings`,
   `query_to_xml…`, `ts_stat`, `ts_rewrite`, `lo_*`, `dblink`). Bare COMMIT/ROLLBACK pass only inside a transaction (the
   engine sends them). After them, nothing more runs on that transaction.
 - `runtime-role.ts`: `auditRuntimeRole(client, { roles, inherit?, setConfigLocked? })` refuses a login that (itself or

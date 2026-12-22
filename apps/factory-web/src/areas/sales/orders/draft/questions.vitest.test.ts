@@ -5,11 +5,11 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import type { ConfirmLook, Question, SizeAsked } from './look-api'
-import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, questionSaid, questionsShown, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
-const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [], ...over })
+const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [], ...over })
 
 describe('the questions of the Confirm window', () => {
   it('a size in words stays open until somebody picks one; the pick goes with the order, never a guess', () => {
@@ -44,6 +44,14 @@ describe('the questions of the Confirm window', () => {
     const price = look({ notes: [{ code: 'PRICE_LATER', who: ['Seed Owner'] }] })
     expect(openCount([], questionsShown(price, NO_ANSWERS, []), NO_ANSWERS)).toBe(0)
     expect(answersBody(price, [], NO_ANSWERS)).toEqual({ priceLater: true })
+  })
+  it('a product that is not in this customer’s catalogue is said, never asked; the press passes it by itself', () => {
+    const now = look({ questions: [ask('STYLE_NOT_SOLD', 'TICK')] })
+    expect(questionsShown(now, NO_ANSWERS, [])).toEqual([])
+    expect(saidOnly(now).map((question) => question.code)).toEqual(['STYLE_NOT_SOLD'])
+    expect(answersBody(now, [], NO_ANSWERS).override).toEqual({ reason: '', codes: ['STYLE_NOT_SOLD'], ticked: ['STYLE_NOT_SOLD'] })
+    // Who may not pass it, or passes it in words, is asked as ever.
+    expect(questionsShown(look({ questions: [ask('STYLE_NOT_SOLD', 'WORDS')] }), NO_ANSWERS, [])).toHaveLength(1)
   })
   it('a stop that comes with the press joins the others once', () => {
     const now = look({ questions: [ask('ADDRESS_LATER', 'TICK')] })

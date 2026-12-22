@@ -209,7 +209,8 @@
       "duplicate": "Questo organismo notificato ha già un certificato con questo numero nel registro.",
       "invalid": "Il registro ha rifiutato il certificato così com’è.",
       "failed": "Il certificato non è stato creato. Riprova."
-    }
+    },
+    "fiveYearsPress": "5 anni: {day}"
   },
   "field": {
     "standard": "Norma",
@@ -293,6 +294,7 @@
     "style_not_made_to_measure": "Il modello non è su misura.",
     "made_to_measure_not_allowed": "Il certificato non copre i capi su misura.",
     "body_measures_missing": "Le taglie coperte non hanno misure corporee da confrontare.",
+    "body_measures_not_looked_at": "Le taglie coperte hanno le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
     "measurement_missing": "Manca una misura del pilota.",
     "measurement_invalid": "Una misura del pilota non è un numero valido.",
     "measurement_outside": "Una misura del pilota è fuori dalle misure corporee delle taglie coperte."
@@ -307,6 +309,7 @@
     "style_not_made_to_measure": "Ufficio prodotto: abilita il su misura sul modello, o ordina una taglia standard.",
     "made_to_measure_not_allowed": "Conformità: chiedi all’organismo notificato di coprire il su misura, o ordina una taglia standard.",
     "body_measures_missing": "Ufficio prodotto: aggiungi le misure corporee alla scala taglie.",
+    "body_measures_not_looked_at": "Ufficio prodotto: guarda le misure del corpo in Prodotti › Taglie, e di' che sono giuste o cambiale.",
     "measurement_missing": "Vendite: prendi la misura che manca.",
     "measurement_invalid": "Vendite: correggi la misura.",
     "measurement_outside": "Conformità: chiedi all’organismo notificato per la taglia, o fai una taglia standard."

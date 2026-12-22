@@ -7,6 +7,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../../quality/_shared/hooks'
 import { createDraft, listDeclarations, readCoverage, readPreview, readUnrecorded, recordShipment, startTranslations, type Coverage, type CoverageRow, type ListAnswer } from './api'
+import { AddPaperWindow } from '../../../record-panels/add-paper/AddPaperWindow'
 import { addressOf, addressText, cellAction, DECLARATIONS_BAR, declarationsCan, isDeclarationsChange, languageCheck, problemOf, readProblemOf, recordHref, rowsCsv, withAddress, type DeclarationsAddress } from './model'
 import { failedAgain, failedRead, loadingRead, readyRead, type LanguageCheckState, type NewState, type PageNotice, type Read, type TranslateState, type UnrecordedState } from './view-model'
 import { languageOptions } from './view/dialogs'
@@ -264,66 +265,70 @@ export function DeclarationsPage() {
     }
   }
 
+  // `?add=<product>` (the bell, Today): the window that adds a signed paper this product still needs, over the page.
+  const adding = params.get('add')
   return (
-    <DeclarationsView
-      model={{
-        prefix,
-        can,
-        companyId,
-        companies: session.companies.map((company) => ({ id: company.id, code: company.code, name: company.name })),
-        address,
-        coverage,
-        list,
-        readAt,
-        live,
-        updates,
-        notice,
-        selected,
-        selectedCoverage,
-        add: address.add ? add : null,
-        translate,
-        check,
-        unrecorded,
-        online,
-      }}
-      actions={{
-        onAddress: go,
-        onRetry: (part) => {
-          if (part === 'coverage') {
-            setCoverage(loadingRead)
-            void readCoverageNow()
-          } else {
-            setList(loadingRead)
-            void readListNow()
-          }
-        },
-        onShowUpdates: () => void readListNow(),
-        onDismissNotice: () => setNotice(null),
-        onSelected: setSelected,
-        onSelectedCoverage: setSelectedCoverage,
-        onNew: (change) => setAdd((current) => (current ? { ...current, ...change, problem: null, ...(change.styleId !== undefined && change.styleId !== current.styleId ? { companyId: null } : {}) } : current)),
-        onCreate: () => void create(),
-        onCell,
-        onTranslateRow: (id) => openTranslate(id),
-        onTranslate: (change) => setTranslate((current) => (change === null || !current ? null : { ...current, ...change, problem: null })),
-        onStartTranslate: () => void runTranslate(),
-        onTranslateGaps: (keys) => void translateGaps(keys),
-        onRecordShipment: (id) => void record(id),
-        onRetryUnrecorded: readUnrecordedNow,
-        onOpen: (id) => router.push(recordHref(prefix, id)),
-        onCopy: (text, what) => {
-          void navigator.clipboard?.writeText(text).then(
-            () => setNotice({ tone: 'success', key: what === 'address' ? 'notice.addressCopied' : 'notice.copied', params: { text } }),
-            () => setNotice({ tone: 'warning', key: 'notice.copyFailed', params: { text } }),
-          )
-        },
-        onExport: (ids) => {
-          const rows = listRows.filter((row) => ids.includes(row.id))
-          downloadText(words('csv.file', { day: new Date().toISOString().slice(0, 10) }), rowsCsv(rows, words))
-          setNotice({ tone: 'success', key: 'notice.exported', params: { count: rows.length } })
-        },
-      }}
-    />
+    <>
+      <DeclarationsView
+        model={{
+          prefix,
+          can,
+          companyId,
+          companies: session.companies.map((company) => ({ id: company.id, code: company.code, name: company.name })),
+          address,
+          coverage,
+          list,
+          readAt,
+          live,
+          updates,
+          notice,
+          selected,
+          selectedCoverage,
+          add: address.add ? add : null,
+          translate,
+          check,
+          unrecorded,
+          online,
+        }}
+        actions={{
+          onAddress: go,
+          onRetry: (part) => {
+            if (part === 'coverage') {
+              setCoverage(loadingRead)
+              void readCoverageNow()
+            } else {
+              setList(loadingRead)
+              void readListNow()
+            }
+          },
+          onShowUpdates: () => void readListNow(),
+          onDismissNotice: () => setNotice(null),
+          onSelected: setSelected,
+          onSelectedCoverage: setSelectedCoverage,
+          onNew: (change) => setAdd((current) => (current ? { ...current, ...change, problem: null, ...(change.styleId !== undefined && change.styleId !== current.styleId ? { companyId: null } : {}) } : current)),
+          onCreate: () => void create(),
+          onCell,
+          onTranslateRow: (id) => openTranslate(id),
+          onTranslate: (change) => setTranslate((current) => (change === null || !current ? null : { ...current, ...change, problem: null })),
+          onStartTranslate: () => void runTranslate(),
+          onTranslateGaps: (keys) => void translateGaps(keys),
+          onRecordShipment: (id) => void record(id),
+          onRetryUnrecorded: readUnrecordedNow,
+          onOpen: (id) => router.push(recordHref(prefix, id)),
+          onCopy: (text, what) => {
+            void navigator.clipboard?.writeText(text).then(
+              () => setNotice({ tone: 'success', key: what === 'address' ? 'notice.addressCopied' : 'notice.copied', params: { text } }),
+              () => setNotice({ tone: 'warning', key: 'notice.copyFailed', params: { text } }),
+            )
+          },
+          onExport: (ids) => {
+            const rows = listRows.filter((row) => ids.includes(row.id))
+            downloadText(words('csv.file', { day: new Date().toISOString().slice(0, 10) }), rowsCsv(rows, words))
+            setNotice({ tone: 'success', key: 'notice.exported', params: { count: rows.length } })
+          },
+        }}
+      />
+      {adding ? <AddPaperWindow styleId={adding} onAdded={rereadAll} onClose={() => router.replace(`${pathname}${addressText(address)}`, { scroll: false })} /> : null}
+    </>
   )
 }
-

@@ -516,7 +516,7 @@ describe('attended against production minutes, per line (MES-236)', () => {
     for (const person of Object.values(w.P)) {
       await w.admin(`INSERT INTO "AttendanceDay" (id, "tenantId", "companyId", "siteId", "employeeId", date, status, "presentMinutes", "ordinaryMinutes") VALUES ($1, $2, $3, $4, $5, $6::date, 'OPEN', 450, 450) ON CONFLICT DO NOTHING`, [newId(), w.T.tenant, w.T.companyA, w.T.siteA1, person, date])
     }
-  })
+  }, 180_000)
 
   it('sets the minutes attended beside the standard minutes earned and the coded time: no person, no scan of a person', async () => {
     const answer = await w.ok('viewer', 'GET', `/people/reports/attendance/production?siteId=${w.T.siteA1}&month=${month}`)

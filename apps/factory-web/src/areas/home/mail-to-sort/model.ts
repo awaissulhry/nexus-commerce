@@ -59,6 +59,8 @@ export interface MailSummary {
   rejectReason: RejectReason | null
   /** The thread it names while it waits (a release writes there). */
   threadId: string | null
+  /** It answers a company that was put away: that is why it waits. */
+  putAway?: boolean
   /** A party the sender is (or whose domain it shares): a suggestion only. */
   suggestedPartyId: string | null
   attachmentCount: number

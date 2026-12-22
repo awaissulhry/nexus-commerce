@@ -93,7 +93,7 @@
     "boxes_one": "{count} box",
     "boxes_other": "{count} boxes",
     "paperAt": "paper and label of {day}",
-    "noPaper": "paper is missing",
+    "noPaper": "a paper is missing",
     "waitsDriver": "waits for the driver",
     "makePaper": "Make the paper…",
     "openIt": "Open the shipment",
@@ -109,7 +109,11 @@
     },
     "invoiceTravels": "its invoice travels with it: once it left, it comes back only as a return",
     "notArrived": "It did not arrive…",
-    "track": "Follow it at {name}"
+    "track": "Follow it at {name}",
+    "by": {
+      "OUR_DRIVER": "our driver",
+      "THEY_COLLECT": "they collect it"
+    }
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

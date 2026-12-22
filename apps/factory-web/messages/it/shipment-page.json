@@ -43,7 +43,8 @@
     "note": "Documento di trasporto {number}",
     "left": "È partita",
     "arrived": "Arrivata",
-    "cancelled": "Annullata"
+    "cancelled": "Annullata",
+    "back": "Ripresa: è di nuovo qui"
   },
   "parts": {
     "lines": "Righe e scatole",

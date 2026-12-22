@@ -2,7 +2,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_GENERATE } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { destinationClassOf, euLawHolds, isEuState } from '@nexus/factory-domain/shipping/customs/rules'
+import { destinationClassOf, isEuState, ownCustomsRules } from '@nexus/factory-domain/shipping/customs/rules'
 import { askWords, papersNeeded, stopping, type NeededPaper, type PaperNeed } from '@nexus/factory-domain/shipping/papers-needed/rules'
 import { SHIPPING_DDT_ISSUE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -10,11 +10,13 @@ import type { OfficeContext } from '../../../core/context'
 import { mayOn, officeContextOf } from '../access'
 import { declarationOf } from '../customs/declarations'
 import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
-import { customsDocumentsOf } from '../customs/papers'
+import { lawHoldsFor } from '../documents/law'
+import { customsDocumentsOf, seesValuesOf } from '../customs/papers'
 import { readDocuments } from '../documents/read'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
 import { wayOf } from '../warehouse-leg/way'
+import { partsStand } from '../warehouse-parts/store'
 import type { PapersView } from './contract'
 
 /** Which record a paper is asked on: the product for a paper of the law (Quality makes it there), else the shipment. */
@@ -34,11 +36,12 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
   const { facts, documents } = await readDocuments(db, shipment)
   // In our warehouse the next way counts: from there to the customer. A paper made for the way before is not one for this border.
   const way = await wayOf(db, shipment)
-  const { from, fromSaid, by } = await leavingFrom(db, way.siteId)
+  const { from, fromSaid, other, by } = await leavingFrom(db, way.siteId)
   const to = countryOf(way.shipTo)
-  const destination = destinationClassOf(to, from, shipToPlace(way.shipTo))
+  // Its pieces leave our warehouse one by one: each has customs papers of its own (../warehouse-parts).
+  const destination = (await partsStand(db, shipment.id)) ? null : destinationClassOf(to, from, shipToPlace(way.shipTo))
   const ofThisWay = (at: Date): boolean => way.since === null || at.getTime() >= way.since.getTime()
-  const customs = destination === 'EXPORT' ? (await customsDocumentsOf(db, shipment.id)).filter((document) => ofThisWay(document.createdAt)) : []
+  const customs = destination === 'EXPORT' ? (await customsDocumentsOf(db, shipment)).filter((document) => ofThisWay(document.createdAt)) : []
   const declared = destination === 'EXPORT' ? await declarationOf(db, shipment.id) : null
   const entry = declared && ofThisWay(declared.createdAt) ? declared : null
   const postal = [...customs].filter((document) => document.kind === 'CN22' || document.kind === 'CN23').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
@@ -46,17 +49,18 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
   const place = { companyId: shipment.companyId }
   const needs = papersNeeded({
     status: shipment.status,
-    lawStops: euLawHolds(countryOf(shipment.shipTo)),
+    goesOn: way.since !== null && way.leftAt === null,
+    lawStops: await lawHoldsFor(db, shipment),
     note: { required: facts.ddt.required, number: facts.ddt.live?.number ?? null },
     products: facts.styles
       .filter((style) => style.documentsRequired)
       .map((style) => ({ styleId: style.styleId, code: style.code, name: style.name, revision: style.revision, declaration: !missing(style.styleId, style.revision, 'DECLARATION_OF_CONFORMITY'), leaflet: !missing(style.styleId, style.revision, 'USER_INFORMATION') })),
     customs: { destination, by, fromEu: isEuState(from), invoice: customs.some((document) => document.kind === 'COMMERCIAL_INVOICE'), postalForm: (postal?.kind as 'CN22' | 'CN23' | undefined) ?? null, entry: entry ? { mrn: entry.mrn } : null },
-    may: { note: mayOn(context, SHIPPING_DDT_ISSUE, shipment), law: mayOn(context, DECLARATIONS_MANAGE, place) || mayOn(context, DECLARATIONS_GENERATE, place), customs: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) },
+    may: { note: mayOn(context, SHIPPING_DDT_ISSUE, shipment), law: mayOn(context, DECLARATIONS_MANAGE, place) || mayOn(context, DECLARATIONS_GENERATE, place), customs: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) && seesValuesOf(context), entry: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) },
   })
   const papers: PapersView['papers'] = []
   for (const need of needs) papers.push({ ...need, asked: need.state === 'MISSING' ? await askedFor(db, need, shipment.id) : null })
-  return { papers, stops: stopping(needs), customs: { from, fromSaid, site: fromSaid ? null : ((await db.site.findUnique({ where: { id: way.siteId }, select: { name: true } }))?.name ?? null), to, destination, by } }
+  return { papers, stops: stopping(needs), customs: { from, fromSaid, other, site: fromSaid && other === null ? null : ((await db.site.findUnique({ where: { id: way.siteId }, select: { name: true } }))?.name ?? null), to, destination, by, ownRules: destination !== 'DOMESTIC' && ownCustomsRules(to, shipToPlace(way.shipTo)) } }
 }
 
 async function askedFor(db: CommandTx, need: PaperNeed, shipmentId: string): Promise<{ name: string | null; at: string } | null> {

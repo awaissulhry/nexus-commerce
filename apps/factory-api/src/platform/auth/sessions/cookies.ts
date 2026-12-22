@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { cookieToken, withProof } from '../token-gate'
+import { cookieToken, nothingOwed, withProof } from '../token-gate'
 import { sameSecret } from './secrets'
 
 /**
@@ -36,7 +36,7 @@ export function csrfCookieOf(request: FastifyRequest): string | null {
 }
 
 export function sessionCookieOf(request: FastifyRequest): string | null {
-  return cookieToken(request, SESSION_COOKIE)
+  return cookieToken(request, SESSION_COOKIE, 'office-session')
 }
 
 export const isUnsafeMethod = (method: string): boolean => UNSAFE_METHODS.has(method.toUpperCase())
@@ -54,14 +54,15 @@ const base = { path: '/', secure: true, sameSite: 'lax' as const }
 
 /** Sets the session cookie and a CSRF cookie with the same lifetime. */
 export function setSessionCookies(reply: FastifyReply, sessionToken: string, csrfToken: string, maxAgeMs: number): void {
+  nothingOwed(reply.request)
   const maxAge = Math.max(0, Math.floor(maxAgeMs / 1000))
-  void reply.setCookie(SESSION_COOKIE, withProof(sessionToken), { ...base, httpOnly: true, maxAge })
+  void reply.setCookie(SESSION_COOKIE, withProof('office-session', sessionToken), { ...base, httpOnly: true, maxAge })
   void reply.setCookie(CSRF_COOKIE, csrfToken, { ...base, httpOnly: false, maxAge })
 }
 
 /** The same session in the same cookie, now with the server's proof (token-gate.ts). The CSRF token stays. */
 export function renewSessionCookie(reply: FastifyReply, sessionToken: string, maxAgeMs: number): void {
-  void reply.setCookie(SESSION_COOKIE, withProof(sessionToken), { ...base, httpOnly: true, maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)) })
+  void reply.setCookie(SESSION_COOKIE, withProof('office-session', sessionToken), { ...base, httpOnly: true, maxAge: Math.max(0, Math.floor(maxAgeMs / 1000)) })
 }
 
 /** Sets (or keeps) the CSRF cookie alone, before there is a session. */
@@ -71,6 +72,7 @@ export function setCsrfCookie(reply: FastifyReply, csrfToken: string, maxAgeMs: 
 
 /** Clears both cookies (sign-out, or a cookie that names no live session). */
 export function clearSessionCookies(reply: FastifyReply): void {
+  nothingOwed(reply.request)
   void reply.clearCookie(SESSION_COOKIE, { ...base, httpOnly: true })
   void reply.clearCookie(CSRF_COOKIE, { ...base, httpOnly: false })
 }

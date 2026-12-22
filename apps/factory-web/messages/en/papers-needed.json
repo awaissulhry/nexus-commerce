@@ -5,7 +5,10 @@
     "by": {
       "AGENT": "Our agent makes the customs papers. Give them the delivery note, the packing list and the commercial invoice.",
       "US": "We make the customs papers here."
-    }
+    },
+    "ownRules": "This place has customs rules of its own: ask your customs agent before it leaves.",
+    "noCountry": "The address has no country",
+    "noCountryText": "Fill it in: then the app knows whether it crosses a customs border."
   },
   "paper": {
     "NOTE": "Delivery note",
@@ -48,7 +51,9 @@
   "site": {
     "unsaid": "{site} does not say its country",
     "taken": "The app takes the company’s: {country}. Customs ask where the box really leaves from.",
-    "say": "Say it…"
+    "say": "Say it…",
+    "other": "{site} says {from}, the company stands in {other}",
+    "otherTaken": "The app takes {from}. If the box leaves from somewhere else, change the address of the site first."
   },
   "border": {
     "unread": "Its customs papers could not be read. Look at the shipment before you send it on."

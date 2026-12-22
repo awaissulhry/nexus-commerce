@@ -11,7 +11,7 @@ import { CollectionPart } from './view/CollectionPart'
 
 /**
  * owr-s2-collect (no-stops research § 1 S4; BLOCKS D43 + D43b) — the shipment window records a customer collection: who collected,
- * the plate, the signed DDT. Before: no screen called `…/collection` (every collection left through "Do it anyway" and stayed
+ * the plate, the signed delivery note. Before: no screen called `…/collection` (every collection left through "Do it anyway" and stayed
  * incomplete). Made-up data only.
  */
 
@@ -78,9 +78,9 @@ describe('the collection, what the window draws (pure)', () => {
 describe('the collection part, drawn in both languages', () => {
   const draw = (locale: (typeof LOCALES)[number], model: CollectionModel) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shipment-window', 'shipments']) }, createElement(CollectionPart, { model, busy: false, actions: {} })))
 
-  it('the three parts, "Attach the signed DDT…" and what is still missing', () => {
+  it('the three parts, "Attach the signed delivery note…" and what is still missing', () => {
     const html = draw('en', collectionOf(read({ collectedByName: 'Mario Demo', missing: ['PLATE', 'SIGNATURE'] }), SEND)!)
-    for (const words of ['Who collected', 'Plate', 'Signed DDT', 'Attach the signed DDT…', 'Still missing: the plate, the signed DDT.']) expect(html).toContain(words)
+    for (const words of ['Who collected', 'Plate', 'Signed delivery note', 'Attach the signed delivery note…', 'Still missing: the plate, the signed delivery note.']) expect(html).toContain(words)
     expect(html).toContain('value="Mario Demo"')
     const it = draw('it', collectionOf(read(), SEND)!)
     for (const words of ['Chi ha ritirato', 'Targa', 'DDT firmato', 'Allega il DDT firmato…']) expect(it).toContain(words)
@@ -109,7 +109,7 @@ describe('the window wires it (source)', () => {
     expect(view).toContain("model.collectionFailed ? (\n                <ReadFailed title={t('collect.failed')}")
   })
 
-  it('every write is ONE PUT at the shipment version; the signed DDT is uploaded as a file of the shipment first', () => {
+  it('every write is ONE PUT at the shipment version; the signed delivery note is uploaded as a file of the shipment first', () => {
     expect(container).toContain('recordCollection(api, row.id, { version: row.version, ...body }, key())')
     expect(container).toContain('const fileId = await uploadSignedDdt(api, { id: row.id, companyId: row.companyId }, file)')
     expect(container).toContain('await recordCollection(api, row.id, { version: row.version, signatureFileId: fileId }, key())')

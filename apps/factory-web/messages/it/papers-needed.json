@@ -5,7 +5,10 @@
     "by": {
       "AGENT": "Il nostro spedizioniere fa i documenti doganali. Serve dargli il documento di trasporto, la lista dei colli e la fattura commerciale.",
       "US": "I documenti doganali li facciamo noi qui."
-    }
+    },
+    "ownRules": "Questo posto ha regole doganali sue: chiedi all’agente doganale prima che parta.",
+    "noCountry": "L’indirizzo non ha un paese",
+    "noCountryText": "Completalo: così l’app sa se passa una frontiera doganale."
   },
   "paper": {
     "NOTE": "Documento di trasporto",
@@ -48,7 +51,9 @@
   "site": {
     "unsaid": "{site} non dice il suo paese",
     "taken": "L’app prende quello dell’azienda: {country}. La dogana chiede da dove parte davvero la scatola.",
-    "say": "Dillo…"
+    "say": "Dillo…",
+    "other": "{site} dice {from}, l’azienda sta in {other}",
+    "otherTaken": "L’app prende {from}. Se la scatola parte da un altro posto, cambia prima l’indirizzo della sede."
   },
   "border": {
     "unread": "Non è stato possibile leggere i documenti doganali. Guarda la spedizione prima di mandarla avanti."

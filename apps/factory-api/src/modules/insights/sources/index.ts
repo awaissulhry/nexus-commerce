@@ -1,5 +1,6 @@
 import type { AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { Source } from './common'
+import { missingPapers } from './missing-papers'
 import { registerDuty, styleHold } from './compliance'
 import { invoiceSdi, invoiceToIssue } from './invoicing'
 import { mailToSort } from './mail'
@@ -33,6 +34,8 @@ import { reminders } from './reminders'
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
 import { floorAsks } from './floor-asks'
+import { hurtReports } from './hurt-reports'
+import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
 
@@ -89,4 +92,10 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   MACHINE_BROKEN: machinesBroken,
   // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).
   MAIL_STOPPED: mailStopped,
+  // Closed calls for a hurt person without a report.
+  HURT_REPORT: hurtReports,
+  // People who left and can still sign in to the office.
+  LEFT_SIGN_IN_OPEN: leftSignIns,
+  // A paper that checked pieces wait for.
+  PAPER_MISSING: missingPapers,
 })

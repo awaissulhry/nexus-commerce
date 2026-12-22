@@ -50,10 +50,12 @@ export const finishedSchema = z.object({
 export type Finished = z.infer<typeof finishedSchema>
 
 export interface FinishInput {
-  readonly boxes: readonly { readonly parcelId?: string; readonly contents?: readonly { readonly cellId: string; readonly quantity: number }[]; readonly grossWeightKg?: string }[]
+  readonly boxes?: readonly { readonly parcelId?: string; readonly contents?: readonly { readonly cellId: string; readonly quantity: number }[]; readonly grossWeightKg?: string }[]
   readonly serials?: readonly string[]
   readonly transport?: { readonly kind: FinishTransport; readonly courierCode?: string | null; readonly courierName?: string | null; readonly trackingNumber?: string | null }
   readonly leaves?: boolean
+  /** Its note says another day than today: annulled and made again with this press. */
+  readonly newNote?: boolean
   readonly takeOver?: boolean
   readonly overrides?: readonly OrderWarningKind[]
   readonly override?: OverrideInput

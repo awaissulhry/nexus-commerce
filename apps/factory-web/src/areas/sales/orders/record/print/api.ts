@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -67,6 +67,8 @@ export const previewSchema = z.object({
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
+  /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
+  teams: z.array(z.object({ name: z.string(), inCharge: z.boolean() })).optional(),
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */

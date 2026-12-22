@@ -6,6 +6,7 @@ import { events as customsEvents, type DECLARATION_CHANGES } from '@nexus/factor
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
 import { EXIT_ALERT_DAYS, isEuState, mrnOf, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { closeAsksInCommand } from '../papers-needed/came'
 import type { ShipmentHeader } from '../store'
 import { customsFactsOf } from './facts'
 import { customsShipment, refused } from './papers'
@@ -134,6 +135,7 @@ export async function fileInCommand(tools: CommandTools, shipment: Pick<Shipment
   await tools.tx.customsDeclaration.update({ where: { id: row.id }, data: { status: 'FILED', mrn, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'shipping.recordMrn', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: row.status }, after: { declarationId: row.id, status: 'FILED', mrn, via } })
   changed(tools, shipment, row.id, 'FILED', 'FILED', via)
+  await closeAsksInCommand(tools, { type: 'Shipment', id: shipment.id }, ['EXPORT_ENTRY'], null, 'shipping.customsMrn')
   return { changed: true, declarationId: row.id }
 }
 

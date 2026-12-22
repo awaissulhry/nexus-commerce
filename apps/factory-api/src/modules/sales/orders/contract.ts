@@ -177,6 +177,8 @@ const lineView = output({
    * reader's files.read: a yes / no only, never a file. The OFFICE order read only (the lead's word 2026-12-04 Q3): no portal read names it.
    */
   hasMockup: z.boolean(),
+  /** Something of the line must be drawn (sales/before-work mustBeDrawn): only such a line waits for a mockup. The office order read only. */
+  mustBeDrawn: z.boolean(),
 })
 
 const depositView = output({
@@ -878,9 +880,6 @@ export const closeContract = defineContract({
   body: input({ version, reason: z.string().trim().max(MAX_REASON).nullish() }),
   response: { 200: one },
 })
-
-/** A closed order opened again, with why. */
-export const openAgainContract = defineContract({ params: orderParams, body: input({ version, reason }), response: { 200: one } })
 
 // ── B-SA-011 (sales page plan N8): the small pictures of a page of orders in ONE read (modules/product/images/small-pictures.ts) ──
 export const orderPicturesReadContract = defineContract({ body: input({ orderIds: pictureIds() }), response: { 200: smallPicturesView } })

@@ -68,8 +68,12 @@ export const BOXES: Boxes = {
     row({ shipmentId: 'box-5', customer: 'SEED-A6', package: { id: 'pack-4', seq: 4 }, contents: [SUIT(1), GLOVE()], waits: { quantity: 1, until: '2026-12-29' }, day: '2026-12-29' }),
   ],
   packed: [row({ shipmentId: 'box-6', customer: 'SEED-T5', package: null, status: 'PACKED', contents: [JERSEY(2, 2)] })],
+  waiting: 4,
   more: false,
 }
+
+/** What the first page of a device that stands nowhere reads: the first three, and how many wait. */
+export const BOXES_WAIT: Boxes = { ...BOXES, here: false, toPack: BOXES.toPack.slice(0, 3), packed: [], more: BOXES.toPack.length > 3 }
 
 const basket = (cellId: string, code: string, box: number | null, quantity = 1): Box['baskets'][number] => ({ cellId, code, quantity, box })
 const BASKETS = [basket('cell-suit', 'BN-DEMO-0466J1-7', null), basket('cell-glove', 'BN-DEMO-0467J1-7', null), basket('cell-jersey', 'BN-DEMO-0468J1-7', null)]
@@ -81,7 +85,7 @@ export const PACKAGING: BenchPackaging[] = [
   { id: 'type-l', name: 'Box L', kind: 'BOX', innerLengthCm: '80', innerWidthCm: '60', innerHeightCm: '40', tareKg: '1.1', maxWeightKg: '25' },
   { id: 'type-p', name: 'Pallet', kind: 'PALLET', innerLengthCm: '120', innerWidthCm: '80', innerHeightCm: null, tareKg: '20', maxWeightKg: null },
 ]
-export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
+export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
 export const shut = (seq: number, of: number, garments: number, kg: string, extra: Partial<BenchCarton> = {}): BenchCarton => carton(seq, garments, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, marksPrintedBefore: true, grossWeightKg: kg, ...extra })
 
 export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPage {
@@ -96,6 +100,7 @@ export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPag
     photos: 0,
     noCard: [],
     typedSizes: [],
+    lastPhoto: null,
     openAgain: null,
     ...box,
   }
@@ -167,6 +172,8 @@ export function model(boxPage: BoxPage | null, extra: Extra = {}): BoxViewModel 
     pack: null,
     said: null,
     use: null,
+    elsewhere: false,
+    openBoxId: open?.id ?? null,
     choose: false,
     resting: false,
     next: boxPage ? nextBox(BOXES.toPack, boxPage.box.shipmentId) : null,
@@ -174,7 +181,7 @@ export function model(boxPage: BoxPage | null, extra: Extra = {}): BoxViewModel 
     other: { line: null, busy: false, problem: null },
     takeOut: null,
     courier: { open: false, busy: false, problem: null },
-    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }), why: labels[entry.id] === 'failed' ? 'validation_failed' : null })), fresh, online, busy: null, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
+    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }), why: labels[entry.id] === 'failed' ? 'validation_failed' : null })), fresh, online, busy: null, settling: false, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
     undo: null,
     busy: false,
     now: NOW,
@@ -193,9 +200,11 @@ function PackDesign({ model: shown }: { readonly model: BoxViewModel }) {
 const ONE_IN = page({ contents: [SUIT(1), GLOVE(), JERSEY()], baskets: filled(['BN-DEMO-0466J1-7']) }, [carton(1, 1)])
 // Two shirts lie in a basket with a card, two more came without one.
 const LOOSE = page({ package: null, contents: [SUIT(1), JERSEY(0, 4)], baskets: [...filled(['BN-DEMO-0466J1-7']).filter((entry) => entry.cellId === 'cell-suit'), { cellId: 'cell-jersey', code: 'BN-DEMO-0468J1-7', quantity: 2, box: null }], noCard: [{ cellId: 'cell-jersey', code: 'WO-2026-0012', quantity: 2 }] }, [carton(1, 1)])
+// Box 1 was opened again while box 2 is begun.
+const BOTH = page({ contents: [SUIT(1), GLOVE(1), JERSEY()], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7']) }, [carton(1, 1), carton(2, 1)])
 const FULL = page({ contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7', 'BN-DEMO-0468J1-7']) }, [carton(1, 3)])
 const PACKED = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7', 'BN-DEMO-0468J1-7']), points: false }, [shut(1, 1, 3, '6.2')])
-const TWO = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: BASKETS.map((entry) => ({ ...entry, box: entry.cellId === 'cell-suit' ? 1 : 2 })), points: false, photos: 1, courierNumber: { value: '1Z999AA10123456784', scannable: true } }, [shut(1, 2, 1, '4.1'), shut(2, 2, 2, '2.3')])
+const TWO = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: BASKETS.map((entry) => ({ ...entry, box: entry.cellId === 'cell-suit' ? 1 : 2 })), points: false, photos: 1, lastPhoto: { id: 'photo-1' }, courierNumber: { value: '1Z999AA10123456784', scannable: true } }, [shut(1, 2, 1, '4.1'), shut(2, 2, 2, '2.3')])
 const offline = signedInFrame('tile.pack', { online: false, pending: 1, device: 'phone', showHome: false, phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor/pack', from: 'home' }), person: PERSON } })
 
 export const designScreen = defineDesignScreen<BoxViewModel>({
@@ -204,7 +213,7 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
   view: onFloor(PackDesign),
   cases: [
     { id: 'list', label: 'Boxes to pack', model: model(null) },
-    { id: 'list-empty', label: 'Nothing to pack', model: model(null, { boxes: { today: TODAY, here: true, toPack: [], packed: [], more: false } }) },
+    { id: 'list-empty', label: 'Nothing to pack', model: model(null, { boxes: { today: TODAY, here: true, toPack: [], packed: [], waiting: 0, more: false } }) },
     { id: 'loading', label: 'Loading', model: model(null, { state: 'loading', boxes: null }) },
     { id: 'offline', label: 'No network, nothing read yet', model: model(null, { state: 'offline', boxes: null, frame: offline }) },
     { id: 'unavailable', label: 'The office does not answer', model: model(null, { state: 'unavailable' }) },
@@ -213,16 +222,25 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'open', label: 'A box just opened', model: model(page({}, [])) },
     { id: 'scan-in', label: 'A basket went in', model: model(ONE_IN, { said: said('good', 'Racing suit is in the box'), pack: PACK }) },
     { id: 'wrong', label: 'A wrong piece', model: model(ONE_IN, { said: said('bad', 'Not for this box', 'Put it back.') }) },
+    { id: 'wrong-tag', label: 'The barcode of the hang tag', model: model(ONE_IN, { said: said('bad', 'That is only the hang tag', 'Scan the card of the basket. No card? Press the piece in the list.') }) },
+    { id: 'wrong-label', label: 'The label of another box lies on the table', model: model(ONE_IN, { said: said('bad', 'That is the label of another box', 'This box is not ready yet.'), elsewhere: true }) },
+    { id: 'two-open', label: 'Two boxes open: which one the pieces go into', model: model(BOTH, { openBoxId: 'carton-1' }) },
     { id: 'wrong-same', label: 'The same piece of another order', model: model(ONE_IN, { said: said('bad', 'It is for another order', 'It is the same piece. You can use it here.'), use: 'SAME', pack: PACK }) },
     { id: 'saved', label: 'No network: the scan is kept', model: model(ONE_IN, { said: said('saved', 'Saved on this phone', 'It goes when the network is back.'), frame: offline, keptScans: [keptScan('BN-DEMO-0467J1-7')] }) },
     { id: 'choose', label: 'A label with no size: tap the piece', model: model(ONE_IN, { said: said('bad', 'Which piece is it?', 'Tap it in the list.'), choose: true }) },
     { id: 'weight', label: 'The last scan asks the weight', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: PACKAGING, suggestedId: 'type-m', before: [], points: true, online: true, busy: false, kept: 0, problem: null }, resting: true }) },
+    { id: 'weight-pick', label: 'No box is picked: the button says what is missing', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: PACKAGING, suggestedId: null, before: [], points: true, online: true, busy: false, kept: 0, problem: null }, resting: true }) },
+    { id: 'weight-offline', label: 'No network: the box stays open', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: PACKAGING, suggestedId: 'type-m', before: [], points: true, online: false, busy: false, kept: 0, problem: null }, resting: true, frame: offline }) },
+    { id: 'weight-refused', label: 'The last press did not go through', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: PACKAGING, suggestedId: 'type-m', before: [], points: true, online: true, busy: false, kept: 0, problem: 'The office does not answer now. Press once more.' }, resting: true }) },
     { id: 'weight-own', label: 'A new factory has no box types: the size is typed once', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: [], suggestedId: null, before: [], points: false, online: true, busy: false, kept: 0, problem: null }, resting: true }) },
     { id: 'weight-before', label: 'The next box: the size typed before is picked', model: model(FULL, { weight: { open: true, pieces: 3, all: true, types: [], suggestedId: null, before: [{ lengthCm: '40', widthCm: '30', heightCm: '20' }, { lengthCm: '60', widthCm: '40.5', heightCm: '40' }], points: false, online: true, busy: false, kept: 0, problem: null }, resting: true }) },
     { id: 'full', label: 'All in, the weight window closed', model: model(FULL) },
     { id: 'done', label: 'Closed and printing', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'printing' }, undo: { words: 'SEED-B4 is packed', busy: false } }) },
     { id: 'done-two', label: 'Two boxes, later from the list', model: model(TWO) },
     { id: 'label-failed', label: 'The label did not print', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'failed' } }) },
+    { id: 'label-slow', label: 'The label waits at the printer', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'slow' } }) },
+    { id: 'label-sent', label: 'The printer has the label and says no more', model: model(PACKED, { labels: { 'carton-1': 'sent' } }) },
+    { id: 'opened-again', label: 'Opened again: its old label goes away', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
     { id: 'courier-label', label: 'The courier\'s label is bought (test)', model: model(page({ ...PACKED.box, courierLabels: { boxes: 1, test: true, printable: true }, courierNumber: { value: 'TEST-0001', scannable: false }, openAgain: 'COURIER_LABEL', note: { needed: true, number: 'DDT-2026-0031', printable: true, who: null } }, PACKED.bench.cartons)) },
     { id: 'not-marked', label: 'Every box closed, not marked packed', model: model(page({ ...PACKED.box, status: 'DRAFT' }, PACKED.bench.cartons)) },
     { id: 'taken', label: 'Somebody else packs it', model: model(page({ packer: { name: 'Omar Demo', hidden: false, mine: false, since: '2026-12-22T08:20:00.000Z' } }, [])) },

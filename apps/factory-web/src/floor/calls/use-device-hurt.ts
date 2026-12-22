@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
-import { CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
+import { CALL_LIMITS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../lib/api/client'
 import { newIdempotencyKey } from '../../lib/api/client'
-import { sendDeviceHurt } from '../queue/api'
+import { departmentLookSchema } from '../basket/api'
+import { answerDeviceHurt, sendDeviceHurt } from '../queue/api'
 import { isHurt, SEND_LIMIT_MS } from '../queue/model'
 import type { FloorQueue, QueueSnapshot } from '../queue/queue'
 import { queuedView } from '../tasks/shared/queued'
@@ -16,7 +18,24 @@ import type { TickState } from '../tasks/shared/view/TaskParts'
 /** How the call of the device alone stands (GET /production/calls/device/hurt): no name of anybody, nobody is signed in to read it. */
 const deviceHurt = z.object({
   emergency: z.string(),
-  call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), minutes: z.number(), heard: z.boolean(), comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })) }).nullable(),
+  /** Its open calls, the oldest first: one for each person hurt. */
+  calls: z.array(
+    z.object({
+      id: z.string(),
+      status: z.enum(CALL_STATUSES),
+      minutes: z.number(),
+      heard: z.boolean(),
+      comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })),
+      place: z.string().nullable(),
+      /** Nobody knows where the person is: it is asked now. */
+      asksPlace: z.boolean(),
+      /** The place is told on this device, so a wrong one can be put right. */
+      changesPlace: z.boolean(),
+      /** It can be taken back here: pressed by mistake. */
+      mistake: z.boolean(),
+    }),
+  ),
+  departments: z.array(departmentLookSchema),
   closed: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable(),
 })
 export type DeviceHurtState = z.infer<typeof deviceHurt>
@@ -29,15 +48,37 @@ export interface DeviceHurt {
   /** The device could neither keep nor send it. */
   readonly failed: boolean
   readonly press: () => void
+  /** Somebody else is hurt too: a call of their own. */
+  readonly another: () => void
+  /** True: it went. */
+  readonly place: (callId: string, departmentId: string) => Promise<boolean>
+  readonly mistake: (callId: string) => Promise<boolean>
+  /** A tap on an open call that is on its way, or did not go: which one. */
+  readonly telling: { readonly callId: string; readonly state: 'busy' | 'failed' } | null
+  /** A call went out this moment: until then a press for another person would be taken for its second tap. */
+  readonly rests: boolean
 }
 
 const BEAT_MS = 15_000
+
+/**
+ * Does a press make a new call? "Call again" only rings the open one anew, so nobody has to wait after it. An old call never answers a press of
+ * now (factory-domain calls/ring), and here only its minutes are known: one that may be old counts as if the press made a new one.
+ */
+export const makesCall = (another: boolean, open: readonly { readonly minutes: number }[]): boolean => another || !open.some((call) => call.minutes * 60_000 < LIFE_MS)
 
 /** The red button where nobody is signed in: the enrolled device calls by itself, and reads how its call stands while it is open. */
 export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: FloorQueue; readonly snapshot: QueueSnapshot; readonly active: boolean; readonly online: boolean }): DeviceHurt {
   const { api, queue, snapshot, active, online } = input
   const [state, setState] = useState<DeviceHurtState | null>(null)
   const [failed, setFailed] = useState(false)
+  const [telling, setTelling] = useState<DeviceHurt['telling']>(null)
+  const [sentAt, setSentAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (sentAt === null) return
+    const rest = window.setTimeout(() => setSentAt(null), CALL_LIMITS.anotherPressMs + 1_000)
+    return () => window.clearTimeout(rest)
+  }, [sentAt])
   const read = useCallback(async () => {
     const answer = await floorRead(api, '/production/calls/device/hurt', { schema: deviceHurt })
     if (answer.ok) setState(answer.value)
@@ -47,18 +88,43 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     if (!active) setFailed(false)
   }, [active, online, read, snapshot.lastSentAt])
   const waits = snapshot.items.find((item) => isHurt(item) && item.state === 'waiting') ?? null
-  const open = state?.call != null
+  const open = (state?.calls.length ?? 0) > 0
   useEffect(() => {
     if (!active || !online || !open) return
     const beat = window.setInterval(() => (document.visibilityState === 'visible' ? void read() : undefined), BEAT_MS)
     return () => window.clearInterval(beat)
   }, [active, online, open, read])
-  const press = useCallback(() => {
-    setFailed(false)
-    void queue
-      .keepHurt()
-      .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString() }, SEND_LIMIT_MS).then(() => read()))
-      .catch(() => setFailed(true))
-  }, [api, queue, read])
-  return { state, unsent: waits ? (queuedView(snapshot, waits.clientEventId)?.ticks ?? 'saved') : null, failed, press }
+  const send = useCallback(
+    (another: boolean) => {
+      setFailed(false)
+      setTelling(null)
+      if (makesCall(another, state?.calls ?? [])) setSentAt(Date.now())
+      void queue
+        .keepHurt(another)
+        .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString(), ...(another ? { another } : {}) }, SEND_LIMIT_MS).then(() => read()))
+        .catch(() => setFailed(true))
+    },
+    [api, queue, read, state],
+  )
+  const tell = useCallback(
+    async (what: 'place' | 'mistake', body: { readonly callId: string; readonly departmentId?: string }) => {
+      setTelling({ callId: body.callId, state: 'busy' })
+      const went = await answerDeviceHurt(api, what, body)
+      await read()
+      setTelling(went ? null : { callId: body.callId, state: 'failed' })
+      return went
+    },
+    [api, read],
+  )
+  return {
+    state,
+    unsent: waits ? (queuedView(snapshot, waits.clientEventId)?.ticks ?? 'saved') : null,
+    failed,
+    press: () => send(false),
+    another: () => send(true),
+    place: (callId, departmentId) => tell('place', { callId, departmentId }),
+    mistake: (callId) => tell('mistake', { callId }),
+    telling,
+    rests: sentAt !== null,
+  }
 }

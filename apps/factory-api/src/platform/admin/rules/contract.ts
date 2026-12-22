@@ -43,9 +43,13 @@ export const rulesContract = defineContract({
 })
 export type RuleView = z.infer<typeof ruleView>
 
-/** One rule back to the usual answer, or (`undo`) to the answer the reader's own press just took away. The answers now. */
+/**
+ * One rule back to the usual answer, or (`undo`) to the answer the reader's own press just took away. `seen` is the answer the reader saw: another
+ * one stands there now, nothing is changed. `reason` is the person's own words, asked where a rule of law or safety gets softer (issue
+ * body/reason). The answers now.
+ */
 export const backContract = defineContract({
-  body: input({ rule: z.enum(RULE_IDS), companyId: id(), siteId: id().optional(), undo: z.boolean().default(false) }),
+  body: input({ rule: z.enum(RULE_IDS), companyId: id(), siteId: id().optional(), undo: z.boolean().default(false), seen: answer.optional(), reason: z.string().trim().min(1).max(500).optional() }),
   response: { 200: output({ rule: ruleView }) },
 })
 export type BackBody = z.output<typeof backContract.body>

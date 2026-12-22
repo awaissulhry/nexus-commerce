@@ -7,6 +7,7 @@ import { cancelLinesProblems, cancelOrderProblem, closeShortProblems, lineEndMai
 import { PURCHASING_MANAGE, PURCHASING_SEND, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { reopenAsked } from '../ask-to-buy/convert'
 import { assertPeggingReached } from '../plan-wall' // gh-c WS-PU-3
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { detailInCommand, onOrder, refreshTotal, reopenPlanLines } from '../orders'
@@ -97,6 +98,8 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
       const data = kind === 'CANCELLED' ? { cancelledAt: now, cancelledById: context.actorId, cancelReason: reason } : { closedShortAt: now, closedShortById: context.actorId, closeShortReason: reason }
       await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
     }
+    // What a person asked for with a line that is cancelled is to buy again; what came in part and is closed was bought.
+    if (kind === 'CANCELLED') await reopenAsked(tools, current, wanted)
     if (from === 'DRAFT') await refreshTotal(tools, current.id)
     const to = statusAfter(current, facts, ending)
     if (to !== from) await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: to }, select: { id: true } })

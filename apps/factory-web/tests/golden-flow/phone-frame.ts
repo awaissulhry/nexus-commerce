@@ -4,16 +4,21 @@ import { gotoSettled, type Flow } from './_harness/flow'
 import { phoneFaults } from './_harness/phone-frame'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
+import { openRecordChat } from './_harness/ui'
 import { words } from './_harness/words'
 
 /**
  * THE CUSTOMER'S PORTAL ON A PHONE, measured (_harness/phone-frame.ts): every page of the menu at 390 and at 360 px, the bar with "Next"
  * while a package is picked, and the window that it opens. No button of a bar is outside the screen or under another bar, no page is wider
  * than the screen, the icon of a window stands in its head. It looks and changes nothing but the company's switch for packages.
+ * Then the same question in the office, at 1440 px: what a designer wants to tell the customer waits over the writing box, whole, however
+ * long the chat above it is: the designer sees their own words wait, and the office sees Send without scrolling.
  * It runs after the stages of the threads (the brand is made once per run) or alone on a fresh stack (`--stages phone-frame`).
  */
 
 const PACKAGES = words('portal-packages')
+const WALL = words('designer-contact')
+const ASKED = 'Is the chest logo 18 or 22 cm wide?'
 const SCREENS = [
   { width: 390, height: 844 },
   { width: 360, height: 740 },
@@ -63,5 +68,34 @@ export default defineStage({
       })
     }
     await phone.close()
+
+    await flow.step("a long chat: the designer's words wait whole over the box, for the designer and for the office, which sends them", async () => {
+      const designer = await flow.desk('designer')
+      const list = await flow.read(sales.page, '/sales/orders?q=SEED-SO-0002')
+      const order = ((list.orders ?? list.items) as { id: string; number: string }[]).find((row) => row.number === 'SEED-SO-0002')!
+      await flow.write(owner.page, 'PUT', `/people/by-customer/${brandId}/${designer.person.id}`, { given: true })
+      await flow.write(sales.page, 'POST', `/chat/threads/SalesOrder/${order.id}/people`, { userId: designer.person.id })
+      await flow.write(sales.page, 'PUT', '/designer-contacts', { userId: designer.person.id, partyId: brandId, step: 'PASS', until: 'NO_END', untilDay: null })
+      for (let line = 1; line <= 16; line += 1) await flow.write(sales.page, 'POST', `/threads/SalesOrder/${order.id}/notes`, { body: `Made-up note ${line} for a long chat.`, mentions: [], attachments: [] }, 201)
+
+      await designer.go(`/sales/orders/${order.id}`)
+      const theirs = await openRecordChat(designer.page)
+      await theirs.getByRole('button', { name: WALL('composer.aud', { customer: BRAND_ALPHA.tradeName }) }).click()
+      await theirs.locator('.fw-rt-composer textarea').fill(ASKED)
+      await theirs.getByRole('button', { name: WALL('composer.send'), exact: true }).click()
+      const waits = theirs.locator('.fw-dc-own').filter({ hasText: ASKED })
+      await expect(waits).toBeVisible()
+      await expect(waits, 'the designer sees their words wait').toBeInViewport({ ratio: 0.99 })
+
+      await sales.go(`/sales/orders/${order.id}`)
+      const ours = await openRecordChat(sales.page)
+      const card = ours.locator('.fw-dc-card').filter({ hasText: ASKED })
+      const send = card.getByRole('button', { name: WALL('act.send'), exact: true })
+      await expect(send).toBeVisible()
+      await expect(send, 'the office sees Send without scrolling').toBeInViewport({ ratio: 0.99 })
+      await flow.shot(sales.page, 'phone-frame-designer-card')
+      await send.click()
+      await expect(card).toHaveCount(0)
+    })
   },
 })

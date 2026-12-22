@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { BENCH_PROBLEMS } from '@nexus/factory-domain/shipping/cartons/rules'
 import { PACKAGING_KINDS, PALLET_KINDS } from '@nexus/factory-domain/shipping/packaging/rules'
+import { PRINT_JOB_STATUSES } from '../../../platform/print/rules'
 import { statusSchema } from '../views'
 
 /**
@@ -64,6 +65,8 @@ export const benchSchema = output({
       marksCurrent: z.boolean(),
       /** A label of it was printed at some time (so an outdated one is printed again), on a printer or as a PDF. */
       marksPrintedBefore: z.boolean(),
+      /** The print job of the label that is good now: sent is not printed yet. Null: none (never printed, out of date, or a PDF). */
+      marksJob: output({ id: id(), status: z.enum(PRINT_JOB_STATUSES), at: instant() }).nullable(),
       labelled: z.boolean(),
       packagingType: output({ id: id(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
       grossWeightKg: z.string().nullable(),

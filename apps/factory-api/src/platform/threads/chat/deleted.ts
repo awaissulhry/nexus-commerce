@@ -17,12 +17,18 @@ import type { CommandTx } from '../../../core/command'
 
 type Reader = FactoryClient | CommandTx
 
+/** One message deleted for everyone: when, and by whom (null: the worker who wrote it, never named here). */
+export interface ErasedMark {
+  readonly at: Date
+  readonly byId: string | null
+}
+
 /** What was deleted among some messages: for everyone (when, by whom) and for the reader. */
 export interface Deletions {
-  readonly erased: ReadonlyMap<string, { readonly at: Date; readonly byId: string }>
+  readonly erased: ReadonlyMap<string, ErasedMark>
   readonly hidden: ReadonlySet<string>
 }
-export const NO_DELETIONS: Deletions = Object.freeze({ erased: new Map<string, { readonly at: Date; readonly byId: string }>(), hidden: new Set<string>() })
+export const NO_DELETIONS: Deletions = Object.freeze({ erased: new Map<string, ErasedMark>(), hidden: new Set<string>() })
 
 /** THE one read of the deletions among these messages (two reads at most); `reader.userId` null: the hidden ones are not read. */
 export async function deletionsOf(client: Reader, reader: { readonly userId: string | null }, messageIds: readonly string[]): Promise<Deletions> {
@@ -40,9 +46,9 @@ export const notHiddenFor = (userId: string | null | undefined): Prisma.MessageW
  * A message deleted for everyone as a read answers it: no words, no files, no mentions, no amount, `deleted { at }` — and, for the owner
  * alone (threads.erased.read: `owner` given), `deleted.byName` and the old text as `deletedText`. Every other message as it is.
  */
-export function maskedMessage<T extends { readonly body: string; readonly bodyHtml: string | null; readonly attachments: readonly unknown[] }>(view: T, erased: { readonly at: Date; readonly byId: string } | undefined, owner: { readonly byName: (byId: string) => string | null } | null): T {
+export function maskedMessage<T extends { readonly body: string; readonly bodyHtml: string | null; readonly attachments: readonly unknown[] }>(view: T, erased: ErasedMark | undefined, owner: { readonly byName: (byId: string) => string | null } | null): T {
   if (!erased) return view
-  const blank = { ...view, body: '', bodyHtml: null, attachments: [], deleted: { at: toUtcIso(erased.at), ...(owner ? { byName: owner.byName(erased.byId) } : {}) } }
+  const blank = { ...view, body: '', bodyHtml: null, attachments: [], deleted: { at: toUtcIso(erased.at), ...(owner ? { byName: erased.byId ? owner.byName(erased.byId) : null } : {}) } }
   const office = blank as unknown as Record<string, unknown>
   if ('mentions' in office) office.mentions = []
   if ('amount' in office) office.amount = null

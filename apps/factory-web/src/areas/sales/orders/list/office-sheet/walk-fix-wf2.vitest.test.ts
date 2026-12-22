@@ -14,7 +14,7 @@ import { viewFromAddress } from './use-office-sheet'
 
 /**
  * owb-of-wf2 — WALK FIX: Sales › Orders as the design (prototype office.js officeOrders, sheet.js; WALK.md W1–W5, COVERAGE O6). The
- * office door: the 8 tabs with a count each (also 0, All with the withdrawn), the Withdrawn chip, the views "Sheet | List" with the
+ * office door: the 8 tabs with a count each (also 0; All with the withdrawn while they are drawn), the Withdrawn chip, the views "Sheet | List" with the
  * List's plain table, the N row's one word, the dots and the "+", the bulk bar without "Delete the drafts".
  */
 
@@ -28,7 +28,7 @@ describe('W1 + W2 — the design’s 8 tabs, each with its count', () => {
   it('All · Drafts · Incoming · Confirmed · In production · Ready to ship · Shipped · Delivered; no Withdrawn tab, and an old ?life=withdrawn opens All', () => {
     expect([...SHEET_FILTERS]).toEqual(['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered'])
     expect(isSheetFilter('withdrawn')).toBe(false)
-    expect(filtersOf(COUNTS, t).map((tab) => `${tab.words} ${tab.count}`)).toEqual(['All 12', 'Drafts 0', 'Incoming 3', 'Confirmed 2', 'In production 7', 'Ready to ship 5', 'Shipped 1', 'Delivered 1'])
+    expect(filtersOf(COUNTS, t).map((tab) => `${tab.words} ${tab.count}`)).toEqual(['All 10', 'Drafts 0', 'Incoming 3', 'Confirmed 2', 'In production 7', 'Ready to ship 5', 'Shipped 1', 'Delivered 1'])
   })
 
   it('before the first read no tab shows a made-up 0; an older answer without counts reads as none', () => {

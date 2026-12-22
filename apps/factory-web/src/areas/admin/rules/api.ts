@@ -36,5 +36,5 @@ export const readRules = (api: ApiClient, place: { readonly companyId: string; r
 
 const oneSchema = z.object({ rule: ruleSchema })
 /** POST /admin/rules/back: one rule back to the usual answer, or (`undo`) to the answer this person just took away. */
-export const goBack = (api: ApiClient, ask: { readonly rule: RuleFact['id']; readonly companyId: string; readonly siteId: string | null; readonly undo: boolean }, idempotencyKey: string): Promise<{ rule: RuleFact }> =>
-  api.post('/admin/rules/back', { body: { rule: ask.rule, companyId: ask.companyId, ...(ask.siteId ? { siteId: ask.siteId } : {}), undo: ask.undo }, schema: oneSchema, idempotencyKey })
+export const goBack = (api: ApiClient, ask: { readonly rule: RuleFact['id']; readonly companyId: string; readonly siteId: string | null; readonly undo: boolean; readonly seen?: RuleFact['now']; readonly reason?: string }, idempotencyKey: string): Promise<{ rule: RuleFact }> =>
+  api.post('/admin/rules/back', { body: { rule: ask.rule, companyId: ask.companyId, ...(ask.siteId ? { siteId: ask.siteId } : {}), undo: ask.undo, ...(ask.seen === undefined ? {} : { seen: ask.seen }), ...(ask.reason ? { reason: ask.reason } : {}) }, schema: oneSchema, idempotencyKey })

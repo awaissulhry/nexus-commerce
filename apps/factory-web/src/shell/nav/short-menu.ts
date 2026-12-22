@@ -17,6 +17,8 @@ interface ShortTab {
   readonly row: string
   readonly label?: string
   readonly part?: Part
+  /** The page opens on its daily list, which stands under its own address (the long list keeps the short one). */
+  readonly opens?: string
 }
 interface ShortRow {
   readonly id: string
@@ -107,7 +109,8 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
       {
         id: 'machinesSafety',
         icon: Wrench,
-        tabs: [tab('plant-requests', { label: say('repairs') }), tab('plant-preventive', { label: say('checksDue') }), tab('plant-machines'), tab('plant-incidents'), tab('plant-risk', { label: say('safetyPapers') })],
+        tabs: [tab('plant-requests'), tab('plant-preventive'), tab('plant-machines'), tab('plant-incidents'), tab('plant-risk')],
+        tabsOnPage: true,
         holds: ['plant-jobs', 'plant-ppe', 'plant-health', 'plant-chemicals', 'plant-calendar'],
       },
       { id: 'chains', icon: Layers, part: 'chains', tabs: [tab('production-chains'), tab('planning-board'), tab('planning-capacity'), tab('planning-allocation'), tab('production-dispatch'), tab('products-operations')] },
@@ -119,10 +122,10 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     id: 'finance',
     icon: Banknote,
     rows: [
-      { id: 'prices', icon: Tag, who: ['money.price'], tabs: [tab('finance-prices-by-customer', { label: say('doWeAgree') }), tab('finance-agreed-prices'), tab('sales-pricelists')] },
+      { id: 'prices', icon: Tag, who: ['money.price'], tabs: [tab('finance-prices-by-customer'), tab('finance-agreed-prices'), tab('sales-pricelists')], tabsOnPage: true },
       { id: 'invoices', icon: Receipt, tabs: [tab('finance-invoices'), tab('finance-receivables', { label: say('notPaid') })] },
-      { id: 'money', icon: Banknote, who: ['money.price', 'money.cost'], tabs: [tab('finance-payments', { label: say('cameIn') }), tab('finance-bank'), tab('finance-payables-page', { label: say('weMustPay') })] },
-      { id: 'costs', icon: ChartColumn, who: ['money.cost', 'money.margin'], tabs: [tab('finance-margins'), tab('finance-costing-page', { label: say('planAgainstReal') })] },
+      { id: 'money', icon: Banknote, who: ['money.price', 'money.cost'], tabs: [tab('finance-payments'), tab('finance-bank'), tab('finance-payables-page')], tabsOnPage: true },
+      { id: 'costs', icon: ChartColumn, who: ['money.cost', 'money.margin'], tabs: [tab('finance-margins'), tab('finance-costing-page')], tabsOnPage: true },
       { id: 'bookkeeper', icon: FileText, part: 'bookkeeper', tabs: [tab('finance-accounting')] },
     ],
   },
@@ -131,16 +134,18 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     icon: Users,
     rows: [
       { id: 'structure', icon: Users, tabs: [tab('people-structure')] },
-      { id: 'people', icon: UserRound, tabs: [tab('people-employees', { label: say('everybody') }), tab('people-by-customer', { label: say('byCustomer') }), tab('people-payroll', { part: 'workPapers' })] },
+      { id: 'people', icon: UserRound, tabs: [tab('people-employees'), tab('people-by-customer')], tabsOnPage: true },
       { id: 'piecePay', icon: Banknote, part: 'piecePay', tabs: [tab('people-piecerates'), tab('production-labour')] },
       { id: 'clock', icon: ClipboardList, part: 'clock', tabs: [tab('people-attendance'), tab('people-shifts'), tab('people-skills')] },
+      { id: 'payOffice', icon: FileText, part: 'workPapers', tabs: [tab('people-payroll')] },
     ],
   },
   {
     id: 'shipping',
     icon: Truck,
     rows: [
-      { id: 'shipping', icon: Truck, tabs: [tab('shipping-ready-to-ship', { label: say('toSend') }), tab('warehouse-shipments'), tab('shipping-our-warehouses', { label: say('inOurWarehouse') })] },
+      // The long list of all shipments keeps its address; "On the way", "Arrived" and "All" stand on the page itself.
+      { id: 'shipping', icon: Truck, tabs: [tab('shipping-ready-to-ship'), tab('shipping-our-warehouses')], tabsOnPage: true, holds: ['warehouse-shipments'] },
       { id: 'boxLabels', icon: Tag, tabs: [tab('shipping-box-labels')] },
     ],
   },
@@ -148,12 +153,12 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     id: 'warehouse',
     icon: Warehouse,
     rows: [
-      { id: 'stock', icon: Boxes, tabs: [tab('warehouse-stock', { label: say('now') }), tab('warehouse-receipts', { label: say('deliveries') }), tab('warehouse-counts'), tab('warehouse-moves', { label: say('history') })], tabsOnPage: true, holds: ['warehouse-hides', 'warehouse-lots'] },
+      { id: 'stock', icon: Boxes, tabs: [tab('warehouse-stock'), tab('warehouse-receipts'), tab('warehouse-counts'), tab('warehouse-moves')], tabsOnPage: true, holds: ['warehouse-hides', 'warehouse-lots'] },
       {
         id: 'buying',
         icon: ShoppingCart,
         who: ['purchasing.view', 'planning.view'],
-        tabs: [tab('purchasing-requests', { label: say('toBuy') }), tab('purchasing-orders', { label: say('ordered') }), tab('purchasing-claims', { label: say('badDeliveries') }), tab('purchasing-suppliers')],
+        tabs: [tab('purchasing-requests'), tab('purchasing-orders'), tab('purchasing-claims'), tab('purchasing-suppliers')],
         tabsOnPage: true,
         // The whole plan of what to buy and to make; who plans and buys nothing opens it by the row.
         holds: ['planning-mrp', 'planning-exceptions', 'purchasing-sourcing'],
@@ -168,8 +173,8 @@ export const SHORT_AREAS: readonly ShortArea[] = Object.freeze<ShortArea[]>([
     icon: ClipboardCheck,
     rows: [
       { id: 'check', icon: ClipboardList, tabs: [tab('quality-check'), tab('quality-inspections')] },
-      { id: 'problems', icon: MessageCircleWarning, who: ['quality.ncr.manage', 'quality.holds.view'], tabs: [tab('quality-ncr', { label: say('toDecide') }), tab('quality-holds', { label: say('onHold') }), tab('production-scrap')] },
-      { id: 'certificates', icon: FileText, who: ['compliance.certificates.view', 'compliance.register.view'], tabs: [tab('compliance-status', { label: say('missing') }), tab('compliance-certificates'), tab('compliance-declarations'), tab('compliance-labels'), tab('compliance-tests'), tab('compliance-register')] },
+      { id: 'problems', icon: MessageCircleWarning, who: ['quality.ncr.manage', 'quality.holds.view'], tabs: [tab('quality-ncr', { opens: '/quality/ncr/decide' }), tab('quality-holds'), tab('production-scrap')], tabsOnPage: true },
+      { id: 'certificates', icon: FileText, who: ['compliance.certificates.view', 'compliance.register.view'], tabs: [tab('compliance-status', { opens: '/compliance/status/missing' }), tab('compliance-certificates'), tab('compliance-declarations'), tab('compliance-labels'), tab('compliance-tests'), tab('compliance-register')], tabsOnPage: true },
       { id: 'fullQuality', icon: ShieldCheck, part: 'fullQuality', tabs: [tab('quality-capa'), tab('quality-plans'), tab('production-instructions'), tab('products-changes'), tab('compliance-techfiles'), tab('compliance-sourcing')] },
     ],
   },
@@ -207,8 +212,11 @@ const tabsFor = (row: ShortRow, open: ReadonlyMap<string, AreaNavItem>, uses: (p
   row.part && !uses(row.part) ? [] : row.tabs.flatMap((entry) => (open.has(entry.row) && (!entry.part || uses(entry.part)) ? [{ tab: entry, page: open.get(entry.row)! }] : []))
 
 /** What the row opens: its first tab, else what it is for the one who has none. */
-const opensAt = (row: ShortRow, open: ReadonlyMap<string, AreaNavItem>, uses: (part: Part) => boolean): AreaNavItem | null =>
-  tabsFor(row, open, uses)[0]?.page ?? (row.otherwise ?? []).flatMap((entry) => ((!entry.part || uses(entry.part)) && open.has(entry.row) ? [open.get(entry.row)!] : []))[0] ?? null
+const opensAt = (row: ShortRow, open: ReadonlyMap<string, AreaNavItem>, uses: (part: Part) => boolean): AreaNavItem | null => {
+  const first = tabsFor(row, open, uses)[0]
+  if (first) return first.tab.opens ? { ...first.page, href: first.tab.opens } : first.page
+  return (row.otherwise ?? []).flatMap((entry) => ((!entry.part || uses(entry.part)) && open.has(entry.row) ? [open.get(entry.row)!] : []))[0] ?? null
+}
 
 /**
  * The short menu of one person. `today`: the rows they may open (`officeNavFor`), with keys for labels; what of it is not in this file (the

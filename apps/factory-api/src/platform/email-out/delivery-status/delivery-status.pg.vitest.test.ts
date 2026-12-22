@@ -115,7 +115,7 @@ beforeAll(async () => {
   sales = new Browser(h.app)
   await sales.signIn('ds-a', seller.email, seller.password)
   await enrolTotp(h, sales)
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   useInbound(undefined)

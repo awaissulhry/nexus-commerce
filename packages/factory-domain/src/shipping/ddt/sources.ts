@@ -159,6 +159,8 @@ export interface SourceDdtFacts {
   /** The documents it refers to (the order, the customer's or supplier's DDT the goods came with). */
   readonly references: readonly DocumentReference[]
   readonly language: DocumentLanguage
+  /** The zone of the place the goods leave: the paper says its day and its hour. */
+  readonly timeZone?: string | undefined
 }
 
 /** A line the office types: goods the source has no line for. */
@@ -474,7 +476,7 @@ export function draftSourceDdt(facts: SourceDdtFacts, request: SourceDdtRequest,
 
   return {
     draft: {
-      documentDate: businessDate(now),
+      documentDate: businessDate(now, facts.timeZone),
       reason,
       reasonText,
       transportBy: transportBy ?? 'SENDER',
@@ -503,7 +505,7 @@ export function draftSourceDdt(facts: SourceDdtFacts, request: SourceDdtRequest,
  * The source's DDT as a document (factory-domain documents, type DDT) for the PDF: everything from the frozen row, so a
  * copy printed again says what was issued. The reason is printed in words by the DDT layout.
  */
-export function sourceDdtDocument(ddt: IssuedSourceDdt, language: DocumentLanguage, currency: string): Omit<DocumentInput, 'company' | 'sample'> {
+export function sourceDdtDocument(ddt: IssuedSourceDdt, language: DocumentLanguage, currency: string, at: { readonly timeZone?: string | undefined } = {}): Omit<DocumentInput, 'company' | 'sample'> {
   const recipient: DocumentParty = { name: ddt.recipient.name, address: ddt.recipient.address, vatNumber: ddt.recipient.vatNumber ?? null, fiscalCode: ddt.recipient.fiscalCode ?? null }
   const lines: DocumentLine[] = ddt.lines.map((line) => ({ code: line.code, description: line.description, quantity: line.quantity, uom: line.uom }))
   return {
@@ -515,6 +517,7 @@ export function sourceDdtDocument(ddt: IssuedSourceDdt, language: DocumentLangua
     party: recipient,
     references: ddt.documentRefs,
     lines,
+    ...(at.timeZone ? { timeZone: at.timeZone } : {}),
     transport: {
       reason: ddt.reason,
       reasonText: ddt.reasonText,

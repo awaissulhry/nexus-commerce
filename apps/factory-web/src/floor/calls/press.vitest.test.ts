@@ -12,16 +12,19 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
   type: { code: hurt ? 'SAFETY' : 'TEAM_LEADER', kind: 'OTHER', labelIt: 'x', labelEn: 'x', labelI18n: {} },
   group: null,
   hurt,
-  place: { told: 'NEAR', name: 'Stitching' },
+  place: { told: 'NEAR', name: 'Stitching', maybe: null },
   basket: null,
   note: null,
   by: 'Seed Caller',
+  device: null,
   sentAt: new Date(0).toISOString(),
   escalated: false,
   mine,
   here: false,
   comers: [],
   rung: 0,
+  again: false,
+  before: null,
   closed: null,
 })
 
@@ -30,7 +33,6 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
  * to the office, in order.
  */
 function tapFirst(what: CallForMe, times: readonly number[], saves: number, draws: number): string[] {
-  // A finger that waits long enough says "I am here" with its next press: the office has the first answer by then.
   let cards: Cards = {}
   let sent: SentAnswers = {}
   let screen = buttonsOf(what, undefined, null)[0]!.word
@@ -88,18 +90,26 @@ describe('two taps on "I am coming" are one press', () => {
   it('tapping on and on in the same place never closes the call of a hurt person', () => {
     for (const times of [Array.from({ length: 200 }, (_, index) => index * 300), Array.from({ length: 40 }, (_, index) => index * 1_500)]) expect(tapFirst(call(true), times, 100, 20)).not.toContain('SOLVED')
   })
+
+  it('nor says "I am here": that is asked once, and "No, not yet" stands where the finger is', () => {
+    for (const times of [Array.from({ length: 200 }, (_, index) => index * 300), Array.from({ length: 40 }, (_, index) => index * 1_500)]) expect(tapFirst(call(true), times, 100, 20)).toEqual(['ON_THE_WAY'])
+  })
 })
 
 describe('coming, here, solved', () => {
-  const words = (what: CallForMe, stage: 'asking' | null = null, sent?: SentAnswers[string]) => buttonsOf(what, sent, stage).map((button) => button.word)
+  const words = (what: CallForMe, stage: 'asking' | 'arriving' | null = null, sent?: SentAnswers[string]) => buttonsOf(what, sent, stage).map((button) => button.word)
   const at = (cards: Cards, what: CallForMe, word: CardWord, now: number) => pressCard(cards, what, undefined, word, now)!
-  it('a person hurt: after "I am coming" stands "I am here", beside it "I cannot come"; "Solved" asks once if the person is helped, "not yet" first', () => {
+  it('a person hurt: after "I am coming" stands "I am here", beside it "I cannot come"; each of "I am here" and "Solved" asks once, "not yet" first', () => {
     const here = { ...call(true, true), here: true }
     expect(words(call(true))).toEqual(['coming'])
     expect(words(call(true, true))).toEqual(['here', 'cannot'])
     expect(words(here)).toEqual(['solved', 'cannot'])
     expect(words(here, 'asking')).toEqual(['notYet', 'helped'])
-    expect(at({}, call(true, true), 'here', 0).send).toBe('HERE')
+    expect(words(call(true, true), 'arriving')).toEqual(['notYet', 'withThem'])
+    const arriving = at({}, call(true, true), 'here', 0)
+    expect([arriving.send, arriving.cards.c!.stage]).toEqual([null, 'arriving'])
+    expect(at(arriving.cards, call(true, true), 'notYet', 10_000)).toMatchObject({ send: null, cards: { c: { stage: null } } })
+    expect(at(arriving.cards, call(true, true), 'withThem', 10_000)).toMatchObject({ send: 'HERE', cards: { c: { stage: null } } })
     const asking = at({}, here, 'solved', 5_000)
     expect([asking.send, asking.cards.c!.stage]).toEqual([null, 'asking'])
     expect(at(asking.cards, here, 'notYet', 10_000)).toMatchObject({ send: null, cards: { c: { stage: null } } })

@@ -5,6 +5,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { findAmong } from '../../../shell/palette/find-list'
 import { findTexts } from '../../../shell/palette/find-words'
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { RuleFact } from './api'
 
 /** The page Rules: which rows stand where, and each answer in words. Pure. */
@@ -68,6 +69,9 @@ export function historyOf(fact: Pick<RuleFact, 'changed' | 'fromStart' | 'times'
   if (fact.fromStart) return t('fromStart')
   return last && times > 0 ? t('putBack', { ...last, count: times }) : t('never')
 }
+
+/** The rule's own part refused because it gets softer and nobody said why (body/reason). */
+export const asksWords = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => /(^|[./])reason$/.test(issuePath(issue)))
 
 export const dayOf = (at: string, locale: Locale): string => formatDate(at, { locale })
 

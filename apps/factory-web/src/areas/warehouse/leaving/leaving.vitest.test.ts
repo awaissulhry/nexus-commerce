@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+import { answerFor, BACK_STOPS, backLines, byCustomer, LEAVING_NS, nextQuestion, numbers, oldNotes, passedWith, WHO_TOOK, warningsOf, type Waiting, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -28,6 +28,52 @@ describe('what stops it', () => {
     expect(stoppedOf(refused('forbidden', 'x'))).toMatchObject({ key: 'problem.forbidden' })
     expect(stoppedOf(refused('conflict', 'On hold.'))).toEqual({ kind: 'said', key: 'problem.said', words: 'On hold.' })
     expect(stoppedOf(new Error('network'))).toEqual({ kind: 'said', key: 'problem.lost', words: null })
+  })
+})
+
+describe('ten boxes and one driver', () => {
+  const row = (number: string, customer: string) => ({ id: number, number, version: 1, customer })
+  const unpaid = (number: string, customer = 'Brand Alpha'): Waiting => ({ row: row(number, customer), passed: {}, stopped: { kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'due' }] } })
+  const other = (number: string, ...codes: string[]): Waiting => ({ row: row(number, 'Brand Beta'), passed: { overrides: ['PAYMENT_DUE_AT_SHIP'] }, stopped: { kind: 'ask', unpaid: false, warnings: codes.map((code) => ({ code, words: `${code}.` })) } })
+
+  it('every open payment is one question, every other stop the next one; nothing waits: no question', () => {
+    const waiting = [unpaid('SH-1'), other('SH-2', 'PACK_WITHOUT_WEIGHTS'), unpaid('SH-3', 'Brand Beta')]
+    const first = nextQuestion(waiting)!
+    expect([first.question, first.items.map((one) => one.row.number), first.later.map((one) => one.row.number)]).toEqual(['UNPAID', ['SH-1', 'SH-3'], ['SH-2']])
+    expect(nextQuestion(first.later)).toMatchObject({ question: 'OTHER', later: [] })
+    // Goods the customer fetches: who took them; with another stop beside it, each with its own yes.
+    expect(nextQuestion([other('SH-4', WHO_TOOK)])).toMatchObject({ question: 'WHO_TOOK' })
+    expect(nextQuestion([other('SH-4', WHO_TOOK, 'A')])).toMatchObject({ question: 'OTHER' })
+    expect(nextQuestion([])).toBeNull()
+    expect(byCustomer(waiting.map((one) => one.row)).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
+  })
+
+  it('one answer goes to each with only what stopped it; of several each stop says which shipment', () => {
+    const items = [other('SH-1', 'A', 'PACK_WITHOUT_WEIGHTS'), other('SH-2', 'A')]
+    expect(warningsOf(items).map((warning) => warning.words)).toEqual(['SH-1: A.', 'SH-1: PACK_WITHOUT_WEIGHTS.', 'SH-2: A.'])
+    expect(warningsOf([items[1]!])[0]!.words).toBe('A.')
+    const said = { reason: 'They know', codes: ['A', 'PACK_WITHOUT_WEIGHTS'], ticked: ['PACK_WITHOUT_WEIGHTS'] }
+    expect(answerFor(items[0]!, said)).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override: said })
+    expect(answerFor(items[1]!, said)).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override: { reason: 'They know', codes: ['A'] } })
+    expect(answerFor(unpaid('SH-3'), { reason: '', codes: [] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
+  })
+
+  it('every word of the two windows is there, in both languages', () => {
+    const code = ['./view/UnpaidWindow.tsx', './view/WhoTookWindow.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
+    const said = [...[...code.matchAll(/'((?:unpaid|took)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!), 'took.reason']
+    expect(said.length).toBeGreaterThan(12)
+    for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known.startsWith(`${key}_`)), `${locale} ${key}`).toBe(true)
+  })
+})
+
+describe('a note of another day', () => {
+  it('is asked once for those that have one; the rest leaves with the same press', () => {
+    const row = (id: string, noteDay: string | null) => ({ id, number: id, version: 1, noteDay })
+    expect(oldNotes([row('a', null), row('b', '2026-12-20'), { id: 'c', number: 'c', version: 1 }]).map((one) => one.id)).toEqual(['b'])
+    const code = readFileSync(new URL('./view/OldNoteWindow.tsx', import.meta.url), 'utf8')
+    const said = [...code.matchAll(/'(note\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
+    expect(said.length).toBeGreaterThan(4)
+    for (const locale of ['en', 'it'] as const) for (const key of [...said, 'note.notOpened', 'problem.credit', 'problem.creditAsked']) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
   })
 })
 

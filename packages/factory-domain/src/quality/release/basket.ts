@@ -1,5 +1,6 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
+import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
 import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
 import { OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
 import { LABELS_OUTSIDE, openChecks, releaseChecks, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
@@ -56,17 +57,35 @@ export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): Releas
  * same code as on the check's own page), and the record keeps the words. The label of a garment traced by its own serial stays a stop: the
  * label is what carries the number.
  */
-export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'] as const
-/** Why there is no label: the order was started with a revision that names none, no printer here holds it, or the label itself is refused. */
+export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
+/**
+ * Why there is no label: the order was started with a revision that names none; there is no label printer, or its labels are smaller; the
+ * size says no body measures, or the usual ones that nobody looked at; a language of the buyer is not on it; its words do not fit; it was retired; its certificate does not hold the
+ * garment; a rule of the label print refuses it; or something else on it.
+ */
 export type LabelWait = (typeof LABEL_WAITS)[number]
-export const labelWaitOf = (refusalCode: string, named: boolean): LabelWait => (!named ? 'NO_TEMPLATE' : refusalCode === 'NO_PRINTER' ? 'NO_PRINTER' : 'NOT_PRINTABLE')
+const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
+export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: boolean): LabelWait {
+  if (refusal.code === 'CERTIFICATE') return 'CERTIFICATE'
+  if (!named) return 'NO_TEMPLATE'
+  if (refusal.why) return BY_CAUSE[refusal.why.cause]
+  return refusal.code === 'NO_PRINTER' ? 'NO_PRINTER' : refusal.code === 'PRINTER_TOO_SMALL' ? 'PRINTER_TOO_SMALL' : refusal.code === 'TEMPLATE_NOT_ACTIVE' ? 'RETIRED' : 'NOT_PRINTABLE'
+}
 
-/** The override code a wait is passed with, by how the style traces its garments; null: no reason passes it. */
-export const waitPassedBy = (code: ReleaseWait['code'], tracking: 'BATCH' | 'SERIAL'): string | null => (code === 'LABELS' && tracking === 'BATCH' ? LABELS_OUTSIDE : null)
+/**
+ * A garment may be released before it has this label: there is no label or no printer for it yet, or the office still writes something on
+ * it. Never for what the law or a certificate says of the garment itself, and never for a reason nobody has a name for.
+ */
+const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
+export const labelMayWait = (label: LabelWait): boolean => MAY_WAIT.has(label)
 
-/** The press says why its garments go without a label printed here. */
-export const goesWithoutLabel = (tracking: 'BATCH' | 'SERIAL', override: OverrideInput | null | undefined): boolean =>
-  tracking === 'BATCH' && Boolean(override?.codes.includes(LABELS_OUTSIDE)) && override!.reason.trim().length >= OVERRIDE_REASON.min
+/** The override code a wait is passed with, by how the style traces its garments and why it has no label; null: no reason passes it. */
+export const waitPassedBy = (code: ReleaseWait['code'], tracking: 'BATCH' | 'SERIAL', label: LabelWait | null | undefined): string | null =>
+  code === 'LABELS' && tracking === 'BATCH' && label != null && labelMayWait(label) ? LABELS_OUTSIDE : null
+
+/** The press says why its garments go without a label printed here, and a reason passes that. */
+export const goesWithoutLabel = (tracking: 'BATCH' | 'SERIAL', label: LabelWait, override: OverrideInput | null | undefined): boolean =>
+  waitPassedBy('LABELS', tracking, label) !== null && Boolean(override?.codes.includes(LABELS_OUTSIDE)) && override!.reason.trim().length >= OVERRIDE_REASON.min
 
 /** The words one tap gives for it (or a person's own). The record keeps the English ones; a screen shows them in its reader's language. */
 export const LABEL_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([

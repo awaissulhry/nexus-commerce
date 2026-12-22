@@ -225,7 +225,13 @@
     "reason": "Perché si riprende",
     "held": "Indica perché si riprende.",
     "go": "Riprendi",
-    "done": "Abbinamento ripreso: il movimento è di nuovo da abbinare."
+    "done": "Abbinamento ripreso: il movimento è di nuovo da abbinare.",
+    "refusal": {
+      "CARRIED": "Questi soldi sono ora sulla fattura dell’ordine: prima toglili da quella fattura.",
+      "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura di questo acconto: prima elimina la bozza.",
+      "DEPOSIT_INVOICE_ISSUED": "La fattura di questo acconto ha il suo numero: restituisci i soldi con una nota di credito.",
+      "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello."
+    }
   },
   "review": {
     "open_one": "Accetta tutti gli Alti ({count})",

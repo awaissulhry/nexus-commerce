@@ -5,7 +5,7 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
+import { goingOf, kindOf, mainOf, missingLines, packName, packingOf, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
 import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
@@ -161,10 +161,10 @@ function StateChip({ words, pack, kind, allReady }: { readonly words: OfficeWord
       </Pill>
     )
   if (kind === 'PACK' || kind === 'STOP' || kind === 'BENCH') {
-    const packer = pack.shipments.find((shipment) => shipment.packer !== null)?.packer
+    const { by, now } = packingOf(pack)
     return (
       <Pill tone={kind === 'STOP' ? 'danger' : 'success'} icon={kind === 'STOP' ? <Hand size={13} aria-hidden /> : <Package size={13} aria-hidden />}>
-        {packer?.name ? t('card.packing', { name: packer.name }) : packer ? t('card.packingHidden') : t('card.toPack')}
+        {by ? t('card.packing', { name: by }) : now ? t('card.packingHidden') : t('card.toPack')}
       </Pill>
     )
   }
@@ -273,8 +273,10 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
       return !mayAnswer ? t('foot.noRight') : pack.proposal?.by ? t('foot.BENCH', { name: pack.proposal.by }) : t('foot.BENCH_hidden')
     case 'WAITS':
       return !pack.answer ? t('foot.WAITS') : pack.answer.by ? t('card.sentBy', { name: pack.answer.by.name, at: at(pack.answer.at) }) : t('card.sentAt', { at: at(pack.answer.at) })
-    case 'PACK':
-      return !mayPack ? t('foot.packRight') : pack.stage === 'PACKING' ? t('card.packingHidden') : t('foot.PACK')
+    case 'PACK': {
+      const { by, now, packed, all } = packingOf(pack)
+      return !mayPack ? t('foot.packRight') : by ? t('card.packing', { name: by }) : now ? t('card.packingHidden') : packed > 0 ? t('foot.PART', { count: packed, all }) : t('foot.PACK')
+    }
     case 'OVER':
       return pack.answer?.words ? t('card.yours', { words: pack.answer.words }) : ''
     default: {

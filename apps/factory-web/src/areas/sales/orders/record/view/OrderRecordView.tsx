@@ -1,5 +1,7 @@
 'use client'
 
+import { printIsNext } from '../before-print/model'
+import { sentByCustomer } from '../overview/linked'
 import { useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
@@ -426,7 +428,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
       </Button>
     ) : step.kind ? (
       // owr-buildc-f5 (row 12; P office.js:71): "The carrier says: delivered" is the design's plain button, every other act its primary.
-      <Button size="sm" variant={step.kind === 'deliver' ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Button size="sm" variant={step.kind === 'deliver' || (step.kind === 'printStart' && !printIsNext(model.beforePrint)) ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
         {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
         {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
@@ -475,8 +477,6 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
         // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
         ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
-        // The way back from a closing, by the rights that close.
-        ...(order.status === 'CLOSED' && (model.can.manage || model.can.close) ? [{ id: 'openAgain', label: t('openAgain.menu'), onSelect: () => actions?.onDialog?.({ kind: 'openAgain' }) }] : []),
         // N16 (owner round 2026-12-17, Session 3; D4): Move to a step… — orders.step (the Owner only for now), an order that may move.
         ...(stepOffered(!!model.can.step, order.status) ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => setStepOpen(true) }] : []),
     ],
@@ -647,7 +647,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
                   {t('record.madeFrom', { number: model.madeFrom.number })}
                 </Link>
               )}
-              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && <Tag tone="neutral">{t('record.typed')}</Tag>}
+              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone="neutral">{t('record.typed')}</Tag>}
               {order.chain.quote &&
                 (model.can.viewQuotes ? (
                   <Link className="fw-so-link fw-so-hint" href={`${model.prefix}/sales/quotes/${order.chain.quote.id}`}>
@@ -666,20 +666,19 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
           ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
           // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
           primary: model.flow ? (
-            <>
+            <span className="fw-flow-banddoors">
               <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
               {primary}
-            </>
+            </span>
           ) : (
             primary
           ),
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
-          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items and the
-          // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
-          // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
-          // `chatInBand` — the design draws Chat in the order's band.
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button, then the page's ONE ⋯. The
+          // shell's Live stands in Where it is now, the acts on the facts alone under "Change…" in Order facts (BandDoors); no Print, no Keyboard
+          // line. `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
           ...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
         }}

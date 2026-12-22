@@ -9,6 +9,7 @@ import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandOutcome, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
+import { forgetPhoneAlarms } from './alarm'
 import { leaveCrewsOf } from './crew-store'
 import { matchesHash, type SiteToken } from './tokens'
 
@@ -160,6 +161,9 @@ export async function floorGrantsOf(
  * the ended sessions' ids. A device whose current session ended no longer has an operator.
  */
 export async function endSessions(tx: CommandTx, where: Prisma.FloorSessionWhereInput, reason: FloorSessionEndReason, now: Date): Promise<string[]> {
+  // The phone was taken away or its person left (only the office does that): its alarm goes for good, signed in or not.
+  if (reason === 'DEVICE_REVOKED' && typeof where.deviceId === 'string') await forgetPhoneAlarms(tx, { deviceId: where.deviceId }, 'OFF', now)
+  if (reason === 'WORKER_DEACTIVATED' && typeof where.workerId === 'string') await forgetPhoneAlarms(tx, { workerId: where.workerId }, 'OFF', now)
   const open = await tx.floorSession.findMany({ where: { AND: [where, { endedAt: null }] }, select: { id: true } })
   const ids = open.map((row) => row.id)
   if (ids.length === 0) return []

@@ -1,3 +1,4 @@
+import type { MessageOks } from './view/OkPills'
 import type { Tone } from '@nexus/ui/primitives'
 import { currencyPlaces, formatMoney } from '../../i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../i18n/locales'
@@ -97,7 +98,7 @@ export interface CardMessage {
   /** A bounce made a task for the writer (GET /email/delivery-status): where it opens, while the reader sees it. */
   bounceTask?: { href: string } | null
   /** Our message on its way (before the server confirmed it) or not sent (the text is kept). */
-  outbox?: { state: 'sending' } | { state: 'failed'; reason: string } | null
+  outbox?: Outbox | null
   // ---- B-TH-231: files the reader may not see are counted ("One file you cannot open"); B-TH-083: sheets they may not open.
   hiddenFiles?: number
   lockedSheets?: number
@@ -151,7 +152,16 @@ export interface CardMessage {
   // ---- end tw- W2.2
   /** The other side opened the chat since (the company, never who): two ticks; else one, "sent". */
   seen?: boolean
+  /** What people said under it with one tap; `offerOk`: the newest one of somebody else that the reader has not answered. */
+  oks?: MessageOks
+  offerOk?: boolean
 }
+
+/**
+ * A message of the reader that has not gone: on its way to the server; not taken by it (`reason`; `back`: the words go back into the box, nothing is
+ * sent again as it is); or for the customer, on the server, in its ten seconds (`until`, this screen's clock: Undo until then).
+ */
+export type Outbox = { state: 'sending' } | { state: 'failed'; reason: string; back?: boolean } | { state: 'waiting'; until: number }
 
 /** tw- W2.2 (Z2): an inbound email's headers and the sender checks (office read; the verdicts as the server's MAIL_VERDICTS words). */
 export interface CardInboundMail {
@@ -470,23 +480,25 @@ export function cardActions(
 
 // ---- owr-s1-5 step 5.4 (S1-contract § 3; prototype core.js :473-474 mayDelMe / mayDelAll) ------------------------------------------------
 /**
- * Who sees the bin (the server refuses anyway): the office's owner (`threads.erased.read`) any message, for me or for everyone; the
- * portal's buyer (`portal.chatGroups.manage`) for everyone on its OWN messages and for me on any it reads; nobody else; the floor never.
+ * Who sees the bin (the server refuses anyway): everybody on their OWN message, for everyone; the office's owner (`threads.erased.read`) on any
+ * message, for me or for everyone; the portal's buyer (`portal.chatGroups.manage`) also for me on any it reads.
  */
 export interface DeleteRight {
-  /** For everyone: any message (the owner), only one's own (the buyer), none. */
+  /** For everyone: any message (the owner), only one's own (everybody), none. */
   readonly all: 'any' | 'own' | 'none'
   /** For me: on any message the reader reads. */
   readonly me: boolean
 }
 
 export const NO_DELETE: DeleteRight = { all: 'none', me: false }
+/** Everybody: their own message, for everyone. */
+export const OWN_DELETE: DeleteRight = { all: 'own', me: false }
 
-/** The office's right: `threads.erased.read` (the owner) deletes any message, for me or for everyone. */
-export const officeDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'threads.erased.read') ? { all: 'any', me: true } : NO_DELETE)
+/** The office's right: `threads.erased.read` (the owner) deletes any message, for me or for everyone; everybody else their own. */
+export const officeDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'threads.erased.read') ? { all: 'any', me: true } : OWN_DELETE)
 
-/** The portal's right: `portal.chatGroups.manage` (the buyer; an Admin follows) — for everyone its own messages, for me any. */
-export const portalDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'portal.chatGroups.manage') ? { all: 'own', me: true } : NO_DELETE)
+/** The portal's right: `portal.chatGroups.manage` (the buyer; an Admin follows) — for everyone its own messages, for me any; everybody else their own. */
+export const portalDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'portal.chatGroups.manage') ? { all: 'own', me: true } : OWN_DELETE)
 
 const hasRight = (permissions: ReadonlySet<string> | readonly string[], right: string): boolean => ('has' in permissions ? permissions.has(right) : permissions.includes(right))
 

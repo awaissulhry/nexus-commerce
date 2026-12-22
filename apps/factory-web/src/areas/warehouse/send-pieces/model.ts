@@ -1,10 +1,10 @@
 import { hasPostalCodes } from '@nexus/factory-domain/parties/postal-codes'
-import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
+import { destinationClassOf, type CustomsRefusal } from '@nexus/factory-domain/shipping/customs/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_REFUSALS, partWeightKg } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { weightOf } from '../pack-window/model'
-import type { Address, Pieces, SendBody } from './api'
+import type { Address, Pieces, SendBody, SentPart } from './api'
 
 /** "Send pieces…": what the window holds, why it waits, what it sends. Pure. */
 
@@ -29,7 +29,7 @@ export interface PiecesDraft {
 /** The window's start: with one piece there it is chosen, else nothing; the order's address first. */
 export function draftOf(facts: Pieces, locale: string): PiecesDraft {
   const pieces: Record<string, number> = facts.left === 1 ? { [facts.goods[0]!.shipmentLineId]: 1 } : {}
-  return withWeight(facts, { pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: '', number: '', weight: '', weighed: false, packages: 1, unpaid: false }, locale)
+  return withWeight(facts, { pieces, serials: [], to: facts.addresses.length > 0 ? 0 : 'typed', typed: { name: '', line1: '', postalCode: '', city: '', country: facts.warehouse?.country || 'IT' }, by: 'CARRIER', carrier: facts.courier ?? '', number: '', weight: '', weighed: false, packages: 1, unpaid: false }, locale)
 }
 
 export const chosen = (draft: Pick<PiecesDraft, 'pieces'>): number => Object.values(draft.pieces).reduce((sum, quantity) => sum + quantity, 0)
@@ -90,6 +90,9 @@ export function bodyOf(facts: Pieces, draft: PiecesDraft, labelFileId: string | 
   }
 }
 
+/** What keeps a customs paper of these pieces from being made (factory-domain shipping/customs CUSTOMS_REFUSALS). */
+export const CUSTOMS_WHY = ['NO_EORI', 'CUSTOMS_DATA', 'NO_PRICE', 'LETTERHEAD', 'NOT_WEIGHED', 'NOT_PACKED', 'CN22_LIMIT', 'NOT_EXPORT', 'NO_DESTINATION'] as const satisfies readonly CustomsRefusal[]
+
 export interface PiecesProblem {
   readonly key: string
   readonly detail: string | null
@@ -103,8 +106,16 @@ export function piecesProblem(error: unknown): PiecesProblem {
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.moved', detail: null, reload: true }
   const code = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
   if ((PART_REFUSALS as readonly string[]).includes(code)) return { key: `why.${code}`, detail: null, reload: code === 'TOO_MANY' || code === 'ALL_GONE' || code === 'TAKEN_BACK' }
+  if ((CUSTOMS_WHY as readonly string[]).includes(code)) return { key: `customs.why.${code}`, detail: null, reload: false }
   if (error.kind === 'forbidden' || error.kind === 'not_found') return { key: `problem.${error.kind}`, detail: null, reload: false }
   return error.kind === 'conflict' || error.kind === 'invalid' ? { key: 'problem.said', detail: error.message || null, reload: false } : { key: 'problem.lost', detail: null, reload: false }
+}
+
+/** What a customs border still asks of pieces that left: the reader makes it, asks for it, or somebody was asked. Null: nothing is missing. */
+export function customsActOf(facts: Pick<Pieces, 'customs'>, part: Pick<SentPart, 'customs' | 'takenBackAt'>): 'MAKE' | 'ASK' | 'ASKED' | null {
+  if (!part.customs || part.customs.invoice || part.takenBackAt !== null) return null
+  if (facts.customs.mine) return 'MAKE'
+  return part.customs.asked ? 'ASKED' : 'ASK'
 }
 
 /** What left, in one line: "Rider suit black, 52" or "3 pieces". */

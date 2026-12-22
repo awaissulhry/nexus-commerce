@@ -7,6 +7,7 @@ import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
 import { moveFatalDeadlines } from './filings'
+import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
 
 /**
  * An incident's own writes (B-W2b-125; design plant.incidents record "EditModeBar for safety roles", pop-up "Close incident"
@@ -48,7 +49,7 @@ function changed(tools: CommandTools, row: Locked, change: 'EDITED' | 'CLOSED' |
   tools.emit({ type: 'incident.changed', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { incidentId: row.id, number: row.number, change, status } })
 }
 
-async function onIncident<T>(caller: CommandCaller, incidentId: string, name: 'safety.editIncident' | 'safety.closeIncident' | 'safety.reopenIncident' | 'safety.cancelIncident', input: { readonly version: number }, idempotencyKey: string | undefined, work: (tools: CommandTools, row: Locked) => Promise<T>) {
+async function onIncident<T>(caller: CommandCaller, incidentId: string, name: 'safety.editIncident' | 'safety.closeIncident' | 'safety.reopenIncident' | 'safety.cancelIncident' | 'safety.incidentFromCall', input: { readonly version: number }, idempotencyKey: string | undefined, work: (tools: CommandTools, row: Locked) => Promise<T>) {
   const context = officeOf(caller)
   const place = await placeOf(caller, incidentId)
   assertMay(context, SAFETY_INCIDENTS_VIEW, place)
@@ -179,10 +180,28 @@ export function cancelIncident(caller: CommandCaller, incidentId: string, body: 
   return onIncident(caller, incidentId, 'safety.cancelIncident', body, idempotencyKey, async (tools, row) => {
     refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)) }))
     const reason = body.reason.trim().slice(0, INCIDENT_LIMITS.reason)
-    await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
+    // Made of a call for help and taken back as a mistake: the call has no report any more and waits again.
+    const { helpCallId } = await tools.tx.incident.findUniqueOrThrow({ where: { id: row.id }, select: { helpCallId: true } })
+    if (helpCallId) await callWaitsAgainInCommand(tools, helpCallId, row)
+    await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
     changed(tools, row, 'CANCELLED', 'CANCELLED')
     return { incident: { id: row.id, version: row.version + 1, status: 'CANCELLED' as const } }
   })
 }
 
+/** POST /safety/incidents/:id/from-call: this report is the one of that call (somebody made it from a tablet); null: it is not, the call waits again. */
+export function setIncidentCall(caller: CommandCaller, incidentId: string, body: { readonly version: number; readonly callId: string | null }, idempotencyKey?: string) {
+  return onIncident(caller, incidentId, 'safety.incidentFromCall', body, idempotencyKey, async (tools, row) => {
+    const { tx, now } = tools
+    const before = (await tx.incident.findUniqueOrThrow({ where: { id: incidentId }, select: { helpCallId: true } })).helpCallId
+    if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
+    if (body.callId !== null && before !== null && before !== body.callId) refuse(refusalOf('HAS_OTHER_CALL'))
+    if (body.callId !== null && before === null) await takeCallInCommand(tools, body.callId, row.siteId)
+    await tx.incident.update({ where: { id: incidentId }, data: { helpCallId: body.callId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    if (body.callId === null && before !== null) await callWaitsAgainInCommand(tools, before, row)
+    tools.audit({ recordType: 'Incident', recordId: incidentId, companyId: row.companyId, siteId: row.siteId, before: { helpCallId: before }, after: { helpCallId: body.callId } })
+    changed(tools, row, 'EDITED', row.status as IncidentStatus)
+    return { incident: { id: incidentId, version: row.version + 1, status: row.status as IncidentStatus } }
+  })
+}

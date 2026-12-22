@@ -102,6 +102,8 @@ export interface SearchState<T> {
 }
 
 export interface StyleRecordViewModel {
+  /** The shipments that left with a paper that was taken back here, in words. */
+  readonly wentOut?: string | null
   /** `/w/<company>`. */
   prefix: string
   tab: StyleTab
@@ -272,8 +274,13 @@ export interface StyleRecordActions {
   // cost
   onCostCell?: (cell: { colourwayId: string; size: string }) => void
   // compliance
-  onUpload?: (input: { kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'; language: string; number: string | null; file: File }) => Promise<boolean>
+  onUpload?: (input: { kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'; language: string; number: string | null; file: File; /** The PDF holds the declaration and the paper for the user. */ both?: boolean }) => Promise<boolean>
   onDownload?: (documentId: string, fileId: string) => void
+  /** A wrong signed paper taken back: it opens nothing any more; the file is kept. */
+  onTakeBackPaper?: (documentId: string, fileId: string) => void
+  onPutBackPaper?: (documentId: string, fileId: string) => void
+  /** The window that adds the missing papers. */
+  onAddPapers?: () => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
   onTellCompliance?: (draft: TaskDraft) => Promise<boolean>

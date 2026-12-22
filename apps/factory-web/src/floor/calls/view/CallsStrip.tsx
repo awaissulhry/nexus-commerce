@@ -16,7 +16,7 @@ import '../calls.css'
 
 /**
  * Somebody calls me: the first thing on every page of the floor. Who, what, where, how long, and one button, "I am coming"; then "Solved"
- * (a person hurt: "I am here", and "Solved" asks if the person is helped).
+ * (a person hurt: "I am here" between them; it asks if I am with the person, and "Solved" if the person is helped).
  * A person hurt is red and stands first. More than one: the first one whole, the others behind one press.
  */
 export interface CallsStripProps {
@@ -29,11 +29,13 @@ export interface CallsStripProps {
   readonly onBasket: (code: string) => void
   /** The emergency number of the site. */
   readonly number: string
+  /** The call whose button was pressed too soon after it appeared: said in that very place. */
+  readonly onceMore?: string | null
   /** This person's own call for a person hurt that the office has not yet: where it stands. Null: none (or its own page says it). */
   readonly unsent?: TickState | null
 }
 
-export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, unsent = null }: CallsStripProps) {
+export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, onceMore = null, unsent = null }: CallsStripProps) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const [all, setAll] = useState(false)
@@ -55,7 +57,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
     <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
       {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
-        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} />
+        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
       ))}
       {more > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
@@ -66,9 +68,9 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
   )
 }
 
-const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
+const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, withThem: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
 
-function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }: { call: CallForMe; now: number; number: string; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; now: number; number: string; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -80,7 +82,7 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
   const Icon = call.hurt ? Ambulance : BellRing
   const waits = sent !== undefined && sent.ticks !== 'refused' && sent.ticks !== 'recorded'
   const buttons = buttonsOf(call, sent, card?.stage ?? null)
-  const asking = buttons.some(({ word }) => word === 'helped')
+  const asks = buttons.some(({ word }) => word === 'helped') ? 'askHelped' : buttons.some(({ word }) => word === 'withThem') ? 'askHere' : null
   const offered = buttons.map(({ word }) => word).join(' ')
   const tellDrawn = useRef(onDrawn)
   tellDrawn.current = onDrawn
@@ -100,18 +102,21 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
           </span>
           <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
+        {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
         {call.hurt ? <NumberLine number={number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
-        {asking ? (
+        {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
+        {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
+        {asks ? (
           <p className="fw-call-state" role="alert">
-            {fw('askHelped')}
+            {fw(asks)}
           </p>
         ) : call.closed ? (
           <p className="fw-call-state" role="alert">
             {fw(`closed.${call.closed}`)} {fw('closed.look')}
           </p>
         ) : comes ? (
-          <p className="fw-call-state">{fw(waits && (sent.step === 'ON_THE_WAY' || sent.step === 'HERE') ? 'notKnownYet' : call.group === 'ASK' ? 'youTook' : here ? 'youHere' : 'youCome')}</p>
+          <p className="fw-call-state">{fw(waits && (sent.step === 'ON_THE_WAY' || sent.step === 'HERE') ? 'notKnownYet' : call.group === 'ASK' ? 'youTook' : here ? 'youHere' : call.again ? 'again' : 'youCome')}</p>
         ) : call.escalated && call.comers.length === 0 ? (
           <p className="fw-call-state">{fw('nobodyCame')}</p>
         ) : null}
@@ -133,6 +138,11 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }:
         ) : null}
       </div>
       <div className="fw-call-acts">
+        {onceMore ? (
+          <p className="fw-call-again" role="alert">
+            {fw('onceMore')}
+          </p>
+        ) : null}
         {buttons.map(({ word }) => {
           const ButtonIcon = ICONS[word]
           return (

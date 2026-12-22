@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
 import { CARTON_REFUSALS } from '@nexus/factory-domain/shipping/cartons/rules'
 import { CATALOGUE, messagesFor, URDU } from '../../../../lib/i18n/messages'
@@ -10,13 +10,15 @@ import { basketHome, PACKING } from '../../../basket/fixtures'
 import { BasketHomeView, type BasketHomeViewModel } from '../../../basket/home/view/BasketHomeView'
 import { deptOf, homeOf } from '../../../basket/model'
 import { signedInFrame } from '../../../frame/fixtures'
+import { HomeView } from '../../../home/view/HomeView'
 import { phoneNavOf } from '../../../frame/phone-nav'
 import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
-import type { BoxPage } from './api'
-import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
+import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
+import { BoxesWait } from './view/BoxesPart'
+import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxNow, boxSizes, closedBoxOf, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_COMES_MS, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, otherWeight, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -27,6 +29,7 @@ const open = page({ contents: [SUIT(1), GLOVE(), JERSEY()] }, [carton(1, 1)])
 describe('the pieces of a box', () => {
   it('a scan kept on the phone counts as in, by the card or by the name a person typed; never more than the box needs', () => {
     const rows = pieceRows(open.box, [kept('BN-DEMO-0467J1-7'), kept('b-0468j1')])
+    expect(pieceRows(open.box, [kept('BN-DEMO-0467J1-7'), kept('0468j1')])).toEqual(rows)
     expect(rows.map((row) => [row.name, row.packed, row.saved, row.done])).toEqual([
       ['Racing suit', 1, 0, true],
       ['Racing gloves', 0, 1, true],
@@ -93,6 +96,58 @@ describe('the weight', () => {
     expect(boxSizes(PACKAGING, null, null).pickedId).toBeNull()
     expect(boxSizes([PACKAGING[0]!], null, null).pickedId).toBe('type-s')
     expect([tooHeavy('6.2', PACKAGING[0]), tooHeavy('5', PACKAGING[0]), tooHeavy('999', PACKAGING[3])]).toEqual(['5', null, null])
+  })
+})
+
+describe('two boxes, and an answer that never came', () => {
+  const both = page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [carton(1, 1), carton(2, 1)]).bench
+  const [one, two] = both.cartons as [(typeof both.cartons)[number], (typeof both.cartons)[number]]
+  it('the open box is the one the packer picked, else the one the office names; a choice is shown only when two are open', () => {
+    expect(openBoxOf({ ...both, openCartonId: two.id })?.id).toBe(two.id)
+    expect(openBoxOf({ ...both, openCartonId: two.id }, one.id)?.id).toBe(one.id)
+    // Closed meanwhile, or gone: the pick is over.
+    expect(openBoxOf({ cartons: [{ ...one, closed: true }, two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
+    expect(openBoxOf({ cartons: [two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
+    expect(openBoxes(both).map((carton) => carton.seq)).toEqual([1, 2])
+    expect(openBoxes({ cartons: [{ ...one, closed: true }, two] })).toEqual([])
+  })
+  it('a press whose box an earlier press closed: the weight on the label is said when it is not the one typed last', () => {
+    const closed = shut(1, 1, 3, '3.2000')
+    expect(closedBoxOf('carton-1', { cartons: [closed] })).toBe(closed)
+    expect(closedBoxOf('carton-1', { cartons: [carton(1, 3)] })).toBeNull()
+    expect([otherWeight(closed, '3.4'), otherWeight(closed, '3.2'), otherWeight(closed, null)]).toEqual([true, false, false])
+  })
+  it('the weight window counts this box: with the scans still kept for it, without the ones for the other box; "all" only when the whole order lies in it', () => {
+    const [one, two] = [carton(1, 1, { closed: false }), carton(2, 1, { closed: false })]
+    const both = page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [one, two])
+    const forBox = (parcelId?: string) => kept('BN-DEMO-0468J1-7', parcelId ? { payload: { shipmentId: 'box-1', code: 'BN-DEMO-0468J1-7', parcelId } } : {})
+    expect(boxNow(both, one, [])).toEqual({ pieces: 1, all: false })
+    expect(boxNow(both, one, [forBox(one.id)])).toEqual({ pieces: 2, all: false })
+    expect(boxNow(both, two, [forBox(one.id)])).toEqual({ pieces: 1, all: false })
+    expect(boxNow(page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [carton(1, 2)]), carton(1, 2), [forBox()])).toEqual({ pieces: 3, all: true })
+    // The last piece of the order, in the second box.
+    expect(boxNow(page({ contents: [SUIT(1), GLOVE(1), JERSEY(1)] }, [{ ...one, closed: true }, carton(2, 2)]), carton(2, 2), [])).toEqual({ pieces: 2, all: false })
+  })
+  it('"Close and print" is over when its box is closed or gone, whatever became of the answer', () => {
+    expect(pressIsOver(one.id, both)).toBe(false)
+    expect(pressIsOver(one.id, { cartons: [{ ...one, closed: true }, two] })).toBe(true)
+    expect(pressIsOver(one.id, { cartons: [two] })).toBe(true)
+    expect(pressIsOver(null, { cartons: [two] })).toBe(false)
+  })
+  it('a scan the office does not answer in time counts as no network: it is kept under the same key', async () => {
+    vi.useFakeTimers()
+    try {
+      const hangs = answered(new Promise<never>(() => undefined), SCAN_WAIT_MS)
+      await vi.advanceTimersByTimeAsync(SCAN_WAIT_MS)
+      expect(await hangs).toEqual({ ok: false, problem: { kind: 'offline' } })
+      const press = answered(new Promise<never>(() => undefined), PRESS_WAIT_MS, 'unavailable')
+      await vi.advanceTimersByTimeAsync(PRESS_WAIT_MS)
+      expect(await press).toEqual({ ok: false, problem: { kind: 'unavailable' } })
+      expect(await answered(Promise.resolve({ ok: true as const, value: 1 }), SCAN_WAIT_MS)).toEqual({ ok: true, value: 1 })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -169,6 +224,9 @@ describe('the customer\'s package', () => {
 describe('small things', () => {
   it('a label is printed, on its way, or not printed', () => {
     expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['printed', 'printing', 'failed', 'failed', 'failed'])
+    // Sent is not printed: after a while the page says what to look at, and never "Printed" before the printer said so.
+    const after = (job: 'QUEUED' | 'SENT' | 'PRINTED', ms: number) => labelState({ current: true, job, problem: false, ms })
+    expect([after('QUEUED', 5_000), after('QUEUED', LABEL_COMES_MS), after('SENT', LABEL_COMES_MS), after('PRINTED', LABEL_COMES_MS)]).toEqual(['printing', 'slow', 'sent', 'printed'])
   })
   it('why a label did not print has words for each code, and for one nobody knows', () => {
     expect([labelProblemOf('invalid_state'), labelProblemOf('something_new'), labelProblemOf(null)]).toEqual(['invalid_state', 'other', 'other'])
@@ -208,6 +266,24 @@ describe('every case draws in the floor\'s three languages', () => {
   })
 
   const html = (id: string) => draw(createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model }), 'en')
+
+  it('the first page takes the first three boxes; with none to pack it says nothing', () => {
+    expect(firstBoxes(BOXES)).toMatchObject({ waiting: 4, toPack: BOXES.toPack.slice(0, 3) })
+    expect(firstBoxes({ ...BOXES, toPack: [], waiting: 0 })).toBeNull()
+    expect(firstBoxes(null)).toBeNull()
+  })
+  it('after a press without an answer nobody is asked at once to mark the box by hand: the office may still be ending it', () => {
+    const { model } = designScreen.cases.find((item) => item.id === 'not-marked')!
+    const words = (settling: boolean) => draw(createElement(View, { model: { ...model, done: { ...model.done!, settling } } }), 'en')
+    const ask = CATALOGUE.en['floor-box']!['done.tell']!
+    expect(words(false)).toContain(ask)
+    expect(words(true)).not.toContain(ask)
+  })
+  it('two boxes open: the lower button closes the one the pieces go into, it begins no third one', () => {
+    expect(html('two-open')).toMatch(/Close box \d/)
+    expect(html('two-open')).not.toContain('Box 3')
+    expect(html('scan-in')).toContain('Box 2')
+  })
   it('a phone has the camera on; a tablet has its hand scanner\'s field and two columns', () => {
     expect(html('scan-in')).toContain('fw-px-cam')
     expect(html('tablet')).not.toContain('fw-px-cam')
@@ -218,6 +294,23 @@ describe('every case draws in the floor\'s three languages', () => {
     for (const id of ['taken', 'hold', 'paper']) expect(html(id), id).toContain('Next box: SEED-K2')
     expect(html('paper')).toContain('Quinn Demo')
     expect(html('taken')).toContain('Omar Demo')
+  })
+  it('a label that waits at the printer: what to look at and a PDF, no second press that would make two; later it may be printed again', () => {
+    expect(html('label-slow')).toContain('It waits at the printer. Is it on?')
+    expect(html('label-slow')).toContain('As a PDF')
+    expect(html('label-slow')).not.toContain('>Again<')
+    expect(html('label-sent')).toContain('Nothing came out?')
+    expect(html('label-sent')).toContain('>Again<')
+  })
+  it('a box opened again says that its old label goes away; a box that never had one does not', () => {
+    expect(html('opened-again')).toContain('This box had a label. Throw it away')
+    expect(html('full')).not.toContain('This box had a label')
+  })
+  it('the list says of a full box that it only waits for its paper', () => {
+    const row = BOXES.toPack.find((entry) => entry.paper !== null)!
+    const list = (packed: number) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(list(row.pieces)).toContain('All in. Quinn Demo makes the paper')
+    expect(list(0)).toContain('Paper missing: Quinn Demo')
   })
   it('a box closed but not marked packed asks for the one press that is left', () => {
     expect(html('not-marked')).toContain('It is packed')
@@ -245,6 +338,20 @@ describe('the packing home', () => {
     expect(at.every((place) => place > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(drawn).toContain('Pack 3 pieces')
+  })
+  it('a phone that did not say where it stands: how many wait, the first few with one tap each, and the way to all', () => {
+    for (const drawn of [
+      draw(createElement(BasketHomeView, { model: home({ boxesWait: BOXES_WAIT, boxesReadAt: 0 }), onAction: () => undefined }), 'en'),
+      draw(createElement(HomeView, { model: { frame: signedInFrame('home.title', { showHome: false }), mode: null, tiles: [], notice: { due: false, blocksScans: false }, boxes: { read: BOXES_WAIT, now: 0, rtl: false } } }), 'en'),
+    ]) {
+      expect(drawn).toContain('4 boxes wait to be packed')
+      expect(BOXES_WAIT.toPack.map((row) => drawn.includes(row.customer))).toEqual([true, true, true])
+      expect(drawn).toContain('See all 4')
+      expect(drawn).not.toContain('Boxes to pack')
+    }
+    const one = draw(createElement(BasketHomeView, { model: home({ boxesWait: { ...BOXES_WAIT, toPack: BOXES_WAIT.toPack.slice(0, 1), waiting: 1 }, boxesReadAt: 0 }), onAction: () => undefined }), 'en')
+    expect(one).toContain('1 box waits to be packed')
+    expect(one).not.toContain('See all')
   })
   it('anywhere else: no such part', () => {
     expect(draw(createElement(BasketHomeView, { model: home({ boxes: null }), onAction: () => undefined }), 'en')).not.toContain('Boxes to pack')

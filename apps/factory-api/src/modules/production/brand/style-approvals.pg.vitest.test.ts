@@ -62,12 +62,15 @@ async function ok(person: Office | Portal, method: 'GET' | 'POST', url: string, 
   return answer.body
 }
 
-/** The worker's keeper, in-process: the real relay hands the tenant's pending events to `production.brandKeeper` (and nothing else). */
+/** The worker's keeper, in-process: the real relay queues the tenant's pending events, and once its transaction has ended `production.brandKeeper` (nothing else) gets them. */
 async function keep(): Promise<void> {
   const handler = brandKeeperHandler()
   const failures: string[] = []
+  const queue: EventEnvelope[] = []
   const publish = async (event: EventEnvelope) => {
-    if (!handler.events.includes(event.type)) return
+    if (handler.events.includes(event.type)) queue.push(event)
+  }
+  const run = async (event: EventEnvelope) => {
     try {
       await handler.handle(event, { caller: callerFor(world.h.database, systemContext(event.tenantId, event.correlationId)), attempt: 1 })
     } catch (error) {
@@ -78,6 +81,7 @@ async function keep(): Promise<void> {
   const settings = { ...RELAY_SETTINGS, publishTimeoutMs: 300_000, clock: { now: () => new Date(Date.now() + 365 * 24 * 3_600_000) } }
   for (let pass = 0; pass < 25; pass++) {
     const counts = await relayTenant(world.h.database, world.ids.tenantId, publish, settings)
+    await Promise.all(queue.splice(0).map(run))
     if (failures.length > 0) throw new Error(`the keeper failed:\n${failures.join('\n')}`)
     if (counts.published === 0 && counts.failed === 0 && !counts.more) return
   }

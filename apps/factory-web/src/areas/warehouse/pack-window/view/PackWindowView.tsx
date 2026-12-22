@@ -12,7 +12,7 @@ import type { PaperRow } from '../../papers-needed/api'
 import { openPapers } from '../../papers-needed/model'
 import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
-import { anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { leavesNow, leavesWith, anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
 import '../pack-window.css'
 
 /**
@@ -54,7 +54,7 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const pieces = facts ? piecesOf(facts) : 0
   const title = target.kind === 'shipment' ? t('title.shipment', { name: target.name ?? facts?.shipment?.number ?? '' }) : target.orders.length > 1 ? t('title.orders', { count: target.orders.length, customer: facts?.customer.name ?? '' }) : t('title.order', { number: target.orders[0]?.number ?? '' })
   const subtitle = facts ? [facts.customer.name, target.kind === 'orders' && target.orders.length > 1 ? target.orders.map((order) => order.number).join(', ') : null, t('pieces', { count: pieces })].filter(Boolean).join(' · ') : undefined
-  const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : draft?.leaves && draft.kind !== 'COURIER' ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
+  const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
   return (
     <WindowShell
       open
@@ -159,7 +159,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
           ))}
         </div>
         {draft.kind === 'COURIER' ? <Courier {...{ model, actions, facts, draft, set }} /> : null}
-        {draft.kind !== 'COURIER' && facts.may.leave && facts.note.state !== 'OFFICE' ? (
+        {draft.kind !== 'COURIER' && leavesNow(facts) ? (
           <label className="fw-pww-tick">
             <Checkbox checked={draft.leaves} onChange={(event) => set({ leaves: event.target.checked })} />
             <span>
@@ -170,14 +170,14 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
         ) : null}
       </Step>
 
-      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT') ? (
+      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT' || facts.papers.customs.fromSaid === false || facts.papers.customs.other) ? (
         <section className="fw-pww-step">
           <h3>{t(openPapers(facts.papers).some((row) => row.stops) ? 'papers.stops' : 'papers.title')}</h3>
           <PapersList papers={facts.papers} rows={openPapers(facts.papers)} prefix={model.prefix ?? ''} shipmentId={facts.shipment?.id ?? null} busy={model.asking === true} onAsk={(row) => actions.onAsk?.(row)} />
         </section>
       ) : null}
 
-      {facts.notPaid.length > 0 && (facts.may.leave || draft.leaves) ? (
+      {facts.notPaid.length > 0 && (facts.may.leave || leavesWith(facts, draft)) ? (
         <label className="fw-pww-tick is-warning">
           <Checkbox checked={draft.unpaid} onChange={(event) => set({ unpaid: event.target.checked })} />
           <span>

@@ -847,6 +847,12 @@ export function navPages(nav: AreaNav): Array<{ id: string; label: string; area:
   return pages
 }
 
+/** Every address a person's navigation holds: its pages, and the pages that open from inside one of them (a row's `match`). */
+export function navAddresses(nav: AreaNav): ReadonlySet<string> {
+  const items = nav.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.flatMap((item) => [item, ...(item.children ?? [])])))
+  return new Set([...navPages(nav).map((page) => page.href), ...items.flatMap((item) => ('match' in item ? (item.match ?? []) : []))])
+}
+
 type PaletteEntry = { id: string; label: string; area: string; href: string; /** Other words a person types for it (a message key); never shown. */ words?: string }
 
 /** Other words people type for a page, where its name does not say them (by its address; a page that is not there yet has none). */

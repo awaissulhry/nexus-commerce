@@ -19,6 +19,9 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
   // A broken machine opens the repairs: the next press stands on its row there.
+  // Who left and can still sign in: their row, with the button that closes it.
+  if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
+  if (item.kind === 'HURT_REPORT') return { ...item, href: `${prefix}/plant/incidents`, reviewHref: null }
   if (item.kind === 'MACHINE_BROKEN') return { ...item, href: `${prefix}/plant/requests`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.
   if (item.kind === 'NCR_DECISION' && built.has('/quality/ncr/decide')) {
@@ -26,6 +29,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
     return { ...item, href, reviewHref: item.decide === 'REVIEW' ? href : null }
   }
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
+  // A paper that checked pieces wait for: the window that adds it is open.
+  if (item.kind === 'PAPER_MISSING') return { ...item, href: item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE' ? `${prefix}/compliance/certificates?new=1` : `${prefix}/compliance/declarations?add=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   // A worker's question: the order at Asks & changes, where its row has the same doors as here (./floor-asks/FloorAskDoor.tsx).
   if (item.kind === 'FLOOR_ASK') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=changes`, reviewHref: null }

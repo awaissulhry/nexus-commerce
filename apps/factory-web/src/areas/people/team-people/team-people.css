@@ -1,0 +1,11 @@
+/* A team and its people: LAYOUT of the window. The controls are the design system's; semantic tokens only. */
+.fw-teampeople { display: grid; gap: var(--nds-space-14); min-width: 0; }
+.fw-teampeople-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--nds-space-12); }
+.fw-teampeople-people { display: grid; gap: var(--nds-space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.fw-teampeople-people > legend { margin-bottom: var(--nds-space-6); font-weight: 600; font-size: var(--nds-font-size-sm); }
+.fw-teampeople-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); max-height: 46vh; overflow-y: auto; }
+.fw-teampeople-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-height: 44px; padding: var(--nds-space-6) var(--nds-space-12); }
+.fw-teampeople-row + .fw-teampeople-row { border-top: 1px solid var(--nds-border-subtle); }
+.fw-teampeople-row[data-on='true'] { background: var(--nds-primary-soft); }
+.fw-teampeople-row > :nth-child(2) { flex: 1; }
+.fw-teampeople-hint { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); overflow-wrap: anywhere; }

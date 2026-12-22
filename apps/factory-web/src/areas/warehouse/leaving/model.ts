@@ -15,10 +15,17 @@ export interface LeavingRow {
   readonly version: number
   /** Its invoice travels with it and stands: once it left it is not taken back, and that is said before the press. */
   readonly noWayBack?: boolean
+  /** The day its delivery note says, when that is not today: a new one is offered before it leaves. */
+  readonly noteDay?: string | null
   /** It is marked as arrived; `fetched`: the customer fetched it, so it left and arrived with one press. */
   readonly arrived?: boolean
   readonly fetched?: boolean
+  /** Whose it is, for a question about several. */
+  readonly customer?: string
 }
+
+/** Those whose note says another day: asked once, for all of the press. */
+export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filter((row) => typeof row.noteDay === 'string')
 
 /** Why a shipment stays: warnings the person may pass (each with its own yes) or a sentence. */
 export type Stopped =
@@ -52,11 +59,45 @@ export interface Passed {
   readonly override?: OverrideInput
 }
 
+/** One that waits for an answer, with what was passed for it before. */
+export interface Waiting {
+  readonly row: LeavingRow
+  readonly stopped: Extract<Stopped, { kind: 'ask' }>
+  readonly passed: Passed
+}
+/** The stop of goods the customer fetches: who took them, with which plate, and the note they signed (apps/factory-api shipping/collection). */
+export const WHO_TOOK = 'COLLECTION_INCOMPLETE'
+/** UNPAID: a payment is open. WHO_TOOK: the customer fetches them, and nobody wrote who took them. OTHER: each stop with its own yes. */
+export type Question = 'UNPAID' | 'WHO_TOOK' | 'OTHER'
+const ORDER: readonly Question[] = ['UNPAID', 'WHO_TOOK', 'OTHER']
+const questionOf = ({ stopped }: Waiting): Question => (stopped.unpaid ? 'UNPAID' : stopped.warnings.every((warning) => warning.code === WHO_TOOK) ? 'WHO_TOOK' : 'OTHER')
+/** What is asked next, once for all it is about. Null: nothing waits. */
+export function nextQuestion(waiting: readonly Waiting[]): { readonly question: Question; readonly items: readonly Waiting[]; readonly later: readonly Waiting[] } | null {
+  const question = ORDER.find((one) => waiting.some((item) => questionOf(item) === one))
+  return question ? { question, items: waiting.filter((one) => questionOf(one) === question), later: waiting.filter((one) => questionOf(one) !== question) } : null
+}
+/** The warnings of one question: of several shipments each says which. */
+export const warningsOf = (items: readonly Waiting[]): OverrideWarning[] => items.flatMap(({ row, stopped }) => stopped.warnings.map((warning) => (items.length > 1 ? { ...warning, words: `${row.number}: ${warning.words}` } : warning)))
+/** The one answer, for one of them: only what stopped it. */
+export function answerFor(item: Waiting, override: OverrideInput): Passed {
+  const own = new Set(item.stopped.warnings.map((warning) => warning.code))
+  const ticked = override.ticked?.filter((code) => own.has(code))
+  return passedWith(item.stopped, { reason: override.reason, codes: override.codes.filter((code) => own.has(code)), ...(ticked && ticked.length > 0 ? { ticked } : {}) }, item.passed)
+}
+/** Whose payments are open: each customer once, with their shipments. */
+export function byCustomer(rows: readonly LeavingRow[]): { readonly customer: string; readonly rows: readonly LeavingRow[] }[] {
+  const found = new Map<string, LeavingRow[]>()
+  for (const row of rows) found.set(row.customer ?? '', [...(found.get(row.customer ?? '') ?? []), row])
+  return [...found].map(([customer, theirs]) => ({ customer, rows: theirs }))
+}
+
 /** What stops the way back, said in the person's language; a stop the page has no words for: the server's. */
 export const BACK_STOPS: readonly ShipUndoStopCode[] = SHIP_UNDO_STOPS
 
 /** An Undo right after the press, and a take-back with the person's own words. */
 export const undoWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [SHIP_UNDO] })
+/** Goods the customer fetched left and arrived with one press: both come back with one command. */
+export const undoFetchedWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO, SHIP_UNDO] })
 export const undoArrivalWith = (reason: string): OverrideInput => ({ reason: reason.trim(), codes: [DELIVERY_UNDO] })
 export const WHY = Object.freeze({ min: 3, max: 300 })
 export const whyHeld = (why: string): boolean => why.trim().length < WHY.min

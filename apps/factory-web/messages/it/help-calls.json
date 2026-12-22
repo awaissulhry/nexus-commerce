@@ -68,7 +68,8 @@
     "ON_THE_WAY": "In arrivo",
     "SOLVED": "Risolta",
     "CANCELLED": "Annullata",
-    "LAPSED": "Chiusa da nessuno"
+    "LAPSED": "Chiusa da nessuno",
+    "MOVED": "Chiamata di nuovo da un altro posto"
   },
   "chart": {
     "title": "Chiamate per ora · {site}",
@@ -224,7 +225,13 @@
     "resolution": "Come è stata risolta",
     "outcome": "A cosa ha portato",
     "noOutcome": "Ancora nulla",
-    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona."
+    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona.",
+    "came": "Chi è venuto",
+    "cameThere": "Lo ha detto alle {time}, era lì alle {there}",
+    "cameOnly": "Lo ha detto alle {time}",
+    "cameNot": "Lo ha detto alle {time}, poi non ha potuto",
+    "healthHidden": "Lo legge solo chi segue la sicurezza: riguarda la salute di una persona.",
+    "report": "Segnalazione {number}"
   },
   "step": {
     "SENT": "Inviata",
@@ -253,7 +260,8 @@
     "MaintenanceJob": "Un intervento di manutenzione",
     "MaintenanceRequest": "Una richiesta per la macchina",
     "Nonconformance": "Una non conformità (NC)",
-    "Task": "Un'attività"
+    "Task": "Un'attività",
+    "HelpCall": "La nuova chiamata"
   },
   "solve": {
     "title": "Segna la chiamata risolta",
@@ -270,6 +278,12 @@
     "do": "Segna risolta",
     "doN_one": "Segna {count} risolta",
     "doN_other": "Segna {count} risolte"
+  },
+  "here": {
+    "title": "Sei accanto alla persona ferita adesso?",
+    "body": "Dopo “Sì” la chiamata non suona più, finché la persona non chiama di nuovo.",
+    "no": "No, non ancora",
+    "do": "Sì, sono con la persona"
   },
   "cancel": {
     "title": "Annullare questa chiamata?",
@@ -315,8 +329,8 @@
     "coming_other": "Le postazioni vedono che stai arrivando.",
     "here_one": "Chi chiama legge che sei lì.",
     "here_other": "Chi chiama legge che sei lì.",
-    "cannotCome_one": "Ritirato. Se non viene nessun altro, tutti sentono di nuovo la chiamata.",
-    "cannotCome_other": "Ritirato. Se non viene nessun altro, tutti sentono di nuovo la chiamata.",
+    "cannotCome_one": "Ritirato. Se non viene nessun altro, la chiamata suona di nuovo.",
+    "cannotCome_other": "Ritirato. Se non viene nessun altro, la chiamata suona di nuovo.",
     "solved_one": "{count} chiamata risolta.",
     "solved_other": "{count} chiamate risolte.",
     "cancelled_one": "La chiamata è annullata.",

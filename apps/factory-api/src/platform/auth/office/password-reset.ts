@@ -62,7 +62,7 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
     // B-W2b-159: a portal person's password is the portal's (portal/password.ts): no reset link of the Office, the same answer.
     if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return
     // Minted outside the command, only its hash goes in: the token reaches the mail and nothing else.
-    const token = mintToken(tenant.id, user.id)
+    const token = mintToken('office-reset', tenant.id, user.id)
     const hash = tokenHash(token.value)
     let reset: { readonly expiresAt: string }
     try {
@@ -92,24 +92,37 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
 const INVALID = 'This reset link is not valid or has expired. Ask for a new one.'
 export const CODE_TRIES = 5
 
-/** The code told beside the link. Each try is counted before it is looked at, so many at once are no more than five. */
-async function proveCode(auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, reset: { readonly id: string; readonly codeHash: string }, code: string | undefined): Promise<void> {
+/**
+ * A code told by voice beside a mailed link, for any link of the office that may ask one (a new phone here; whoever has another table says
+ * which row). Each try is counted before it is looked at, so many at once are no more than CODE_TRIES. `countTry` adds one to the row's
+ * failed tries while the link still stands and they are fewer than that, and answers how many rows it changed.
+ */
+export interface ToldCode {
+  readonly codeHash: string
+  readonly command: 'auth.passwordResetCode' | 'auth.invitationCode'
+  readonly record: { readonly type: string; readonly id: string }
+  readonly countTry: (tx: CommandTx) => Promise<number>
+}
+export async function proveToldCode(auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, told: ToldCode, code: string | undefined): Promise<void> {
   if (!code) throw new ValidationError('Type the code your office told you.', [{ path: 'code', message: 'Type the code your office told you.' }])
-  await auth.command(auth.contextFor(request, token.tenantId, token.userId), { name: 'auth.passwordResetCode', input: { resetId: reset.id } }, async ({ tx, audit }) => {
-    const { count } = await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } } })
-    if (count !== 1) throw new NotFoundError(INVALID)
-    audit({ recordType: 'PasswordReset', recordId: reset.id, after: { codeTried: true } })
+  await auth.command(auth.contextFor(request, token.tenantId, token.userId), { name: told.command, input: { recordId: told.record.id } }, async ({ tx, audit }) => {
+    if ((await told.countTry(tx)) !== 1) throw new NotFoundError(INVALID)
+    audit({ recordType: told.record.type, recordId: told.record.id, after: { codeTried: true } })
     return null
   })
-  if (!(await verifyPin(code, reset.codeHash, auth.pins)).ok) throw new ValidationError('This is not the code.', [{ path: 'code', message: 'This is not the code your office told you.' }])
+  if (!(await verifyPin(code, told.codeHash, auth.pins)).ok) throw new ValidationError('This is not the code.', [{ path: 'code', message: 'This is not the code your office told you.' }])
 }
+
+/** The code of a password link (a new phone). */
+const proveCode = (auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, reset: { readonly id: string; readonly codeHash: string }, code: string | undefined): Promise<void> =>
+  proveToldCode(auth, request, token, { codeHash: reset.codeHash, command: 'auth.passwordResetCode', record: { type: 'PasswordReset', id: reset.id }, countTry: async (tx) => (await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } } })).count }, code)
 /** B-W2b-159: a portal person signs in to the portal, never here; a customer's own password is changed there. */
 export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Office: they sign in to the portal, and change their own password there.'
 /** B-W2b-GF1 (G011): a partner person's access is changed through their organisation (seats, admins and the end of access live there). */
 export const PARTNER_STATUS_ELSEWHERE = "A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there."
 
 export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyRequest, body: { token: string; password: string; code?: string | undefined }): Promise<{ status: 'password_set' }> {
-  const token = admitted(request, parseToken(body.token))
+  const token = admitted(request, parseToken(body.token), 'office-reset')
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const reset = await auth.inTenant(token.tenantId, token.userId, (client) =>

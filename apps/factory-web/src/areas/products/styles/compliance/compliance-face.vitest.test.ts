@@ -36,6 +36,8 @@ describe('step 1 — the family, the answer line and the chips follow the produc
     expect(complianceAnswerOf(jacket('EN 17092-3', 'AA'))).toEqual({ tone: 'emerald', key: 'compliance.answer.class', params: { class: 'AA' } })
     expect(complianceAnswerOf(gloves('EN 13594', '2KP'))).toEqual({ tone: 'emerald', key: 'compliance.answer.level', params: { level: '2' } })
     expect(complianceAnswerOf(jacket(null, null))).toEqual({ tone: 'yellow', key: 'compliance.answer.none' })
+    // A class, and something stops: never green over red.
+    expect(complianceAnswerOf(jacket('EN 17092-3', 'AA'), 2)).toEqual({ tone: 'yellow', key: 'compliance.answer.class', params: { class: 'AA' } })
   })
   it('EN 17092: Class AAA · AA · A · B · C, the product’s own pressed; gloves: Level 1 · Level 2 (KP kept aside); none for another standard', () => {
     const chips = classChipsOf(jacket('EN 17092-3:2020', 'AA'))

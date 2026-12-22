@@ -23,6 +23,10 @@ export type TenantScopeErrorCode =
   | 'rolled_back'
   /** A statement on a transaction that another scope opened (only possible where scopes share an engine, tenant-adapter.ts). */
   | 'scope_mismatch'
+  /** A second connection asked for from inside an open transaction (the scoped clients of an application refuse it). */
+  | 'inside_transaction'
+  /** No connection of the pool became free within the pool's own waiting time (pg's `connectionTimeoutMillis`). Nothing ran. */
+  | 'no_connection'
 
 export class TenantScopeError extends Error {
   constructor(
@@ -111,10 +115,10 @@ export function makeScope<K extends string>(definition: ScopeDefinition<K>, valu
  * The one statement that enters the scope: `SELECT set_config($1, $2, true), set_config($3, $4, true), …`. The role
  * comes first (`set_config('role', …)` is `SET LOCAL ROLE`, with the same membership check). Every name and value is a
  * bound parameter; the text depends only on how many settings there are. `true` keeps each setting local to the
- * transaction, so all of them end with it, also behind a pooler in transaction mode.
+ * transaction, so all of them end with it, also behind a pooler in transaction mode. `readOnly`: the database refuses every write in it.
  */
-export function scopeStatement(scope: Scope): { sql: string; values: string[] } {
-  const pairs: (readonly [string, string])[] = [['role', scope.role], ...scope.settings]
+export function scopeStatement(scope: Scope, readOnly = false): { sql: string; values: string[] } {
+  const pairs: (readonly [string, string])[] = [...(readOnly ? [['transaction_read_only', 'on'] as const] : []), ['role', scope.role], ...scope.settings]
   const sql = `SELECT ${pairs.map((_, index) => `set_config($${index * 2 + 1}, $${index * 2 + 2}, true)`).join(', ')}`
   return { sql, values: pairs.flatMap(([name, value]) => [name, value]) }
 }

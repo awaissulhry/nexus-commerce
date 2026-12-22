@@ -93,7 +93,7 @@
     "boxes_one": "{count} scatola",
     "boxes_other": "{count} scatole",
     "paperAt": "documento ed etichetta del {day}",
-    "noPaper": "manca il documento",
+    "noPaper": "manca un documento",
     "waitsDriver": "aspetta l'autista",
     "makePaper": "Fai il documento…",
     "openIt": "Apri la spedizione",
@@ -109,7 +109,11 @@
     },
     "invoiceTravels": "viaggia con la sua fattura: una volta partita, torna solo come reso",
     "notArrived": "Non è arrivata…",
-    "track": "Seguila da {name}"
+    "track": "Seguila da {name}",
+    "by": {
+      "OUR_DRIVER": "nostro autista",
+      "THEY_COLLECT": "lo ritirano loro"
+    }
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",

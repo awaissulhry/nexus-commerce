@@ -50,6 +50,8 @@ export interface RouteManifestEntry {
   readonly audiences: typeof PUBLIC | readonly RouteAudience[]
   readonly permission: typeof PUBLIC | typeof SIGNED_IN | Permission
   readonly scope: RouteScope
+  /** A call for help or an injury report: in no limit that anybody else can use up (core/urgent.ts). */
+  readonly urgent?: true
 }
 
 export type RouteKey = `${HttpMethod} /${string}`
@@ -74,7 +76,8 @@ export function entryProblems(key: string, entry: RouteManifestEntry | undefined
   if (!KEY.test(key)) return [`"${key}" is not "<GET|POST|PUT|PATCH|DELETE> /path"`]
   if (entry === null || typeof entry !== 'object') return [`${key}: the entry is missing`]
   const problems: string[] = []
-  const { audiences, permission, scope } = entry
+  const { audiences, permission, scope, urgent } = entry
+  if (urgent !== undefined && urgent !== true) problems.push(`${key}: urgent is true, or left out`)
   if (!(ROUTE_SCOPES as readonly string[]).includes(scope)) problems.push(`${key}: unknown scope "${String(scope)}"`)
   if (audiences === PUBLIC || permission === PUBLIC) {
     if (audiences !== PUBLIC || permission !== PUBLIC || scope !== 'none') {

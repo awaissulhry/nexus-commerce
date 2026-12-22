@@ -9,6 +9,7 @@ import { shippingPapersHeld } from '../../brand-privacy/papers'
 import { packageHandlers } from './handlers'
 import { PACKAGE_NOTICE_RULES } from './notices'
 import { askOf, packagesWorld, type Json, type World } from './testing/world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * A package whose pieces lie in boxes, or on more than one shipment, on the local stack. Two orders of the customer with different Incoterms
@@ -372,7 +373,7 @@ describe('what the customer is offered and reads', { timeout: SLOW_TEST_TIMEOUT_
     for (const [act, body] of [['no', { code: 'OTHER' }], ['change', {}]] as const) {
       const held = await world.office('answerer', 'POST', `/shipping/packages/${pack.id}/${act}`, { ...body, words })
       expect([held.status, pathsOf(held.body)], act).toEqual([409, ['refusal/NAMES_A_PRICE']])
-      expect(held.text).not.toContain('50')
+      expect(readableText(held.body)).not.toMatch(/50|costs/)
     }
     const { package: no } = await office('POST', `/shipping/packages/${pack.id}/no`, { code: 'OTHER', words, pricesInWordsOk: true })
     expect(no.refusal.words).toBe(words)

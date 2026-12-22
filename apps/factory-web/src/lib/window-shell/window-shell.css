@@ -22,6 +22,10 @@
   min-width: 0;
 }
 
+/* What the act says yes to: its own row over the buttons, whole; two long ones scroll in their own row, so the buttons stay on the screen. */
+.nds-modal.fw-wsh > .nds-modal-f:has(> .fw-wsh-above) { flex-wrap: wrap; }
+.fw-wsh-above { flex: 1 0 100%; min-width: 0; max-height: 40vh; overflow-y: auto; }
+
 /* The lab's made-up content (design index only). */
 .fw-wsh-lab-line {
   margin: 0;
@@ -71,6 +75,9 @@
 @media (max-width: 719px) {
   .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }
   .nds-modal.fw-wsh > .nds-modal-f > .grow { display: none; }
+  /* The foot is drawn from the bottom up: the last in order stands on top. */
+  .nds-modal.fw-wsh > .nds-modal-f:has(> .fw-wsh-above) { flex-wrap: nowrap; }
+  .nds-modal.fw-wsh > .nds-modal-f > .fw-wsh-above { order: 1; flex: none; }
   .nds-modal.fw-wsh > .nds-modal-f > .nds-btn,
   .nds-modal.fw-wsh > .nds-modal-f > .nds-tooltip,
   .nds-modal.fw-wsh > .nds-modal-f > .nds-tooltip > .nds-btn { width: 100%; justify-content: center; }

@@ -421,6 +421,16 @@ body.fw-lkd-pulling {
   padding: 0;
   border: 0;
 }
+/* The foot of "Use this look": the way back takes the room that is left, the two buttons stay beside each other. */
+.fw-lkd-back {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fw-lkd-go {
+  flex: none;
+  display: flex;
+  gap: var(--nds-space-8);
+}
 
 @media (max-width: 1240px) {
   .fw-lkd-grid,

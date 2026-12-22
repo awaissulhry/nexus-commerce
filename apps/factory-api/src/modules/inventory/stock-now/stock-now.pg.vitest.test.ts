@@ -79,7 +79,7 @@ const SESSIONS: Record<string, SessionContext> = {
 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PATCH'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
 let keys = 0
@@ -249,6 +249,28 @@ describe('give to an order', { timeout: 120_000 }, () => {
     await back(done.actId)
   })
 
+  it('a part that came back already: no way back brings more to the shelf than there ever was', async () => {
+    const seen = async (id: string) => (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=GIVEN&limit=20`)).acts.find((act: Json) => act.id === id)?.back
+    const [first] = (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=GIVEN&limit=20`)).acts.filter((act: Json) => act.back.way === 'PRESS')
+    expect(first).toMatchObject({ things: [{ quantity: '-14.0000' }] })
+    const five = await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '5' }))
+    const shelf = await zipsAt(RACK)
+    await ok('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/return`, { itemId: ZIP, quantity: '2', toLocationId: RACK })
+    // The work holds 17: each of the two may still go back whole.
+    expect([await seen(first.id), await seen(five.actId)]).toEqual([{ way: 'PRESS' }, { way: 'PRESS' }])
+    await back(five.actId)
+    expect(await zipsAt(RACK)).toBe(shelf + 7)
+    // It holds 12 of the 14.
+    expect(await seen(first.id)).toEqual({ way: 'NONE', why: 'PART_BACK' })
+    expect((await refused('warehouse', 'POST', `/inventory/now/acts/${first.id}/back`, {}, 409)).paths).toContain('refusal/PART_BACK')
+    // The page of the work order's material says the same no.
+    const [move] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE reason = 'ISSUE' AND "itemId" = $1 AND "reversalOfId" IS NULL AND NOT EXISTS (SELECT 1 FROM "StockMove" r WHERE r."reversalOfId" = "StockMove".id) ORDER BY "createdAt" LIMIT 1`, [ZIP])
+    const old = await refused('warehouse', 'POST', `/inventory/picking/moves/${move!.id}/reverse`, { note: 'Made-up.' }, 409)
+    expect(old.paths).toContain('refusal/MORE_THAN_AT_WORK_ORDER')
+    expect(await zipsAt(RACK)).toBe(shelf + 7)
+    await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '2' }))
+  })
+
   it('the oldest lot goes first, and a lot on hold is never given: not alone, not with others', async () => {
     const lots = await admin<{ id: string; code: string }>(`SELECT id, code FROM "Lot" WHERE "itemId" = $1 AND "siteId" = $2 ORDER BY code`, [A.lining, A.siteA1])
     expect(lots).toHaveLength(1)
@@ -296,6 +318,22 @@ describe('give to an order', { timeout: 120_000 }, () => {
     expect(wall.paths).toContain('refusal/NO_WORK')
     expect(wall.error.message).toBe(unknown.error.message)
     expect(JSON.stringify(wall.error)).not.toMatch(/SEED-/)
+  })
+
+  it('THE WALL: what became of another customer’s act is not said: open or taken back, it answers as an act nobody knows', async () => {
+    const done = await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '1' }))
+    const answers = async (actId: string) => {
+      const theirs = await refused('otherBrand', 'POST', `/inventory/now/acts/${actId}/back`, {}, 404)
+      const unknown = await refused('otherBrand', 'POST', `/inventory/now/acts/${newId()}/back`, {}, 404)
+      expect([theirs.error.code, theirs.error.message, theirs.paths]).toEqual([unknown.error.code, unknown.error.message, unknown.paths])
+    }
+    await answers(done.actId)
+    await back(done.actId)
+    await answers(done.actId)
+    // Of no work at all: a move from shelf to shelf asks for the whole warehouse, and says no more.
+    const moved = await ok('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: A.bin, quantity: '1' })
+    await answers(moved.actId)
+    await back(moved.actId)
   })
 
   it('who gave it takes it back alone for some minutes; later it needs the right to reverse', async () => {
@@ -643,6 +681,24 @@ describe('the hold shelf has no side door', { timeout: 120_000 }, () => {
     await ok('warehouse', 'POST', '/inventory/adjustments', { ...out, direction: 'IN', quantity: '1' })
     await ok('owner', 'POST', '/inventory/adjustments', { ...out, quantity: '31' })
     expect(await zipsAt(A.hold)).toBe(0)
+  })
+
+  it('the place itself does not become a shelf while goods without a lot lie there; empty, it may', async () => {
+    await adjust(A.hold, '30')
+    const placeNow = async () => (await admin<{ kind: string; version: number; name: string }>(`SELECT kind::text AS kind, version, name FROM "Location" WHERE id = $1`, [A.hold]))[0]!
+    const before = await placeNow()
+    const retype = async (kind: string, status = 200) => {
+      const body = { version: (await placeNow()).version, kind }
+      return status === 200 ? ok('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, body, 200) : refused('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, body, status)
+    }
+    expect((await retype('BIN', 409)).paths).toContain('refusal/HOLD_GOODS_THERE')
+    expect(await placeNow()).toEqual(before)
+    // Another name is not another kind.
+    await ok('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, { version: before.version, name: `${before.name} 2` }, 200)
+    await ok('owner', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: ZIP, locationId: A.hold, direction: 'OUT', quantity: '30', note: 'They are good (made-up).' })
+    await retype('BIN')
+    await retype('QUARANTINE')
+    expect((await placeNow()).kind).toBe('QUARANTINE')
   })
 
   it('what was put on hold comes back to the shelf only by Quality, or by the one who put it there a moment ago', async () => {

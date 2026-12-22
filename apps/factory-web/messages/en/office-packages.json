@@ -108,7 +108,9 @@
     "BENCH": "{name} proposes this at the packing table.",
     "BENCH_hidden": "The packing table proposes this.",
     "noRight": "Ask Sales, the production manager or the warehouse to answer it.",
-    "packRight": "Ask the warehouse to pack it."
+    "packRight": "Ask the warehouse to pack it.",
+    "PART_one": "{count} of {all} boxes is packed.",
+    "PART_other": "{count} of {all} boxes are packed."
   },
   "bench": {
     "title": "The packing table proposes something else",

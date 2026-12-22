@@ -9,6 +9,7 @@ import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
 import { senderTone, type SenderTone } from '../../lib/record-thread/parts/tones'
 import { lettersOf } from '../../lib/people-picture/model'
+import { mediaName } from '../basket/help/model'
 import { basketNameOf } from '../basket/model'
 import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
 
@@ -82,11 +83,8 @@ export function chatKeyFrom(raw: string | null | undefined): string | null {
 /** The words of one message (owr-s5-1 FLOOR_CHAT_LIMITS.text: the floor's own read limit). */
 export const FLOOR_TEXT_MAX = 1000
 
-/** The @ also sends today's ask only from a basket's chat; on "Floor · everybody" it is the chip alone (owr-s5-1 step 3, walk 29). */
-export const mentionAsks = (key: string): boolean => chatKindOf(key) === 'BASKET'
-
-/** Session 5: the @ calls the floor's own people — "Floor · everybody" and a basket's chat; a chat with the brand and a team's room have none. */
-export const mentionsIn = (key: string): boolean => {
+/** The hand asks the floor's own people for help: in "Floor · everybody" and a basket's chat; a chat with the brand and a team's room send a paper there. */
+export const handIn = (key: string): boolean => {
   const kind = chatKindOf(key)
   return kind === 'EVERYBODY' || kind === 'BASKET'
 }
@@ -292,6 +290,10 @@ export interface WaitingText {
   readonly replyTo?: { readonly id: string; readonly face: FloorFace; readonly name: string | null; readonly text: string } | null
   /** When it was written (sent as `occurredAt`). */
   readonly at: string
+  /** A photo or a voice message that waits: its bytes stand under `clientEventId` (media-kept.ts); `fileId` once they are up. */
+  readonly media?: { readonly kind: 'PHOTO' | 'AUDIO'; readonly name: string; readonly seconds: number | null; readonly fileId?: string | undefined } | null
+  /** On this screen only, never kept: where its picture or sound is read. */
+  readonly src?: string | null
 }
 
 export type FeedItem =
@@ -299,9 +301,37 @@ export type FeedItem =
   | { readonly kind: 'unread'; readonly key: string; readonly count: number }
   | { readonly kind: 'message'; readonly key: string; readonly message: FloorMessage; readonly mine: boolean; readonly place: RunPlace; readonly waiting: boolean }
 
-/** A waiting text as a message of the feed (the reader's own, no file, no quote). */
+/** A photo or a voice message with no network, as it waits: named as one that goes at once. */
+export const waitingMediaOf = (taken: { readonly clientEventId: string; readonly key: string; /** The basket's code, in its chat. */ readonly title: string | null; readonly kind: 'PHOTO' | 'AUDIO'; readonly type: string; readonly seconds: number | null; readonly replyTo: WaitingText['replyTo']; readonly at: Date }): WaitingText => ({
+  clientEventId: taken.clientEventId,
+  key: taken.key,
+  text: '',
+  mention: null,
+  floorKind: null,
+  replyTo: taken.replyTo,
+  at: taken.at.toISOString(),
+  media: { kind: taken.kind, name: mediaName(chatKindOf(taken.key) === 'BASKET' ? (taken.title ?? 'FLOOR') : 'FLOOR', taken.kind === 'PHOTO' ? 'photo' : 'voice', taken.at, taken.type), seconds: taken.seconds },
+})
+
+/** What waits as a message of the feed (the reader's own): its words, or its photo or voice from this phone. */
 export function waitingMessageOf(waiting: WaitingText): FloorMessage {
-  return { id: `waiting:${waiting.clientEventId}`, at: waiting.at, face: 'YOU', name: null, department: null, kind: 'TEXT', text: waiting.text, cut: false, files: [], quote: waiting.replyTo ? { ...waiting.replyTo, kind: 'TEXT', erased: false } : null, mention: waiting.mention, erased: false, floorKind: waiting.floorKind ?? null }
+  const id = `waiting:${waiting.clientEventId}`
+  const { media } = waiting
+  return {
+    id,
+    at: waiting.at,
+    face: 'YOU',
+    name: null,
+    department: null,
+    kind: media ? (media.kind === 'PHOTO' ? 'PHOTO' : 'VOICE') : 'TEXT',
+    text: waiting.text,
+    cut: false,
+    files: media ? [{ id, kind: media.kind, src: waiting.src ?? null, expiresAt: null, seconds: media.seconds, type: null }] : [],
+    quote: waiting.replyTo ? { ...waiting.replyTo, kind: 'TEXT', erased: false } : null,
+    mention: waiting.mention,
+    erased: false,
+    floorKind: waiting.floorKind ?? null,
+  }
 }
 
 /** A run is ONE person's messages: the office's and the brand's people share a colour, never a run (session 5: they have names now). */
@@ -346,18 +376,22 @@ export function mergeMessages(now: readonly FloorMessage[], came: readonly Floor
 }
 
 /** The refusals the floor says in its own words (owr-s5-1 FLOOR_CHAT_REFUSALS, the price check, the help calls' NO_STATION). */
-export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSED', 'NOT_THIS_CHAT', 'FILE_NOT_HERE', 'NOT_A_CHAT_FILE', 'VOICE_TOO_LONG', 'NO_STATION', /* session 5 N23 N24 */ 'NAMES_OTHER_CUSTOMER', 'NO_MENTION_HERE', 'NO_MENTION_TEAM'] as const
+export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSED', 'NOT_THIS_CHAT', 'FILE_NOT_HERE', 'NOT_A_CHAT_FILE', 'VOICE_TOO_LONG', 'NO_STATION', /* a photo or a voice that waited and is not on the phone any more */ 'GONE_FROM_PHONE', /* session 5 N23 N24 */ 'NAMES_OTHER_CUSTOMER', 'NO_MENTION_HERE', 'NO_MENTION_TEAM'] as const
 
 /** The word key of a refusal's code, or null (then the server's own words). Session 5: a closed chat that is no basket's says it without the basket. */
 export const refusalKey = (code: string | null | undefined, chatKey?: string | null): string | null =>
   code === 'CHAT_CLOSED' && chatKey && chatKindOf(chatKey) !== 'BASKET' ? 'refusal.CHAT_CLOSED_HERE' : code && (REFUSAL_CODES as readonly string[]).includes(code) ? `refusal.${code}` : null
 
-/** The line after a send: "Sent."; with an @ on a basket's chat, who is asked (or that the ask was open already). */
-export function saidAfterSend(mention: Mention | null, ask: { readonly existing: boolean } | null, paperWaits = false): string {
-  // Session 5 N23: a paper in a chat with the brand waits for the office (the customer gets it after the office checks it).
-  if (paperWaits) return 'feed.paperWaits'
-  if (!mention || !ask) return 'composer.sent'
-  return ask.existing ? 'composer.askedAlready' : `composer.asked.${mention}`
+/** The line after a send: "Sent."; session 5 N23: a paper in a chat with the brand waits for the office (the customer gets it after the office checks it). */
+export const saidAfterSend = (paperWaits = false): string => (paperWaits ? 'feed.paperWaits' : 'composer.sent')
+
+/**
+ * The three big answers stand only when somebody else spoke last and this person has not answered: "OK" and "Later" mark that message, "Problem" opens
+ * the help window. Null: nothing to answer.
+ */
+export function toAnswer(messages: readonly FloorMessage[], mine: ReadonlySet<string>): FloorMessage | null {
+  const last = messages[messages.length - 1]
+  return last && !last.erased && !last.oks?.mine && last.face !== 'YOU' && !mine.has(last.id) ? last : null
 }
 
 const NO_FILES: CardFiles = { photos: [], others: [], held: [], more: 0, hidden: 0, sheets: 0 }
@@ -409,6 +443,7 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
     files: NO_FILES,
     replyTo: message.quote && !message.erased ? quoteLinkOf(message.quote, options.quotedAt ?? message.at, words.t) : null,
     pending: options.waiting === true,
+    ...(message.oks ? { oks: message.oks } : {}),
   }
 }
 

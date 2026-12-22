@@ -59,9 +59,21 @@ export function mailLine(state: MailboxState): Line {
   if (state.status === 'PAUSED') return { ...base, tone: 'warning', state: 'paused', what: waiting ? 'paused' : 'pausedNone', until: 'goOn', act: 'goOn', count: waiting?.count ?? 0 }
   if (state.status === 'RESTS') return { ...base, tone: 'warning', state: 'rests', what: waiting ? 'rests' : 'restsNone', until: 'byItself', act: 'pause', count: waiting?.count ?? 0, at: waiting?.nextAt ?? null }
   if (state.status === 'NO_ANSWER') return { ...base, tone: 'danger', state: 'silent', what: waiting ? 'silent' : 'silentNone', until: 'triesAgain', act: 'reconnect', count: waiting?.count ?? 0 }
+  // It lets the app in and takes no mail.
+  if (mailbox.problem?.code === 'MAIL_REFUSED') return { ...base, tone: 'danger', state: 'refuses', what: 'refuses', until: 'lookThere', act: 'pause' }
   // Works, and some wait: the day is full, or nobody answered a moment ago.
   if (waiting) return { ...base, tone: 'warning', state: 'works', what: waiting.for === 'DAILY_LIMIT' ? 'waits' : 'waitsSoon', until: 'byItself', act: 'pause', count: waiting.count, at: waiting.nextAt }
   return { ...base, tone: 'success', state: 'works', what: mailbox.lastSentAt ? 'nothingLast' : 'nothing', until: null, act: 'pause', at: mailbox.lastSentAt, address: mailbox.address }
+}
+
+/**
+ * The papers' part of the day is nearly full (four fifths of it): what the limit would be after one press, or null (not full, nobody may, or
+ * it is the most the mail service lets go). Said before anything waits, so nobody learns it from a customer.
+ */
+export function nearlyFull(state: MailboxState): number | null {
+  const { queue } = state
+  if (!queue || !state.canManage || state.status !== 'WORKS' || queue.waiting?.for === 'DAILY_LIMIT' || queue.papers < queue.keptFrom * 0.8 || queue.dailyLimit >= queue.dailyMost) return null
+  return Math.min(queue.dailyMost, queue.dailyLimit * 2)
 }
 
 /** A company's connection that really works: LIVE and on. A test account sends nothing outside, so it is not one. */
@@ -110,6 +122,9 @@ export interface MailboxDraft {
 export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', password: '', host: '', port: 465 }
 
 export type DraftProblems = Partial<Record<'address' | 'password' | 'host', string>>
+
+/** Is a whole address typed that is not the one connected now? */
+export const otherAddress = (draft: Pick<MailboxDraft, 'address'>, connected: string | null): boolean => connected !== null && mailboxAddressOf(draft.address) !== null && mailboxAddressOf(draft.address) !== connected.toLowerCase()
 
 /** What is missing, as keys under `connect.wrong`. */
 export function draftProblems(draft: MailboxDraft): DraftProblems {

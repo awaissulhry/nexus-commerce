@@ -270,6 +270,9 @@ describe('the way back', () => {
       ['outsideWork', 'SubcontractOrder', `status NOT IN ('CLOSED', 'CANCELLED')`],
       ['returns', 'ReturnAuthorisation', `status IN ('REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED')`],
       ['draftInvoices', 'Invoice', `status = 'DRAFT'`],
+      ['customerOrders', 'PortalOrderRequest', `status = 'SENT'`],
+      ['requests', 'Inquiry', `status IN ('NEW', 'ASSIGNED', 'NEED_INFO')`],
+      ['complaints', 'Complaint', `status <> 'CLOSED'`],
       ['quotes', 'Quote', `status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT')`],
     ]
     for (const [what, table, where] of OPEN) expect(first[what]?.count ?? 0, what).toBe((await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE "companyId" = $1 AND ${where}`, [FIRST]))[0]!.n)
@@ -286,7 +289,8 @@ describe('the way back', () => {
     expect(await start('owner', made.company.id)).toMatchObject({ dataPaper: { set: false, may: true }, basis: { sites: [made.site.name], may: true }, unseen: [] })
     // Who may only see that the company is there is told of each thing that they do not see it.
     expect((await start('reader', made.company.id)).unseen).toEqual(['numbers', 'bank', 'mail', 'notices', 'basis', 'people'])
-    await admin(`INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "monitoringBasis", "monitoringReference", "monitoringRecordedAt") VALUES ($1, $2, $3, $1, 'UNION_AGREEMENT', 'Seed opinion 1', now()) ON CONFLICT (id) DO UPDATE SET "monitoringBasis" = 'UNION_AGREEMENT', "monitoringReference" = 'Seed opinion 1', "monitoringRecordedAt" = now()`, [made.site.id, T, made.company.id])
+    // Its site stands outside Italy: the reason is the letter the workers got.
+    await admin(`INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "monitoringBasis", "monitoringReference", "monitoringRecordedAt") VALUES ($1, $2, $3, $1, 'WORKERS_INFORMED', 'Seed letter 1', now()) ON CONFLICT (id) DO UPDATE SET "monitoringBasis" = 'WORKERS_INFORMED', "monitoringReference" = 'Seed letter 1', "monitoringRecordedAt" = now()`, [made.site.id, T, made.company.id])
     expect((await start('owner', made.company.id)).basis.sites).toEqual([])
   })
 

@@ -2,9 +2,10 @@ import { fileURLToPath } from 'node:url'
 import { Redis } from 'ioredis'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { appConfig, buildApp } from './core/app'
-import { loadFactoryEnv } from './env'
+import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { createOfficeAuth } from './platform/auth/sessions/office-auth'
+import { watchPushKeys } from './platform/notifications/push/key-print'
 
 // The env loader runs first: it refuses a wrong environment before anything opens a connection.
 const env = loadFactoryEnv()
@@ -12,7 +13,7 @@ const env = loadFactoryEnv()
 // The runtime login, audited at open (factory-db): an unsafe login (superuser, BYPASSRLS, an owner …) stops the boot.
 let database: FactoryDatabase
 try {
-  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, clientCapacity: env.FACTORY_DATABASE_CLIENTS })
+  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: DATABASE_POOL.api }, clientCapacity: env.FACTORY_DATABASE_CLIENTS, insideTransaction: insideTransactionOn(env.FACTORY_ENV) })
 } catch (error) {
   console.error(`factory-api: the database refused the boot: ${(error as Error).message}`)
   process.exit(1)
@@ -79,6 +80,8 @@ redis.on('ready', () => {
   redisDown = false
 })
 redis.connect().catch(() => {})
+// A phone turns its alarm on here, and the worker and the scheduler ring it: all three need the same push keys.
+redis.once('ready', () => watchPushKeys({ redis, prefix: env.FACTORY_QUEUE_PREFIX, role: 'api', log: app.log as never }))
 
 let closing = false
 async function shutdown(signal: string): Promise<void> {

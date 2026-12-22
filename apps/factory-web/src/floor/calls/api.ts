@@ -15,10 +15,13 @@ const callForMe = z.object({
   type: z.object({ code: z.string(), kind: z.enum(CALL_KINDS), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()) }),
   group: z.enum(['PROBLEM', 'ASK']).nullable(),
   hurt: z.boolean(),
-  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+  /** `maybe`: where they may be too, a line of its own under the station. */
+  place: z.object({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable().default(null) }),
   basket: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   note: z.string().nullable(),
   by: z.string().nullable(),
+  /** A person hurt whose call names nobody: the device it came from. */
+  device: z.string().nullable().default(null),
   sentAt: z.string(),
   escalated: z.boolean(),
   mine: z.boolean(),
@@ -26,6 +29,10 @@ const callForMe = z.object({
   here: z.boolean().default(false),
   comers: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), minutes: z.number(), here: z.boolean() })).default([]),
   rung: z.number().default(0),
+  /** I said that I am there, and they called again since: I say it anew. */
+  again: z.boolean().default(false),
+  /** They went to another place: where they were when I was coming. */
+  before: z.string().nullable().default(null),
   closed: z.enum(CALL_CLOSERS).nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>

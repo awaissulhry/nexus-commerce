@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PARTS, type Part } from '@nexus/factory-domain/org/parts'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
@@ -5,11 +6,15 @@ import { findAreaNavPlace, type AreaNav, type AreaNavItem } from '@nexus/ui/patt
 import { permissionCheck } from '../../lib/session/session'
 import { CATALOGUE } from '../../lib/i18n/messages'
 import { navPages, OFFICE_NAV, officeNavFor, officePlacesFor, translateNav } from './office-nav'
+import { PAPER_TABS } from '../../areas/compliance/_tabs/PaperTabs'
+import { MONEY_PAGES } from '../../areas/finance/money/top/MoneyTopView'
+import { PRICES_PAGES } from '../../areas/finance/prices/top/PricesTopView'
+import { PROBLEMS_PAGE } from '../../areas/quality/_tabs/ProblemTabs'
 import { PRODUCTION_TABS } from '../../areas/production/_shared/view/ProductionTabs'
 import { BUYING_TABS } from '../../areas/purchasing/buying/model'
 import { STOCK_TABS } from '../../areas/warehouse/stock-now/model'
 import { actsFor } from '../palette/find-list'
-import { areaDoorOf, ELSEWHERE, homeOf, lastInMenu, placeTabs, SHORT_AREAS, shortHeadOf, shortMenuOf, shortSubKey } from './short-menu'
+import { areaDoorOf, ELSEWHERE, homeOf, lastInMenu, placeTabs, SHORT_AREAS, SHORT_MENU, shortHeadOf, shortMenuOf, shortSubKey } from './short-menu'
 
 /** The short menu: every page of today has one place in it, and every role keeps every page it opens. */
 
@@ -27,6 +32,10 @@ const roleOf = (key: string) => OFFICE_ROLES.find((role) => role.key === key)!
 const english = (nav: AreaNav): AreaNav => translateNav(nav, (key) => CATALOGUE.en['shell']![key.replace(/^shell:/, '')] ?? key)
 const shape = (menu: AreaNav) => Object.fromEntries(menu.areas.map((area) => [area.id, (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id.replace('short-', '')))]))
 
+it('is switched off: only the Owner’s yes switches it on, together with this line', () => {
+  expect(SHORT_MENU).toBe(false)
+})
+
 describe('every row of today has one place', () => {
   it('in exactly one row of the short menu, or in the named place outside it; no row that does not exist is named', () => {
     const today = rows(OFFICE_NAV).map((row) => row.id)
@@ -36,13 +45,13 @@ describe('every row of today has one place', () => {
     expect(today.filter((id) => homeOf(id) === null)).toEqual([])
   })
 
-  it('the owner: eleven areas, 28 rows, at most four in one; with every part on ten rows more, at most six', () => {
+  it('the owner: eleven areas, 28 rows, at most four in one; with every part on eleven rows more, at most six', () => {
     const owner = menuFor(roleOf('owner'))
     const count = (menu: AreaNav) => Object.values(shape(menu)).map((area) => area.length)
     expect([count(owner.menu).length, rows(owner.menu).length, Math.max(...count(owner.menu))]).toEqual([11, 28, 4])
     const full = shortMenuOf(owner.today, owner.can, all)
-    expect([count(full).length, rows(full).length, Math.max(...count(full))]).toEqual([11, 38, 6])
-    expect(PARTS.filter((part) => rows(shortMenuOf(owner.today, owner.can, (each) => each === part)).length === 28)).toEqual(['workPapers', 'planAhead'])
+    expect([count(full).length, rows(full).length, Math.max(...count(full))]).toEqual([11, 39, 6])
+    expect(PARTS.filter((part) => rows(shortMenuOf(owner.today, owner.can, (each) => each === part)).length === 28)).toEqual(['planAhead'])
   })
 
   it('every row and every tab has its words in both languages', () => {
@@ -78,7 +87,7 @@ describe('every role keeps every page', () => {
         if (head?.area) expect(menuPlaces.areas.map((area) => area.id)).toContain(head.area.id)
       }
       // No row leads to a page the person may not open.
-      expect(rows(menu).filter((row) => !found.has(row.href)).map((row) => row.id)).toEqual([])
+      expect(rows(menu).filter((row) => ![...found].some((href) => row.href === href || row.href.startsWith(`${href}/`))).map((row) => row.id)).toEqual([])
     }
   })
 })
@@ -135,28 +144,53 @@ describe('the menu of a person', () => {
 describe('tabs, heading, last page', () => {
   const owner = menuFor(roleOf('owner'))
   it('a page of a row shows the row’s pages as tabs, by the short words; the heading is the row’s; a page that is no tab keeps its own name', () => {
-    const tabs = placeTabs(owner.today, none, '/finance/bank')
-    expect(tabs.map((entry) => [entry.id, entry.active])).toEqual([['finance-payments', false], ['finance-bank', true], ['finance-payables-page', false]])
+    const tabs = placeTabs(owner.today, none, '/finance/receivables')
+    expect(tabs.map((entry) => [entry.id, entry.active])).toEqual([['finance-invoices', false], ['finance-receivables', true]])
     const menu = english(owner.menu)
     const whole = english(OFFICE_NAV)
     expect(shortHeadOf(menu, whole, '/warehouse/receipts')).toMatchObject({ title: 'Stock', area: { id: 'warehouse' } })
     expect(shortHeadOf(menu, whole, '/warehouse/hides')).toMatchObject({ title: 'Hides', area: { id: 'warehouse' } })
     expect(shortHeadOf(menu, whole, '/planning/promise')).toMatchObject({ title: 'Promise dates', area: null })
-    expect(placeTabs(owner.today, none, '/finance/payments/123')).toEqual([])
+    expect(placeTabs(owner.today, none, '/finance/invoices/123')).toEqual([])
     expect(placeTabs(owner.today, none, '/warehouse/hides')).toEqual([])
     expect(placeTabs(owner.today, none, '/products/materials')).toEqual([])
   })
   it('a row whose pages draw their tabs themselves names the very same pages, and the frame draws none over them', () => {
-    const own = { production: PRODUCTION_TABS.map((id) => `/production/${id}`), stock: STOCK_TABS.map((entry) => entry.path), buying: BUYING_TABS.map((entry) => entry.path) }
+    // What each lane's own tabs open, by the page that keeps the address (`/quality/ncr/decide` is a list of `/quality/ncr`).
+    const own: Readonly<Record<string, readonly string[]>> = {
+      production: PRODUCTION_TABS.map((id) => `/production/${id}`),
+      stock: STOCK_TABS.map((entry) => entry.path),
+      buying: BUYING_TABS.map((entry) => entry.path),
+      money: Object.values(MONEY_PAGES),
+      prices: Object.values(PRICES_PAGES),
+      costs: ['/finance/margins', '/finance/costing'],
+      people: ['/people/employees', '/people/by-customer'],
+      shipping: ['/warehouse/ready-to-ship', '/warehouse/our-warehouses'],
+      machinesSafety: ['/plant/requests', '/plant/preventive', '/plant/machines', '/plant/incidents', '/plant/risk'],
+      problems: ['/quality/ncr', '/quality/holds', '/production/scrap'],
+      certificates: PAPER_TABS.map((id) => `/compliance/${id === 'missing' ? 'status' : id}`),
+    }
     const address = new Map(rows(OFFICE_NAV).map((row) => [row.id, row.href]))
     const found = SHORT_AREAS.flatMap((area) => area.rows).filter((row) => row.tabsOnPage)
     expect(Object.fromEntries(found.map((row) => [row.id, row.tabs.map((entry) => address.get(entry.row))]))).toEqual(own)
     for (const path of Object.values(own).flat()) expect(placeTabs(owner.today, all, path), path).toEqual([])
+    // Their words are the lanes': none of these tabs has a word of the frame.
+    expect(found.flatMap((row) => row.tabs.filter((entry) => entry.label))).toEqual([])
+  })
+  it('a row opens on the daily list where the page has one; the row is lit there, and the heading is its own', () => {
+    const daily = SHORT_AREAS.flatMap((area) => area.rows.flatMap((row) => row.tabs.flatMap((entry) => (entry.opens ? [[row.id, entry.opens] as const] : []))))
+    expect(daily).toEqual([['problems', PROBLEMS_PAGE], ['certificates', '/compliance/status/missing']])
+    const menu = english(owner.menu)
+    for (const [row, path] of daily) {
+      expect(existsSync(new URL(`../../app/(office)/w/[company]${path}/page.tsx`, import.meta.url)), path).toBe(true)
+      expect(rows(menu).find((entry) => entry.id === `short-${row}`)?.href).toBe(path)
+      expect(shortHeadOf(menu, english(OFFICE_NAV), path)?.title).toBe(rows(menu).find((entry) => entry.id === `short-${row}`)?.label)
+    }
   })
   it('a tab of a part comes and goes with the part', () => {
-    const ids = (uses: (part: Part) => boolean) => placeTabs(owner.today, uses, '/people/employees').map((entry) => entry.id)
-    expect(ids(none)).toEqual(['people-employees', 'people-by-customer'])
-    expect(ids(all)).toEqual(['people-employees', 'people-by-customer', 'people-payroll'])
+    const ids = (uses: (part: Part) => boolean) => placeTabs(owner.today, uses, '/production/work-orders').map((entry) => entry.id)
+    expect(ids(none)).toEqual([])
+    expect(ids(all)).toEqual(['production-work-orders', 'planning-demand', 'planning-mps'])
   })
   it('an icon opens the page used last in its area, while it is still theirs; else the first one', () => {
     const area = owner.menu.areas.find((entry) => entry.id === 'warehouse')!

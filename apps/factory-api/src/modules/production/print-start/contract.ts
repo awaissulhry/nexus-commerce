@@ -15,7 +15,7 @@ const orderParams = input({ orderId: id() })
 
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code;
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,
@@ -62,6 +62,8 @@ export const printStartPreviewContract = defineContract({
       ),
       placed: output({ done: z.number().int(), of: z.number().int() }),
       /** owb-ss-lm2a: the design still waits for the customer's yes (the window warns; it never stops the print). */
+      /** The teams the order was given to, the one in charge first; empty: none yet. */
+      teams: z.array(output({ name: z.string(), inCharge: z.boolean() })),
       /** The files the floor gets with this print, and what stays in the office (`stays`: why). `name`: only for who may open the order's files. */
       floorFiles: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(id()), stays: z.enum(['PRICES', 'OTHER']).nullable() })),
       designWaits: z.boolean(),
@@ -95,11 +97,17 @@ export const printNeedsContract = defineContract({
     200: output({
       rows: z.array(
         output({
-          kind: z.enum(['CERTIFICATE', 'PRODUCT', 'MATERIAL']),
+          kind: z.enum(['CUSTOMER_ASKS', 'CERTIFICATE', 'PRODUCT', 'MATERIAL']),
           on: output({ id: z.string(), name: z.string() }),
+          /** CUSTOMER_ASKS: what the customer asked, in both languages. */
+          said: output({ en: z.string(), it: z.string() }).nullable(),
           amount: notMoney(output({ quantity: z.string(), uom: z.string() }).nullable()), // of a material: 12.5 m²
           orders: z.array(output({ id: id(), number: z.string() })),
           count: z.number().int(),
+          /** The print cannot start without it; a short material passes with a reason. */
+          stopsPrint: z.boolean(),
+          /** The reader may solve it; else they only learn that the print is stopped, and by what. */
+          maySolve: z.boolean(),
         }),
       ),
     }),

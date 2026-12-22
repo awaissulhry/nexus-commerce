@@ -1,3 +1,4 @@
+import { saysMeasured } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard } from './api'
 import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Region } from './place/model'
 
@@ -85,6 +86,9 @@ export const PROBLEM_WORD_CODES = [
   'WAY_TWICE',
   'WAY_LAST_STAYS',
   'WAY_AT_CUTTING',
+  // The second person's yes to a price that came after the Confirm.
+  'PRICE_YES_WAITS',
+  'PRICE_YES_NO',
   // What a product lacks to be released.
   'NO_LINES',
   'NO_STEPS',
@@ -101,6 +105,7 @@ export const PROBLEM_WORD_CODES = [
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
   // Said by the server in both languages (`said`); these stand in when it does not.
+  'CUSTOMER_ASKS',
   'OLD_VERSION',
   'REST_WITHOUT_YES',
   'CERTIFICATE_CHECK',
@@ -125,12 +130,17 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   LABEL_NUMBER: ['style'],
 }
 
+/** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */
+export const isMeasured = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): boolean => problem.code === 'SIZE_RANGE' && saysMeasured(String(problem.params?.size ?? ''))
+
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
 export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {
   if (!worded.has(problem.code)) return null
   const params = problem.params ?? {}
   // A number or name the words need and the API did not send: its words say it.
   if ((NEEDS[problem.code] ?? []).some((name) => params[name] === undefined)) return null
+  if (problem.code === 'CERTIFICATE' && params.noSizes === 1) return { key: 'start.problem.CERTIFICATE_NO_SIZES', params }
+  if (isMeasured(problem) && params.line !== undefined) return { key: 'start.problem.SIZE_MEASURED', params }
   // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
   if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {
     return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
@@ -215,6 +225,12 @@ export function printSumOf(preview: Pick<PrintPreview, 'pages' | 'baskets' | 'ba
 }
 
 /** An A4 upright: a page not drawn yet is measured as one. */
+/** Who gets the work this print starts: the order's teams by name, the one in charge said when there are more; none: each team can take it. */
+export function teamsSaid(teams: readonly { readonly name: string; readonly inCharge: boolean }[], t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (teams.length === 0) return t('start.teams.none')
+  return t('start.teams.to', { names: teams.map((team) => (team.inCharge && teams.length > 1 ? t('start.teams.inCharge', { name: team.name }) : team.name)).join(', ') })
+}
+
 export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
 
 /**

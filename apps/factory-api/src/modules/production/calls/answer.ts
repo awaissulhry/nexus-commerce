@@ -8,7 +8,7 @@ import { assertMayCall, assertVersion, bodyIssue, contextOf, officeOf, refuse, t
 import { comeToHurt, isComerMove } from './comers'
 import { answersAsFirstAider } from './heard'
 import { stepInCommand } from './station'
-import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
+import { callForReceipt, callAfter, callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
 // owr-s5-15: Answered on the locked basket's ask gives the basket to the one who asked — Give to…'s own preparation and command body.
 import { ACCESS_REFUSALS, isAccessAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { assignInCommand, prepareAssign, type PreparedAssign } from '../dispatch/assignments'
@@ -98,12 +98,15 @@ export async function accessGiveOf(caller: CommandCaller, context: CallContext, 
 const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise<boolean> =>
   (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: dayColumn(businessDate(now, give.prepared.site.timezone)), bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
 
-/** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
-export async function answerCall(caller: CommandCaller, callId: string, step: CallMove, body: AnswerBody, idempotencyKey?: string) {
+/**
+ * A responder's step (seen, on the way, solved, cancelled) in ONE command. `saidAt`: when an answer kept on the device was said, by the server's
+ * clock (its body has the device's).
+ */
+export async function answerCall(caller: CommandCaller, callId: string, step: CallMove, body: AnswerBody, idempotencyKey?: string, saidAt: Date | null = null) {
   const context = contextOf(caller)
   const known = await knownCall(caller, context, callId, step)
   // A person hurt: several may come, each says that they are there, and each may take it back (./comers.ts).
-  if (known.perPerson && isComerMove(step)) return comeToHurt(caller, callId, step, body, idempotencyKey)
+  if (known.perPerson && isComerMove(step)) return comeToHurt(caller, callId, step, body, idempotencyKey, saidAt)
   if (step === 'HERE' || step === 'NOT_COMING') return refuse(CALL_REFUSALS.NOT_HURT)
   // Said twice by the same person (a double tap, a press sent again): they are coming, and that is the answer.
   const saidAlready = async () => {
@@ -119,7 +122,7 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
   const { result, replayed } = await command(caller, { name: NAMES[step], idempotencyKey, input: { callId, step, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const after = await stepInCommand(tools, callId, step, {
       expectedVersion: body.version,
-      at: sentAtOf(occurredAt, tools.now),
+      at: sentAtOf(saidAt ?? occurredAt, tools.now),
       takerId: context.actorId,
       actor: 'RESPONDER',
       resolutionCode: body.resolutionCode,
@@ -128,14 +131,14 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
     })
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
     if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
-    return { call: await callRecord(tools.tx, after, context, tools.now) }
+    return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   }).catch(async (error: unknown) => {
     // The two taps came in one moment: the first one was written while this one waited for the call.
     const said = await saidAlready()
     if (said) return { result: { call: said.call }, replayed: true }
     throw error
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }
 
 /** The outcome record must exist at the call's site (a task: of the site, or of its company with no site). */
@@ -170,7 +173,7 @@ export async function nameOutcome(caller: CommandCaller, callId: string, body: {
     const scope = scopeOfCall(call)
     tools.audit({ recordType: 'HelpCall', recordId: callId, ...scope, before: { outcomeRecordType: null, outcomeRecordId: null }, after: { outcomeRecordType: body.recordType, outcomeRecordId: body.recordId } })
     tools.emit({ type: 'help_call.changed', subject: callId, ...scope, payload: { callId, stationId: call.stationId, lineId: call.lineId, change: 'OUTCOME', outcomeRecordType: body.recordType } })
-    return { call: await callRecord(tx, (await readCall(tx, callId))!, context, now) }
+    return { call: await callForReceipt(tx, (await readCall(tx, callId))!, context, now) }
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }

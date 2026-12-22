@@ -6,11 +6,14 @@ import { hashPin, isPinLocked, randomPin, type PinContext } from '@nexus/factory
 import { badgeStatus, workerStatus } from '@nexus/factory-domain/auth/floor/status'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { PEOPLE_EMPLOYEES_MANAGE } from '@nexus/factory-domain/people/employees/permissions'
+import { namesFromDisplayName } from '@nexus/factory-domain/people/employees/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { idempotencyKeyFrom, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { recordOfWorkerInCommand } from '../../../modules/people/employees/writes'
 import { languageOnForWorker } from '../../admin/org/floor-languages'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -182,12 +185,22 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
   const workerId = newId()
   const data = { displayName: body.displayName, locale: body.locale ?? 'it', employeeCode: body.employeeCode ?? null, userId: body.userId ?? null }
   try {
-    const { result } = await auth.command(context, { name: 'workers.create', input: body }, async ({ tx, now, audit }) => {
+    const { result } = await auth.command(context, { name: 'workers.create', input: body }, async (tools) => {
+      const { tx, now, audit } = tools
       if (data.userId) await checkUser(tx, context, data.userId)
       const roles = await floorRoles(tx, body.roleIds ?? [])
       await addWorkerInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: site.companyId, siteId: site.id, ...data, employeeId: null }, roles)
+      // One person, one row: whoever may keep staff records makes this one in the same act (a name of one word waits: a record has two).
+      const keeps = can(actorOf(context), PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })
+      const read = keeps ? namesFromDisplayName(data.displayName) : null
+      // Somebody of this name stands in the register without a floor sign-in: most likely the same person, so no second record; the list of
+      // everybody offers to join the two.
+      const same = (text: string) => ({ equals: text, mode: 'insensitive' as const })
+      const twin = read && (await tx.employee.findFirst({ where: { companyId: site.companyId, status: 'ACTIVE', firstName: same(read.firstName), lastName: same(read.lastName), workers: { none: {} } }, select: { id: true, firstName: true, lastName: true } }))
+      if (read && !twin) await recordOfWorkerInCommand(tools, { workerId })
       const language = await languageOnForWorker({ tx, audit }, site, data.locale)
-      return { ...workerViewOf(await workerRow(tx, workerId), now), language }
+      // Said in the answer: until somebody joins the two, "Leaves…" on that record does not stop this badge.
+      return { ...workerViewOf(await workerRow(tx, workerId), now), language, sameName: twin ? { employeeId: twin.id, name: `${twin.firstName} ${twin.lastName}` } : null }
     })
     return result
   } catch (error) {

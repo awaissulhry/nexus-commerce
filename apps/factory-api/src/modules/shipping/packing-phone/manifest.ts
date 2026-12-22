@@ -16,4 +16,5 @@ export const manifest = defineManifest({
   'PUT /floor/packing/:shipmentId/courier-number': pack,
   'POST /floor/packing/:shipmentId/photos': pack,
   'POST /floor/packing/:shipmentId/photos/:fileId/complete': pack,
+  'DELETE /floor/packing/:shipmentId/photos/:fileId': pack,
 })

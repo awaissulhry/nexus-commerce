@@ -15,6 +15,7 @@ import { listTeams, type Team } from '../../people/_shared/api'
 import { getStructure, getUnit, type Structure } from '../../people/structure/api'
 import { STRUCTURE_NS, structureHref, treeOf } from '../../people/structure/model'
 import { useUnitWindow } from '../../people/structure/use-unit-window'
+import { useTeamPeople } from '../../people/team-people/use-team-people'
 import { UnitWindow } from '../../people/structure/view/StructureWindows'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { getTeamsBoard, type TeamsBoard } from './api'
@@ -145,12 +146,12 @@ function TeamsContainer() {
   const [structure, setStructure] = useState<{ value: Structure | null; problem: string | null }>({ value: null, problem: null })
   const structureId = useRef(0)
   const loadStructure = useCallback(() => {
-    if (!rights.newTeam) return
+    if (!rights.editTeam) return
     const id = ++structureId.current
     getStructure(api)
       .then((value) => id === structureId.current && setStructure({ value, problem: null }))
       .catch((error: unknown) => id === structureId.current && setStructure({ value: null, problem: problemKeyOf(error, false) }))
-  }, [api, rights.newTeam])
+  }, [api, rights.editTeam])
   useEffect(() => loadStructure(), [loadStructure])
   const tree = useMemo(() => (structure.value ? treeOf(structure.value.units, structure.value.people) : null), [structure.value])
   const unitWindow = useUnitWindow(api, {
@@ -168,6 +169,15 @@ function TeamsContainer() {
     },
   })
   const { openNew, openEdit } = unitWindow
+  const teamPeople = useTeamPeople({
+    sites: scope.sites,
+    siteId,
+    onDone: () => {
+      load()
+      loadStructure()
+    },
+    onNew: session.permissions.includes('people.employees.manage') || session.permissions.includes('workers.manage') ? () => router.push(`${prefix}/people/employees?add=1`) : null,
+  })
   // teams.js:154 teamNew (oeInit(null, rootUnits()[0], true)): under the top unit, as a team — as the structure page's `?new=team`. Pressed
   // before the structure is read: the window opens as soon as it is (or the read failed: at the top).
   const [newAsked, setNewAsked] = useState(false)
@@ -268,7 +278,8 @@ function TeamsContainer() {
           onAskNewTeam: askNewTeam,
           onLend: (member, teamId) => lend.open(member, teamId),
           onPerson: (member, team) => setHandOf({ member, team }),
-          onNewTeam: () => setNewAsked(true),
+          // Who keeps the teams makes one with its people in one window; who only keeps the structure makes the unit, as before.
+          onNewTeam: () => (session.permissions.includes('people.teams.manage') ? teamPeople.openNew() : setNewAsked(true)),
           onEditTeam: editTeam,
           onDismissNotice: () => setNotice(null),
           onFilter: (term) => router.replace(term ? `${pathname}?f=${encodeURIComponent(term)}` : pathname, { scroll: false }),
@@ -293,6 +304,7 @@ function TeamsContainer() {
       {share.window}
       <GiveTeamsWindow model={give.model} actions={give.actions} />
       <LendWindow model={lend.model} actions={lend.actions} />
+      {teamPeople.window}
       {handOf ? (
         <HandPerson
           key={handOf.member.employeeId}

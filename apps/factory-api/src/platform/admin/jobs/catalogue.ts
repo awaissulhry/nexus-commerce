@@ -66,13 +66,16 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('portal.purgeCodes', '41 * * * *', 'check'),
   job('links.purgeDrafts', '47 * * * *', 'check'),
   job('files.expireLargeUploads', '23 * * * *', 'check'),
+  job('files.sweepDeleted', '35 3 * * *', 'check'),
   job('partners.accessEnding', '20 7 * * *', 'schedule'),
   job('portalNotifications.digest', '*/15 * * * *', 'schedule'),
   job('portalTasks.remind', '25 * * * *', 'schedule'),
   job('files.remindExpiry', '40 6 * * *', 'schedule'),
   job('approvalsOut.sweep', '*/10 * * * *', 'check'),
+  job('threads.chatWaitSweep', '* * * * *', 'check'),
   job('approvals.officeMail', '*/5 * * * *', 'schedule'),
   job('sales.measurementPhotos', '17 * * * *', 'check'),
+  job('production.forgetRings', '20 3 * * *', 'check'),
   job('product.smvTakeEffect', '7 * * * *', 'check'),
   job('shipping.systemHolds', '*/30 * * * *', 'check'),
   job('compliance.supplierDeclarations', '35 * * * *', 'schedule'),
@@ -91,6 +94,8 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('privacy.retentionSweep', '50 2 * * *', 'schedule'),
   // B-W2b-GF1 (G274): a person's data package deleted on its date (an early run deletes nothing the next tick would not).
   job('privacy.purgePackages', '41 * * * *', 'check'),
+  // A photo of a packed box, a year after it was made (an early run deletes nothing the next tick would not).
+  job('shipping.purgeBoxPhotos', '43 * * * *', 'check'),
   job('shipping.closeDays', '50 * * * *', 'check'),
   // A change of a package that its customer has not answered for two days: one reminder to them (at its hour only).
   job('shipping.packageReminder', '27 * * * *', 'schedule'),

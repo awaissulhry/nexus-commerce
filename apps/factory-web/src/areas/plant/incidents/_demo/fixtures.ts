@@ -167,6 +167,7 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
     place: null,
     immediateAction: 'Primo soccorso in reparto; lama messa in sicurezza.',
     maintenanceRequest: null,
+    fromCall: null,
     severity: 'LOST_DAYS',
     status: 'OPEN',
     reportedVia: 'FLOOR',

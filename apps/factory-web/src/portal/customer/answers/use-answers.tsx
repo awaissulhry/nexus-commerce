@@ -34,7 +34,13 @@ interface Shown {
   readonly problem: string | null
 }
 
-export function useAnswers(options: { readonly held: string | null; readonly onChanged: () => void; readonly onClose?: () => void }): Answers {
+export function useAnswers(options: {
+  readonly held: string | null
+  readonly onChanged: () => void
+  readonly onClose?: () => void
+  /** The page says itself what was answered, with its own Undo (the chat, at the end of its messages): no message at the foot, here or after a reload. */
+  readonly saysItself?: boolean
+}): Answers {
   const api = usePortalApi()
   const { me } = usePortalFrame()
   const words = useAnswerWords()
@@ -48,8 +54,10 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
   const closed = useRef(options.onClose)
   closed.current = options.onClose
 
+  const { saysItself = false } = options
   const offerUndo = useCallback(
     (holdIds: readonly string[], message: string, until: string | null) => {
+      if (saysItself) return
       doneWithUndo({
         message,
         seconds: secondsLeft(until, Date.now()),
@@ -63,14 +71,14 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
         onAnswer: () => changed.current(),
       })
     },
-    [api, doneWithUndo, toast, t],
+    [api, doneWithUndo, toast, t, saysItself],
   )
 
   // A page opened again within the seconds: the person's own press can still be taken back.
   const reads = me.permissions.includes('portal.approvals.view') && !me.preview
   const offered = useRef(false)
   useEffect(() => {
-    if (!reads || offered.current) return
+    if (!reads || saysItself || offered.current) return
     offered.current = true
     fetchWaitingAnswers(api).then(
       ({ items }) => {
@@ -79,7 +87,7 @@ export function useAnswers(options: { readonly held: string | null; readonly onC
       },
       () => undefined,
     )
-  }, [api, reads, offerUndo, t])
+  }, [api, reads, saysItself, offerUndo, t])
 
   const close = useCallback(() => {
     setShown((now) => (now?.busy ? now : null))

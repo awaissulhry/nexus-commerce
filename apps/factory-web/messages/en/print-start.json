@@ -55,13 +55,14 @@
     "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start.",
     "problem": {
-      "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
+      "REVISION": "No released version yet: release it on the product’s page, under Versions.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
       "BATCH_NUMBER": "The company has no batch number series: an administrator sets one up in Admin › Documents & numbering.",
       "CERTIFICATE": "No valid certificate covers it. Without the certificate the law does not let the work start.",
+      "CERTIFICATE_NO_SIZES": "No valid certificate covers it, and it has no sizes yet: give the product its sizes first, then the certificate. Without it the law does not let the work start.",
       "COMPLIANCE_GATE": "A paper that the law asks is missing. Without it the work does not start.",
       "CREDIT_HOLD": "The customer's credit is on hold: the work starts once finance lets it through.",
       "HOLDS": "It is on hold: quality releases the hold before the release.",
@@ -82,6 +83,7 @@
       "NO_WORK_CENTRE": "This factory has no work place for a step of the product.",
       "SIZE_RANGE_LINE": "Line {line}: size {size} is not one of the product’s sizes ({range}).",
       "SIZE_RANGE_NONE": "Line {line}: size {size}. The product has no sizes of its own yet.",
+      "SIZE_MEASURED": "Line {line} is made to measure. Check that its measures are on the order.",
       "MAKING_SITE": "Choose the making site of {style} in Make work orders… first: its lines name no site and the company has several plants.",
       "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
@@ -95,6 +97,9 @@
       "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
       "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",
       "WAY_AT_CUTTING": "Line {lines} has its own way. This site makes the baskets at cutting: give them this way there.",
+      "CUSTOMER_ASKS": "The customer asked for something else. Answer it first.",
+      "PRICE_YES_WAITS": "A second person was asked about the price and has not answered yet.",
+      "PRICE_YES_NO": "A second person said no to the price.",
       "NO_LINES": "It has no list of materials yet.",
       "NO_STEPS": "It has no way through the factory yet: it gets one step, “Make”.",
       "QUANTITY_NOT_POSITIVE": "A material has no quantity.",
@@ -140,7 +145,9 @@
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
       "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
     },
+    "answerIt": "Answer it",
     "ask": {
+      "CUSTOMER": "The customer asked for something else",
       "open_one": "One thing to say yes to",
       "open_other": "{count} things to say yes to",
       "none": "All is said. You can print.",
@@ -158,7 +165,9 @@
       "short": "needs {needed}, {there} is here, {missing} is missing.",
       "notCounted": "needs {needed}. Nobody counted it here yet.",
       "comes": "It comes on {day}.",
-      "notOrdered": "Not all of it is ordered."
+      "notOrdered": "Not all of it is ordered.",
+      "more_one": "Show {count} more",
+      "more_other": "Show {count} more"
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
@@ -168,7 +177,12 @@
       "atCutting": "Printed. The basket cards print at cutting.",
       "undone": "The start is taken back. The papers you printed are not valid any more."
     },
-    "alsoOpen": "Also open: you say yes to it when nothing stops it any more"
+    "alsoOpen": "Also open: you say yes to it when nothing stops it any more",
+    "teams": {
+      "to": "The work goes to: {names}.",
+      "inCharge": "{name} (in charge)",
+      "none": "No team has this order yet: each team can take it."
+    }
   },
   "held": {
     "noRight": "Your role does not print and start the work",

@@ -209,10 +209,17 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const at = anchor.indexOf(':')
   const kind = at < 0 ? '' : anchor.slice(0, at)
   const id = at < 0 ? '' : anchor.slice(at + 1)
+  // A call for a hurt person that waits for its report: the list of incidents, where the three presses are.
+  if (kind === 'hurt-call' && built.has('/plant/incidents')) return '/plant/incidents'
+  // A checked basket that waits for a paper or for a second person: Quality check with that basket open; or the window that adds the paper.
+  if (kind === 'basket-check' && id && built.has('/quality/check')) return `/quality/check?open=${encodeURIComponent(id)}`
+  if (kind === 'add-paper' && id && built.has('/compliance/declarations')) return `/compliance/declarations?add=${encodeURIComponent(id)}`
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)
   if (kind === 'alert' && id) return recordAddress({ type: 'Alert', id, label: notification.record.label, companyId: notification.companyId }, built)
+  // A rule that got softer: its window in Settings › Rules, or the list of what was changed.
+  if (kind === 'rule' && id && built.has('/admin/rules')) return id === 'changed' ? '/admin/rules?show=changed&when=month' : `/admin/rules?rule=${encodeURIComponent(id)}`
   // ── B-TH-224 (threads plan TH-1b; thread-G03, O-HOME-NOTIF.list-F01): a request opens in Incoming beside its list, and a
   //    notice about a message opens that exact message (`?message=<id>`; the record's thread scrolls to it and opens it). ──
   const place = record.type === 'Inquiry' && built.has('/sales/incoming') ? `/sales/incoming?open=${encodeURIComponent(record.id)}` : recordAddress(record, built)

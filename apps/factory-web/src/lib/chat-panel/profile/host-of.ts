@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askAgainWhileBusy } from '../../api/ask-again'
 import { newIdempotencyKey, type ApiClient } from '../../api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { mayMakeGroups, mayPickPeople } from '../groups/model'
@@ -28,7 +29,7 @@ export function groupPhotoUploaderOf(client: ApiClient, door: 'office' | 'portal
         : await client.post('/files', { body: { companyId: null, recordType: 'ChatGroup', recordId: groupId, kind: 'PHOTO', ...facts }, schema: announced, idempotencyKey: newIdempotencyKey() })
     await putToStore(first.upload, bytes)
     const complete = door === 'portal' ? `${portalFiles}/${encodeURIComponent(first.file.id)}/complete` : `/files/${encodeURIComponent(first.file.id)}/complete`
-    await client.post(complete, { body: {}, schema: completed, idempotencyKey: newIdempotencyKey() })
+    await askAgainWhileBusy(() => client.post(complete, { body: {}, schema: completed, idempotencyKey: newIdempotencyKey() }))
     return first.file.id
   }
 }

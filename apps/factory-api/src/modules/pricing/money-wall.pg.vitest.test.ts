@@ -208,7 +208,7 @@ describe('the money walls of owr-s4-2\'s routes (step 2.5)', { timeout: SLOW_TES
     }
     const yes = await send(betaBuyer, 'POST', '/portal/pricing/agreed/yes', { year: seeded.year, cells: [{ ref: { styleId: seeded.styles.jkt01, materialValueId: seeded.leather.cow }, stepId: seeded.steps.from101, version: 1 }] })
     expect(yes.status).toBe(404)
-    expect((await send(betaBuyer, 'GET', '/portal/pricing/prices/not-equal')).body).toEqual({ notEqual: 0 })
+    expect((await send(betaBuyer, 'GET', '/portal/pricing/prices/not-equal')).body).toEqual({ notEqual: 0, offers: null })
     // Customer A's Buyer reads its own (the control).
     const own = await send(alphaBuyer, 'GET', `/portal/pricing/agreed?year=${seeded.year}`)
     expect(own.status).toBe(200)

@@ -27,8 +27,11 @@ export interface PortalFrameValue {
   api: ApiClient
   /** GET /portal/access once the frame read it: the role, what it allows, the end of access, the admins (null: not yet). */
   access: MyAccess | null
-  /** Opens the conversation about a record (`Party` = the account), its composer focused (the ⋯ "Ask a question"). */
-  ask: (record: { type: string; id: string; label?: string | null } | null) => void
+  /**
+   * Opens the conversation about a record (`Party` = the account), its composer focused (the ⋯ "Ask a question"). `text`: a message begun for the person,
+   * into an empty box alone; the person presses Send.
+   */
+  ask: (record: { type: string; id: string; label?: string | null } | null, begun?: { readonly text: string }) => void
   /** Reads the task list again (a page that answered a request). */
   refreshTasks: () => void
   /**

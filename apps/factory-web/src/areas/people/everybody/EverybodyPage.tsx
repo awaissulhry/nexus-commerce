@@ -96,7 +96,7 @@ function Container() {
   const show = showOf(params?.get('show'))
   const openKey = params?.get('who') ?? null
   const address = useCallback(
-    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null }) => {
+    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null; readonly add?: null }) => {
       const next = new URLSearchParams(params?.toString() ?? '')
       for (const [name, value] of Object.entries(patch)) {
         if (value === null || value === 'all') next.delete(name)
@@ -238,6 +238,15 @@ function Container() {
     setDialog({ kind: 'badges', chosen: all.people.filter((person) => person.may.badge && person.employeeId && wanted.has(person.employeeId)).map((person) => person.floor!.workerId).slice(0, 100) })
     address({ print: null })
   }, [asked, all, address, setDialog])
+
+  // From another page's "Add somebody new…" (`?add=1`): the window is open.
+  const wantsAdd = params?.get('add') === '1'
+  useEffect(() => {
+    if (!wantsAdd || !all) return
+    address({ add: null })
+    void start('add')
+    // Once, when the people are read.
+  }, [wantsAdd, all !== null])
 
   // What the last day means for this person, read again for each day chosen.
   const leavesFor = dialog?.kind === 'leaves' && dialog.facts === null && dialog.lastDay !== '' ? `${dialog.person.employeeId}|${dialog.lastDay}` : null
@@ -434,6 +443,12 @@ function Container() {
           undoOf(t(pause ? 'said.paused' : 'said.opened', { name }), () => changeUser(api, office!.userId, pause ? 'reactivate' : 'suspend', { version: office!.version + 1 }))
         })
       }
+      case 'closeOffice':
+        // Shut for good, as every old account: "Open again" invites them anew with the roles that end here.
+        return run('stepUp.sentence.default', async () => {
+          await changeUser(api, office!.userId, 'deactivate', { version: office!.version, reason: t('reason.left') })
+          toast(t('said.officeClosed', { name }), 'success')
+        })
       case 'undoComeBack':
         return run('stepUp.sentence.default', async () => {
           await takeBackComeBack(api, person.employeeId!, person.cameBack!.stayId, newIdempotencyKey())

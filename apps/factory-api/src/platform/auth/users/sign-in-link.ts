@@ -9,7 +9,7 @@ import { mintToken, tokenHash } from '../sessions/secrets'
 import { endSessions } from '../sessions/session-store'
 import { assertEveryCustomer } from '../every-customer'
 import { tellPinOf } from '../floor/workers'
-import { assertOwnerActsOnOwner, assertSeesTheirMoney } from '../roles/assignments'
+import { assertOwnerActsOnOwner, assertReachesTheirRoles, assertSeesTheirMoney } from '../roles/assignments'
 
 /**
  * owr-b-95 (no-stops S10, the Owner's answer A of 2026-12-05; sessions/mail.ts says the rule): Admin › Users › a person ›
@@ -29,6 +29,10 @@ import { assertOwnerActsOnOwner, assertSeesTheirMoney } from '../roles/assignmen
  * as they are. With the link the person sets a new password; a role that asks for two-factor gives nothing until the new phone is
  * connected on that sign-in (sessions/grants.ts, as for a new person). It takes a second factor away from an account, so it always
  * asks for a fresh code, whatever the company switched off, and never works on one's own account.
+ *
+ * Every link, of both kinds: only where the presser's own users.resetPassword reaches the whole of every role of the person, now or from a day
+ * already set (roles/assignments.ts assertReachesTheirRoles). The right itself is asked in any grant (the route's scope is the tenant): without
+ * this an administrator of one company could hold a link into the account of a person of another.
  *
  * After it nothing but the link guards the account, so the link is never enough by itself:
  *   - who presses could go in with a link in their hand: so only who sees all the money the person sees, now or from a day already set, or
@@ -75,11 +79,12 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.
   const open = newPhone || target.passwordHash === null
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-reset', context.tenantId, userId)
   const told = open && !byHand ? await tellPinOf(auth)({}) : null
   const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
+    await assertReachesTheirRoles(tx, userId, context.grants, 'users.resetPassword', now, 'userId')
     const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true, passwordHash: true, totpConfirmedAt: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.')
     if (!open && current.passwordHash === null) throw new ConflictError('Somebody gave this person a new phone a moment ago: press again.')

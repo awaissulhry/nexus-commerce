@@ -79,3 +79,56 @@ export function approvalView(row: { readonly approvalStatus: string | null; read
   if (!isApproval(row.approvalStatus)) return null
   return { status: row.approvalStatus, words: ADDRESS_APPROVAL_WORDS[row.approvalStatus], refuseReason: row.approvalStatus === 'REFUSED' ? row.refuseReason : null }
 }
+
+// ---- the yes to an address names what was read -------------------------------------------------------------------------------------
+
+/** An address that waits, as a window shows it before the yes: its words in full, and the version they are of. */
+export interface AddressShown extends AddressRead {
+  readonly words: string
+}
+/** An address the person read before the press. */
+export interface AddressRead {
+  readonly id: string
+  readonly version: number
+}
+
+/** The address in full, in one line: every word a delivery uses, also who opens and what the driver has to know. */
+export function addressInFull(fields: {
+  readonly name: string | null
+  readonly line1: string
+  readonly line2: string | null
+  readonly postalCode: string
+  readonly city: string
+  readonly province: string | null
+  readonly country: string
+  readonly contactName: string | null
+  readonly phone: string | null
+  readonly deliveryNotes: string | null
+}): string {
+  const place = [fields.postalCode, fields.city, fields.province].map((part) => (part ?? '').trim()).filter((part) => part !== '').join(' ')
+  const parts = [fields.name, fields.line1, fields.line2, place, fields.country, fields.contactName, fields.phone, fields.deliveryNotes]
+  return parts.map((part) => (part ?? '').trim()).filter((part) => part !== '').join(', ')
+}
+
+/** Those that wait and were not read as they are now: never shown to this person, or changed since. Their yes is not given yet. */
+export const addressesUnread = (waiting: readonly AddressShown[], read: readonly AddressRead[] | null | undefined): AddressShown[] =>
+  waiting.filter((address) => !(read ?? []).some((seen) => seen.id === address.id && seen.version === address.version))
+
+/** A refusal's `path` for an address nobody read: `address/<id>/<version>`, its message the address in full. */
+export const ADDRESS_ISSUE = 'address/'
+export const addressIssue = (address: AddressShown): { path: string; message: string } => ({ path: `${ADDRESS_ISSUE}${address.id}/${address.version}`, message: address.words })
+
+/** The address a refusal asks to read, or null: another issue. */
+export function addressOfIssue(issue: { readonly path: string; readonly message?: string | undefined }): AddressShown | null {
+  if (!issue.path.startsWith(ADDRESS_ISSUE)) return null
+  const [id, version] = issue.path.slice(ADDRESS_ISSUE.length).split('/')
+  const read = Number(version)
+  return id && Number.isInteger(read) && read > 0 && issue.message ? { id, version: read, words: issue.message } : null
+}
+
+/** What a window shows after a refusal: what it showed, and each address the refusal named; of two readings of one address the newer. */
+export function addressesNow(shown: readonly AddressShown[], named: readonly AddressShown[]): AddressShown[] {
+  const out = new Map(shown.map((address) => [address.id, address]))
+  for (const address of named) if ((out.get(address.id)?.version ?? 0) < address.version) out.set(address.id, address)
+  return [...out.values()]
+}

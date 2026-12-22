@@ -3,7 +3,6 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
-import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument, documentProblems } from '@nexus/factory-domain/documents/compose'
@@ -50,16 +49,14 @@ import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/wo
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
-import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
-import { countryOf } from '../customs/facts'
-import { shipmentDocumentBlockers } from '../documents/read'
+import { lawHoldsFor, lawPapersChecks } from '../documents/law'
 import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { partRefused, partsStand } from '../warehouse-parts/store'
 import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
-import { ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
+import { dayInSeries, startForPaper, zoneOf, ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -164,7 +161,7 @@ export async function previewDdtPdf(caller: CommandCaller, shipmentId: string, b
   const { draft, problems } = draftDdt(facts, body, serverClock.now())
   if (problems.length > 0) throw issues(problems)
   const expected = await caller.withClient((client) => expectedDdtNumber(client, shipment.companyId, draft.documentDate))
-  const composed = composeDocument({ ...ddtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency), company, sample: true })
+  const composed = composeDocument({ ...ddtDocument({ ...draft, number: expected ?? 'DDT' }, facts.language, company.currency, { timeZone: facts.timeZone, ...(shipment.status === 'PACKED' && body.ship !== true && !body.startAt ? { startAt: null } : {}) }), company, sample: true })
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }
 
@@ -210,15 +207,13 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  * outside the EU: the same warning, passed with a reason by whoever may let them leave.
  */
 async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
-  const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
-  // The EU's law stops goods for the EU. Elsewhere another law asks other papers: a warning, passed with a reason by whoever lets them leave.
-  const inTheEu = euLawHolds(countryOf(shipment.shipTo))
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
   // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
   const checks = [
-    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: [...blockers.map((check) => check.message), ...(inTheEu ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' '), overridable: papers.mayPass || !inTheEu }] : []),
+    // The EU's law stops goods for the EU, also when they lie in our warehouse first (../documents/law.ts).
+    ...(await lawPapersChecks(tools.tx, shipment.id, { holds: await lawHoldsFor(tools.tx, shipment), mayPass: papers.mayPass })),
     ...(await collectionChecksOf(tools, shipment)),
     // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
     ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
@@ -282,7 +277,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
-  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), body.overrides) : []
+  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))]) : []
   const { draft, problems } = draftDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)
@@ -290,7 +285,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
 
   // Only now the number: under the series row's lock, in this transaction (no gap, never twice).
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: draft.documentDate })
+  const number = await allocateNumber(tools, { companyId: current.companyId, kind: 'DDT' }, { type: 'Ddt', id, date: await dayInSeries(tools.tx, current.companyId, draft.documentDate) })
   const internalNote = body.internalNote?.trim() ? body.internalNote.trim() : null
   // B-W2b-19: the DDT keeps the language it is printed in and the mode of transport (Intrastat).
   const shipmentMode = (await tools.tx.shipment.findUnique({ where: { id: current.id }, select: { transportMode: true } }))?.transportMode ?? null
@@ -359,12 +354,13 @@ async function ensurePdf(files: FilesRuntime, caller: CommandCaller, ddtId: stri
     const row = (await readAnyDdt(client, ddtId))!
     const company = await client.company.findUnique({ where: { id: row.companyId }, select: { currency: true } })
     const currency = company?.currency ?? 'EUR'
+    const timeZone = await zoneOf(client, row.siteId)
     // The language it was issued in (B-W2b-19: Ddt.language); a DDT issued before W2b: a shipment's speaks its order's
     // language, one for another reason its party's (B-W2a-17).
     const kept = isDocumentLanguage(row.language) ? row.language : null
-    if (isShipmentDdt(row)) return { ddt: row, document: ddtDocument(issuedOf(row), kept ?? (await languageOf(client, row.shipment.salesOrderId)), currency) }
+    if (isShipmentDdt(row)) return { ddt: row, document: ddtDocument(issuedOf(row), kept ?? (await languageOf(client, row.shipment.salesOrderId)), currency, { timeZone, startAt: startForPaper(row) }) }
     if (!isSourceDdt(row)) throw new InvalidStateError('This DDT names neither a shipment nor a source record.')
-    return { ddt: row, document: sourceDdtDocument(sourceIssuedOf(row), kept ?? (await sourceLanguageOf(client, row.partyId)), currency) }
+    return { ddt: row, document: sourceDdtDocument(sourceIssuedOf(row), kept ?? (await sourceLanguageOf(client, row.partyId)), currency, { timeZone }) }
   })
   try {
     const { file } = await storeDocumentPdf(files, caller, {

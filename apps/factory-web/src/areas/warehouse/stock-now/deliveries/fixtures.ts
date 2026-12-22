@@ -32,6 +32,7 @@ export const customerRow = (extra: Partial<FromCustomer> = {}): FromCustomer => 
   things: 1,
   first: [{ name: 'Their logo', kind: 'LABEL', colour: null, quantity: '2.0000', uom: 'ROLL', hides: null }],
   wantedBy: '2027-01-12',
+  saidAll: null,
   mayReceive: true,
   ...extra,
 })

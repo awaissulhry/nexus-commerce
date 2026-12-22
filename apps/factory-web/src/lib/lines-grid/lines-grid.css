@@ -250,7 +250,7 @@
 }
 .fw-lg-chiprow .fw-lg-chip.is-active,
 .fw-lg-chipsline.is-active {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
 .fw-lg-chipsmore {

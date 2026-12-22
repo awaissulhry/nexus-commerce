@@ -48,10 +48,11 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
     designer: isDesigner(session.permissions),
     offline: base.offline !== null,
     onOpenFile: actions.onOpenFile,
+    messages: feed.messages,
     onThread: () => void base.loadThread(),
   })
   const told = useMemo(() => withWords(shown, wall.wordsOf), [shown, wall.wordsOf])
-  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(wall.quickOf ? { quickOf: wall.quickOf } : {}), ...(wall.noteOf ? { noteOf: wall.noteOf } : {}) }
+  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(wall.moreOf ? { moreOf: wall.moreOf } : {}), ...(wall.noteOf ? { noteOf: wall.noteOf } : {}) }
   const overlays = (
     <>
       {reminder.dialog}

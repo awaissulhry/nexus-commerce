@@ -94,7 +94,11 @@
       "WAITS_YES": "waits for a yes",
       "NO_ORDER": "waits for the buyer"
     },
-    "moreRows": "More orders are open than one page shows. Type a supplier or a number to find one."
+    "moreRows": "More orders are open than one page shows. Type a supplier or a number to find one.",
+    "saidAll": "That is all, said on {day}",
+    "saidAllBy": "That is all, said {name} on {day}",
+    "nothingMore": "nothing more comes",
+    "moreComes": "More comes after all"
   },
   "pick": {
     "title": "What came?",
@@ -231,7 +235,9 @@
     "word": "A word more, if you want",
     "wordItalian": "In Italian, as they read it.",
     "wordEnglish": "In English, as they read it.",
-    "mayNot": "It goes on hold. Tell the buyer: they write to the supplier."
+    "mayNot": "It goes on hold. Tell the buyer: they write to the supplier.",
+    "photosCannot_one": "{count} photo cannot go to the supplier: this kind (HEIC) does not open here. It stays with us. Take it again here, or pick a JPEG.",
+    "photosCannot_other": "{count} photos cannot go to the supplier: this kind (HEIC) does not open here. They stay with us. Take them again here, or pick JPEGs."
   },
   "photo": {
     "add": "Add a photo",
@@ -311,7 +317,13 @@
     "place": "Goes to",
     "noLot": "This material is not kept by lot: a customer’s own material can not be told apart. Ask the production manager.",
     "done": "In stock for {customer}: {number}.",
-    "problem": "It could not be put in stock. Look at the numbers and the place and try again."
+    "problem": "It could not be put in stock. Look at the numbers and the place and try again.",
+    "thatIsAll": "That is all: nothing more comes for this order",
+    "sayAll": "That is all, go on",
+    "saidAll": "{customer} sends nothing more for order {number}. Nobody waits for it now.",
+    "doneAll": "In stock for {customer}: {number}. Nothing more comes for this order.",
+    "moreComes": "It is still to come for order {number}.",
+    "moreProblem": "It could not be changed. Look at the list and try again."
   },
   "uom": {
     "PCS": "pcs",
@@ -461,6 +473,7 @@
     "whyExample": "for example: two broke",
     "shade": "These hides are of another dye batch than the order has. Why is it right?",
     "onHold": "{quantity} more lie here on hold: nobody can give them out.",
+    "rolls": "{quantity} more lie in rolls with their own tags: the cutting table takes those, roll by roll.",
     "nobody": "No open work needs it.",
     "nobodyHint": "An order can take it once its work is printed and its list of materials names it.",
     "done": "{quantity} {thing} given to order {order}.",
@@ -471,7 +484,8 @@
       "there": "So much is not there.",
       "over": "It is more than order {order} needs. Ask a colleague who may give more.",
       "why": "Say in a word why the order gets more.",
-      "shade": "Say why another dye batch is right."
+      "shade": "Say why another dye batch is right.",
+      "rolls": "So much does not lie loose here: the rest is in rolls with their own tags."
     },
     "problem": {
       "NOT_ENOUGH": "Only {free} can go to this order now: the rest is held for other orders.",
@@ -484,7 +498,7 @@
       "OUT_OF_SHADE": "The colour of one of these hides is not right for the order. Say why it is right, or choose others.",
       "RESERVED_FOR_OTHER": "It is held for another order. Give less, or let that order go first.",
       "NOT_OPEN": "The work of this order is not open for material any more.",
-      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: a roll is given by its tag."
+      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: the cutting table takes those."
     }
   },
   "move": {
@@ -591,6 +605,7 @@
     "asked": "Count {number} waits for a second person. After their yes the difference goes back.",
     "isBack": "taken back",
     "cut": "cut already",
+    "partBack": "a part is back already",
     "taken": "was taken back",
     "signed": "the year is signed",
     "quality": "only Quality takes it off hold",
@@ -601,6 +616,7 @@
       "TAKEN_BACK": "It was taken back already.",
       "ITS_PAGE": "Its own page takes it back.",
       "CUT": "Something is cut from it already: it does not come back to the shelf.",
+      "PART_BACK": "A part of it is back on the shelf already. Bring back what is left under Picking & kits.",
       "SIGNED": "The inventory of the year is signed: its numbers stay.",
       "WAITS": "It is asked already. A second person says yes under Counts.",
       "QUALITY": "It put these goods on hold. Only Quality says they are good after all.",

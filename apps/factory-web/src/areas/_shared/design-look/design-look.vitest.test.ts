@@ -9,7 +9,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { DESIGNER_CONTACT_NS } from '../../../lib/designer-contact/model'
 import { isPdfFile } from '../../../lib/pdf/file-picture'
 import { inItsPlace, onlyReplaces } from './replaces'
-import { DesignLookWindow, lookHeldKey, type DesignLookModel } from './view/DesignLookWindow'
+import { DesignLookWindow, lookHeldKey, type DesignFile, type DesignLookModel } from './view/DesignLookWindow'
 
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
   WindowShell: ({ title, subtitle, act, children }: { title: string; subtitle: string; act: { words: string; held: string | null }; children: unknown }) => createElement('section', { 'data-held': act.held ?? '' }, createElement('h2', null, title), createElement('p', null, subtitle), children as never, createElement('button', null, act.words)),
@@ -21,17 +21,27 @@ const draw = (design: DesignLookModel['design'], replaces = false): string =>
     createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DESIGNER_CONTACT_NS]) }, createElement(DesignLookWindow, { model: { open: true, customer: 'Seed Racing', order: 'SEED-SO-0107', design, busy: false, problem: null, replaces }, onSend: vi.fn(), onClose: vi.fn(), onOpenFile: vi.fn() })),
   ).replaceAll('<!-- -->', '')
 
+const one = (file: Omit<DesignFile, 'id'>): DesignLookModel['design'] => ({ files: [{ id: file.name, ...file }] })
+
 describe('the look', () => {
   it('names the order and the file, so of several designs it is clear which one; a PDF shows its first page and says how many there are', () => {
-    const html = draw({ name: 'race-suits-mockup-2.pdf', src: 'data:image/png;base64,AAAA', pages: 3, seen: true })
+    const html = draw(one({ name: 'race-suits-mockup-2.pdf', src: 'data:image/png;base64,AAAA', pages: 3, seen: true }))
     expect(html).toContain('SEED-SO-0107 · race-suits-mockup-2.pdf')
     expect(html).toContain('src="data:image/png;base64,AAAA"')
     expect(html).toContain('Page 1 of 3')
     expect(html).toContain('data-held=""')
   })
+  it('an order of several designs goes in one question: every one is shown with its name, and none goes unseen', () => {
+    const files = ['suit-21.png', 'suit-7.png'].map((name) => ({ id: name, name, src: `data:${name}`, pages: null, seen: true }))
+    const html = draw({ files })
+    expect(html).toContain('SEED-SO-0107 · 2 designs')
+    expect(html).toContain('gets these 2 designs in one question')
+    for (const file of files) expect(html).toContain(`src="${file.src}"`)
+    expect(draw({ files: [files[0]!, { ...files[1]!, src: null, seen: false }] })).toContain('data-held="This file has no picture here. Open it first, then send it."')
+  })
   it('a file without a picture here is opened first; then it may go', () => {
-    expect(draw({ name: 'back.ai', src: null, pages: null, seen: false })).toContain('data-held="This file has no picture here. Open it first, then send it."')
-    expect(draw({ name: 'back.ai', src: null, pages: null, seen: true })).toContain('data-held=""')
+    expect(draw(one({ name: 'back.ai', src: null, pages: null, seen: false }))).toContain('data-held="This file has no picture here. Open it first, then send it."')
+    expect(draw(one({ name: 'back.ai', src: null, pages: null, seen: true }))).toContain('data-held=""')
   })
   it('no file, one still read and one that cannot be read: it does not go, and says why', () => {
     expect((['none', 'reading', 'failed'] as const).map(lookHeldKey)).toEqual(['look.none', 'look.reading', 'look.failed'])
@@ -40,7 +50,7 @@ describe('the look', () => {
 
 describe('a new design in the place of an old one', () => {
   it('is one yes in the same window: it says what happens, and asks no reason', () => {
-    const html = draw({ name: 'a.pdf', src: 'data:x', pages: 1, seen: true }, true)
+    const html = draw(one({ name: 'a.pdf', src: 'data:x', pages: 1, seen: true }), true)
     expect(html).toContain('Seed Racing did not answer the last design yet. This one takes its place.')
     expect(html).toContain('Send in its place')
     expect(html).not.toContain('textarea')

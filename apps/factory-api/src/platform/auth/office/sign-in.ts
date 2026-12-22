@@ -142,7 +142,7 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
   const rehash = check.needsRehash ? { passwordHash: await hashPassword(body.password) } : {}
 
   if (user.mustChangePassword) {
-    const resetToken = mintToken(tenant.id, user.id)
+    const resetToken = mintToken('office-reset', tenant.id, user.id)
     const resetHash = tokenHash(resetToken.value)
     const { result } = await auth.command(context, { name: 'auth.passwordChangeRequired', input: { email } }, async ({ tx, now: at, audit }) => {
       await claimSignIn(tx, { id: user.id, passwordHash }, proof, at, rehash)
@@ -177,7 +177,7 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
 /** Ends the session of the cookie, if it is live, and clears the cookies whatever it was. */
 export async function signOut(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply): Promise<{ status: 'signed_out' }> {
   assertCsrf(request)
-  const token = admitted(request, parseToken(sessionCookieOf(request)))
+  const token = admitted(request, parseToken(sessionCookieOf(request)), 'office-session', 'always')
   if (token) {
     const session = await auth.inTenant(token.tenantId, token.userId, (client) => liveSession(client, token, auth.clock.now()))
     if (session) {

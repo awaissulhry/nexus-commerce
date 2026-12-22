@@ -12,6 +12,8 @@ export const partView = output({
   on: z.boolean(),
   /** The company has records of this part. While nobody chose, this alone decides. */
   inUse: z.boolean(),
+  /** How much work of it is not finished yet; asked only where somebody switched it off. */
+  open: z.number().int().min(0),
   /** What somebody chose; null: nobody, or they took it back. */
   chosen: z.boolean().nullable(),
   /** 0: never chosen. Send it back with the next choice. */

@@ -1,7 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { basketTake, cellsOfPiece, takeInto, takeOutOf, type CartonParcel, type ScannedPiece } from '@nexus/factory-domain/shipping/cartons/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { readBundleScans, readOperationsOf } from '../../production/scans/store'
 import type { ShipmentHeader } from '../store'
 import { actorIdOf, changeContents, moveGarment, refused } from './garments'
 import { cartonLinesOf, cartonParcelsOf, readBench, type Bench } from './store'
@@ -33,11 +35,30 @@ async function changeBasket(tools: CommandTools, shipment: ShipmentHeader, parce
   })
 }
 
-/** The garments of a basket quality released: its own releases less what was taken back; all of them when the whole lot was released. */
+/**
+ * The garments of these baskets that the quality step did not find bad, by basket: a release of the whole lot counts the garments of every
+ * basket, also those of one that was sent back for rework or scrapped, and its card must not put them into a box. A basket the quality step
+ * has no report of keeps all of its garments (the lot was checked by its sample).
+ */
+export async function passedInLot(db: CommandTx, baskets: readonly { readonly bundleId: string; readonly workOrderId: string; readonly quantity: number }[]): Promise<Map<string, number>> {
+  const passed = new Map(baskets.map((basket) => [basket.bundleId, basket.quantity]))
+  if (baskets.length === 0) return passed
+  const operations = await readOperationsOf(db, baskets.map((basket) => basket.workOrderId))
+  const checks = new Set([...operations.values()].flat().flatMap((operation) => (operation.workCentreKind === 'INSPECTION' ? [operation.id] : [])))
+  if (checks.size === 0) return passed
+  for (const basket of baskets) {
+    for (const report of standingScans(await readBundleScans(db, basket.bundleId)).values()) {
+      if (checks.has(report.workOrderOperationId)) passed.set(basket.bundleId, Math.min(passed.get(basket.bundleId)!, report.goodQuantity))
+    }
+  }
+  return passed
+}
+
+/** The garments of a basket quality released: its own releases less what was taken back; with a release of the whole lot, those not found bad. */
 async function releasedOf(tx: CommandTx, piece: BasketPiece): Promise<number> {
   const releases = await tx.qualityRelease.findMany({ where: { workOrderSizeId: piece.cellId, OR: [{ bundleId: piece.bundleId }, { bundleId: null }] }, select: { bundleId: true, quantity: true, reversals: { select: { quantity: true } } } })
   const net = (own: boolean) => releases.filter((release) => (release.bundleId !== null) === own).reduce((sum, release) => sum + release.quantity - release.reversals.reduce((back, reversal) => back + reversal.quantity, 0), 0)
-  return net(false) > 0 ? piece.quantity : net(true)
+  return net(false) > 0 ? Math.max(net(true), (await passedInLot(tx, [piece])).get(piece.bundleId)!) : net(true)
 }
 
 export interface BasketPlan {

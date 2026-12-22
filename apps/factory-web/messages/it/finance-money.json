@@ -49,7 +49,8 @@
     "go_other": "Ho pagato queste {count}",
     "how": "Pagale nella tua banca. Poi dillo qui.",
     "label": "Le fatture scelte",
-    "words": "Parole della banca (può restare vuoto)"
+    "words": "Parole della banca (può restare vuoto)",
+    "whole": "Pagale intere. La nota di credito resta aperta."
   },
   "copy": {
     "account": "Conto",
@@ -189,8 +190,10 @@
     "no": {
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
+      "CREDIT_NOTE_WAITS": "una sua nota di credito non ha ancora il sì: approvala prima, o paga la fattura intera",
       "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",
       "HARD_LOCKED": "il mese è chiuso per sempre",
+      "IN_PAYMENT_LIST": "è nella lista dei pagamenti della settimana, già approvata: segnala lì come pagata",
       "NOT_APPROVED": "non ha ancora un sì",
       "NOT_FOUND": "non c’è più",
       "NOT_PAID": "non era pagata",
@@ -206,7 +209,12 @@
     "undone": "Sono di nuovo da pagare."
   },
   "row": {
-    "inList": "nella lista dei pagamenti della settimana",
+    "credit": "{whole} meno la nota di credito {number} ({amount})",
+    "creditPlain": "si toglie la nota di credito {number}",
+    "creditWaits": "la nota di credito {number} non ha ancora il sì",
+    "creditWaitsOf": "la nota di credito {number} ({amount}) non ha ancora il sì",
+    "inApprovedList": "nella lista dei pagamenti della settimana: aprila",
+    "inList": "nella bozza della lista della settimana (pagata qui, esce dalla lista)",
     "late": "in ritardo",
     "menu": "Altro sulla fattura {number}",
     "mine": "L’hai scritta tu",

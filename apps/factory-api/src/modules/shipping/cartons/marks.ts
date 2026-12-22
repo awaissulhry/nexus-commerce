@@ -4,6 +4,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { cartonMarks, DEFAULT_MARK_ROWS, type CartonMarks, type MarkAddress } from '@nexus/factory-domain/shipping/cartons/marks'
+import { countKnown } from '@nexus/factory-domain/shipping/cartons/rules'
 import { markValuesOf, netWeightKg, type MarkTemplate } from '@nexus/factory-domain/shipping/packaging/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -15,7 +16,7 @@ import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
 import { markLogoBytes } from './logos'
 import { boxSignInOf } from './sign-in'
-import { labelContentsOf, labelPrints, labelsDue, readBench, renumberCartons, type Bench } from './store'
+import { cartonLinesOf, labelContentsOf, labelPrints, labelsDue, numberedOf, readBench, renumberCartons, type Bench } from './store'
 import { shipmentMarkTemplate } from './template'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment } from '../shipments/orders-of'
@@ -75,7 +76,7 @@ const askedOf = (context: { readonly audience: string }, shipment: Pick<Shipment
 const address = (value: unknown): MarkAddress => (value && typeof value === 'object' ? (value as MarkAddress) : {})
 
 /** The marks of the cartons, read as `reader` (the caller in the office, the tenant's system for a floor device). */
-async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: Bench, cartons: Bench['parcels']): Promise<{ parcelId: string; marks: CartonMarks }[]> {
+async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: Bench, cartons: Bench['parcels'], more = false): Promise<{ parcelId: string; marks: CartonMarks }[]> {
   return reader.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })
     // B-OP-042 (order page N6, lines-derived; R-8: read as the office or the tenant's system, never as the floor): each carton
@@ -99,6 +100,8 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
     // A DRAFT's cartons take their place and the count when the marks are recorded; once PACKED their numbers are kept.
     const count = bench.parcels.length
     const draft = shipment.status === 'DRAFT'
+    // A box closed at the bench while pieces are left for another one says its own number only: the last box says how many there are.
+    const known = !more && countKnown(cartonLinesOf(bench), bench.parcels.map((parcel) => ({ ...numberedOf(parcel), hasContents: bench.contents.some((content) => content.parcelId === parcel.id) })), shipment.status)
     return cartons.map((parcel) => {
       const gross = parcel.grossWeightKg?.toFixed(4) ?? null
       const tare = types.find((type) => type.id === parcel.packagingTypeId)?.tareKg?.toFixed(4) ?? null
@@ -111,7 +114,7 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
         orderNumber: ordersIn(parcel.id).map((ref) => ref.number).join(', ') || (order?.number ?? ''),
         shipmentNumber: shipment.number,
         cartonNumber: draft ? parcel.seq : (parcel.cartonNumber ?? parcel.seq),
-        cartonCount: draft ? count : (parcel.cartonCount ?? count),
+        cartonCount: draft ? (known || parcel.cartonNumber === null ? count : null) : (parcel.cartonCount ?? count),
         contents: labelContentsOf(bench, parcel.id),
         grossWeightKg: gross,
         netWeightKg: netWeightKg(gross, tare),
@@ -154,7 +157,7 @@ async function recordMarks(
       if (current.status === 'SHIPPED') continue
       // In a DRAFT a box the office packed stays without a number: whatever its label shows and then changes clears its mark (./store).
       const number = parcel.cartonNumber === null && current.status !== 'DRAFT' ? { cartonNumber: parcel.seq, cartonCount: now.parcels.length } : {}
-      await tools.tx.parcel.update({ where: { id: entry.parcelId }, data: { ...number, marksPrintedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
+      await tools.tx.parcel.update({ where: { id: entry.parcelId }, data: { ...number, marksPrintedAt: tools.now, marksCount: entry.marks.box.count, version: { increment: 1 } }, select: { id: true } })
     }
     tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code })), jobs: jobs.map((job) => job.jobId) } })
     tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, status: current.status, change: 'parcels', partyId: shipment.partyId /* B-SA-004 */ } })
@@ -173,6 +176,8 @@ export interface PrintMarksBody {
   readonly parcelIds?: readonly string[] | undefined
   readonly printerId?: string | undefined
   readonly copies?: number | undefined
+  /** Another box follows although every piece on the shipment is in (a piece of the customer's package joins later): no count on the label. */
+  readonly more?: boolean | undefined
 }
 
 /** shipping.pack + print.labels: the cartons' marks as ZPL on a label printer of the shipment's site. */
@@ -194,7 +199,7 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
 
   const bench = await caller.withClient((client) => readBench(client, shipment.id))
   const cartons = chosenCartons(bench, body.parcelIds, askedOf(context, shipment))
-  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
+  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons, body.more)
   const problems = marked.flatMap((entry) => marksStockProblems(entry.marks, stock))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.slice(0, 1))
   const art = await logosOf(readerOf(caller, callers.system), shipment, marked)

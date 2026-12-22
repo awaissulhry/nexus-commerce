@@ -9,7 +9,7 @@ import { GIVE_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { shareGive, type GiveStock } from '@nexus/factory-domain/inventory/stock-now/give'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, parseDecimal, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
+import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { lockReservations, orderLinesOf, readKeyFacts } from '../reservations/store'
 import { issueInCommand } from '../issue/issue'
@@ -17,8 +17,7 @@ import { mayPick } from '../issue/picking'
 import { lockWorkOrderIssues, readAtWorkOrder, readItems, type Reader } from '../issue/store'
 import { siteFor, stockContextOf, type StockContext } from '../ledger/access'
 import { otherCustomersLotIds } from '../trace/wall'
-import { leftInBase, lengthUom } from '../rolls/facts'
-import { lyingAt, oldestFirst, type Lying } from './lying'
+import { inRollsOf, lyingAt, oldestFirst, type Lying } from './lying'
 
 /**
  * "GIVE TO AN ORDER…" in one press (inventory.issue over the site and the order's customer; office and a floor device at its own site): so
@@ -88,11 +87,15 @@ export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId
   return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given)
 }
 
-/** What of the usable lots lies in rolls with their own tags: a roll is given by its tag, never by a quantity. */
-async function inRolls(db: Reader, usable: readonly Lying[], baseUom: string): Promise<Decimal> {
-  const lots = [...new Set(usable.flatMap((part) => (part.balance.lotId ? [part.balance.lotId] : [])))]
-  const rolls = lots.length === 0 ? [] : await db.fabricRoll.findMany({ where: { lotId: { in: lots }, locationId: { not: null } }, select: { lengthLeft: true, uom: true } })
-  return rolls.reduce<Decimal>((sum, roll) => sum.plus(leftInBase(roll, lengthUom(baseUom))), ZERO)
+/**
+ * What lies here of a material for this work, on hold or not. Another customer's own lots are for none of it, so they are left out before
+ * anything is counted: neither how much of them lies here nor that they are on hold is said.
+ */
+async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
+  const all = await lyingAt(tx, siteId, material)
+  const others: Set<string>[] = []
+  for (const row of work) others.push(await otherCustomersLotIds(tx, row, all.map((entry) => entry.balance.lotId)))
+  return all.filter(({ balance: { lotId } }) => lotId === null || !others.every((lots) => lots.has(lotId)))
 }
 
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
@@ -105,7 +108,7 @@ async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, ite
   const lots = new Map<string | null, Decimal>()
   for (const part of usable) if (!others.has(part.balance.lotId ?? '')) lots.set(part.balance.lotId, (lots.get(part.balance.lotId) ?? ZERO).plus(part.balance.onHand))
   // What lies in rolls with their own tags is given roll by roll (../rolls keeps their length); here only the rest of the lot.
-  for (const roll of await tx.fabricRoll.findMany({ where: { lotId: { in: [...lots.keys()].filter((id): id is string => id !== null) }, locationId: { not: null } }, select: { lotId: true, lengthLeft: true, uom: true } })) lots.set(roll.lotId, lots.get(roll.lotId)!.minus(leftInBase(roll, lengthUom(baseUom))))
+  for (const [lotId, quantity] of await inRollsOf(tx, usable, baseUom)) if (lots.has(lotId)) lots.set(lotId, lots.get(lotId)!.minus(quantity))
   for (const row of held) if (row.lotId !== null && lots.has(row.lotId)) lots.set(row.lotId, lots.get(row.lotId)!.minus(openOf(row)))
   // What others reserved of any lot is kept back from the newest, so the oldest still goes first.
   let kept = held.filter((row) => row.lotId === null).reduce<Decimal>((sum, row) => sum.plus(openOf(row)), ZERO)
@@ -146,7 +149,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       if (!item) throw new NotFoundError('Material not found.')
       if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
       if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', message: 'Give a quantity.' }])
-      const lying = (await lyingAt(tx, site.id, { itemId: item.id, itemColourId })).filter((entry) => !entry.place.away)
+      const lying = (await lyingFor(tx, site.id, { itemId: item.id, itemColourId }, work)).filter((entry) => !entry.place.away)
       let part = 0
       let given = ZERO
       let over = ZERO
@@ -197,7 +200,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           if (!needs.gt(0) && !last) continue
           // What the work orders before this one got of this press is gone: read again what lies here.
           if (read !== moves.length) {
-            usable = usableOf(await lyingAt(tx, site.id, { itemId: item.id, itemColourId }))
+            usable = usableOf(await lyingFor(tx, site.id, { itemId: item.id, itemColourId }, work))
             read = moves.length
           }
           const taken = new Map<string, Decimal>()
@@ -222,7 +225,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
         if (left.gt(0)) {
           const there = asked!.minus(left)
           const onHold = lying.filter((entry) => entry.hold !== null).reduce<Decimal>((sum, entry) => sum.plus(entry.balance.onHand), ZERO)
-          const rolls = await inRolls(tx, usable, item.baseUom)
+          const rolls = [...(await inRollsOf(tx, usable, item.baseUom)).values()].reduce<Decimal>((sum, value) => sum.plus(value), ZERO)
           throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold), inRolls: quantityText(rolls) })
         }
       }

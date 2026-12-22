@@ -253,6 +253,14 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(block(label, 'pictogram')!.value).toBe('A')
   })
 
+  it('a size with the usual measures of a man, which nobody of the maker looked at: the label waits; a garment that is no PPE prints', () => {
+    const waiting = { ...VALUES, size: { ...VALUES.size!, waitsForALook: true } }
+    const label = renderLabel(TEMPLATE, waiting)
+    expect(paths(label.problems)).toEqual(['bodyMeasuresToCheck'])
+    expect(label.problems[0]!.message).toContain('the usual ones for men')
+    expect(paths(renderLabel(TEMPLATE, { ...waiting, size: { ...waiting.size, waitsForALook: false } }).problems)).toEqual([])
+  })
+
   it('wraps, dates and measures as printed', () => {
     expect(wrapText('Contiene parti non tessili di origine animale', 20)).toEqual(['Contiene parti non', 'tessili di origine', 'animale'])
     expect(wrapText('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10)).toEqual(['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ'])

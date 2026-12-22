@@ -31,6 +31,7 @@ import {
   personPhrase,
   responseRows,
   routingRows,
+  isMoved,
   rowHeld,
   solveTargets,
   TILES,
@@ -61,6 +62,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 export type CallDialog =
   | { kind: 'solve'; ids: readonly string[]; draft: SolveDraft; problem: Phrase | null }
   | { kind: 'cancel'; id: string; reason: string; problem: Phrase | null }
+  /** A person hurt: "I am here" is asked once, because the call is quiet after it. */
+  | { kind: 'here'; id: string }
   | { kind: 'job'; id: string; machines: Loaded<readonly StationMachine[]>; draft: JobDraft; problem: Phrase | null }
   | { kind: 'keys' }
 
@@ -125,15 +128,15 @@ export interface CallsActions {
  * times by kind beside it) and Who is called (type · group · members count, read here; "Edit who is called" in Floor rules & codes).
  * Response times per call, kind and line only: never a person's (Owner F2).
  */
-export function CallsView({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+export function CallsView({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; /** The phones that ring (../phones), under the calls. */ phones?: ReactNode }) {
   return (
     <WithMessages namespaces={CALLS_NAMESPACES}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} phones={phones} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; phones?: ReactNode }) {
   const t = useCallsT()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -200,6 +203,8 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
       <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
         <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
       </section>
+
+      {phones}
 
       <section aria-label={t('tiles.label')}>
         <MetricStrip
@@ -454,7 +459,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span>
-            <StatusPill status={data.status} lapsed={data.lapsed} />
+            <StatusPill status={data.status} lapsed={data.lapsed} moved={isMoved(data)} />
           </span>
           {data.waitingBooked && (
             <span>

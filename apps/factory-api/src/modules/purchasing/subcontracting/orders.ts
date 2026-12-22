@@ -63,6 +63,7 @@ import {
 import { orderDetailOf, orderSummaries, type OrderDetailView, type OrderSummaryView } from './views'
 // B-W2b-111: an order is not closed while goods back on it wait for their incoming inspection.
 import { openInspectionsOfOrder } from './held'
+import { unbookedOf } from '../subcontract-depth/balance'
 
 // B-W2b-176: the job's links and requests follow the order (../portal-jobs).
 import { settleJobInCommand } from '../portal-jobs/tasks'
@@ -1123,7 +1124,7 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, input:
 }
 
 /** purchasing.subcontract.manage: RECEIVED → CLOSED. */
-export async function closeOrder(caller: CommandCaller, orderId: string, input: { readonly version: number; readonly note?: string | null | undefined }, idempotencyKey?: string): Promise<{ order: OrderDetailView }> {
+export async function closeOrder(caller: CommandCaller, orderId: string, input: { readonly version: number; readonly note?: string | null | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<{ order: OrderDetailView }> {
   await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_MANAGE)
   const { result } = await command(
     caller,
@@ -1135,6 +1136,12 @@ export async function closeOrder(caller: CommandCaller, orderId: string, input: 
       // B-W2b-111 (held.ts): goods back still waiting for their incoming inspection keep the order open.
       const waiting = await openInspectionsOfOrder(tools.tx, orderId)
       if (waiting.length > 0) throw new InvalidStateError(`Goods back on this order wait for incoming inspection ${waiting.join(', ')}: decide or cancel it before the order is closed.`)
+      // What the workshop used and nobody booked: asked before the job is gone from every list; a person may go on with a reason.
+      const open = await unbookedOf(tools.tx, order)
+      if (open.length > 0) {
+        const words = `Nobody booked what the workshop used of ${open.slice(0, 3).map((line) => `${line.quantity} ${line.uom} of ${line.name}`).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}: book it under Material balance, or close anyway with a reason.`
+        await passChecks(tools, [{ code: 'USE_NOT_BOOKED', words, overridable: true }], input.override)
+      }
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'CLOSED', closedAt: tools.now }, select: { id: true } })
       tools.audit({ recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, ...(blankToNull(input.note) ? { reason: blankToNull(input.note)! } : {}), before: { status: 'RECEIVED' }, after: { status: 'CLOSED' } })
       tools.emit({ type: 'subcontract_order.closed', subject: orderId, companyId: order.companyId, siteId: order.siteId, payload: { subcontractOrderId: orderId, number: order.number, status: 'CLOSED' } })

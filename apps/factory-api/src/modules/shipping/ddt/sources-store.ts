@@ -1,3 +1,4 @@
+import { zoneOf } from './store'
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -395,6 +396,7 @@ export async function readSourceFacts(db: CommandTx, header: SourceHeader, compa
     cancelledDdts: ddts.cancelled,
     references,
     language: party.language,
+    timeZone: await zoneOf(db, header.siteId),
   }
 }
 

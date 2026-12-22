@@ -10,7 +10,7 @@ import { taskForScan, TASK_ROUTES } from '../routes'
 import { warehouseProblemOf } from '../mywork/warehouse/write'
 import { STEP_REFUSALS } from '../mywork/warehouse/view/InboxView'
 import { designScreen } from './fixtures'
-import { decimalsOf, fromOf, goesTo, moveBody, MOVE_REFUSALS, padOf, placeActOf, placeHeld, purposeOf, quarantineTaskOf, taskOfMove, undoLeftMs, undoOpen, type InHand, type MoveLast, type MoveScan } from './model'
+import { decimalsOf, fromOf, goesTo, moveBody, MOVE_REFUSALS, padOf, placeActOf, placeHeld, purposeOf, quarantineTaskOf, taskOfMove, undoKept, undoLeftMs, undoOpen, type InHand, type MoveLast, type MoveScan } from './model'
 
 /** SCR-177 Move & put away (B-W2b-308): the rules of the screen, the refusals' words, the scan router, the design cases. */
 
@@ -169,5 +169,15 @@ describe('SCR-177\'s design cases', () => {
     const ids = designScreen.cases.map((entry) => entry.id)
     expect(designScreen.screen).toBe('SCR-177')
     for (const id of ['scan-what', 'put-away', 'put-away-part', 'hide-whole', 'several-places', 'quarantine-task', 'moved', 'moved-saved', 'quarantined', 'refused-other-site', 'refused-blocked', 'refused-frozen', 'offline-hand', 'offline-blind', 'loading', 'error', 'notice-held', 'no-permission']) expect(ids).toContain(id)
+  })
+})
+
+describe('Undo of a move that waits on the device', () => {
+  const kept: MoveLast = { kind: 'moved', code: 'LOT-1', name: 'Lining', purpose: 'MOVE', quantity: '30', uom: 'M', from: 'A', to: 'B', ticks: 'saved', clientEventId: 'c-1', moveId: null, at: null }
+  it('only when nobody was asked: a try whose answer died may be at the office', () => {
+    expect(undoKept({ ...kept, unsent: true })).toBe(true)
+    expect(undoKept(kept)).toBe(false)
+    expect(undoKept({ ...kept, unsent: true, ticks: 'recorded' })).toBe(false)
+    expect(undoKept({ ...kept, unsent: true, kind: 'undone' })).toBe(false)
   })
 })

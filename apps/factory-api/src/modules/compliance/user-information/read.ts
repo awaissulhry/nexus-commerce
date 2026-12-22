@@ -18,6 +18,7 @@ import { packMarkets, recompose } from './generate'
 import { renderLeaflet } from './pdf'
 // B-W2b-288 (FU2:01): a generated leaflet reads GATE-PPE-TEXTS from the PPE consultant's yes per template.
 import { ppeGateFor } from '../ppe-texts/store'
+import { documentsInForce } from '../../product/compliance/read'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
 
 /**
@@ -78,7 +79,7 @@ const sectionView = (section: Section, names: Readonly<Record<string, string>>) 
   values: (section.values ?? []).map((value) => ({ field: value.field, value: value.value, source: { ...value.source }, sourceWords: sourceWords(value.source, names) })),
 })
 
-const packDocumentOf = (row: Pick<LeafletRow, 'id' | 'language' | 'revision' | 'status' | 'origin' | 'translationOfId' | 'translationStatus' | 'marketCode' | 'number'>): PackDocument => ({
+const packDocumentOf = (row: Pick<LeafletRow, 'id' | 'language' | 'revision' | 'status' | 'origin' | 'translationOfId' | 'translationStatus' | 'marketCode' | 'number'>, inForce: ReadonlySet<string>): PackDocument => ({
   id: row.id,
   language: row.language,
   revision: row.revision,
@@ -88,6 +89,7 @@ const packDocumentOf = (row: Pick<LeafletRow, 'id' | 'language' | 'revision' | '
   translationStatus: row.translationStatus,
   marketCode: row.marketCode,
   number: row.number,
+  hasFile: inForce.has(row.id),
 })
 
 // ── B-PR-37 (production plan §2, the brand wall outside Production) ─────────────────────────────────────────────────────
@@ -107,7 +109,8 @@ async function reachedBatches<R extends { readonly workOrderId: string | null }>
 /** The language packs of one style revision (PRD-351): per market of the company, its languages and their leaflets. */
 async function packsOf(db: Reader, styleId: string, companyId: string | null, revision: number) {
   const documents = await db.complianceDocument.findMany({ where: { styleId, kind: KIND, revision }, select: { id: true, language: true, revision: true, status: true, origin: true, translationOfId: true, translationStatus: true, marketCode: true, number: true } })
-  return languagePacks(await packMarkets(db, companyId), documents.map(packDocumentOf), companyId)
+  const inForce = await documentsInForce(db, documents.filter((entry) => entry.origin === 'SIGNED').map((entry) => entry.id))
+  return languagePacks(await packMarkets(db, companyId), documents.map((entry) => packDocumentOf(entry, inForce)), companyId)
 }
 
 /** One leaflet with its sections (and their sources), lists, languages, packs, versions by batch and what the caller may do. */
@@ -233,8 +236,9 @@ export async function leafletBatches(caller: CommandCaller, query: { readonly wo
     const batchNumber = order ? order.batchNumber : query.batchNumber!.trim()
     const documents = await db.complianceDocument.findMany({ where: { styleId: style.id, kind: KIND }, select: { id: true, language: true, revision: true, status: true, origin: true, translationOfId: true, translationStatus: true, marketCode: true, number: true } })
     const records = await reachedBatches(db, context, batchNumber ? await db.complianceDocumentBatch.findMany({ where: { styleId: style.id, batchNumber, documentId: { in: documents.map((entry) => entry.id) } }, select: { documentId: true, batchNumber: true, workOrderId: true, shipmentId: true } }) : []) // B-PR-37
+    const inForce = await documentsInForce(db, documents.filter((entry) => entry.origin === 'SIGNED').map((entry) => entry.id))
     const answer = batchNumber
-      ? batchLeaflets({ workOrder: order ? { id: order.id, number: order.number, batchNumber: order.batchNumber, styleId: order.styleId, revision: revision?.revision ?? null } : null, batchNumber, records, documents: documents.map(packDocumentOf) })
+      ? batchLeaflets({ workOrder: order ? { id: order.id, number: order.number, batchNumber: order.batchNumber, styleId: order.styleId, revision: revision?.revision ?? null } : null, batchNumber, records, documents: documents.map((entry) => packDocumentOf(entry, inForce)) })
       : { leaflets: [], drafts: [] }
     const shipmentIds = [...new Set(answer.leaflets.flatMap((entry) => entry.recorded?.shipmentIds ?? []))]
     const shipments = new Map((shipmentIds.length === 0 ? [] : await db.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { id: true, number: true } })).map((entry) => [entry.id, entry.number]))

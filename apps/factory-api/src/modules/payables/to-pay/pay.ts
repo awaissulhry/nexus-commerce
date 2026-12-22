@@ -7,6 +7,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { honourPeriodLocks } from '../../accounting/period-guard'
 import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
+import { putCreditsBack } from '../pay-with'
 import { dayOf, invoiceInCommand, officeInvoice, officeOf, RECORD } from '../store'
 import type { DetailView } from '../views'
 
@@ -46,9 +47,9 @@ async function each<Done extends { readonly status: InvoiceStatus; readonly vers
 }
 
 /** POST /payables/invoices/pay */
-export async function payMany(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
+export async function payMany(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly whole?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
   officeOf(caller)
-  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, periodLockOverride: input.periodLockOverride }, key)).invoice)
+  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, periodLockOverride: input.periodLockOverride }, key)).invoice)
   return { results: results.map(({ done, ...row }) => ({ ...row, paid: done })), paid: results.filter((row) => row.done).length, refused: results.filter((row) => !row.done).length }
 }
 
@@ -62,6 +63,7 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
     if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
     const paidOn = dayOf(invoice.paidOn)!
     await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(paidOn)} is not taken back`, path: 'body/items', record: { type: RECORD, id: item.id } }], input.periodLockOverride)
+    await putCreditsBack(tools, invoice, input.reason.trim())
     await tools.tx.supplierInvoice.update({ where: { id: item.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
     tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: item.id, companyId: invoice.companyId, reason: input.reason.trim(), before: { status: 'PAID', paidOn, paymentRef: invoice.paymentRef }, after: { status: 'APPROVED' } })
     tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: item.id, companyId: invoice.companyId, payload: { supplierInvoiceId: item.id, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })

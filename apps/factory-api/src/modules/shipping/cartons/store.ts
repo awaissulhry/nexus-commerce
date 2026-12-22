@@ -46,6 +46,7 @@ const PARCEL_SELECT = {
   cartonNumber: true,
   cartonCount: true,
   marksPrintedAt: true,
+  marksCount: true,
 } as const satisfies Prisma.ParcelSelect
 
 const CONTENT_SELECT = { id: true, parcelId: true, shipmentLineId: true, size: true, quantity: true } as const satisfies Prisma.ParcelLineSelect
@@ -64,8 +65,28 @@ export interface Bench {
   readonly contents: BenchContent[]
 }
 
-/** A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as read now. */
+/** How often a bench is read again when somebody else's write landed in the middle of it. */
+const READ_TURNS = 4
+
+/**
+ * A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as they stood at ONE moment. They are three questions
+ * to the database, and outside a command a scan of a colleague may land between two of them: a content whose line is not in the answer. Every
+ * write of a shipment raises its version, so the same version before and after says that nothing came between.
+ */
 export async function readBench(db: CommandTx, shipmentId: string): Promise<Bench> {
+  const versionOf = async () => (await db.shipment.findUnique({ where: { id: shipmentId }, select: { version: true } }))?.version ?? null
+  let before = await versionOf()
+  for (let turn = 1; ; turn += 1) {
+    const bench = await readParts(db, shipmentId)
+    const after = await versionOf()
+    if (after === before) return bench
+    // Still moving after the last turn: what fits together is answered, the page reads again on the live change.
+    if (turn === READ_TURNS) return { ...bench, contents: bench.contents.filter((content) => bench.lines.some((line) => line.id === content.shipmentLineId)) }
+    before = after
+  }
+}
+
+async function readParts(db: CommandTx, shipmentId: string): Promise<Bench> {
   // One query after another: a transaction's client has one connection.
   const lines = await db.shipmentLine.findMany({ where: { shipmentId }, select: LINE_SELECT, orderBy: { id: 'asc' } })
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
@@ -105,7 +126,7 @@ export const cartonLinesOf = (bench: Bench): CartonLine[] =>
 export const cartonParcelsOf = (bench: Bench): CartonParcel[] =>
   bench.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, closed: parcel.cartonNumber !== null, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null }))
 
-export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null })
+export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount })
 
 /** What is in a box for its label: the garments placed in it, scanned at the bench or not (a closed box's are all scanned). */
 export function labelContentsOf(bench: Bench, parcelId: string): (MarkContent & { readonly lineId: string; readonly salesOrderLineId: string })[] {
@@ -130,13 +151,13 @@ export const labelsDue = (bench: Bench, asked: { readonly status: string; readon
   bench.parcels.filter((parcel) => labelPrints(bench, parcel, asked) && !labelCurrent(numberedOf(parcel), bench.parcels.length))
 
 /**
- * Inside a command that changes something the label of a box WITHOUT a number shows (its contents, its place, the count, the ship-to,
- * …): a label printed of it in the DRAFT is due again. `parcelIds`: only these boxes (none given: all of the shipment). A numbered box
- * is not touched: its own rules say when it is due.
+ * Inside a command that changes something the label of a box WITHOUT a number shows (its contents, its place, the count): a label
+ * printed of it in the DRAFT is due again. `parcelIds`: only these boxes (none given: all of the shipment). A numbered box is not
+ * touched: its own rules say when it is due. What moves outside the box (the ship-to, the sender, the customer's label) makes the
+ * labels of closed boxes due too: ../mark-values/store.ts movedLabelsDue.
  */
-export async function draftLabelsDue(tx: CommandTx, where: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[] } | { readonly drafts: Prisma.ShipmentWhereInput }): Promise<void> {
-  const boxes: Prisma.ParcelWhereInput =
-    'drafts' in where ? { shipment: { ...where.drafts, status: 'DRAFT' } } : { shipmentId: where.shipmentId, ...(where.parcelIds ? { id: { in: where.parcelIds.filter((id) => id !== null) } } : {}) }
+export async function draftLabelsDue(tx: CommandTx, where: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[] }): Promise<void> {
+  const boxes: Prisma.ParcelWhereInput = { shipmentId: where.shipmentId, ...(where.parcelIds ? { id: { in: where.parcelIds.filter((id) => id !== null) } } : {}) }
   await tx.parcel.updateMany({ where: { ...boxes, cartonNumber: null, marksPrintedAt: { not: null } }, data: { marksPrintedAt: null, version: { increment: 1 } } })
 }
 
@@ -225,13 +246,13 @@ export async function holdInForce(db: CommandTx, shipmentId: string): Promise<{ 
 
 /**
  * Inside a command on the shipment: the closed cartons whose "n of N" no longer fits (a carton added or removed) take
- * their place and the new count; their marks are to be printed again.
+ * their place and the new count; marks that say another number or another count are to be printed again.
  */
 export async function renumberCartons(tools: Pick<CommandTools, 'tx'>, shipmentId: string): Promise<string[]> {
   const parcels = await tools.tx.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
   const moves = renumbered(parcels.map(numberedOf))
   for (const move of moves) {
-    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, ...(move.labelStays ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
   }
   return moves.map((move) => move.id)
 }
@@ -315,6 +336,13 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
   // marksPrintedAt goes when a label is out of date; its print job stays, and the PDF's audit row (pdfPrinted).
   const unprinted = bench.parcels.filter((parcel) => parcel.marksPrintedAt === null).map((parcel) => parcel.id)
   const printedBefore = new Set(unprinted.length === 0 ? [] : (await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: unprinted }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true } })).map((job) => job.recordId))
+  // The job that prints the label that is good now: made with it or after it (a reprint). A PDF has none.
+  const printed = bench.parcels.filter((parcel) => parcel.marksPrintedAt !== null)
+  const jobs = printed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: printed.map((parcel) => parcel.id) }, labelKind: 'CARTON' }, select: { id: true, recordId: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const jobOf = (parcel: BenchParcel) => {
+    const job = parcel.marksPrintedAt === null ? undefined : jobs.find((entry) => entry.recordId === parcel.id && entry.createdAt >= parcel.marksPrintedAt!)
+    return job ? { id: job.id, status: job.status, at: toUtcIso(job.createdAt) } : null
+  }
   const nameOf = (line: CartonLine) => bench.lines.find((entry) => entry.id === line.id)!
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, companyId: shipment.companyId, siteId: shipment.siteId },
@@ -339,6 +367,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
         marksPrintedAt: parcel.marksPrintedAt ? toUtcIso(parcel.marksPrintedAt) : null,
         marksCurrent: marksCurrent(numberedOf(parcel), count),
         marksPrintedBefore: parcel.marksPrintedAt !== null || printedBefore.has(parcel.id) || pdfPrinted.has(parcel.id),
+        marksJob: jobOf(parcel),
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,

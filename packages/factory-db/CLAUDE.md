@@ -18,9 +18,20 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   arrive in one tick into one statement. It stands on inner fields of Prisma 7.10: a new Prisma version refuses to start until its engine
   was read again and `REVIEWED_PRISMA_VERSION` moved. `shared-engine.pg.vitest.test.ts` is the proof (51 scopes at once on 8
   connections, failures in the middle, every statement on the wire checked); change nothing here without it.
-- Work in one scope that calls `withScope` for another one inside its callback works, but is not wanted in new code: it holds a
-  connection of the pool in each scope at once when the outer work is a transaction. Read what the other scope knows first, then
-  open yours.
+- Connections: the pool's are few and all scopes share them. Inside an open transaction (`command`'s work, `$transaction`) never ask for
+  a second one: no `withScope`/`withClient` for another scope, no `client` where `tx` is meant. Read before the transaction, or on
+  its `tx`. Where a read must happen inside, in another scope and under the transaction's locks (the floor may not see the rows itself), say
+  `besideTransaction(() => …)`: it runs on the inner lane, 3 connections of their own whose work waits for nobody. It is right only when all three
+  hold: a read, that the transaction's own role may not do, and that must see the state under its locks. The database refuses a write there and
+  ends a statement after 5 s; a transaction on the lane opens nothing further.
+  Without it, and for a third connection from the lane, the call is refused (`inside_transaction`) while building and testing; on a live server it goes
+  on the inner lane as well and is reported with its place (`insideTransaction: 'report'`). No place on the lane in time (`no_connection`) and a
+  statement past its limit are answered 503 "busy, try again" by the API. `query_timeout` is refused for the pool; session advisory locks
+  are refused by db-kit's guard.
+- The same tick: Prisma starts everything one client was asked in a tick together, in the context of whoever asked first. `ownContexts` runs each part in
+  the context of its own requests and joins nothing inside a transaction with anything outside it, so one request never decides for another.
+- The engine's life: when Prisma's query compiler panics, the engine is retired, not stopped: what runs on it goes on to its end, new
+  calls get a new engine, and it is reported. `shared-fate.pg.vitest.test.ts` holds this, the lanes and the plan cache (4,000 plans, about 13 KB each).
 - A client is chosen by the role and the settings the walls read (tenant; site; party), never by the actor: the actor is
   required in every office, floor and partner scope but is not a database setting, and every actor of a tenant, site or party
   shares one client. `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on
@@ -891,6 +902,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
    `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
    not removed; no earlier function redefined),
+   `…_phone_alarm_guards` (the alarm on a phone that sleeps, after its generated `…_phone_alarm_schema`: PhoneAlarm, CallAlarm, CallRing;
+   a phone's push address and sealed keys stand there only while its alarm is on, and only for the one person of a phone of their own;
+   none of the three is deleted; no earlier function is made again),
    `…_shipping_take_back_guards` (a wrong shipment taken back on a later day, no schema folder of its own: it redefines
    `factory_shipment_carriers_check` from `…_order_page_guards`: a shipment leaves a day's sheet the app closed by itself, only in the
    move SHIPPED back to PACKED with SHIP_UNDO; a sheet a person closed keeps it),
@@ -918,14 +932,32 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
+   `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
+   or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
+   UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
+   `factory_message_erasure_check`, whole, with a branch for a worker's own message),
+   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
+   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
+   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …'),
+   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
+   printed before it get the count they said, past the guards: the rows of boxes that left are shut; empty, or 1 to 9999),
    `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
    record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_incident_from_call_guards` (after its generated schema: the report made of a call for a hurt person, and the call's health erased once after its term),
+   `…_hurt_call_erased_whole_guards` (redefines its `factory_help_call_erase_guard`: whole, only after the term of the rule in force),
+   `…_hurt_call_people_guards` (after its generated enum value; redefines `factory_protected_view_check` (HURT_CALL) and `factory_help_call_erase_guard` (every
+   call of an accident stays with the report of the last); a closed refused call for a hurt person goes after the same term, through NEW
+   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete),
    `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
-   `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
-   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so)):
+   `…_order_and_price_rules_together_guards` (after all of them: the four functions two of them both redefined, each with the rules of
+   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
+   `…_rules_together_again_guards` (a folder that ran is never changed: the deposit's function once more, whole, with the newer rule of
+   `…_deposit_right_part_stays_guards`),
+   `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
+   department and no station, so a call for help never names the table they stood at before)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
@@ -933,9 +965,6 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    too but goes the other way: keep it IN `prisma/migrations`, under a timestamp before its schema folder, while
    `npm run migration` runs (the generated index needs the extension). A guards folder with no schema folder of its own (…_inventory_issue_work_order_guards) still gets a policy
    folder after it (the generator's output again): the policy folder is always the last migration.
-   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
-   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
-   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

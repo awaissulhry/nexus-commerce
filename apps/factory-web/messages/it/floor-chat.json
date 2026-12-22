@@ -98,39 +98,33 @@
     "fileHeld": "Il file non è ancora pronto.",
     "openFile": "Apri il file: {type}",
     "waitsOffice": "Aspetta l'ufficio",
-    "paperWaits": "Questo documento aspetta l'ufficio. Il cliente lo riceve dopo il controllo dell'ufficio."
+    "paperWaits": "Questo documento aspetta l'ufficio. Il cliente lo riceve dopo il controllo dell'ufficio.",
+    "speed": "Velocità {speed}×. Premi per {next}×"
   },
   "composer": {
     "box": "Scrivi un messaggio",
     "send": "Invia",
     "photo": "Invia una foto",
     "voice": "Registra un messaggio vocale",
-    "mention": "Menziona il designer o il capo squadra",
-    "noMention": "Nessuna menzione",
     "photoTitle": "Una foto per {chat}",
     "needsNetwork": "Serve la rete",
     "empty": "Scrivi prima qualcosa",
-    "waiting": "Niente rete: il messaggio è salvato qui e parte quando torna la rete.",
+    "waiting": "Niente rete: il messaggio aspetta qui e parte quando torna la rete.",
     "sent": "Inviato.",
-    "asked": {
-      "DESIGNER": "Inviato. Il designer è chiamato.",
-      "TEAM_LEADER": "Inviato. Il capo squadra è chiamato."
-    },
-    "askedAlready": "Inviato. La richiesta era già aperta.",
     "failed": "Non è partito. Riprova.",
     "busy": "Invio… attendi un momento.",
     "recording": "Registrazione…",
     "voiceDelete": "Ferma ed elimina la registrazione",
     "voiceSend": "Invia il messaggio vocale",
     "micFailed": "Non riesco a usare il microfono. Consentilo nel browser e riprova.",
-    "voiceOffline": "Niente rete: un messaggio vocale ha bisogno della rete.",
+    "voiceOffline": "Questo telefono non può tenerlo: un messaggio vocale ha bisogno della rete.",
     "boxShort": "Scrivi…",
-    "kindLabel": "Che cos'è",
     "file": "Invia un file",
     "fileOffline": "Niente rete: un file ha bisogno della rete.",
     "replyTo": "Risposta a {who}",
     "noReply": "Non rispondere a questo",
-    "closed": "L'ufficio ha chiuso questa chat. Puoi ancora leggerla."
+    "closed": "L'ufficio ha chiuso questa chat. Puoi ancora leggerla.",
+    "hand": "Chiedi aiuto"
   },
   "role": {
     "DESIGNER": "Designer",
@@ -149,7 +143,8 @@
     "CHAT_CLOSED_HERE": "L'ufficio ha chiuso questa chat.",
     "NAMES_OTHER_CUSTOMER": "Questo messaggio nomina un altro cliente. Togli l'altro nome, o chiedi all'ufficio.",
     "NO_MENTION_HERE": "Questa chat è con il cliente. Invialo senza la @.",
-    "NO_MENTION_TEAM": "La tua squadra legge già questa chat. Invialo senza la @."
+    "NO_MENTION_TEAM": "La tua squadra legge già questa chat. Invialo senza la @.",
+    "GONE_FROM_PHONE": "La foto o il messaggio vocale non è più su questo telefono. Mandalo di nuovo."
   },
   "team": {
     "sub": "La tua squadra e l'ufficio"
@@ -166,8 +161,24 @@
     "TEXT": "Testo"
   },
   "kind": {
-    "MESSAGE": "Messaggio",
     "UPDATE": "Aggiornamento",
     "QUESTION": "Domanda"
+  },
+  "answer": {
+    "label": "Rispondi con un tocco",
+    "ok": "OK",
+    "later": "Dopo",
+    "problem": "Problema",
+    "saidOK": "Hai detto OK.",
+    "saidLATER": "Hai detto dopo.",
+    "undo": "Annulla",
+    "failed": "Non è andato. Riprova."
+  },
+  "del": {
+    "ask": "Eliminare il tuo messaggio per tutti?",
+    "yes": "Elimina",
+    "no": "Tienilo",
+    "done": "Il tuo messaggio è eliminato.",
+    "failed": "Non è stato eliminato. Riprova."
   }
 }

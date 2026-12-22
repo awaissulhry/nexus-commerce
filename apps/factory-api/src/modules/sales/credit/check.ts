@@ -335,6 +335,16 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
   return held.length === 0 ? null : { asked: held.every((entry) => entry.asked), words: held.map((entry) => entry.words).join(' ') }
 }
 
+/** Inside a command that ends the record (a shipment cancelled): the yes that was asked for it is asked no more. Answers how many were withdrawn. */
+export async function withdrawCreditAsk(tools: CommandTools, input: Pick<GateInput, 'step' | 'recordType' | 'recordId' | 'partyIds'>, words: string): Promise<number> {
+  let count = 0
+  for (const partyId of [...new Set(input.partyIds)].sort()) {
+    const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+    if (last?.held && last.pendingTaskId) count += await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: actorOf(tools), words })
+  }
+  return count
+}
+
 const KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/
 
 /**

@@ -1,7 +1,10 @@
 'use client'
 
-import { BellRing, ShieldAlert, Smartphone, Megaphone } from 'lucide-react'
+import { useState } from 'react'
+import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { placeFor, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
+import { deptOf } from '../../basket/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
@@ -9,26 +12,50 @@ import type { DeviceHurt } from '../use-device-hurt'
 import { ClosedHurt } from './ClosedHurt'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
+import { WhereAreYou } from './WhereAreYou'
 import '../calls.css'
 
 /**
  * A person is hurt where nobody is signed in (the sign-in page, a tablet's clock): the red button and the number, and after the press how
- * the call stands. It names nobody: neither who called nor who comes.
+ * each call stands: who comes (counted, never named), where they read that the person is (asked when nobody knows it, and put right with one tap),
+ * and "By mistake" in its first minutes, asked once because it ends a call that somebody may be coming to. Nobody knows who presses next, so
+ * an open call never hides the button for another person. `below`: the notice of somebody else's call stands above it, whose
+ * "I am coming" is the one big button; this one is small, under a line of its own, so that no thumb takes it for it.
  */
-export function DeviceHurtCard({ hurt, number }: { readonly hurt: DeviceHurt; readonly number: string }) {
+export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, below = false }: { readonly hurt: DeviceHurt; readonly number: string; readonly locale?: string; readonly online?: boolean; readonly below?: boolean }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const th = useT('floor-help')
-  const call = hurt.state?.call ?? null
+  /** What a card of a call asks now: where they are instead, or whether it was a mistake. */
+  const [asks, setAsks] = useState<{ readonly callId: string; readonly what: 'place' | 'mistake' } | null>(null)
+  const asked = (callId: string, what: 'place' | 'mistake') => asks?.callId === callId && asks.what === what
+  const calls = hurt.state?.calls ?? []
   const closed = hurt.state?.closed ?? null
   if (hurt.unsent !== null) return <NotSentYet number={number} ticks={hurt.unsent} />
-  if (closed && !call) return <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
+  if (closed && calls.length === 0) return <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
+  const departments = (hurt.state?.departments ?? []).flatMap((look) => deptOf(look, locale) ?? [])
+  const named = (hurt.state?.departments ?? []).map((look) => ({ name: look.name, shortName: look.shortName ?? look.name, nameI18n: look.nameI18n ?? null }))
+  // In the first minute a second tap is the same person's.
+  const another = calls.some((call) => call.minutes > 0 || call.comers.length > 0)
+  if (below && calls.length === 0 && !hurt.failed) {
+    return (
+      <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>
+        <FloorButton size="md" variant="secondary" icon={<ShieldAlert />} onClick={hurt.press}>
+          {th('hurt')}
+        </FloorButton>
+      </section>
+    )
+  }
   return (
     <section className="fw-calls" aria-label={th('hurt')} aria-live="assertive">
       {hurt.failed ? <NotSentYet number={number} ticks="refused" /> : null}
-      {call ? (
-        <>
-          <p className="fw-call-who">{fw('alone.called')}</p>
+      {/* First, whatever stands under it. */}
+      <NumberLine number={number} />
+      {calls.map((call) => (
+        <article key={call.id} className="fw-call-alone">
+          <p className="fw-call-who">
+            {fw('alone.called')} {call.minutes > 0 ? t('since', { count: call.minutes }) : null}
+          </p>
           {call.comers.length > 0 ? (
             call.comers.map((comer, index) => (
               <TaskLine key={index} tone={comer.here ? 'success' : 'info'} icon={<Smartphone />}>
@@ -40,12 +67,68 @@ export function DeviceHurtCard({ hurt, number }: { readonly hurt: DeviceHurt; re
               {fw(call.heard ? 'heard.sentFloor' : 'heard.nobody')}
             </TaskLine>
           )}
-        </>
-      ) : null}
-      <FloorButton size="lg" variant="danger" block icon={call ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
-        {call ? t('callAgain') : th('hurt')}
+          {call.place ? (
+            <TaskLine tone="success" icon={<MapPinCheck />}>
+              {/* Kept in the company's language: here in the one this page speaks. */}
+              {t('alone.place', { name: placeFor(call.place, named, readerLocaleOf(locale, 'it')) })}
+            </TaskLine>
+          ) : null}
+          {call.place && call.changesPlace && !asked(call.id, 'place') ? (
+            <FloorButton size="md" variant="secondary" block icon={<MapPin />} onClick={() => setAsks({ callId: call.id, what: 'place' })}>
+              {fw('alone.change')}
+            </FloorButton>
+          ) : null}
+          {call.asksPlace || (call.changesPlace && asked(call.id, 'place')) ? (
+            <WhereAreYou
+              departments={departments}
+              placing={hurt.telling?.callId === call.id ? hurt.telling.state : null}
+              online={online}
+              // The question stays until the place went: a wrong one is never left there without a word.
+              send={(action) => void hurt.place(call.id, action.departmentId).then((went) => (went ? setAsks(null) : undefined))}
+              t={th}
+            />
+          ) : null}
+          {call.mistake && asked(call.id, 'mistake') ? (
+            <>
+              <p className="fw-call-state" role="alert">
+                {fw('alone.askMistake')}
+              </p>
+              {hurt.telling?.callId === call.id && hurt.telling.state === 'failed' ? (
+                <TaskLine tone="danger" icon={<CircleAlert />} alert>
+                  {fw('failed')}
+                </TaskLine>
+              ) : null}
+              <FloorButton size="lg" variant="primary" block icon={<X />} onClick={() => setAsks(null)}>
+                {fw('alone.noMistake')}
+              </FloorButton>
+              <FloorButton
+                size="lg"
+                variant="secondary"
+                block
+                icon={<Undo2 />}
+                onClick={() => {
+                  void hurt.mistake(call.id).then((went) => (went ? setAsks(null) : undefined))
+                }}
+              >
+                {fw('alone.yesMistake')}
+              </FloorButton>
+            </>
+          ) : call.mistake ? (
+            <FloorButton size="md" variant="secondary" block icon={<Undo2 />} onClick={() => setAsks({ callId: call.id, what: 'mistake' })}>
+              {fw('alone.mistake')}
+            </FloorButton>
+          ) : null}
+        </article>
+      ))}
+      <FloorButton size="lg" variant="danger" block icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
+        {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
-      <NumberLine number={number} />
+      {another ? (
+        <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
+          {fw('alone.another')}
+        </FloorButton>
+      ) : null}
+      {another && hurt.rests ? <p className="fw-call-state">{fw('alone.rests')}</p> : null}
     </section>
   )
 }

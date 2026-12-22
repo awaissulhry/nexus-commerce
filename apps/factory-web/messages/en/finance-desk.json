@@ -156,7 +156,8 @@
     "press": "On its way · {count}",
     "refused": "The tax office said no · {count}",
     "said": "They say: I paid · {count}",
-    "unsent": "Has its number, the mail did not go · {count}"
+    "unsent": "Has its number, the mail did not go · {count}",
+    "notSent": "Not at the tax office yet · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -175,7 +176,7 @@
     "money": "Money came in…",
     "never": "never reminded",
     "none": "No reminder is ready for this invoice.",
-    "open": "{amount} open",
+    "open": "{amount} late",
     "ready": "The reminder is ready. You may change its words.",
     "reminded_one": "reminded {day}",
     "reminded_other": "reminded {count} times, last {day}",
@@ -194,9 +195,13 @@
       "STOP_PAYMENT_PROCESSING": "Reminders are stopped: a payment is on its way.",
       "STOP_PROMISE_TO_PAY": "Reminders are stopped: they promised a day.",
       "SWITCHED_OFF": "Reminders are switched off.",
-      "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet."
+      "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet.",
+      "SAID_PAID": "They say they paid. Look for the money and answer them.",
+      "SENT_TODAY": "A reminder went today already. One a day is enough."
     },
-    "write": "Write a reminder"
+    "write": "Write a reminder",
+    "notDue": "{amount} more is not due yet. The reminder does not ask for it.",
+    "off": "Reminders are off. This one goes only because you send it."
   },
   "mail": {
     "noMailbox": "No mailbox is connected yet. The invoice gets its number, and here you copy the link, download it or use WhatsApp.",
@@ -291,6 +296,8 @@
   "side": {
     "back": "Back to the list",
     "credit": "Credit note for {customer}",
+    "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",
+    "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
     "invoice": "Invoice for {customer}",
@@ -351,16 +358,46 @@
   "why": {
     "ALREADY": "Somebody did it already.",
     "CHANGED": "It changed after you pressed. Look at it again.",
+    "DATABASE_RULE": "A rule of the factory stops it. Look at it again.",
+    "FAILED": "It could not be done, and nothing went out. Press again.",
     "FINAL": "It went or was closed already.",
     "GONE": "It is not there any more.",
+    "INTERNAL_ERROR": "Something broke on our side, and nothing went out. Press again.",
+    "NOTHING_LATE": "Nothing is late here yet.",
+    "NOTHING_OPEN": "It is paid.",
     "NOT_PREPARED": "Somebody said yes to it already.",
+    "NOT_READY": "The factory is busy. Press again in a moment.",
     "NO_CONTACT": "The customer has no person with an e-mail address.",
     "NO_MAILBOX": "No mailbox is connected yet.",
     "NO_RIGHT": "The person who pressed may not do this any more.",
+    "NO_TIME": "There was no time for this one. Press again.",
+    "OPEN_AT_LEVEL": "A reminder for this customer waits already. Look at it first.",
     "PRESSED_ALREADY": "Somebody pressed on it just now: it is on its way.",
     "PRICE_TO_FOLLOW": "A line has no price yet.",
+    "SEEN_CHANGED": "The sum changed since you looked. Look at it again.",
+    "SENT_TODAY": "A reminder went today already. One a day is enough.",
     "SOFT_LOCKED": "The month is closed. Open the draft and say why it goes in.",
     "SWITCHED_OFF": "Reminders are switched off.",
     "VERSION": "Somebody changed it just now. Look at it again."
+  },
+  "notSent": {
+    "why": {
+      "NO_LINK": "Your bookkeeper sends it to the tax office",
+      "NOT_ASKED": "Nobody sent it to the tax office",
+      "NOT_SENT": "The tax office did not get it"
+    },
+    "byHand": "There is no connection to the tax office. Give your bookkeeper the file. When it is sent, say so here.",
+    "goes": "The invoice has its number. The file must be there by this day.",
+    "adviser": "The day comes from Finance settings, Tax office. Your adviser confirms it.",
+    "go": "Send it now",
+    "file": "The file",
+    "noFile": "The file is still being made. Try again in a moment.",
+    "done": "It is sent",
+    "all_one": "It is sent",
+    "all_other": "All {count} are sent",
+    "elsewhere": "It went another way",
+    "ask": "Finance says when it is sent.",
+    "said_one": "{number} is sent.",
+    "said_other": "{count} invoices are sent."
   }
 }

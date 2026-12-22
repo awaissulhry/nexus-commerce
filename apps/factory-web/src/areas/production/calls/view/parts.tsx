@@ -53,10 +53,10 @@ export function KindLabel({ kind }: { kind: CallKind }) {
   )
 }
 
-/** `lapsed`: nobody had closed the call of a hurt person; it gave way to their next one. */
-export function StatusPill({ status, lapsed = false }: { status: CallStatus; lapsed?: boolean | undefined }) {
+/** `lapsed`: nobody had closed the call of a hurt person; it gave way to their next one. `moved`: they called again from another place. */
+export function StatusPill({ status, lapsed = false, moved = false }: { status: CallStatus; lapsed?: boolean | undefined; moved?: boolean | undefined }) {
   const t = useCallsT()
-  return <Pill tone={lapsed ? 'warning' : STATUS_TONE[status]}>{t(lapsed ? 'status.LAPSED' : `status.${status}`)}</Pill>
+  return <Pill tone={moved ? 'info' : lapsed ? 'warning' : STATUS_TONE[status]}>{t(moved ? 'status.MOVED' : lapsed ? 'status.LAPSED' : `status.${status}`)}</Pill>
 }
 
 /** "Waiting time not counted" (MES-148): the station's time books to an off-standard code while the call is open. */

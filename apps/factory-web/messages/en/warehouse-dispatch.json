@@ -260,7 +260,7 @@
       "parcels": "Parcels",
       "weight": "kg",
       "tracking": "Tracking",
-      "ddt": "DDT"
+      "ddt": "Delivery note"
     },
     "doneTitle": "The day {date} is closed:",
     "outcome": {
@@ -307,10 +307,10 @@
       "done": "Marked as left.",
       "notPacked": "Not packed yet.",
       "notOpen": "It has left or is cancelled.",
-      "collects": "The customer collects it: record who, the plate and the signed DDT in the shipment.",
-      "noDdt": "It has no DDT yet.",
+      "collects": "The customer collects it: record who, the plate and the signed delivery note in the shipment.",
+      "noDdt": "It has no delivery note yet.",
       "held": "It is on hold: release the hold first.",
-      "notReady": "Not ready to leave: check its DDT and labels in the shipment.",
+      "notReady": "Not ready to leave: check its delivery note and labels in the shipment.",
       "gone": "It is no longer there.",
       "failed": "It could not be sent: try again."
     },
@@ -391,7 +391,7 @@
     "unknownBody": "The shipment has no country to go to: complete its delivery address.",
     "papers": "Papers",
     "invoiceTitle": "Commercial invoice",
-    "invoiceWhat": "For customs: HS codes, origin, values, the EORI and the weights. The tax invoice is the SDI one.",
+    "invoiceWhat": "For customs: HS codes, origin, values, the EORI and the weights. The tax invoice is another paper.",
     "noInvoiceYet": "None made yet.",
     "makeInvoice": "Create commercial invoice",
     "makeInvoiceAgain": "Make a new version",
@@ -448,7 +448,7 @@
       "until": "({left})",
       "due": "(due)"
     },
-    "law": "Zero-rated export (art. 8 DPR 633/72): keep the proof that the goods left the EU.",
+    "law": "An export free of VAT: keep the proof that the goods left the EU.",
     "recordMrn": "Record MRN",
     "nameInvoice": "Name the invoice",
     "proveExit": "Proof of exit",
@@ -531,7 +531,8 @@
       "PRICE_GRAIN": "It shows values: it needs the price grain.",
       "FILES_GONE": "A paper is no longer available.",
       "CUSTOMS": "Someone changed the declaration meanwhile: it was read again.",
-      "OTHER_COUNTRY": "The export declaration of this country is made in its own system, by our agent there."
+      "OTHER_COUNTRY": "The export declaration of this country is made in its own system, by our agent there.",
+      "IN_PIECES": "Its pieces leave our warehouse one by one: each has its own customs papers."
     },
     "held": {
       "noRight": "Your role cannot make customs papers.",
@@ -599,7 +600,7 @@
       "invoiceNameTitle": "Name the invoice",
       "invoiceNameGo": "Name it",
       "invoiceNameBody": "The issued invoice of this export: the exit is proven against it.",
-      "invoiceOfShipment": "{number} ({type}, of this shipment's DDT)",
+      "invoiceOfShipment": "{number} ({type}, of this shipment's delivery note)",
       "invoiceOption": "{number} ({type})",
       "exitTitle": "Proof of exit",
       "exitGo": "Confirm the exit",

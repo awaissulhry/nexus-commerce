@@ -31,7 +31,10 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const invoice = await draftOfGoods(tools, goods, known)
     const checks = await draftChecks(tx, invoice)
     const party = await tx.party.findUniqueOrThrow({ where: { id: invoice.buyerPartyId }, select: { legalName: true, tradeName: true } })
-    const lineIds = [...new Set((await readLines(tx, invoice.id)).flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+    const lines = await readLines(tx, invoice.id)
+    const lineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+    // Issued by this very look: the deposit's invoices that go first.
+    const first = await tx.invoice.findMany({ where: { id: { in: lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])) }, issuedAt: tools.now }, select: { number: true, grossTotal: true }, orderBy: { number: 'asc' } })
     const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...(await tx.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((line) => line.orderId)])]
     const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
     const contacts = await invoiceContacts(tx, invoice.buyerPartyId)
@@ -49,6 +52,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       issueDate: checks.issueDate,
       dueDate: due,
       numberPreview: checks.numberPreview,
+      depositsFirst: first.map((row) => ({ number: row.number!, gross: asMoney('price', row.grossTotal) })),
       orders,
       problems: checks.problems.map((problem) => ({ code: problem.code, path: problem.path, message: problem.message })),
       ready: issueStops(checks.problems).stops.length === 0,

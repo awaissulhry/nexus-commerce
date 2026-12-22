@@ -87,6 +87,7 @@ import { PortalChatPanel } from './chat/PortalChatPanel'
 import { sameTarget, type ChatTarget } from '../../lib/chat-panel'
 import { chatKeyOf } from '../../lib/chat-panel/model'
 import { askJump } from '../../lib/chat-panel/search/jump-ask'
+import { beginText } from '../../lib/record-thread/partner/begun-text'
 import { PeopleFaces } from '../../lib/chat-panel/slots'
 import { chatPeopleHostOf } from '../../lib/chat-panel/profile'
 import { PortalThread } from './thread/PortalThread'
@@ -610,7 +611,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   // the conversation opens as its own page (the generic page `/open/<type>/<id>?view=conversation`, the account `/open/Party/<id>`) —
   // or, for a record whose own page docks it (an order from Documents), that page with its box focused (`askHref`).
   const ask = useCallback(
-    (record: { type: string; id: string; label?: string | null } | null) => {
+    (record: { type: string; id: string; label?: string | null } | null, begun?: { readonly text: string }) => {
+      if (begun?.text) beginText({ type: record?.type ?? 'Party', id: record?.id ?? me.party.id, text: begun.text })
       // owb-f1d: a page without a dock names its chat (`band.chat`, the order page): its "Ask a question" opens the top bar's panel there.
       if (record && band?.chat && band.chat.type === record.type && band.chat.id === record.id) {
         setChat(chatOpensAt(band.chat))

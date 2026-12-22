@@ -35,19 +35,28 @@ export interface AuthRateLimit {
 
 /** Per client address, on top of the app's global limit (A1 §3.10: rate limits on every public route). */
 export interface AuthRateLimits {
-  /** Sign-in: guessing across accounts from one address. */
+  /**
+   * Sign-in: tries for one e-mail from one network. The network as a whole: SIGN_IN_PEOPLE_OF_A_NETWORK times as many. The account itself
+   * locks after a few wrong passwords, wherever they come from (factory-domain auth/lockout).
+   */
   readonly signIn: AuthRateLimit
   /** Asking for a reset link (each one may mean an email). */
   readonly resetRequest: AuthRateLimit
   /** Using a link: accept an invitation, set a new password, preview. */
   readonly tokenUse: AuthRateLimit
-  /** Step-up and two-factor codes of a signed-in session. */
+  /** Step-up and two-factor codes: per signed-in person, over all their sessions. */
   readonly codes: AuthRateLimit
   /** Opening and answering a one-off link (platform/links): a token tried from one address. */
   readonly linkUse: AuthRateLimit
   /** Floor sign-in, switch and PIN change: per enrolled device (a plant's tablets may share one address). */
   readonly floorSignIn: AuthRateLimit
 }
+
+/**
+ * How many times `signIn` a network has as a whole: 12 × 10 = 120 a minute. A person with an authenticator asks twice (the password, then
+ * the code), so a house of sixty comes in within one minute.
+ */
+export const SIGN_IN_PEOPLE_OF_A_NETWORK = 12
 
 export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   signIn: { max: 10, timeWindowMs: 60_000 },

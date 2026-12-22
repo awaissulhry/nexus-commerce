@@ -1,4 +1,5 @@
 import { DOCUMENT_KINDS, documentLanguages, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { chosenRevision, documentFactsOf, DOCUMENT_SELECT, readDocumentFiles, REVISION_SELECT, type Reader } from './read'
 
 /**
@@ -21,14 +22,19 @@ export async function openPapersOf(client: Reader, styleIds: readonly string[]):
   const ids = [...styleIds]
   const revisions = await client.styleRevision.findMany({ where: { styleId: { in: ids } }, select: { ...REVISION_SELECT, styleId: true }, orderBy: { revision: 'asc' } })
   const chosen = new Map(ids.map((styleId) => [styleId, chosenRevision(revisions.filter((row) => row.styleId === styleId), undefined)]))
-  const labelIds = [...new Set([...chosen.values()].flatMap((row) => (row?.labelTemplateId ? [row.labelTemplateId] : [])))]
+  const labelOf = new Map<string, string>()
+  for (const [styleId, row] of chosen) {
+    const id = row?.labelTemplateId ?? (row ? (await ownLabelOf(client, styleId, row.id))?.id : null)
+    if (id) labelOf.set(styleId, id)
+  }
+  const labelIds = [...new Set(labelOf.values())]
   const labels = new Map((await client.labelTemplate.findMany({ where: { id: { in: labelIds } }, select: { id: true, languages: true } })).map((row) => [row.id, row.languages]))
   const documents = await client.complianceDocument.findMany({ where: { styleId: { in: ids }, origin: 'SIGNED' }, select: DOCUMENT_SELECT, orderBy: [{ kind: 'asc' }, { language: 'asc' }, { revision: 'desc' }] })
   const files = await readDocumentFiles(client, documents.map((row) => row.id))
   for (const styleId of ids) {
     const revision = chosen.get(styleId) ?? null
     const facts = documents.filter((row) => row.styleId === styleId).map((row) => documentFactsOf(row, files))
-    const expected = (revision?.labelTemplateId ? labels.get(revision.labelTemplateId) : null) ?? []
+    const expected = labels.get(labelOf.get(styleId) ?? '') ?? []
     for (const kind of DOCUMENT_KINDS) {
       const statuses = documentLanguages(kind, facts, expected).map((language) => documentStatus(kind, language, revision?.revision ?? null, facts))
       out.set(openPaperKey(styleId, kind), { none: !statuses.some((status) => status.state === 'CURRENT'), languages: statuses.filter((status) => status.state !== 'CURRENT').map((status) => status.language) })

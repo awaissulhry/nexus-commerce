@@ -1,7 +1,7 @@
 {
   "title": "Parti che usiamo",
   "of": "Parti che {name} usa",
-  "body": "Una parte spenta non compare nelle impostazioni e nelle regole. Non si cancella niente, e ogni pagina si apre ancora dal suo indirizzo.",
+  "body": "Una parte spenta non compare nelle impostazioni e nelle regole. La ricerca la trova ancora, e non si cancella niente.",
   "reading": "Leggo le parti…",
   "failed": "Non è stato possibile leggere le parti.",
   "retry": "Riprova",
@@ -13,13 +13,17 @@
     "off": "{name} l’ha spenta · {day}",
     "onPlain": "Accesa",
     "offPlain": "Spenta",
-    "stillHas": "i suoi dati restano"
+    "stillHas": "i suoi dati restano",
+    "open_one": "{count} lavoro è ancora aperto: la ricerca lo trova",
+    "open_other": "{count} lavori sono ancora aperti: la ricerca li trova"
   },
   "said": {
     "on": "«{part}» è accesa.",
     "off": "«{part}» è spenta.",
     "back": "«{part}» è come prima."
   },
+  "undo": "Annulla",
+  "saving": "Si sta salvando",
   "close": "Fatto",
   "wrong": {
     "changed": "Qualcun altro ha appena cambiato questa parte. La leggo di nuovo.",
