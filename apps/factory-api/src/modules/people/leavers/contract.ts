@@ -88,6 +88,11 @@ export const cancelLeavingContract = defineContract({
   response: { 200: output({ leaver: leaverOut }) },
 })
 
+/** The leader's phone: who left the team with baskets on their name, and how many. */
+export const freeBasketsContract = defineContract({
+  response: { 200: output({ people: z.array(output({ workerId: id(), name: z.string(), baskets: z.number().int() })) }) },
+})
+
 export const checkLeavingContract = defineContract({
   params: input({ caseId: id() }),
   response: { 200: output({ leaver: leaverOut, ticked: z.array(z.enum(LEAVER_STEP_KINDS)), floorSwitchedOff: z.number().int(), closed: z.boolean() }) },

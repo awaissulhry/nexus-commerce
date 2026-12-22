@@ -221,6 +221,8 @@ const insertOverridden = (role: RuntimeRole, code: string, sql: string, row: str
 // line of the same order that has none (testing/customer-page.ts leaves SEED-SO-0001's second line free); every other copy
 // is taken as it is.
 async function adjustCopy(model: string, copy: Record<string, unknown>): Promise<Record<string, unknown>> {
+  // A coming back starts not taken back (the seeded one was): the copy is one that stands.
+  if (model === 'EmployeePastStay') return { ...copy, takenBackAt: null, takenBackById: null }
   // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
   // unique key or a guard keeps once moves in the copy (its text recordType is suffixed, its year moved a million years).
   // An order belongs to ONE customer of its brand (BrandCustomerOrder's unique key): the copy links another order request of the

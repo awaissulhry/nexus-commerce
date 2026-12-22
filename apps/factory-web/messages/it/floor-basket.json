@@ -339,7 +339,10 @@
     "teamOrders_other": "{count} ordini",
     "teamPeople_one": "{count} persona",
     "teamPeople_other": "{count} persone",
-    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso."
+    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso.",
+    "freeTitle": "Cesti di chi è andato via",
+    "free_one": "{count} cesto di {name} è libero ora",
+    "free_other": "{count} cesti di {name} sono liberi ora"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",

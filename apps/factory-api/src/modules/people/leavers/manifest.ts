@@ -1,7 +1,8 @@
 import { defineManifest } from '../../../core/manifest'
 
 /**
- * Leaver steps (B-W2b-26; MES-214; design people.employees "Leavers in progress", "Start leaver steps"): office only;
+ * Leaver steps (B-W2b-26; MES-214; design people.employees "Leavers in progress", "Start leaver steps"): office only but the
+ * leader's own read of free baskets on the floor;
  * people.view reads, people.leavers.manage starts, ticks, skips, reopens, cancels and settles. Handlers check the person
  * with can() against their company and site (`record`).
  */
@@ -14,5 +15,6 @@ export const manifest = defineManifest({
   'POST /people/leavers/:caseId/steps/:stepId/skip': { audiences: ['office'], permission: 'people.leavers.manage', scope: 'record' },
   'POST /people/leavers/:caseId/steps/:stepId/reopen': { audiences: ['office'], permission: 'people.leavers.manage', scope: 'record' },
   'POST /people/leavers/:caseId/cancel': { audiences: ['office'], permission: 'people.leavers.manage', scope: 'record' },
+  'GET /people/floor/free-baskets': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'POST /people/leavers/:caseId/check': { audiences: ['office'], permission: 'people.leavers.manage', scope: 'record' },
 })

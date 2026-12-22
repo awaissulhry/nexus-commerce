@@ -900,9 +900,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
    `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
-   own functions only),
+   own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
+   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
    `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
-   when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word)):
+   when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
+   `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
+   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

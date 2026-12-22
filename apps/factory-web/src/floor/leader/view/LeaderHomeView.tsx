@@ -11,6 +11,8 @@ import type { HandPersonRow } from '../../../lib/team-hand/model'
 import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from '../../basket/home/view/DepartmentPick'
 import { ForYouList, handoverTimeOf, type ForYouPending } from '../../basket/home/view/ForYouList'
+import type { FreeBaskets } from '../free-baskets'
+import { FreeBasketsLines } from './FreeBasketsLines'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { floorTime } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
@@ -69,6 +71,8 @@ export interface LeaderHomeViewModel {
   readonly numbers: Readonly<Record<TeamFilter, number>> | null
   readonly filter: TeamFilter | null
   readonly forYou: readonly ForYouItem[]
+  /** Baskets of people who left the team (free-baskets.ts). */
+  readonly freeBaskets?: readonly FreeBaskets[]
   readonly groups: readonly LeaderGroup[]
   readonly total: number
   /** N27: the name of the department the Baskets part shows (the phone's head); null or absent: All departments. */
@@ -199,6 +203,7 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
           ))}
         </div>
       ) : null}
+      <FreeBasketsLines people={model.freeBaskets ?? []} />
       <ForYouList
         items={model.forYou}
         locale={model.locale}

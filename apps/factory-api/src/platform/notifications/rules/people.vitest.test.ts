@@ -22,7 +22,7 @@ function context(over: { status?: string; leaders?: string[]; permissions?: Perm
         findFirst: async () => (over.member === false ? null : { teamId: TEAM, team: { name: 'Cutting team' } }),
         findMany: async () => (over.leaders ?? [LEADER]).map((userId) => ({ employee: { userId } })),
       },
-      worker: { findMany: async () => [{ id: 'w', siteId: SITE }] },
+      worker: { findMany: async () => [{ id: 'w', siteId: SITE, employeeId: LEFT }] },
     } as unknown as RuleContext['tx'],
     event: null,
     tenantId: TENANT,
