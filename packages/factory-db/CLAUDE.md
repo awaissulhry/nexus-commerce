@@ -444,7 +444,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    active field picks from it; deactivated, never deleted); document and e-mail template versions (born DRAFT, DRAFT → ACTIVE (once,
    with when and by whom) → RETIRED, words frozen once published, RETIRED frozen whole, only a DRAFT removed; placeholders only as
    `{{name}}`; one ACTIVE per company, kind and language, or per event, company or every company, and language: the partial uniques
-   `DocumentTemplate_one_active`, `EmailTemplate_one_active`); saved replies (an office person's own or shared; a record type of the
+   `DocumentTemplate_one_active`, `EmailTemplate_one_active`; document templates are no longer written by the API); saved replies (an office person's own or shared; a record type of the
    tenant); a quote template line's options (B-W2b-374's need: the rules of a quote line's option; its own triggers
    `QuoteTemplateLine_options_check` (a line with options keeps its style and becomes no fee) and `OptionGroup_template_takes_check`
    (words `options: …` for the takes route); no earlier function redefined; it calls recall's `factory_recall_words_ok`,
@@ -864,7 +864,14 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    garment, the Done of a mended basket (for good), baskets made by hand; a row with no name when a record names nobody, or a basket that
    came back was moved on by a hand that is not its mender's (a scan only forgotten says nothing) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
    `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: a
-   signed check was asked the inspector's sentence at its signature, and is not asked again at the release)):
+   signed check was asked the inspector's sentence at its signature, and is not asked again at the release),
+   `…_document_looks_guards` (how the papers look, 2026-12-22, after its generated `…_document_looks_schema`: DocumentLook — a version
+   names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
+   never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its
+   key `look:<companyId>:<everybody | partyId | paper-<id>>:<revision>` — and Invoice: a look it names is in use, of its company, for
+   everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
+   `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
+   not removed; no earlier function redefined)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

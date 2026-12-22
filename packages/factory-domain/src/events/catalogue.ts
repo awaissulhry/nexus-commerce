@@ -312,7 +312,7 @@ import { events as costDepth } from '../cost-depth/events'
 import { events as payablesDepth } from '../payables-depth/events'
 // B-W2b-421: custom fields and picklists (custom_field.changed, picklist.changed, custom_value.changed).
 import { events as fields } from '../fields/events'
-// B-W2b-422: templates (document_template.changed, email_template.changed, saved_reply.changed).
+// B-W2b-422: templates (document_look.changed, email_template.changed, saved_reply.changed).
 import { events as templates } from '../templates/events'
 // B-W2b-388: reminders (reminder.set, reminder.came_back, reminder.changed).
 import { events as reminders } from '../reminders/events'

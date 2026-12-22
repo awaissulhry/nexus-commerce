@@ -1,0 +1,448 @@
+/*
+ * The designer of the papers' look (view/DesignerView.tsx): LAYOUT, and the marks on the paper while it is changed. The paper itself is
+ * ../paper/paper.css. Controls are the design system's; semantic tokens only.
+ */
+.fw-lkd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-lkd-save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-lkd-grid {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 312px;
+  align-items: start;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-lkd-grid.still {
+  grid-template-columns: minmax(0, 1fr) 312px;
+}
+.fw-lkd-left,
+.fw-lkd-right {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: var(--nds-space-16);
+}
+.fw-lkd-middle {
+  min-width: 0;
+  border-inline: 1px solid var(--nds-border);
+}
+.fw-lkd-grid.still .fw-lkd-middle {
+  border-left: 0;
+}
+.fw-lkd-form,
+.fw-lkd-help {
+  display: grid;
+  gap: var(--nds-space-12);
+}
+.fw-lkd-form h2,
+.fw-lkd-help h2 {
+  margin: 0;
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+.fw-lkd-help p {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* What can be put on the paper. */
+.fw-lkd-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-lkd-tool {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--nds-space-6);
+  min-height: 64px;
+  padding: var(--nds-space-6);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+  cursor: grab;
+  touch-action: none;
+}
+.fw-lkd-tool svg {
+  color: var(--nds-primary);
+}
+.fw-lkd-tool:hover:not(:disabled) {
+  border-color: var(--nds-primary);
+}
+.fw-lkd-tool:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.fw-lkd-tool:focus-visible,
+.fw-lkd-mini:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-lkd-minis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-lkd-mini {
+  display: grid;
+  gap: var(--nds-space-4);
+  overflow: hidden;
+  padding: var(--nds-space-4);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+
+/* The desk with the paper on it. */
+.fw-lkd-paperbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border);
+}
+.fw-lkd-paperbar .grow {
+  flex: 1;
+}
+.fw-lkd-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.fw-lkd-desk {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 820px);
+  justify-content: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-20) var(--nds-space-20) var(--nds-space-20) var(--nds-space-10);
+  background: var(--nds-surface-sunken);
+}
+.fw-lkd-parts {
+  display: grid;
+  grid-template-rows: 26% 26% 1fr 9%;
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+.fw-lkd-parts span {
+  justify-self: center;
+  align-self: center;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+.fw-lkd-paper {
+  box-shadow: 0 2px 14px rgb(15 23 42 / 0.18);
+}
+.fw-lkd-part.after {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.fw-lkd-part.top:empty,
+.fw-lkd-part.after:empty {
+  min-height: 24px;
+}
+.fw-lkd-row.fill {
+  display: grid;
+  flex: 1 0 auto;
+}
+
+/* One thing: dashed on the paper, blue when it is picked. The marks are the app's, drawn outside what prints. */
+.fw-lkd-thing {
+  position: relative;
+  min-height: 8px;
+  outline: 1px dashed #b9c1cc;
+  outline-offset: 3px;
+  cursor: grab;
+  touch-action: none;
+}
+.fw-lkd-thing.still {
+  cursor: pointer;
+  touch-action: auto;
+}
+.fw-lkd-thing:hover {
+  outline-color: #134da3;
+}
+.fw-lkd-thing:focus-visible,
+.fw-lkd-thing.on {
+  z-index: 2;
+  outline: 2px solid #134da3;
+}
+.fw-lkd-thing.pulled {
+  opacity: 0.35;
+}
+.fw-lkd-row.fill .fw-lkd-thing {
+  height: 100%;
+}
+.fw-lkd-tag {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 4px 4px 0 0;
+  background: #134da3;
+  color: #ffffff;
+  font: 600 11px/16px var(--nds-font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fw-lkd-corner {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #134da3;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.fw-lkd-nothing,
+.fw-lkd-space {
+  color: #8a94a6;
+  font: 500 11px/16px var(--nds-font-sans);
+}
+.fw-lkd-space {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.fw-lkd-words {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+}
+.fw-lkd-other {
+  width: 100%;
+  padding: var(--nds-space-6) var(--nds-space-8);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  resize: vertical;
+}
+.fw-lkd-other:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+}
+
+/* The lines, as a sheet. */
+.fw-lkd-sheet {
+  position: relative;
+  cursor: pointer;
+}
+.fw-lkd-sheet > table {
+  outline: 1px dashed #b9c1cc;
+  outline-offset: 3px;
+}
+.fw-lkd-sheet.on > table {
+  outline: 2px solid #134da3;
+}
+.fw-lkd-sheet .fw-lkp-letters th {
+  position: relative;
+  padding: 0;
+  background: #eef1f5;
+  color: #48505b;
+}
+.fw-lkd-sheet .fw-lkp-letters th.on {
+  background: #134da3;
+}
+.fw-lkd-letter {
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 600 11px/16px var(--nds-font-sans);
+  cursor: grab;
+  touch-action: none;
+}
+.fw-lkd-sheet .fw-lkp-letters th.on .fw-lkd-letter {
+  color: #ffffff;
+}
+.fw-lkd-letter:focus-visible {
+  outline: 2px solid #134da3;
+  outline-offset: -2px;
+}
+.fw-lkd-edge {
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  right: -4px;
+  width: 8px;
+  height: calc(100% - 4px);
+  border-radius: 4px;
+  background: #8a94a6;
+  background-clip: content-box;
+  padding: 0 2px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.fw-lkd-sheet td.marked,
+.fw-lkd-sheet tr:not(.fw-lkp-letters) th.marked {
+  box-shadow: inset 1px 0 0 #134da3, inset -1px 0 0 #134da3;
+  background: rgb(19 77 163 / 0.08);
+}
+.fw-lkd-colbar,
+.fw-lkd-bar {
+  z-index: 60;
+  border-radius: 2px;
+  background: #134da3;
+  pointer-events: none;
+}
+.fw-lkd-colbar {
+  position: absolute;
+  top: -4px;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+}
+.fw-lkd-bar {
+  position: fixed;
+}
+.fw-lkd-plus {
+  position: absolute;
+  top: -2px;
+  left: calc(100% + 6px);
+}
+.fw-lkd-own {
+  width: 100%;
+  padding: 1px 3px;
+  border: 1px solid #b9c1cc;
+  border-radius: 3px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+.fw-lkd-own:focus-visible {
+  outline: 2px solid #134da3;
+}
+.fw-lkd-ghost {
+  position: fixed;
+  z-index: 61;
+  display: inline-flex;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6) var(--nds-space-10);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 0.22);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  pointer-events: none;
+}
+.fw-lkd-ghost b {
+  color: var(--nds-primary);
+}
+.fw-lkd-ghost.no b {
+  color: var(--nds-text-2);
+}
+body.fw-lkd-pulling {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* The panel of what is picked. */
+.fw-lkd-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-lkd-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+.fw-lkd-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-lkd-arrows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-6);
+}
+.fw-lkd-bar-row,
+.fw-lkd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-lkd-rows {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fw-lkd-whom {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 1240px) {
+  .fw-lkd-grid,
+  .fw-lkd-grid.still {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-lkd-left,
+  .fw-lkd-right {
+    position: static;
+    max-height: none;
+  }
+  .fw-lkd-middle {
+    border-block: 1px solid var(--nds-border);
+    border-inline: 0;
+  }
+}
+@media (max-width: 720px) {
+  .fw-lkd-desk {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--nds-space-12);
+  }
+  .fw-lkd-parts {
+    display: none;
+  }
+}

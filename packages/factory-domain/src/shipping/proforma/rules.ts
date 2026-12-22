@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type DecimalString } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
-import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentReference, PostalAddress, ProformaFacts, ProformaPurpose, VatSummary } from '../../documents/model'
+import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentPayment, DocumentReference, PostalAddress, ProformaFacts, ProformaPurpose, VatSummary } from '../../documents/model'
 import { customerOrderRefOf } from '../../sales/customer-numbers'
 import { customerPaperNumber } from '../../sales/quotes/document'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -80,6 +80,8 @@ export interface ProformaSource {
   readonly deliveryTerms?: string | null
   readonly notes?: string | null
   readonly facts: Omit<ProformaFacts, 'purpose'>
+  /** PREPAYMENT: the account the payment asked goes to ("How to pay"); null or absent: none to print. */
+  readonly payment?: DocumentPayment | null
 }
 
 /** What stops a proforma before anything is numbered (empty when nothing does), in words. */
@@ -155,6 +157,7 @@ export function proformaDocument(source: ProformaSource): Omit<DocumentInput, 'c
     deliveryTerms: source.deliveryTerms ?? null,
     notes: source.notes ?? null,
     proforma: { purpose: source.purpose, ...source.facts },
+    ...(source.payment ? { payment: source.payment } : {}),
   }
 }
 

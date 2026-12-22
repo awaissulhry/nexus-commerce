@@ -29,7 +29,7 @@ const FINDS_ITS_CUSTOMER = [
   'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember',
   'ClickingDie', 'Colourway', 'Complaint', 'ComplianceDocument', 'ComplianceDocumentBatch', 'ComposerDraft', 'CostOfSalesEntry', 'CostSheet',
   'CreditCheck', 'CustomField', 'CustomFieldValue', 'CustomerFileAsk', 'CustomerRequirement', 'CustomerStatementFigures', 'CustomsDeclaration',
-  'CutLog', 'CutOrderLine', 'CutTicket', 'Ddt', 'DeclarationOfIntent', 'DepositRequest', 'DispatchAssignment', 'DistributorNotice', 'DueTimer',
+  'CutLog', 'CutOrderLine', 'CutTicket', 'Ddt', 'DeclarationOfIntent', 'DepositRequest', 'DispatchAssignment', 'DistributorNotice', 'DocumentLook', 'DueTimer',
   'EconomicOperatorRole', 'EmailOutbound', 'EvidencePack', 'FabricRoll', 'FileAsk', 'FileUploadSession', 'FittingResult', 'FloorScanRefusal',
   'GarmentDowngrade', 'GarmentLabelPrint', 'GarmentLabelSpoil', 'GarmentProtectorLot', 'GarmentSerial', 'GoodsReceipt', 'GoodsReceiptLine',
   'HelpCall', 'Hide', 'InProcessCheck', 'IncomingInspection', 'Inquiry', 'Inspection', 'InspectionCheckResult', 'Invitation', 'Invoice', 'Item',

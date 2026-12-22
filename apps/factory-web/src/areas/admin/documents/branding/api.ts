@@ -35,14 +35,24 @@ export async function pickedLogo(file: File): Promise<PickedLogo> {
   return { name: file.name, contentType: file.type, size: file.size, bytes: await file.arrayBuffer() }
 }
 
-/** Announces the logo, sends its bytes to the store, confirms it: its file id (not the company's logo until saved). */
+/** Announces a picture at `base` and sends its bytes to the store; where it is confirmed. */
+async function sent(api: ApiClient, base: string, picture: PickedLogo): Promise<string> {
+  const sha256 = await sha256Hex(picture.bytes)
+  const answer = await api.post(base, { body: { originalName: picture.name, contentType: picture.contentType, sizeBytes: picture.size, sha256 }, schema: announced, idempotencyKey: newIdempotencyKey() })
+  await putToStore(answer.upload as Presigned, picture.bytes)
+  return `${base}/${seg(answer.file.id)}/complete`
+}
+
+/** A logo of the company: its file id as the API keeps it (written again; not the company's logo until saved). */
 export async function uploadLogo(api: ApiClient, companyId: string, logo: PickedLogo): Promise<{ fileId: string; name: string }> {
-  const base = `/branding/${seg(companyId)}/logo`
-  const sha256 = await sha256Hex(logo.bytes)
-  const answer = await api.post(base, { body: { originalName: logo.name, contentType: logo.contentType, sizeBytes: logo.size, sha256 }, schema: announced, idempotencyKey: newIdempotencyKey() })
-  await putToStore(answer.upload as Presigned, logo.bytes)
-  const done = await api.post(`${base}/${seg(answer.file.id)}/complete`, { schema: completed, idempotencyKey: newIdempotencyKey() })
+  const done = await api.post(await sent(api, `/branding/${seg(companyId)}/logo`, logo), { schema: completed, idempotencyKey: newIdempotencyKey() })
   return { fileId: done.logo.fileId, name: done.file.originalName }
+}
+
+/** A picture put into a draft of how the papers look: seen by who may see that look (documents/looks/pictures). */
+export async function uploadLookPicture(api: ApiClient, lookId: string, picture: PickedLogo): Promise<{ fileId: string; name: string }> {
+  const done = await api.post(await sent(api, `/documents/looks/${seg(lookId)}/pictures`, picture), { schema: z.object({ picture: z.object({ fileId: z.string(), name: z.string() }) }), idempotencyKey: newIdempotencyKey() })
+  return done.picture
 }
 
 /** A logo's public path as this browser reaches it (the API's `/branding/public/…` through `/api`). */

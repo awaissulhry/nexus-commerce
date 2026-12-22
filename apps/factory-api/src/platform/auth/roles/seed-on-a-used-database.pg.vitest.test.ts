@@ -12,7 +12,6 @@ import { seedUuid, type SeedContext } from '../../../../../../packages/factory-d
 import { callerFor, command } from '../../../core/command'
 import { completeContext, type SessionContext } from '../../../core/context'
 import { setDaysMany } from '../../calendars/calendars'
-import { createDocumentTemplate, publishDocumentTemplate } from '../../templates/documents'
 import { asSystem } from '../../outbox/system'
 import { standardReasonsForNewTenants } from '../../reasons/standard'
 import { indexNewTenants } from '../../search/indexing'
@@ -124,11 +123,15 @@ beforeAll(async () => {
   const closure = await setDaysMany(office, { targets: [{ scope: 'SITE', ownerId: u.siteA1 }], from: seedDay('2026-12-07'), kind: 'CLOSURE', name: 'Made by the app first' }, `gs1-closure-${newId()}`)
   expect(closure.calendars[0]!.created).toBe(true)
   appCalendarId = closure.calendars[0]!.calendar.id
-  // A person's own Italian quote template for company A, published (its keys and its ACTIVE version are the tenant's).
-  const quote = await createDocumentTemplate(office, { companyId: u.companyA, kind: 'QUOTE', language: 'it', header: 'Our own quote words (a person)' }, `gs1-quote-${newId()}`)
-  appQuoteTemplateId = quote.template.id
-  const [draft] = await admin(`SELECT version FROM "DocumentTemplate" WHERE id = $1`, [appQuoteTemplateId])
-  await publishDocumentTemplate(office, appQuoteTemplateId, { version: draft!.version }, `gs1-publish-${newId()}`)
+  // A person's own Italian quote template for company A, written before there were looks (its key and its ACTIVE version are the
+  // tenant's).
+  appQuoteTemplateId = newId()
+  await admin(
+    `INSERT INTO "DocumentTemplate" (id, "tenantId", "companyId", kind, language, revision, key, header, "fieldsShown")
+     VALUES ($1, $2, $3, 'QUOTE', 'it', 1, $4, 'Our own quote words (a person)', '{code,uom,unitPrice,discount}')`,
+    [appQuoteTemplateId, u.tenant, u.companyA, `doc:QUOTE:${u.companyA}:it:1`],
+  )
+  await admin(`UPDATE "DocumentTemplate" SET status = 'ACTIVE', "publishedAt" = now(), "publishedById" = $2 WHERE id = $1`, [appQuoteTemplateId, newId()])
   for (const [table, key] of [
     ['Role', '"key"'],
     ['ReasonCode', `"list"::text || ':' || "code"`],

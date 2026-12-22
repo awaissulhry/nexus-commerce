@@ -1,5 +1,6 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { normaliseVisibility } from '../../../platform/files/rules'
@@ -100,7 +101,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
           ? 'The invoice has no PDF copy yet.'
           : null
   if (problem === null) {
-    const language = facts.language === 'en' ? 'en' : 'it'
+    const language = paperLanguageOf(facts.language)
     const text = TEXT[language](invoice.number ?? '', dateText(invoice.issueDate!.toISOString().slice(0, 10), language), facts.send?.fileName ?? '')
     try {
       await command(caller, { name: COPY_ACTION, idempotencyKey: `sdi-copy.${submissionId}`, input: { invoiceId, submissionId }, ...(causationId ? { causationId } : {}) }, async (tools) => {

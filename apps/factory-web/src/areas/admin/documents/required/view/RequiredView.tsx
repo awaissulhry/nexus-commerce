@@ -18,6 +18,7 @@ import { useKeysHelp, useLatest, useSelection } from '../../../kit/list'
 import { BulkButton, FrameState, PageHead } from '../../../shared/view/parts'
 import type { Rule } from '../api'
 import { draftHeld, hiddenOff, newHeld, ofCompany, PARTY_ROLE_CHOICES, rowHeld, rowsOf, statusesOf, switchReach, type RequiredDraft, type RequiredModel } from '../model'
+import { DocumentsTabs, usePageViewKeyList, usePageViewKeys, type PageView } from '../../view/DocumentsTabs'
 import '../../documents.css'
 import '../required.css'
 
@@ -28,7 +29,7 @@ import '../required.css'
  */
 
 export interface RequiredActions {
-  onView?: (view: 'numbers' | 'documents' | 'mail' | 'branding' | 'required') => void
+  onView?: (view: PageView) => void
   onCompany?: (companyId: string | null) => void
   /** N33: the filter bar's new term. */
   onBar?: (f: string) => void
@@ -54,19 +55,16 @@ export function RequiredView({ model, actions }: { model: RequiredModel; actions
   )
 }
 
+/** `c` starts a new rule; 1 to 4 open the page's other parts (DocumentsTabs). */
 function useSectionKeys(model: RequiredModel, actions?: RequiredActions) {
+  usePageViewKeys(actions?.onView, !!model.dialog)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || model.dialog) return
       const target = event.target as HTMLElement | null
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="dialog"]'))) return
-      if (event.key === '1') actions?.onView?.('numbers')
-      else if (event.key === '2') actions?.onView?.('documents')
-      // B-W2b-432: the e-mail templates.
-      else if (event.key === '3') actions?.onView?.('mail')
-      else if (event.key === '5') actions?.onView?.('branding')
-      else if (event.key === 'c' && !newHeld(model)) actions?.onNew?.(true)
-      else return
+      if (event.key !== 'c' || newHeld(model)) return
+      actions?.onNew?.(true)
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -138,13 +136,9 @@ function Required({ model, actions }: { model: RequiredModel; actions?: Required
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, td, words, locale, model.companyId, model.companies])
+  const pageKeys = usePageViewKeyList()
   const keys: ListKey[] = [
-    { keys: ['1'], does: td('docs.keys.numbers') },
-    { keys: ['2'], does: td('docs.keys.documents') },
-    // B-W2b-432: the e-mail templates.
-    { keys: ['3'], does: td('docs.keys.mail') },
-    { keys: ['5'], does: td('docs.keys.branding') },
-    { keys: ['6'], does: td('docs.keys.required') },
+    ...pageKeys,
     { keys: ['c'], does: t('req.keys.new') },
   ]
   const { onHelp, help } = useKeysHelp(keys, true)
@@ -172,6 +166,7 @@ function Required({ model, actions }: { model: RequiredModel; actions?: Required
   ) : undefined
   return (
     <div className="fw-adm fw-adm-docs fw-req">
+      <DocumentsTabs view="required" onView={actions?.onView} />
       <PageHead
         intro={t('req.intro')}
         asOf={model.asOf}
@@ -190,20 +185,6 @@ function Required({ model, actions }: { model: RequiredModel; actions?: Required
         count={read.status === 'ready' ? t('req.count', { count: rows.length }) : '—'}
         tools={
           <>
-            <SegmentedControl
-              ariaLabel={td('docs.views.label')}
-              size="sm"
-              value="required"
-              onChange={(value) => actions?.onView?.(value as 'numbers' | 'documents' | 'mail' | 'branding' | 'required')}
-              options={[
-                { value: 'numbers', label: td('docs.views.numbers') },
-                { value: 'documents', label: td('docs.views.documents') },
-                // B-W2b-432: the e-mail templates.
-                { value: 'mail', label: td('docs.views.mail') },
-                { value: 'branding', label: td('docs.views.branding') },
-                { value: 'required', label: td('docs.views.required') },
-              ]}
-            />
             {model.companies.length > 1 && (
               <Select size="sm" aria-label={td('docs.company.label')} value={model.companyId ?? 'all'} onChange={(event) => actions?.onCompany?.(event.target.value === 'all' ? null : event.target.value)}>
                 <option value="all">{td('docs.company.all')}</option>

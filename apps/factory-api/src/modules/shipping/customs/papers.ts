@@ -136,7 +136,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
   if (held) refused(held, heldWords(held, facts))
   const problems = commercialInvoiceProblems(facts)
   if (problems.length > 0) refused('NO_LINES', problems.join(' '))
-  const company = await companyLegalOf(caller, shipment.companyId)
+  const company = await companyLegalOf(caller, shipment.companyId, { partyId: shipment.partyId })
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) refused('LETTERHEAD', letterhead.length === 1 ? letterhead[0]!.message : CUSTOMS_REFUSAL_WORDS.LETTERHEAD)
   const reason: ExportReason = body.reason ?? 'SALE_OF_GOODS'

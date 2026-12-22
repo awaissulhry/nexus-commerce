@@ -144,7 +144,7 @@ export async function printTransferDdt(files: FilesRuntime, caller: CommandCalle
     if (!stored) throw new NotFoundError('Transfer not found.')
     if (stored.ddtFileId) return { fileId: stored.ddtFileId, created: false, pdfProblem: null }
     const facts = await caller.withClient((client) => transferDdtFactsOf(client, transferId, options.language ?? 'it'))
-    const company = await companyLegalOf(caller, facts.companyId)
+    const company = await companyLegalOf(caller, facts.companyId, { partyId: null })
     const composed = composeDocument({ ...transferDdtDocument(facts), company, sample: false })
     const pdf = await renderDocumentPdf(composed)
     const prepared = await putGeneratedFile(files, caller, {

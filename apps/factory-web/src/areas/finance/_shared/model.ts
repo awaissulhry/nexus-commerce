@@ -372,6 +372,7 @@ export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 's
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
+  'PAYMENT_ACCOUNT',
   'PARTY_BLOCKED',
   'PARTY_ARCHIVED',
   'PARTY_WARNING',

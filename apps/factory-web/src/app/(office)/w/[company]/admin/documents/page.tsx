@@ -5,8 +5,8 @@ import { DocumentsPage } from '../../../../../../areas/admin/documents/Documents
 export const generateMetadata = officeTitle('shell:nav.admin.documents')
 
 /**
- * Admin › Documents & numbering (SCR-014; areas/admin/nav.ts, numbering.view): the number series with the Fiscal check,
- * the document templates and the e-mail templates (B-W2b-432). `?view=documents|mail`, `?company=<id>`, `?series=<id>`,
+ * Admin › Documents & numbering (SCR-014; areas/admin/nav.ts, numbering.view): how the papers look, the number series with the
+ * Fiscal check, the mails (B-W2b-432) and the papers that must be there. `?view=numbers|mail|required`, `?company=<id>`, `?series=<id>`,
  * `?numbers=<id>`, `?new=series`.
  */
 export default function Page() {

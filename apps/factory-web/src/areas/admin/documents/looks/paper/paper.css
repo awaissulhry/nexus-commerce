@@ -1,0 +1,95 @@
+/*
+ * A paper on the screen (paper/view/PaperView.tsx). The page is a container: `--pt` is one point of an A4 sheet at the width it is
+ * drawn, so a paper in a card, in the versions and in the designer is the same paper. White in both themes: it is paper.
+ */
+.fw-lkp {
+  container-type: inline-size;
+  width: 100%;
+  background: #ffffff;
+  color-scheme: light;
+}
+.fw-lkp-page {
+  --pt: calc(100cqw / 595.28);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  text-align: left;
+  font-variant-numeric: normal;
+}
+.fw-lkp-page.inter {
+  font-family: var(--nds-font-sans);
+}
+/* The PDF embeds Liberation Serif, whose letters are as wide as these. */
+.fw-lkp-page.book {
+  font-family: 'Liberation Serif', 'Times New Roman', Times, serif;
+}
+.fw-lkp-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+}
+.fw-lkp-row.fill {
+  flex: 1 0 auto;
+}
+.fw-lkp-cell {
+  min-width: 0;
+}
+.fw-lkp-foot {
+  margin-top: auto;
+}
+.fw-lkp-line {
+  overflow-wrap: anywhere;
+}
+.fw-lkp-line.one {
+  white-space: nowrap;
+}
+.fw-lkp-picture {
+  line-height: 0;
+}
+.fw-lkp-picture img {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: content-box;
+}
+.fw-lkp-picture img.plate {
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: #ffffff;
+}
+.fw-lkp-boxes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.fw-lkp-notices {
+  display: grid;
+}
+.fw-lkp-facts {
+  display: grid;
+}
+.fw-lkp-total {
+  display: flex;
+  justify-content: space-between;
+}
+.fw-lkp-total > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-lkp-total > b {
+  flex: none;
+  white-space: nowrap;
+}
+.fw-lkp-sheet {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fw-lkp-sheet th {
+  font-weight: 700;
+  vertical-align: top;
+}
+.fw-lkp-sheet th,
+.fw-lkp-sheet td {
+  overflow-wrap: anywhere;
+}

@@ -70,6 +70,14 @@ export const manifest = defineManifest({
   // ./from-shipment/fees.ts): reads are invoices.view; drafts, a draft's language and rate, the runs' previews, a fee's
   // credit and a cancelled order's credit notes invoices.manage; a run's issue invoices.issue (step-up); the company's
   // deposit rules invoices.depositRules.manage. can() on the company (and the customer of each invoice or order).
+  // An invoice's paper and its look (./look.ts): seeing it is invoices.view, writing on a draft's paper invoices.manage.
+  'GET /invoicing/papers': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'GET /invoicing/invoices/:invoiceId/paper': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'GET /invoicing/invoices/:invoiceId/paper-preview': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'PUT /invoicing/invoices/:invoiceId/paper-words': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'POST /invoicing/invoices/:invoiceId/look': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'PUT /invoicing/invoices/:invoiceId/look': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
+  'DELETE /invoicing/invoices/:invoiceId/look': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'GET /invoicing/invoices/:invoiceId/language-currency': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'PUT /invoicing/invoices/:invoiceId/language': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'PUT /invoicing/invoices/:invoiceId/rate': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },

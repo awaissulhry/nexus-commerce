@@ -66,6 +66,8 @@ export const MODULE_OWNED_FILES: Readonly<Record<string, ModuleOwnedFiles>> = Ob
   // B-W2b-161: a company's logos (platform/branding; record id = the company's id): PHOTO files only, PNG or JPEG of at most
   // 1 MiB checked by their first bytes; the public logo route serves only the one the branding names.
   CompanyBranding: { kinds: ['PHOTO'], route: 'POST /branding/:companyId/logo, then POST …/logo/:fileId/complete' },
+  // How the papers look: a picture put into a look (platform/documents/looks/pictures.ts), its look's customer's like the look.
+  DocumentLook: { route: 'POST /documents/looks/:lookId/pictures, then POST …/pictures/:fileId/complete' },
   // B-W2b-165 (SAL-199): a quote version's proofs (modules/sales/quote-proofs): every kind; added, given a new version and
   // removed only while the version is unsent, shared with the customer and kept by the send.
   QuoteVersion: { route: 'POST /sales/quotes/:quoteId/proofs (or …/proofs/:fileId/versions), then POST …/proofs/:fileId/complete' },
@@ -129,6 +131,8 @@ export const MODULE_READ_FILES: Readonly<Record<string, string>> = Object.freeze
   // FR-1c (the brand wall): a trace report holds its maker's view of the trace (every customer's, for an every-customer maker):
   // its maker or a person who reaches every customer, with files.read; files.read alone never reaches it.
   TraceReport: 'GET /inventory/trace/reports/:fileId/download',
+  // How the papers look (the brand wall): a picture of a look, for who may see a look it stands in; files.read alone never reaches it.
+  DocumentLook: 'GET /documents/looks/pictures/:companyId/:fileId',
 })
 
 export const readsThroughModule = (recordType: string): boolean => Object.hasOwn(MODULE_READ_FILES, recordType)

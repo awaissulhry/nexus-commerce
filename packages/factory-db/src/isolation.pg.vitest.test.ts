@@ -1282,6 +1282,7 @@ it('covers every classified table and every runtime role', () => {
     'DispatchManifest',
     'DispositionCode',
     'DistributorNotice',
+    'DocumentLook', // how a company's papers look (config.json)
     'DocumentTemplate',
     'DueTimer',
     'EarningsEntry',
