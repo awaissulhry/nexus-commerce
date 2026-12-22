@@ -319,7 +319,7 @@ describe('the walls', () => {
       const big = await sharp({ create: { width: 2400, height: 2400, channels: 3, background: { r: red, g: 30, b: 30 } } }).png().toBuffer()
       files.push((await addPicture(own.id, big)).answer.body.picture.fileId)
     }
-    const withAll = (ids: readonly string[]): PaperDesign => ({ ...own.design, top: [...own.design.top, { id: 'stamps', cells: ids.map((fileId, index) => ({ at: index * 4, span: 4, thing: { id: `stamp${index}`, kind: 'picture', fileId, height: 10 } })) }] })
+    const withAll = (ids: readonly string[]): PaperDesign => ({ ...own.design, top: [...own.design.top, { id: 'stamps', cells: ids.map((fileId, index) => ({ at: index * 4, span: 4, thing: { id: `stamp${index}`, kind: 'picture' as const, fileId, height: 10 } })) }] })
     const tooMany = await send('PUT', `/documents/looks/${own.id}`, { version: own.version, design: withAll(files) })
     expect([tooMany.status, tooMany.body.error.issues[0].path]).toEqual([400, 'body/design/pictures/points'])
     const saved = (await ok('PUT', `/documents/looks/${own.id}`, { version: own.version, design: withAll(files.slice(0, 2)) })).look
