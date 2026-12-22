@@ -11,6 +11,7 @@ import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-orders/shipments'
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
+import type { MadeFor, PiecePicture } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
@@ -81,7 +82,7 @@ interface OfficePicture {
 }
 const addressOf = (to: PictureHeader['to']) => ({ from: to.from, name: to.name, lines: to.lines, postcode: to.postcode, city: to.city, country: to.country, phone: to.phone })
 const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === '' ? null : { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
-const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
+const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null, decided = true) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR', decided })
 const total = (shares: readonly { readonly quantity: number }[]): number => shares.reduce((sum, share) => sum + share.quantity, 0)
 const goesOf = (line: PackageLineFacts): number => total(sendsNow(line))
 /** Ready pieces of a line whose outlook nobody needs: all of them where they go, none where the package holds none any more. */
@@ -91,8 +92,12 @@ const readyOf = (pack: Pick<PackageRow, 'state'>, line: PackageLineFacts): numbe
 
 export interface PortalFacts {
   readonly names: Names
-  /** The small picture of an order line's product. */
-  readonly pictures: ReadonlyMap<string, LinePicture>
+  /** The picture of a piece, by its order line: its own design first (./made-for.ts). */
+  readonly pictures: ReadonlyMap<string, PiecePicture>
+  /** The lines made to measure, and for whom. */
+  readonly madeFor: ReadonlyMap<string, MadeFor>
+  /** The packages that wait for our answer while nobody chose who pays their transport (./rule.ts). */
+  readonly payerOpen: ReadonlySet<string>
   readonly seesAddress: boolean
   /** The names this customer may read: its own people, and the people of the factory it was given. */
   readonly people: ReadonlyMap<string, string>
@@ -136,12 +141,16 @@ export async function portalShipments(db: Reader, shipmentIds: readonly string[]
 
 const orderOf = (name: Omit<PieceOf, 'size'> | undefined) => ({ id: name?.orderId ?? '', seq: name?.orderSeq ?? null, ref: name?.orderRef ?? null })
 
-export function portalPieceView(facts: Pick<PortalFacts, 'names' | 'pictures'>, piece: PieceRef) {
+type PieceFacts = Pick<PortalFacts, 'names' | 'pictures' | 'madeFor'>
+
+export function portalPieceView(facts: PieceFacts, piece: PieceRef) {
   const name = facts.names.get(piece.salesOrderLineId)
-  const small = facts.pictures.get(piece.salesOrderLineId)?.small ?? null
-  return { order: orderOf(name), name: name?.styleName ?? '', colour: name?.colourName ?? '', size: shownSize(name, piece.size), picture: small ? { url: small.url, expiresAt: small.expiresAt } : null }
+  const picture = facts.pictures.get(piece.salesOrderLineId)
+  // Made to measure: the size it is graded from is the factory's own, the customer never ordered it.
+  const made = facts.madeFor.get(piece.salesOrderLineId)
+  return { order: orderOf(name), name: name?.styleName ?? '', colour: name?.colourName ?? '', size: made ? null : shownSize(name, piece.size), person: made?.person ?? null, picture: picture ? { url: picture.url, expiresAt: picture.expiresAt } : null }
 }
-const portalShareView = (facts: Pick<PortalFacts, 'names' | 'pictures'>, share: PieceShare) => ({ piece: portalPieceView(facts, share), quantity: share.quantity })
+const portalShareView = (facts: PieceFacts, share: PieceShare) => ({ piece: portalPieceView(facts, share), quantity: share.quantity })
 
 /** The orders these pieces are of, each once, by the customer's own numbers. */
 export function portalOrders(names: Names, pieces: readonly PieceRef[]) {
@@ -187,7 +196,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     to: to === null ? null : own.seesAddress ? to : { hidden: true },
     courier: { kind: pack.courier, name: pack.courierName },
     labelSent: pack.labelFileId !== null,
-    transport: transportView(pack.payer, pack.transportPrice, currency),
+    transport: transportView(pack.payer, pack.transportPrice, currency, !own.payerOpen.has(pack.id)),
     wantedOn: dayOf(pack.wantedOn),
     leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? ahead(leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) })) : null,
     whenNotReady: pack.whenNotReady,

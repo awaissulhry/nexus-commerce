@@ -46,6 +46,8 @@ export interface PayDeskActions {
   onFile?: (row: PayRow, fileId: string, contentType: string) => void
   onCopy?: (text: string) => void
   onChat?: () => void
+  /** "I paid it" for an invoice of no order: opens the chat with these words copied. Not given: this person does not read the chat. */
+  readonly onChatPaid?: (message: string) => void
   onRetry?: () => void
 }
 
@@ -204,7 +206,8 @@ function OwedRow({ row, model, actions }: { readonly row: PayRow; readonly model
   )
 }
 
-function PayPanel({ model, actions, onDone }: { readonly model: PayDeskModel; readonly actions?: PayDeskActions | undefined; readonly onDone: () => void }) {
+/** What one transfer needs, and "I paid it". */
+export function PayPanel({ model, actions, onDone }: { readonly model: PayDeskModel; readonly actions?: PayDeskActions | undefined; readonly onDone: () => void }) {
   const { t, money } = useDocumentWords()
   if (model.transfers.length === 0) return <p className="fw-pay-calm">{t('desk.tickFirst')}</p>
   const rows = model.transfers.flatMap((transfer) => transfer.rows)
@@ -231,18 +234,37 @@ function PayPanel({ model, actions, onDone }: { readonly model: PayDeskModel; re
           )}
         </div>
       ))}
-      <Button
-        variant="primary"
-        className="fw-pay-tell"
-        heldReason={model.tellHeld ?? (model.telling ? t('desk.working') : !tellable ? t('desk.noOrder') : null)}
-        onClick={() => {
-          actions?.onTell?.(rows)
-          onDone()
-        }}
-      >
-        {model.telling ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {t('desk.tell')}
-      </Button>
-      <p className="fw-pay-hint">{t('desk.tellHint')}</p>
+      {!tellable && actions?.onChatPaid && !model.tellHeld ? (
+        // An invoice of no order: the factory hears of it in the chat, with the words ready.
+        <>
+          <Button
+            variant="primary"
+            className="fw-pay-tell"
+            onClick={() => {
+              actions.onChatPaid?.(t('desk.paidMessage', { papers: rows.map((row) => row.number).join(', ') }))
+              onDone()
+            }}
+          >
+            <MessageCircle size={16} aria-hidden /> {t('desk.tellInChat')}
+          </Button>
+          <p className="fw-pay-hint">{t('desk.tellInChatHint')}</p>
+        </>
+      ) : (
+        <>
+          <Button
+            variant="primary"
+            className="fw-pay-tell"
+            heldReason={model.tellHeld ?? (model.telling ? t('desk.working') : !tellable ? t('desk.noOrder') : null)}
+            onClick={() => {
+              actions?.onTell?.(rows)
+              onDone()
+            }}
+          >
+            {model.telling ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {t('desk.tell')}
+          </Button>
+          <p className="fw-pay-hint">{t('desk.tellHint')}</p>
+        </>
+      )}
       {model.card ? (
         <Button
           onClick={() => {

@@ -5,7 +5,7 @@ import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { Card, EmptyState } from '@nexus/ui/components'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import type { Piece, Share } from '../api'
-import { pictureSet, pieceName, STAGE_TONE, type Translate } from '../model'
+import { lookOf, pictureSet, pieceName, STAGE_TONE, type Translate } from '../model'
 
 /** The small parts every tab of Packages shares: the picture of a piece, the chip and the bar of a state, reading and failed. */
 
@@ -24,7 +24,7 @@ export function Pictures({ shares }: { readonly shares: readonly Share[] }) {
   return (
     <span className="fw-ppk-pics" aria-hidden="true">
       {shown.map((share) => (
-        <PiecePicture key={`${share.piece.name}|${share.piece.colour}`} piece={share.piece} count={share.quantity} />
+        <PiecePicture key={lookOf(share.piece)} piece={share.piece} count={share.quantity} />
       ))}
       {more > 0 ? <span className="fw-ppk-pics-more">+{more}</span> : null}
     </span>

@@ -254,6 +254,7 @@ const PlaceWords = ({ words, place }: { readonly words: PackageWords; readonly p
   )
 const courierWords = ({ t }: PackageWords, courier: Pack['courier']): string => (courier.kind === 'COURIER' ? (courier.name ?? '') : courier.name ? courier.name : t(`form.${courier.kind}`).replace(/…$/, ''))
 function transportWords({ t, price }: PackageWords, transport: Transport, courier: string | null): string {
+  if (!transport.decided) return t('price.open')
   if (transport.payer === 'FACTORY') return t('price.factory')
   if (transport.payer === 'CUSTOMER_ACCOUNT') return courier ? t('price.account', { courier }) : t('price.accountOwn')
   if (transport.price === undefined) return t('price.agreed')

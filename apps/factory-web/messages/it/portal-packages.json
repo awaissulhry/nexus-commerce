@@ -19,6 +19,7 @@
   "and": "e",
   "size": "taglia {size}",
   "made": "su misura",
+  "madeFor": "su misura per {person}",
   "for": "per {name}",
   "open": "Apri {name}",
   "pickPieces": "Quanti di {name}",
@@ -91,6 +92,7 @@
   "price": {
     "you": "Trasporto, nella prossima fattura",
     "factory": "Il trasporto lo paga la fabbrica.",
+    "open": "La fabbrica vi dice chi paga il trasporto.",
     "account": "{courier} vi invia il conto.",
     "accountOwn": "Il vostro corriere vi invia il conto.",
     "unknown": "La fabbrica vi dice il prezzo con la risposta. Poi dite sì.",

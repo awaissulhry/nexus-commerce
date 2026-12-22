@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { designScreen } from '../fixtures'
 import { payRowsOf, type PayRow } from '../model'
+import { payDeskModelOf } from './model'
+import { PayPanel, type PayDeskActions } from './view/PayDesk'
 import { firstTicks, ibanWords, isOwed, sumsOf, transfersOf } from './desk'
 
 /** "To pay": what is owed, what is ticked and to which account it goes. Made-up papers of a made-up factory. */
@@ -53,6 +55,17 @@ describe('the figures', () => {
 })
 
 describe('the page', () => {
+  it('an invoice of no order is told in the chat, with the words ready; who does not read the chat reads why not', () => {
+    const rows = [row('FT-7', { mayTell: false })]
+    const model = payDeskModelOf({ state: 'ready', rows, ticked: ['FT-7'], today: '2026-12-22', prefix: '/p/SEED', facts: { preview: false, offline: false, mayPay: true, card: { available: false, reason: null } }, held: null, mayNot: null })
+    const panel = (actions: PayDeskActions, given = model) => textOf(render(createElement(PayPanel, { model: given, actions, onDone: () => undefined }), 'en'))
+    expect(panel({ onChatPaid: () => undefined })).toContain('Tell it in the chat')
+    expect(panel({ onChatPaid: () => undefined })).not.toContain('I paid it: tell the factory')
+    expect(panel({})).toContain('I paid it: tell the factory')
+    const ofAnOrder = payDeskModelOf({ state: 'ready', rows: [row('FT-7')], ticked: ['FT-7'], today: '2026-12-22', prefix: '/p/SEED', facts: { preview: false, offline: false, mayPay: true, card: { available: false, reason: null } }, held: null, mayNot: null })
+    expect(panel({ onChatPaid: () => undefined }, ofAnOrder)).toContain('I paid it: tell the factory')
+  })
+
   const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model }), locale)
 
   it('says the account, the sum and the words for the transfer, each to copy; "I paid it"; no Italian tax state, no empty line', () => {

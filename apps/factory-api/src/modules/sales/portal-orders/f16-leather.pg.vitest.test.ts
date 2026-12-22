@@ -278,8 +278,11 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       await h.db.admin.query(`INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(l) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'salesOrderLineId', $4::text, 'partyId', $5::text))).* FROM "WorkOrderSize" l WHERE l."tenantId" = $1 ORDER BY l.id LIMIT 1`, [T, newId(), workOrderId, A.orderLines[1], P1])
     })
     expect(await asked()).toEqual([[], ['leather']])
-    await withGuardsOff(() => h.db.admin.query(`UPDATE "WorkOrder" SET status = 'RELEASED' WHERE id = $1`, [workOrderId]))
-    expect(await asked()).toEqual([[], []])
+    // Started, made and closed (packed, shipped: a shipped piece is always one of a work order): the question is over, and stays over.
+    for (const status of ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED']) {
+      await withGuardsOff(() => h.db.admin.query(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1`, [workOrderId, status]))
+      expect(await asked(), status).toEqual([[], []])
+    }
     await withGuardsOff(async () => {
       await h.db.admin.query('DELETE FROM "WorkOrderSize" WHERE "workOrderId" = $1', [workOrderId])
       await h.db.admin.query('DELETE FROM "WorkOrder" WHERE id = $1', [workOrderId])

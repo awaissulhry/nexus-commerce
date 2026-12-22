@@ -12,7 +12,7 @@ import { presignedSchema } from '../../../record-panels/api'
 const order = z.object({ id: z.string(), seq: z.number().nullable(), ref: z.string().nullable() })
 export type PackageOrder = z.infer<typeof order>
 const picture = z.object({ url: z.string(), expiresAt: z.string() }).nullable()
-const piece = z.object({ order, name: z.string(), colour: z.string(), size: z.string().nullable(), picture })
+const piece = z.object({ order, name: z.string(), colour: z.string(), size: z.string().nullable(), /** Made to measure: for whom, as the customer wrote it. */ person: z.string().nullable(), picture })
 export type Piece = z.infer<typeof piece>
 const share = z.object({ piece, quantity: z.number() })
 export type Share = z.infer<typeof share>
@@ -25,7 +25,7 @@ export type Place = z.infer<typeof place>
 const courier = z.object({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() })
 export type Courier = z.infer<typeof courier>
 /** `price` null: none is known yet; absent: this person sees no price. */
-const transport = z.object({ payer: z.enum(PACKAGE_PAYERS), price: z.number().nullable().optional(), currency: z.string() })
+const transport = z.object({ payer: z.enum(PACKAGE_PAYERS), /** False: nobody chose who pays; the factory says it with its answer. */ decided: z.boolean(), price: z.number().nullable().optional(), currency: z.string() })
 export type Transport = z.infer<typeof transport>
 const inPackage = z.object({ id: z.string(), seq: z.number().nullable() }).nullable()
 const tracking = z.array(z.object({ number: z.string(), url: z.string().nullable() }))

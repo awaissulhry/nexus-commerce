@@ -19,6 +19,7 @@
   "and": "and",
   "size": "size {size}",
   "made": "made to measure",
+  "madeFor": "made to measure for {person}",
   "for": "for {name}",
   "open": "Open {name}",
   "pickPieces": "How many of {name}",
@@ -91,6 +92,7 @@
   "price": {
     "you": "Transport, on your next invoice",
     "factory": "The factory pays the transport.",
+    "open": "The factory tells you who pays the transport.",
     "account": "{courier} sends you the bill.",
     "accountOwn": "Your courier sends you the bill.",
     "unknown": "The factory tells you the price with its answer. You say yes to it.",

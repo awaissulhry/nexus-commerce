@@ -1,7 +1,7 @@
 import type { FreightRule } from '@nexus/factory-domain/shipping/shipments/freight'
 import type { PackageCourier, PackagePayer } from '@nexus/factory-domain/shipping-packages/rules'
 import { ruleFor, transportOf, type PackageRule, type PackageRuleRow, type Transport } from '@nexus/factory-domain/shipping-packages/transport'
-import type { Reader } from './store'
+import type { PackageRow, Reader } from './store'
 
 /**
  * How packages are sent (factory-db PackageRule; rules factory-domain shipping-packages/transport): one row for a company, one for a
@@ -63,4 +63,17 @@ export async function transportFor(db: Reader, input: { readonly companyId: stri
     }),
     currency,
   }
+}
+
+/**
+ * The packages that still wait for our answer while neither a rule nor the customer's terms say who pays their transport: until we answer, the
+ * customer reads that we tell it, never that somebody pays.
+ */
+export async function payerOpenOf(db: Reader, place: { readonly companyId: string; readonly partyId: string }, packs: readonly PackageRow[]): Promise<ReadonlySet<string>> {
+  const waiting = packs.filter((pack) => (pack.state === 'ASKED' || pack.answeredAt === null) && pack.transportPrice === null)
+  if (waiting.length === 0) return new Set()
+  const rule = await ruleOf(db, place.companyId, place.partyId)
+  const open = new Set<string>()
+  for (const pack of waiting) if (!(await transportFor(db, { ...place, rule, courier: pack.courier, salesOrderLineIds: pack.lines.map((line) => line.salesOrderLineId) })).decided) open.add(pack.id)
+  return open
 }

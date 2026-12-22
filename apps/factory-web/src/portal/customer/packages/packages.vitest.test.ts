@@ -26,6 +26,9 @@ import {
   pickedOf,
   pickRow,
   picksOf,
+  pictureSet,
+  pieceName,
+  pieceUnder,
   placeReady,
   packagesOpen,
   readsPackages,
@@ -199,6 +202,13 @@ describe('a package', () => {
     expect(refusalSaid(refused('BEING_PACKED'), 'en')).toBe('A first piece lies in a box already. Ask us to stop it.')
     expect(refusalSaid(refused('SOMETHING_ELSE'), 'it')).toBeNull()
   })
+  it('a piece made to measure says for whom, and two designs of one product stay two pictures', () => {
+    const suit = piece('Seed suit', null, 14)
+    expect([pieceUnder(t, suit), pieceUnder(t, { ...suit, person: 'Ada Seed' }), pieceName({ ...suit, person: 'Ada Seed' }), pieceName(suit)]).toEqual(['Black · made to measure', 'Black · made to measure for Ada Seed', 'Seed suit, Ada Seed', 'Seed suit'])
+    const at = (url: string) => ({ piece: { ...suit, picture: { url, expiresAt: '2026-12-22T10:00:00.000Z' } }, quantity: 1 })
+    expect(pictureSet([at('/one'), at('/two'), at('/one')]).shown.map((share) => share.quantity)).toEqual([2, 1])
+  })
+
   it('names orders as a sentence', () => {
     expect(ordersName(t, pack().orders)).toBe('your orders 14, 15 and 16')
     expect(ordersName(t, [{ id: 'x', seq: null, ref: 'SEED-PO' }])).toBe('SEED-PO')
@@ -274,11 +284,18 @@ describe('drawn', () => {
     expect(noWhy({ refusal: { code: 'ADDRESS_NOT_CLEAR', words: null } }, 'en')).toBe('The address is not clear. Please write it again.')
     expect(noWhy({ refusal: null }, 'en')).toBeNull()
     const words = wordsFor('en')
-    const html = draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: agreed({ to: { hidden: true }, transport: { payer: 'CUSTOMER', currency: 'EUR' } }), chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')
+    const html = draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: agreed({ to: { hidden: true }, transport: { payer: 'CUSTOMER', decided: true, currency: 'EUR' } }), chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')
     expect(html).toContain('Transport: as agreed')
     expect(html).not.toContain('Harbour Road')
     expect(html).toContain('The address is hidden from you')
   })
+  it('nobody chose who pays the transport: the page says that the factory tells it, never that it pays', () => {
+    const html = page(agreed({ state: 'ASKED', stage: 'ASKED', transport: { payer: 'FACTORY', decided: false, price: 0, currency: 'EUR' } }))
+    expect(html).toContain('The factory tells you who pays the transport.')
+    expect(html).not.toContain('The factory pays the transport')
+    expect(page(agreed({ transport: { payer: 'FACTORY', decided: true, price: 0, currency: 'EUR' } }))).toContain('The factory pays the transport')
+  })
+
   it('a row unused by a view keeps its key whole', () => {
     expect(rowKey(row('x', piece('A', 'M', 14), 'IN_PACKAGE', 1, { inPackage: { id: 'p9', seq: 9 } }))).toBe('x|M|IN_PACKAGE|p9')
   })

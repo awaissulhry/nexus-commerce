@@ -435,6 +435,9 @@
     "saidOne": "La fabbrica sa che avete pagato.",
     "saidMany": "La fabbrica sa che avete pagato {count} documenti.",
     "undone": "Ritirato. È di nuovo tra quelli da pagare.",
-    "failed": "Non ha funzionato. Non è stato inviato nulla."
+    "failed": "Non ha funzionato. Non è stato inviato nulla.",
+    "tellInChat": "Ditelo nella chat",
+    "tellInChatHint": "Una di queste non è di nessun ordine. Così il messaggio si copia e la chat si apre: incollatelo lì e inviatelo.",
+    "paidMessage": "Abbiamo pagato: {papers}."
   }
 }

@@ -3,7 +3,7 @@ import type { Pack, PackLine, PackagesRead, Piece, PieceRow, PiecesRead, Way } f
 /** Made-up packages for the tests and the design review: a shop, a rider, a workshop; no real name, address or price. */
 
 const ORDER = { 14: { id: 'order-14', seq: 14, ref: null }, 15: { id: 'order-15', seq: 15, ref: null }, 16: { id: 'order-16', seq: 16, ref: 'SEED-PO-16' } } as const
-export const piece = (name: string, size: string | null, order: keyof typeof ORDER, colour = 'Black'): Piece => ({ order: ORDER[order], name, colour, size, picture: null })
+export const piece = (name: string, size: string | null, order: keyof typeof ORDER, colour = 'Black'): Piece => ({ order: ORDER[order], name, colour, size, person: null, picture: null })
 export const SHOP = { from: 'OWN_CUSTOMER', name: 'Seed Moto Shop', lines: '12 Harbour Road', postcode: '10001', city: 'Seedtown', country: 'IT', phone: null } as const
 
 export const row = (id: string, what: Piece, state: PieceRow['state'], quantity: number, more: Partial<PieceRow> = {}): PieceRow => ({ salesOrderLineId: id, sizeKey: what.size ?? '', piece: what, state, quantity, readyOn: state === 'SOON' ? '2026-12-28' : null, inPackage: null, ...more })
@@ -47,7 +47,7 @@ export const pack = (more: Partial<Pack> = {}): Pack => ({
   to: SHOP,
   courier: { kind: 'COURIER', name: 'Seed Express' },
   labelSent: false,
-  transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' },
+  transport: { payer: 'CUSTOMER', decided: true, price: 2400, currency: 'EUR' },
   wantedOn: null,
   leavesOn: '2026-12-22',
   whenNotReady: 'ASK',

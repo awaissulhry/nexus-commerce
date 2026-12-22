@@ -138,6 +138,9 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   // ── box labels (2026-12-22): a box received or taken back, or the carrier's news, on a shipment of the customer's own orders: its
   // Shipments tab reads again. No field at all (never the shipment's number, the status, or how many), the party from the payload.
   'shipment.tracking_recorded': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: [] },
+  // A package of the customer moved (our yes, a change, a no, a piece that joined it): its pages of packages read again at once, before the
+  // bell's words come. No field at all (never the act, or who), the party from the payload.
+  'package.moved': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: [] },
   // ── end box labels
 })
 

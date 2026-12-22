@@ -60,8 +60,8 @@ export function ordersName(t: Translate, orders: readonly PackageOrder[]): strin
   const names = orders.map((order) => (order.seq === null ? (order.ref ?? '—') : String(order.seq)))
   return t('orders', { list: `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)!}` })
 }
-export const pieceName = (piece: Pick<Piece, 'name' | 'size'>): string => (piece.size ? `${piece.name}, ${piece.size}` : piece.name)
-export const pieceUnder = (t: Translate, piece: Pick<Piece, 'colour' | 'size'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : t('made')].filter((part) => part !== '').join(' · ')
+export const pieceName = (piece: Pick<Piece, 'name' | 'size' | 'person'>): string => [piece.name, piece.size ?? piece.person].filter(Boolean).join(', ')
+export const pieceUnder = (t: Translate, piece: Pick<Piece, 'colour' | 'size' | 'person'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : piece.person ? t('madeFor', { person: piece.person }) : t('made')].filter((part) => part !== '').join(' · ')
 
 /** The sentence of a refusal this page knows, in the reader's language; null: another one. */
 export function refusalSaid(error: unknown, locale: Locale): string | null {
@@ -337,11 +337,13 @@ export function invoiceNote(pack: Pick<Pack, 'lines'>, chosen: Readonly<Record<s
   return { sent: list(swapped.map((entry) => entry.sent)), later: list(swapped.map((entry) => entry.later)) }
 }
 
-/** The pictures of a row: each product once, with how many pieces of it. */
+/** What tells two pieces apart in a row of small pictures: two suits of one product with two designs stay two. */
+export const lookOf = (piece: Pick<Piece, 'name' | 'colour' | 'picture'>): string => `${piece.name}|${piece.colour}|${piece.picture?.url ?? ''}`
+/** The pictures of a row: each look once, with how many pieces of it. */
 export function pictureSet(shares: readonly Share[], max = 3): { readonly shown: readonly Share[]; readonly more: number } {
   const byName = new Map<string, Share>()
   for (const share of shares) {
-    const key = `${share.piece.name}|${share.piece.colour}`
+    const key = lookOf(share.piece)
     byName.set(key, { piece: share.piece, quantity: (byName.get(key)?.quantity ?? 0) + share.quantity })
   }
   const all = [...byName.values()]

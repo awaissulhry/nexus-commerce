@@ -85,6 +85,8 @@ export interface Transport {
   readonly payer: PackagePayer
   /** CUSTOMER: what it pays, minor units; null: no price is known, the factory says it with its answer. Else 0. */
   readonly price: number | null
+  /** False: nobody chose who pays (no rule, no terms of the customer, no freight set at the site). The office says it with its answer. */
+  readonly decided: boolean
 }
 
 /**
@@ -92,18 +94,20 @@ export interface Transport {
  * charges nothing pays itself; one that charges by the parcel has no price until the boxes are packed.
  */
 export function transportOf(facts: TransportFacts): Transport {
-  if (facts.courier === 'OWN_LABEL') return { payer: 'CUSTOMER_ACCOUNT', price: 0 }
-  if (facts.courier === 'COLLECTS') return { payer: 'FACTORY', price: 0 }
+  if (facts.courier === 'OWN_LABEL') return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
+  if (facts.courier === 'COLLECTS') return { payer: 'FACTORY', price: 0, decided: true }
   const { rule } = facts
-  if (rule.payer === 'FACTORY') return { payer: 'FACTORY', price: 0 }
-  if (rule.payer === 'CUSTOMER_ACCOUNT' || (rule.payer === null && facts.ownAccount)) return { payer: 'CUSTOMER_ACCOUNT', price: 0 }
-  if (rule.payer === 'CUSTOMER' && rule.transportPrice !== null) return { payer: 'CUSTOMER', price: rule.transportPrice }
+  if (rule.payer === 'FACTORY') return { payer: 'FACTORY', price: 0, decided: true }
+  if (rule.payer === 'CUSTOMER_ACCOUNT' || (rule.payer === null && facts.ownAccount)) return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
+  if (rule.payer === 'CUSTOMER' && rule.transportPrice !== null) return { payer: 'CUSTOMER', price: rule.transportPrice, decided: true }
   const byRule = freightByRule({ settings: facts.freight, transportBy: 'CARRIER', incoterm: facts.incoterm, orderCurrency: facts.orderCurrency, orderNet: facts.ordersNet, parcels: 0 })
   // Agreed that the customer pays the carriage itself (EXW, FCA): its courier sends it the bill.
-  if (byRule.basis === 'BUYER_INCOTERM') return { payer: 'CUSTOMER_ACCOUNT', price: 0 }
-  if (byRule.basis === 'FREE_FROM' || (rule.payer === null && byRule.charge === 0)) return { payer: 'FACTORY', price: 0 }
+  if (byRule.basis === 'BUYER_INCOTERM') return { payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true }
+  if (byRule.basis === 'FREE_FROM') return { payer: 'FACTORY', price: 0, decided: true }
+  // No rule, and the site charges nothing by itself: that is how a new factory starts, not a choice.
+  if (rule.payer === null && byRule.charge === 0) return { payer: 'FACTORY', price: 0, decided: false }
   // The customer pays, and only a rule "once for each shipment" gives a price before the boxes are packed.
-  return { payer: 'CUSTOMER', price: byRule.basis === 'PER_SHIPMENT' && byRule.charge !== 0 ? byRule.charge : null }
+  return { payer: 'CUSTOMER', price: byRule.basis === 'PER_SHIPMENT' && byRule.charge !== 0 ? byRule.charge : null, decided: rule.payer !== null || byRule.basis !== 'NO_SETTINGS' }
 }
 
 /** Who carries the goods, as a shipment says it. FACTORY_PICKS: null, the site's own default. */

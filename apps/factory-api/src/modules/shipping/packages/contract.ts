@@ -50,7 +50,8 @@ const askShape = {
 
 const addressOut = output({ from: z.enum(PACKAGE_ADDRESS_FROM), name: z.string(), lines: z.string(), postcode: z.string().nullable(), city: z.string(), country: z.string().nullable(), phone: z.string().nullable() })
 const courierOut = output({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() })
-const transportOut = output({ payer: z.enum(PACKAGE_PAYERS), /** Minor units; null: no price is known yet. Left out for who sees no price. */ price: money.price(amountMinor().nullable()), currency: currency() })
+/** `decided`: false while nobody chose who pays and we did not answer: the customer reads that we tell it. */
+const transportOut = output({ payer: z.enum(PACKAGE_PAYERS), decided: z.boolean(), /** Minor units; null: no price is known yet. Left out for who sees no price. */ price: money.price(amountMinor().nullable()), currency: currency() })
 const refusal = output({ code: z.enum(REFUSAL_CODES), words: z.string().nullable() }).nullable()
 
 // ---- the customer ---------------------------------------------------------------------------------------------------------------------
@@ -65,6 +66,8 @@ const portalPiece = output({
   colour: z.string(),
   /** null: made to measure (one garment, one rider). */
   size: z.string().nullable(),
+  /** Made to measure: for whom, as the customer wrote it; null: not known, or not made to measure. */
+  person: z.string().nullable(),
   picture,
 })
 const portalShare = output({ piece: portalPiece, quantity: z.number().int() })
