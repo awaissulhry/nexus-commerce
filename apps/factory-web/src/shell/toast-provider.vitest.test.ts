@@ -18,9 +18,10 @@ import { OfficeShell } from './office/OfficeShell'
  * PR-10 (video OFF-11): the chat panel's first toast logged "[nds] useToast() was called with no <ToastProvider> above it" — the
  * office shell mounted no DS ToastProvider, so every `useToast()` under it (the chat panel's New group / New chat with the floor /
  * people of the floor; most office pages) took the DS fallback (packages/ui Toast.tsx: plain text only, a console.error once per
- * page). The portal shell had the same gap. Each shell now mounts the provider once around everything it draws; a page that mounts
- * its own (FilesView's 8 s Undo, the order page that design cases also draw outside the shell) keeps it — the DS's ruling #22
- * (grid/hosts/GridToastBoundary.tsx): a nested provider adds no layout and no second region.
+ * page). The portal shell had the same gap. Each shell now mounts the provider once around everything it draws. A second one under it
+ * draws a second region at the very same spot, so two messages lie one over the other and the Undo of the lower cannot be pressed: a page
+ * under a shell mounts none, and a page a design case also draws with no shell takes `OwnToasts` (lib/undo/place.tsx), which mounts one
+ * only when none stands above (held below).
  */
 
 const caught = vi.hoisted(() => ({ path: '/w/BETA/sales/orders', page: null as ToastApi | null, panel: null as ToastApi | null }))
@@ -215,5 +216,17 @@ describe('PR-10 guard — a route group that can draw a useToast() caller has th
     expect(shell, `${group} can draw ${callers.join(', ')}: name its shell in SHELL_OF and mount the DS ToastProvider there`).toBeDefined()
     expect(files.has(join(SRC, shell!)), `${shell} is not drawn by ${group}`).toBe(true)
     expect(PROVIDER.test(text(join(SRC, shell!))), `${shell} mounts no DS <ToastProvider> (its group draws ${callers.join(', ')})`).toBe(true)
+  })
+})
+
+describe('one place for messages: no page under a shell mounts a second provider', () => {
+  it('only the shells and lib/undo/place.tsx (its OwnToasts: only when no place stands above) mount <ToastProvider>', () => {
+    const mounts = walk(SRC)
+      .filter(isCode)
+      .filter((file) => PROVIDER.test(text(file).replace(/\/\*[\s\S]*?\*\//g, '')))
+      .map((file) => relative(SRC, file))
+      .sort()
+    expect(mounts).toEqual(['lib/undo/place.tsx', 'portal/shell/PortalShell.tsx', 'shell/office/OfficeShell.tsx'])
+    for (const shell of ['portal/shell/PortalShell.tsx', 'shell/office/OfficeShell.tsx']) expect(text(join(SRC, shell))).toMatch(/<ToastProvider>\s*<ToastPlace hrefOf=\{hrefOf\}>/)
   })
 })

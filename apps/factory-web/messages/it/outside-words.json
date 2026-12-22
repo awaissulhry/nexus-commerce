@@ -496,5 +496,11 @@
     "inside": {
       "you": "{name} (voi)"
     }
+  },
+  "undo": {
+    "undo": "Annullate",
+    "again": "Riprovate",
+    "leave": "Lasciate com'è",
+    "changed": "Nel frattempo è cambiato. Guardate com'è ora prima di continuare."
   }
 }
