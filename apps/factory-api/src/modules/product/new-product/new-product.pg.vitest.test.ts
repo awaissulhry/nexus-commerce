@@ -336,10 +336,14 @@ describe('the walls', () => {
   })
 
   it('a product made like another customer’s says no name of it: not on its page, not in what is open', async () => {
-    const copy = await ok('owner', 'POST', URL_NEW, like('For the other one', { brandPartyId: A.p2 }), 201)
+    // Another customer of the same company, with a person of theirs only.
+    const [other] = await admin<{ id: string }>(`SELECT p.id::text AS id FROM "Party" p JOIN "Style" s ON s.id = $1 WHERE p."tenantId" = $2 AND p.id <> s."brandPartyId" AND (p."companyId" IS NULL OR p."companyId" = s."companyId") ORDER BY p.code LIMIT 1`, [jacket, A.tenant])
+    await replica(`UPDATE "Party" SET roles = ARRAY(SELECT DISTINCT unnest(roles || '{BRAND}'::"PartyRole"[])) WHERE id = $1`, [other!.id])
+    SESSIONS.onlyOther = office(permissionsOf('production_manager'), [other!.id])
+    const copy = await ok('owner', 'POST', URL_NEW, like('For the other one', { brandPartyId: other!.id }), 201)
     const [source] = await admin<{ code: string; name: string }>('SELECT code, name FROM "Style" WHERE id = $1', [jacket])
-    const page = await ok('onlyP2', 'GET', `/product/styles/${copy.product.id}`)
-    const open = await ok('onlyP2', 'GET', `${URL_NEW}/${copy.product.id}/open`)
+    const page = await ok('onlyOther', 'GET', `/product/styles/${copy.product.id}`)
+    const open = await ok('onlyOther', 'GET', `${URL_NEW}/${copy.product.id}/open`)
     expect(page.style.copiedFrom).toBeNull()
     expect(open.like).toBeNull()
     for (const answer of [page, open]) for (const words of [source!.code, source!.name, jacket]) expect(JSON.stringify(answer), words).not.toContain(words)

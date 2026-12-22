@@ -166,6 +166,8 @@ export async function withRefs(client: FactoryClient | CommandTx, rows: readonly
   })
 }
 
+/** A product is one customer's own, and another one made like it is not for that customer: nothing written on that one names it. */
+export const otherCustomers = (source: { readonly brandPartyId: string | null }, brandPartyId: string | null): boolean => source.brandPartyId !== null && source.brandPartyId !== brandPartyId
 /** Whether the person reaches the product another one was made like. */
 export const maySeeSource = (actor: Actor, source: { readonly companyId: string | null; readonly brandPartyId: string | null }): boolean => can(actor, PRODUCT_STYLES_VIEW, styleScope(source))
 /** The style as this person reads it: another customer's product it was made like is no word of theirs. */

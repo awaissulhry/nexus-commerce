@@ -488,7 +488,7 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
       record: { type: 'Style', id: styleId, expectedVersion: body.version, transition: { machine: styleMachine, to, facts: (tx) => releasedFacts(tx, styleId) } },
     },
     async (tools) => {
-      const { tx, record } = tools
+      const { record } = tools
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
       return styleViewInTx(tools, styleId)
