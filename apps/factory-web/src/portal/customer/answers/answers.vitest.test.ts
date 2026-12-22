@@ -5,7 +5,9 @@ import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { HELD_KINDS } from '@nexus/factory-domain/approvals-out/hold'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import type { ApprovalRead } from '../home/api'
 import { waitingApprovalSchema } from '../waiting/api'
+import { AskFacts } from './AskFacts'
 import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, saidOf, secondsLeft, sendKeyOf, ticked, worded, writing, type Ask } from './model'
 import { AnswerStrip } from './view/AnswerStrip'
 
@@ -64,5 +66,18 @@ describe('the words', () => {
     expect(keys(all.it).sort()).toEqual(keys(all.en).sort())
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: all.en }, createElement(AnswerStrip, { asks: three, files: { of: () => null, want: () => undefined }, onOpen: () => undefined })))
     expect(html).toContain('aria-label="Look at Seed suit 1, Your order 11"')
+  })
+  it('a changed order says in words what changed and what it costs, on a page that has not the Home’s words', () => {
+    const line = { change: 'CHANGED', lineId: 'l-1', seq: 1, style: { code: 'SEED-JKT-02', name: 'Seed jacket' }, colour: { code: 'BLK', name: 'Black' }, piecesBefore: 9, piecesAfter: 8, sizes: [{ size: '52', before: 4, after: 3 }] }
+    const revisedOrder = { orderNumber: '#13', revision: 2, currency: 'EUR', header: [], lines: [line], prices: [{ lineId: 'l-1', unitPrice: { before: '100.0000', after: '100.0000' }, netBefore: 90_000, netAfter: 80_000 }], netAmountBefore: 90_000, netAmountAfter: 80_000, grossAmountBefore: 109_800, grossAmountAfter: 97_600 }
+    const page = { request: { id: 'a-1', kind: 'REVISED_ORDER', label: '#13', question: 'Seed?', from: { companyName: 'Seed Factory' }, dueAt: null, status: 'OPEN', answer: null, version: 1 }, content: { facts: [], revisedOrder }, files: [], may: { answer: true, withChanges: false }, locale: 'en' } as unknown as ApprovalRead
+    for (const locale of ['en', 'it'] as const) {
+      // An order's page: the window's own words and nothing of the Home.
+      const html = renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS]) }, createElement(AskFacts, { page })))
+      const text = html.replace(/<[^>]*>/g, '\n')
+      expect(text, `${locale}: no key in the place of words`).not.toMatch(/\bapprove\.[A-Za-z]/)
+      expect(text).toContain('Seed jacket')
+      for (const amount of ['€\u00a0900', '€\u00a0800', '€\u00a0976']) expect(text.replace(/ /g, '\u00a0').replace(/(\d+)\u00a0€/g, '€\u00a0$1'), `${locale}: the amounts before and after`).toContain(amount)
+    }
   })
 })

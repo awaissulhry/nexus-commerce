@@ -7,7 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { usePortalApi, usePortalFrame } from '../../shell/frame'
 import { fetchApproval, type ApprovalRead } from '../home/api'
-import { KindContent } from '../home/view/ApproveDialog'
+import { AskFacts } from './AskFacts'
 import { fetchWaitingAnswers, sendAnswers, takeAnswersBack } from './api'
 import { answersOf, saidOf, secondsLeft, ticked, worded, writing, type Ask, type Drafts } from './model'
 import { useAskFiles, type AskFiles } from './use-files'
@@ -154,5 +154,5 @@ function Facts({ requestId }: { readonly requestId: string }) {
   }, [api, requestId])
   if (read === 'reading') return <p role="status">{t('window.reading')}</p>
   if (read === 'failed') return <p role="alert">{t('window.readFailed')}</p>
-  return <KindContent page={read} />
+  return <AskFacts page={read} />
 }
