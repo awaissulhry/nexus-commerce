@@ -76,7 +76,8 @@ import { BASKET_ABOUT_KIND, BASKET_ABOUT_THREAD_TYPE, type BasketAbout } from '.
 import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
 import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-2: the person a quiet line names
 import type { Face } from '@nexus/factory-domain/threads/chat/faces' // owr-s1-2
-import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { orderWallHolds, ownOrderHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { openedRecord } from './office-record'
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
 import { authorFacesFor, authorFacesOf } from './chat/faces' // owr-s1-2: the writers' Face keys and the quiet lines' people (one book)
 import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
@@ -1165,12 +1166,21 @@ export async function attachmentProblems(tx: CommandTx, context: RequestContext,
 export const CONTENT_WALL_WORDS = "This file shows goods of another customer, or of several customers (it is a copy of such a record's file): it is never sent to this customer. Attach a file of this customer's own goods instead."
 // ---- end fix-wall-1
 
+/**
+ * The designer's wall: a name in a note puts its person on the order (their follow row). The office gives an order that way; a factory designer
+ * names only people who see it already.
+ */
+const mayGiveOrder = (context: RequestContext, recordType: string, scope: WallScope): boolean => context.audience !== 'office' || designerStepOf(actorOf(context), recordType, scope) === null
+const reachesOrder = async (client: FactoryClient | CommandTx, context: RequestContext, reader: Actor, record: RecordRef, scope: WallScope): Promise<boolean> =>
+  context.audience !== 'office' || !reader.userId || ownOrderHolds(client, { ...context, actorId: reader.userId, grants: reader.grants }, record, scope)
+
 /** What is wrong with the people a note mentions (empty: none): each an ACTIVE person whose roles let them read the thread. */
 export async function mentionProblems(tx: CommandTx, context: RequestContext, thread: ThreadRow, userIds: readonly string[], now: Date): Promise<Issue[]> {
   if (userIds.length === 0) return []
   if (context.audience === 'platform') throw new ApiError('internal_error', 'Mentions belong to a tenant.')
   const active = new Set((await tx.user.findMany({ where: { id: { in: [...userIds] }, status: 'ACTIVE' }, select: { id: true } })).map((user) => user.id))
   const scope = await wallScopeOf(tx, thread) // B-PR-08a part 2: a work order's, hold's or NCR's customer decides who may be mentioned
+  const gives = mayGiveOrder(context, thread.recordType, scope)
   const problems: Issue[] = []
   for (const [index, userId] of userIds.entries()) {
     const path = `body/mentions/${index}`
@@ -1181,7 +1191,7 @@ export async function mentionProblems(tx: CommandTx, context: RequestContext, th
     // Their grants as a signed-in session would hold them (two-factor taken as proved: they will prove it to open it).
     // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
     const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
-    if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope)) problems.push({ path, message: "This person cannot read this record's thread." })
+    if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope) || !(gives || (await reachesOrder(tx, context, reader, { type: thread.recordType, id: thread.recordId }, scope)))) problems.push({ path, message: "This person cannot read this record's thread." })
   }
   return problems
 }
@@ -1199,8 +1209,7 @@ export async function mentionablePeople(caller: CommandCaller, record: RecordRef
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
-    const { scope } = await officeRecord(client, record)
-    if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+    const { scope } = await openedRecord(client, context, record)
     if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
     const users = await client.user.findMany({
       where: { status: 'ACTIVE' },
@@ -1208,12 +1217,13 @@ export async function mentionablePeople(caller: CommandCaller, record: RecordRef
       take: MAX_MENTIONABLE,
       select: { id: true, displayName: true },
     })
+    const gives = mayGiveOrder(context, record.type, scope)
     const people: Array<{ id: string; name: string }> = []
     const held = await heldRolesOf(client, users.map((user) => user.id), now) // gh-s4 (speed sweep S2): one read, not one per person
     for (const user of users) {
       // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
       const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, held.get(user.id) ?? [], true) }
-      if (mayOnThread(reader, THREADS_READ, record.type, scope)) people.push({ id: user.id, name: user.displayName })
+      if (mayOnThread(reader, THREADS_READ, record.type, scope) && (gives || (await reachesOrder(client, context, reader, record, scope)))) people.push({ id: user.id, name: user.displayName })
     }
     // ---- T7 (production lane agreement): the tags a module registered (./people-tags: the record's production supervisor),
     // tagged people first, in the reader's language; a tag only marks a person already listed.
