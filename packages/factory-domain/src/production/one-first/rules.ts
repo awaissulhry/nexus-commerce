@@ -31,6 +31,12 @@ export const restWithoutYesWords = (state: FirstPieceState): Words =>
     ? { en: 'The customer wants something changed on the first piece: the rest is made as it is.', it: 'Il cliente vuole un cambio sul primo pezzo: il resto si fa com’è.' }
     : { en: 'The customer did not say yes to the first piece yet.', it: 'Il cliente non ha ancora detto di sì al primo pezzo.' }
 
+/** Another first piece was made in place of the one they answered about, and it was taken back: no piece has their yes, and what they said stands. */
+export const noPieceWithYesWords = (note: string | null): Words => ({
+  en: `No first piece has the customer’s yes.${note ? ` They said: “${note}”` : ''}`,
+  it: `Nessun primo pezzo ha il sì del cliente.${note ? ` Ha detto: “${note}”` : ''}`,
+})
+
 /** The kit's code: an answer is written although the piece is not made yet (they said it from a picture). */
 export const FIRST_NOT_MADE = 'FIRST_NOT_MADE'
 export const FIRST_NOT_MADE_WORDS: Words = { en: 'The first piece is not made yet: the customer has not seen it.', it: 'Il primo pezzo non è ancora fatto: il cliente non l’ha visto.' }

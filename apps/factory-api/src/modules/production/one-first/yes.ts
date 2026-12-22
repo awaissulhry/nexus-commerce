@@ -1,10 +1,10 @@
-import { REST_WITHOUT_YES, restWithoutYesWords, whichPieceWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
+import { noPieceWithYesWords, REST_WITHOUT_YES, restWithoutYesWords, whichPieceWords, yesToAnotherVersionWords, type FirstPieceState } from '@nexus/factory-domain/production/one-first/rules'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { thingsChanged } from '@nexus/factory-domain/product/versions/changed'
 import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { readSnapshots, REVISION_COLUMNS } from '../../product/versions/read'
-import { livePiece, type PieceRow, type Reader } from './store'
+import { answeredPiece, livePiece, type PieceRow, type Reader } from './store'
 
 /**
  * Before the series of an order starts, by whatever door (../print-start "Print and start the work" and "Make the rest", ../work-orders the
@@ -13,8 +13,11 @@ import { livePiece, type PieceRow, type Reader } from './store'
  * says which version they saw and what is different. Once the rest was started nothing is asked any more.
  */
 export async function yesMissing(db: Reader, orderId: string): Promise<{ readonly piece: PieceRow; readonly words: Words } | null> {
-  const piece = await livePiece(db, orderId)
+  const live = await livePiece(db, orderId)
+  const piece = live ?? (await answeredPiece(db, orderId))
   if (!piece || (await db.orderPrint.count({ where: { salesOrderId: orderId, kind: 'FIRST' } })) > 0) return null
+  // The other one that was made in its place was taken back: what the customer said stands.
+  if (!live) return { piece, words: noPieceWithYesWords(piece.note) }
   if (piece.state !== 'SAID_YES') return { piece, words: restWithoutYesWords(piece.state as FirstPieceState) }
   const words = await seenAnotherVersion(db, piece)
   return words ? { piece, words } : null
@@ -72,7 +75,7 @@ export async function holdFirstPieces(tx: CommandTx, orderIds: readonly string[]
 /** Went on without the yes: the piece's own history keeps it, beside the reason (the kit's note on every row of the command). */
 export async function keepWithoutYes(tools: CommandTools, orderIds: readonly string[]): Promise<void> {
   for (const orderId of orderIds) {
-    const piece = await livePiece(tools.tx, orderId)
+    const piece = (await livePiece(tools.tx, orderId)) ?? (await answeredPiece(tools.tx, orderId))
     if (piece) tools.audit({ recordType: 'FirstPiece', recordId: piece.id, companyId: piece.companyId, siteId: piece.siteId, after: { restWithoutYes: true, state: piece.state } })
   }
 }

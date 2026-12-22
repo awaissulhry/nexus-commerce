@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
+import { useToast } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../lib/session/context'
 import { ActKeys } from '../../../lib/team-hand/act-keys'
@@ -42,6 +43,7 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const t = useT(ONE_FIRST_NS)
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
   const [orderId, setOrderId] = useState<string | null>(null)
   const [offer, setOffer] = useState<OneFirst | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
@@ -107,13 +109,17 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
       setOrderId(null)
       onChanged()
       // Its papers first; the message comes when they are closed (an open sheet covers it).
-      const said = () =>
+      // In place of another one there is no way back (the window said so): what the customer said to that one stands.
+      const message = t('said.made', { order: offer.order.number, size: pick.size })
+      const said = () => {
+        if (old) return toast(message, 'success')
         doneWithUndo({
-          message: t('said.made', { order: offer.order.number, size: pick.size }),
+          message,
           undo: async (key) => void (await takeBackFirst(api, answer.piece.id, key)),
           refusal: (error) => stopsSaid(error, locale)?.find((one) => one !== NEWER) ?? null,
           onAnswer: onChanged,
         })
+      }
       if (answer.basket) setPaper({ orderId, printId: null, firstPieceId: answer.piece.id, said })
       else said()
     })

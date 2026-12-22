@@ -60,6 +60,8 @@ export async function takeBackFirst(caller: CommandCaller, pieceId: string, idem
     const { tx, now } = tools
     const current = await tx.firstPiece.findUniqueOrThrow({ where: { id: seen.id }, select: { state: true } })
     if (current.state !== 'MAKING') stop('ANSWERED', 'The customer answered already: take the answer back first.', 'Il cliente ha già risposto: prima annulla la risposta.')
+    // Its place would be free again and no print would make it: the rest is on the floor.
+    if ((await printsOf(tx, seen.salesOrderId)).some((row) => row.kind === 'FIRST')) stop('STARTED', 'The rest is started already: this piece stays.', 'Il resto è già iniziato: questo pezzo resta.')
     await lockWorkOrderIssues(tx, context.tenantId, seen.workOrderId)
     if (await workedOn(tx, seen.workOrderId)) stop('WORKED_ON', 'Somebody worked on this piece already: it stays.', 'Qualcuno ha già lavorato su questo pezzo: resta.')
     await tx.workOrder.update({ where: { id: seen.workOrderId }, data: { version: { increment: 1 } }, select: { id: true } })

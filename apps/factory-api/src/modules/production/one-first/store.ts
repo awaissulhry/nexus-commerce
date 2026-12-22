@@ -34,6 +34,8 @@ export const PIECE = {
 /** The order's piece that is not over: of each line at most one (the database keeps it so), the newest first. */
 export const livePiece = (db: Reader, orderId: string) => db.firstPiece.findFirst({ where: { salesOrderId: orderId, state: { notIn: [...FIRST_PIECE_OVER] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PIECE })
 export type PieceRow = NonNullable<Awaited<ReturnType<typeof livePiece>>>
+/** No piece of the order is left, but one was replaced by another that was taken back: the last one they answered about. */
+export const answeredPiece = (db: Reader, orderId: string) => db.firstPiece.findFirst({ where: { salesOrderId: orderId, state: 'REPLACED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: PIECE })
 
 /** The piece the person may act on with this right, else 404 in the words of an unknown one. */
 export async function pieceFor(caller: CommandCaller, pieceId: string, permission: Permission): Promise<PieceRow> {
