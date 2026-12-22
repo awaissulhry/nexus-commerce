@@ -235,6 +235,10 @@
     "WORK_ORDER_ON_HOLD": {
       "message": "L'ordine di lavoro è bloccato: i suoi fasci cambiano quando la qualità toglie il blocco.",
       "fix": "Metti da parte il fascio e chiedi al capo squadra."
+    },
+    "LABELS_AT_SPLIT": {
+      "message": "Questo numero non può essere giusto.",
+      "fix": "Conta di nuovo quanti di questi capi hanno l'etichetta."
     }
   },
   "split": {
@@ -269,6 +273,13 @@
       "quantity": "Scrivi quanti capi passano: da 1 a {max}"
     },
     "done_one": "{count} capo diviso da {parent} nel fascio nuovo {code} ({reason}). In {parent} restano {live}.",
-    "done_other": "{count} capi divisi da {parent} nel fascio nuovo {code} ({reason}). In {parent} restano {live}."
+    "done_other": "{count} capi divisi da {parent} nel fascio nuovo {code} ({reason}). In {parent} restano {live}.",
+    "labels": {
+      "title_one": "Questo capo ha la sua etichetta?",
+      "title_other": "Quanti di questi {count} hanno l'etichetta?",
+      "body": "Alcuni capi di questo pacco hanno l'etichetta e altri no. Guarda quelli che escono.",
+      "pad": "Con etichetta",
+      "held": "Scrivi quanti hanno l'etichetta: da 0 a {max}"
+    }
   }
 }

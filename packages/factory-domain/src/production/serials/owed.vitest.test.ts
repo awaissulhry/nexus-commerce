@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket, splitAsksLabels } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -127,6 +127,11 @@ describe('labels still to print', () => {
       expect(owedOf([of('A', 16, 8)], [of('A', 20, 8), of('C', 21, 2)], { splits: [off] })).toBe(2)
       // Half of them had a label: it may be on the ones that stay, so the others are asked for theirs. The sum is right.
       expect(owedOf([of('A', 10, 5)], [of('A', 20, 8), of('C', 21, 2)], { splits: [off] })).toBe(5)
+      // Somebody saw how many: the bare ones are among those that stay, and they are asked for.
+      expect(owedOf([of('A', 10, 5)], [of('A', 20, 5)], { splits: [{ at: 15, from: 'A', to: 'C', stays: 5, took: 5 }] })).toBe(5)
+      expect(owedOf([of('A', 10, 5)], [of('C', 20, 5)], { splits: [{ at: 15, from: 'A', to: 'C', stays: 5, took: 5 }] })).toBe(0)
+      expect([splitAsksLabels({ live: 10, labels: 5, quantity: 5 }), splitAsksLabels({ live: 10, labels: 8, quantity: 5 })]).toEqual([{ least: 0, most: 5 }, { least: 3, most: 5 }])
+      expect([splitAsksLabels({ live: 10, labels: 0, quantity: 5 }), splitAsksLabels({ live: 10, labels: 10, quantity: 5 }), splitAsksLabels({ live: 10, labels: 12, quantity: 5 })]).toEqual([null, null, null])
       expect(owedOf(labels, [of('A', 20, 10)], { splits: [off, { at: 18, from: 'C', to: 'A', stays: 0 }] })).toBe(0)
       // Off again from there.
       expect(owedOf(labels, [of('D', 30, 1)], { splits: [off, { at: 17, from: 'C', to: 'D', stays: 1 }] })).toBe(0)

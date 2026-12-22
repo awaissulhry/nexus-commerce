@@ -1,4 +1,4 @@
-import { labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, openFailures, type BasketSplit, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
+import { labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, openFailures, splitAsksLabels, type BasketSplit, type LabelNoteKind, type LabelTally, type OfBasket } from '@nexus/factory-domain/production/serials/owed'
 import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
 import { derivedId } from '../../inventory/unplanned/store'
@@ -179,7 +179,7 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
 
 /** The garments of each cell that went into a basket of their own, and back when that one was voided (production/bundles/split). */
 async function splitsOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, BasketSplit[]>> {
-  const off = await db.bundle.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, parentBundleId: { not: null } }, select: { id: true, workOrderSizeId: true, parentBundleId: true, quantity: true, createdAt: true, voidedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const off = await db.bundle.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, parentBundleId: { not: null } }, select: { id: true, workOrderSizeId: true, parentBundleId: true, quantity: true, labelsTaken: true, createdAt: true, voidedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   if (off.length === 0) return new Map()
   const whole = new Map((await db.bundle.findMany({ where: { id: { in: off.map((basket) => basket.parentBundleId!) } }, select: { id: true, quantity: true } })).map((basket) => [basket.id, basket.quantity]))
   const out = new Map<string, BasketSplit[]>()
@@ -187,11 +187,20 @@ async function splitsOf(db: Reader, cellIds: readonly string[]): Promise<Map<str
     const parentId = basket.parentBundleId!
     // A basket keeps the quantity it was cut with: what is in it is that, less what went off it and was not voided by then.
     const gone = off.slice(0, index + 1).filter((other) => other.parentBundleId === parentId && (other.voidedAt === null || other.voidedAt > basket.createdAt)).reduce((sum, other) => sum + other.quantity, 0)
-    const own: BasketSplit[] = [{ at: basket.createdAt.getTime(), from: parentId, to: basket.id, stays: Math.max(0, (whole.get(parentId) ?? 0) - gone) }]
+    const own: BasketSplit[] = [{ at: basket.createdAt.getTime(), from: parentId, to: basket.id, stays: Math.max(0, (whole.get(parentId) ?? 0) - gone), took: basket.labelsTaken }]
     if (basket.voidedAt) own.push({ at: basket.voidedAt.getTime(), from: basket.id, to: parentId, stays: 0 })
     out.set(basket.workOrderSizeId, [...(out.get(basket.workOrderSizeId) ?? []), ...own])
   })
   return out
+}
+
+/**
+ * Garments go off a basket (production/bundles/split), inside its command: whether somebody has to say how many of them have their label, and
+ * between which numbers (factory-domain splitAsksLabels). A style with a serial for each garment knows it by the serial.
+ */
+export async function labelsAtSplit(db: Reader, basket: { readonly id: string; readonly cellId: string; readonly tracking: GarmentTracking; readonly live: number; readonly quantity: number }) {
+  if (basket.tracking !== 'BATCH') return null
+  return splitAsksLabels({ live: basket.live, quantity: basket.quantity, labels: labelsOfBasket((await labelTallies(db, [basket.cellId])).get(basket.cellId)!, basket.id) })
 }
 
 /** Per cell of a BATCH style: the garments that have their label, printed here or from elsewhere, released or not. */

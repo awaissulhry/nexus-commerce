@@ -745,6 +745,8 @@ model Bundle {
   /// W2b (B-W2a-13): why it was split off its parent (the floor's split reasons, a code as text; not blank, no spaces);
   /// only on a split bundle, set when it is made, never changed. Null on a bundle split before W2b.
   splitReason     String?
+  /// Of its garments, how many had their garment label when they went off: asked only where its parent had some and not all; null: not asked.
+  labelsTaken     Int?
   status          BundleStatus @default(ACTIVE)
   voidedAt        DateTime?    @db.Timestamptz(3)
   voidReason      String?

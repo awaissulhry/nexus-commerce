@@ -33,6 +33,8 @@ export interface BasketSplit {
   readonly to: string
   /** The garments that stay in `from`. */
   readonly stays: number
+  /** How many of them have their label, as somebody saw it; null: nobody was asked. */
+  readonly took?: number | null
 }
 export interface LabelTally {
   /** The labels since labels are counted here, one by one with their moment: a first print and one from elsewhere more, a missing one less. */
@@ -84,15 +86,24 @@ export const labelledOf = (tally: LabelTally): number => Math.max(0, tally.then 
 
 /**
  * The labels of a cell with their baskets, less the ones that did not print. Garments that go off into a basket of their own take the labels that
- * are on them along: as many as cannot be on the ones that stay (nobody wrote down which garment had its label already).
+ * are on them along: as many as somebody saw on them (splitAsksLabels), else as many as cannot be on the ones that stay.
  */
 export function labelsOnBaskets(tally: LabelTally): OfBasket[] {
   const labels: OfBasket[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId }))]
   for (const split of [...tally.splits].sort((a, b) => a.at - b.at)) {
-    const took = labels.filter((event) => event.basketId === split.from && event.at <= split.at).reduce((sum, event) => sum + event.quantity, 0) - split.stays
+    const took = split.took ?? labels.filter((event) => event.basketId === split.from && event.at <= split.at).reduce((sum, event) => sum + event.quantity, 0) - split.stays
     if (took > 0) labels.push({ at: split.at, quantity: -took, basketId: split.from }, { at: split.at, quantity: took, basketId: split.to })
   }
   return labels
+}
+/**
+ * Whether somebody has to say how many of the garments that go off have their label: only of a basket with some labels and not one for each. The
+ * answer lies between what cannot be on the ones that stay and what there is. null: nobody is asked.
+ */
+export function splitAsksLabels(basket: { readonly live: number; readonly labels: number; readonly quantity: number }): { readonly least: number; readonly most: number } | null {
+  const labels = Math.min(basket.live, Math.max(0, basket.labels))
+  if (labels === 0 || labels === basket.live) return null
+  return { least: Math.max(0, labels - (basket.live - basket.quantity)), most: Math.min(basket.quantity, labels) }
 }
 /** The labels that are on one basket now. */
 export const labelsOfBasket = (tally: LabelTally, basketId: string): number => sumOf(labelsOnBaskets(tally).filter((event) => event.basketId === basketId))

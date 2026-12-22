@@ -1451,19 +1451,33 @@ describe('a label is on the basket it was printed for', () => {
 
   it('a garment that goes off into a basket of its own takes its label along', async () => {
     await addLot('PARTED', ['H24'])
-    await sewnOrder('parted', await salesOrderLine(12, 'SO-PARTED'), 2, 'H24', { bundleSize: 2 })
+    await sewnOrder('parted', await salesOrderLine(14, 'SO-PARTED'), 4, 'H24', { bundleSize: 2 })
     const whole = BASKETS.parted[0]!
     await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, $2, 'PRINT', 'BATCH', 2, w."batchNumber", $3 FROM "WorkOrder" w WHERE w.id = $4`, [newId(), cellOf('parted'), whole.id, WO.parted.id])
     const off = await call('sew1', 'POST', `/production/bundles/${whole.id}/split`, { quantity: 1, reason: 'REWORK', printerId: null }, freshKey())
     expect(off.statusCode, off.body).toBe(201)
     const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
     expect([await asks(off.json().bundle.id), await asks(whole.id)]).toEqual([{ lacks: 0, owed: 0 }, { lacks: 0, owed: 0 }])
-    // A garment of the other basket was released without saying which: it takes one of these labels in the count of the size. This basket has its
+    // Two garments were released without saying of which basket: they take both labels in the count of the size. This basket has its
     // own on it all the same, and is asked for none; what is missing is said of the size.
     const lot = newId()
-    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "QualityRelease" SELECT (jsonb_populate_record(q, jsonb_build_object('id', '${lot}', 'number', 'T-LOT', 'workOrderId', '${WO.parted.id}', 'workOrderSizeId', '${cellOf('parted')}', 'bundleId', NULL, 'quantity', 1, 'releasedAt', now()))).* FROM "QualityRelease" q LIMIT 1; COMMIT;`)
-    expect([await asks(off.json().bundle.id), (await asks(whole.id)).lacks]).toEqual([{ lacks: 0, owed: 1 }, 0])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "QualityRelease" SELECT (jsonb_populate_record(q, jsonb_build_object('id', '${lot}', 'number', 'T-LOT', 'workOrderId', '${WO.parted.id}', 'workOrderSizeId', '${cellOf('parted')}', 'bundleId', NULL, 'quantity', 2, 'releasedAt', now()))).* FROM "QualityRelease" q LIMIT 1; COMMIT;`)
+    const asked = [await asks(off.json().bundle.id), (await asks(whole.id)).lacks]
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "QualityRelease" WHERE id = '${lot}'; COMMIT;`)
+    expect(asked).toEqual([{ lacks: 0, owed: 1 }, 0])
+  })
+
+  it('a basket with SOME labels: who takes garments off says how many of them have theirs, and only then', async () => {
+    const basket = BASKETS.parted[1]!
+    await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, $2, 'PRINT', 'BATCH', 1, w."batchNumber", $3 FROM "WorkOrder" w WHERE w.id = $4`, [newId(), cellOf('parted'), basket.id, WO.parted.id])
+    const off = (body: Json) => call('sew1', 'POST', `/production/bundles/${basket.id}/split`, { quantity: 1, reason: 'REWORK', printerId: null, asksLabels: true, ...body }, freshKey())
+    const asked = await off({})
+    expect([asked.statusCode, asked.json().error.issues[0].path]).toEqual([409, 'refusal/LABELS_AT_SPLIT'])
+    const made = await off({ labelled: 1 })
+    expect(made.statusCode, made.body).toBe(201)
+    const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
+    // The label went with the garment that has it; the one that stays has none, and is asked for it.
+    expect([(await asks(made.json().bundle.id)).lacks, (await asks(basket.id)).lacks]).toEqual([0, 1])
   })
 
   it('the database takes no basket of another size', async () => {
@@ -1530,8 +1544,12 @@ describe('the labels of what leaves: each basket and each shipment answers for i
     // Bare and still here: its labels are not taken by the one that left.
     await tickAll(last)
     expect(await pressBench(last, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true })
-    await printerIs('ACTIVE')
     const print = (body: Json) => as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.doors.id, ...body }, 200, freshKey())
+    // The printer is off: nothing prints, so nobody can say of a label that it is on and good, and what is missing is still said.
+    expect(await print({ shipmentId: boxes.waits })).toMatchObject({ printed: 0 })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { workOrderSizeId: cellOf('doors'), shipmentId: boxes.waits, quantity: 2 }, 409)
+    expect(await owedOf({ shipmentId: boxes.waits })).toMatchObject({ total: 2, toLook: 0 })
+    await printerIs('ACTIVE')
     expect(await print({ shipmentId: boxes.waits })).toMatchObject({ printed: 2 })
     expect([await onBasket(waits), await onBasket(last), await onBasket(bare)]).toEqual([2, 0, 0])
     expect(await lacks(boxes.waits)).toBe(0)
