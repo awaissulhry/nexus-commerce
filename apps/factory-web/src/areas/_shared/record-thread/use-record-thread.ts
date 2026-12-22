@@ -27,6 +27,7 @@ import type { RecordThreadActions, RecordThreadModel } from '../../../lib/record
 import { classify, cleanAddress, defaultSubject, defaultTo, sendBody, type CheckState, type Contact, type Recipient } from '../../../lib/record-thread/send-check/model'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix, companyPrefixOf } from '../../../lib/session/session'
+import { CHAT_SWITCHES } from '@nexus/factory-domain/threads/chat/waiting'
 import { isDesigner } from '../../../lib/session/designer' // the designer's wall
 import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile } from '../../../record-panels/api'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -671,6 +672,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
+    // A designer's own files go by the office's look, or with their own words; everybody else needs the right to share files, or the factory's word for it.
+    ...(can.share || isDesigner(session.permissions) || CHAT_SWITCHES.writerSendsOwnFiles ? {} : { showsFiles: false }),
     // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
     ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }

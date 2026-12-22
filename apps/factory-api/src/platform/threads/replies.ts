@@ -4,6 +4,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
+import { mayOwnFileGo } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
@@ -147,17 +148,27 @@ interface ReadyReply {
   readonly links: { readonly replyToMessageId: string | null; readonly correctsMessageId: string | null }
 }
 
-const sharedFilesProblems = (tx: CommandTx, context: OfficeContext, thread: ThreadRow, _wall: WallScope, fileIds: readonly string[]): Promise<Issue[]> => attachmentProblems(tx, context, thread, fileIds, 'PARTNER')
+const sharedFilesProblems = (tx: CommandTx, context: OfficeContext, thread: ThreadRow, _wall: WallScope, fileIds: readonly string[], _now: Date): Promise<Issue[]> => attachmentProblems(tx, context, thread, fileIds, 'PARTNER')
 
 /**
  * The files of a message that waits: files of this record its writer may open, whose content is this customer's to see, and that the customer has
- * already — or that the writer may share (files.manage over the customer; a designer the office lets write: their own), as every share asks.
+ * already — or that the writer may share (files.manage over the customer; a designer the office lets write: their own), as every share asks; or their own
+ * new file of a moment ago, once the factory allows it (factory-domain threads/chat/waiting CHAT_SWITCHES).
  */
-async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: ThreadRow, wall: WallScope, fileIds: readonly string[]): Promise<Issue[]> {
+async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: ThreadRow, wall: WallScope, fileIds: readonly string[], now: Date): Promise<Issue[]> {
   const issues = await attachmentProblems(tx, context, thread, fileIds, 'OFFICE')
   if (issues.length > 0 || fileIds.length === 0 || thread.partyId === null) return issues
   const actor = actorOf(context)
-  const [rows, walled] = [await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true } }), await contentWalledFor(tx, thread.partyId, fileIds)]
+  const rows = await tx.storedFile.findMany({
+    where: { id: { in: [...fileIds] } },
+    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true },
+  })
+  const walled = await contentWalledFor(tx, thread.partyId, fileIds)
+  // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of another customer's file.
+  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
+  const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { id: true, sha256: true } })
+  const twinWalled = await contentWalledFor(tx, thread.partyId, twins.map((twin) => twin.id))
+  const anothers = new Set(twins.filter((twin) => twinWalled.has(twin.id)).map((twin) => twin.sha256))
   const own = designerStepOf(actor, thread.recordType, wall) === 'WRITE'
   const byId = new Map(rows.map((row) => [row.id, row] as const))
   return fileIds.flatMap((fileId, index): Issue[] => {
@@ -166,6 +177,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     if (walled.has(fileId) || (file.partyId !== null && file.partyId !== thread.partyId)) return [{ path, message: CONTENT_WALL_WORDS }]
     if (file.visibility.includes('PARTNER')) return []
     if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
+    if (!anothers.has(file.sha256) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)) return []
     const words = chatDoorWords('NO_SHARE_RIGHT', 'office', 'en')
     return [{ path: 'refusal/NO_SHARE_RIGHT', message: words }, { path, message: words }]
   })
@@ -242,7 +254,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: R
       // ---- end B-SA-073
       const links = { replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null } // B-TH-050
       const issues = [
-        ...(await (act.toShow ? filesToShowProblems : sharedFilesProblems)(tools.tx, context as OfficeContext, thread, wall, draft.attachments)),
+        ...(await (act.toShow ? filesToShowProblems : sharedFilesProblems)(tools.tx, context as OfficeContext, thread, wall, draft.attachments, tools.now)),
         ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'OUTBOUND', channel: 'PORTAL' })),
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'PARTNER')), // B-SA-061
       ]

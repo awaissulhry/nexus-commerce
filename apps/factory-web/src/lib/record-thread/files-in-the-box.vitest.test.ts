@@ -5,6 +5,8 @@ import type { DraftFile } from './attachments/model'
 import { AttachmentTray } from './attachments/view/AttachmentTray'
 import { PartnerComposer } from './partner/view/PartnerComposer'
 import { trayModeOf } from './composer/model'
+import { RecordThread } from './RecordThread'
+import { dockedThread } from './fixtures'
 import { render, textOf } from './parts/testing'
 
 /**
@@ -50,6 +52,38 @@ describe('the pictures and files that wait for Send', () => {
     expect(html).toMatch(/fw-rt-cx-send"[^>]*>/)
     expect(html).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
     expect(box([])).toContain('Record a voice message')
+  })
+})
+
+/** Who may write to a customer but not show a file to them reads it before Send, never as a refusal after it; the office and the floor take the files as ever. */
+describe('a person whose files stay the office’s', () => {
+  const thread = (over: { files?: readonly DraftFile[]; mode?: 'note' | 'portal'; showsFiles?: boolean }) => {
+    const base = dockedThread().thread
+    const context = { ...base.composer.context, portal: true, ...(over.showsFiles === false ? { showsFiles: false } : {}) }
+    const model = { ...base, composer: { ...base.composer, context, draft: { mode: over.mode ?? 'portal', body: '', forFloor: false } as const, files: over.files ?? [] } }
+    return render(createElement(RecordThread, { model, actions: new Proxy({}, { get: () => () => undefined }) as never }))
+  }
+  it('no camera and no voice for the customer; for the office both stand', () => {
+    const customer = thread({ showsFiles: false })
+    expect(customer).not.toContain('aria-label="Take a photo"')
+    expect(customer).not.toContain('Record a voice message')
+    for (const html of [thread({ showsFiles: false, mode: 'note' }), thread({})]) {
+      expect(html).toContain('aria-label="Take a photo"')
+      expect(html).toContain('Record a voice message')
+    }
+  })
+  it('a photo that stands in the box when the reader is the customer: Send waits, and says why; one the customer has already goes', () => {
+    const held = thread({ showsFiles: false, files: [file({ key: 'one', preview: 'blob:one' })] })
+    expect(textOf(held)).toContain('needs the right to share files: take them off, or write to “Office only”')
+    expect(held).toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+    for (const html of [thread({ showsFiles: false, files: [file({ key: 'one', audience: 'PARTY' })] }), thread({ files: [file({ key: 'one' })] }), thread({ showsFiles: false, mode: 'note', files: [file({ key: 'one' })] })]) {
+      expect(textOf(html)).not.toContain('needs the right to share files')
+      expect(html).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+    }
+  })
+  it('the menu says it at its rows', () => {
+    const menu = readFileSync(new URL('./attachments/view/AttachmentTray.tsx', import.meta.url), 'utf8')
+    expect(menu).toContain("const why = stay && uploads ? t('clip.stay') : t('clip.noUpload')")
   })
 })
 

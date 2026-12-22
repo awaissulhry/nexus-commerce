@@ -157,12 +157,14 @@ export const photosOnly = (files: readonly File[]): File[] => files.filter((file
  * The "+" of the box: a file · photos · (a measurement sheet) · from this record, then the box's own rows (`more`: a saved reply, somebody's
  * name, an amount, the customer's two ways). A row without its right says why; without any, the "+" itself is held with the reason.
  */
-export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more = [] }: { canUpload: boolean; canPick: boolean; onFiles: (files: File[]) => void; onPick: () => void; onSheets?: (files: File[]) => void; more?: readonly MenuItemDef[] }) {
+export function ClipMenu({ canUpload: uploads, stay = false, canPick, onFiles, onPick, onSheets, more = [] }: { canUpload: boolean; /** Own files cannot go to the reader the box has now. */ stay?: boolean; canPick: boolean; onFiles: (files: File[]) => void; onPick: () => void; onSheets?: (files: File[]) => void; more?: readonly MenuItemDef[] }) {
   const t = useT('record-thread-attach')
   const device = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   // B-TH-283: "Measurement sheet…" — the files chosen go up as measurement sheets (a PDF or a photo).
   const sheets = useRef<HTMLInputElement>(null)
+  const canUpload = uploads && !stay
+  const why = stay && uploads ? t('clip.stay') : t('clip.noUpload')
   if (!canUpload && !canPick && more.length === 0) {
     return (
       <Button size="sm" variant="quiet" className="icon fw-rt-clip" heldReason={t('clip.noRight')} aria-label={t('clip.label')}>
@@ -182,9 +184,9 @@ export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more =
         label={<Plus size={18} aria-hidden />}
         triggerProps={{ 'aria-label': t('clip.label'), title: t('clip.label'), className: 'nds-btn quiet sm icon' }}
         items={[
-          { id: 'device', label: t('clip.device'), icon: <Upload size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => device.current?.click() },
-          { id: 'photo', label: t('clip.photo'), icon: <Camera size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => camera.current?.click() },
-          ...(onSheets ? [{ id: 'sheet', label: t('clip.sheet'), icon: <Ruler size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => sheets.current?.click() }] : []),
+          { id: 'device', label: t('clip.device'), icon: <Upload size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => device.current?.click() },
+          { id: 'photo', label: t('clip.photo'), icon: <Camera size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => camera.current?.click() },
+          ...(onSheets ? [{ id: 'sheet', label: t('clip.sheet'), icon: <Ruler size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: why }), onSelect: () => sheets.current?.click() }] : []),
           { id: 'record', label: t('clip.record'), icon: <Layers size={14} aria-hidden />, disabled: !canPick, ...(canPick ? {} : { description: t('clip.noRead') }), onSelect: onPick },
           ...(more.length > 0 ? [{ id: 'more-sep', separator: true }, ...more] : []),
         ]}

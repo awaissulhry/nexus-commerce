@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
 import type { CommandCaller } from '../../../core/command'
 import { useServerClock } from '../../../core/time'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -134,6 +134,41 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     const { waiting } = await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [shared.id] }, `wait-${newId()}`)
     expect(waiting.state).toBe('WAITS')
     await undoWaiting(plain, waiting.id)
+  })
+
+  it('once the factory allows it, who may write to the customer sends the file they just put into the box: audited, with its message; never another one', async () => {
+    const plain = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage')))
+    const made = (caller: CommandCaller, bytes: string, over: { recordId?: string } = {}) =>
+      storeGeneratedFile(processFiles(), caller, { companyId: world.companyA, recordType: 'SalesOrder', recordId: over.recordId ?? order, kind: 'PHOTO', originalName: `Made-up ${newId().slice(-6)}.jpg`, contentType: 'image/jpeg', body: Buffer.from(bytes), visibility: ['OFFICE'] })
+    const refused = (fileId: string) =>
+      expect(writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [fileId] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/NO_SHARE_RIGHT' })]) })
+    const [mine, theirs, second, priced] = [await made(plain, `mine ${newId()}`), await made(owner(), `theirs ${newId()}`), await made(plain, `second ${newId()}`), await made(plain, `priced ${newId()}`)]
+    await adminOf(h)(`UPDATE "StoredFile" SET priced = true WHERE id = $1`, [priced.id])
+    // The bytes of a file on another customer's order, put into the box again from the device.
+    const [other] = await adminOf(h)<{ id: string }>(`SELECT o.id FROM "SalesOrder" o WHERE o."partyId" <> $1 AND o."companyId" = $2 LIMIT 1`, [world.p1, world.companyA])
+    const words = `another customer's ${newId()}`
+    expect(other).toBeDefined()
+    await made(owner(), words, { recordId: other!.id })
+    const again = await made(plain, words)
+    await refused(mine.id)
+    CHAT_SWITCHES.writerSendsOwnFiles = true
+    try {
+      for (const id of [theirs.id, again.id]) await refused(id)
+      await expect(writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [priced.id] })).rejects.toMatchObject({ code: 'validation_failed' })
+      const { waiting } = await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [mine.id] }, `wait-${newId()}`)
+      const sight = async () => (await adminOf(h)<{ visibility: string[] }>(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.visibility
+      expect(await sight()).toEqual(['OFFICE'])
+      later(CHAT_WAIT_MS + 1)
+      expect(await sendDue(system(), waiting.id)).toBe('SENT')
+      expect(await sight()).toEqual(['OFFICE', 'PARTNER'])
+      expect(await adminOf(h)(`SELECT "actorId"::text AS by FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [mine.id])).toEqual([{ by: world.office.sales }])
+      await refused((await made(owner(), `theirs ${newId()}`)).id)
+      const back = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: look', attachments: [second.id] }, `wait-${newId()}`)).waiting
+      await undoWaiting(plain, back.id)
+    } finally {
+      CHAT_SWITCHES.writerSendsOwnFiles = false
+    }
+    await refused(second.id)
   })
 
   it('every refusal of a reply comes at the press: another customer named, words that look like a price, a designer who may not write to the customer, another customer’s order', async () => {

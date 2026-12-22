@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue } from './waiting'
+import { afterEach, describe, expect, it } from 'vitest'
+import { CHAT_SWITCHES, CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, mayOwnFileGo, OWN_FILE_FOR_MS } from './waiting'
 
 /** Ten seconds before a message goes to the other side: when it goes, until when it is taken back, and what a refusal is called. */
 describe('a message in its ten seconds', () => {
@@ -28,5 +28,36 @@ describe('a message in its ten seconds', () => {
     expect(chatWaitProblemOf({ code: 'validation_failed', paths: ['body/attachments/0'] })).toBe('FILES')
     expect(chatWaitProblemOf({ code: 'not_found', paths: [] })).toBe('NO_RIGHT')
     expect(chatWaitProblemOf({ code: 'forbidden', paths: ['refusal/DESIGNER_ONLY_OFFICE'] })).toBe('NO_RIGHT')
+  })
+})
+
+/** The file a person put into the box a moment ago: the one narrow thing they may send without the right to share every file, once the factory allows it. */
+describe('the writer’s own new file', () => {
+  const now = new Date('2026-12-22T10:00:00.000Z')
+  const file = { createdById: 'me', createdAt: new Date(now.getTime() - 60_000), kind: 'PHOTO', category: null, documentTypeCode: null, priced: false, sourceFileId: null, seriesId: null, onAMessage: false }
+  afterEach(() => void (CHAT_SWITCHES.writerSendsOwnFiles = false))
+  it('is off until the factory allows it; then it goes', () => {
+    expect(CHAT_SWITCHES.writerSendsOwnFiles).toBe(false)
+    expect(mayOwnFileGo(file, 'me', now)).toBe(false)
+    CHAT_SWITCHES.writerSendsOwnFiles = true
+    for (const kind of ['PHOTO', 'ATTACHMENT', 'DOCUMENT', 'AUDIO']) expect(mayOwnFileGo({ ...file, kind }, 'me', now), kind).toBe(true)
+  })
+  it('never another person’s, an old one, one with prices, a body’s measures or any filed paper, a copy, a version, or one that another message carries', () => {
+    CHAT_SWITCHES.writerSendsOwnFiles = true
+    const never = [
+      { createdById: 'someone else' },
+      { createdById: null },
+      { createdAt: new Date(now.getTime() - OWN_FILE_FOR_MS - 1) },
+      { priced: true },
+      { category: 'MEASUREMENTS' },
+      { category: 'PROOF' },
+      { documentTypeCode: 'SEED' },
+      { kind: 'FISCAL_ARCHIVE' },
+      { kind: 'CERTIFICATE' },
+      { sourceFileId: 'the first one' },
+      { seriesId: 'the first one' },
+      { onAMessage: true },
+    ]
+    for (const over of never) expect(mayOwnFileGo({ ...file, ...over }, 'me', now), JSON.stringify(over)).toBe(false)
   })
 })

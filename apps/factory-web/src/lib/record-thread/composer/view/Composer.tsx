@@ -15,6 +15,7 @@ import { shortDateOf, dayOf, timeOf } from '../../parts/time'
 import { amountOffered, AMOUNT_CURRENCIES } from '../../helpers/amount'
 import { AmountField } from '../../helpers/view/AmountField'
 import {
+  filesStay,
   floorLocked,
   toCustomer,
   audienceName,
@@ -441,7 +442,7 @@ export function Composer(props: ComposerProps) {
     </div>
   ) : null
   // The microphone stands where Send stands while the box is empty: every reader but an e-mail's.
-  const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context))
+  const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context) && !filesStay(draft, context))
   const mic = micShows ? { label: t('voice.office.record'), onRecord: voice.start } : null
   const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party })
 
@@ -455,7 +456,7 @@ export function Composer(props: ComposerProps) {
       fields={draft.mode === 'reply' && props.recipients}
       chips={chips}
       plus={plus}
-      camera={props.onFiles && draft.body.trim() === '' && !props.hasFiles ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
+      camera={props.onFiles && draft.body.trim() === '' && !props.hasFiles && !filesStay(draft, context) ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
       mic={mic}
       recording={voice.bar}
       box={{

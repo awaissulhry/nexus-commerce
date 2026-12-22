@@ -5,7 +5,7 @@ import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
 import { MAIL_MAX, mailBytes, trayHeld, type DraftFile, type RecordFile } from './attachments/model'
-import { composerModes, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote, type VoiceAudience } from './composer/model'
+import { composerModes, filesStay, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote, type VoiceAudience } from './composer/model'
 import { Composer } from './composer/view/Composer'
 import { LeaveConfirm } from './popups/view/Confirms'
 import { DraftLine } from './helpers/view/SavedReplies'
@@ -161,7 +161,10 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const trayMode = trayModeOf(mode)
   const tray = trayHeld(composer.files, trayMode)
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
-  const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
+  // Own files that cannot go to the customer: said here before Send, never by the server after it.
+  const stay = filesStay(composer.draft, composer.context)
+  const staying = stay && composer.files.some((file) => file.phase === 'done' && file.audience === 'OFFICE')
+  const extraHeld = tray ? attach(tray.key, tray.params) : staying ? attach('held.stay', { party }) : lines ? send(lines.key, lines.params) : null
   const focusBox = () => requestAnimationFrame(() => column.current?.querySelector<HTMLTextAreaElement>('.fw-rt-cx-text')?.focus())
   // ---- owr-s1-4: the panel place (null outside the chat panel: today's column, node for node) and the face → profile door.
   const place = useHostedPanelPlace(column)
@@ -264,7 +267,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             tray={<AttachmentTray files={composer.files} partyName={party} mode={trayMode} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
             lines={<AttachmentLines files={composer.files} mode={trayMode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
             // tw- W2.3: the "+" — the files' rows, then the composer's own (Saved replies · Amount · For the floor).
-            plus={(more) => <ClipMenu canUpload={composer.canUpload} canPick={composer.canPick} onFiles={actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
+            plus={(more) => <ClipMenu canUpload={composer.canUpload} stay={stay} canPick={composer.canPick} onFiles={actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
             onDraft={actions.onDraft}
             onSend={actions.onSend}
             onReopen={actions.onReopen}

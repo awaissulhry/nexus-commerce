@@ -74,6 +74,8 @@ export interface ComposerContext {
   portal?: boolean
   /** The designer's wall: what this person writes for the customer goes to the office first, which sends it (their contact is "the office passes it on"). */
   passOn?: boolean
+  /** False: this person's files stay the office's (showing one to a customer needs its own right), so none is offered for the customer. Absent: they go. */
+  showsFiles?: boolean
   // ---- F-SA-282 (sales page plan R7; the Orders sheet's Reply to N): N mode — the same words go into the own conversation of each of
   // N records of ONE customer, in the portal only (an office note on N records is Note to N…; a mail goes per record).
   many?: boolean
@@ -271,6 +273,9 @@ export function composerModes(context: Pick<ComposerContext, 'can' | 'party' | '
 
 /** Files go up as the office's own; those of a message to the customer are shown to the customer when it goes (an e-mail carries them itself: shared first). */
 export const trayModeOf = (mode: ComposerMode): ComposerMode => (mode === 'portal' ? 'note' : mode)
+
+/** What is written now goes to the customer, and this person's own files cannot go with it. */
+export const filesStay = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === false && draft.mode === 'portal' && !draft.forFloor
 
 /** B-TH-237: the modes that reach the customer (a reply by e-mail, a message in the portal). */
 export const toCustomer = (mode: ComposerMode): boolean => mode === 'reply' || mode === 'portal'

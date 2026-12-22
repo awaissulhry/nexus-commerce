@@ -43,6 +43,7 @@
     "failed_other": "{count} files failed · Retry or take them off",
     "tooMany": "At most {max} files in one message",
     "officeFile": "Share or take off the office-only file first",
+    "stay": "These files are the office’s. Showing them to {party} needs the right to share files: take them off, or write to “Office only”",
     "mailLimit": "Files over 10 MB together cannot go by email — send fewer"
   },
   "clip": {
@@ -53,6 +54,7 @@
     "record": "From this record",
     "noRight": "Adding files needs the right to upload or read files",
     "noUpload": "needs the right to upload files",
+    "stay": "Showing a file to the customer needs the right to share files",
     "noRead": "needs the right to read files",
     "sheet": "Measurement sheet…",
     "sheetHint": "a PDF or a photo; body data: only those with the measurements right open it"
