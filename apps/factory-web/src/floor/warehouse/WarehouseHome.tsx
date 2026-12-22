@@ -8,6 +8,7 @@ import { PHONE_PATHS } from '../frame/phone-nav'
 import { handTaskToMove } from '../tasks/move/handoff'
 import { TASK_ROUTES } from '../tasks/routes'
 import { keptHome, readHome, type WarehouseHome as Home } from './api'
+import { givePath } from './model'
 import { WAREHOUSE_EVERY_MS, WAREHOUSE_PAUSE_MS, warehouseReadsAgainOn } from './live'
 import { WarehouseHomeView, type WarehouseHomeAction, type WarehouseHomeState } from './view/WarehouseHomeView'
 
@@ -86,5 +87,3 @@ export function WarehouseHome() {
   }
   return <WarehouseHomeView model={{ frame, state, home, all, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
 }
-
-export const givePath = (workOrderId: string): string => `/floor/give?work=${encodeURIComponent(workOrderId)}`

@@ -9,6 +9,8 @@ import type { GiveRow, WarehouseHome } from './api'
  * what a scan means there, and what of it still waits on the phone. Pure.
  */
 
+export const givePath = (workOrderId: string): string => `/floor/give?work=${encodeURIComponent(workOrderId)}`
+
 // ---- the list --------------------------------------------------------------------------------------------------------------------------
 
 export type Todo =

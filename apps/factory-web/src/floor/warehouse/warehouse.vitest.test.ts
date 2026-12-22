@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
+import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import type { ApiClient } from '../../lib/api/client'
+import { ApiError } from '../../lib/api/errors'
 import { phoneHead } from '../frame/phone-head'
 import { mayBeAtWarehouse } from '../model'
 import type { QueueItem } from '../queue/model'
@@ -15,6 +18,7 @@ import { BUSY, call, CUTTING, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
 import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, takenHere, todoOf } from './model'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
+import { warehouseOpen } from './scan-open'
 import { WarehouseHomeView, type WarehouseHomeModel } from './view/WarehouseHomeView'
 
 const none: ReadonlySet<string> = new Set()
@@ -145,5 +149,24 @@ describe('"Warehouse" in the window Department', () => {
     phoneHead.noteDepartment('w', CUTTING, true)
     expect(phoneHead.get()).toMatchObject({ warehouse: false, look: CUTTING })
     phoneHead.reset()
+  })
+})
+
+describe('a scan at the warehouse opens what is done with the thing there', () => {
+  const api = (known: Readonly<Record<string, unknown>>) =>
+    ({ get: async (path: string, options?: { query?: { code?: string } }) => { const key = `${path}${options?.query?.code ? `?${options.query.code}` : ''}`; if (key in known) return known[key]; throw new ApiError('not_found', 404, 'not_found', 'Not found') } }) as unknown as ApiClient
+  const both = { give: true, move: true }
+
+  it('a hide or a lot is in the hands: the next scan is its shelf; without the right to move it is only told what it is', async () => {
+    const hide = readScan(WALK.stops[0]!.hideCode!, tenantTag('0190f0e2-4c1d-7a3b-9e55-2f1c8d7a6b10'))
+    expect(hide).toMatchObject({ kind: 'label', type: 'hide' })
+    expect(await warehouseOpen(api({}), hide, both)).toEqual({ page: '/floor/move', code: WALK.stops[0]!.hideCode })
+    expect(await warehouseOpen(api({}), hide, { give: true, move: false })).toBeNull()
+  })
+
+  it('what nobody knows, a badge and a label of another factory open nothing', async () => {
+    expect(await warehouseOpen(api({}), readScan('NOBODY-1', '7K'), both)).toBeNull()
+    expect(await warehouseOpen(api({}), { kind: 'badge', code: 'X' }, both)).toBeNull()
+    expect(await warehouseOpen(api({}), { kind: 'otherFactory', code: 'X' }, both)).toBeNull()
   })
 })
