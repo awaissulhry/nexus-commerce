@@ -101,13 +101,13 @@ describe('adding several people at once', () => {
     expect(before).toMatchObject({ state: 'NOT_YET_IN', needs: ['NOT_YET_IN'], act: 'PRINT_AGAIN', team: { name: 'Cutting team' }, departments: [{ name: 'Cutting' }], floor: { pin: 'TO_CHOOSE', everIn: false } })
 
     // An unknown badge gets the same "no" as a badge with a PIN.
-    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: wes.code }))).toEqual({ choosesPin: true })
-    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: `${wes.code.slice(0, -1)}${wes.code.endsWith('0') ? '4' : '0'}` }))).toEqual({ choosesPin: false })
+    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: wes.code }))).toEqual({ choosesPin: true, name: expect.any(String) })
+    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: `${wes.code.slice(0, -1)}${wes.code.endsWith('0') ? '4' : '0'}` }))).toEqual({ choosesPin: false, name: null })
     // Without a PIN the badge alone opens nothing.
     expect((await tablet.post('/floor/sign-in', { badgeCode: wes.code, pin: '730561' })).status).toBe(401)
     expect((await tablet.post('/floor/first-pin', { badgeCode: wes.code, newPin: '123456' })).status).toBe(400)
     expect((await chooseAndSignIn(wes.code)).body).toMatchObject({ status: 'signed_in', worker: { displayName: 'Wes W.', locale: 'en' }, pinMustChange: false })
-    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: wes.code }))).toEqual({ choosesPin: false })
+    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: wes.code }))).toEqual({ choosesPin: false, name: null })
     // The choice is made once: the same badge does not choose again.
     expect((await tablet.post('/floor/first-pin', { badgeCode: wes.code, newPin: '730561' })).status).toBe(401)
     expect(await rowOf(owner, 'Wes Worker')).toMatchObject({ state: 'WORKS', needs: [], act: null })
@@ -160,6 +160,114 @@ describe('adding several people at once', () => {
     const theirs = JSON.stringify(await list(supervisor))
     expect(theirs).not.toContain('@example.com')
     expect(mine.counts.all).toBe(mine.people.filter((row: any) => row.state !== 'LEFT' && row.state !== 'CLOSED').length)
+  })
+})
+
+describe('the first PIN is the worker’s own', () => {
+  const byName = (workerId: string, pin: string) => tablet.post('/floor/sign-in', { workerId, pin })
+  const roleId = async (key: string) => (await admin(`SELECT id::text FROM "Role" WHERE "tenantId" = $1 AND key = $2`, [tenant.id, key]))[0]!.id as string
+
+  it('a new badge is a new PIN and ends every sign-in: whoever took the first one is out, also by name', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Stella', 'Stolen']]), 201)
+    const { workerId } = made.people[0]
+    // Somebody else had her paper in the hand first, and signs in by name from then on.
+    await ok(tablet.post('/floor/first-pin', { badgeCode: made.badges[0].code, newPin: '730561' }))
+    expect((await byName(workerId, '730561')).status).toBe(200)
+    await stepped(owner)
+    const fresh = await ok(owner.post('/people/everybody/badges', { workerIds: [workerId] }))
+    expect((await tablet.get('/floor/me')).status).toBe(401)
+    expect((await byName(workerId, '730561')).status).toBe(401)
+    expect((await chooseAndSignIn(fresh.badges[0].code)).status).toBe(200)
+
+    // The pad names whose PIN it is; no other badge gets a name.
+    expect((await ok(tablet.post('/floor/badge-check', { badgeCode: fresh.badges[0].code }))).name).toBeNull()
+
+    // The same from the page of one worker.
+    expect((await byName(workerId, PIN)).status).toBe(200)
+    await stepped(owner)
+    const again = await ok(owner.post(`/auth/floor/workers/${workerId}/badges`))
+    expect((await tablet.get('/floor/me')).status).toBe(401)
+    expect((await byName(workerId, PIN)).status).toBe(401)
+    expect((await chooseAndSignIn(again.code)).status).toBe(200)
+  })
+
+  it('"New PIN" opens the badge for one day, and never a badge nobody used in its own fourteen', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Dora', 'Day'], ['Una', 'Unused']]), 201)
+    const [dora, una] = made.badges
+    await chooseAndSignIn(dora.code)
+    await stepped(owner)
+    await ok(owner.post(`/auth/floor/workers/${dora.workerId}/pin-choose`))
+    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: dora.code }))).toEqual({ choosesPin: true, name: expect.any(String) })
+    await admin(`UPDATE "Badge" SET "issuedAt" = "issuedAt" - interval '3 days' WHERE "workerId" = $1`, [dora.workerId])
+    await admin(`UPDATE "Worker" SET "pinChangedAt" = "pinChangedAt" - interval '26 hours' WHERE id = $1`, [dora.workerId])
+    expect((await tablet.post('/floor/first-pin', { badgeCode: dora.code, newPin: PIN })).status).toBe(401)
+    // It is no dead end: the office opens it for another day.
+    await stepped(owner)
+    await ok(owner.post(`/auth/floor/workers/${dora.workerId}/pin-choose`))
+    expect((await chooseAndSignIn(dora.code)).status).toBe(200)
+
+    // A paper found in a drawer: its own days ran out unused, so "New PIN" does not wake it. A new badge is the way.
+    await admin(`UPDATE "Badge" SET "issuedAt" = "issuedAt" - interval '20 days' WHERE "workerId" = $1`, [una.workerId])
+    await admin(`UPDATE "Worker" SET "pinChangedAt" = "pinChangedAt" - interval '20 days' WHERE id = $1`, [una.workerId])
+    await stepped(owner)
+    const refused = await owner.post(`/auth/floor/workers/${una.workerId}/pin-choose`)
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+    expect(refused.body.error.issues.map((issue: any) => issue.path)).toEqual(['refusal/BADGE_UNUSED'])
+    expect((await tablet.post('/floor/first-pin', { badgeCode: una.code, newPin: PIN })).status).toBe(401)
+  })
+
+  it('who signs with the PIN never chooses it with the badge alone: the office tells one that is changed at once', async () => {
+    const technician = await roleId('technician')
+    await stepped(owner)
+    const made = await ok(add(owner, [['Tessa', 'Technician']], { floorRoleId: technician }), 201)
+    const [badge] = made.badges
+    expect(await ok(tablet.post('/floor/badge-check', { badgeCode: badge.code }))).toEqual({ choosesPin: false, name: null })
+    expect((await tablet.post('/floor/first-pin', { badgeCode: badge.code, newPin: PIN })).status).toBe(401)
+    expect(made.pins).toEqual([{ workerId: badge.workerId, name: 'Tessa Technician', pin: expect.stringMatching(/^\d{6}$/) }])
+    expect(await rowOf(owner, 'Tessa Technician')).toMatchObject({ floor: { pin: 'OFFICE', signs: true } })
+    expect((await tablet.post('/floor/sign-in', { badgeCode: badge.code, pin: made.pins[0].pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
+    await tablet.post('/floor/sign-out')
+    expect((await owner.post(`/auth/floor/workers/${badge.workerId}/pin-choose`)).status).toBe(409)
+    // A new badge tells a new one too, and neither PIN stands anywhere but in its answer.
+    await stepped(owner)
+    const fresh = await ok(owner.post('/people/everybody/badges', { workerIds: [badge.workerId] }))
+    expect(fresh.pins).toHaveLength(1)
+    expect((await tablet.post('/floor/sign-in', { badgeCode: fresh.badges[0].code, pin: made.pins[0].pin })).status).toBe(401)
+    for (const table of ['IdempotencyReceipt', 'AuditLog', 'OutboxEvent']) {
+      const [row] = await admin(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE '%"' || $1 || '"%' OR t::text LIKE '%"' || $2 || '"%'`, [made.pins[0].pin, fresh.pins[0].pin])
+      expect(row!.n, table).toBe(0)
+    }
+
+    // A plain worker who gets such a role before the first PIN: from then on the badge alone is not enough either.
+    await stepped(owner)
+    const plain = await ok(add(owner, [['Percy', 'Promoted']]), 201)
+    expect(plain.pins).toEqual([])
+    await stepped(owner)
+    await ok(owner.put(`/auth/floor/workers/${plain.people[0].workerId}/roles`, { roleIds: [technician] }))
+    expect((await tablet.post('/floor/first-pin', { badgeCode: plain.badges[0].code, newPin: PIN })).status).toBe(401)
+  })
+
+  it('"they lost the badge too" stops the badge with the PIN: it opens nothing and clocks nobody in', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Lola', 'Lost']]), 201)
+    const { workerId } = made.people[0]
+    await chooseAndSignIn(made.badges[0].code)
+    await stepped(owner)
+    const told = await ok(owner.post(`/auth/floor/workers/${workerId}/pin-reset`, { stopBadge: true }))
+    expect((await admin(`SELECT status::text FROM "Badge" WHERE "workerId" = $1`, [workerId])).map((row) => row.status)).toEqual(['LOST'])
+    expect((await tablet.post('/floor/sign-in', { badgeCode: made.badges[0].code, pin: told.pin })).status).toBe(401)
+    expect((await byName(workerId, told.pin)).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
+    await tablet.post('/floor/sign-out')
+  })
+
+  it('the office sees when and at which tablet it was chosen', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Wanda', 'When']]), 201)
+    expect((await rowOf(owner, 'Wanda When')).floor.pinChosen).toBeNull()
+    await chooseAndSignIn(made.badges[0].code)
+    expect((await rowOf(owner, 'Wanda When')).floor).toMatchObject({ pin: 'CHOSEN', signs: false, pinChosen: { at: expect.any(String), tablet: 'Tablet one' } })
   })
 })
 
@@ -250,13 +358,19 @@ describe('leaving and coming back', () => {
   it('HR opens the record; the sign-in waits for who keeps the badges', async () => {
     await stepped(owner)
     const made = await ok(add(owner, [['Hugo', 'Home']]), 201)
-    const { employeeId } = made.people[0]
+    const { employeeId, workerId } = made.people[0]
+    await chooseAndSignIn(made.badges[0].code)
     await admin(`UPDATE "Employee" SET "startDate" = $2 WHERE id = $1`, [employeeId, addDays(today, -50)])
     await ok(hr.post(`/people/employees/${employeeId}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
     const left = await rowOf(hr, 'Hugo Home')
     expect(await ok(hr.post(`/people/employees/${employeeId}/came-back`, { version: left.employeeVersion, firstDay: today }))).toMatchObject({ floor: 'NEEDED', badges: [] })
     expect(await rowOf(hr, 'Hugo Home')).toMatchObject({ act: null, waitsFor: 'OPEN_AGAIN' })
-    expect(await rowOf(supervisor, 'Hugo Home')).toMatchObject({ act: 'OPEN_AGAIN' })
+    const waits = await rowOf(supervisor, 'Hugo Home')
+    expect(waits).toMatchObject({ act: 'OPEN_AGAIN' })
+    // "Open again" opens the sign-in, never the PIN of the time before: a new badge is the way in.
+    await ok(supervisor.post(`/auth/floor/workers/${workerId}/reactivate`, { version: waits.floor.version }))
+    expect((await tablet.post('/floor/sign-in', { workerId, pin: PIN })).status).toBe(401)
+    expect(await rowOf(supervisor, 'Hugo Home')).toMatchObject({ floor: { active: true, pin: 'NONE', badge: null }, act: 'NEW_BADGE' })
   })
 })
 
@@ -280,12 +394,16 @@ describe('the office login', () => {
     expect((await owner.post(`/auth/users/${id}/new-phone`)).status).toBe(403)
     await stepped(owner)
     expect((await owner.post(`/auth/users/${ids.get('owner@example.com')}/new-phone`)).status).toBe(403)
-    expect(await ok(owner.post(`/auth/users/${id}/new-phone`))).toMatchObject({ userId: id, delivery: 'sent' })
+    const given = await ok(owner.post(`/auth/users/${id}/new-phone`))
+    expect(given).toMatchObject({ userId: id, delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
     expect((await sam.get('/auth/office/me')).status).toBe(401)
     const guest = new Browser(h.app)
     expect((await guest.signIn(tenant.slug, 'sam@example.com', 'quiet-harbour-lantern-58')).status).toBe(401)
     const link = h.mailer.last('password_reset', 'sam@example.com')!.link
-    await ok(guest.post('/auth/office/password/reset', { token: decodeURIComponent(link.split('#token=')[1]!), password: 'bright-harbour-maple-61' }))
+    // The mail alone opens nothing: the code comes from the office, by voice.
+    const token = decodeURIComponent(link.split('#token=')[1]!.split('&')[0]!)
+    expect((await guest.post('/auth/office/password/reset', { token, password: 'bright-harbour-maple-61' })).status).toBe(400)
+    await ok(guest.post('/auth/office/password/reset', { token, password: 'bright-harbour-maple-61', code: given.code }))
     const back = await guest.signIn(tenant.slug, 'sam@example.com', 'bright-harbour-maple-61')
     expect(back.body.status).toBe('signed_in')
     await enrolTotp(h, guest)

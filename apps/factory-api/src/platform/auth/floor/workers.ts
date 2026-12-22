@@ -1,7 +1,8 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { badgeCodeHash, badgeHint, newBadgeCode, printedBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
-import { hashPin, isPinLocked, randomPin } from '@nexus/factory-domain/auth/floor/pin'
+import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
+import { hashPin, isPinLocked, randomPin, type PinContext } from '@nexus/factory-domain/auth/floor/pin'
 import { badgeStatus, workerStatus } from '@nexus/factory-domain/auth/floor/status'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -14,7 +15,7 @@ import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
 import type { CreateWorkerBody, EditWorkerBody, RevokeBadgeBody, WorkerStatusBody, WorkerView } from './contract'
 import { activeSite, assertReaches, officeContextOf } from './registry'
-import { endSessions } from './store'
+import { endSessions, floorRolesOf } from './store'
 
 /**
  * The Office's floor workers (plan A1 §2.3, §3.10; features PLT-018, PLT-019, PLT-058; GDPR art. 5(1)(c), Statuto dei
@@ -25,8 +26,8 @@ import { endSessions } from './store'
  *   workers      add (no PIN yet: a PIN reset gives the first), edit name, language, employee number, office link
  *                (version); deactivate (every sign-in ends) and reactivate.
  *   floor roles  the set of FLOOR roles a worker holds (WorkerRole): removed ones end, new ones start.
- *   badges       a new badge (128-bit code, shown once for printing) revokes the worker's older ones and ends the
- *                sign-ins made with them; a lost or revoked badge ends its sign-ins at once.
+ *   badges       a new badge (128-bit code, shown once for printing) revokes the worker's older ones, is a new PIN and
+ *                ends every sign-in of the worker; a lost or revoked badge ends its sign-ins at once.
  *   PIN reset    a random policy-valid PIN, shown once; the worker must choose their own at the next sign-in (they hold
  *                nothing until then), the lock is cleared, their sign-ins end.
  * Separation of duties: nobody links a worker to themselves, or manages the roles, badges or PIN of the worker linked
@@ -271,21 +272,46 @@ export async function setWorkerRoles(auth: OfficeAuth, request: FastifyRequest, 
   return result
 }
 
+/** A PIN the office tells a worker, minted and hashed before the command: only its hash enters one, never an input, a result or an audit row. */
+export interface ToldPin {
+  readonly pin: string
+  readonly hash: string
+}
+export type TellPin = (worker: PinContext) => Promise<ToldPin>
+export const tellPinOf =
+  (auth: Pick<OfficeAuth, 'pins'>): TellPin =>
+  async (worker) => {
+    const pin = randomPin(worker)
+    return { pin, hash: await hashPin(pin, auth.pins) }
+  }
+
 /**
- * A new badge for a worker inside a command: the older ones stop with the sign-ins made with them. `code` was minted before the command
- * and only its hash and hint are kept: neither the result nor the audit row holds it.
+ * A new badge for a worker inside a command. It is always a new PIN too, and EVERY sign-in of the worker ends, not only those made with
+ * the older badges: whoever took the first PIN with a paper that was not theirs is out, also by name. The worker chooses the next PIN with
+ * the new badge; a worker whose role signs with the PIN (factory-domain auth/floor/first-pin) gets the one told (`told`), to be changed at
+ * once. `code` was minted before the command and only its hash and hint are kept: neither the result nor the audit row holds it.
  */
-export async function issueBadgeInCommand({ tx, now, audit }: WriteTools, actorId: string, worker: { readonly id: string; readonly companyId: string; readonly siteId: string }, badgeId: string, code: string) {
+export async function issueBadgeInCommand(
+  { tx, now, audit }: WriteTools,
+  actorId: string,
+  worker: { readonly id: string; readonly companyId: string; readonly siteId: string },
+  badgeId: string,
+  code: string,
+  told: ToldPin | null,
+) {
+  const signs = signsOnFloor(await floorRolesOf(tx, worker.id))
+  if (signs && !told) throw new ConflictError('The floor role of this worker changed a moment ago: press again.')
   const older = await tx.badge.findMany({ where: { workerId: worker.id, status: 'ACTIVE' }, select: { id: true } })
   const olderIds = older.map((badge) => badge.id)
-  const ended = olderIds.length > 0 ? await endSessions(tx, { badgeId: { in: olderIds } }, 'BADGE_REVOKED', now) : []
+  const ended = await endSessions(tx, { workerId: worker.id }, 'BADGE_REVOKED', now)
   if (olderIds.length > 0) {
     await tx.badge.updateMany({ where: { id: { in: olderIds }, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: actorId, version: { increment: 1 } } })
   }
+  await tx.worker.updateMany({ where: { id: worker.id }, data: { pinHash: signs ? told!.hash : null, pinMustChange: signs, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
   const hint = badgeHint(code)
   await tx.badge.create({ data: { id: badgeId, siteId: worker.siteId, workerId: worker.id, codeHash: badgeCodeHash(code), hint, issuedAt: now, issuedById: actorId, createdAt: now }, select: { id: true } })
-  audit({ recordType: 'Badge', recordId: badgeId, companyId: worker.companyId, siteId: worker.siteId, after: { workerId: worker.id, hint, revokedBadges: olderIds, sessionsEnded: ended.length } })
-  return { id: badgeId, hint, issuedAt: toUtcIso(now) }
+  audit({ recordType: 'Badge', recordId: badgeId, companyId: worker.companyId, siteId: worker.siteId, after: { workerId: worker.id, hint, revokedBadges: olderIds, sessionsEnded: ended.length, newPin: signs ? 'told' : 'chosen with the badge' } })
+  return { id: badgeId, hint, issuedAt: toUtcIso(now), signs }
 }
 
 export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, workerId: string) {
@@ -297,12 +323,14 @@ export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, work
   // Minted before the command: only its hash and hint enter it, never its result or its audit row.
   const code = newBadgeCode()
   const badgeId = newId()
+  const told = signsOnFloor(await request.withClient((client) => floorRolesOf(client, workerId))) ? await tellPinOf(auth)({ employeeCode: before.employeeCode }) : null
   const spec = { name: 'workers.issueBadge' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
   const { result, replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
-    return issueBadgeInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: before.companyId, siteId: before.siteId }, badgeId, code)
+    return issueBadgeInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: before.companyId, siteId: before.siteId }, badgeId, code, told)
   })
-  // A repeat answers from its receipt: the first badge, and no code (it was never stored; issue a new badge).
-  return { badge: result, code: replayed ? null : code, printed: replayed ? null : printedBadgeCode(code) }
+  const { signs, ...badge } = result
+  // A repeat answers from its receipt: the first badge, and no code and no PIN (they were never stored; issue a new badge).
+  return { badge, code: replayed ? null : code, printed: replayed ? null : printedBadgeCode(code), signs, pin: replayed || !signs ? null : told!.pin }
 }
 
 export async function revokeBadge(auth: OfficeAuth, request: FastifyRequest, badgeId: string, body: RevokeBadgeBody) {
@@ -328,19 +356,19 @@ export async function revokeBadge(auth: OfficeAuth, request: FastifyRequest, bad
   return result
 }
 
-export async function resetPin(auth: OfficeAuth, request: FastifyRequest, workerId: string) {
+export async function resetPin(auth: OfficeAuth, request: FastifyRequest, workerId: string, stopBadge = false) {
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_CREDENTIALS)
   notSelf(context, before)
   requireStepUp(auth, request)
   // Minted (and hashed) before the command: only the hash enters it, never its result or its audit row.
-  const pin = randomPin({ employeeCode: before.employeeCode })
-  const pinHash = await hashPin(pin, auth.pins)
-  const spec = { name: 'workers.resetPin' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
+  const { pin, hash: pinHash } = await tellPinOf(auth)({ employeeCode: before.employeeCode })
+  const spec = { name: 'workers.resetPin' as const, idempotencyKey: idempotencyKeyFrom(request), input: stopBadge ? { stopBadge } : null, record: { type: 'Worker' as const, id: workerId } }
   const { replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
     const ended = await endSessions(tx, { workerId }, 'PIN_RESET', now)
     await tx.worker.updateMany({ where: { id: workerId }, data: { pinHash, pinMustChange: true, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
-    audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, after: { pinReset: true, pinMustChange: true, sessionsEnded: ended.length } })
+    const stopped = stopBadge ? await tx.badge.updateMany({ where: { workerId, status: 'ACTIVE' }, data: { status: 'LOST', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } }) : null
+    audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, after: { pinReset: true, pinMustChange: true, sessionsEnded: ended.length, ...(stopped ? { badgesStopped: stopped.count } : {}) } })
     return null
   })
   // A repeat answers from its receipt: the first reset stands, its PIN is not shown again (reset again for a new one).

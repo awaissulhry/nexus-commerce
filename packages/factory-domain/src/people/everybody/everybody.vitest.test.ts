@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { choosesFirstPin, FIRST_PIN_DAYS } from '../../auth/floor/first-pin'
+import { ROLE_TEMPLATES } from '../../auth/roles/templates'
+import { badgeOpensAgain, choosesFirstPin, FIRST_PIN_DAYS, NEW_PIN_DAYS, signsOnFloor } from '../../auth/floor/first-pin'
 import { leaverStepsFor } from '../leavers/rules'
 import { actOf, addedRefusal, comeBackRefusal, needsOf, stateOf, type FloorFacts, type PersonFacts } from './rules'
 
@@ -45,16 +46,33 @@ describe('one word and what is missing', () => {
 describe('the first PIN', () => {
   const now = new Date('2026-12-22T10:00:00Z')
   const ago = (days: number) => new Date(now.getTime() - days * 86_400_000)
-  const facts = { workerActive: true, hasPin: false, badgeActive: true, badgeIssuedAt: ago(1), pinChangedAt: null }
+  const facts = { workerActive: true, hasPin: false, badgeActive: true, signs: false, badgeIssuedAt: ago(1), pinChangedAt: null }
   it('is chosen with an active badge of the last days, and never when there is a PIN', () => {
     expect(choosesFirstPin(facts, now)).toBe(true)
     expect(choosesFirstPin({ ...facts, hasPin: true }, now)).toBe(false)
     expect(choosesFirstPin({ ...facts, badgeActive: false }, now)).toBe(false)
     expect(choosesFirstPin({ ...facts, workerActive: false }, now)).toBe(false)
     expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(FIRST_PIN_DAYS) }, now)).toBe(false)
+    // A new badge clears the PIN in the same moment: its own days count.
+    expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(10), pinChangedAt: ago(10) }, now)).toBe(true)
   })
-  it('the office clearing a PIN starts the days again for an old badge', () => {
-    expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(300), pinChangedAt: ago(1) }, now)).toBe(true)
+  it('after "New PIN" for one day only, and never for a badge nobody used in its own days', () => {
+    expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(300), pinChangedAt: ago(0.9) }, now)).toBe(true)
+    expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(300), pinChangedAt: ago(NEW_PIN_DAYS) }, now)).toBe(false)
+    // Also a badge that is still young: the day counts from the press.
+    expect(choosesFirstPin({ ...facts, badgeIssuedAt: ago(5), pinChangedAt: ago(2) }, now)).toBe(false)
+    expect(badgeOpensAgain({ issuedAt: ago(300), used: true }, now)).toBe(true)
+    expect(badgeOpensAgain({ issuedAt: ago(300), used: false }, now)).toBe(false)
+    expect(badgeOpensAgain({ issuedAt: ago(3), used: false }, now)).toBe(true)
+  })
+  it('is never chosen by badge alone by who signs with it: every floor role is on the right side of that line', () => {
+    expect(choosesFirstPin({ ...facts, signs: true }, now)).toBe(false)
+    const floor = ROLE_TEMPLATES.filter((role) => role.audience === 'floor')
+    expect(floor.filter((role) => signsOnFloor([role])).map((role) => role.key).sort()).toEqual(['floor_inspector', 'team_leader', 'technician'])
+    expect(floor.filter((role) => !signsOnFloor([role])).map((role) => role.key).sort()).toEqual(['cutting_operator', 'operator'])
+    // One such role is enough, whatever stands beside it.
+    expect(signsOnFloor([{ permissions: ['floor.work'] }, { permissions: ['plant.signSafe'] }])).toBe(true)
+    expect(signsOnFloor([])).toBe(false)
   })
 })
 

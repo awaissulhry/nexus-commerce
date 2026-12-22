@@ -182,7 +182,7 @@ export const changePinContract = defineContract({
 })
 
 /** The first PIN of a badge (./first-pin.ts): does this badge choose its PIN now, and the choice itself. */
-export const badgeCheckContract = defineContract({ body: input({ badgeCode: z.string().max(64) }), response: { 200: output({ choosesPin: z.boolean() }) } })
+export const badgeCheckContract = defineContract({ body: input({ badgeCode: z.string().max(64) }), response: { 200: output({ choosesPin: z.boolean(), /** Whose PIN it chooses; null for every other badge. */ name: z.string().nullable() }) } })
 export const firstPinContract = defineContract({ body: input({ badgeCode: z.string().max(64), newPin: pin }), response: { 200: output({ status: z.literal('chosen') }) } })
 
 /**
@@ -409,6 +409,9 @@ export const issueBadgeContract = defineContract({
       badge: badgeRef,
       /** The badge code, once: printed as a QR code or barcode (never stored, never shown again; null on a repeat). */
       code: z.string().nullable(),
+      /** A role of the worker signs with the PIN: the badge chooses none, the office tells `pin` (once; null on a repeat). */
+      signs: z.boolean(),
+      pin: z.string().nullable(),
       /** The code grouped for printing under the barcode. */
       printed: z.string().nullable(),
     }),
@@ -423,6 +426,8 @@ export const revokeBadgeContract = defineContract({
 
 export const resetPinContract = defineContract({
   params: input({ workerId: id() }),
+  /** `stopBadge`: the badge is lost too. It stops with the old PIN, so the finder neither signs in nor clocks in. */
+  body: input({ stopBadge: z.boolean().optional() }),
   response: {
     200: output({
       /** The new PIN, once, for the worker; they choose their own at their next sign-in (null on a repeat). */

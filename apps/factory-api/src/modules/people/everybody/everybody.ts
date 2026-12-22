@@ -1,13 +1,15 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { choosesFirstPin } from '@nexus/factory-domain/auth/floor/first-pin'
+import { choosesFirstPin, signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { isPinLocked } from '@nexus/factory-domain/auth/floor/pin'
+import { moneyNotHeld } from '@nexus/factory-domain/auth/roles/roles'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { ADDED_UNDO_HOURS, actOf, needsOf, stateOf, type FloorFacts, type PersonAct, type PersonFacts } from '@nexus/factory-domain/people/everybody/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { liveAssignmentsOf } from '../../../platform/auth/roles/assignments'
+import { heldRolesOf, heldRolesToCome } from '../../../platform/auth/roles/access'
+import { holdsOwnerRole, liveAssignmentsOf, siteCompaniesOf } from '../../../platform/auth/roles/assignments'
 import { dayOf, dayOrNull, may, officeOf, scopeOf, todayOf, type Placed } from '../employees/access'
 import { nameOf, noticesOf } from '../employees/store'
 import { workerGatesFor } from '../privacy/worker-gate'
@@ -55,7 +57,7 @@ const WORKER = {
   pinLockedUntil: true,
   version: true,
   badges: { where: { status: 'ACTIVE' }, orderBy: { issuedAt: 'desc' }, take: 1, select: { hint: true, issuedAt: true } },
-  roles: { where: { endedAt: null }, orderBy: { createdAt: 'asc' }, select: { role: { select: { key: true, name: true } } } },
+  roles: { where: { endedAt: null }, orderBy: { createdAt: 'asc' }, select: { role: { select: { permissions: true, key: true, name: true } } } },
 } as const satisfies Prisma.WorkerSelect
 
 const LOGIN = {
@@ -94,6 +96,29 @@ async function lastInOf(client: Client, workerIds: readonly string[], now: Date)
   const last = await client.floorSession.groupBy({ by: ['workerId'], where: { workerId: { in: [...workerIds] } }, _max: { startedAt: true } })
   const live = await client.floorSession.findMany({ where: { workerId: { in: [...workerIds] }, endedAt: null, idleExpiresAt: { gt: now }, endsAt: { gt: now } }, select: { workerId: true } })
   return { last: new Map(last.flatMap((row) => (row._max.startedAt ? [[row.workerId, row._max.startedAt] as const] : []))), inNow: new Set(live.map((row) => row.workerId)) }
+}
+
+/** When and at which tablet the PIN that stands was chosen with the badge alone: a first PIN somebody else took is seen here. */
+async function firstPinsOf(client: Client, workers: readonly WorkerRow[]) {
+  const own = workers.filter((worker) => worker.pinHash !== null && !worker.pinMustChange && worker.pinChangedAt !== null)
+  const changed = new Map(own.map((worker) => [worker.id, worker.pinChangedAt!.getTime()]))
+  const chosen = new Map<string, { at: string; tablet: string | null }>()
+  if (own.length === 0) return chosen
+  const rows = await client.auditLog.findMany({ where: { recordType: 'Worker', recordId: { in: [...changed.keys()] }, action: 'floor.firstPin' }, orderBy: [{ at: 'asc' }], select: { recordId: true, at: true, actorId: true } })
+  // A PIN the worker changed since is not the one chosen with the badge.
+  const standing = rows.filter((row) => Math.abs(row.at.getTime() - changed.get(row.recordId!)!) < 2_000)
+  const tablets = new Map((await client.device.findMany({ where: { id: { in: standing.flatMap((row) => (row.actorId ? [row.actorId] : [])) } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
+  for (const row of standing) chosen.set(row.recordId!, { at: toUtcIso(row.at), tablet: tablets.get(row.actorId ?? '') ?? null })
+  return chosen
+}
+
+/** The logins that see money the reader does not see: the Owner alone gives them a new phone (platform/auth/users/sign-in-link.ts). */
+async function moneyOfOthers(client: Client, readerId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
+  if (await holdsOwnerRole(client as CommandTx, readerId, now)) return new Set()
+  const held = await heldRolesToCome(client as CommandTx, [...new Set([...userIds, readerId])], now)
+  const reader = (await heldRolesOf(client as CommandTx, [readerId], now)).get(readerId) ?? []
+  const companies = await siteCompaniesOf(client as CommandTx, [...held.values()].flatMap((roles) => roles.flatMap((role) => role.scope.siteIds)))
+  return new Set(userIds.filter((id) => moneyNotHeld(reader, held.get(id) ?? [], companies).length > 0))
 }
 
 /** A worker who chose their own PIN was in, also when the old sign-ins are cleaned away. */
@@ -141,6 +166,8 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
     const cases = await client.leaverCase.findMany({ where: { employeeId: { in: recordIds }, status: 'OPEN' }, select: { id: true, employeeId: true, version: true, lastWorkingDay: true, steps: { where: { status: 'OPEN' }, select: { id: true } } } })
     const stays = await client.employeePastStay.findMany({ where: { employeeId: { in: recordIds }, takenBackAt: null, createdAt: { gt: new Date(now.getTime() - ADDED_UNDO_HOURS * 60 * 60_000) } }, orderBy: { createdAt: 'asc' }, select: { id: true, employeeId: true } })
     const letters = await noticesOf(client, workers.filter((row) => row.status === 'ACTIVE'))
+    const chosen = await firstPinsOf(client, workers)
+    const money = logins.newPhone ? await moneyOfOthers(client, context.actorId, users.map((row) => row.id), now) : new Set<string>()
     const { last, inNow } = await lastInOf(client, workers.map((row) => row.id), now)
     const gates = await workerGatesFor(client as CommandTx, siteIds)
 
@@ -155,13 +182,16 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
     const floorOf = (worker: WorkerRow | null): PersonRow['floor'] => {
       if (!worker) return null
       const badge = worker.badges[0] ?? null
-      const choosesPin = badge !== null && choosesFirstPin({ workerActive: worker.status === 'ACTIVE', hasPin: worker.pinHash !== null, badgeActive: true, badgeIssuedAt: badge.issuedAt, pinChangedAt: worker.pinChangedAt }, now)
+      const signs = signsOnFloor(worker.roles.map((entry) => entry.role))
+      const choosesPin = badge !== null && choosesFirstPin({ workerActive: worker.status === 'ACTIVE', hasPin: worker.pinHash !== null, badgeActive: true, signs, badgeIssuedAt: badge.issuedAt, pinChangedAt: worker.pinChangedAt }, now)
       return {
         workerId: worker.id,
         version: worker.version,
         active: worker.status === 'ACTIVE',
         badge: badge ? { hint: badge.hint, issuedAt: toUtcIso(badge.issuedAt) } : null,
         pin: worker.pinHash === null ? (choosesPin ? 'TO_CHOOSE' : 'NONE') : worker.pinMustChange ? 'OFFICE' : 'CHOSEN',
+        signs,
+        pinChosen: chosen.get(worker.id) ?? null,
         lockedUntil: worker.pinLockedUntil && isPinLocked(worker, now) ? toUtcIso(worker.pinLockedUntil) : null,
         everIn: everInOf(worker, last.has(worker.id)),
         roles: worker.roles.map((entry) => ({ key: entry.role.key, name: entry.role.name })),
@@ -176,6 +206,7 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
         email: logins.view ? login.email : null,
         roles: (roles.get(login.id) ?? []).map((role) => role.roleName),
         codeApp: logins.view ? login.totpConfirmedAt !== null : null,
+        ownerOnly: money.has(login.id),
         invitedUntil: logins.view && login.status === 'INVITED' && login.invitations[0] ? toUtcIso(login.invitations[0].expiresAt) : null,
         self: login.id === context.actorId,
       }
@@ -317,7 +348,7 @@ function rightsOf(
         leaves: endsWork && !now.left && !now.leaving,
         comeBack: keeps && now.left,
         pause: !now.left && ((at !== null && floor !== null && floor.active && !floor.self && may(context, WORKERS_MANAGE, at)) || (loginHere && office.status === 'ACTIVE' && logins.pause)),
-        newPhone: loginHere && office.status === 'ACTIVE' && logins.newPhone,
+        newPhone: loginHere && office.status === 'ACTIVE' && logins.newPhone && !office.ownerOnly,
       },
     },
   }
