@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
 import { kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
 import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -56,6 +57,9 @@ const heldAddress = (): string => `held.${randomBytes(16).toString('hex')}@held.
 
 /** The hash of a token nobody holds (a held address: no link of this row opens anything). */
 const placeholderTokenHash = (): string => createHash('sha256').update(randomBytes(32)).digest('hex')
+
+/** A login that ended, or starts again from an invitation, keeps no old password. */
+const NO_PASSWORD = { passwordHash: null, passwordChangedAt: null, ...UNLOCKED } as const
 
 export interface InviteWork {
   readonly partyId: string
@@ -122,7 +126,7 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
     if (own.status === 'DEACTIVATED') assertTransition(userStatus, own.status, 'INVITED', undefined)
     const { count } = await tx.user.updateMany({
       where: { id: userId, version: own.version },
-      data: { version, status: 'INVITED', ...address, displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil },
+      data: { version, status: 'INVITED', ...address, displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil, ...NO_PASSWORD },
     })
     if (count !== 1) throw new StaleVersionError('User', userId, own.version + 1, own.version)
     const revoked = await tx.invitation.updateMany({ where: { userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
@@ -268,6 +272,8 @@ export async function statusInCommand(tools: CommandTools, work: { readonly part
   if (to === 'SUSPENDED' || to === 'DEACTIVATED') sessionsEnded = await endSessions(tx, { userId: work.userId, now, reason: to })
   if (to === 'DEACTIVATED') {
     invitationsRevoked = (await tx.invitation.updateMany({ where: { userId: work.userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })).count
+    await tx.user.update({ where: { id: work.userId }, data: NO_PASSWORD, select: { id: true } })
+    await tx.passwordReset.updateMany({ where: { userId: work.userId, usedAt: null }, data: { usedAt: now } })
     assignmentsEnded = await endAllAssignments(tx, work.userId, { now, endedById: by.actorId })
     // B-W2b-F14: the open requests handed to them go back to everyone of the party.
     tasksHandedBack = await handBackInCommand(tools, work.userId)

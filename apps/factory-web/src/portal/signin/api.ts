@@ -67,16 +67,31 @@ async function guarded<T>(api: ApiClient, policy: SignInPolicy, send: (proof?: {
 /** Step 1: one e-mail with a link and a code — the same answer for every address. */
 export async function startSignIn(api: ApiClient, input: PortalAddress & { email: string }, onChecking?: () => void): Promise<Sent> {
   await api.get('/auth/csrf')
-  const body = { tenant: input.tenant, ...(input.company ? { company: input.company } : {}), email: input.email.trim() }
+  const body = whoOf(input)
   return guarded(api, 'portal.signin.start', (proof) => api.post('/portal/signin/start', { body: { ...body, ...(proof ? { proof } : {}) }, schema: sent }), onChecking)
 }
 
 const signedInAnswer = z.object({ status: z.literal('signed_in'), user: person, party, company, termsDue: z.boolean() })
 
-/** Step 2: the code from the e-mail. */
-export async function signInWithCode(api: ApiClient, input: PortalAddress & { email: string; code: string }, onChecking?: () => void): Promise<SignedIn> {
+const whoOf = (input: PortalAddress & { email: string }) => ({ tenant: input.tenant, ...(input.company ? { company: input.company } : {}), email: input.email.trim() })
+
+/** The e-mail and the person's own password. */
+export async function signInWithPassword(api: ApiClient, input: PortalAddress & { email: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedIn> {
   await api.get('/auth/csrf')
-  const body = { tenant: input.tenant, ...(input.company ? { company: input.company } : {}), email: input.email.trim(), code: input.code }
+  const body = { ...whoOf(input), password: input.password, keep: input.keep }
+  return guarded(api, 'portal.signin.password', (proof) => api.post('/portal/signin/password', { body: { ...body, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
+}
+
+/** "Ask for a new link": the same answer for every address. */
+export async function askForLink(api: ApiClient, input: PortalAddress & { email: string }, onChecking?: () => void): Promise<void> {
+  await api.get('/auth/csrf')
+  await guarded(api, 'portal.signin.ask', (proof) => api.post('/portal/signin/ask', { body: { ...whoOf(input), ...(proof ? { proof } : {}) }, schema: z.object({ status: z.literal('asked') }) }), onChecking)
+}
+
+/** Step 2: the code from the e-mail; with `password`, the person's new one ("I forgot my password"). */
+export async function signInWithCode(api: ApiClient, input: PortalAddress & { email: string; code: string; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedIn> {
+  await api.get('/auth/csrf')
+  const body = { ...whoOf(input), code: input.code, ...(input.password === undefined ? {} : { password: input.password }), ...(input.keep ? { keep: true } : {}) }
   return guarded(api, 'portal.signin.code', (proof) => api.post('/portal/signin/code', { body: { ...body, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
 
@@ -99,6 +114,8 @@ const welcome = z.object({
   organisation: z.string(),
   person: z.object({ displayName: z.string(), email: z.string(), locale: z.string() }),
   expiresAt: z.string(),
+  password: z.boolean(),
+  mayKeep: z.boolean(),
   terms: z.object({ noticeId: z.string(), label: z.string(), locale: z.string(), body: z.string(), sha256: z.string() }).nullable(),
   problem: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']).nullable(),
 })
@@ -110,9 +127,31 @@ export function readWelcome(api: ApiClient, token: string, locale: Locale | null
 }
 
 /** Start: the one press that uses the invitation's link, with the yes to the terms shown. */
-export async function startWelcome(api: ApiClient, input: { token: string; locale: Locale; terms: { noticeId: string; noticeLocale: string; sha256: string } }, onChecking?: () => void): Promise<SignedIn> {
+export async function startWelcome(api: ApiClient, input: { token: string; locale: Locale; terms: { noticeId: string; noticeLocale: string; sha256: string }; password?: string; keep?: boolean }, onChecking?: () => void): Promise<SignedIn> {
   await api.get('/auth/csrf')
   return guarded(api, 'portal.invitation', (proof) => api.post('/portal/invitation/accept', { body: { ...input, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
+}
+
+const passwordLink = z.object({
+  company: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  organisation: z.string(),
+  person: z.object({ displayName: z.string(), email: z.string(), locale: z.string() }),
+  expiresAt: z.string(),
+  madeBy: z.string().nullable(),
+  mayKeep: z.boolean(),
+  problem: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']).nullable(),
+})
+export type PasswordLinkRead = z.infer<typeof passwordLink>
+
+/** The link for a new password, read WITHOUT using it. */
+export function readPasswordLink(api: ApiClient, token: string, onChecking?: () => void): Promise<PasswordLinkRead> {
+  return guarded(api, 'portal.invitation', (proof) => api.post('/portal/password/preview', { body: { token, ...(proof ? { proof } : {}) }, schema: passwordLink }), onChecking)
+}
+
+/** The new password: the one press that uses the link. */
+export async function setPasswordByLink(api: ApiClient, input: { token: string; password: string; keep: boolean }, onChecking?: () => void): Promise<SignedIn> {
+  await api.get('/auth/csrf')
+  return guarded(api, 'portal.invitation', (proof) => api.post('/portal/password/set', { body: { ...input, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
 
 const terms = z.object({
@@ -143,6 +182,19 @@ export async function saveFirstVisit(api: ApiClient, input: { displayName: strin
     schema: z.object({ acknowledged: z.literal(true) }),
     idempotencyKey: newIdempotencyKey(),
   })
+}
+
+const spoken = z.object({ it: z.string(), en: z.string() })
+const unsubscribeRead = z.object({ email: z.string(), topics: z.array(z.object({ topic: z.string(), words: spoken })), alreadyOff: z.boolean(), settingsPath: z.string() })
+export type UnsubscribeAnswer = z.infer<typeof unsubscribeRead>
+
+/** The link of a notification mail: whose mail it stops, WITHOUT stopping it. */
+export const readUnsubscribe = (api: ApiClient, token: string): Promise<UnsubscribeAnswer> => api.post('/portal/unsubscribe/preview', { body: { token }, schema: unsubscribeRead })
+
+/** The one press: every mail that is not about running orders stops for this person. */
+export async function stopMails(api: ApiClient, token: string): Promise<void> {
+  await api.get('/auth/csrf')
+  await api.post('/portal/unsubscribe', { body: { token }, schema: z.object({ unsubscribed: z.boolean() }) })
 }
 
 const notice = z.object({

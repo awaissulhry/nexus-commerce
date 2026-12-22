@@ -372,7 +372,7 @@ describe('B-W2b-164: the portal sign-in page reads whose portal it is before any
     expect(answer.legal.it.lines).not.toEqual(answer.legal.en.lines)
     // Public facts only: nothing but these six parts. Glitch hunt C1: + mailReady, whether a sign-in code can go by mail now —
     // company-wide (the tenant's ready sending identity), nothing about any address or person.
-    expect(Object.keys(answer).sort()).toEqual(['branding', 'company', 'contact', 'legal', 'mailReady', 'tenant'])
+    expect(Object.keys(answer).sort()).toEqual(['branding', 'company', 'contact', 'legal', 'mailReady', 'mayKeep', 'tenant'])
     expect(answer.mailReady).toBe(true)
     const byId = await head(`companyId=${companyA}`)
     expect(byId.statusCode, byId.body).toBe(200)

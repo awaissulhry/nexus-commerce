@@ -6,6 +6,7 @@ import { Button, CheckboxCard, Input, RadioCard, Select } from '@nexus/ui/primit
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
+import { languageFor } from '../../new-brand/model'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { namesLine } from '../../../../admin/shared/reach'
 import { ASKABLE, type Askable, type Capability, type PartnerPerson, type PartnerRole, type PortalAccess } from '../../../../admin/users/partners/api'
@@ -109,11 +110,11 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const open = model.dialog?.kind === 'invite'
   // F-SA-274: a contact's e-mail and name, when the invitation starts from People & addresses.
   const from = model.dialog?.kind === 'invite' ? { ...(model.dialog.email ? { email: model.dialog.email } : {}), ...(model.dialog.name ? { name: model.dialog.name } : {}) } : {}
-  const [draft, setDraft] = useState<PartnerInviteDraft>(model.inviteDraft ?? { ...blankInvite(access, locale), ...from })
+  const [draft, setDraft] = useState<PartnerInviteDraft>(model.inviteDraft ?? { ...blankInvite(access, languageFor(access.party.country)), ...from })
   const [tried, setTried] = useState(model.inviteDraft !== undefined)
   useEffect(() => {
     if (open) {
-      setDraft(model.inviteDraft ?? { ...blankInvite(access, locale), ...from })
+      setDraft(model.inviteDraft ?? { ...blankInvite(access, languageFor(access.party.country)), ...from })
       setTried(model.inviteDraft !== undefined)
     }
     // A new dialog starts blank; the read behind it does not reset what is typed.

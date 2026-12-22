@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { firstName, welcomeMessage } from '../auth/partners/welcome-message'
 import { mintPortalToken, parsePortalToken } from '../auth/portal/token'
 import { partnerTemplateOf } from '../auth/roles/templates'
-import { codeChoices, FIRST_PERSON_ROLE, loginProblems, NEW_CUSTOMER_MAKES, NEW_CUSTOMER_TYPES, suggestPartyCode } from './new-customer'
+import { codeChoices, FIRST_PERSON_ROLE, languageOfCountry, loginProblems, NEW_CUSTOMER_MAKES, NEW_CUSTOMER_TYPES, suggestPartyCode } from './new-customer'
 import { PARTY_CODE } from './rules'
 
 /** A new customer from one window: the short code, what each choice makes, what a login needs, the words that go with the link. */
@@ -35,6 +35,12 @@ describe('what is made', () => {
     expect(loginProblems({ name: 'Paolo Prova', email: 'paolo@seed-moto.example.com' })).toEqual([])
     expect(loginProblems({ name: 'Paolo Prova' }).map((issue) => issue.path)).toEqual(['body/person/email'])
     expect(loginProblems(null).map((issue) => issue.path)).toEqual(['body/person/name', 'body/person/email'])
+  })
+})
+
+describe('the language proposed', () => {
+  it('is Italian where it is spoken, else English', () => {
+    expect(['IT', 'SM', 'VA', 'DE', 'FR', null].map(languageOfCountry)).toEqual(['it', 'it', 'it', 'en', 'en', 'it'])
   })
 })
 

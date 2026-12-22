@@ -70,7 +70,7 @@ const settingsView = output({
   version: z.number().int(),
 })
 
-const partyView = output({ id: id(), code: z.string(), name: z.string(), roles: z.array(z.string()), status: z.string(), companyId: id().nullable() })
+const partyView = output({ id: id(), code: z.string(), name: z.string(), /** Where it is established (ISO alpha-2): the language proposed for its people. */ country: z.string(), roles: z.array(z.string()), status: z.string(), companyId: id().nullable() })
 
 const partyParams = input({ partyId: id() })
 const personParams = input({ partyId: id(), userId: id() })
@@ -191,6 +191,14 @@ export const signInLinkContract = defineContract({
   body: input({ companyId: id().optional() }),
   response: { 200: output({ userId: id(), expiresAt: instant(), delivery: z.enum(['link', 'link_given']), link: z.string().optional() }) },
 })
+
+/** A link for a new password by hand (password-link.ts): a customer's person who was here before, only while no mail can go. */
+export const passwordLinkContract = defineContract({
+  params: personParams,
+  body: input({ companyId: id().optional() }),
+  response: { 200: output({ userId: id(), expiresAt: instant(), delivery: z.enum(['link', 'link_given']), link: z.string().optional() }) },
+})
+export const stopPasswordLinkContract = defineContract({ params: personParams, body: input({}), response: { 200: output({ stopped: z.number().int() }) } })
 
 export const changeContract = defineContract({
   params: personParams,

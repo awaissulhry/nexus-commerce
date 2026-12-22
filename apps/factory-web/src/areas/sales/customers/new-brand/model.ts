@@ -1,7 +1,7 @@
 import { firstName, welcomeMessage } from '@nexus/factory-domain/auth/partners/welcome-message'
 import { PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { phoneProblem } from '@nexus/factory-domain/parties/addresses'
-import { FIRST_PERSON_ROLE, NEW_CUSTOMER_TYPES, type NewCustomerType } from '@nexus/factory-domain/parties/new-customer'
+import { FIRST_PERSON_ROLE, languageOfCountry, NEW_CUSTOMER_TYPES, type NewCustomerType } from '@nexus/factory-domain/parties/new-customer'
 import { isEmailAddress } from '@nexus/factory-domain/parties/tax'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import {
@@ -58,7 +58,7 @@ export const blankDraft = (companyId: string | null = null): NewBrandDraft => ({
 })
 
 /** The person's language follows the country until it was picked: Italian where Italian is spoken, else English. */
-export const languageFor = (country: string): 'it' | 'en' => (['IT', 'SM', 'VA'].includes(country) ? 'it' : 'en')
+export const languageFor = languageOfCountry
 
 /** The person's first name for the window's sentences (one rider: the rider's own). */
 export function personName(draft: NewBrandDraft): string {

@@ -63,6 +63,6 @@ export const saveSettingsContract = defineContract({
 const token = input({ token: z.string().min(1).max(200) })
 export const unsubscribePreviewContract = defineContract({
   body: token,
-  response: { 200: output({ email: z.string(), topics: z.array(output({ topic, words })), alreadyOff: z.boolean(), keeps: words }) },
+  response: { 200: output({ email: z.string(), topics: z.array(output({ topic, words })), alreadyOff: z.boolean(), keeps: words, /** The person's own e-mail settings in the portal: the way back. */ settingsPath: z.string() }) },
 })
-export const unsubscribeContract = defineContract({ body: token, response: { 200: output({ email: z.string(), unsubscribed: z.boolean(), keeps: words }) } })
+export const unsubscribeContract = defineContract({ body: token, response: { 200: output({ email: z.string(), unsubscribed: z.boolean(), keeps: words, settingsPath: z.string() }) } })

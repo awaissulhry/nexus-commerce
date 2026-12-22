@@ -45,14 +45,18 @@ describe('the screens', () => {
     expect(parts).toContain("import { CopyLink } from '../../../../admin/users/view/CopyLink'")
     expect(parts).toContain("<WithMessages namespaces={['admin']}>")
     const tab = read('./PortalAccess.tsx')
-    expect(tab).toContain("guard('stepUp.sentence.signInLink', () => portalSignInLink(api, party.id, person.id, newIdempotencyKey()))")
+    expect(tab).toContain("guard('stepUp.sentence.signInLink', () => give(api, party.id, person.id, newIdempotencyKey()))")
+    // A customer's person never gets a link into the account as it stands: they choose a new password.
+    expect(tab).toContain("person.kind === 'CUSTOMER' ? ([portalPasswordLink, 'done.passwordLink'] as const) : ([portalSignInLink, 'done.signInLink'] as const)")
     expect(tab).toContain('(answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() })')
   })
 
   it('the sign-in page says no code can come by mail, and whom to ask', () => {
     expect(read('../../../../portal/signin/PortalSignIn.tsx')).toContain('mailOff: head.mailReady === false, // glitch hunt C1')
     const view = read('../../../../portal/signin/view/PortalSignInView.tsx')
-    expect(view.match(/<MailOffLine brand=\{model\.brand\} \/>/g)).toHaveLength(2)
+    // On the code step a line says it; on the first step no button for a code is drawn, and the one link asks for a new link.
+    expect(view.match(/<MailOffLine brand=\{model\.brand\} \/>/g)).toHaveLength(1)
+    expect(view).toContain("t(mailOff ? 'password.forgotOrNone' : 'password.forgot')")
     expect(view).toContain("t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail })")
   })
 

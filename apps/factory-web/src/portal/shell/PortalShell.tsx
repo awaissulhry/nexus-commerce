@@ -420,7 +420,9 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   useEffect(() => {
     const at = stillThereAt(idleEnd, absoluteEnd)
     const wait = Math.max(0, at - Date.now())
-    const timer = window.setTimeout(() => setStillThere((current) => ({ ...current, open: true })), Math.min(wait, 2_147_000_000))
+    // A kept session ends in weeks: longer than a browser's timer counts, and no page stays open that long.
+    if (wait > 2_147_000_000) return
+    const timer = window.setTimeout(() => setStillThere((current) => ({ ...current, open: true })), wait)
     return () => window.clearTimeout(timer)
   }, [idleEnd, absoluteEnd])
   const endsAt = new Date(Math.min(idleEnd, absoluteEnd)).toISOString()

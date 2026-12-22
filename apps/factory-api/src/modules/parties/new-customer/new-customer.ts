@@ -10,7 +10,7 @@ import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { StandsOn } from '@nexus/factory-domain/core/take-back'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { codeChoices, FIRST_PERSON_ROLE, loginProblems, NEW_CUSTOMER_MAKES } from '@nexus/factory-domain/parties/new-customer'
+import { codeChoices, FIRST_PERSON_ROLE, languageOfCountry, loginProblems, NEW_CUSTOMER_MAKES } from '@nexus/factory-domain/parties/new-customer'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { isCustomer, newParty, partyMachine, type PartyFields } from '@nexus/factory-domain/parties/rules'
 import { isEmailAddress } from '@nexus/factory-domain/parties/tax'
@@ -87,7 +87,7 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
     roles: [...makes.roles],
     country: body.country,
     ...(body.currency ? { currency: body.currency } : {}),
-    language: body.language ?? person?.language ?? 'it',
+    language: body.language ?? person?.language ?? languageOfCountry(body.country),
     paymentTerms: body.paymentTerms || null,
   })
   // A contact who gets our papers needs an e-mail: without one the person stands there with a name and a phone.
@@ -102,7 +102,7 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
   const fields: PartyFields = outcome.party
 
   // The login: the caller's right over the new party, a fresh code (the answer holds a link), the role and whose portal it is.
-  const partner = partyView({ id, code: fields.code, companyId, legalName: fields.legalName, tradeName: null, roles: [...fields.roles], status: 'ACTIVE' })
+  const partner = partyView({ id, code: fields.code, country: fields.country, companyId, legalName: fields.legalName, tradeName: null, roles: [...fields.roles], status: 'ACTIVE' })
   let access: { readonly choice: AccessChoice; readonly company: { readonly id: string; readonly name: string }; readonly mayManage: boolean } | null = null
   if (login) {
     if (!mayChange(actor, partner, 'partners.invite')) throw new ForbiddenError('You may make the customer; a login is given by someone who may give logins.')
@@ -246,7 +246,7 @@ export async function undoNewCustomer(app: FastifyInstance, request: FastifyRequ
   const context = officeOf(request)
   const seen = await readParty(request, partyId)
   assertMayWrite(context, PARTIES_MANAGE, seen)
-  const partner = partyView({ id: seen.id, code: seen.code, companyId: seen.companyId, legalName: seen.legalName, tradeName: seen.tradeName, roles: [...seen.roles], status: seen.status })
+  const partner = partyView({ id: seen.id, code: seen.code, country: seen.country, companyId: seen.companyId, legalName: seen.legalName, tradeName: seen.tradeName, roles: [...seen.roles], status: seen.status })
   if (!isCustomer(seen.roles) || partnerKindsOf(seen.roles).length !== 1) throw new NotFoundError('Party not found.')
   const now = auth.clock.now()
   const open = (await request.withClient((client) => peopleOf(client, partyId, now))).some((person) => person.status === 'INVITED')

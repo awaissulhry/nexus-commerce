@@ -15,13 +15,15 @@ import { isUuid } from '../../core/ids'
  *            visit of one invited person. Its hash is Invitation.tokenHash, so it lives as long as the invitation (7 days),
  *            stops with it, and is used once, by the press on Start — a chat app or a mail filter that opens the address reads
  *            nothing and uses nothing.
+ *   reset    `pr1.<tenantId>.<companyId>.<userId>.<secret>`, on the same page (`/p/welcome#token=…`): a customer's person who was here
+ *            before chooses a new password with a link the office gave by hand. Its hash is PasswordReset.tokenHash; 7 days, once.
  *
  * The secret is 256 random bits (base64url, 43 characters): there is nothing to guess, so SHA-256, not a slow hash.
  */
 
-export type PortalTokenKind = 'session' | 'link' | 'invite'
+export type PortalTokenKind = 'session' | 'link' | 'invite' | 'reset'
 
-const PREFIX: Readonly<Record<PortalTokenKind, string>> = { session: 'ps1', link: 'pl1', invite: 'pi1' }
+const PREFIX: Readonly<Record<PortalTokenKind, string>> = { session: 'ps1', link: 'pl1', invite: 'pi1', reset: 'pr1' }
 const SECRET = /^[A-Za-z0-9_-]{43}$/
 const SECRET_BYTES = 32
 const LENGTH = 3 + 1 + 3 * 37 + 43
@@ -29,7 +31,7 @@ const LENGTH = 3 + 1 + 3 * 37 + 43
 export interface PortalToken {
   readonly kind: PortalTokenKind
   readonly tenantId: string
-  /** session: the party; link, invite: the company. */
+  /** session: the party; link, invite, reset: the company. */
   readonly scopeId: string
   readonly userId: string
   /** The whole token (never stored, never logged). */

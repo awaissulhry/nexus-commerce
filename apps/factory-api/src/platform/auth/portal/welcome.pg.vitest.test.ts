@@ -5,7 +5,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { PORTAL_COOKIE } from './cookies'
 import { usePortalOptions } from './service'
-import { addPartner, askCode, freshGuard, inWorld, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from './testing/portal'
+import { addPartner, askCode, freshGuard, inWorld, mailedCode, portalBrowser, portalWorld, PORTAL_PASSWORD, startByLink, type PortalWorld } from './testing/portal'
 
 /**
  * The first visit by the invitation's own link on the local stack: reading it uses nothing, Start uses it once and does everything in one
@@ -117,7 +117,7 @@ describe('the invitation’s own link', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     const one = await invited(alpha, 'reader')
     const browser = await portalBrowser(h)
     const terms = (await browser.post('/portal/invitation/preview', { token: one.token, locale: 'en' })).body.terms
-    const wrong = await browser.post('/portal/invitation/accept', { token: one.token, terms: { noticeId: terms.noticeId, noticeLocale: 'en', sha256: 'a'.repeat(64) } })
+    const wrong = await browser.post('/portal/invitation/accept', { token: one.token, terms: { noticeId: terms.noticeId, noticeLocale: 'en', sha256: 'a'.repeat(64) }, password: PORTAL_PASSWORD })
     expect(wrong.status).toBe(409)
     expect((await startByLink(browser, one.token)).status).toBe(200)
   })

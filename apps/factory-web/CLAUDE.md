@@ -48,7 +48,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   a 429 `challenge`), `model.ts` the rules, `view/PortalSignInView.tsx` the view (DS CodeInput, EndState). Catalogue
   `portal-signin` (+ `ds-words`).
 - `src/app/(portal)/p/welcome/` — `/p/welcome#token=pi1.…`, the first visit by the invitation's own link (the same container and words as the sign-in:
-  `view/WelcomeStep.tsx`): read without using it, the portal rules in place, Start. A person who may not come in yet reads why; the link stays good.
+  `view/WelcomeStep.tsx`): read without using it, a customer's person chooses a password, the portal rules in place, Start; `#token=pr1.…`: a link for a
+  new password (`view/NewPasswordStep.tsx`). The sign-in asks e-mail and password, or sends a code (only while mail can go). A person who may not come in yet reads why; the link stays good.
 - Office entries — `/w/<company>` and each area's own address (`/home`, `/admin`; the rail and the brand link go
   there) — redirect on the server to the first page the person may open, in navigation order, among the BUILT pages
   (`shell/office/office-entry.ts`, `OFFICE_PAGES` in shell/nav/office-nav.ts); none built: My profile. A step that
@@ -119,6 +120,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   / `?thread=new` / `#messages` show the conversation on arrival (`portalArrivalOf`; `tabOrFirst` maps a removed tab). The
   generic page (`RecordPage.tsx`, `view/RecordView.tsx`) = the summary (GET /records/:type/:id/summary, partner view) beside the
   conversation. `usePortalRecordFrame()`: PortalThread reports its new count and marks read only while on screen.
+- `src/app/(portal)/p/unsubscribe/` — `/p/unsubscribe#token=…`, the link of every portal notification mail: whose mail, one press stops it, the way back.
+  `src/app/mail-links.vitest.test.ts` reads every address the API's mails carry and fails when one has no page here.
 - `src/areas/sales/customers/new-brand/` — "New brand…" (catalogue `new-brand`): ONE window for a brand (or a shop, a club, one rider), the person who
   orders and their login; it took the place of New customer. `NewBrand.tsx` the container (one press proves the code and makes everything),
   `LinkWindow.tsx` the link's window every first link is shown in once (WhatsApp, copy, stop). Doors: the Customers page (`?new=1`), the search

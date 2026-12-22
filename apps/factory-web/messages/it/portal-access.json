@@ -259,7 +259,8 @@
     "revoke": "Revoca l'invito",
     "suspend": "Sospendi",
     "reactivate": "Riattiva",
-    "deactivate": "Disattiva"
+    "deactivate": "Disattiva",
+    "passwordLink": "Un link per una nuova password…"
   },
   "bulk": {
     "resend_one": "Rimanda a 1",
@@ -339,7 +340,8 @@
     "freeze": "La regola di blocco di {name} è salvata.",
     "freezeReset": "{name} segue di nuovo i punti di blocco dell'azienda per questo campo.",
     "previewProduction": "La mia produzione di {name} si è aperta in una nuova scheda, in sola lettura, per un'ora.",
-    "invitedSentLink": "{name} è tra gli invitati e l’e-mail è andata a {email}. Puoi dare lo stesso link anche tu: funziona una volta, per 7 giorni."
+    "invitedSentLink": "{name} è tra gli invitati e l’e-mail è andata a {email}. Puoi dare lo stesso link anche tu: funziona una volta, per 7 giorni.",
+    "passwordLink": "Dai a {name} questo link a mano. Funziona una volta sola, per 7 giorni: con il link si sceglie una nuova password. La vecchia allora non vale più."
   },
   "notice": {
     "linkFor": "Link di accesso per {name}",

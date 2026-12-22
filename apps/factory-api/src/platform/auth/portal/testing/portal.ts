@@ -68,7 +68,7 @@ export interface PartnerOptions {
   readonly role?: boolean
 }
 
-/** A partner person of the world's party (no password: C3), with its buyer role unless `role: false`. */
+/** A partner person of the world's party (a customer's; no password until they set one), with its buyer role unless `role: false`. */
 export async function addPartner(h: Harness, world: PortalWorld, email: string, options: PartnerOptions = {}): Promise<string> {
   const id = newId()
   await office(h, world.tenant)(async (client) => {
@@ -145,12 +145,15 @@ export async function portalBrowser(h: Harness, remoteAddress?: string): Promise
   return browser
 }
 
-/** The first visit by an invitation's own link: the page read (nothing is used), its terms said yes to, Start. A dead link: the read's answer. */
+/** A password of the portal tests (none of the people's names in it). */
+export const PORTAL_PASSWORD = 'three quiet lanterns'
+
+/** The first visit by an invitation's own link: the page read (nothing is used), its terms said yes to, a customer's person's password chosen, Start. A dead link: the read's answer. */
 export async function startByLink(browser: Browser, token: string, extra: Record<string, unknown> = {}): Promise<Answer> {
   const page = await browser.post('/portal/invitation/preview', { token, locale: 'en' })
-  const terms = (page.body as { terms?: { noticeId: string; locale: string; sha256: string } | null }).terms
+  const { terms, password } = page.body as { terms?: { noticeId: string; locale: string; sha256: string } | null; password?: boolean }
   if (page.status !== 200 || !terms) return page
-  return browser.post('/portal/invitation/accept', { token, terms: { noticeId: terms.noticeId, noticeLocale: terms.locale, sha256: terms.sha256 }, ...extra })
+  return browser.post('/portal/invitation/accept', { token, terms: { noticeId: terms.noticeId, noticeLocale: terms.locale, sha256: terms.sha256 }, ...(password ? { password: PORTAL_PASSWORD } : {}), ...extra })
 }
 
 /** Asks for a sign-in e-mail and waits for the work after the answer. */

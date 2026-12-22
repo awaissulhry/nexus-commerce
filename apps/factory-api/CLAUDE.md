@@ -379,7 +379,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   answer, the abuse guard, a module renewer via `registerLinkRenewer` or the file-set renewal). Pay figures never go by link:
   `pay.ts assertNoPayByLink` in every link maker (POST /links, file sets, renewals, the payroll Send).
 
-## Portal sign-in (`src/platform/auth/portal/`, B-W2b-159; PLT-050, PLT-066; Owner answer C3: e-mail codes only)
+## Portal sign-in (`src/platform/auth/portal/`, B-W2b-159; PLT-050, PLT-066: an e-mail code; a customer's people also a password)
 - Public `POST /portal/signin/start` {tenant, company?, email} answers `sent` at once for any address; the work runs
   after the answer (`auth.afterAnswer`): a PARTNER person (ACTIVE, SUSPENDED, or INVITED with an open PARTNER invitation)
   whose party is tenant-wide or of that company gets ONE mail (`mail.ts`, template `auth.portal_sign_in`, sent in-process
@@ -397,6 +397,12 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   {token, locale?} reads it without using it, `POST /portal/invitation/accept` {token, terms} is Start: ONE command (may the person come in? a no
   rolls back and uses nothing; the invitation accepted by compare-and-set, the yes to the terms shown, the session). It lives and stops with the
   invitation (7 days, one person, one use). Every first visit writes through `accept.ts`. A refused sign-in never uses a code or link up.
+- A CUSTOMER's people may have a password beside the code (`password.ts`, the one write `password-set.ts`; the database refuses one on any other partner,
+  …_portal_password_guards): `POST /portal/signin/password` (one answer and the same scrypt work and wait for unknown, none, wrong and locked; the
+  Office's lock), set with the first visit, with a code (`password` on `/portal/signin/code`: "I forgot"), with a link the office gave
+  (`password-link.ts`: `/portal/password/preview|set`), or `/portal/me/password` after a step-up (`/portal/step-up/password` or a code). `keep` = 30
+  days (`store.ts createPortalSession`; auth/portal/session.ts `portalLengthsOf`): only while the tenant's portal lengths are at their longest. The
+  Office's sign-in answers a portal person as unknown. `POST /portal/signin/ask` = "asks for a new link" (`ask.ts`: an open REQUESTED PasswordReset).
 - After a right code only: refused in words (`access/<PROBLEM>`, 403) when the person is paused, the access ended, the
   invitation ended, the portal is off (PortalSettings.portalOn) or the company has no PORTAL_TERMS in force
   (GATE-PRIVACY; `terms.ts requirePortalTerms` is the invitation command's check, B-W2b-162). Else ONE command opens a
@@ -425,7 +431,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `partner_user.invited|changed` reach the party's sessions.
 - Scheduler cron `portal.purgeCodes` (`purge.ts`, minute 41 hourly): codes expired more than a day ago are deleted.
 - Office paths answer a partner address in words: an office invitation 409, a password reset request sends nothing,
-  confirm and "require a reset" 409 (a partner person has no password).
+  confirm and "require a reset" 409 (a portal person's password is the portal's).
 - The abuse guard (`src/platform/abuse/`, factory-domain `abuse/{policies,pow}`): a public route calls
   `abuseGuardOf(app).check(request, reply, '<policy>', { subject, proof })` first: per-subject and per-network (IPv6 /64)
   windows → 429 "Wait N minutes before asking again." (issue `retryAfter`, Retry-After); after suspicious traffic (hits or
@@ -459,6 +465,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`portal-switch.ts portalOnInCommand`): by itself where nobody was in yet, only with `openPortal` where people come back (409 `portal/off`).
   The first visit rings the bell of who made the link (`notices.ts`, device and place); the first portal terms published ring for who made a
   customer that has no login.
+- `POST /partners/:partyId/people/:userId/password-link[/stop]` (`password-link.ts`): a customer's person who was here before gets a link for a NEW password
+  by hand, only while no mail can go (409 otherwise); the office never opens an account with a password as it stands (`sign-in-link` refuses it).
 - B-PR-14 (production limits card): `GET /partners/:partyId/production` (partners.view) and `PUT …/production`
   (partners.production.manage + step-up, action `access.change`): level, urgency switch + quota ("n urgent now"), production
   asks, named approver, second person; supervisor and backup shown by name, saved by B-PR-42a. B-PR-40 dropped the old progressShared

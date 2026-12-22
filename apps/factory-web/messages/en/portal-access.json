@@ -259,7 +259,8 @@
     "revoke": "Revoke the invitation",
     "suspend": "Suspend",
     "reactivate": "Reactivate",
-    "deactivate": "Deactivate"
+    "deactivate": "Deactivate",
+    "passwordLink": "A link for a new password…"
   },
   "bulk": {
     "resend_one": "Send again to 1",
@@ -339,7 +340,8 @@
     "freeze": "The freeze rule of {name} is saved.",
     "freezeReset": "{name} follows the company’s freeze points for this field again.",
     "previewProduction": "My production of {name} opened in a new tab, read-only, for an hour.",
-    "invitedSentLink": "{name} is invited and the mail went to {email}. You can give them the same link yourself too: it works once, for 7 days."
+    "invitedSentLink": "{name} is invited and the mail went to {email}. You can give them the same link yourself too: it works once, for 7 days.",
+    "passwordLink": "Give {name} this link by hand. It works once, for 7 days: with it they choose a new password. The old one stops then."
   },
   "notice": {
     "linkFor": "Sign-in link for {name}",

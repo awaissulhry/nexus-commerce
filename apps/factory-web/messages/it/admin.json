@@ -642,7 +642,9 @@
       "copy": "Copia link",
       "copied": "Copiato",
       "copyFailed": "Copia non riuscita: seleziona il link e copialo.",
-      "linkFor": "Link di accesso per {email}"
+      "linkFor": "Link di accesso per {email}",
+      "customers": "Solo persone del nostro ufficio. Una persona di un marchio o di un negozio riceve il suo accesso da Clienti:",
+      "customersAction": "Nuovo marchio…"
     },
     "held": {
       "noSite": "Prima aggiungi uno stabilimento: un operatore ne fa parte."
@@ -2114,7 +2116,6 @@
     "portal_salesOrders_view": "Vedere gli ordini della propria organizzazione: stato e date, data promessa e perché è cambiata, cosa resta da spedire, spedizioni e tracciamento, avanzamento della produzione se condiviso",
     "portal_purchaseOrders_view": "Vedere i nostri ordini di acquisto: righe, date, versioni e cosa è cambiato, una copia senza prezzi; rispondere se si può approvare",
     "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "portal_payments_view": "Vedere cosa deve pagare la propria organizzazione: fatture e acconti aperti, scadenze ed estratto conto",
     "portal_payments_pay": "Pagare online una fattura o un acconto aperto, con carta o addebito diretto SEPA",
     "portal_customerDocuments_view": "Vedere i documenti della propria organizzazione: documenti di consegna, conferme d'ordine e preventivi (prezzi solo per i ruoli che li vedono), altri file condivisi; aprirli e scaricarli, ogni scaricamento registrato",
@@ -2139,7 +2140,6 @@
     "portal_addresses_view": "Vedere gli indirizzi di consegna della vostra organizzazione",
     "portal_addresses_manage": "Aggiungere o archiviare gli indirizzi di consegna della vostra organizzazione e scegliere quello predefinito",
     "portal_salesOrders_ask": "Chiedere alla fabbrica di modificare o annullare gli ordini della propria organizzazione entro i limiti previsti, e ritirare una richiesta finché attende",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "portal_supplierDocuments_view": "Vedere i documenti che chiediamo alla propria organizzazione, con il motivo e la scadenza, e i propri documenti con la nostra verifica e la loro validità; inviarne uno se si può caricare",
     "portal_supplierProfile_view": "Vedere i dati aziendali, gli indirizzi e i contatti della propria organizzazione e le modifiche in attesa della nostra verifica",
     "portal_supplierProfile_change": "Inviare modifiche a indirizzi e contatti della propria organizzazione per la nostra verifica; valgono quando il buyer le approva",
@@ -2161,7 +2161,6 @@
     "portal_production_view": "Vedere gli ordini in produzione dell'organizzazione: fase, data prevista, stato e a chi tocca; pezzi, tappe e date e qualità per quanto la fabbrica li condivide",
     "portal_production_urgency": "Segnare urgenti o normali gli ordini in produzione dell'organizzazione entro il numero di urgenze concesso e prima del taglio, e mettere in ordine quelli urgenti; oltre, è una richiesta a cui risponde la fabbrica",
     "portal_projects_view": "Vedere i progetti della tua organizzazione a cui la fabbrica ti ha aggiunto: nome, stato e data obiettivo, i tuoi record collegati e i messaggi condivisi con te",
-    "partners_tasks_manage": "Chiedere a un partner un documento, una risposta, le misure o l'avanzamento su un documento entro una data; spostare, annullare o riaprire la richiesta",
     "sales_measurements_view": "Vedere le misure inviate tramite link e aprire le foto del corpo (ogni apertura registrata)",
     "sales_measurements_manage": "Inviare ai piloti il link per le misure e decidere quando cancellare le foto del corpo",
     "sales_samples_view": "Vedere le campionature, i loro ordini di lavoro campione e le spedizioni",

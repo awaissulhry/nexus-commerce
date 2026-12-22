@@ -19,6 +19,7 @@ import {
   getPortalAccess,
   invitePartner,
   listRequests,
+  portalPasswordLink,
   portalSignInLink, // glitch hunt C1
   resendInvitation,
   revokeInvitation,
@@ -268,12 +269,16 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     return true
   }
 
-  /** Glitch hunt C1: a sign-in link by hand for a person who joined, while no mail can go — answered once, shown in the notice. */
+  /**
+   * Glitch hunt C1: a link by hand for a person who joined, while no mail can go — answered once, shown in the notice. A customer's person
+   * chooses a new password with it (7 days); anybody else signs in with it (15 minutes).
+   */
   const signInLink = async (person: PartnerPerson): Promise<boolean> => {
+    const [give, done] = person.kind === 'CUSTOMER' ? ([portalPasswordLink, 'done.passwordLink'] as const) : ([portalSignInLink, 'done.signInLink'] as const)
     setBusy(true)
     try {
-      const answer = await guard('stepUp.sentence.signInLink', () => portalSignInLink(api, party.id, person.id, newIdempotencyKey()))
-      setNotice(answer.delivery === 'link' && answer.link ? { key: 'done.signInLink', tone: 'warning', params: { name: person.displayName }, links: [{ name: person.displayName, link: answer.link }] } : { key: 'done.linkGiven', tone: 'warning', params: { name: person.displayName } })
+      const answer = await guard('stepUp.sentence.signInLink', () => give(api, party.id, person.id, newIdempotencyKey()))
+      setNotice(answer.delivery === 'link' && answer.link ? { key: done, tone: 'warning', params: { name: person.displayName }, links: [{ name: person.displayName, link: answer.link }] } : { key: 'done.linkGiven', tone: 'warning', params: { name: person.displayName } })
       return true
     } catch (error) {
       if (!isStepUpCancelled(error)) setNotice({ key: partnerProblem(error), tone: 'danger' })

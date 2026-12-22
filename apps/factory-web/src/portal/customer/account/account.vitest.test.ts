@@ -206,7 +206,7 @@ describe('the page’s words', () => {
   })
 })
 
-const KEY = /\b(team|state|status|keys|unsaved|receipt|failed|held|profile|emails|users|role|invite|roleDialog|raise|deactivate|addresses|address|remove|company|security|endOthers|stepUp|dialog|closed)\.[a-zA-Z_-]+/
+const KEY = /\b(password|team|state|status|keys|unsaved|receipt|failed|held|profile|emails|users|role|invite|roleDialog|raise|deactivate|addresses|address|remove|company|security|endOthers|stepUp|dialog|closed)\.[a-zA-Z_-]+/
 
 describe('SCR-188 design cases', () => {
   it('every case draws in Italian and English with no raw key and made-up data only', () => {

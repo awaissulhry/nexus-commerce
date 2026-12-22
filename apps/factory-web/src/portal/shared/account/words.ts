@@ -47,6 +47,14 @@ export function stepUpStartFailed(error: unknown, t: Translate): string {
   return t('stepUp.sendFailed')
 }
 
+/** A refused own password: wrong, or a wait after 5 wrong ones. */
+export function passwordWords(error: unknown, t: Translate): string {
+  if (!isApiError(error)) return t('failed.network')
+  const path = error.issues.map(issuePath).find((value) => value.startsWith('password')) ?? ''
+  if (path === 'password/LOCKED' || error.kind === 'rate_limited') return t('stepUp.passwordWait')
+  return path === 'password' ? t('stepUp.passwordWrong') : failedWords(error, t)
+}
+
 export function stepUpWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')
   if (error.kind === 'rate_limited') return t('stepUp.wait')

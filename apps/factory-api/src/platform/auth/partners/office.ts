@@ -48,7 +48,7 @@ export { settingsEventFields } from './portal-switch'
  * a grant over every company (as the parties module).
  */
 
-const officeContextOf = (request: FastifyRequest): OfficeContext => requireContext(request) as OfficeContext
+export const officeContextOf = (request: FastifyRequest): OfficeContext => requireContext(request) as OfficeContext
 
 /** The actor may change the party with `permission` (a tenant-wide party: only by a grant over every company). B-CP-078: the designer slot's rule too. */
 export function mayChange(actor: Actor, party: PartnerParty, permission: Permission): boolean {
@@ -58,7 +58,7 @@ export function mayChange(actor: Actor, party: PartnerParty, permission: Permiss
 }
 
 /** The party as the caller may see it (else 404), and may change with `permission` (else 403). */
-async function reachParty(request: FastifyRequest, partyId: string, permission: Permission = PARTNERS_VIEW): Promise<PartnerParty> {
+export async function reachParty(request: FastifyRequest, partyId: string, permission: Permission = PARTNERS_VIEW): Promise<PartnerParty> {
   const actor = actorOf(officeContextOf(request))
   const party = await request.withClient((client) => partyById(client, partyId))
   if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Organisation not found.')
@@ -132,7 +132,7 @@ export function rolesView(kinds: readonly PartnerKind[], allowedRoleKeys: readon
 
 // B-PR-40: the old progress switch is dropped; what the customer sees of its production is the limits card's level.
 const settingsBody = (settings: PortalSettingsView) => ({ portalOn: settings.portalOn, maxUsers: settings.maxUsers, allowedRoleKeys: [...settings.allowedRoleKeys], mtmDraftsOn: settings.mtmDraftsOn /* B-CP-078 */, version: settings.version })
-const partyBody = (party: PartnerParty) => ({ id: party.id, code: party.code, name: party.name, roles: [...party.roles], status: party.status, companyId: party.companyId })
+const partyBody = (party: PartnerParty) => ({ id: party.id, code: party.code, name: party.name, roles: [...party.roles], status: party.status, companyId: party.companyId, country: party.country })
 
 /** GET /partners/:partyId — the party's Portal access tab. */
 export async function portalAccess(auth: OfficeAuth, request: FastifyRequest, partyId: string) {
@@ -493,7 +493,7 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
 }
 
 /** The party's person, or a 404. */
-async function reachPerson(auth: OfficeAuth, request: FastifyRequest, party: PartnerParty, userId: string): Promise<PartnerPerson> {
+export async function reachPerson(auth: OfficeAuth, request: FastifyRequest, party: PartnerParty, userId: string): Promise<PartnerPerson> {
   const person = await request.withClient((client) => personOf(client, party.id, userId, auth.clock.now()))
   if (!person) throw new NotFoundError('Person not found.')
   return person
@@ -536,6 +536,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
 export const HAND_LINK_WORDS = {
   mailWorks: 'Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.',
   held: 'This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.',
+  hasPassword: 'This person has a password of their own: give them a link for a new one.',
   notNow: 'This person cannot sign in now (paused, ended or not invited): no sign-in link.',
 } as const
 
@@ -554,6 +555,9 @@ export async function signInLink(auth: OfficeAuth, request: FastifyRequest, part
   if (person.status !== 'ACTIVE' && !(person.status === 'INVITED' && person.invitation)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
   // Their address is held by somebody else: they cannot sign in until it is free and the invitation is sent again.
   if (person.held) throw new InvalidStateError(HAND_LINK_WORDS.held)
+  // Whoever has a password of their own gets a link for a NEW one (password-link.ts): the office never opens such an account as it stands.
+  const own = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true } }))
+  if (own?.passwordChangedAt) throw new InvalidStateError(HAND_LINK_WORDS.hasPassword)
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))
   const token = handLinkToken({ tenantId: context.tenantId, companyId: company.id, userId })
   const outcome = await auth.command(context, { name: 'partners.signInLink', idempotencyKey, input: { partyId, userId, companyId: company.id } }, async (tools) => {

@@ -6,7 +6,11 @@
  *   idle       30 minutes without a request ends it; slid forward at most once a minute, never past the absolute end
  *              (the database refuses an idle end more than 30 minutes after the last request);
  *   absolute   12 hours after sign-in at most;
- *   step-up    a fresh e-mail code on THIS session opens the sensitive partner acts for 5 minutes.
+ *   step-up    a fresh e-mail code, or the own password, on THIS session opens the sensitive partner acts for 5 minutes;
+ *   kept       "Keep me signed in": a customer's person, on their own device, for 30 days — used or not. That it is kept is said by its
+ *              end alone (more than 12 hours after its start), which the database never lets an ordinary session reach. Only while the
+ *              tenant's portal lengths stand at their longest: a tenant that shortened them wants short sessions, so a kept one falls
+ *              back to its lengths at the next request and none is offered.
  */
 
 export const PORTAL_SESSION = Object.freeze({
@@ -17,6 +21,24 @@ export const PORTAL_SESSION = Object.freeze({
   /** A step-up opens the sensitive partner acts for this long. */
   stepUpValidMs: 5 * 60_000,
 })
+
+/** "Keep me signed in": this long after sign-in. */
+export const PORTAL_KEPT_MS = 30 * 24 * 60 * 60_000
+
+interface Lengths {
+  readonly idleMs: number
+  readonly longestMs: number
+}
+
+/** The session is a kept one. */
+export const isKept = (session: { readonly createdAt: Date; readonly absoluteExpiresAt: Date }): boolean => session.absoluteExpiresAt.getTime() - session.createdAt.getTime() > PORTAL_SESSION.absoluteMs
+
+/** The tenant lets a customer's person stay signed in: its portal lengths are not shortened. */
+export const mayKeepSignedIn = (tenant: Lengths): boolean => tenant.idleMs >= PORTAL_SESSION.idleMs && tenant.longestMs >= PORTAL_SESSION.absoluteMs
+
+/** The lengths that hold for a session: 30 days for a kept one while the tenant allows it, else the tenant's. */
+export const portalLengthsOf = (session: { readonly createdAt: Date; readonly absoluteExpiresAt: Date }, tenant: Lengths): Lengths =>
+  isKept(session) && mayKeepSignedIn(tenant) ? { idleMs: PORTAL_KEPT_MS, longestMs: PORTAL_KEPT_MS } : tenant
 
 /**
  * The idle end after a request at `now`, never later than the absolute end. B-W2b-404 (PLT-068): `idleMs` is the tenant's

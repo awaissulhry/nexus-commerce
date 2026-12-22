@@ -835,14 +835,14 @@ export function navPages(nav: AreaNav): Array<{ id: string; label: string; area:
   return pages
 }
 
-type PaletteEntry = { id: string; label: string; area: string; href: string }
+type PaletteEntry = { id: string; label: string; area: string; href: string; /** Other words a person types for it (a message key); never shown. */ words?: string }
 
 /**
  * What the palette starts besides the pages: an act that has a window of its own behind an address, each with the right its command
  * needs. Few: the ones somebody looks for by name and would not know the page of.
  */
 export const PALETTE_ACTS: ReadonlyArray<PaletteEntry & { permission: string }> = Object.freeze([
-  { id: 'act-new-brand', label: 'shell:nav.act.newBrand', area: 'shell:nav.sales.customers', href: '/sales/customers?new=1', permission: 'parties.manage' },
+  { id: 'act-new-brand', label: 'shell:nav.act.newBrand', area: 'shell:nav.sales.customers', href: '/sales/customers?new=1', words: 'shell:nav.act.newBrandWords', permission: 'parties.manage' },
 ])
 export const paletteActsFor = (can: (permission: string) => boolean): PaletteEntry[] => PALETTE_ACTS.filter((act) => can(act.permission)).map(({ permission: _permission, ...act }) => act)
 

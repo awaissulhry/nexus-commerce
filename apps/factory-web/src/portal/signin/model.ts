@@ -1,5 +1,6 @@
 import { issuePath, type ApiError } from '../../lib/api/errors'
 import { boxPath } from '../../lib/box-receipt/model'
+import { PASSWORD_FAULTS, type PasswordFault } from '@nexus/factory-domain/auth/password/rules'
 
 /**
  * The portal Sign in's rules without a screen (B-W2b-164, SCR-026; design portal.signin): which portal the address names,
@@ -53,7 +54,8 @@ export const addressOf = (given: PortalAddress | null, remembered: PortalAddress
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const LINK_TOKEN = new RegExp(`^pl1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
 
-const WELCOME_TOKEN = new RegExp(`^pi1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
+/** The invitation's own link, and the link for a new password: two kinds, one page. */
+const WELCOME_TOKEN = new RegExp(`^p[ir]1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
 
 /** The sign-in link's token of a `#token=…` fragment (`pl1.<tenant>.<company>.<person>.<secret>`), or null. */
 export function linkTokenOf(hash: string | null | undefined): string | null {
@@ -67,11 +69,20 @@ export function companyOfLinkToken(token: string): string | null {
   return (LINK_TOKEN.exec(token) ?? WELCOME_TOKEN.exec(token))?.[2]?.toLowerCase() ?? null
 }
 
-/** The token of an invitation's own link (`/p/welcome#token=pi1.…`), or null for anything else. */
+/** The token of a link the factory gave by hand (`/p/welcome#token=pi1.…` or `pr1.…`), or null for anything else. */
 export function welcomeTokenOf(hash: string | null | undefined): string | null {
   if (!hash) return null
   const token = new URLSearchParams(hash.replace(/^#/, '')).get('token')?.trim() ?? ''
   return WELCOME_TOKEN.test(token) ? token : null
+}
+
+/** The link of a person who was here before: it asks for a new password. */
+export const isPasswordLink = (token: string): boolean => token.startsWith('pr1.')
+
+/** The token of a mail's unsubscribe link: any text of its length (the API checks its signature); null: none. */
+export function unsubscribeTokenOf(hash: string | null | undefined): string | null {
+  const token = new URLSearchParams((hash ?? '').replace(/^#/, '')).get('token')?.trim() ?? ''
+  return token !== '' && token.length <= 200 ? token : null
 }
 
 // ── where a signed-in person goes ─────────────────────────────────────────────────────────────────────────────────────────
@@ -147,7 +158,7 @@ export function emailProblem(value: string): 'required' | 'format' | null {
 // ── what the API said ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The abuse guard's policy of each public call (GET /abuse/challenge?policy=…). */
-export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link', invitation: 'portal.invitation' } as const
+export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link', invitation: 'portal.invitation', password: 'portal.signin.password', ask: 'portal.signin.ask' } as const
 export type SignInPolicy = (typeof POLICIES)[keyof typeof POLICIES]
 
 const pathsOf = (error: ApiError): string[] => error.issues.map(issuePath)
@@ -214,6 +225,23 @@ export function accessOf(error: ApiError): { problem: AccessProblem; endedOn: st
   }
   return null
 }
+
+/**
+ * What a new password lacks, from the API's refusal (`body/password/<fault>`); null: the refusal is about something else. The page has
+ * checked the same rules before it sent it (factory-domain auth/password/rules), so this is the person's own name in it, or a page
+ * older than the rules.
+ */
+export function passwordFaultOf(error: ApiError): PasswordFault | null {
+  if (error.kind !== 'invalid') return null
+  for (const path of pathsOf(error)) {
+    const fault = /^(?:body\/)?password\/([a-z]+)$/.exec(path)?.[1]
+    if (fault && (PASSWORD_FAULTS as readonly string[]).includes(fault)) return fault as PasswordFault
+  }
+  return null
+}
+
+/** The one answer of a refused sign-in by password (unknown, no password, wrong, waiting: the API never says which). */
+export const isWrongPassword = (error: ApiError): boolean => error.kind === 'signed_out' && pathsOf(error).includes('password')
 
 // ── the first visit ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

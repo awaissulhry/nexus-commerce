@@ -128,7 +128,7 @@ export interface OfficeShellViewModel {
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** What the palette may start besides the pages (office-nav `paletteActsFor`: "New brand…"); labels are message keys. Absent: none. */
-  paletteActs?: readonly { id: string; label: string; area: string; href: string }[]
+  paletteActs?: readonly { id: string; label: string; area: string; href: string; words?: string }[]
   /** Open the palette at once (design fixtures). */
   paletteOpen?: boolean
   /** Open the area's navigation at once (design fixtures). */

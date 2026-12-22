@@ -19,6 +19,9 @@ export const NEW_CUSTOMER_MAKES: Readonly<Record<NewCustomerType, { readonly rol
 })
 
 /** The role of the first person of a new customer: their own admin (orders with prices, adds colleagues). */
+/** The language proposed for a person of a country: Italian where it is spoken, else English. The office changes it with one press. */
+export const languageOfCountry = (country: string | null | undefined): 'it' | 'en' => (country && !['IT', 'SM', 'VA'].includes(country.toUpperCase()) ? 'en' : 'it')
+
 export const FIRST_PERSON_ROLE = 'customer-admin'
 
 const CODE_LENGTH = 24
