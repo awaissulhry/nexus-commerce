@@ -21,6 +21,7 @@ import type { AttachmentView } from '../contract'
 import { contactsInForce } from '../designer/contacts'
 import { hideFiles, showFiles, type FilesToShow } from '../designer/show-files'
 import { postPartnerMessage } from '../partner/service'
+import { NO_WORDS } from './no-words'
 import { postPortalReply, replyWaits, type ReplyInput } from '../replies'
 import { contextOf, visibleAttachments, type RecordRef } from '../threads'
 
@@ -195,9 +196,6 @@ async function postAsPerson(row: Row, record: RecordRef, person: ((row: WaitRow)
   if (!request) throw new ForbiddenError()
   return (await postPartnerMessage(request, record, { ...portalExtra.parse(row.extra), body: row.bodyText, attachments: row.attachmentFileIds }, `chat-wait-${row.id}`)).message
 }
-
-/** The words leave this table when the message is one of the chat, or its writer has them back: they are kept once (guard …_chat_wait_guards). */
-export const NO_WORDS = { bodyText: '', extra: {} } as const
 
 /** The portal person as the request they would make now (null: they may not use the portal any more), for who has the database at hand. */
 export const personNow =

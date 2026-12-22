@@ -13,7 +13,8 @@ import { systemCallerOf } from '../../files/files'
 import { partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
 import { clearDraftInCommand } from '../draft-keys'
 import { partnerPostWaits, partnerVisibleAttachments, type PartnerPostInput } from '../partner/service'
-import { NO_WORDS, portalExtra, sendDue, WAIT, withWords, type WaitRow } from './waiting'
+import { NO_WORDS } from './no-words'
+import { portalExtra, sendDue, WAIT, withWords, type WaitRow } from './waiting'
 
 /**
  * The customer's own message in its ten seconds (./waiting.ts is the office's side of the same table): checked as every post of the portal the moment it

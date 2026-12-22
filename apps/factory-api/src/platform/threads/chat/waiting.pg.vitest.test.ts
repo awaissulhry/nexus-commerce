@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
-import type { CommandCaller } from '../../../core/command'
+import { command, type CommandCaller } from '../../../core/command'
 import { useServerClock } from '../../../core/time'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -11,6 +11,8 @@ import { startHarness, type Browser, type Harness } from '../../auth/sessions/te
 import { listFiles, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
+import { unsentMessages } from '../../privacy/erasure/sources/shared'
+import type { PersonFacts } from '../../privacy/erasure/sources/type'
 import { readThread } from '../threads'
 import { chatWaitHandler, sendDue, sendWaiting, undoWaiting, writeToCustomer } from './waiting'
 import { sweepChatWaits } from './waiting-sweep'
@@ -331,6 +333,30 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
     await refused(`UPDATE "ChatWait" SET "bodyText" = 'other words', version = version + 1, state = 'GOING' WHERE id = $1`, third.id)
     await refused(`UPDATE "ChatWait" SET version = version + 1, state = 'UNDONE' WHERE id = $1`, third.id)
     await undoWaiting(owner(), third.id)
+  })
+})
+
+describe('a person who asks for their data, or to be forgotten', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('what they wrote and that could not go is in their package, and its words go with the erasure; another person’s stay', async () => {
+    const pressed = (await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: never went' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }
+    const others = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: the office’s own' }, `wait-${newId()}`)).waiting
+    await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'FAILED', problem = 'CLOSED', version = version + 2 WHERE id = ANY($1::uuid[])`, values: [[pressed.waiting.id, others.id]] }])
+    const [login] = await adminOf(h)<{ email: string }>(`SELECT email FROM "User" WHERE id = $1`, [world.people.buyer.id])
+    const contact: PersonFacts = { kind: 'CONTACT', recordType: 'PartyContact', recordId: newId(), name: 'Seed', erased: false, companyId: null, email: login!.email.toUpperCase(), partyId: world.p1, partyIsPerson: false, employeeId: null, workerIds: [], userId: null, blocked: null }
+    const [pack, plan] = await system().withClient(async (client) => [await unsentMessages.collect(client, contact), await unsentMessages.plan(client, contact, h.clock.now())] as const)
+    expect(pack.sections[0]!.rows).toEqual([expect.objectContaining({ id: pressed.waiting.id, bodyText: 'Made-up: never went', state: 'FAILED' })])
+    expect(plan.map((row) => [row.recordType, row.recordId, row.method, row.erasedFields])).toEqual([['ChatWait', pressed.waiting.id, 'ANONYMISED', ['bodyText']]])
+    await command(system(), { name: 'test.erase', input: {} }, async (tools) => {
+      for (const row of plan) await row.apply!({ tx: tools.tx, now: tools.now, actorId: newId(), erasureId: newId(), emit: () => undefined })
+      tools.audit({ recordType: 'ChatWait', recordId: pressed.waiting.id, after: { erased: true } })
+      return null
+    })
+    expect(await rowOf(pressed.waiting.id)).toEqual({ state: 'UNDONE', bodyText: '', extra: {} })
+    expect((await rowOf(others.id)).bodyText).toBe('Made-up: the office’s own')
+    // The office person's own request finds theirs.
+    const mine = await system().withClient((client) => unsentMessages.plan(client, { ...contact, kind: 'USER', email: null, partyId: null, userId: world.office.owner }, h.clock.now()))
+    expect(mine.map((row) => row.recordId)).toEqual([others.id])
+    await undoWaiting(owner(), others.id)
   })
 })
 

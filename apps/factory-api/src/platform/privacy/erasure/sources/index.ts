@@ -1,7 +1,7 @@
 import type { DataSubjectKind } from '@nexus/factory-domain/privacy/retention/requests'
 import { ownRecords } from './own'
 import { accountRecords, contactRecords, personalValues, rosterRecords, workRecords } from './records'
-import { attachments, history, mails, messages } from './shared'
+import { attachments, history, mails, messages, unsentMessages } from './shared'
 import type { PersonSource } from './type'
 
 /**
@@ -17,6 +17,7 @@ export const PERSON_SOURCES: readonly PersonSource[] = [
   workRecords,
   accountRecords,
   messages,
+  unsentMessages,
   mails,
   // B-W2b-GF1 (F54): the files attached to what they sent and wrote.
   attachments,
