@@ -16,7 +16,7 @@ import { requestLimiter, type RequestLimiter, type RequestLimits } from './rate-
  *   CORS         only the configured web origin (FACTORY_WEB_ORIGIN), with credentials. A preflight from any other
  *                origin is refused, and so is any state-changing request that carries another Origin (a browser
  *                always sends Origin on those): a cross-site form or script cannot write, whatever its cookies.
- *   rate limit   B-W2b-GF6 (core/rate-limit.ts): 300 a minute per signed-in person, the same per client address
+ *   rate limit   B-W2b-GF6 (core/rate-limit.ts): 1500 a minute per signed-in person, 300 per client address
  *                for a request without a session, and 3000 a minute per client address over every request (the
  *                address: core/client-address.ts, the browser's behind the trusted proxies); in Redis when the app
  *                has one (shared by every replica), in memory otherwise. Routes can set a stricter `config.rateLimit`
