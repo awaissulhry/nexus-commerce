@@ -17,9 +17,9 @@ import { readAttention, type Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
 import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
-import { fillIn, readSetup, type FillBody } from './api'
+import { fillIn, readSetup, switchPackages, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
 import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
@@ -128,6 +128,21 @@ export function AdminOverview() {
     }
   }
 
+  /** The customers of a company can ask for a package: on with one press, and back from the message. */
+  const packages = async (company: PackagesOf, on: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await switchPackages(api, company.companyId, on, newIdempotencyKey())
+      setNotice({ kind: 'packages', on, companyId: company.companyId, name: company.name })
+    } catch (error) {
+      setNotice({ kind: 'problem', key: problemKey(error) })
+    } finally {
+      await readOne('setup', true)
+      setBusy(false)
+    }
+  }
+
   /** One act on the departments: its words, then the parts read again (a new kind of work may bring a work centre). */
   const departmentAct = async (act: () => Promise<unknown>, done: { key: string; params?: Record<string, string> }, inWindow: boolean) => {
     if (busy) return
@@ -184,6 +199,7 @@ export function AdminOverview() {
         onOpen: (href) => router.push(href),
         onRetry: (point) => void readOne(POINT_READ[point.id]),
         onFill: openFill,
+        onPackages: (company, on) => void packages(company, on),
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),

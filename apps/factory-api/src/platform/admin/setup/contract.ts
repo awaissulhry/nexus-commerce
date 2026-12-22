@@ -95,6 +95,14 @@ export const cartonsPart = output({
   ),
 })
 
+export const packagesPart = output({
+  /**
+   * The active companies, and whether their customers can ask for a package in the portal. Off is a choice, never something missing: a press
+   * of its own switches it (PUT /shipping/package-rules), "Fill in" never does.
+   */
+  companies: z.array(output({ companyId: id(), name: z.string(), on: z.boolean(), may: z.boolean() })),
+})
+
 const countedPart = output({
   /** The person may make one. */
   may: z.boolean(),
@@ -138,6 +146,7 @@ export const setupView = output({
   helpCalls: helpCallsPart.nullable(),
   machines: machinesPart.nullable(),
   cartons: cartonsPart.nullable(),
+  packages: packagesPart.nullable(),
   products: productsPart.nullable(),
   prices: notMoney(pricesPart.nullable()),
   customers: customersPart.nullable(),

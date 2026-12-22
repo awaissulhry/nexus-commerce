@@ -2,12 +2,13 @@
 
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { AttentionSection } from '../../security/view/AttentionSection'
 import { madeCallsWords, type DepartmentTick } from '../fill'
-import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
+import { doneCount, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { LoginsDoor } from '../../../sales/customers/new-brand/view/LoginsDoor'
 import { ReadyCard } from './ReadyCard'
@@ -18,6 +19,8 @@ export type { OverviewViewModel } from '../model'
 export interface OverviewActions {
   onRetry?: (point: Point) => void
   onFill?: () => void
+  /** The customers of a company can ask for a package: on, and back. */
+  onPackages?: (company: PackagesOf, on: boolean) => void
   onTick?: (tick: DepartmentTick, on: boolean) => void
   /** "What happens here?" of a department, and "Another one…". */
   onSay?: (tick: DepartmentTick) => void
@@ -56,9 +59,9 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
 
   return (
     <div className="fw-adm">
-      {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />}
+      {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} onPackages={actions?.onPackages} />}
       <div className="fw-setup" data-one={model.departments === null || undefined}>
-        <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} />
+        <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} onPackages={actions?.onPackages} />
         {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
       </div>
       {model.logins && <LoginsDoor prefix={model.prefix} mayMake={model.logins.mayMake} maySee={model.logins.maySee} />}
@@ -69,13 +72,21 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
 }
 
 /** What a press did: what "Fill in" made in counts, the help buttons of each site by name, and what it left for somebody with the right, or a department act in words. */
-function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: () => void }) {
+function NoticeLine({ notice, onDismiss, onPackages }: { notice: SetupNotice; onDismiss?: () => void; onPackages?: OverviewActions['onPackages'] }) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const tr = useT('products-route')
   const locale = useLocale()
   if (notice.kind === 'problem') return <Banner tone="danger" title={ta(notice.key)} onDismiss={onDismiss} />
   if (notice.kind === 'said') return <Banner tone={notice.tone} title={tr(notice.key, notice.params)} onDismiss={onDismiss} />
+  if (notice.kind === 'packages') {
+    const undo = notice.on ? (
+      <Button size="sm" variant="quiet" onClick={() => onPackages?.(notice, false)}>
+        {t('packages.undo')}
+      </Button>
+    ) : undefined
+    return <Banner tone="success" title={t(notice.on ? 'packages.on' : 'packages.off', { name: notice.name })} action={undo} onDismiss={onDismiss} />
+  }
   const { made, helpCalls, left } = notice.answer
   const words = (Object.keys(made) as (keyof typeof made)[]).filter((part) => made[part] > 0).map((part) => t(`made.${part}`, { count: made[part] }))
   return (
