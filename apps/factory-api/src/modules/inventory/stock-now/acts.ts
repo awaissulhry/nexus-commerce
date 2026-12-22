@@ -15,7 +15,7 @@ import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { reverseGroup, UNDO_NOTE as ISSUE_UNDO_NOTE } from '../issue/issue'
 import { mayPick } from '../issue/picking'
-import { readPickHeader, type Reader } from '../issue/store'
+import { readAtWorkOrders, readPickHeader, shortAtWork, type Reader } from '../issue/store'
 import { assertWholeWarehouse, assertWholeWarehouseList, mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
 import { reopenScrappedHide } from '../ledger/moves'
 import { askCountBack, COUNT_BACK_ASKED } from './count-back'
@@ -84,6 +84,8 @@ async function wholeActs(db: Reader, siteIds: readonly string[], keys: readonly 
 interface ActContext {
   readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null }>
   readonly cut: ReadonlySet<string>
+  /** Acts (their first move) that gave more than their work still holds. */
+  readonly partBack: ReadonlySet<string>
   /** Moves a decision about bad material made: that record takes them back. */
   readonly decided: ReadonlySet<string>
 }
@@ -92,6 +94,13 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
   const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, approvalRequired: true, location: { select: { code: true } } } } } })
   const hides = unique(acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? moves.map((move) => move.hideId) : [])))
   const cuts = hides.length === 0 ? [] : await db.cutLog.groupBy({ by: ['hideId', 'workOrderId'], where: { hideId: { in: hides }, reversalOfId: null, reversals: { none: {} } }, _count: { _all: true } })
+  // What was given and is not back: all of it is still with its work, or a part came back on its own already.
+  const given = acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? [{ id: moves[0]!.id, open: moves.filter((move) => move.reversals.length === 0) }] : []))
+  const open = given.flatMap((act) => act.open)
+  const held = await readAtWorkOrders(db, unique(open.map((move) => move.workOrderId)), { itemId: { in: unique(open.map((move) => move.itemId)) } })
+  const isShort = (moves: readonly MoveRow[]): boolean =>
+    unique(moves.map((move) => move.workOrderId)).some((id) => shortAtWork(moves.filter((move) => move.workOrderId === id), held.filter((row) => row.workOrderId === id)).length > 0)
+  const partBack = new Set(given.flatMap((act) => (isShort(act.open) ? [act.id] : [])))
   // Those records are the office's: a tablet takes back only what it did itself, and it never makes one.
   const decided = context.audience === 'office' ? await db.ncrDispositionLine.findMany({ where: { stockMoveId: { in: acts.flatMap((moves) => moves.map((move) => move.id)) } }, select: { stockMoveId: true } }) : []
   // The way back of a count that needed a second person: asked already, and how that count stands.
@@ -108,6 +117,7 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
     decided: new Set(decided.map((line) => line.stockMoveId!)),
     counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count) }])),
     cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
+    partBack,
   }
 }
 
@@ -126,6 +136,7 @@ function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActCont
     takenBack: moves.every((move) => move.reversals.length > 0),
     ofRecord: ofRecord(moves, facts.decided),
     cut: moves.some((move) => move.hideId !== null && facts.cut.has(`${move.hideId}|${move.workOrderId}`)),
+    partBack: facts.partBack.has(first.id),
     signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
     second: facts.counts.get(first.id)?.second ?? null,
     offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, itemKind: move.item.kind, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
@@ -256,6 +267,7 @@ const WHY: Readonly<Record<string, string>> = {
   CUT: 'Something is cut from it already: it does not come back to the shelf.',
   WAITS: 'Its way back is asked already: a second person says yes to it on the page Counts.',
   QUALITY: 'It put these goods on hold. Only Quality says they are good after all.',
+  PART_BACK: 'A part of it is back on the shelf already. Return what is left of it with its work order.',
   SIGNED: 'The year-end inventory is signed: its numbers stay.',
   MAY_NOT: 'You may not take this back. Ask a colleague of the warehouse.',
 }

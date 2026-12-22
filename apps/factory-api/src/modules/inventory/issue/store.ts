@@ -100,20 +100,35 @@ export async function readPickMaterials(db: Reader, workOrderId: string, style: 
 
 /** What the work order holds per stock key: moves out of a location naming it, less moves into one (returns, reversals). */
 export async function readAtWorkOrder(db: Reader, siteId: string, workOrderId: string, where: Prisma.StockMoveWhereInput = {}): Promise<AtWorkOrder[]> {
-  const by = ['itemId', 'itemColourId', 'lotId', 'hideId'] as const
-  const base = { ...where, siteId, workOrderId }
+  return (await readAtWorkOrders(db, [workOrderId], { ...where, siteId })).map(({ workOrderId: _of, ...row }) => row)
+}
+
+/** The same for several work orders in one read. */
+export async function readAtWorkOrders(db: Reader, workOrderIds: readonly string[], where: Prisma.StockMoveWhereInput = {}): Promise<(AtWorkOrder & { readonly workOrderId: string })[]> {
+  if (workOrderIds.length === 0) return []
+  const by = ['workOrderId', 'itemId', 'itemColourId', 'lotId', 'hideId'] as const
+  const base = { ...where, workOrderId: { in: [...workOrderIds] } }
   const out = await db.stockMove.groupBy({ by: [...by], where: { ...base, fromLocationId: { not: null }, toLocationId: null }, _sum: { baseQuantity: true } })
   const back = await db.stockMove.groupBy({ by: [...by], where: { ...base, fromLocationId: null, toLocationId: { not: null } }, _sum: { baseQuantity: true } })
-  const net = new Map<string, { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; quantity: Decimal }>()
+  const net = new Map<string, { workOrderId: string; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; quantity: Decimal }>()
   const add = (row: (typeof out)[number], sign: 1 | -1) => {
-    const key = [row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')
-    const entry = net.get(key) ?? { itemId: row.itemId, itemColourId: row.itemColourId, lotId: row.lotId, hideId: row.hideId, quantity: ZERO }
+    const key = [row.workOrderId, row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')
+    const entry = net.get(key) ?? { workOrderId: row.workOrderId!, itemId: row.itemId, itemColourId: row.itemColourId, lotId: row.lotId, hideId: row.hideId, quantity: ZERO }
     entry.quantity = entry.quantity.plus(sign === 1 ? dec(row._sum.baseQuantity) : dec(row._sum.baseQuantity).negated())
     net.set(key, entry)
   }
   for (const row of out) add(row, 1)
   for (const row of back) add(row, -1)
   return [...net.values()].map((entry) => ({ ...entry, quantity: entry.quantity.toFixed(4) }))
+}
+
+/** The goods of these moves (given to one work order) that it holds less of now than they gave: a part came back already. */
+export function shortAtWork<Move extends { readonly itemId: string; readonly itemColourId: string | null; readonly lotId: string | null; readonly hideId: string | null; readonly baseQuantity: { toString(): string } }>(moves: readonly Move[], held: readonly AtWorkOrder[]) {
+  const key = (row: { readonly itemId: string; readonly itemColourId: string | null; readonly lotId: string | null; readonly hideId: string | null }) => [row.itemId, row.itemColourId ?? '-', row.lotId ?? '-', row.hideId ?? '-'].join('|')
+  const holds = new Map(held.map((row) => [key(row), dec(row.quantity)]))
+  const gives = new Map<string, { readonly move: Move; quantity: Decimal }>()
+  for (const move of moves) gives.set(key(move), { move, quantity: (gives.get(key(move))?.quantity ?? ZERO).plus(move.baseQuantity.toString()) })
+  return [...gives].flatMap(([goods, { move, quantity }]) => ((holds.get(goods) ?? ZERO).lt(quantity) ? [{ itemId: move.itemId, atWorkOrder: (holds.get(goods) ?? ZERO).toFixed(4), giving: quantity.toFixed(4) }] : []))
 }
 
 /** What was cut of these hides for the work order (its cut log, net of reversals), per hide. */

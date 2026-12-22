@@ -41,6 +41,7 @@ import {
   lockHideCuts,
   lockWorkOrderIssues,
   readAtWorkOrder,
+  shortAtWork,
   readCuts,
   readHides,
   readItems,
@@ -666,7 +667,9 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
     hideFacts = { code: hide?.code ?? original.hideId, atWorkOrder: at.toFixed(4), cut, baseUom: item?.baseUom ?? '' }
   }
   const picked = moves.map((move) => ({ ...move, baseQuantity: move.baseQuantity.toString() }))
-  const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts })
+  const [short] = original.reason === 'ISSUE' ? shortAtWork(picked, await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: { in: [...new Set(moves.map((move) => move.itemId))] } })) : []
+  const shortOf = short ? (await readItems(tx, [short.itemId])).get(short.itemId) : undefined
+  const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts, short: short ? { label: shortOf?.code ?? short.itemId, baseUom: shortOf?.baseUom ?? '', ...short } : null })
   if (refusal) refused(refusal)
   if (options.undo) {
     const own = moves.every((move) => (context.audience === 'floor' ? move.deviceId === context.deviceId && move.createdById === context.actorId : context.audience === 'office' && move.deviceId === null && move.createdById === context.actorId))

@@ -249,6 +249,28 @@ describe('give to an order', { timeout: 120_000 }, () => {
     await back(done.actId)
   })
 
+  it('a part that came back already: no way back brings more to the shelf than there ever was', async () => {
+    const seen = async (id: string) => (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=GIVEN&limit=20`)).acts.find((act: Json) => act.id === id)?.back
+    const [first] = (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=GIVEN&limit=20`)).acts.filter((act: Json) => act.back.way === 'PRESS')
+    expect(first).toMatchObject({ things: [{ quantity: '-14.0000' }] })
+    const five = await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '5' }))
+    const shelf = await zipsAt(RACK)
+    await ok('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/return`, { itemId: ZIP, quantity: '2', toLocationId: RACK })
+    // The work holds 17: each of the two may still go back whole.
+    expect([await seen(first.id), await seen(five.actId)]).toEqual([{ way: 'PRESS' }, { way: 'PRESS' }])
+    await back(five.actId)
+    expect(await zipsAt(RACK)).toBe(shelf + 7)
+    // It holds 12 of the 14.
+    expect(await seen(first.id)).toEqual({ way: 'NONE', why: 'PART_BACK' })
+    expect((await refused('warehouse', 'POST', `/inventory/now/acts/${first.id}/back`, {}, 409)).paths).toContain('refusal/PART_BACK')
+    // The page of the work order's material says the same no.
+    const [move] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE reason = 'ISSUE' AND "itemId" = $1 AND "reversalOfId" IS NULL AND NOT EXISTS (SELECT 1 FROM "StockMove" r WHERE r."reversalOfId" = "StockMove".id) ORDER BY "createdAt" LIMIT 1`, [ZIP])
+    const old = await refused('warehouse', 'POST', `/inventory/picking/moves/${move!.id}/reverse`, { note: 'Made-up.' }, 409)
+    expect(old.paths).toContain('refusal/MORE_THAN_AT_WORK_ORDER')
+    expect(await zipsAt(RACK)).toBe(shelf + 7)
+    await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '2' }))
+  })
+
   it('the oldest lot goes first, and a lot on hold is never given: not alone, not with others', async () => {
     const lots = await admin<{ id: string; code: string }>(`SELECT id, code FROM "Lot" WHERE "itemId" = $1 AND "siteId" = $2 ORDER BY code`, [A.lining, A.siteA1])
     expect(lots).toHaveLength(1)
