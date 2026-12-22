@@ -581,7 +581,7 @@ describe('F-SA-274 → F-CA-120: People & addresses', () => {
     const portal = readFileSync(new URL('../../sales/customers/portal/PortalAccess.tsx', import.meta.url), 'utf8')
     expect(portal).toContain("setDialog({ kind: 'invite', email,")
     const dialog = readFileSync(new URL('../../sales/customers/portal/view/PortalDialogs.tsx', import.meta.url), 'utf8')
-    expect(dialog).toContain('{ ...blankInvite(access, locale), ...from }')
+    expect(dialog).toContain('{ ...blankInvite(access, languageFor(access.party.country)), ...from }')
   })
 })
 // ---- end F-SA-274 → F-CA-120
