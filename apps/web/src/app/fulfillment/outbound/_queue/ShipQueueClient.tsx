@@ -85,7 +85,7 @@ import { EndState } from '@/design-system/components/EndState'
 import { QueueBars, type TodayRead } from './QueueBars'
 import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
-  BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
+  BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, allMatchingHolds, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
   rateColumnShown, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
 } from './bulkModel'
 import s from './queue.module.css'
@@ -434,9 +434,10 @@ function ShipQueue() {
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<QueueOrder>['onSelectionChanged']>>((e) => {
     const ticked = e.api.getSelectedRows().map((r) => r.id)
     setSelectedIds(ticked)
-    // Unticking a row (or Clear) gives the page back: "all matching" holds only while the whole page is ticked.
-    if (ticked.length < e.api.getDisplayedRowCount()) setAllMatching(false)
+    if (!allMatchingHolds(e.source, ticked.length, e.api.getDisplayedRowCount())) setAllMatching(false)
   }, [])
+  // With "all matching" on, an order a fresh read brought in is ticked too (the bulk still asks when the number moved).
+  useEffect(() => { if (allMatching) liveApi()?.selectAll('currentPage') }, [rows, allMatching, liveApi])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
   // The phone's cards tick through `selectedIds` alone (no grid): Clear empties it too.
   const clearSelection = useCallback(() => { setAllMatching(false); setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
