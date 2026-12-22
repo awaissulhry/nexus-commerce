@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
 import { testAuthenticator, type SessionContext } from '../../core/context'
@@ -64,6 +65,7 @@ const CASES = {
   takeBack: { number: 'OV-F48-5005', amount: 80000 },
   byHand: { number: 'OV-F48-6006', amount: 36600 },
   held: { number: 'OV-F48-7007', amount: 24400 },
+  tooFast: { number: 'OV-F48-8008', amount: 61000 },
 } as const
 type Case = keyof typeof CASES
 const orders = {} as Record<Case, string>
@@ -219,13 +221,41 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     expect(await td02sOf(requests.splitPart)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: PART })])
   })
 
-  it('take back: a PAID request keeps its money, so its acceptance is refused and its TD02 stays', async () => {
+  it('take back: a PAID request whose TD02 went keeps its money, so its acceptance is refused with the reason the page words, and its TD02 stays', async () => {
     const accepted = (await lineOf((await admin<{ bankLineId: string }>('SELECT "bankLineId" FROM "BankMatch" WHERE id = $1', [splitMatch]))[0]!.bankLineId)).accepted
     const refused = await call('POST', `/payments/bank/matches/${splitMatch}/reverse`, { version: accepted.version, reason: 'Test: the wrong line' })
     expect(refused.statusCode, refused.body).toBe(409)
-    expect(refused.json().error.message).toContain('its money stays')
+    expect(refused.json().error).toMatchObject({ message: UNDO_HELD_WORDS.DEPOSIT_INVOICE_ISSUED.en, issues: [{ path: 'refusal/DEPOSIT_INVOICE_ISSUED', words: UNDO_HELD_WORDS.DEPOSIT_INVOICE_ISSUED }] })
     expect((await td02sOf(requests.splitFull)).map((row) => row.status)).toEqual(['ISSUED'])
     expect((await td02sOf(requests.splitPart)).map((row) => row.status)).toEqual(['ISSUED'])
+  })
+
+  it('take back in the ten minutes, before the TD02 went: the line pays nothing, the deposit is asked for again, and the worker makes no invoice; by the bank and by the payment', async () => {
+    const lines = await imported('estratto-f48-9.csv', [1, 2, 3].map((n) => ({ amount: CASES.tooFast.amount, text: `Acconto ordine ${CASES.tooFast.number}`, reference: `BNK-F48-009${n}` })))
+    const pay = async (lineId: string) => {
+      const chosen = await ok('POST', `/payments/bank/lines/${lineId}/match`, { partyId: ids.customer, items: [{ depositRequestId: requests.tooFast }] }, 201)
+      expect(await requestStatus(requests.tooFast)).toBe('PAID')
+      return { ...chosen, version: (await lineOf(lineId)).accepted.version } as Json
+    }
+    const nothingLeft = async (paid: Json) => {
+      expect(await requestStatus(requests.tooFast)).toBe('OPEN')
+      expect(await admin('SELECT status::text AS status, "voidReason" FROM "Payment" WHERE id = $1', [paid.paymentId])).toEqual([{ status: 'VOIDED', voidReason: 'Test: the wrong customer' }])
+      expect(await admin('SELECT coalesce(sum(amount), 0)::int AS on FROM "PaymentAllocation" WHERE "depositRequestId" = $1', [requests.tooFast])).toEqual([{ on: 0 }])
+      // The ten minutes are over: nothing of it is invoiced.
+      await runWorker(paid.matchId)
+      expect(await td02sOf(requests.tooFast)).toEqual([])
+    }
+    const byBank = await pay(lines[0]!)
+    await ok('POST', `/payments/bank/matches/${byBank.matchId}/reverse`, { version: byBank.version, reason: 'Test: the wrong customer' })
+    await nothingLeft(byBank)
+    const byPayment = await pay(lines[1]!)
+    expect((await ok('POST', `/payments/${byPayment.paymentId}/take-back`, { reason: 'Test: the wrong customer' })).takenBack).toMatchObject({ bankLine: true, depositRequests: [requests.tooFast] })
+    await nothingLeft(byPayment)
+    // The line is to match again, and the right money makes the one invoice.
+    const right = await pay(lines[2]!)
+    await runWorker(right.matchId)
+    expect(await td02sOf(requests.tooFast)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: CASES.tooFast.amount })])
+    expect((await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 AND action = 'payments.depositReopened'`, [requests.tooFast]))).toHaveLength(2)
   })
 
   it('take back of a part payment: the payment voided, its TD02 stays ISSUED with no credit note; a retry makes nothing; the next payment is invoiced for what passes it', async () => {
