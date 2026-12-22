@@ -156,7 +156,7 @@ async function changeLine(
   wantsMain?: boolean,
 ): Promise<BomView> {
   const context = contextOf(caller)
-  const { styleId, revisionId, lineId } = target
+  const { styleId, revisionId } = target
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   assertMayEditDraft(context, style.companyId, revision.status, PRODUCT_BOM_MANAGE) // owb-pd1 1.4: or the designer on a DRAFT
 
