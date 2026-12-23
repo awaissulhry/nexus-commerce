@@ -129,7 +129,7 @@ describe('the presses of the line', () => {
 describe('the one line of the page', () => {
   it('says it in every language with one press, and asks who typed something once more', () => {
     const html = renderToStaticMarkup(createElement(WordsLine))
-    for (const words of ['There is a new version of this page. Save your work first.', 'Is your work on this page saved? What is not saved is lost.', 'Load it all the same', 'Ricaricare lo stesso']) expect(html).toContain(words)
+    for (const words of ['There is a new version of this page. Save your work first.', 'Is your work on this page saved? What is not saved is lost.', 'Load it all the same', 'Ricarica lo stesso']) expect(html).toContain(words)
     expect(html.match(/data-words-load/g)).toHaveLength(6)
   })
 

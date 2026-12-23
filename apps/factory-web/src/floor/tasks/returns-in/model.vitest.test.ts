@@ -94,6 +94,15 @@ describe('grading and the place', () => {
     expect(suggestionOf(ppeUsed, 'LIKE_NEW')).toEqual({ outcome: 'SECOND_QUALITY', held: 'usedPpe' })
     expect(suggestionOf(line(30), 'LIKE_NEW')).toEqual({ outcome: 'RESTOCK', held: null })
     expect(restockHeldOf(line(30), 'GOOD')).toBe('notNew')
+    // A named fault takes "back to stock" away, on any garment; what nobody named yet gets no place in the stock.
+    expect(suggestionOf(line(30, { reasonCode: 'DEFECT' }), 'NEW')).toEqual({ outcome: 'REPAIR', held: 'fault' })
+    expect(suggestionOf(line(30, { reasonNote: 'a seam is open' }), 'LIKE_NEW')).toEqual({ outcome: 'REPAIR', held: 'fault' })
+    expect(suggestionOf(line(30, { ppe: true, reasonNote: 'uno strappo' }), 'NEW')).toEqual({ outcome: 'QUARANTINE', held: 'safety' })
+    // A protective garment of which nobody found that it has no fault.
+    expect(suggestionOf(line(30, { ppe: true }), 'NEW')).toEqual({ outcome: 'RESTOCK', held: 'look' })
+    expect(suggestionOf(line(30, { ppe: true, cause: 'NO_FAULT' }), 'NEW')).toEqual({ outcome: 'RESTOCK', held: null })
+    expect(suggestionOf(line(40, { kind: 'FREE', ppe: true, ppeKnown: false, description: 'a jacket, size 52' }), 'NEW')).toEqual({ outcome: null, held: 'look' })
+    expect(suggestionOf(line(40, { kind: 'FREE', ppe: true, ppeKnown: false, description: 'a jacket with a torn sleeve' }), 'NEW').outcome).toBe('REPAIR')
     expect(suggestionOf(line(30), 'DAMAGED').outcome).toBe('REPAIR')
     expect(suggestionOf(line(30), 'UNUSABLE').outcome).toBe('SCRAP')
   })

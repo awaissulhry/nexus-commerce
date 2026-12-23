@@ -35,7 +35,8 @@ import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
-import { personToneClass } from '../../../lib/people-picture/model'
+import { useDoorMark } from '../../../lib/door-mark/DoorMark'
+import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references; FR-3: nor the foot's PEC address
 
@@ -143,6 +144,7 @@ const BarLink = forwardRef<HTMLAnchorElement, BottomBarLinkProps>(function BarLi
 })
 
 export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, onSignOut, onDismissNotice, bellRef, chatPanel, chatPeople }: PortalShellViewProps) {
+  useDoorMark('portal', personToneOf(model.person.displayName))
   const t = useT('portal')
   const ds = useDsWords()
   // N17 (the Owner, 2026-12-17: "not aligned, especially when you scroll"): no fold — the band keeps its height while the page scrolls

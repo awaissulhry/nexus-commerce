@@ -39,3 +39,10 @@
 /* Picked: the primary's line and its soft step (the portal's teal there: portal-shell.css re-points both), the icon tile filled. */
 .fw-pord-choice.on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
+
+/* What the customer hears when the return is saved. */
+.fw-claim-note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+}

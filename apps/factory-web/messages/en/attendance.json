@@ -334,7 +334,8 @@
       "body": "It opens when the worker notice and the impact assessment are on record and the Owner switches it on. Until then nothing about any person is read or shown here.",
       "law": "Statuto dei Lavoratori art. 4 c.2-3 · GDPR art. 35",
       "lawPlain": "Tools that record work need a notice to the workers; a risk to people needs an impact assessment first.",
-      "open": "Open Privacy & notices",
+      "open": "Switch it on…",
+      "see": "See the switch",
       "title": "Attendance is off at this site"
     },
     "failed": {

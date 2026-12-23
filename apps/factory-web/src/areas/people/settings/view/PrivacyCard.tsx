@@ -63,13 +63,25 @@ function useBasisText() {
  * two legal gates (DS LegalGate): each switch held until its conditions are on record, with a fresh code to switch on. Who
  * sees one person's figures: widening needs a reason and a code, narrowing never asks.
  */
-export function PrivacyCard({ model, actions, onRetry }: { model: SettingsModel; actions?: PrivacyActions; onRetry?: () => void }) {
+export function PrivacyCard({ model, actions, onRetry, switchesOnly = false }: { model: SettingsModel; actions?: PrivacyActions; onRetry?: () => void; /** Only what is switched on and off: a door from the page that is off (Attendance). */ switchesOnly?: boolean }) {
   const t = useSettingsWords()
   const say = useSaid()
   const { company, draft, busy, problem, sites } = model.privacy
   const manage = model.can.managePrivacy
   const id = useId()
   const roleName = useRoleName()
+  const switches = (
+    <SectionState read={sites} title={t('privacy.sites')} lines={3} onRetry={onRetry}>
+      {(value) => (
+        <div className="fw-ps-sites">
+          {value.map((site) => (
+            <SiteGates key={site.site.id} site={site} model={model} {...(actions ? { actions } : {})} />
+          ))}
+        </div>
+      )}
+    </SectionState>
+  )
+  if (switchesOnly) return <Card padded>{switches}</Card>
   return (
     <Card padded>
       <div className="fw-ps-stack">
@@ -113,15 +125,7 @@ export function PrivacyCard({ model, actions, onRetry }: { model: SettingsModel;
             )
           }}
         </SectionState>
-        <SectionState read={sites} title={t('privacy.sites')} lines={3} onRetry={onRetry}>
-          {(value) => (
-            <div className="fw-ps-sites">
-              {value.map((site) => (
-                <SiteGates key={site.site.id} site={site} model={model} {...(actions ? { actions } : {})} />
-              ))}
-            </div>
-          )}
-        </SectionState>
+        {switches}
       </div>
     </Card>
   )

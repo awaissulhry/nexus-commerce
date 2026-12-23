@@ -412,6 +412,7 @@
         "replacement": "{supplier} says yes to claim {record}: new goods come",
         "no": "{supplier} says no to claim {record}: read why, then decide"
       },
+      "outsideAsks": "{title} wrote to us and waits for an answer ({record})",
       "inquiries": {
         "assigned": "{actor} gave you request {record}",
         "newRequest": "New request {record} came in: take it or give it to someone"
@@ -538,7 +539,10 @@
         "freeBaskets": "{record}: {title} left. Baskets free now: {count}"
       },
       "returns": {
-        "customerAsks": "{customer} wants to send something back: {record}"
+        "here": "{customer}: the goods of return {record} are here ({pieces})",
+        "notHere": "{customer}: a mistake, the goods of return {record} are not here ({pieces})",
+        "customerAsks": "{customer} wants to send something back: {record}",
+        "customerSent": "{customer} sent the goods back: {record} is on its way"
       }
     },
     "fallback": "News on {record}",

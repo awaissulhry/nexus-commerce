@@ -41,6 +41,8 @@ export const manifest = defineManifest({
   // s4 (C1): a taken-out line put back, a free row linked
   'POST /sales/returns/:returnId/lines/:lineId/put-back': manage,
   'POST /sales/returns/:returnId/lines/:lineId/link': manage,
+  // A free row nobody named: is it a protective garment? Said once by who may link it.
+  'POST /sales/returns/:returnId/lines/:lineId/protective': manage,
   // s4 (C2): the grid and its pictures; the factory's amount of a row (decide; the handler adds the price grain); a row's photo
   // order (office only: the floor never orders photos)
   'GET /sales/returns/grid': view,

@@ -7,6 +7,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { emptyParts, type OpenCode } from '@nexus/factory-domain/product/new-product/open'
 import { mayStayEmpty } from '@nexus/factory-domain/product/new-product/rules'
 import { releaseGate, RELEASE_OVERRIDABLE } from '@nexus/factory-domain/product/release/gate'
+import { stopSaid } from '@nexus/factory-domain/product/release/said'
 import { certificatesTouched } from '../../compliance/type-changes/detect'
 import { EditRefusedError, editRuleCheck } from '../lifecycle/edit-rule'
 import { contextOf, findRevision, readRevisionFor, STYLE_COLUMNS } from '../bom/store'
@@ -41,7 +42,7 @@ interface Found {
   readonly orders: readonly OrderPlan[]
   readonly certificates: readonly string[]
   readonly empty: readonly OpenCode[]
-  readonly stops: readonly { readonly words: string; readonly asks: boolean }[]
+  readonly stops: readonly { readonly code: string | null; readonly words: string; readonly said: { readonly en: string; readonly it: string } | null; readonly asks: boolean }[]
 }
 /** Carries the answer out of the transaction and rolls it back. */
 class RolledBack extends Error {
@@ -64,14 +65,14 @@ async function tried(caller: CommandCaller, styleId: string, body: SaveBody): Pr
       const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
       const gate = releaseGate((await loadGate(tx as Reader, style, await findRevision(tx, styleId, target), { today: businessDate(tools.now), actor: null })).facts)
       const stops = [
-        ...(rule ? [{ words: rule.words, asks: true }] : []),
-        ...gate.blockers.filter((blocker) => !mayStayEmpty(blocker.code)).map((blocker) => ({ words: blocker.message, asks: RELEASE_OVERRIDABLE.has(blocker.code) })),
+        ...(rule ? [{ code: rule.code, words: rule.words, said: stopSaid(rule.code) ?? null, asks: true }] : []),
+        ...gate.blockers.filter((blocker) => !mayStayEmpty(blocker.code)).map((blocker) => ({ code: blocker.code, words: blocker.message, said: stopSaid(blocker.code) ?? null, asks: RELEASE_OVERRIDABLE.has(blocker.code) })),
       ]
       throw new RolledBack({ orders, empty: emptyParts(gate.blockers.map((blocker) => blocker.code)), stops: stops.filter((stop, index) => stops.findIndex((one) => one.words === stop.words) === index), certificates: [...new Set(touched.map((one) => one.certificate.number))] })
     })
   } catch (error) {
     if (error instanceof RolledBack) return error.found
-    if (error instanceof EditRefusedError) return { orders: [], certificates: [], empty: [], stops: [{ words: error.message, asks: false }] }
+    if (error instanceof EditRefusedError) return { orders: [], certificates: [], empty: [], stops: [{ code: null, words: error.message, said: null, asks: false }] }
     throw error
   }
   throw new Error('The look before the press ended without its answer.')

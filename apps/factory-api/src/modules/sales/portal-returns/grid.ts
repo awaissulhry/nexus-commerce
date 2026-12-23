@@ -21,7 +21,7 @@ import { assertMayUpload, portalReader, type PortalReader } from './access'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase } from './bar'
 import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
-import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, sharedFilesOf, type CaseRma, type Reader } from './store'
+import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, readStatusOf, saidSentKey, sharedFilesOf, type CaseRma, type Reader } from './store'
 import { complaintItem, stylesOf } from './views'
 
 /**
@@ -74,6 +74,7 @@ const PORTAL_GRID_LINE = {
   reasonNote: true,
   receivedQuantity: true,
   disposition: true,
+  exchangeSize: true,
   outcomeWanted: true,
   parentLineId: true,
   removedAt: true,
@@ -127,10 +128,10 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
 
   const cases = read.rmas.map((rma) => caseOf(rma))
   function caseOf(rma: CaseRma) {
-    const status = rma.status as ReturnStatus
+    const status = readStatusOf(rma, read.tasks)
     const own = read.lines.filter((line) => line.returnId === rma.id)
     const live = own.filter((line) => line.removedAt === null)
-    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), saidSent: read.tasks.has(saidSentKey(rma.id)), exchangeSizes: live.map((line) => line.exchangeSize), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
     const open = isOpenReturn(status)
     const casePhotos = photosOf(RETURN_RECORD, rma.id)
     const cells = live.flatMap((line) => (read.cells.has(line.id) ? [read.cells.get(line.id)!] : []))

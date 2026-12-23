@@ -7,6 +7,10 @@ import { ShowOneCard } from '../../../lib/one-card/OneCard'
 import { cardOf, type RulePage } from './cards'
 import type { RuleRow } from './model'
 import { RuleWindowView } from './view/RuleWindowView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+// A settings page that a window loads reads this by itself (Products: the departments); named here, it is on the page before the window opens.
+readsLists('department')
 
 /** What a settings page needs from here: only the company (the pages of today read the rest from the session and the address). */
 type Shown = ComponentType<{ readonly companyId: string; /** The company's money, for a card of the list itself. */ readonly currency?: string | null }>

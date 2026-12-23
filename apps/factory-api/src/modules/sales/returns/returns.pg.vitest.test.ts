@@ -210,7 +210,8 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_ITEM' }] }, 201)
     rma2 = made.return
     const line = rma2.lines[0]
-    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: false })
+    // Billed without a product: it counts as a protective garment until somebody says it.
+    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: true, asksWhich: true })
     // B-CP-011: the value is a price: the Owner reads it; Sales' answer holds none.
     expect(line).not.toHaveProperty('receivedValue')
     expect((await recordOf(rma2.id, 'owner')).lines[0].receivedValue).toBe(0)

@@ -471,7 +471,7 @@
     "done_one": "{number} è pronta: {month}, {count} file.",
     "done_other": "{number} è pronta: {month}, {count} file.",
     "doneBody": "Scarica i file e consegnali al commercialista; poi blocca il mese.",
-    "doneSeen": "Già sulla pagina del commercialista, e avvisati: {names}. Puoi bloccare il mese.",
+    "doneSeen": "Già sulla pagina del commercialista. Avvisati: {names}. Puoi bloccare il mese.",
     "filesLabel": "I file di {number}",
     "openFiles": "Apri i file in una nuova scheda",
     "nothing": "Nulla è cambiato a {month} da {number}",
@@ -568,14 +568,14 @@
       "more": "{count} mesi precedenti non sono ancora bloccati, il primo è {month}."
     },
     "notHandedOver": "I suoi file per il commercialista non sono mai stati fatti.",
-    "supplierInvoices_one": "{count} fattura di un fornitore non è decisa.",
-    "supplierInvoices_other": "{count} fatture dei fornitori non sono decise.",
-    "creditNotes_one": "{count} nota di credito di un fornitore non è decisa.",
-    "creditNotes_other": "{count} note di credito dei fornitori non sono decise.",
+    "supplierInvoices_one": "{count} fattura di un fornitore aspetta una decisione.",
+    "supplierInvoices_other": "{count} fatture dei fornitori aspettano una decisione.",
+    "creditNotes_one": "{count} nota di credito di un fornitore aspetta una decisione.",
+    "creditNotes_other": "{count} note di credito dei fornitori aspettano una decisione.",
     "taxOfficePapers_one": "{count} documento dell’Agenzia delle Entrate non è registrato.",
     "taxOfficePapers_other": "{count} documenti dell’Agenzia delle Entrate non sono registrati.",
-    "bankLines_one": "{count} riga della banca non ha ancora un posto.",
-    "bankLines_other": "{count} righe della banca non hanno ancora un posto."
+    "bankLines_one": "{count} movimento della banca è ancora da abbinare.",
+    "bankLines_other": "{count} movimenti della banca sono ancora da abbinare."
   },
   "lift": {
     "title": "Togli il blocco",

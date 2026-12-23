@@ -51,6 +51,7 @@ export async function splitLine(caller: CommandCaller, returnId: string, lineId:
         // s4 (review #5): the rest is the same kind of row (a FREE row stays FREE) with the customer's same wish.
         kind: line.kind,
         outcomeWanted: line.outcomeWanted,
+        ...(line.salesOrderLineId ? {} : { protective: line.protective }),
         salesOrderLineId: line.salesOrderLineId,
         size: line.size,
         invoiceLineId: line.invoiceLineId,

@@ -5,6 +5,7 @@ import { CheckCircle2, Clock3, FileText, Link2Off, Paperclip, Send, ShieldAlert,
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { LineResponseList } from '@nexus/ui/patterns/LineResponseList/index'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { Modal, Textarea, useDsWords } from '../../../lib/i18n/ds-parts'
 import type { DeclineReason } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
@@ -267,6 +268,7 @@ function AnswerCard({ page, model, preview, actions }: { page: LinkOrder; model:
   return (
     <Card padded className="fw-poc-card fw-poc-answer-card" aria-labelledby="fw-poc-answer">
       <form
+        method="post"
         className="fw-poc-form"
         noValidate
         onSubmit={(event) => {
@@ -298,9 +300,9 @@ function AnswerCard({ page, model, preview, actions }: { page: LinkOrder; model:
         <PdfChooser model={model} actions={actions} />
         {model.problem && <Banner tone={model.problem === 'changed' ? 'warning' : 'danger'} title={t(`problem.${model.problem}`)} />}
         <div className="fw-poc-actions">
-          <Button type="submit" variant={outcome === 'DECLINED' ? 'danger' : 'primary'} heldReason={held ? t(held) : null}>
+          <SubmitButton variant={outcome === 'DECLINED' ? 'danger' : 'primary'} heldReason={held ? t(held) : null}>
             {model.send === 'busy' ? <Spinner size={14} /> : outcome === 'CONFIRMED' ? <CheckCircle2 size={16} aria-hidden /> : <Send size={16} aria-hidden />} {model.send === 'busy' ? t('answer.busy') : main}
-          </Button>
+          </SubmitButton>
           {changed && (
             <Button variant="quiet" onClick={() => actions?.onAllAsAsked?.()}>
               {t('answer.undoAll')}

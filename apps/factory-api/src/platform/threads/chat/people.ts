@@ -1,10 +1,10 @@
+import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/chat/account'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ActorContact, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
-import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { isChatRecordType, kindOfChat, type ChatKind, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
 import { lettersOf, toneOf, type Face, type FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
@@ -217,9 +217,10 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
       const floor = await floorPeopleOf(client, key.id) // session 5 N23
       return floor.bridge ? withFloorPeople(answer, floor, false) : answer
     }
-    // GENERAL: a customer or brand the reader may view.
-    const party = await client.party.findFirst({ where: { id: key.id, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })
-    if (!party || !can(actor, PARTIES_VIEW, scope)) throw notFound()
+    // GENERAL: a customer or brand the reader may view; an adviser, a supplier or a workshop: who works with it (threads/chat/account).
+    const party = await client.party.findFirst({ where: { id: key.id }, select: { id: true, roles: true } })
+    const account = party ? accountKindOf(party.roles) : null
+    if (!party || !account || !can(actor, ACCOUNT_RIGHTS[account], scope)) throw notFound()
     const portalPeople = (await client.user.findMany({ where: { partyId: key.id, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })).map((row) => row.id)
     const given = (await factoryPeopleOf(client, key.id)).map((person) => person.userId)
     const designers = await designersAmong(client, given, scope, now) // the designer's wall: none in the general conversation

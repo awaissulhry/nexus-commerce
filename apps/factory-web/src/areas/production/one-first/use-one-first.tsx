@@ -25,8 +25,8 @@ import { OneFirstWindow } from './view/OneFirstWindow'
 export interface OneFirstDoor {
   /** `another`: in place of this piece. */
   readonly open: (orderId: string, another?: string) => void
-  /** `withoutYes`: also what still waits for the customer's yes (the press asks why). */
-  readonly makeRest: (order: { readonly id: string; readonly number: string }, withoutYes?: boolean) => void
+  /** `withoutYes`: also what still waits for the customer's yes (the press asks why). `words`: the button's own words, for the window that asks. */
+  readonly makeRest: (order: { readonly id: string; readonly number: string }, withoutYes?: boolean, words?: string) => void
   readonly busy: boolean
   /** Why "Make the rest" stopped, one sentence each (the window of the first piece says its own). */
   readonly stops: readonly string[]
@@ -130,8 +130,8 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     })
   }
 
-  const makeRest = (order: { readonly id: string; readonly number: string }, withoutYes = false) =>
-    void press('make-the-rest', { orderId: order.id, withoutYes }, t('rest'), (key, override) => makeTheRest(api, order.id, withoutYes, override, key), (answer) => {
+  const makeRest = (order: { readonly id: string; readonly number: string }, withoutYes = false, words = t('rest')) =>
+    void press('make-the-rest', { orderId: order.id, withoutYes }, words, (key, override) => makeTheRest(api, order.id, withoutYes, override, key), (answer) => {
       onChanged()
       // Its papers first, then the message with its Undo: this start alone, the other parts of the order go on.
       setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => saidPrint({ orderId: order.id, printId: answer.printId, departments: [], cards: answer.baskets > 0 }) })

@@ -471,7 +471,8 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
       const act = task.done ? (
         <>
           <span className="fw-pch-wrow-done" role="status">
-            <Check size={14} aria-hidden /> {t('waiting.done')}
+            <Check size={14} aria-hidden /> <span className="fw-pch-long">{t('waiting.done')}</span>
+            <span className="fw-pch-short">{t('waiting.doneShort')}</span>
           </span>
           {task.done.canUndo ? (
             <Button size="sm" variant="quiet" heldReason={task.busy ? t('waiting.undoing') : null} onClick={() => actions?.onUndo?.(task)}>
@@ -480,9 +481,17 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
           ) : null}
         </>
       ) : task.act === 'inline' ? (
-        <Button heldReason={task.held ?? (task.busy ? t('held.busy') : null)} onClick={() => actions?.onDone?.(task)}>
-          {task.verb}
-        </Button>
+        <>
+          {/* What goes back and where to stands on the return's page: that press comes first. On a phone the row itself is that press. */}
+          {task.kind === 'SEND_GOODS_BACK' ? (
+            <span className="fw-pch-long">
+              <GoButton href={task.href}>{t('waiting.goodsWhere')}</GoButton>
+            </span>
+          ) : null}
+          <Button heldReason={task.held ?? (task.busy ? t('held.busy') : null)} onClick={() => actions?.onDone?.(task)}>
+            {task.verb}
+          </Button>
+        </>
       ) : (
         <GoButton href={task.href}>{task.verb}</GoButton>
       )

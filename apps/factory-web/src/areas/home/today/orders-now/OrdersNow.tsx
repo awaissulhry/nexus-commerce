@@ -313,7 +313,9 @@ function Now() {
           <p className="fw-onow-quiet">{t('orders.reading')}</p>
         ))}
 
+      {/* On a phone "Needs you" stands before it (orders-now.css). */}
       {orders && (
+        <div className="fw-onow-factory">
         <OfficeCard
           icon={Factory}
           tone="orange"
@@ -330,6 +332,7 @@ function Now() {
         >
           {factory}
         </OfficeCard>
+        </div>
       )}
 
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>

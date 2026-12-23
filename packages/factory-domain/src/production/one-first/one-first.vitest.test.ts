@@ -23,6 +23,9 @@ describe('one piece first', () => {
     // Started without them: later only the rest of the first piece is left, with its question until the customer said yes.
     expect(linesToStart({ ...facts, printed: true })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: ['black-1', 'black-2'] })
     expect(linesToStart({ ...facts, printed: true, waits: new Set() })).toEqual({ starts: ['black-1', 'black-2'], left: [], ask: [] })
+    // Trousers that had no size when the others were printed start too; without a first piece anywhere, they alone.
+    expect(linesToStart({ ...facts, printed: true, missed: new Set(['trousers']) })).toEqual({ starts: ['trousers'], left: ['black-1', 'black-2'], ask: [] })
+    expect(linesToStart({ ...facts, printed: true, waits: new Set(), asked: new Set(), missed: new Set(['trousers']) })).toEqual({ starts: ['trousers'], left: [], ask: [] })
     // Two first pieces, one yes: the red one goes on waiting for its own.
     expect(linesToStart({ ...facts, asked: new Set(['suit|black', 'suit|red']), waits: new Set(['suit|red']) })).toEqual({ starts: ['black-1', 'black-2', 'trousers'], left: ['red'], ask: [] })
     // Without the yes, on purpose: all of it, and the press asks why.
@@ -46,7 +49,7 @@ describe('one piece first', () => {
 
   it('Production › Now: a call goes first, then the answer; one ready piece is never an order that is ready', () => {
     const basket = { bundleId: 'b1', departmentId: null, ready: true, state: 'WAITING' as const, given: false, held: false, since: null }
-    const row: NowFacts = { calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, baskets: [basket] }
+    const row: NowFacts = { calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, officeGives: true, leftToStart: 0, baskets: [basket] }
     expect(nowRowOf(row).reason).toBe('READY')
     expect(nowRowOf({ ...row, first: 'WAITS' })).toMatchObject({ reason: 'FIRST_WAITS', act: 'FIRST', group: 'DO' })
     expect(nowRowOf({ ...row, first: 'WAITS' }).filters).not.toContain('READY')

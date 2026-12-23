@@ -195,6 +195,7 @@
     "sendBy": "Rispeditelo entro il {date}.",
     "sendBack": "Rispeditelo a noi.",
     "sendTo": "A: {site}",
+    "askAddress": "Indirizzo da concordare: scriveteci prima di spedire.",
     "labelHint": "Stampate le istruzioni, mettetele nel pacco e scrivete il numero della pratica all'esterno.",
     "print": "Stampa l'etichetta di reso",
     "parcels": "Colli che abbiamo ricevuto",

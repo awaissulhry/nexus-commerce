@@ -39,20 +39,20 @@ describe('F-OP-115: Cancel… from a work-order row (R-16)', () => {
   it('pieces cut: the API’s words that name the way out as a warning, the reason to type, no outcome picker (owr-ov-b4, B33)', () => {
     const html = draw('wo-cancel-cut')
     const text = textOf(html)
-    expect(text).toContain('8 pieces are cut: lower the work order to the cut instead')
+    expect(text).toContain('8 pieces are in the works: lower the work order to these instead')
     expect(html).not.toContain('<select')
     expect(html).toContain('<textarea')
     expect(text).toContain('Cancel work order')
     // What stays with it: the stock issued to it (until returned by hand).
     expect(text).toContain('Issued to it (it stays on it until returned by hand): DEMO-LEATHER-BLK 96.0 dm2')
-    expect(textOf(draw('wo-cancel-cut', 'it'))).toContain("8 pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato")
+    expect(textOf(draw('wo-cancel-cut', 'it'))).toContain("8 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi")
   })
 
   it('nothing cut: the reason is asked, then Cancel work order', () => {
     const html = draw('wo-cancel-draft')
     expect(html).toContain('<textarea')
     expect(textOf(html)).toContain('The draft stops; its pieces go back to the order lines.')
-    expect(textOf(html)).not.toContain('pieces are cut')
+    expect(textOf(html)).not.toContain('pieces are in the works')
   })
 })
 

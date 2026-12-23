@@ -116,7 +116,7 @@
       "portal": "The factory answers with a price. Nothing changes before that."
     },
     "noChoice": "No product to add.",
-    "noChoiceWhy": "A product stands here when its Materials tab says in which leathers it can be made."
+    "noChoiceWhy": "A product stands here when its page says in which leathers it can be made: How it is made › The materials in full."
   },
   "busy": "Saving…",
   "bulk": {

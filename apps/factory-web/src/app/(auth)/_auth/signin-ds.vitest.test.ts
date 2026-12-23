@@ -86,7 +86,8 @@ describe('the office sign-in behaves like the portal\'s', () => {
   })
 
   it('the main button fills the column, held or not (the DS block, its words centred as on the portal)', () => {
-    expect(draw(authScreen, 'sign-in')).toContain('<button type="submit" class="nds-btn primary block">')
+    // As the server draws it: it waits until the page is awake (lib/forms/SubmitButton).
+    expect(draw(authScreen, 'sign-in')).toContain('<button type="submit" class="nds-btn primary block" disabled="">')
     expect(draw(authScreen, 'sign-in-busy')).toContain('class="nds-btn primary block"')
     expect(rule(read('./auth.css'), '.fw-auth-actions .nds-btn.block')).toMatch(/justify-content: center;\s*text-align: center;/)
   })
@@ -152,7 +153,7 @@ describe('My profile › Authenticator set-up (SCR-007): the same six boxes', ()
 describe('the sign-in inside the approval mail looks like /sign-in (SCR-198-office)', () => {
   it('the main button full width, "Forgot your password?" a centred link button, no required marks', () => {
     const html = draw(approvalScreen, 'sign-in')
-    expect(html).toContain('<button type="submit" class="nds-btn primary block">')
+    expect(html).toContain('<button type="submit" class="nds-btn primary block" disabled="">')
     const links = html.slice(html.indexOf('class="fw-ap-signin-links"'))
     expect(links).toMatch(/^class="fw-ap-signin-links"><a (href="\/forgot-password" class="nds-btn link"|class="nds-btn link" href="\/forgot-password")>/)
     expect(html).not.toContain('class="req"')

@@ -7,7 +7,6 @@ import {
   BLANK_DRAFT,
   blankRow,
   changedRow,
-  copiedRow,
   createBodyOf,
   draftHasWork,
   draftStands,
@@ -24,8 +23,10 @@ import {
   stepsAfter,
   unanswered,
   withCustomer,
+  withCopy,
   withItems,
   withRow,
+  withoutRow,
   type DeliveredItem,
   type DraftFile,
   type DraftRow,
@@ -73,9 +74,10 @@ describe('s4 N29 — the draft', () => {
     expect(changedRow(blankRow('1'), { column: 'item', item: { kind: 'SOLD', item } }).pieces).toBe(1)
   })
 
-  it('refuses in words: an item another row holds, one asked already, more pieces than may come back, a negative amount', () => {
+  it('refuses in words: an item whose only piece another row holds, one asked already, more pieces than may come back, a negative amount', () => {
     const rows = [sold('1', delivered('a')), blankRow('2')]
-    expect(refusalOfChange(rows, '2', { column: 'item', item: { kind: 'SOLD', item: delivered('a') } })).toEqual({ key: 'refused.twin', params: { row: 1 } })
+    const one = delivered('z', { canReturn: 1 })
+    expect(refusalOfChange([sold('1', one), blankRow('2')], '2', { column: 'item', item: { kind: 'SOLD', item: one } })).toEqual({ key: 'refused.twin', params: { row: 1 } })
     expect(refusalOfChange(rows, '2', { column: 'item', item: { kind: 'SOLD', item: delivered('b', { canReturn: 0 }) } })).toEqual({ key: 'refused.asked' })
     expect(refusalOfChange(rows, '1', { column: 'pieces', pieces: 3 })).toEqual({ key: 'refused.most', params: { count: 2 } })
     expect(refusalOfChange(rows, '1', { column: 'pieces', pieces: 1.5 })).toEqual({ key: 'refused.pieces' })
@@ -84,9 +86,31 @@ describe('s4 N29 — the draft', () => {
     expect(refusalOfChange(rows, '1', { column: 'item', item: { kind: 'SOLD', item: delivered('a') } })).toBeNull()
   })
 
-  it('a copied free row is whole, without its photos; a copied sold row asks for its own item', () => {
-    expect(copiedRow(free('1', 'Zip', { photos: [photo('p')], amount: 500 }), '2')).toMatchObject({ key: '2', item: { kind: 'FREE', words: 'Zip' }, photos: [], amount: 500 })
-    expect(copiedRow(sold('1', delivered('a'), { amount: 500 }), '2')).toMatchObject({ key: '2', item: null, reason: 'DEFECT', amount: null })
+  it('two garments of one size with two faults are two rows: each its own reason and words, together never above what may come back', () => {
+    const item = delivered('a') // two of them may come back
+    const pick = { column: 'item', item: { kind: 'SOLD', item } } as const
+    // Row 1 has both: one of them comes over to the new row.
+    const both = draftOf([sold('1', item, { pieces: 2, reason: 'DEFECT', note: 'The zip is stuck' })])
+    expect(refusalOfChange(both.rows, '2', pick)).toBeNull()
+    const two = withRow(withRow(both, '2', [pick]), '2', [{ column: 'reason', code: 'DEFECT' }, { column: 'note', text: 'A seam is open' }])
+    expect(two.rows.map((row) => [row.key, row.pieces, row.note])).toEqual([['1', 1, 'The zip is stuck'], ['2', 1, 'A seam is open']])
+    expect(sendHeld('portal', two, REASONS)).toBeNull()
+    // Never three of two, whichever row asks.
+    expect(refusalOfChange(two.rows, '2', { column: 'pieces', pieces: 2 })).toEqual({ key: 'refused.mostHere', params: { count: 2, others: 1 } })
+    expect(refusalOfChange(two.rows, '3', pick)).toEqual({ key: 'refused.twin', params: { row: 1 } })
+    // A draft opened again when fewer are left: both rows say it, and it does not go.
+    expect(sendHeld('portal', refreshed(two, [delivered('a', { canReturn: 1 })]), REASONS)).toEqual({ key: 'needs.rows', params: { count: 2, rows: '1, 2' } })
+    // Taken out again, the first row may have both.
+    expect(refusalOfChange(withoutRow(two, '2').rows, '1', { column: 'pieces', pieces: 2 })).toBeNull()
+  })
+
+  it('"Copy row" keeps the garment: a piece still left, else one of the row’s own; only the last piece asks for another item', () => {
+    const item = delivered('a')
+    const left = withCopy(draftOf([sold('1', item, { note: 'x', photos: [photo('p')], amount: 500 }), free('9', 'Zip')]), '1', '2')
+    expect(left.rows.map((row) => [row.key, row.item?.kind, row.pieces, row.photos.length, row.amount])).toEqual([['1', 'SOLD', 1, 1, 500], ['2', 'SOLD', 1, 0, null], ['9', 'FREE', 1, 0, null]])
+    expect(withCopy(draftOf([sold('1', item, { pieces: 2 })]), '1', '2').rows.map((row) => [row.key, row.item?.kind, row.pieces])).toEqual([['1', 'SOLD', 1], ['2', 'SOLD', 1]])
+    expect(withCopy(draftOf([sold('1', delivered('z', { canReturn: 1 }))]), '1', '2').rows[1]).toMatchObject({ key: '2', item: null, reason: 'DEFECT' })
+    expect(withCopy(draftOf([free('1', 'Zip', { photos: [photo('p')], amount: 500 })]), '1', '2').rows[1]).toMatchObject({ key: '2', item: { kind: 'FREE', words: 'Zip' }, photos: [], amount: 500 })
   })
 })
 
@@ -96,16 +120,16 @@ describe('s4 N29 — Add from orders…', () => {
   it('groups by order, finds by words, says which row holds an item and which has nothing left', () => {
     const groups = orderGroupsOf(items, [sold('1', items[0]!)], '')
     expect(groups.map((group) => [group.label?.en, group.items.map((entry) => [entry.item.key, entry.takenBy, entry.free])])).toEqual([
-      ['Your order 13', [['a', 1, false], ['b', null, false]]],
+      ['Your order 13', [['a', 1, true], ['b', null, false]]],
       ['Your order 14', [['c', null, true]]],
     ])
     expect(orderGroupsOf(items, [], 'rain 14').flatMap((group) => group.items.map((entry) => entry.item.key))).toEqual(['c'])
   })
 
-  it('adds the ticked ones of many orders at once, with all their pieces, never one twice', () => {
+  it('adds the ticked ones of many orders at once, with all their pieces that no row has yet', () => {
     let next = 0
     const added = withItems(draftOf([sold('1', items[0]!)]), items, () => `m${++next}`)
-    expect(added.rows.map((row) => [row.key, row.item?.kind === 'SOLD' ? row.item.item.key : null, row.pieces])).toEqual([['1', 'a', 1], ['m1', 'c', 2]])
+    expect(added.rows.map((row) => [row.key, row.item?.kind === 'SOLD' ? row.item.item.key : null, row.pieces])).toEqual([['1', 'a', 1], ['m1', 'a', 1], ['m2', 'c', 2]])
   })
 
   it('opened from an order: the picker opens by itself only on that order’s delivered items; nothing delivered, the window opens alone', () => {

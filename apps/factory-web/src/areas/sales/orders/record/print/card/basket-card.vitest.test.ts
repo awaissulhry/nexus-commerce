@@ -195,7 +195,7 @@ describe('owr-s3-23 P-6, P-7 — the window\'s body as drawn (the frame is a por
     expect(card).toContain('<div class="fw-bcard-no">Basket 1</div><div class="fw-bcard-l">Race suit</div><div class="fw-bcard-c">C-ALPHA · due ')
     expect(card.match(/<li class="fw-bcard-step fw-dept-tone-/g)).toHaveLength(6)
     const italian = body(modelOf('ready'), 'it')
-    expect(italian).toContain('<h3 class="fw-print-h3 fw-print-card-t">La scheda cesto</h3><div class="fw-bcard">')
+    expect(italian).toContain('<h3 class="fw-print-h3 fw-print-card-t">Il cartellino del cesto</h3><div class="fw-bcard">')
     expect(italian).toContain('aria-label="Ogni cesto riceve il suo codice alla stampa"')
     expect(italian).toContain('<div class="fw-bcard-no">Cesto 1</div>')
   })

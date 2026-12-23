@@ -255,7 +255,9 @@ export async function scanGarment(caller: CommandCaller, returnId: string, body:
     const rma = await client.returnAuthorisation.findUnique({ where: { id: seen.id }, select: { companyId: true, partyId: true } })
     if (!rma) return null
     const sold = await soldFactsOf(client, lines)
-    for (const line of lines) {
+    // Two garments of one size are two rows: the row that names this serial already, else the first that names none yet.
+    const rank = (line: { readonly garmentSerial: string | null }): number => (line.garmentSerial === code ? 0 : line.garmentSerial === null ? 1 : 2)
+    for (const line of [...lines].sort((one, other) => rank(one) - rank(other))) {
       if (!sold.get(lineKeyOf(line))?.orderLine && !line.salesOrderLineId) continue
       const shipped = await shippedOf(client, rma, line, sight)
       const found = shipped.all.serials.find((entry) => entry.serial === code)
