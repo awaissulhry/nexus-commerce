@@ -103,6 +103,9 @@
   },
   "next": {
     "forYou": "Il vostro prossimo passo",
+    "undoing": "Annullo…",
+    "undo": "Annullate",
+    "sent": "Segnato come spedito. Vi avvisiamo quando arriva.",
     "ours": "Cosa facciamo adesso"
   },
   "held": {

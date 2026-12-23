@@ -22,7 +22,7 @@ import { assertMayUpload, portalReader, type PortalReader } from './access'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase } from './bar'
 import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
-import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, readStatusOf, saidSentKey, sharedFilesOf, type CaseRma, type Reader } from './store'
+import { COMPLAINT_RECORD, creditedOf, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, readStatusOf, saidSentKey, sharedFilesOf, type CaseRma, type Reader } from './store'
 import { complaintItem, stylesOf } from './views'
 
 /**
@@ -115,6 +115,8 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, select: { id: true, customerSeq: true, customerRef: true } }) : []
     const reasons = await reasonWords(db, RETURN_REASON_LIST)
     const cells = reader.seesPrices ? await amountCellsOf(db, rmas, live, sold) : new Map<string, AmountCell>()
+    const credited = reader.seesPrices ? await creditedOf(db, place.partyId, live.map((line) => line.id)) : new Map<string, never>()
+    for (const [lineId, given] of credited) if (cells.has(lineId)) cells.set(lineId, { ...cells.get(lineId)!, ...given })
     const removers = withRemoved ? [...new Set(lines.flatMap((line) => (line.removedAt && line.removedById ? [line.removedById] : [])))] : []
     const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId: place.partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
     const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, reader.locale)

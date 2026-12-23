@@ -214,6 +214,19 @@ export async function creditNotesOf(db: Reader, lineIds: readonly string[]): Pro
   return rows.map((row) => ({ id: row.id, number: row.number, issueDate: dayOrNull(row.issueDate), pdfFileId: row.pdfFileId }))
 }
 
+/** What the credit notes of a customer that are out give back for each of these return lines (net), and the last one's number. */
+export async function creditedOf(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, { readonly credited: number; readonly creditNote: string | null }>> {
+  const out = new Map<string, { credited: number; creditNote: string | null }>()
+  if (lineIds.length === 0) return out
+  const rows = await db.invoiceLine.findMany({
+    where: { buyerPartyId: partyId, returnLineId: { in: [...lineIds] }, invoice: { docType: 'TD04', status: { notIn: ['DRAFT', 'REJECTED'] } } },
+    select: { returnLineId: true, netAmount: true, invoice: { select: { number: true } } },
+    orderBy: [{ invoice: { issueDate: 'asc' } }, { id: 'asc' }],
+  })
+  for (const row of rows) if (row.returnLineId) out.set(row.returnLineId, { credited: (out.get(row.returnLineId)?.credited ?? 0) + Math.abs(row.netAmount), creditNote: row.invoice.number })
+  return out
+}
+
 /** The CAPA (or 8D) a complaint was escalated to, the newest not cancelled; null when none. */
 export interface ComplaintCapa {
   readonly id: string

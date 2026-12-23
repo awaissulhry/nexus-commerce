@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ExternalLink, FileText, ImagePlus, Printer } from 'lucide-react'
+import { Check, ExternalLink, FileText, ImagePlus, Printer } from 'lucide-react'
 import { Banner, Card, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
@@ -12,6 +12,7 @@ import type { CaseFile, CaseDocument, ComplaintRecord, ReturnRecord } from '../a
 import { complaintSteps, disciplineSteps, lineBySeq, returnSteps, viaKey, type RecordTab } from '../model'
 import { useReturnWords } from '../words'
 // ---- B-TH-275: the case docks its conversation (the portal record frame, B-TH-273): no Messages tab, no Ask modal.
+import type { TaskRowState } from '../../../shell/view/TasksView'
 import { PortalRecordFrame } from '../../../shell/record/PortalRecordFrame'
 import type { PortalDockWidth, PortalFrameMode } from '../../../shell/record/model'
 // ---- end B-TH-275
@@ -39,6 +40,8 @@ export interface CaseRecordViewModel {
   prefix: string
   offlineSince: string | null
   /** One line at the top after an act (a key + its words). */
+  /** The open request to send the goods back, or the one just marked as sent here; null or absent: none. */
+  send?: TaskRowState | null
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null
   /** "Add photos" waits: why (words), or null. */
   photosHeld: string | null
@@ -65,6 +68,8 @@ export interface CaseRecordActions {
   onDocument?: (file: CaseFile) => void
   onCreditNote?: (id: string) => void
   onDismissNotice?: () => void
+  onSent?: (task: TaskRowState) => void
+  onUndoSent?: (task: TaskRowState) => void
   dialog?: {
     cancel?: { onConfirm?: () => void; onClose?: () => void }
     photos?: PhotosActions
@@ -106,12 +111,29 @@ export function CaseRecordView({ model, actions, children }: { model: CaseRecord
 }
 
 // ── shared bits ─────────────────────────────────────────────────────────────────────────────────────────────────────
-function NextStepLine({ forYou, text }: { forYou: boolean; text: string }) {
+/** The next step in words. `send`: the goods wait for the customer: the press that says they left stands right here, with its Undo. */
+function NextStepLine({ forYou, text, send, onSent, onUndoSent }: { forYou: boolean; text: string; send?: TaskRowState | null; onSent?: (task: TaskRowState) => void; onUndoSent?: (task: TaskRowState) => void }) {
   const { t } = useReturnWords()
   return (
     <div className={forYou ? 'fw-pret-nextbox is-yours' : 'fw-pret-nextbox'}>
       <span className="fw-pret-nextlabel">{forYou ? t('next.forYou') : t('next.ours')}</span>
       <p className="fw-pret-strong">{text}</p>
+      {!send ? null : send.done ? (
+        <p className="fw-pret-send" role="status">
+          <Check size={14} aria-hidden /> {t('next.sent')}
+          {send.done.canUndo ? (
+            <Button size="sm" variant="quiet" heldReason={send.busy ? t('next.undoing') : null} onClick={() => onUndoSent?.(send)}>
+              {t('next.undo')}
+            </Button>
+          ) : null}
+        </p>
+      ) : (
+        <div className="fw-pret-send">
+          <Button variant="primary" heldReason={send.held ?? (send.busy ? t('held.busy') : null)} onClick={() => onSent?.(send)}>
+            {send.verb}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -225,7 +247,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
         </h2>
         <Card padded className="fw-pret-where">
           <MilestoneTracker steps={returnSteps(progress.milestones, t, at)} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
-          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} />
+          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} send={model.send} onSent={actions?.onSent} onUndoSent={actions?.onUndoSent} />
           {progress.decision ? (
             <p className="fw-pret-decision">
               <span className="fw-pret-sub">{t('status.decision')}</span> {progress.decision[locale]}

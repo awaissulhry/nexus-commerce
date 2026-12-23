@@ -1,4 +1,4 @@
-import { unwrittenWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
+import { ownHeadOf, unwrittenWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { z } from 'zod'
 import { choiceSchema, lineShipToReadSchema, lineShipToSchema } from '../../order-draft/schema'
 import { materialChoiceOf, type ModelStyle } from '../../order-lines/model'
@@ -117,7 +117,8 @@ export function typedDescriptionOf(line: { readonly description: string | null; 
   if (words === '') return null
   if (!line.style) return words
   const { code, name } = line.style
-  const made = words.startsWith(`${code} ${name}`.trim()) || unwrittenWordsOf(words, { code, colour: line.colourway?.name ?? '', names: [name] }) !== null
+  // A line made for a return begins with the server's own words: a note is never written over them.
+  const made = ownHeadOf(words) !== '' || words.startsWith(`${code} ${name}`.trim()) || unwrittenWordsOf(words, { code, colour: line.colourway?.name ?? '', names: [name] }) !== null
   return made ? null : words
 }
 

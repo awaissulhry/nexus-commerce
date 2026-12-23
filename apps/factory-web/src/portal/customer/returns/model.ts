@@ -288,3 +288,7 @@ export function complaintSteps(record: Pick<ComplaintRecord, 'status' | 'request
     { id: 'CLOSED', label: t('step.CLOSED'), state: closed ? 'done' : record.status === 'ANSWERED' ? 'current' : 'todo', current: record.status === 'ANSWERED' },
   ]
 }
+
+/** The request to send the goods of this return back, among what waits for the customer; null: none, or a colleague answers it. */
+export const sendTaskOf = <Row extends { readonly kind: string; readonly href: string; readonly act: 'inline' | 'link' }>(groups: readonly { readonly rows: readonly Row[] }[], returnId: string): Row | null =>
+  groups.flatMap((group) => group.rows).find((row) => row.kind === 'SEND_GOODS_BACK' && row.act === 'inline' && row.href.includes(`/ReturnAuthorisation/${returnId}`)) ?? null

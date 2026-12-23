@@ -239,3 +239,12 @@ textarea.fw-pret-note {
   gap: var(--nds-space-8);
   color: var(--nds-text-2);
 }
+
+/* The press that says the goods left, under the next step. */
+.fw-pret-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-8) 0 0;
+}
