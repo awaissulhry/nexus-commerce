@@ -29,6 +29,7 @@ import {
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { divideShared, type Divided } from './divide'
 import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
@@ -223,7 +224,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
           recordType: 'SalesOrder',
           recordId: current.id,
           companyId: current.companyId,
-          after: { printId, workOrders, baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
+          after: { printId, workOrders, ...(found.divided.length > 0 ? { divided: found.divided } : {}), baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
           ...(reason ? { reason } : {}),
         })
         tools.emit({ type: 'production.order_print_started', subject: current.id, companyId: current.companyId, payload: { salesOrderId: current.id, printId, workOrderIds: workOrders.map((entry) => entry.id), baskets: made.length, partyId: current.partyId } })
@@ -293,9 +294,11 @@ export async function printChecksInCommand(
   override?: OverrideInput | null,
   /** "Make one first" (../one-first): one piece of this size, of the ONE line given, and nothing else. */
   onePiece?: { readonly size: string },
-): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[] }> {
+): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[]; divided: Divided[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
+  // A prepared work order that makes another order too is divided: only this order starts. (One piece made first takes nothing from a prepared one.)
+  const divided = onePiece ? [] : await divideShared(tools, context, current.id, lines)
   const open = await draftGroupsOf(tx, current, lines)
   const groups = onePiece ? open.map((group) => ({ ...group, pieces: 1, lines: group.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.size === onePiece.size).map((size) => ({ ...size, quantity: 1 })) })) })) : open
   const refusals: ExtraProblem[] = []
@@ -373,7 +376,7 @@ export async function printChecksInCommand(
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
   refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
-  return { drafts, checks, refusals }
+  return { drafts, checks, refusals, divided }
 }
 
 /**

@@ -1053,7 +1053,8 @@
       "PRINT": "Print and start",
       "CONFIRM": "Order confirmed",
       "CANCEL": "Order cancelled",
-      "CLOSE": "Order closed"
+      "CLOSE": "Order closed",
+      "PRINT_PART": "Print and start: only {of}"
     },
     "title": {
       "PROMISE": "Take back the promise date",
