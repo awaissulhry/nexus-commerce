@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { customerRefOf } from '../customer-numbers'
 import { RETURN_DISPOSITIONS } from '../returns/rules'
-import { partnerSentence, PARTNER_MESSAGE_TEMPLATES } from '../../portal/notifications/messages'
-import { DEFAULT_FREQUENCIES } from '../../portal/notifications/topics'
+import { noticeFrequencyOf, partnerSentence, PARTNER_MESSAGE_TEMPLATES } from '../../portal/notifications/messages'
+import type { PartnerEmailFrequency } from '../../portal/notifications/topics'
 import { sendBackWords } from './label'
 import { DISPOSITION_WORDS, returnOutcomeWords } from './outcome-words'
 import { returnNextStep } from './rules'
@@ -13,9 +13,9 @@ const said = (messageKey: string, params: Record<string, unknown> = {}, locale: 
 
 describe('what a customer hears of their return', () => {
   it('our yes, with the last day; without one; when nothing comes back', () => {
-    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' })).toBe('We approved your return 4: please send the goods back (by 30 Oct). Its page says what, and where to')
-    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' }, 'it')).toBe('Abbiamo approvato il vostro reso 4: rispedite la merce (entro il 30 ott). La pagina dice che cosa, e dove')
-    expect(said('portal.return.authorised', { dueAt: null })).toBe('We approved your return 4: please send the goods back. Its page says what, and where to')
+    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' })).toBe('We approved your return 4: please send the goods back (by 30 Oct)')
+    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' }, 'it')).toBe('Abbiamo approvato il vostro reso 4: rispedite la merce (entro il 30 ott)')
+    expect(said('portal.return.authorised', { dueAt: null })).toBe('We approved your return 4: please send the goods back')
     expect(said('portal.return.nothing_back', {}, 'it')).toBe('Abbiamo approvato il vostro reso 4. Non dovete rispedire nulla: vi diciamo noi il prossimo passo')
     expect(said('portal.return.new_day', { dueAt: '2026-11-06T11:00:00.000Z' })).toBe('A new day for your return 4: please send the goods back (by 6 Nov)')
   })
@@ -39,7 +39,16 @@ describe('what a customer hears of their return', () => {
   })
 
   it('goes out at once, and no sentence has a place left open', () => {
-    expect(DEFAULT_FREQUENCIES.CLAIMS).toBe('INSTANT')
+    const kindTopic = () => 'CLAIMS' as const
+    const of = (messageKey: string, frequency: PartnerEmailFrequency | null, kind?: string) =>
+      noticeFrequencyOf({ messageKey, recordLabel: '#4', params: { kind } } as never, kindTopic, new Map(frequency ? [['CLAIMS', frequency]] : []))
+    // The first visit stores "once a day" for everybody who changes nothing there: our yes with its last day does not wait for the morning.
+    for (const chosen of [null, 'DAILY', 'WEEKLY', 'INSTANT'] as const) expect(of('portal.return.authorised', chosen), String(chosen)).toBe('INSTANT')
+    expect(of('portal.task.reminded', 'DAILY', 'SEND_GOODS_BACK')).toBe('INSTANT')
+    // Switched off is off; every other notice keeps the person's choice.
+    expect(of('portal.return.authorised', 'OFF')).toBe('OFF')
+    expect(of('portal.claim.sent', 'DAILY')).toBe('DAILY')
+    expect(of('portal.task.reminded', 'DAILY', 'ANSWER_QUESTIONNAIRE')).toBe('DAILY')
     for (const key of Object.keys(PARTNER_MESSAGE_TEMPLATES).filter((entry) => entry.startsWith('portal.return.'))) for (const locale of ['it', 'en'] as const) expect(said(key, { outcomes: ['REPLACE'], reason: 'x' }, locale), key).not.toMatch(/[{}]|undefined|\bnull\b/)
   })
 
@@ -47,6 +56,9 @@ describe('what a customer hears of their return', () => {
     const one = { language: 'en' as const, number: '#4', sendTo: { name: 'Seed Works', address: 'Via Esempio 12, 50100 Firenze (FI)' }, lines: [{ description: 'Jacket', size: '52', quantity: 1 }, { description: 'Gloves', size: null, quantity: 2 }] }
     expect(sendBackWords(one)).toBe('What goes in the parcel:\n• 1 × Jacket, size 52\n• 2 × Gloves\n\nSend to: Seed Works\nVia Esempio 12, 50100 Firenze (FI)\n\nWrite #4 clearly on the parcel. The page has the paper to print.')
     expect(sendBackWords({ ...one, language: 'it', sendTo: { name: 'Seed Works', address: null } })).toContain('Indirizzo da concordare: scriveteci prima di spedire.')
+    // The invoice's words say the size already: once is enough.
+    expect(sendBackWords({ ...one, lines: [{ description: 'Race suit ST-0007, size 52 (made up)', size: '52', quantity: 1 }] })).toContain('• 1 × Race suit ST-0007, size 52 (made up)\n')
+    expect(sendBackWords({ ...one, lines: [{ description: 'Race suit ST-0052', size: '52', quantity: 1 }] })).toContain('• 1 × Race suit ST-0052, size 52\n')
     const many = sendBackWords({ ...one, lines: Array.from({ length: 11 }, (_, at) => ({ description: `Piece ${at + 1}`, size: null, quantity: 1 })) })
     expect(many).toContain('Piece 8\nand 3 more: the page lists them all')
     expect(many).not.toContain('Piece 9')

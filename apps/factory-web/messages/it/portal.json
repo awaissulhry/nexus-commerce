@@ -342,7 +342,7 @@
     "refused": "Impossibile salvare: le e-mail su ordini, consegne e fatture arrivano sempre subito.",
     "saveFailed": "Le impostazioni non sono state salvate. Riprovate.",
     "defaultInstant": "Subito, di norma: un nostro messaggio spesso aspetta la vostra risposta.",
-    "defaultInstantReturns": "Subito, di norma: la merce da rispedire ha un termine."
+    "returnsAtOnce": "La nostra risposta a un reso arriva subito, anche se scegliete un riepilogo."
   },
   "still": {
     "title": "Ci siete ancora?",

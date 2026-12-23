@@ -31,8 +31,8 @@ export const DEFAULT_FREQUENCY: PartnerEmailFrequency = 'DAILY'
 
 // ---- B-TH-045 (threads plan TH-3, thread-G05; Owner decision 5): a message from us waits for its answer, so a person with no
 // setting of their own hears of it AS IT HAPPENS (a daily summary would delay the answer by a day). Every other non-essential
-// topic keeps the daily summary; so does a return or a claim: goods wait for a yes, with a last day; a stored setting (or the one switch, or the unsubscribe link) always wins.
-export const DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, PartnerEmailFrequency>>> = Object.freeze({ MESSAGES: 'INSTANT', CLAIMS: 'INSTANT' })
+// topic keeps the daily summary; a stored setting (or the one switch, or the unsubscribe link) always wins.
+export const DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, PartnerEmailFrequency>>> = Object.freeze({ MESSAGES: 'INSTANT' })
 
 /** A non-essential topic's default when the person stored none. */
 export const defaultFrequencyOf = (topic: PartnerEmailTopic): PartnerEmailFrequency => DEFAULT_FREQUENCIES[topic] ?? DEFAULT_FREQUENCY

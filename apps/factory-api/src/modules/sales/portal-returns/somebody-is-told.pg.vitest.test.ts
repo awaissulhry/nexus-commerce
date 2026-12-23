@@ -148,6 +148,8 @@ beforeAll(async () => {
   userIds.viewer = await partnerPerson(people.viewer, P1, ['customer-viewer'], 'it')
   userIds.other = await partnerPerson(people.other, world.partyId, ['customer-buyer'], 'en')
   for (const name of Object.keys(people) as (keyof typeof people)[]) browsers[name] = await signedIn(people[name])
+  // The first visit's page sends the summary that stands chosen on it: once a day.
+  for (const name of ['buyer', 'viewer'] as const) expect((await browsers[name].put('/portal/email-settings', { nonEssential: 'DAILY' })).status).toBe(200)
   await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'claims-desk-told', 'Claims desk (test)', $3, false)`, [newId(), T, ['home.view', ...OFFICE.filter((entry) => !entry.startsWith('money.'))]])
   officeId = (await addUser(h, tenant, { email: 'sara.sales.told@example.com', role: 'claims-desk-told' })).id
   await work()
@@ -284,6 +286,8 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
   })
 
   it('our no carries our words; one that is only a report needs nothing back; a cancel after our yes says "do not send"', async () => {
+    // Switched off is off: the bell says it, no mail goes.
+    expect((await browsers.viewer.put('/portal/email-settings', { nonEssential: 'OFF' })).status).toBe(200)
     const no = await ask('CREDIT')
     await rejectReturn(officeCaller(), no.id, { version: await versionOf(no.id), reason: 'Outside the days we agreed.' })
     await work()

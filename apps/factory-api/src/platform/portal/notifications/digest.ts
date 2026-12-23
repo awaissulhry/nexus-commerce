@@ -4,8 +4,7 @@ import { BUSINESS_TIME_ZONE, businessDate, businessDayStart } from '@nexus/facto
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
 import { digestFrequenciesAt, PARTNER_DIGEST_LOOKBACK_MS } from '@nexus/factory-domain/portal/notifications/digest'
 import { DIGEST_MAX_ITEMS, PORTAL_MAIL_TEMPLATES } from '@nexus/factory-domain/portal/notifications/mail'
-import { partnerSentence, topicOfNotice } from '@nexus/factory-domain/portal/notifications/messages'
-import { frequencyOf } from '@nexus/factory-domain/portal/notifications/topics'
+import { noticeFrequencyOf, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
 import { callerFor, command, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -104,10 +103,7 @@ async function digestOf(
     return { rows, stored, partyCode: party?.code ?? input.partyId }
   })
   if (!facts) return 'skip'
-  const due = facts.rows.filter((row) => {
-    const topic = topicOfNotice(row, kindTopic)
-    return topic !== null && input.frequencies.includes(frequencyOf(topic, facts.stored))
-  })
+  const due = facts.rows.filter((row) => input.frequencies.includes(noticeFrequencyOf({ ...row, params: row.params as Record<string, unknown> }, kindTopic, facts.stored)))
   if (due.length === 0) return 'skip'
   // The company whose portal the summary is of: the newest notification's (a tenant-wide partner's companies apart).
   const companyId = due.find((row) => row.companyId !== null)?.companyId ?? null

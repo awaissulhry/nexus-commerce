@@ -179,9 +179,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on 1 line.',
   'PORTAL_ORDER_REQUEST.blocks': 'It is not an order until you make the order or a quote from it; the customer waits for the answer.',
   // A return a customer asked for.
-  'RETURN_REQUEST.ASKED_one': '{customer} asks to send back {count} piece ({number}).',
-  'RETURN_REQUEST.ASKED_other': '{customer} asks to send back {count} pieces ({number}).',
-  'RETURN_REQUEST.TOLD': '{customer} tells us about a problem and keeps the goods ({number}).',
+  'RETURN_REQUEST.ASKED_one': '{customer} asks to send back {count} piece. Say yes or no.',
+  'RETURN_REQUEST.ASKED_other': '{customer} asks to send back {count} pieces. Say yes or no.',
+  'RETURN_REQUEST.TOLD': '{customer} tells us about a problem and keeps the goods. Answer them.',
   'RETURN_REQUEST.blocks': 'The customer sends nothing before your yes, and waits for your answer.',
   // B-W2b-183: a customer's change or cancel request from the portal.
   'ORDER_CHANGE_REQUEST.CHANGE_one': '{customer} asks to change {count} size of order {number}.',
@@ -584,8 +584,8 @@ export function portalOrderRequestWords(facts: { readonly number: string; readon
 }
 
 /** A return a customer asked for (`pieces`: what comes back; 0: they only tell us, and keep the goods). */
-export function returnRequestWords(facts: { readonly number: string; readonly customer: string; readonly pieces: number }): RowWords {
-  const base = { number: facts.number, customer: facts.customer }
+export function returnRequestWords(facts: { readonly customer: string; readonly pieces: number }): RowWords {
+  const base = { customer: facts.customer }
   return { sentence: facts.pieces === 0 ? phrase('RETURN_REQUEST.TOLD', base) : phrase('RETURN_REQUEST.ASKED', { ...base, count: facts.pieces }), blocks: phrase('RETURN_REQUEST.blocks') }
 }
 

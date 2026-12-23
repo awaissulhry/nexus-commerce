@@ -4,7 +4,7 @@ import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
 import { packageNoticeWords } from '../../shipping-packages/words'
 import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
-import type { PartnerEmailTopic } from './topics'
+import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
 /**
  * What a partner person is told (B-W2b-167, PLT-148; design portal.frame Notifications "what changed, on which record,
@@ -106,7 +106,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   // A return of the customer ({yours}: "your return 4", never RMA-…). Our yes with the last day for the goods; our no with the words the office
   // wrote for them; what each piece gets after the check ({outcome}: sales/portal-returns outcomeWords, never a grade, a cause or an amount).
-  'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}. Its page says what, and where to', it: 'Abbiamo approvato {yours}: rispedite la merce{due}. La pagina dice che cosa, e dove' },
+  'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}', it: 'Abbiamo approvato {yours}: rispedite la merce{due}' },
   'portal.return.nothing_back': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We approved {yours}. You need to send nothing back: we tell you what comes next', it: 'Abbiamo approvato {yours}. Non dovete rispedire nulla: vi diciamo noi il prossimo passo' },
   'portal.return.new_day': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'A new day for {yours}: please send the goods back{due}', it: 'Nuova data per {yours}: rispedite la merce{due}' },
   'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
@@ -192,6 +192,20 @@ export function topicOfNotice(notice: PartnerNotice, kindTopic: (kind: string) =
   if (template.topic !== null) return template.topic
   const kind = paramsOf(notice.params).kind
   return typeof kind === 'string' ? kindTopic(kind) : null
+}
+
+/** What a return says (./messages.ts `portal.return.*`), and the reminder of its goods. */
+const isOfReturn = (notice: PartnerNotice): boolean => notice.messageKey.startsWith('portal.return.') || (notice.messageKey === 'portal.task.reminded' && paramsOf(notice.params).kind === 'SEND_GOODS_BACK')
+
+/**
+ * How often this notice is mailed to a person: its topic's frequency (frequencyOf). What we say of a return goes at once also to who chose a
+ * summary: the goods wait for it, and have a last day; the first visit's page offers the summary "for updates that are not urgent", and it is
+ * chosen there from the start. Who switched the topic off still gets nothing.
+ */
+export function noticeFrequencyOf(notice: PartnerNotice, kindTopic: (kind: string) => PartnerEmailTopic | null, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>): PartnerEmailFrequency {
+  const topic = topicOfNotice(notice, kindTopic)
+  const chosen = topic === null ? 'OFF' : frequencyOf(topic, stored)
+  return chosen !== 'OFF' && isOfReturn(notice) ? 'INSTANT' : chosen
 }
 
 // ---- th-backend-g step 2 (B-TH-279: the portal's new-message mail reads its template) --------------------------------------------

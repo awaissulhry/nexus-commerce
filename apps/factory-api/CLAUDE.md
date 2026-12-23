@@ -552,6 +552,11 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (receipt key `partners-access-ending:<person>:<end>`). PG tests: `partners.pg.vitest.test.ts`.
 
 ## Tasks and notifications for partners (`src/platform/portal/{tasks,notifications,home}/`, B-W2b-167; COL-043, PLT-148, COL-063)
+- A customer's return is told at once: `portal/notifications/rules/returns.ts` (our yes with its day, our no, a new day, a cancel, the
+  answer after the check; bell and mail; factory-domain `noticeFrequencyOf`: also to who chose a summary, never to who switched it off).
+  Their Home says "send it back" by one task per return (`modules/sales/portal-returns/send-task.ts`, follows the return's facts; one
+  reminder before the day). The office: Today's `RETURN_REQUEST`, bells `returns.*` in `platform/notifications/rules/arrivals.ts`.
+  PG test: `modules/sales/portal-returns/somebody-is-told.pg.vitest.test.ts`.
 - ONE task list (PartnerTask) for every request to a partner. A source (one file in `portal/tasks/sources/`, one line in its
   index.ts) opens its request IN the command that makes it (`openTaskInCommand`, sourceKey `<prefix>:<what>`, one per record,
   kind and source) and the answering command closes it (`closeTasksInCommand`; a partner/link scope only answers: DONE). No

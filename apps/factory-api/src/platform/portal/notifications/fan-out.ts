@@ -4,8 +4,8 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { z } from 'zod'
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
-import { PARTNER_MESSAGE_TEMPLATES, partnerSentence, topicOfNotice } from '@nexus/factory-domain/portal/notifications/messages'
-import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
+import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
+import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
 import type { Clock } from '../../../core/time'
@@ -96,7 +96,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
       for (const rule of rules) {
         for (const draft of await rule.drafts({ tx, tenantId, now, event: envelope }, envelope.payload)) {
           const template = PARTNER_MESSAGE_TEMPLATES[draft.messageKey]
-          const topic = topicOfNotice({ messageKey: draft.messageKey, recordLabel: draft.record.label, params: draft.params }, kindTopic)
+          const notice = { messageKey: draft.messageKey, recordLabel: draft.record.label, params: draft.params }
           for (const reader of await partyReaders(tx, tenantId, draft.partyId, draft.companyId, now)) {
             if (!draft.forReader(reader) || made.some((row) => row.userId === reader.personId)) continue
             const id = newId()
@@ -130,7 +130,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
               skipDuplicates: true,
             })
             if (inserted.count === 0) continue
-            const stored = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(tx, reader.personId))
+            const stored = noticeFrequencyOf(notice, kindTopic, await preferencesOf(tx, reader.personId))
             made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: reader.partyId, companyId: draft.companyId, record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
             parties.set(reader.partyId, (parties.get(reader.partyId) ?? 0) + 1)
           }
@@ -171,8 +171,7 @@ export async function mailPartnerNotices(caller: CommandCaller, source: { readon
       readers.set(row.companyId, known)
       const reader = known.find((entry) => entry.personId === row.userId)
       if (!reader) continue
-      const topic = topicOfNotice({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic)
-      const frequency = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(client, row.userId))
+      const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId))
       found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
     }
     return found

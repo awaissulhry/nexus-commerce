@@ -33,7 +33,7 @@ export const returnRequests: Source = async ({ caller, viewer }) => {
         severity: businessDate(row.requestedAt, zone) < businessDate(viewer.now, zone) ? 'HIGH' : 'MEDIUM',
         record: { type: 'ReturnAuthorisation', id: row.id, label: row.number },
         scope: { companyId: row.companyId, siteId: null, partyId: row.partyId },
-        ...returnRequestWords({ number: row.number, customer: names.get(row.partyId) ?? 'a customer', pieces: row.lines.reduce((sum, line) => sum + expectedPieces(line), 0) }),
+        ...returnRequestWords({ customer: names.get(row.partyId) ?? 'a customer', pieces: row.lines.reduce((sum, line) => sum + expectedPieces(line), 0) }),
         due: null,
         since: row.requestedAt,
         notBy: [],

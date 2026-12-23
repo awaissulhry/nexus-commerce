@@ -1020,7 +1020,7 @@
   },
   "authorise": {
     "title": "Autorizza il reso {number}",
-    "body": "Il cliente ha chiesto questo reso. Una volta autorizzato, le pagine del cliente lo mostrano e la merce si può ricevere.",
+    "body": "Il cliente lo sa subito, nel suo portale e via mail: che cosa rispedire, dove ed entro quando. Non ha il portale? Allora scrivigli tu.",
     "submit": "Autorizza"
   },
   "reject": {
