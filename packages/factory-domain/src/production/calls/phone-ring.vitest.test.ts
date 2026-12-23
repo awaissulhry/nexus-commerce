@@ -141,11 +141,11 @@ describe('the lock screen', () => {
 
   it('a person hurt at a station who called again from a phone: both places, never cut; and only a place of the factory', () => {
     const both = (place: string | null) => lockPlaceOf('STATION', 'SEW-01 · Sewing 1', ['Packing'], { place, locale: 'en' })
-    expect(both('Packing')).toBe('SEW-01 · Sewing 1\nCalled again from a phone: maybe near Packing')
-    expect(said({ nobodyThere: true, place: both('Packing') }).body).toBe('SEW-01 · Sewing 1\nCalled again from a phone: maybe near Packing\nNobody is there yet')
+    expect(both('Packing')).toBe('SEW-01 · Sewing 1\nWho called is near Packing now')
+    expect(said({ nobodyThere: true, place: both('Packing') }).body).toBe('SEW-01 · Sewing 1\nWho called is near Packing now\nNobody is there yet')
     expect(both('next to Seed Red')).toBe('SEW-01 · Sewing 1')
     expect(both(null)).toBe('SEW-01 · Sewing 1')
-    const long = `${'S'.repeat(120)}\nCalled again from a phone: maybe near ${'P'.repeat(200)}`
+    const long = `${'S'.repeat(120)}\nWho called is near ${'P'.repeat(200)} now`
     expect(said({ nobodyThere: true, place: long }).body.startsWith(long)).toBe(true)
   })
 })

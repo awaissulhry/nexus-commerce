@@ -66,6 +66,7 @@ export const RING_CALL = {
   escalatedAt: true,
   standsElsewhere: true,
   place: true,
+  callerPlace: true,
   onTheWayById: true,
   solvedById: true,
   cancelledById: true,

@@ -11,9 +11,11 @@ import { isOpenCall, type CallStatus } from './rules'
  *   ring again    everybody hears it again when the person presses again, when the last one who came takes it back, and every two minutes
  *                 while nobody is there, whoever is on the way
  *   sign of life  the person pressed (a press kept with no network counts from when it reached the office), or somebody came, saw it or is
- *                 there. Half an hour without one makes it an old call: it never answers today's press (the next one is a new call, and the
- *                 old one is closed: "not closed by anybody"), and it rings on every ten minutes, for a shift, because the person may have
- *                 fainted. While somebody is there no call is old
+ *                 there. Half an hour without one makes it an old call: it never answers today's press (the next one is a new call), and it
+ *                 stays open and rings on every ten minutes, for a shift, because the person may have fainted. While somebody is there no
+ *                 call is old
+ *   no press closes a call   who calls is often not who is hurt, so a new press, or another place of who called, says nothing about the person of
+ *                 the call before. Only a person closes it: who called, who is there, or the office (./press.ts)
  */
 
 /** Rings again after this, while nobody is there. Fixed: no setting makes it longer. */
@@ -73,11 +75,9 @@ export const pressRings = (call: HurtCall, comers: readonly Comer[], pressedAt: 
   isOpenCall(call.status) &&
   (pressedAt.getTime() - latest(call.sentAt, call.rungAt) >= RING_GAP_MS || comers.some((comer) => (hereSince(call, comer)?.getTime() ?? Infinity) < pressedAt.getTime()))
 
-/**
- * Does today's press close this call, so that a new one is made? An old one of the same person: yes. One that names nobody may be another
- * person's, who still lies there: only after a shift; until then it is rung again beside the new one.
- */
-export const givesWay = (call: HurtCall, comers: readonly Comer[], at: Date, named: boolean): boolean => isOldCall(call, comers, at) && (named || at.getTime() - signOf(call, comers) > SHIFT_MS)
+/** Does an old call ring again beside the new one that a press of that moment makes? Its person may still lie there; after a shift it is silent. */
+export const ringsBeside = (call: HurtCall, comers: readonly Comer[], at: Date): boolean =>
+  isOldCall(call, comers, at) && at.getTime() - signOf(call, comers) <= SHIFT_MS && pressRings(call, comers, at)
 
 /**
  * Is it time to ring again: nobody is there, and two minutes since it rang and since somebody said that they come? Half an hour after the last

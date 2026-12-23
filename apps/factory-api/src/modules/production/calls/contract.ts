@@ -198,6 +198,8 @@ const sendFields = input({
   askTo: z.enum(ASK_TO_KINDS).optional(),
   /** When it was tapped on the tablet (a queued call sent later); kept when believable. */
   occurredAt: instant().optional(),
+  /** A person is hurt, and it is another one than the open calls are about: a call of its own, also at the same place. */
+  another: z.boolean().optional(),
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })

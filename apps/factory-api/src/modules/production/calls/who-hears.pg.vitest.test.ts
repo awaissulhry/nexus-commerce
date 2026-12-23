@@ -688,8 +688,10 @@ describe('a person hurt is never answered by an old call, and never silent while
 
   // ---- a new press or a new place closes no call: who presses is often not who is hurt -------------------------------------------
 
-  const stands = async (id: string) => (await admin<Json>(`SELECT status::text AS status, "lapsedAt" AS lapsed, "outcomeRecordId" AS led, place FROM "HelpCall" WHERE id = $1`, [id]))[0]!
+  const stands = async (id: string) => (await admin<Json>(`SELECT status::text AS status, "lapsedAt" AS lapsed, "outcomeRecordId" AS led, place, "callerPlace" AS caller FROM "HelpCall" WHERE id = $1`, [id]))[0]!
   const OPEN_STILL = { status: expect.stringMatching(/^(SENT|SEEN)$/), lapsed: null, led: null }
+  /** Not the second tap of one press any more. */
+  const moment = (id: string) => replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '15 seconds', "createdAt" = "createdAt" - interval '15 seconds' WHERE id = $1`, [id])
   /** Signed in anew on the phone and at the tablet of SEW-01, with no call open. */
   const fresh = async () => {
     await quiet()
@@ -714,7 +716,7 @@ describe('a person hurt is never answered by an old call, and never silent while
       expect(card.place.name).toMatch(/^SEW-01 · /)
       if (somebodyThere) expect(card.place.maybe).toBeNull()
       else {
-        expect(card.place.maybe).toMatch(/^Who called is near .* now$/)
+        expect(card.place.maybe).toMatch(/^(Who called is near .* now|Chi ha chiamato ora è vicino a .*)$/)
         expect(there.names.some((name) => card.place.maybe.includes(name)), card.place.maybe).toBe(true)
       }
     }
@@ -744,6 +746,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     await fresh()
     const first = await send('tablet', SAFETY_CODE, { note: 'The hand of the new one' })
     await ok('line', 'POST', `/production/calls/${first.id}/on-the-way`, {})
+    await moment(first.id)
     await pickHere(there.id)
     const second = await pressAgain()
     expect(second).toMatchObject({ existing: false, call: { note: null } })
@@ -767,7 +770,7 @@ describe('a person hurt is never answered by an old call, and never silent while
   it('"another person" is a call of its own, also at the same place and in the same minute; the second tap of one press is not', async () => {
     await fresh()
     const first = await send('tablet', SAFETY_CODE)
-    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '15 seconds', "createdAt" = "createdAt" - interval '15 seconds' WHERE id = $1`, [first.id])
+    await moment(first.id)
     const other = await ok('tablet', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId(), another: true })
     expect(other.existing).toBe(false)
     expect(await ok('tablet', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId(), another: true })).toMatchObject({ existing: true, call: { id: other.call.id } })
@@ -781,8 +784,10 @@ describe('a person hurt is never answered by an old call, and never silent while
     const there = await elsewhereOf()
     await fresh()
     const first = await send('tablet', SAFETY_CODE)
+    await moment(first.id)
     await pickHere(there.id)
     const second = (await pressAgain()).call
+    expect(second.id).not.toBe(first.id)
     await signOut('caller')
     await signIn('caller')
     for (const id of [first.id, second.id]) await age(id, 1)

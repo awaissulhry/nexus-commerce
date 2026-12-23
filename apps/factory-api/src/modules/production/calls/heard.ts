@@ -197,7 +197,7 @@ export interface CallForMe {
   readonly group: FloorCallGroup | null
   /** A person is hurt. */
   readonly hurt: boolean
-  /** `maybe`: they called again from a phone, and may be there now: said under the station. */
+  /** `maybe`: where who called is since, a line of its own under the place. */
   readonly place: { readonly told: ToldPlace; readonly name: string | null; readonly maybe: string | null }
   readonly basket: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly note: string | null
@@ -217,7 +217,7 @@ export interface CallForMe {
   readonly rung: number
   /** The reader said "I am here", and the person called again since: they say it anew. */
   readonly again: boolean
-  /** The person called again from another place (./station.ts callFromElsewhere): where they were when the reader was coming. */
+  /** Who called said that it is the same person, who is in another place now (./same.ts): where the reader was coming to. */
   readonly before: string | null
   /** The reader was on the way, and somebody else closed it a moment ago: who (a role). */
   readonly closed: CallCloser | null
@@ -264,7 +264,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     if (mine.length === 0) return { calls: [] }
     const words = await codeWordsOf(db, mine.map((row) => row.type.code))
     // The place in the language of who goes there.
-    const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
+    const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place ?? row.callerPlace, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await namesOf(db, mine.flatMap((row) => [...(row.workerId ? [row.workerId] : []), ...row.comers.map((comer) => comer.personId)])) : new Map<string, string>()
     const floorIds = new Set((await db.worker.findMany({ where: { id: { in: mine.flatMap((row) => row.comers.map((comer) => comer.personId)) } }, select: { id: true } })).map((worker) => worker.id))
     const alone = mine.flatMap((row) => (row.perPerson && row.deviceId ? [row.deviceId] : []))
@@ -290,6 +290,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
       calls: mine.map((row) => {
         const basket = row.bundle && !scopes.get(row.bundle.id)?.restricted ? { id: row.bundle.id, code: row.bundle.code, name: basketNameOfCode(row.bundle.code) } : null
         const said = readPlace({ place: row.place, companyId: row.station.companyId })
+        const caller = row.callerPlace === null ? null : readPlace({ place: row.callerPlace, companyId: row.station.companyId }).place
         const place = toldPlaceOf({ standsElsewhere: row.standsElsewhere, place: row.place, stationCode: row.station.code, basket: basket?.name ?? null, team: null }, said.locale)
         return {
           id: row.id,
@@ -297,7 +298,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           type: { code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
           group: floorGroupOf(row.type.code),
           hurt: isPerPersonCode(row.type.code),
-          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: place.told === 'STATION' ? maybeShown(said.place, said.locale) : null },
+          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: maybeShown(caller, said.locale) },
           basket,
           // Closed a moment ago for who was coming: its words and the name are for safety from now on.
           note: readsHealth(context, row) ? row.note : null,
