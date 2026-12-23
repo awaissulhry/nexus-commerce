@@ -32,6 +32,7 @@ import {
 import { CheckList, DialogFrame } from '../../../_shared/parts'
 import { CarryDialog, ChargeDialog } from '../../daily/view/DailyDialogs'
 import type { InvoiceDepthSlots, InvoiceRecordActions, InvoiceRecordModel } from '../record-model'
+import { knownName } from '../../../_shared/model'
 
 /**
  * The invoice record's dialogs: Check and issue (Owner P1: a confirm dialog once the checks pass — the number it will
@@ -84,10 +85,13 @@ function SendDialog({ invoice, model, actions }: { invoice: Invoice; model: Invo
   const locale = useLocale()
   const sdi = model.sdi?.value ?? null
   const again = invoice.status === 'ERROR'
-  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : sdi && !sdi.canSend ? t('held.sdiNotNow') : null
+  const numbers = (refused: boolean) => (sdi?.depositsFirst ?? []).flatMap((deposit) => (deposit.refused === refused ? [deposit.number] : [])).join(', ')
+  const refused = numbers(true)
+  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : sdi && !sdi.canSend ? t('held.sdiNotNow') : refused ? t('send.depositsRefused', { numbers: refused }) : null
   return (
     <DialogFrame title={t(again ? 'send.titleAgain' : 'send.title', { number: invoice.number ?? '—' })} held={held} go={() => actions?.onSend?.()} goLabel={model.busy ? t('common.working') : t(again ? 'step.sendAgain' : 'step.send')} onClose={close(actions)} problem={model.dialogProblem} size="sm">
       <p className="fw-fin-hint">{t(again ? 'send.bodyAgain' : 'send.body', { date: invoice.issueDate ? formatDate(dayInstant(invoice.issueDate), { locale }) : '—' })}</p>
+      {refused ? <Banner tone="warning" title={t('send.depositsRefused', { numbers: refused })} /> : numbers(false) ? <p className="fw-fin-hint">{t('send.depositsFirst', { numbers: numbers(false) })}</p> : null}
       {model.busy && (
         <p className="fw-fin-hint" role="status">
           <Spinner size={12} /> {t('send.sending')}
@@ -359,7 +363,7 @@ function DeleteDialog({ invoice, model, actions }: { invoice: Invoice; model: In
   const held = model.busy ? t('held.busy') : !model.can.manageInvoices ? t('held.noManage') : null
   return (
     <DialogFrame title={t('delete.title')} held={held} go={() => actions?.onDelete?.()} goLabel={model.busy ? t('common.working') : t('delete.go')} onClose={close(actions)} problem={model.dialogProblem} size="sm" tone="danger">
-      <p className="fw-fin-hint">{t('delete.body', { customer: invoice.party.legalName })}</p>
+      <p className="fw-fin-hint">{t('delete.body', { customer: knownName(invoice.party) })}</p>
     </DialogFrame>
   )
 }

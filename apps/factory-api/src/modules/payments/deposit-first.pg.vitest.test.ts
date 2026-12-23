@@ -23,6 +23,7 @@ import { runMoneySweep } from '../invoicing/presses/sweep'
 import { readInvoice } from '../invoicing/store'
 import { autoCarryHandler } from './auto-carry'
 import { allocatedDepositInvoiceHandler } from './deposit-invoice'
+import { openInvoices } from '../receivables/store'
 import { orderInvoicesOpen } from './deposit-waiting'
 import { paidBeforeOn } from './paid-before'
 // The seeds as written, and the clock in their week (it runs on from there).
@@ -392,7 +393,7 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     expect((await openItem(invoice.id)).openAmount).toBe(open - 10111)
     // One that never has an invoice of its own: at the issue of the goods' invoice, while the company's switch is on.
     const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND "companyId" = $2 RETURNING id`, [A.tenant, A.companyA])
-    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $3, true)`, [newId(), A.tenant, A.companyA])
+    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $1, true)`, [A.companyA, A.tenant])
     const none = await half('NONE')
     await pay(none, 5111, 'TRN-FIRST-0017', YESTERDAY())
     expect((await openItem(invoice.id)).depositToCarry).toEqual([{ depositRequestId: none, amount: 5111 }])
@@ -474,6 +475,9 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
       await as('POST', `/payments/${payment}/allocations/${onFirst!.id}/reverse`, { note: 'Made-up: the wrong invoice' })
       expect([await openOf(first), await openOf(second), await state(request), await openItem(request)]).toEqual([20000, 40000, { status: 'PAID', held: 20000 }, undefined])
       expect(await mail(first)).toMatchObject({ before: 0, kept: other })
+      // The first asks for all of its money again: its reminders do not wait for the deposit; the other one's do.
+      const waits = async (id: string) => (await system().withClient((db) => openInvoices(db, { companyId: A.companyA, partyId: A.brand, asOf: '2026-12-31' }))).find((row) => row.id === id)?.depositToCarry
+      expect([await waits(first), await waits(second)]).toEqual([false, true])
       expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.backOnDeposit' AND after->>'depositRequestId' = $1`, [request]))[0]!.n).toBe(1)
       await issued(first)
       // Its order's next open invoice takes it.
@@ -600,7 +604,10 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
       const settings = async () => wall('owner', 'GET', `/receivables/collections/settings?companyId=${A.companyA}`)
       await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = false WHERE "tenantId" = $1`, [A.tenant])
       expect((await settings()).depositAutoCarryOn).toBe(true)
-      await wall('owner', 'PUT', '/receivables/collections/settings', { companyId: A.companyA, depositAutoCarryOn: false })
+      await wall('owner', 'PUT', '/receivables/collections/settings', { companyId: A.companyA, version: (await settings()).version, depositAutoCarryOn: false })
+      expect((await settings()).depositAutoCarryOn).toBe(false)
+      // A later word for all companies does not take the company's own word away.
+      await wall('owner', 'PUT', '/receivables/collections/settings', { companyId: null, depositAutoCarryOn: true })
       expect((await settings()).depositAutoCarryOn).toBe(false)
       try {
         const first = await billed(order, [{ of: line, quantity: 4, net: 40_000 }])

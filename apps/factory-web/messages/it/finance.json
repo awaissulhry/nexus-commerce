@@ -764,6 +764,8 @@
       "reference": "Questo riferimento bancario è già registrato: un bonifico conta una volta sola.",
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "state": "Il suo stato ora non lo consente: viene riletto.",
+      "sdiDepositNotSent": "La fattura dell’acconto non è arrivata al fisco, quindi anche questa resta qui. Riprova tra qualche minuto.",
+      "sdiDepositRefused": "Il fisco ha rifiutato la fattura dell’acconto. Prima ripara quella, poi manda questa.",
       "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
@@ -986,6 +988,8 @@
   "send": {
     "body": "La fattura del {date} va allo SDI tramite l’intermediario. La risposta arriva da sola.",
     "bodyAgain": "L’ultimo invio non si è concluso. Prima chiediamo all’intermediario, così la fattura del {date} non parte mai due volte.",
+    "depositsFirst": "La fattura dell’acconto {numbers} va prima, con lo stesso clic.",
+    "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
     "sending": "Invio in corso…",
     "title": "Inviare {number} allo SDI?",
     "titleAgain": "Inviare di nuovo {number}?"

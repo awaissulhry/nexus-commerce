@@ -26,6 +26,7 @@ export const shippedNotInvoicedContract = defineContract({
           partyId: id(),
           companyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           /** B-W2a-54: how the customer is invoiced (Party.invoiceTiming) and the type its goods get by default. */
           invoiceTiming: z.enum(INVOICE_TIMINGS),
@@ -190,6 +191,7 @@ export const deferredContract = defineContract({
           companyId: id(),
           partyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           invoiceTiming: z.enum(INVOICE_TIMINGS),
           month: z.string(),
@@ -399,6 +401,7 @@ export const fromDdtsCandidatesContract = defineContract({
           partyId: id(),
           companyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           month: z.string(),
           currency: z.string(),

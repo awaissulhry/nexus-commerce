@@ -18,6 +18,7 @@ const problemSchema = z.object({ code: z.string(), path: z.string() })
 export const candidateSchema = z.object({
   partyId: z.string(),
   code: z.string(),
+  name: z.string().optional(),
   legalName: z.string(),
   ddts: z.number(),
   valueAmount: z.number().optional(),
@@ -43,6 +44,7 @@ export const runSchema = z.object({
     z.object({
       partyId: z.string(),
       code: z.string(),
+      name: z.string().optional(),
       legalName: z.string(),
       invoice: z
         .object({
