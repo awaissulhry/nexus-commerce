@@ -20,6 +20,7 @@ import {
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { benchWorkOrders } from '../final/bench'
+import { closedWorkOrders } from '../final/named-only'
 import { PERMISSIONS, may, scopeOf, viewerOf, type Viewer } from './access'
 import { actorOf } from '../../../core/context'
 import { workOrderWhere } from '../../production/work-orders/scope'
@@ -101,7 +102,13 @@ function rowOf(base: Omit<QueueRow, 'kindWords' | 'waiting' | 'overdue'>, now: D
 
 // ---- final inspections, and garments that wait for one -----------------------------------------------------------------------------
 
-const finalRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> => caller.withClient((db) => finalRowsIn(db, viewer, query, now, today))
+async function finalRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
+  const rows = await caller.withClient((db) => finalRowsIn(db, viewer, query, now, today))
+  if (viewer.context.audience !== 'floor') return rows
+  // A restricted order is only for who the team leader names today (../final/named-only.ts).
+  const closed = await closedWorkOrders(caller, viewer.context, rows.flatMap((row) => (row.workOrder ? [row.workOrder.id] : [])))
+  return rows.filter((row) => !row.workOrder || !closed.has(row.workOrder.id))
+}
 
 async function finalRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
   const rows = await db.inspection.findMany({

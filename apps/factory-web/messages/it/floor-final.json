@@ -325,5 +325,11 @@
     "back": "Indietro",
     "empty": "Scrivi un numero",
     "range": "Da {min} a {max}"
+  },
+  "named": {
+    "message": "Ordine riservato: lo controlla solo chi il capo squadra ha scelto oggi.",
+    "fix": "Chiedi al capo squadra: ti sceglie con un tocco dalla sua pagina. Poi aprilo di nuovo.",
+    "list_one": "{count} ordine qui è solo per persone indicate. Chiedi al capo squadra.",
+    "list_other": "{count} ordini qui sono solo per persone indicate. Chiedi al capo squadra."
   }
 }
