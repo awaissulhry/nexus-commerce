@@ -409,7 +409,7 @@ describe('the measurement spec of a draft revision (PRD-063, PRD-052)', () => {
     const released = await getSpec(seed.trousers.styleId, seed.trousers.revisionId)
     expect(released).toMatchObject({ editable: false, refusal: expect.stringContaining('Version 1 is released and frozen') })
     const frozen = await refused('maker', 'PUT', `${specUrl(seed.trousers.styleId, seed.trousers.revisionId)}/cells`, { version: released.spec.version, cells: [{ pointOfMeasureId: seed.pointIds.waistW, size: '52R', nominal: '40' }] }, 409)
-    expect(frozen.message).toMatch(/Revision 1 is released and frozen/)
+    expect(frozen.message).toMatch(/Version 1 is released and frozen/)
   })
 })
 

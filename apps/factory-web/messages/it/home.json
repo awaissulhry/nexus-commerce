@@ -503,7 +503,7 @@
       "DELIVERY_ADDRESS.WAITING": "{customer} ha aggiunto un indirizzo di consegna da verificare: {address}.",
       "DELIVERY_ADDRESS.blocks": "Nessun ordine né spedizione va lì finché non lo approvi; accettare una richiesta del cliente che lo nomina lo approva anche.",
       "CHANGE_ORDER.SUBMITTED": "L'ordine di modifica {number} per {style} aspetta la tua approvazione: {title}.",
-      "CHANGE_ORDER.blocks": "La nuova revisione non viene rilasciata finché ogni approvatore richiesto non dice sì.",
+      "CHANGE_ORDER.blocks": "La nuova versione non viene rilasciata finché ogni approvatore richiesto non dice sì.",
       "SMV_CHANGE.PROPOSED": "Operazione {code}: il tempo per un pezzo cambia a {minutes} minuti dal {effectiveDate}. Aspetta il tuo sì.",
       "SMV_CHANGE.blocks": "Cicli, tariffe a cottimo e costi restano sui minuti attuali finché una seconda persona non la approva.",
       "PLAN_VERSION.SUBMITTED": "Il piano di ispezione {code} versione {number} aspetta la tua approvazione.",
