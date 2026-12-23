@@ -7,7 +7,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // s2-request-files
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { SALES_MTM_REVIEW } from '@nexus/factory-domain/sales/mtm/permissions'
@@ -57,6 +57,7 @@ import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-
 import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
 import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
 import { officeStartedIds } from '../portal-ordering/requests'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -180,10 +181,10 @@ const dayText = (value: Date | null): BusinessDate | null => (value === null ? n
 export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
   const cursor = query.cursor !== undefined ? decodeSheetCursor(query.cursor) : null
   if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', message: 'A cursor of this sheet.' }])
   const read = await caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const own = await ownOrdersOf(client, context)
     // N33: the filter bar — the rows, the tabs' counts and the tiles all stand under it; its states narrow the rows only (a tab picks its own).
     const { orders, requests, states } = await sheetFilter(client, caller, { orders: orderTerms(context, own, query), requests: requestTerms(context, own, query) }, query.f, today)
@@ -276,7 +277,7 @@ async function countsOf(client: Reader, orders: Prisma.SalesOrderWhereInput, req
 
 // ---- the tiles (the design's officeKpis): the reader's scope under partyId and q ------------------------------------------------
 
-async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWhereInput, requests: Prisma.PortalOrderRequestWhereInput, today: BusinessDate) {
+async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWhereInput, requests: Prisma.PortalOrderRequestWhereInput, today: GroupToday) {
   const count = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.count({ where: { AND: [orders, where] } })
   const sent = await client.portalOrderRequest.count({ where: { AND: [requests, { status: 'SENT' }] } })
   const waitingApproval = await count({ status: 'PENDING_APPROVAL' })
@@ -298,7 +299,7 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
 /** A row before the reader's own facts (s3-page: what is new to them, what waits), added to the whole page in one go. */
 type BuiltRow = Omit<SheetRowView, 'news' | 'unread' | 'waitCounts'> & { news: Omit<SheetRowView['news'], keyof typeof newsCounts> }
 
-async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: BusinessDate): Promise<{ readonly rows: BuiltRow[]; readonly pairFiles: Map<string, PairFiles> }> {
+async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: GroupToday): Promise<{ readonly rows: BuiltRow[]; readonly pairFiles: Map<string, PairFiles> }> {
   if (page.length === 0) return { rows: [], pairFiles: new Map() }
   const orderRows = page.flatMap((entry) => (entry.kind === 'ORDER' ? [entry.row] : []))
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
@@ -349,7 +350,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       const row = entry.row
       const facts = orderFacts.of.get(row.id)!
       const promised = dayOrNull(row.promiseDate)
-      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promised }, today, floor)
+      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promised }, today.of(row.companyId), floor)
       const design = orderFacts.design.get(row.id) ?? null
       // owr-s5-f1011 (row 40, the lead's Q4): the problem flag behind the work orders' wall (the same wall as `openIssues`): false without it.
       const seesProblems = mayOn(context, WORKORDERS_VIEW, scope)
@@ -371,7 +372,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
-        daysLate: daysLate(row.status as SalesOrderStatus, promised, today),
+        daysLate: daysLate(row.status as SalesOrderStatus, promised, today.of(row.companyId)),
         late,
         where: { stage: facts.production?.stage ?? null, health: facts.production?.health ?? null, held: facts.production?.held ?? false },
         picture,
@@ -489,7 +490,7 @@ interface OrderFacts {
   readonly production: ProductionColumns | null
 }
 
-async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, rows: readonly OrderRowRead[], today: BusinessDate) {
+async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, rows: readonly OrderRowRead[], today: GroupToday) {
   const of = new Map<string, OrderFacts>()
   const lines = new Map<string, SheetLineView[]>()
   const firstStyle = new Map<string, string>()
@@ -647,7 +648,7 @@ interface RequestFacts {
   readonly sentAsText: boolean
 }
 
-async function requestFactsOf(client: Reader, actor: Actor, rows: readonly RequestRowRead[], today: BusinessDate) {
+async function requestFactsOf(client: Reader, actor: Actor, rows: readonly RequestRowRead[], today: GroupToday) {
   const of = new Map<string, RequestFacts & { readonly lines: SheetLineView[] }>()
   const firstStyle = new Map<string, string>()
   const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their request's customer
@@ -686,7 +687,7 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
     const roster = people.filter((person) => person.requestId === row.id)
     const head = mine.find((line) => line.styleId !== null)
     if (head?.styleId) firstStyle.set(row.id, head.styleId)
-    const open = draftStillOpen(mine, roster, row, shipToInUseOf(row, addresses.filter((address) => address.partyId === row.partyId)), today, undefined, sheetLines)
+    const open = draftStillOpen(mine, roster, row, shipToInUseOf(row, addresses.filter((address) => address.partyId === row.partyId)), today.of(row.companyId), undefined, sheetLines)
     // A size sheet is body data: named only to a reader of measurements over the customer. s2-request-files: a priced one only with prices.
     const sees = seesPrices(actor)
     const seesSheets = can(actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })

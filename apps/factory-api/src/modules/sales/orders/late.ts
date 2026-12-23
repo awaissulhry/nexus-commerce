@@ -5,6 +5,7 @@ import { OPEN_STATUSES as OPEN_WORK } from '@nexus/factory-domain/production/wor
 import { OPEN_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { basketPlacesOf } from '../../production/baskets/board-store'
 import type { Reader } from './store'
+import { onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * "Late" of an ORDER in Sales, by the one rule every page asks (factory-domain production/late): it is late until it has LEFT. The day the
@@ -43,11 +44,14 @@ export async function floorSaysOf(db: Reader, orderIds?: readonly string[]): Pro
   return out
 }
 
-/** One order: late, and which of the two; null: not late, or it has left. */
+/** One order: late, and which of the two; null: not late, or it has left. `today` is the day of the order's company. */
 export const orderLateOf = (order: { readonly id: string; readonly status: SalesOrderStatus; readonly promiseDate: BusinessDate | null }, today: BusinessDate, floor: FloorSays): Late | null =>
   lateOf({ finished: !OPEN_STATUSES.includes(order.status), promised: order.promiseDate, today, floorDays: floor.get(order.id) ?? null })
 
-/** The same as a filter: the rows `orderLateOf` calls late. */
-export const lateWhere = (today: BusinessDate, floor: FloorSays): Prisma.SalesOrderWhereInput => ({ status: { in: [...OPEN_STATUSES] }, OR: [{ promiseDate: { lt: asDay(today) } }, { id: { in: [...floor.keys()] } }] })
+/** The same as a filter: the rows `orderLateOf` calls late, each on the day of its own company. */
+export const lateWhere = (today: GroupToday, floor: FloorSays): Prisma.SalesOrderWhereInput => ({
+  status: { in: [...OPEN_STATUSES] },
+  OR: [onItsDay<Prisma.SalesOrderWhereInput>(today, (day) => ({ promiseDate: { lt: asDay(day) } })), { id: { in: [...floor.keys()] } }],
+})
 /** The floor's word alone, for a filter that asks the day itself. */
 export const floorLateWhere = (floor: FloorSays): Prisma.SalesOrderWhereInput => ({ status: { in: [...OPEN_STATUSES] }, id: { in: [...floor.keys()] } })
