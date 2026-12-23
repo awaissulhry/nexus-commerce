@@ -1,0 +1,56 @@
+import { can } from '@nexus/factory-domain/core/permissions'
+import { events as salesEvents } from '@nexus/factory-domain/sales/events'
+import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
+import { garmentToldAs, type RepairDone } from '@nexus/factory-domain/sales/repairs-depth/told'
+import type { CommandTx } from '../../../../core/command'
+import { garmentWords } from '../../../../modules/sales/repairs-depth/views'
+import type { PartnerRule } from './types'
+
+/**
+ * A customer hears that their garment is on its way back, at once (bell and mail, topic SHIPPED), by the garment and their own number of the return
+ * or complaint it came with, never REP-…: repaired, altered, or as it was; with the carrier the transport paper names. It has no tracking: a repair
+ * goes on its own paper, not in a shipment. Handed over to them, or to their own courier: said so, nothing is "on its way".
+ *
+ * Read from the repair when the notice is made, never from the event alone. Never why it came back, a cause, a note of the office or an amount.
+ */
+
+const RECORD = 'RepairOrder'
+
+/** The customer's own number of what the repair was made from. */
+async function madeFrom(tx: CommandTx, repair: { readonly returnLineId: string | null; readonly complaintId: string | null }) {
+  if (repair.returnLineId) {
+    const line = await tx.returnLine.findUnique({ where: { id: repair.returnLineId }, select: { rma: { select: { customerSeq: true } } } })
+    return { kind: 'RETURN' as const, seq: line?.rma.customerSeq ?? null }
+  }
+  if (repair.complaintId) return { kind: 'COMPLAINT' as const, seq: (await tx.complaint.findUnique({ where: { id: repair.complaintId }, select: { customerSeq: true } }))?.customerSeq ?? null }
+  return null
+}
+
+export const REPAIR_RULES: readonly PartnerRule[] = Object.freeze([
+  {
+    name: 'portalNews.repairSentBack',
+    events: ['repair.stage_changed'],
+    async drafts({ tx }, raw) {
+      const event = salesEvents.find((entry) => entry.type === 'repair.stage_changed')!.payload.parse(raw) as { repairId: string; to: string; ddtId: string | null }
+      if (event.to !== 'SHIPPED') return []
+      const repair = await tx.repairOrder.findUnique({ where: { id: event.repairId }, select: { id: true, companyId: true, partyId: true, stage: true, kind: true, repairedAt: true, styleId: true, colourwayId: true, returnLineId: true, complaintId: true } })
+      if (repair?.stage !== 'SHIPPED') return []
+      const paper = event.ddtId ? await tx.ddt.findUnique({ where: { id: event.ddtId }, select: { transportBy: true, carrier: true } }) : null
+      const carrier = paper?.transportBy === 'CARRIER' ? ((paper.carrier as { name?: unknown } | null)?.name ?? null) : null
+      const done: RepairDone = repair.repairedAt === null ? 'AS_IT_WAS' : repair.kind === 'ALTERATION' ? 'ALTERED' : 'REPAIRED'
+      const labels = garmentToldAs({ style: (await garmentWords(tx, [repair], repair.partyId))(repair).style?.name ?? null, of: await madeFrom(tx, repair) })
+      const place = { companyId: repair.companyId, partyId: repair.partyId }
+      return [
+        {
+          ...place,
+          record: { type: RECORD, id: repair.id, label: labels.en },
+          labels,
+          messageKey: 'portal.repair.sent_back' as const,
+          params: { done, fetched: paper?.transportBy === 'RECIPIENT', carrier: typeof carrier === 'string' ? carrier : null },
+          anchor: null,
+          forReader: (reader) => can(reader.actor, PORTAL_RETURNS_VIEW, place),
+        },
+      ]
+    },
+  },
+])

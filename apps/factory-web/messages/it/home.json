@@ -127,6 +127,7 @@
       "SUPPLIER_INVOICE_YES": "Fatture dei fornitori che aspettano il tuo sì",
       "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
       "FINAL_INSPECTION": "Capi che aspettano il controllo finale",
+      "REPAIR_TO_CHECK": "Capi riparati che aspettano il controllo di sicurezza",
       "YES_AGAIN": "Tue richieste da rifare"
     },
     "severity": {
@@ -791,7 +792,11 @@
       "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
       "FINAL_INSPECTION.OPEN_other": "{number}: il controllo finale è aperto per {count} capi ({style}).",
       "FINAL_INSPECTION.blocks": "Niente parte prima della firma di questo controllo.",
-      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente."
+      "REPAIR_TO_CHECK.WAITS": "{number} è riparato e aspetta il controllo di sicurezza ({garment}, {customer}).",
+      "REPAIR_TO_CHECK.AGAIN": "{number} è stato riparato di nuovo dopo il controllo di sicurezza: controllalo ancora ({garment}, {customer}).",
+      "REPAIR_TO_CHECK.blocks": "Il capo non torna al cliente prima che questo controllo sia firmato.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente.",
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi il controllo di sicurezza dei capi riparati."
     },
     "actions": {
       "menu": "Azioni su {record}",

@@ -5,6 +5,7 @@ import { CHANGE_REQUEST_RULES } from './change-requests'
 import { HELD_ANSWER_RULES } from './held-answers'
 import { RECORD_RULES } from './records'
 import { PACKAGE_RULES } from './packages'
+import { REPAIR_RULES } from './repairs'
 // B-PR-31: a customer's own production (stage, health, hold, our urgency acts, a problem it reported answered; a gate and a final
 // inspection at the level that shares them).
 import { PRODUCTION_RULES } from './production'
@@ -36,6 +37,8 @@ export const PARTNER_RULES: readonly PartnerRule[] = Object.freeze([
   ...HELD_ANSWER_RULES,
   // A customer's packages: our answer, on its way (instead of its shipment's own notice), arrived.
   ...PACKAGE_RULES,
+  // A repaired garment goes back to its customer.
+  ...REPAIR_RULES,
   // A month was handed over: the company's accountant.
   ...ACCOUNTING_RULES,
 ])

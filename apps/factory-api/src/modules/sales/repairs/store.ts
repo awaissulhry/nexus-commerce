@@ -16,8 +16,11 @@ import {
   type SafetyChecklist,
   type SafetyFacts,
 } from '@nexus/factory-domain/sales/repairs/rules'
+import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { partyReaders } from '../../../platform/portal/tasks/people'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { fittingOfRepair } from '../fittings/of-repair'
 import { ownWordsOf } from '../repairs-depth/own-words'
@@ -165,6 +168,12 @@ export async function peopleOf(db: Reader, ids: readonly (string | null | undefi
 
 // ---- the record -----------------------------------------------------------------------------------------------------
 
+/** The people of the customer who read their repairs in the portal: they hear that the garment goes back (platform/portal/notifications/rules/repairs.ts). */
+async function peopleWhoHear(db: Reader, context: OfficeContext, repair: Pick<RepairRow, 'companyId' | 'partyId'>): Promise<number> {
+  const place = { companyId: repair.companyId, partyId: repair.partyId }
+  return (await partyReaders(db, context.tenantId, repair.partyId, repair.companyId, serverClock.now())).filter((reader) => can(reader.actor, PORTAL_RETURNS_VIEW, place)).length
+}
+
 /** GET /sales/repairs/:repairId: everything the record's tabs show, read now. */
 export async function repairView(db: Reader, repair: RepairRow, context: OfficeContext) {
   const [site, party] = [
@@ -243,6 +252,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     internalNote: repair.internalNote,
     customerReads: { ...(await ownWordsOf(db, { ...repair, ...texts })), asSent: texts.channel !== 'OFFICE' },
     fitting: await fittingOfRepair(db, context, repair),
+    /** How many people of the customer hear that the garment goes back (portal and e-mail); null: it went, or ended. */
+    hearsOfIt: repair.stage === 'SHIPPED' || repair.stage === 'CANCELLED' ? null : await peopleWhoHear(db, context, repair),
     createdAt: toUtcIso(repair.createdAt),
     createdById: repair.createdById,
     version: repair.version,

@@ -63,7 +63,7 @@ async function customerEstimates(db: Reader, repairIds: readonly string[]) {
  * named a garment of another customer's private label (a serial made for another order: a warning there); the customer then reads no
  * style or colour, never that customer's.
  */
-async function garmentWords(db: Reader, rows: readonly Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>[], partyId: string) {
+export async function garmentWords(db: Reader, rows: readonly Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>[], partyId: string) {
   const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))] } }, select: { id: true, code: true, name: true, brandPartyId: true } })).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.colourwayId ? [row.colourwayId] : [])))] } }, select: { id: true, code: true, name: true, brandPartyId: true } })).map((row) => [row.id, row]))
   const party = { id: partyId, teamPartyId: (await db.party.findUnique({ where: { id: partyId }, select: { teamPartyId: true } }))?.teamPartyId ?? null }
@@ -73,6 +73,12 @@ async function garmentWords(db: Reader, rows: readonly Pick<CustomerRepairRow, '
     const colourway = style && row.colourwayId ? theirs(colourways.get(row.colourwayId)) : undefined
     return { style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null }
   }
+}
+
+/** The alterations among these repairs that a fitting asked for: agreed there, so nobody waits for an estimate. */
+async function fittedAmong(db: Reader, repairIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (repairIds.length === 0) return new Set()
+  return new Set((await db.fittingResult.findMany({ where: { alterationRepairId: { in: [...repairIds] } }, select: { alterationRepairId: true } })).map((row) => row.alterationRepairId!))
 }
 
 /** The customer's repairs (the portal's list, or the ones a claim link opened), newest first. */
@@ -86,6 +92,7 @@ export async function customerRepairs(db: Reader, place: Place, only?: ReadonlyS
   })
   const estimates = await customerEstimates(db, rows.map((row) => row.id))
   const words = await garmentWords(db, rows, place.partyId)
+  const fitted = await fittedAmong(db, rows.map((row) => row.id))
   return rows.map((row) => {
     const estimate = estimates.find((entry) => entry.repairId === row.id) ?? null
     return {
@@ -96,7 +103,7 @@ export async function customerRepairs(db: Reader, place: Place, only?: ReadonlyS
       channel: row.channel,
       opened: toUtcIso(row.createdAt),
       open: row.stage !== 'SHIPPED' && row.stage !== 'CANCELLED',
-      next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null),
+      next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null || fitted.has(row.id)),
       garment: { ...words(row), size: row.size, serial: row.serial },
       estimate: estimate ? { revision: estimate.revision, status: estimate.status } : null,
     }
@@ -168,7 +175,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
     ...own,
     garment: { ...words(row), size: row.size, serial: row.serial },
     steps: stepsOf(row.stage as RepairStage, events.map((event) => ({ stage: event.stage as RepairStage, at: event.at }))),
-    next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null),
+    next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null || (await fittedAmong(db, [row.id])).has(row.id)),
     receivedAt: isoOrNull(row.receivedAt),
     repairedAt: isoOrNull(row.repairedAt),
     shippedAt: isoOrNull(row.shippedAt),

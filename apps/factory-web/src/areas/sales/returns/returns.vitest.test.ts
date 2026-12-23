@@ -143,8 +143,13 @@ describe('the dialogs’ drafts and what they send', () => {
     const done = (required: boolean, state: string) => nextRepairAct(repair({ stage: 'REPAIRED', safety: { required, state } }))
     expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
     expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
-    const returned = (allowed: string[], decided = true) => ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: decided ? 'REPAIR' : null }] }) as unknown as Parameters<typeof nextReturnAct>[0]
-    expect([nextReturnAct(returned(['receive'], false)), nextReturnAct(returned([], false)), nextReturnAct(returned(['makeReplacement', 'close'])), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['receive', 'inspect', 'makeReplacement', 'close', null])
+    expect(nextRepairAct(repair({ fitting: { profileId: 'p' } }))).toBe('makeWorkOrder')
+    const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[] } = {}) =>
+      ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
+    // What is here comes first, also while more is on its way; then the replacement, then the goods still expected.
+    expect([nextReturnAct(returned(['receive'], { decided: false })), nextReturnAct(returned(['receive', 'makeReplacement'])), nextReturnAct(returned(['receive']))]).toEqual(['inspect', 'makeReplacement', 'receive'])
+    // Decided "Repair" and no repair made, or goods that go back without their note: not "Close" yet.
+    expect([nextReturnAct(returned(['close'], { leaves: ['REPAIR_WITHOUT_ORDER', 'BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'], { leaves: ['BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['makeRepair', 'returnNote', 'close', null])
   })
 
   it('the repair’s window: words that only the office reads never stand in the field that the customer reads', () => {
