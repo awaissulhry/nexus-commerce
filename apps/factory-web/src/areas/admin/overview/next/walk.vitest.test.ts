@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import type { Point, PointId, PointState, ReadyLists } from '../model'
+import { NextLine } from './view/NextLine'
+import { forgetPoint, keepPoint, keptPoint, nextAfter } from './walk'
+
+/** From a point that is done to the next one, without the way back to the list. Every name is made up. */
+const point = (id: PointId, state: PointState, href?: string): Point => ({ id, state, detail: { key: 'detail.checking' }, ...(href ? { action: { label: 'open', href } } : {}) })
+const at = (id: PointId, href = '/here') => ({ id, href })
+const lists = (order: Point[], floor: Point[] = []): ReadyLists => ({ order, floor, later: [point('einvoice', 'waiting')] })
+
+describe('the next point', () => {
+  it('is said only when this one is done: the first after it that is not, then from the start; what waits for another point is passed over', () => {
+    const order = [point('company', 'open', '/c'), point('product', 'done'), point('price', 'blocked'), point('customer', 'open', '/k')]
+    expect(nextAfter(lists(order), at('product'))).toEqual({ kind: 'point', id: 'customer', href: '/k' })
+    expect(nextAfter(lists(order), at('customer'))).toBeNull()
+    expect(nextAfter(lists([point('company', 'open', '/c'), point('product', 'done')], [point('team', 'done')]), at('team'))).toEqual({ kind: 'point', id: 'company', href: '/c' })
+  })
+
+  it('leads to the list where the next one is answered there, and says when nothing is left; what is done at going live never stands in the way', () => {
+    expect(nextAfter(lists([point('site', 'done'), point('numbers', 'open')]), at('site'))).toEqual({ kind: 'list' })
+    expect(nextAfter(lists([point('site', 'done'), point('packages', 'off')], [point('team', 'done')]), at('team'))).toEqual({ kind: 'all' })
+    // Not read (no network): nothing is said.
+    expect(nextAfter(lists([point('site', 'failed')]), at('site'))).toBeNull()
+    expect(nextAfter(lists([]), at('site'))).toBeNull()
+  })
+
+  it('a second thing to look at of the same point leads there; the same page, or a point that is only begun, says nothing', () => {
+    const sizes = (href: string): Point => ({ ...point('sizes', 'open'), action: { label: 'look', href } })
+    expect(nextAfter(lists([sizes('/sizes/2'), point('product', 'open', '/p')]), at('sizes', '/sizes/1'))).toEqual({ kind: 'more', id: 'sizes', href: '/sizes/2' })
+    expect(nextAfter(lists([sizes('/sizes/1')]), at('sizes', '/sizes/1'))).toBeNull()
+    expect(nextAfter(lists([point('price', 'waiting', '/price-lists')]), at('price', '/price-lists?new=1'))).toBeNull()
+  })
+
+  it('is kept for this company in this tab, and forgotten; a memory that is not there breaks nothing', () => {
+    const kept = new Map<string, string>()
+    const memory = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
+    keepPoint(memory, '/w/A', at('price'))
+    expect([keptPoint(memory, '/w/A'), keptPoint(memory, '/w/B')]).toEqual([at('price'), null])
+    forgetPoint(memory)
+    expect(keptPoint(memory, '/w/A')).toBeNull()
+    keepPoint(null, '/w/A', at('price'))
+    forgetPoint(null)
+    expect(keptPoint(null, '/w/A')).toBeNull()
+    keepPoint({ ...memory, setItem: () => { throw new Error('full') } }, '/w/A', at('price'))
+  })
+
+  it('stands in one line, in both languages', () => {
+    const draw = (locale: 'en' | 'it', next: Parameters<typeof NextLine>[0]['next']) =>
+      renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['factory-setup']) }, createElement(NextLine, { done: 'product', next, listHref: '/w/A/admin' }))).replace(/<!-- -->/g, '')
+    const en = draw('en', { kind: 'point', id: 'price', href: '/w/A/sales/price-lists?new=1' })
+    for (const words of ['A first product: done', 'Next: A price', 'href="/w/A/sales/price-lists?new=1"', 'aria-label="Close this line"']) expect(en).toContain(words)
+    expect(draw('it', { kind: 'list' })).toContain('href="/w/A/admin"')
+    // On the phone it stands over the bottom bar.
+    expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
+    expect(draw('en', { kind: 'all' })).toContain('Every point is done')
+  })
+})

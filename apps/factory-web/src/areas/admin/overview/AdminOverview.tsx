@@ -29,6 +29,7 @@ import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
 import { fillIn, switchPackages, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type OverviewViewModel, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
+import { keepPoint, walkMemory } from './next/walk'
 import { overviewReads } from './reads'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { PartsWindow } from '../parts/PartsWindow'
@@ -320,6 +321,7 @@ export function AdminOverview() {
           setNumberOf(site)
         },
         onPackages: (company, on) => void packages(company, on),
+        onGo: (point) => point.action && keepPoint(walkMemory(), prefix, { id: point.id, href: point.action.href }),
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),

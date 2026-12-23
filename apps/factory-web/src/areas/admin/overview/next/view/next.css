@@ -1,0 +1,9 @@
+/* "Get the factory ready": the line that leads from a point that is done to the next one. Last on the page and always in sight, where the
+   button stood that did it; under a bar that asks to save. */
+.fw-ready-next { position: sticky; bottom: var(--nds-space-12); z-index: calc(var(--nds-z-sticky) - 1); display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-12); margin-top: var(--nds-space-16); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); box-shadow: var(--nds-shadow-card); }
+.fw-ready-next > svg { flex: none; color: var(--nds-success); }
+.fw-ready-next-text { flex: 1 1 12rem; min-width: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
+/* Over the phone's bottom bar, which stands fixed on the last 64 px of the page. */
+@media (max-width: 719px) {
+  .fw-ready-next { bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8)); }
+}
