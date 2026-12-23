@@ -31,14 +31,17 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   const record = await priceRecordOf(tx, 'ORDER', orderId)
   if (!record || !GOES_ON(record.status)) return
   await depositAfterYesInCommand(tools, orderId)
-  // A changed order that waits for the customer shows every price of it: that is the one question. The change of this very press asks its own.
-  const changed = await tx.salesOrder.findUnique({ where: { id: orderId }, select: { reapprovalNeededAt: true } })
   const given = await givenForLines(tx, record)
-  if (changed?.reapprovalNeededAt) {
-    const asked = changing ? null : await askChangedInCommand(tools, context, record)
-    // The answer to it is the answer to the price that waited too.
-    if (asked && given?.askAfterYes) auditGiven(tools, record, newId(), given.lines, asked, null)
-    return
+  // A changed order that nobody asked the customer about yet: it shows every price as it stood then, so it is the one question for them. The change
+  // of this very press asks its own. A first price given after it is not on it: that one keeps its own question.
+  const change = await changeToAsk(tools, orderId)
+  if (change) {
+    if (changing) return
+    const asked = await askChangedInCommand(tools, context, record, change.createdById)
+    // Of the same press, or before it.
+    const shown = given !== null && (given.pressId === change.requestId || given.at <= change.createdAt)
+    if (asked && shown && given.askAfterYes) auditGiven(tools, record, newId(), given.lines, asked, null)
+    if (!given || shown) return
   }
   if (!given?.askAfterYes || given.lines.length === 0) return
   const facts = await priceFactsOf(tx, record, now, { holds: false })
@@ -52,10 +55,19 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   auditGiven(tools, record, newId(), given.lines, ask.requestId, null)
 }
 
-/** The changed order's question, in the name of who changed it: the answer comes to them. One that is asked already stays. Its id; null: none was asked now. */
-async function askChangedInCommand(tools: CommandTools, context: OfficeContext, record: PriceRecord): Promise<string | null> {
-  const newest = await tools.tx.salesOrderAmendment.findFirst({ where: { orderId: record.id }, orderBy: { revision: 'desc' }, select: { createdById: true } })
-  const asker: OfficeContext = { ...context, actorId: newest?.createdById ?? context.actorId }
+/** The newest change of an order that waits for the customer, when they were not asked about it; one they read, or answered, is not asked twice. */
+async function changeToAsk({ tx }: CommandTools, orderId: string): Promise<{ readonly createdAt: Date; readonly createdById: string | null; readonly requestId: string | null } | null> {
+  const order = await tx.salesOrder.findUnique({ where: { id: orderId }, select: { reapprovalNeededAt: true } })
+  if (!order?.reapprovalNeededAt) return null
+  const newest = await tx.salesOrderAmendment.findFirst({ where: { orderId }, orderBy: { revision: 'desc' }, select: { id: true, createdAt: true, createdById: true, requestId: true } })
+  if (!newest) return null
+  const asked = await tx.approvalRequest.findFirst({ where: { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: newest.id, status: { notIn: ['WITHDRAWN', 'EXPIRED'] } }, select: { id: true } })
+  return asked ? null : newest
+}
+
+/** The changed order's question, in the name of who changed it: the answer comes to them. Its id; null: it was not asked. */
+async function askChangedInCommand(tools: CommandTools, context: OfficeContext, record: PriceRecord, changedById: string | null): Promise<string | null> {
+  const asker: OfficeContext = { ...context, actorId: changedById ?? context.actorId }
   return (await askRevisedInCommand(tools, asker, record.id, await prepareRevisedAsk(insideOf(tools), asker, record, 'quiet')))?.requestId ?? null
 }
 const insideOf = ({ tx }: CommandTools): CommandCaller => ({ withClient: (run: (client: typeof tx) => unknown) => run(tx) }) as unknown as CommandCaller

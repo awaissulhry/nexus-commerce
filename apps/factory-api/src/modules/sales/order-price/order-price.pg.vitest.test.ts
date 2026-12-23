@@ -971,6 +971,27 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       }
     })
 
+    it('a first price typed after the change is not on that question: it is asked beside it, and a yes to the change frees no price it does not show', async () => {
+      const orderId = await confirmed(await sentOrder('Made-up suits, changed and then priced', 2))
+      const lineIds = (await linesNow(orderId)).map((line) => line.id)
+      await toFollow([lineIds[1]!])
+      const rules = await amountRules(false)
+      try {
+        await amend(orderId, { askCustomer: true, lines: [{ id: lineIds[0]!, unitPrice: '5000' }, { id: lineIds[1]! }] })
+        await priced(orderId, ['5000', '700'], true)
+        expect(await openQuestions(orderId)).toEqual([])
+        await decide(orderId, 'approve')
+        const open = await openQuestions(orderId)
+        expect(open.map((one) => one.kind).sort()).toEqual(['ORDER_PRICE', 'REVISED_ORDER'])
+        await answer(open.find((one) => one.kind === 'REVISED_ORDER')!.id, 'APPROVED')
+        expect(await holdsOf(lineIds)).toEqual({ [lineIds[1]!]: 'NO_ANSWER' })
+        await answer(open.find((one) => one.kind === 'ORDER_PRICE')!.id, 'APPROVED')
+        expect(await holdsOf(lineIds)).toEqual({})
+      } finally {
+        await rules.off()
+      }
+    })
+
     it('a change saved without asking, asked by hand while the yes is waited for: one press, and the customer reads it after the yes', async () => {
       const orderId = await confirmed(await sentOrder('Made-up suits, asked by hand', 1))
       const [line] = await linesNow(orderId)
