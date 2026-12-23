@@ -27,11 +27,12 @@ export function neverCame(jobs: readonly { readonly recordId: string; readonly s
   return newest !== undefined && (newest.status === 'FAILED' || (newest.status === 'QUEUED' && now.getTime() - newest.createdAt.getTime() > COMES_WITHIN_MS))
 }
 
-type PrintedJob = { readonly recordId: string; readonly status: string; readonly createdAt: Date; readonly lastError: string | null }
+type PrintedJob = { readonly recordId: string; readonly status: string; readonly createdAt: Date; readonly lastError: string | null; readonly printedAt?: Date | null }
 
 /**
  * The last label of a box is not on paper, as far as the app knows. A print of it failed, or nobody called one printed in time: the printer is off,
- * or it took the job and says nothing. The time runs from the first print since the last one that came out, however many times it is pressed again.
+ * or it took the job and says nothing. The time runs from the first print since the last one that came out, however many times it is pressed again;
+ * and anew with every label of the shipment that comes out meanwhile: thirty boxes need their time (`jobs`: the prints of all its boxes).
  * A label taken as a PDF since is on paper; whoever has the label on the box says so with one press.
  */
 export function notOnPaper(jobs: readonly PrintedJob[], box: { readonly id: string; readonly marksPrintedAt: Date | null }, now: Date): boolean {
@@ -42,7 +43,8 @@ export function notOnPaper(jobs: readonly PrintedJob[], box: { readonly id: stri
   const row = came < 0 ? own : own.slice(0, came)
   if (row.length === 0) return false
   if (row[0]!.status === 'FAILED' || row.some((job) => job.status === 'FAILED' && job.lastError !== TAKEN_BACK)) return true
-  return now.getTime() - row.at(-1)!.createdAt.getTime() > LABEL_COMES_WITHIN_MS
+  const lastOut = Math.max(0, ...jobs.map((job) => (job.status === 'PRINTED' ? (job.printedAt?.getTime() ?? 0) : 0)))
+  return now.getTime() - Math.max(row.at(-1)!.createdAt.getTime(), lastOut) > LABEL_COMES_WITHIN_MS
 }
 
 /** One label of a box, printed or made as a PDF. `out`: whether it is on paper, as far as anybody knows. */
@@ -99,7 +101,7 @@ export async function boxesWithOldLabel(db: CommandTx, shipment: { readonly id: 
 
 /** Each printed box's own prints. */
 const printsOf = async (db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<PrintedJob[]> =>
-  boxIds.length === 0 ? [] : ownLabelJobs(await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true } }), shipmentNumber)
+  boxIds.length === 0 ? [] : ownLabelJobs(await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } }), shipmentNumber)
 
 /** The closed boxes of a shipment whose good label never came out of the printer: nobody can have put it on. */
 export async function boxesWithoutPaper<Box extends { readonly id: string; readonly marksPrintedAt: Date | null }>(db: CommandTx, shipmentNumber: string, boxes: readonly Box[], now: Date): Promise<Box[]> {

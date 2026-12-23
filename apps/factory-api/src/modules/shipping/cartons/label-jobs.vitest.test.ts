@@ -28,6 +28,18 @@ describe('whether the last label of a box is on paper', () => {
   })
 })
 
+describe('thirty boxes sent with one press', () => {
+  const one = (box: string, seconds: number, status: string, out: number | null = null) => ({ recordId: box, status, createdAt: at(seconds), lastError: null, printedAt: out === null ? null : at(out) })
+  const last = (...jobs: ReturnType<typeof one>[]) => notOnPaper(jobs, { id: 'b30', marksPrintedAt: at(50) }, now)
+  it('the last one waits for its turn: every label that comes out gives the next one its own seconds', () => {
+    expect(last(one('b1', 50, 'PRINTED', 48), one('b29', 50, 'PRINTED', 2), one('b30', 50, 'SENT'))).toBe(false)
+    // Nothing came for more than twenty seconds: the printer stopped before it.
+    expect(last(one('b1', 50, 'PRINTED', 48), one('b29', 50, 'PRINTED', 25), one('b30', 50, 'SENT'))).toBe(true)
+    // One that failed is asked about at once, whatever the others do.
+    expect(last(one('b29', 50, 'PRINTED', 2), one('b30', 50, 'FAILED'))).toBe(true)
+  })
+})
+
 describe('whether the label on the box may be an old one', () => {
   const label = (seconds: number, out: LabelMade['out'], zpl: string | null, mark: string | null = null, of: number | null = null): LabelMade => ({ at: at(seconds), out, zpl, says: mark === null ? null : { mark, of } })
   it('an old one came out, the new one is lost: yes, at once; came out too, or made as a PDF: no', () => {
