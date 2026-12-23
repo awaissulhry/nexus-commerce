@@ -249,7 +249,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick'
+type Orders = 'suit' | 'off' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1589,6 +1589,53 @@ describe('a label is on the basket it was printed for', () => {
   it('the database takes no basket of another size', async () => {
     const other = BASKETS.ahead.find((basket) => basket.size === '52')!
     await expect(admin(row('Made up', other.id, cellOf('ahead')))).rejects.toThrow(/of another size/)
+  })
+})
+
+describe('a part that is split off stands where its basket stands', () => {
+  /** Where a basket stands: on its page, in the office's board, and whether it is said to have come back, with the words. */
+  const everyRow = (node: unknown): Json[] => (Array.isArray(node) ? node.flatMap(everyRow) : node !== null && typeof node === 'object' ? [...('bundleId' in node ? [node as Json] : []), ...Object.values(node).flatMap(everyRow)] : [])
+  const seen = async (basket: Json): Promise<Json> => {
+    const page = await basketRead(bench, basket)
+    const row = everyRow(await ok('planner', 'GET', '/production/baskets/board')).find((one) => one.bundleId === basket.id)
+    return { page: page.place.operationId, board: row === undefined ? 'not there' : row.step.operationId, came: row?.sentBack ?? null, sentBack: page.sentBack ?? null }
+  }
+  const split = async (basket: Json): Promise<Json> => {
+    const off = await call('leader', 'POST', `/production/bundles/${basket.id}/split`, { quantity: 1, reason: 'HOLD', clientEventId: press() }, freshKey())
+    expect(off.statusCode, off.body).toBe(201)
+    return off.json().bundle
+  }
+
+  beforeAll(async () => {
+    await addLot('OFF', ['H61'])
+    await sewnOrder('off', await salesOrderLine(18, 'SO-OFF'), 8, 'H61', { bundleSize: 2, untouched: 1 })
+  }, 300_000)
+
+  it('by its reports alone, and after it was sent back: on every page, with the reason; one Undo takes both on again', async () => {
+    const [waits, back] = BASKETS.off as [Json, Json]
+    const [quality, sewing] = [opOf('off', 30), opOf('off', 20)]
+    const sent = await leaderMoves('off', back, 20, 'BACK')
+    const itsPart = await split(waits)
+    const partOfBack = await split(back)
+    // (The board says the step as an object with its department: only the step is compared.)
+    expect(await seen(waits)).toEqual({ page: quality, board: quality, came: false, sentBack: null })
+    expect(await seen(itsPart)).toEqual(await seen(waits))
+    expect(await seen(back)).toEqual({ page: sewing, board: sewing, came: true, sentBack: { note: 'Zips' } })
+    expect(await seen(partOfBack)).toEqual(await seen(back))
+    // The part of the one that waits is sent back by itself; its basket stays.
+    await leaderMoves('off', itsPart, 20, 'BACK')
+    expect([(await seen(itsPart)).board, (await seen(waits)).board]).toEqual([sewing, quality])
+    // "Sent back" was one act: its Undo takes the basket and its part on again.
+    expect(await as(supervisor.browser, 'POST', `/production/baskets/moves/${sent.groupId}/undo`, { clientEventId: press() }, 201, freshKey())).toMatchObject({ undone: 2 })
+    expect([await seen(back), await seen(partOfBack)]).toEqual([await seen(waits), await seen(waits)])
+  })
+
+  it('a step that was taken out of the way of a basket is out of the way of its part', async () => {
+    const basket = BASKETS.off[3]!
+    await as(supervisor.browser, 'POST', '/production/baskets/route', { bundleIds: [basket.id], edits: [{ kind: 'SKIP', operationId: opOf('off', 10) }], reason: 'NOT_NEEDED' }, 200, freshKey())
+    const before = await seen(basket)
+    expect(before).toMatchObject({ page: opOf('off', 20), board: opOf('off', 20) })
+    expect(await seen(await split(basket))).toEqual(before)
   })
 })
 

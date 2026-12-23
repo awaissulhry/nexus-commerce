@@ -13,7 +13,7 @@ import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domai
 import { checkedBasketOf } from '@nexus/factory-domain/quality/final/tiles'
 import { reachedCheck, type OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
 import { standingChecksOf } from '../../quality/final/basket-check'
-import { bundleFlowsOf } from '../bundles/flow'
+import { bundleFlowsOf, standingWithBasket, withParts } from '../bundles/flow'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
 import { finalChecksOf } from './final-inspection'
@@ -336,9 +336,11 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, reason: true, note: true, serverTime: true, userId: true, deviceId: true, workerId: true } }), (row) => row.bundleId)
   const scans = await db.operationScan.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: SCAN })
   const counts = scans.filter((scan) => (SCAN_KINDS as readonly string[]).includes(scan.kind)) as unknown as (ScanFact & { kind: ScanKind })[]
-  const standing = standingScans(counts)
+  const own = standingScans(counts)
   const timingOf = groupBy(scans, (scan) => `${scan.bundleId}|${scan.workOrderOperationId}`)
-  const flowOf = await bundleFlowsOf(db, bundles, operationsOf, standing)
+  const flowOf = await bundleFlowsOf(db, bundles, operationsOf, own)
+  // A part that was split off stands where its basket's reports brought it.
+  const standing = withParts(own, bundles, flowOf)
 
   const flagged = new Set((await db.basketFlag.findMany({ where: { bundleId: { in: bundleIds }, kind: 'FIRST', clearedAt: null }, select: { bundleId: true } })).map((row) => row.bundleId))
   const lates = await db.floorLateWarning.findMany({ where: { workOrderId: { in: workOrderIds }, state: 'OPEN' }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true } })
@@ -533,8 +535,8 @@ export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): 
   const edits = groupBy(await db.basketRouteEdit.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { bundleId: true, kind: true, operationId: true } }), (row) => row.bundleId)
   const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true } }), (row) => row.bundleId)
   const counts = (await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: [...SCAN_KINDS] } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: SCAN })) as unknown as (ScanFact & { kind: ScanKind })[]
-  const standing = standingScans(counts)
   const operationsOf = await readOperationsOf(db, [...new Set(bundles.map((bundle) => bundle.workOrderId))]) // gh-s4 (speed sweep S5)
+  const standing = await standingWithBasket(db, bundles, operationsOf, standingScans(counts))
   for (const bundle of bundles) {
     const route = basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
     const { operationId } = basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[])

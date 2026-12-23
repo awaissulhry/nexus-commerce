@@ -6,6 +6,7 @@ import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { hereDepartmentOf } from '@nexus/factory-domain/production/baskets/steps'
+import { standingWithBasket } from '../bundles/flow'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -81,7 +82,7 @@ export async function otherTeamsBasket(caller: CommandCaller, bundleId: string) 
     const operations = await readOperations(db, workOrder.id)
     const moves = (await readMoves(db, [bundle.id])).get(bundle.id) ?? []
     const edits = (await readEdits(db, [bundle.id])).get(bundle.id) ?? []
-    const { place } = routeAndPlace(operations, standingScans(await readBundleScans(db, bundle.id)), bundle.id, moves, edits)
+    const { place } = routeAndPlace(operations, await standingWithBasket(db, [bundle], new Map([[workOrder.id, operations]]), standingScans(await readBundleScans(db, bundle.id))), bundle.id, moves, edits)
     const stepDepartment = await stepDepartments(db, workOrder.id, operations, departments)
     const day = businessDate(now, await siteTimeZone(db, workOrder.siteId))
     const step = operations.find((operation) => operation.id === place.operationId)
