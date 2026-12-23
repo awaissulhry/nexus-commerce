@@ -14,7 +14,7 @@ import { pdfViewerLabels } from '../../../lib/pdf/labels'
 import { WithMessages } from '../../../record-panels/i18n'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
 import type { LinkDocument, LinkDocuments } from '../api'
-import { dayInstant, documentRows, fileNameOf, isPdf, languageName, opensLeftTone, rowOf, shownDocument, type DocumentLinkActions, type DocumentLinkViewModel } from '../model'
+import { dayInstant, documentRows, fileNameOf, isOld, isPdf, languageName, opensLeftTone, rowOf, shownDocument, type DocumentLinkActions, type DocumentLinkViewModel } from '../model'
 import '../document-link.css'
 
 export type { DocumentLinkViewModel, DocumentLinkActions } from '../model'
@@ -193,6 +193,8 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
                       <span className="fw-dl-row-sub">
                         {entry.document.annulled
                           ? t('annulled.row')
+                          : entry.document.replacedOn
+                          ? t('replaced.row', { date: day(entry.document.replacedOn) })
                           : entry.document.kind === 'DDT'
                           ? kindWords(t, entry.document)
                           : entry.document.style
@@ -217,6 +219,11 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
               {shown.annulled ? (
                 <Banner tone="danger" title={t('annulled.title')}>
                   {t(documents.documents.some((document) => document.kind === 'DDT' && !document.annulled) ? 'annulled.another' : 'annulled.wait')}
+                </Banner>
+              ) : null}
+              {shown.replacedOn ? (
+                <Banner tone="danger" title={t('replaced.title', { date: day(shown.replacedOn) })}>
+                  {t(documents.documents.some((document) => document.kind === shown.kind && document.style?.code === shown.style?.code && !isOld(document)) ? 'replaced.another' : 'replaced.wait')}
                 </Banner>
               ) : null}
               <KeyValue

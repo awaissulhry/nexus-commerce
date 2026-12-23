@@ -6,8 +6,7 @@
   "pieces_one": "{count} piece",
   "pieces_other": "{count} pieces",
   "act": {
-    "print": "Send and print",
-    "send": "It left"
+    "print": "Send and print"
   },
   "foot": "Its delivery note gets a number now.",
   "readFailed": "The shipment could not be read",
@@ -93,7 +92,8 @@
     "WHOLE_ASKED": "A package waits for some pieces of it. Send those first.",
     "ANSWERED_NOW": "Somebody works on the packages of this customer just now. Press again.",
     "WHO_TAKES": "Say who takes it.",
-    "ANSWER_FIRST": "The customer asks for pieces of it in a package. Answer that package first."
+    "ANSWER_FIRST": "The customer asks for pieces of it in a package. Answer that package first.",
+    "ASK_BACK": "The shipment is marked arrived. Ask somebody who may take a delivery back."
   },
   "problem": {
     "lost": "No answer. Try again.",
@@ -183,5 +183,6 @@
     "free_other": "{count} pieces are free",
     "label": "The customer’s own label prints with it.",
     "noLabel": "The customer’s own label has not come yet."
-  }
+  },
+  "titleWhole": "Send on from {warehouse}"
 }

@@ -285,4 +285,8 @@
   .fw-ows-bcard { gap: var(--nds-space-10); padding: var(--nds-space-10); }
   .fw-rts-bmain > :last-child,
   .fw-ows-bmain > :last-child { flex: 1 1 100%; }
+  /* A phone: the warehouse's card stands in the page's card already, so its own edge and room go to the goods; a long tag takes two lines. */
+  .fw-rts-body .fw-ows .nds-card { padding: var(--nds-space-4) 0; border: 0; box-shadow: none; }
+  .fw-ows-bcard { align-items: start; }
+  .fw-ows-bmeta > * { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 }

@@ -114,8 +114,14 @@
       "missing_other": "Le nuove etichette delle scatole {boxes} non sono state stampate: stampale prima che le scatole partano.",
       "tag_one": "La scatola {boxes} non ha la nuova etichetta",
       "tag_other": "Le scatole {boxes} non hanno la nuova etichetta",
-      "print": "Stampa la nuova etichetta"
-    }
+      "print": "Stampa la nuova etichetta",
+      "why": {
+        "RIGHT": "Lì non puoi stampare: chiedi a qualcuno del magazzino.",
+        "PRINTER": "Controlla la stampante di etichette del magazzino."
+      }
+    },
+    "takenBy": "Ritirato da {name}",
+    "takenByPlate": "Ritirato da {name}, {plate}"
   },
   "warning": {
     "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto",
