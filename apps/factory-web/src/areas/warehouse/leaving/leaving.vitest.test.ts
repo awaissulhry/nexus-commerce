@@ -322,6 +322,13 @@ describe('what became of the labels a press sent', () => {
     const last = (answers: Parameters<typeof api>[0], said: string[] = []) => lastLabelCame(api(answers), 'sh-1', said, no, clock())
     expect([await last([waits, came]), await last([waits]), await last([came]), await last([null])]).toEqual(['CAME', 'LATE', 'UNKNOWN', 'UNKNOWN'])
     expect([await last([waits], ['BOX_LABEL_NEW_ON']), await last([waits], ['BOX_LABEL_NOT_OUT']), await last([waits], ['GARMENT_LABELS_OWED'])]).toEqual(['UNKNOWN', 'UNKNOWN', 'LATE'])
+    // The door asked about box 1, which is late; box 2 was sent just before, and somebody watches it all the same.
+    const two = (state: string) => [{ parcelId: 'b1', state: 'WAITS', late: true }, { parcelId: 'b2', state, late: false }]
+    expect([await last([two('WAITS'), two('PRINTED')], ['BOX_LABEL_NOT_OUT']), await last([two('WAITS')], ['BOX_LABEL_NOT_OUT']), await last([two('PRINTED')], ['BOX_LABEL_NOT_OUT'])]).toEqual(['CAME', 'LATE', 'UNKNOWN'])
+  })
+  it('a box at a printer that never says anything is not in the answer: nobody can say, and the others alone count', async () => {
+    expect([await came([[]]), await came([[{ parcelId: 'b1', state: 'WAITS' }], []])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect([await came([[{ parcelId: 'b1', state: 'PRINTED' }]], ['b1', 'b2']), await came([[{ parcelId: 'b1', state: 'WAITS' }]], ['b1', 'b2'])]).toEqual(['CAME', 'LATE'])
   })
   it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
     expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
@@ -338,8 +345,8 @@ describe('a delivery note that never came out of the paper printer', () => {
     const labels: DoorDraft = { ...EMPTY_DRAFT, reason: 'The customer puts the labels on' }
     expect(note.stops[1]!.way).toBe('LABEL')
     expect([doorHeld([note], labels), passedOf(note, labels).override?.codes]).toEqual(['door.held.note', ['GARMENT_LABELS_OWED']])
-    const said: DoorDraft = { ...labels, said: { [solvedKey(note, 'NOTE_NOT_OUT')]: { words: 'The delivery note is with the goods', code: 'NOTE_NOT_OUT' } } }
-    expect([doorHeld([note], said), passedOf(note, said)]).toEqual([null, { override: { reason: 'The customer puts the labels on · The delivery note is with the goods', codes: ['GARMENT_LABELS_OWED', 'NOTE_NOT_OUT'] } }])
+    const said: DoorDraft = { ...labels, said: { [solvedKey(note, 'NOTE_NOT_OUT')]: { words: 'The delivery note is with the goods', code: 'NOTE_WITH_GOODS' } } }
+    expect([doorHeld([note], said), passedOf(note, said)]).toEqual([null, { override: { reason: 'The customer puts the labels on · The delivery note is with the goods', codes: ['GARMENT_LABELS_OWED', 'NOTE_WITH_GOODS'] } }])
     // Printed, or opened as a PDF: nothing of it goes with the press.
     expect(passedOf(note, { ...labels, solved: [solvedKey(note, 'NOTE_NOT_OUT')] }).override?.codes).toEqual(['GARMENT_LABELS_OWED'])
     // Beside a label of a box, that one is named first.
@@ -355,8 +362,17 @@ describe('a delivery note that never came out of the paper printer', () => {
     const clock = () => { let at = 0; return () => (at += 3_000) }
     const came = (...states: (string | null)[]) => noteCame(api(states), 'sh-1', no, clock())
     expect([await came('WAITS', 'PRINTED'), await came('WAITS'), await came('FAILED'), await came(null), await came('WAITS', null)]).toEqual(['CAME', 'LATE', 'LATE', 'UNKNOWN', 'UNKNOWN'])
-    const last = (states: (string | null)[], said: string[] = []) => lastNoteCame(api(states), 'sh-1', said, no, clock())
-    expect([await last(['WAITS']), await last(['WAITS', 'WAITS', 'PRINTED']), await last(['PRINTED']), await last([null]), await last(['WAITS'], ['NOTE_NOT_OUT'])]).toEqual(['LATE', 'CAME', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'])
+    const last = (states: (string | null)[]) => lastNoteCame(api(states), 'sh-1', no, clock())
+    expect([await last(['WAITS']), await last(['WAITS', 'WAITS', 'PRINTED']), await last(['PRINTED']), await last([null])]).toEqual(['LATE', 'CAME', 'UNKNOWN', 'UNKNOWN'])
+    // Late already: the door asked about it, and somebody answered.
+    expect(await lastNoteCame({ get: () => Promise.resolve({ note: { number: '7', state: 'WAITS', late: true } }) } as unknown as ApiClient, 'sh-1', no, clock())).toBe('UNKNOWN')
     expect(await noteCame({ get: () => Promise.reject(new Error('offline')) } as unknown as ApiClient, 'sh-1', no, clock())).toBe('UNKNOWN')
+  })
+  it('"It left" right after "Make paper…" watches the same print: a silent printer is said once, for the note and for the label', async () => {
+    const silent = { get: () => Promise.resolve({ prints: [{ parcelId: 'b1', state: 'WAITS' }], note: { number: '7', state: 'WAITS' } }) } as unknown as ApiClient
+    const step = () => new Promise<void>((resolve) => setTimeout(resolve, 1))
+    const clock = () => { let at = 0; return () => (at += 3_000) }
+    expect(await Promise.all([noteCame(silent, 'sh-1', step, clock()), lastNoteCame(silent, 'sh-1', step, clock()), noteCame(silent, 'sh-2', step, clock())])).toEqual(['UNKNOWN', 'LATE', 'LATE'])
+    expect(await Promise.all([newLabelsCame(silent, 'sh-1', ['b1'], step, clock()), lastLabelCame(silent, 'sh-1', [], step, clock())])).toEqual(['UNKNOWN', 'LATE'])
   })
 })

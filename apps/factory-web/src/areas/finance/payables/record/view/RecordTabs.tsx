@@ -408,7 +408,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
             <ul className="fw-fpy-list" aria-label={t('approval.problems')}>
               {problems.map((problem) => (
                 <li key={problem.code}>
-                  <Banner tone={['OWN_INVOICE', 'OWN_ACCEPTANCE', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'].includes(problem.code) ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
+                  <Banner tone={['OWN_INVOICE', 'OWN_MAPPING', 'OWN_ACCEPTANCE', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'].includes(problem.code) ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
                 </li>
               ))}
             </ul>

@@ -242,7 +242,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
       inspection: lines
-        .filter((line) => line.grade !== null || line.disposition !== null)
+        // A grade can be put right until the line is decided: the customer reads it with the decision.
+        .filter((line) => line.disposition !== null)
         .map((line) => ({
           seq: line.seq,
           received: line.receivedQuantity,

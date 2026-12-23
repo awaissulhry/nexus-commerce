@@ -120,6 +120,7 @@ export async function listRepairs(caller: CommandCaller, query: ListQuery) {
           style: row.styleId ? (styleOf.get(row.styleId) ?? null) : null,
           size: row.size,
           problem: row.problem,
+          returnLineId: row.returnLineId,
           source: row.returnLineId ? ('RETURN' as const) : row.complaintId ? ('COMPLAINT' as const) : ('HAND' as const),
           returnNumber: row.returnLineId ? (lineOf.get(row.returnLineId)?.rma.number ?? null) : null,
           complaintNumber: row.complaintId ? (complaintOf.get(row.complaintId)?.number ?? null) : null,

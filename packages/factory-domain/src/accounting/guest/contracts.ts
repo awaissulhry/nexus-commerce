@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { ACCOUNTING_PACKAGES, LOCK_LEVELS } from '../packages'
 import { GUEST_ZIP, GUEST_ZIP_WHAT, INVOICE_KINDS, INVOICE_SIDES } from './files'
+import { CHECK_CODES } from '../checks'
 import { GUEST_PERIOD, GUEST_PERIOD_KINDS } from './periods'
 
 /**
@@ -31,8 +32,8 @@ export const guestOverviewAnswer = output({
     endsSoon: z.boolean(),
     preview: z.boolean(),
   }),
-  /** The handed-over months, newest first: each with its lock and how many batches it has. */
-  months: z.array(output({ month: z.string(), lock: lockMark.nullable(), batches: z.number().int() })),
+  /** The handed-over months, newest first: each with its lock, how many batches it has and which (a notice opens its month by them). */
+  months: z.array(output({ month: z.string(), lock: lockMark.nullable(), batches: z.number().int(), exportIds: z.array(id()) })),
   choices: output({ months: z.array(z.string()), quarters: z.array(z.string()), years: z.array(z.string()) }),
   /** The newest handed-over month (the page opens on it), or null: nothing handed over yet. */
   latest: z.string().nullable(),
@@ -89,7 +90,15 @@ export const guestPeriodAnswer = output({
     kind: z.enum(GUEST_PERIOD_KINDS),
     start: businessDate(),
     end: businessDate(),
-    months: z.array(output({ month: z.string(), shared: z.boolean(), lock: lockMark.nullable() })),
+    months: z.array(
+      output({
+        month: z.string(),
+        shared: z.boolean(),
+        lock: lockMark.nullable(),
+        /** What is still open in it, in the words the office wrote for the accountant (open-points.ts). */
+        open: z.array(output({ code: z.enum(CHECK_CODES), count: z.number().int(), explanation: z.string(), number: z.string() })),
+      }),
+    ),
   }),
   exports: z.array(guestExportView),
   invoices: z.array(guestInvoiceView),

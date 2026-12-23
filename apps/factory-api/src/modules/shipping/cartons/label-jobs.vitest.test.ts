@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TAKEN_BACK } from '../../../platform/print/rules'
-import { labelWord, notOnPaper, oldLabelIsOn, type LabelMade } from './label-jobs'
+import { labelWord, notOnPaper, oldLabelIsOn, type LabelMade, withoutMute } from './label-jobs'
 
 /** A label of a box, printed so many seconds ago; the last print is the newest. */
 const at = (seconds: number) => new Date(1_000_000 - seconds * 1_000)
@@ -75,5 +75,17 @@ describe('what the last label of a box says against now', () => {
   it('something on it changed since, also when the printer or a PDF brought it', () => {
     const before = { mark: 'before', of: 2 }
     expect([label(40, { says: before }), label(40, { says: before, pdf: true }), label(40, { says: before, out: 'MAYBE' }), label(40, { says: { mark: 'now', of: 3 } })].map((one) => labelWord([one], says))).toEqual(['OTHER', 'OTHER', 'OTHER', 'OTHER'])
+  })
+})
+
+describe('a printer that never said "printed" of anything', () => {
+  const sent = (seconds: number, status: string, printerId: string) => ({ ...job(seconds, status), printerId })
+  const left = (...jobs: ReturnType<typeof sent>[]) => withoutMute(jobs, new Set(['speaks'])).map((one) => `${one.status} ${one.printerId}`)
+  it('hides what it took, and the older prints of the same paper; one that came out stays, and so does a newer one', () => {
+    expect(left(sent(40, 'SENT', 'mute'))).toEqual([])
+    expect(left(sent(90, 'FAILED', 'speaks'), sent(40, 'SENT', 'mute'))).toEqual([])
+    expect(left(sent(90, 'PRINTED', 'speaks'), sent(40, 'SENT', 'mute'), sent(5, 'FAILED', 'speaks'))).toEqual(['PRINTED speaks', 'FAILED speaks'])
+    expect(left(sent(40, 'SENT', 'speaks'), sent(5, 'QUEUED', 'mute'))).toEqual(['SENT speaks', 'QUEUED mute'])
+    expect(left({ ...sent(90, 'FAILED', 'speaks'), recordId: 'other' }, sent(40, 'SENT', 'mute'))).toEqual(['FAILED speaks'])
   })
 })

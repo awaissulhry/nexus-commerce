@@ -123,9 +123,25 @@ export async function boxesWithOldLabel(db: CommandTx, shipment: { readonly id: 
   return new Set(boxIds.filter((id) => oldLabelIsOn(made.get(id)!)))
 }
 
+/**
+ * The jobs somebody can say something of. One that a printer took is lost only at a printer that has said "printed" once: a relay that never reports
+ * would call every label and every delivery note lost. What such a printer took may have come out: it hides the older prints of the same paper too, but
+ * never one that did come out.
+ */
+export async function heardOf<Job extends { readonly recordId: string; readonly status: string; readonly printerId: string; readonly createdAt: Date }>(db: CommandTx, jobs: readonly Job[]): Promise<Job[]> {
+  const speaks = new Set<string>()
+  for (const printerId of new Set(jobs.filter((job) => job.status === 'SENT').map((job) => job.printerId)))
+    if (await db.printJob.findFirst({ where: { printerId, status: 'PRINTED' }, select: { id: true } })) speaks.add(printerId)
+  return withoutMute(jobs, speaks)
+}
+export function withoutMute<Job extends { readonly recordId: string; readonly status: string; readonly printerId: string; readonly createdAt: Date }>(jobs: readonly Job[], speaks: ReadonlySet<string>): Job[] {
+  const mute = jobs.filter((job) => job.status === 'SENT' && !speaks.has(job.printerId))
+  return jobs.filter((job) => job.status === 'PRINTED' || !mute.some((taken) => taken.recordId === job.recordId && taken.createdAt >= job.createdAt))
+}
+
 /** Each printed box's own prints. */
 const printsOf = async (db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<PrintedJob[]> =>
-  boxIds.length === 0 ? [] : ownLabelJobs(await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } }), shipmentNumber)
+  boxIds.length === 0 ? [] : heardOf(db, ownLabelJobs(await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { recordId: true, printerId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } }), shipmentNumber))
 
 /** The closed boxes of a shipment whose good label never came out of the printer: nobody can have put it on. */
 export async function boxesWithoutPaper<Box extends { readonly id: string; readonly marksPrintedAt: Date | null }>(db: CommandTx, shipmentNumber: string, boxes: readonly Box[], now: Date): Promise<Box[]> {

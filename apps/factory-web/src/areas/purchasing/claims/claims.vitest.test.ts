@@ -23,6 +23,7 @@ import {
   claimsAddress,
   claimsCan,
   ddtHeld,
+  dialogRefusal,
   defaultView,
   filtersOf,
   formHeld,
@@ -213,6 +214,10 @@ describe('the Claim tab’s form and the dialogs’ bodies', () => {
     expect(sendDraftOf(pictured, { files: false }).photoIds).toEqual([])
     expect(sendDraftOf({ ...draft, photos: [1, 2, 3, 4, 5, 6].map((n) => photo(n)) }, { files: true }).photoIds).toHaveLength(5)
     expect(sendHeld({ ...send, photoIds: ['1', '2', '3', '4', '5', '6'] }, draft, buyer)).toEqual({ key: 'send.held.photos', params: { count: 5 } })
+    // A photo that was refused is named by its number in the window, with why; every reason has words in both languages.
+    const refused = (why: string) => dialogRefusal({ kind: 'send', draft: { ...send, photoIds: ['photo-3'] } }, new ApiError('invalid', 400, 'invalid_input', 'x', 'req', [{ path: `body/photoIds/0/${why}`, message: 'x' }]), pictured)
+    expect(refused('SHOWS_PRICES')).toEqual({ key: 'send.refused.photo.SHOWS_PRICES', params: { n: 2 } })
+    for (const locale of LOCALES) for (const why of ['NOT_HERE', 'OTHER_CUSTOMER', 'SHOWS_PRICES', 'NOT_OPEN', 'TOO_BIG']) expect(say(t(locale), refused(why)), `${locale} ${why}`).toContain('2')
     const open = { ...draft, remedy: null }
     expect(sendHeld({ ...send, remedy: '' }, open, buyer)).toEqual({ key: 'send.held.remedy' })
     expect(sendBody({ ...send, remedy: 'REPLACEMENT', withMail: false }, open)).toEqual({ version: draft.version, remedy: 'REPLACEMENT', mail: null })

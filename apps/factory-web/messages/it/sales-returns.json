@@ -190,7 +190,8 @@
       "creditOver": "Riga {seq}: l’accredito supera il valore di quanto è tornato.",
       "line": "La riga {seq} non si può decidere così: controllala."
     },
-    "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga."
+    "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
+    "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -229,7 +230,8 @@
     "workOrder": "Ordine di lavoro di riparazione {number} creato: rilascialo in Produzione.",
     "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
     "authorised": "{number} è autorizzato.",
-    "rejected": "{number} è rifiutato."
+    "rejected": "{number} è rifiutato.",
+    "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve."
   },
   "effect": {
     "credit": "Un accredito",
@@ -269,7 +271,8 @@
     "byCauseOpen": "Secondo la causa: noto dopo il controllo",
     "now": {
       "COMPANY": "Noi",
-      "CUSTOMER": "Il cliente"
+      "CUSTOMER": "Il cliente",
+      "DIFFERS": "Dipende: guarda la causa di ogni capo"
     }
   },
   "grade": {
@@ -286,7 +289,12 @@
     "gradeOf": "Valutazione della riga {seq}",
     "causeOf": "Causa della riga {seq}",
     "noteOf": "Cosa hai trovato sulla riga {seq}",
-    "noteHint": "Solo per l’ufficio. Il cliente non lo legge."
+    "noteHint": "Solo per l’ufficio. Il cliente non lo legge.",
+    "pickFor": "Scegli una valutazione per la riga {seq}",
+    "nothingNew": "Ancora niente di nuovo",
+    "oneForAll": "{count} pezzi, una valutazione per tutti.",
+    "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
+    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra."
   },
   "held": {
     "authoriseFirst": "Prima autorizza o rifiuta il reso.",
@@ -847,7 +855,8 @@
     "preview": "Anteprima del DDT",
     "title": "Rispedisci {number}",
     "unrepairedPpe": "Un DPI che torna non riparato e non controllato: comunica per iscritto al cliente che potrebbe non proteggere più.",
-    "useLive": "Usa il DDT {number}, già emesso in Spedizioni"
+    "useLive": "Usa il DDT {number}, già emesso in Spedizioni",
+    "stays": "Premi quando il capo parte. Non si può annullare: il documento prende il numero e il cliente legge «Rispedito»."
   },
   "ship": {
     "cancelled": "Annullato",
@@ -980,7 +989,7 @@
       "note": "Nota",
       "when": "Quando"
     },
-    "estimateLater": "Non c’è un preventivo: scrivi il prezzo e il sì del cliente nella nota.",
+    "estimateLater": "Paga il cliente? Fai il preventivo nella sua scheda: lì dice di sì. Se paghiamo noi, crea subito l’ordine di lavoro.",
     "from": "{from} → {to}",
     "history": "Storico delle fasi",
     "moves": "Fasi della riparazione",
@@ -1063,5 +1072,24 @@
       "REMAKE": "rifatto",
       "NOTICE_ONLY": "solo dirvelo"
     }
+  },
+  "sheet": {
+    "print": "Scheda di modifica…",
+    "title": "La scheda per chi modifica il capo",
+    "what": "Va con il capo. Mostra il numero del capo e il nome di nessuno.",
+    "points": "Sulla scheda:",
+    "notes": "Chi ha fatto la prova ha scritto. Non è sulla scheda:",
+    "take": "Usa queste parole",
+    "words": "Altre parole per la scheda",
+    "wordsHint": "Quello che deve sapere chi cuce. Nessun nome, e niente sulla persona.",
+    "needed": "La prova non nomina nessun punto: scrivi cosa fare.",
+    "language": "Lingua della scheda",
+    "it": "Italiano",
+    "en": "Inglese",
+    "go": "Stampa",
+    "noSerial": "Questo capo non ha un numero. Scrivi {number} sul capo, così due capi non si scambiano mai la scheda.",
+    "noted": "chi ha fatto la prova ha annotato qualcosa qui",
+    "untaken": "Di quello che non usi la scheda dice solo: «Qui chi ha fatto la prova ha annotato qualcosa. Chiedi all’ufficio prima di tagliare.»",
+    "tooLong": "Al massimo {count} caratteri: accorcia."
   }
 }

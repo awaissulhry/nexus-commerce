@@ -81,6 +81,13 @@ const forCredit = (wait: { readonly asked: boolean; readonly words: string } | n
 const forLabel = (number: string, boxes: readonly { readonly seq: number }[]): LeavingWait | null =>
   boxes.length === 0 ? null : { for: 'LABEL', asked: false, words: `Shipment ${number} is packed and stays: box ${boxes.map((box) => box.seq).join(', ')} was opened again after its label was made. Put the new label on it, then it leaves.` }
 
+/** Of these boxes those whose label is due now that the goods are packed: a label that is still true prints no new one, and nothing waits for it. */
+async function dueAmong(tx: CommandTx, shipmentId: string, boxes: Awaited<ReturnType<typeof boxesOpenedAgain>>): ReturnType<typeof stillThere> {
+  if (boxes.length === 0) return []
+  const due = labelsDue(await readBench(tx, shipmentId), { status: 'PACKED', office: true })
+  return (await stillThere(tx, shipmentId, boxes)).filter((box) => due.some((parcel) => parcel.id === box.id))
+}
+
 /** Everything the press writes, inside the command that holds the shipment's row. */
 async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
   const { tx } = tools
@@ -119,10 +126,11 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     if (makesNote) await assertWeighed(tx, shipment.id)
   }
   // Packed all the same; a box that was opened again waits for its new label, which this press makes: it leaves with the next one.
-  if (body.leaves && !packedBefore) waits = forCredit(await credit()) ?? forLabel(shipment.number, await stillThere(tx, shipment.id, openedAgain))
+  if (body.leaves && !packedBefore) waits = forCredit(await credit()) ?? forLabel(shipment.number, await dueAmong(tx, shipment.id, openedAgain))
   const leaves = body.leaves === true && waits === null
-  // Who fetches it is kept before it goes, in this same command: goods never leave without the name that was typed.
-  if (leaves && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
+  // Who fetches it is kept in this same command, before it goes: goods never leave without the name that was typed. Also when they wait for a new label,
+  // for the driver stands there; a yes over the credit limit can take days, and another one comes then.
+  if ((leaves || waits?.for === 'LABEL') && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
     const problems = collectionProblems({ collectedByName: body.collectedBy.name, vehiclePlate: body.collectedBy.plate ?? null }).map((issue) => ({ ...issue, path: issue.path.endsWith('vehiclePlate') ? 'body/collectedBy/plate' : 'body/collectedBy/name' }))
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     await recordInCommand(tools, shipment.id, { collectedByName: collectorOf(body.collectedBy.name), ...(body.collectedBy.plate ? { vehiclePlate: plateOf(body.collectedBy.plate) } : {}) })

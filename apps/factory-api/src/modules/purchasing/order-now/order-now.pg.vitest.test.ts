@@ -550,6 +550,30 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     expect((await listed()).every((row) => row.replacement === null)).toBe(true)
   })
 
+  it('two buyers press at the same moment for a thing that is on no list: one order is made, the other is asked once and goes on with a tick', async () => {
+    const glue = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-GLUE-1', 'name', 'Seed glue'))).* FROM "Item" i WHERE id = $2`, [glue, ZIP])
+    const body = (over: Json = {}) => ({ ...place, lines: [{ itemId: glue, quantity: '4', uom: 'PCS', unitPrice: '2.00' }], needDate: addDays(today(), 20), how: 'LATER', ...over })
+    const first = () => buyer.post('/purchasing/order-now', body(), { headers: { 'idempotency-key': key() } }).then((answer) => ({ status: answer.status, body: answer.body as Json }))
+    const second = () => walls.inject({ method: 'POST', url: '/purchasing/order-now', headers: { 'x-test-session': 'helper', 'idempotency-key': key() }, payload: body() }).then((answer) => ({ status: answer.statusCode, body: answer.json() as Json }))
+    const both = await Promise.all([first(), second()])
+    expect(both.map((answer) => answer.status).sort(), JSON.stringify(both.map((answer) => answer.body))).toEqual([201, 409])
+    const made = both.find((answer) => answer.status === 201)!.body.order
+    const issue = both.find((answer) => answer.status === 409)!.body.error.issues[0]
+    expect(issue).toMatchObject({ path: 'override/JUST_ORDERED', message: expect.stringContaining(made.number), words: { it: expect.stringContaining('arriva due volte') } })
+    expect(issue.message).toContain('Seed glue on an order that did not go yet')
+    const orders = async () => (await admin<{ n: number }>(`SELECT count(DISTINCT "purchaseOrderId")::int AS n FROM "PurchaseOrderLine" WHERE "itemId" = $1`, [glue]))[0]!.n
+    expect(await orders()).toBe(1)
+    // Somebody else, on purpose: with the tick it goes.
+    await wall('helper', 'POST', '/purchasing/order-now', body({ override: { reason: '', codes: ['JUST_ORDERED'] } }), 201)
+    expect(await orders()).toBe(2)
+    // An hour later nobody is asked.
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(`UPDATE "PurchaseOrderLine" SET "createdAt" = "createdAt" - interval '61 minutes' WHERE "itemId" = $1`, [glue])
+    await admin('SET session_replication_role = DEFAULT')
+    await wall('helper', 'POST', '/purchasing/order-now', body(), 201)
+  })
+
   it('goods that came and wait for their check are stock tomorrow: the number "always" asks for nothing more, and says them while it still does', async () => {
     await wall('always', 'PUT', '/planning/always', { siteId: siteA1, itemId: lining, itemColourId: liningGRY, always: '500000' })
     const shelf = async () => (await queue()).requests.find((row: Json) => row.kind === 'REORDER' && row.item.id === lining && row.colour?.id === liningGRY) as Json | undefined

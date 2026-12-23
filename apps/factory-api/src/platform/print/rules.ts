@@ -37,6 +37,9 @@ export const TAKEN_BACK = 'Taken back: a new label was printed, or its box was o
 const ERROR_MAX = 300
 
 /** What each printer takes: ZPL for a label printer, a PDF for an A4 printer. */
+/** A printer in mode PDF prints from a person's browser: no job goes there by itself, the PDF opens instead. */
+export const printsByItself = (printer: { readonly mode: string }): boolean => printer.mode !== 'PDF'
+
 export const payloadFor = (kind: PrinterKind): PayloadKind => (kind === 'LABEL_ZPL' ? 'ZPL' : 'PDF')
 
 /** A print job's moves (A1 §2.5): one writer each (queue, dispatch, relay report, send again). */

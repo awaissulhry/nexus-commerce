@@ -681,7 +681,8 @@
       "change": "Un numero con il segno, al massimo 4 cifre e 2 decimali («+2,0»).",
       "zero": "Non zero (lascialo vuoto).",
       "point": "{point}: la modifica non si può prendere (la versione non ha una misura lì, o è troppo grande).",
-      "repairRight": "Mandare in modifica richiede il permesso di gestire le riparazioni."
+      "repairRight": "Mandare in modifica richiede il permesso di gestire le riparazioni.",
+      "tooMuch": "Troppo per una misura di {measure}. Scrivi cosa cambiare («+2,0»), non la nuova misura."
     },
     "recorded": "Esito registrato: {verdict}.",
     "recordedClosed": "Esito registrato: {verdict}; la prova è chiusa come fatta.",
@@ -689,7 +690,8 @@
       "moved": "Modifica {number} aperta; la data del capo è passata dal {from} al {to}.",
       "notMoved": "Modifica {number} aperta; la data del capo non si è spostata (nessuna data sulla riga, righe bloccate, o manca il permesso)."
     },
-    "named": "La versione {revision} è indicata come nuove misure."
+    "named": "La versione {revision} è indicata come nuove misure.",
+    "sure": "{change} è giusto? La misura è {measure}."
   },
   "link": {
     "title": "Invia un link per le misure",

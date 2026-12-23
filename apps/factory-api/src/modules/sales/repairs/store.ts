@@ -242,7 +242,7 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     ownerId: repair.ownerId,
     internalNote: repair.internalNote,
     customerReads: { ...(await ownWordsOf(db, { ...repair, ...texts })), asSent: texts.channel !== 'OFFICE' },
-    fitting: await fittingOfRepair(db, context, repair.id),
+    fitting: await fittingOfRepair(db, context, repair),
     createdAt: toUtcIso(repair.createdAt),
     createdById: repair.createdById,
     version: repair.version,

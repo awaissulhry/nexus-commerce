@@ -1,5 +1,5 @@
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
-import { notOnPaper } from '../cartons/label-jobs'
+import { heardOf, notOnPaper } from '../cartons/label-jobs'
 import { liveDdtOf } from './store'
 
 /**
@@ -16,11 +16,11 @@ export interface NotePrint {
 
 const NOTE_PDF = 'shipping.notePdf'
 
-/** Null: no note, or nobody sent it to a printer, or it was opened as a PDF since. */
+/** Null: no note, or nobody sent it to a printer (or only to one that never says anything), or it was opened as a PDF since. */
 export async function notePrintOf(db: CommandTx, shipmentId: string, now: Date): Promise<NotePrint | null> {
   const note = await liveDdtOf(db, shipmentId)
   if (!note) return null
-  const jobs = await db.printJob.findMany({ where: { recordType: 'Ddt', recordId: note.id }, select: { recordId: true, status: true, createdAt: true, lastError: true }, orderBy: { createdAt: 'desc' } })
+  const jobs = await heardOf(db, await db.printJob.findMany({ where: { recordType: 'Ddt', recordId: note.id }, select: { recordId: true, printerId: true, status: true, createdAt: true, lastError: true, printedAt: true }, orderBy: { createdAt: 'desc' } }))
   const [newest] = jobs
   if (!newest) return null
   if (jobs.some((job) => job.status === 'PRINTED')) return { id: note.id, number: note.number, state: 'PRINTED', late: false }
@@ -29,11 +29,12 @@ export async function notePrintOf(db: CommandTx, shipmentId: string, now: Date):
   return { id: note.id, number: note.number, state: newest.status === 'FAILED' ? 'FAILED' : 'WAITS', late: notOnPaper(jobs, { id: note.id, marksPrintedAt: new Date(0) }, now) }
 }
 
-/** The note was opened as a PDF while its print is at a silent printer: kept, so that nobody asks about that print again. */
+/** The note was opened as a PDF while its print is at a silent printer: kept, so that nobody asks about that print again. The shipment's version
+ * stays: whoever has it on the page presses "It left" next. */
 export async function noteOpened(caller: CommandCaller, shipment: { readonly id: string; readonly companyId: string; readonly siteId: string }, now: Date, idempotencyKey?: string): Promise<void> {
   const print = await caller.withClient((client) => notePrintOf(client, shipment.id, now))
   if (!print || print.state === 'PRINTED') return
-  await command(caller, { name: NOTE_PDF, idempotencyKey, input: { shipmentId: shipment.id, ddtId: print.id }, record: { type: 'Shipment', id: shipment.id } }, async (tools) => {
+  await command(caller, { name: NOTE_PDF, idempotencyKey, input: { shipmentId: shipment.id, ddtId: print.id } }, async (tools) => {
     tools.audit({ action: NOTE_PDF, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { ddtId: print.id, number: print.number } })
     return { ddtId: print.id }
   })

@@ -219,7 +219,7 @@
           "order": "Order",
           "what": "Where it stands",
           "asked": "Asked",
-          "ref": "Customer PO",
+          "ref": "Customer's order number",
           "promised": "Promised",
           "task": "Task",
           "record": "Record",

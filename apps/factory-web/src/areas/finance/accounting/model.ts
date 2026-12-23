@@ -19,6 +19,7 @@ import {
   type MonthView,
   type PackageContent,
   type PeriodAnswer,
+  type LocksWaiting,
   type PeriodLock,
   type Periods,
 } from './api'
@@ -30,7 +31,7 @@ import {
  * the count), the packages a person may put in (W2a, the right month, their grain), the checks the chosen packages
  * carry and their explanations, the body of an export, the lock state of a month, the typed phrase of the final close,
  * a history row's actions, the API's refusals as this page's words, and which live events concern it. No fetching, no
- * React: the tests hold them. Nothing is sent to the accountant or to any authority: a person hands the files over.
+ * React: the tests hold them. Nothing is sent to any authority; an accountant with access has the month on their own page from its export.
  */
 
 /** A message key and its values, translated by the view (`finance-accounting` catalogue). */
@@ -396,6 +397,34 @@ export function nextMonth(today: string, years: readonly (Periods | null)[]): st
   const exported = years.flatMap((year) => (year?.months ?? []).filter((entry) => entry.latest).map((entry) => entry.period.month)).sort()
   const next = exported.length > 0 ? shiftMonth(exported.at(-1)!, 1) : shiftMonth(current, -1)
   return next < current ? next : null
+}
+
+/**
+ * The months to choose from in the lock window, each with its lock: from the locks once they are read, before that from the year's months; null
+ * while neither is read (it is never called open before anybody looked).
+ */
+export function lockMonthsOf(today: string, years: readonly (Periods | null)[], locks: readonly PeriodLock[] | null, count = 12): Array<{ month: string; state: LockState | null }> {
+  const read = new Set(years.flatMap((year) => (year ? year.months.map((entry) => entry.period.month) : [])))
+  return recentMonths(today, years, count).map(({ month, state }) => ({ month, state: locks ? lockStateOf(locks.find((row) => row.period.month === month) ?? null) : read.has(month) ? state : null }))
+}
+
+export interface WaitingRow extends Phrase {
+  /** The page where it is done (without the company's prefix); null: said only (an earlier month is chosen in the same window). */
+  readonly href: string | null
+}
+
+/** What still waits before the month is locked, one sentence each; nothing waits: none. The month names in the person's language. */
+export function waitingRows(waiting: LocksWaiting, locale: Locale): WaitingRow[] {
+  const rows: WaitingRow[] = []
+  const [first] = waiting.openBefore
+  if (first && waiting.openBefore.length > 1) rows.push({ ...phrase('waiting.openBefore.more', { month: monthWords(first.month, locale), count: waiting.openBefore.length }), href: null })
+  else if (first) rows.push({ ...phrase(first.handedOver ? 'waiting.openBefore.one' : 'waiting.openBefore.jumped', { month: monthWords(first.month, locale) }), href: null })
+  if (!waiting.handedOver) rows.push({ ...phrase('waiting.notHandedOver'), href: `/finance/accounting?new=1&month=${waiting.month}` })
+  if (waiting.supplierInvoices) rows.push({ ...phrase('waiting.supplierInvoices', { count: waiting.supplierInvoices }), href: '/finance/payables' })
+  if (waiting.creditNotes) rows.push({ ...phrase('waiting.creditNotes', { count: waiting.creditNotes }), href: `/finance/payables?show=all&f=${encodeURIComponent('kind:CREDIT_NOTE;status:RECEIVED')}` })
+  if (waiting.taxOfficePapers) rows.push({ ...phrase('waiting.taxOfficePapers', { count: waiting.taxOfficePapers }), href: '/finance/payables?show=all&sdi=all' })
+  if (waiting.bankLines) rows.push({ ...phrase('waiting.bankLines', { count: waiting.bankLines }), href: '/finance/bank' })
+  return rows
 }
 
 // ---- the history ---------------------------------------------------------------------------------------------------------------
