@@ -110,11 +110,14 @@ export function checkHrefOf(rows: readonly { readonly waitsIn: readonly string[]
   return lots.length === 1 ? `/compliance/tests/${encodeURIComponent(lots[0]!)}` : '/compliance/tests?view=quarantine'
 }
 
-/** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
+/**
+ * The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's
+ * pages. Putting it into use and its label are one press each in "What is still open", on the product's first tab.
+ */
 export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {
   if (problem.code === 'CUSTOMER_ASKS') return problem.params?.orderId === undefined ? null : `/sales/orders/${encodeURIComponent(String(problem.params.orderId))}?tab=changes&open=${encodeURIComponent(String(problem.params.requestId ?? ''))}`
   const solver = solverOfProblem(problem)
-  if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${solver === 'COMPLIANCE' ? 'compliance' : (PRODUCT_TAB[problem.code] ?? 'overview')}`
+  if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${PRODUCT_TAB[problem.code] ?? (solver === 'COMPLIANCE' ? 'compliance' : 'overview')}`
   return SOLVER_HREF[solver]
 }
-const PRODUCT_TAB: Readonly<Record<string, string>> = { BOM: 'bom', BOM_GAP: 'bom', NO_LINES: 'bom', NO_LEATHER: 'bom', COLOUR_MISSING: 'bom', QUANTITY_NOT_POSITIVE: 'bom', SIZE_QUANTITY_MISSING: 'bom', NO_STEPS: 'routing', MINUTES_NOT_POSITIVE: 'routing', REVISION: 'versions', REVISION_DRAFT: 'versions', PRODUCT_RELEASE: 'versions', SIZE_RANGE: 'sizes', RELEASE_SCOPE: 'versions' }
+const PRODUCT_TAB: Readonly<Record<string, string>> = { BOM: 'bom', BOM_GAP: 'bom', NO_LINES: 'bom', NO_LEATHER: 'bom', COLOUR_MISSING: 'bom', QUANTITY_NOT_POSITIVE: 'bom', SIZE_QUANTITY_MISSING: 'bom', NO_STEPS: 'routing', MINUTES_NOT_POSITIVE: 'routing', REVISION: 'overview', REVISION_DRAFT: 'overview', PRODUCT_RELEASE: 'overview', LABEL_TEMPLATE: 'overview', NO_LABEL: 'overview', SIZE_RANGE: 'sizes', RELEASE_SCOPE: 'versions' }

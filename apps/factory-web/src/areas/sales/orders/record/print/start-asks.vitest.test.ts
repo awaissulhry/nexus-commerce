@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Locale } from '../../../../../lib/i18n/locales'
 import { leftKeys, render, textOf } from '../../../../../lib/record-thread/parts/testing'
-import { missingRowsOf } from '../before-print/model'
+import { missingRowsOf, solverHrefOf } from '../before-print/model'
 import { BeforePrintView } from '../before-print/BeforePrintPart'
 import { ASK_KEYS, startAsksOf, startBodyOf, startHeldOf } from './asks'
 import { designScreen } from './fixtures'
@@ -15,6 +15,17 @@ const body = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewMod
   const model = { ...modelOf(id), ...over }
   return render(createElement(PrintStartReady, { preview: model.preview!, model }), locale)
 }
+
+describe('where a point is solved', () => {
+  const product = { id: 'st-1' }
+  it('putting a product into use and its label: the first tab of its page, where each is one press', () => {
+    for (const code of ['REVISION', 'REVISION_DRAFT', 'PRODUCT_RELEASE', 'LABEL_TEMPLATE', 'NO_LABEL']) expect(solverHrefOf({ code, product }), code).toBe('/products/styles/st-1?tab=overview')
+  })
+  it('its certificate and its list of materials: their own tabs', () => {
+    expect(solverHrefOf({ code: 'CERTIFICATE', product })).toBe('/products/styles/st-1?tab=compliance')
+    expect(solverHrefOf({ code: 'BOM', product })).toBe('/products/styles/st-1?tab=bom')
+  })
+})
 
 describe('the print window names what is missing', () => {
   it('the material by name: how much, what lies here, when it comes, for which lines; one tick; nobody counted is not "0 left"', () => {

@@ -59,8 +59,8 @@
     "reasonAnyway": "Perché parti comunque?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio.",
     "problem": {
-      "REVISION": "Nessuna versione rilasciata: rilasciala nella pagina del prodotto, in Versioni.",
-      "LABEL_TEMPLATE": "L'etichetta del capo manca o non è attiva: impostala in Conformità › Etichette e marcature.",
+      "REVISION": "Non è ancora in uso: mettilo in uso nella pagina del prodotto.",
+      "LABEL_TEMPLATE": "L’etichetta del capo manca o non è in uso: creala nella pagina del prodotto.",
       "WORK_CENTRES": "Alla sede manca un centro di lavoro attivo per alcune fasi.",
       "BOM": "La distinta non copre ogni taglia e variante: serve una nuova versione.",
       "CELLS": "Alcune celle taglia non si possono ancora produrre: il controllo di rilascio dell'ordine di lavoro le indica.",

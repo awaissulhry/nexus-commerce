@@ -26,6 +26,7 @@ import type { UploadRow } from '../../../../lib/order-draft/view/files'
 import { attach } from '../../../../lib/order-draft/view/OrderTop'
 import { piecesOpenOf, type PiecesMode } from '../../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { codeFromName } from '@nexus/factory-domain/product/styles/code'
 import { STYLE_CODE } from '@nexus/factory-domain/product/styles/rules'
 import { findCustomerStyles, listRequestCustomers, readStyle, listScales, type ScaleOption } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
@@ -745,9 +746,11 @@ function OfficeDraftContainer() {
   const openStyle = (name?: string) => {
     const current = recordRef.current
     if (!current || !companyId) return
-    setStyleWin({ draft: { code: '', name: (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200), productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    const called = (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200)
+    setStyleWin({ draft: { code: codeFromName(called), name: called, productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    // The only size list there is is the one it takes.
     listScales(api, companyId)
-      .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value } } : now)))
+      .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value }, draft: { ...now.draft, sizeScaleId: now.draft.sizeScaleId || (value.length === 1 ? value[0]!.id : '') } } : now)))
       .catch(() => setStyleWin((now) => (now ? { ...now, scales: { status: 'error', problem: 'styleDraft.scalesFailed' } } : now)))
   }
   const styleHeld = (draft: StyleDraftDraft): string | null => (!STYLE_CODE.test(draft.code.trim().toUpperCase()) ? 'styleDraft.held.code' : !draft.productType ? 'styleDraft.held.type' : !draft.sizeScaleId ? 'styleDraft.held.scale' : null)

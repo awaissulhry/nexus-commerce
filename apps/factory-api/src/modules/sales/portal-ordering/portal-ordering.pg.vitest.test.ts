@@ -941,6 +941,12 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     const drafted = await ok(production, 'POST', `/sales/order-requests/${made.request.id}/style-draft`, { version: made.request.version, code, productType: 'JACKET', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE' })
     expect(drafted).toMatchObject({ code, version: made.request.version + 1 })
     const madeStyle = drafted.styleId as string
+    expect(await one('SELECT revision, status FROM "StyleRevision" WHERE "styleId" = $1', [madeStyle])).toEqual({ revision: 1, status: 'DRAFT' })
+    // A plain customer (no BRAND role: a shop, a club, a rider) has its own design from a draft too, and never another's.
+    expect((await one<{ roles: string[] }>('SELECT roles::text[] AS roles FROM "Party" WHERE id = $1', [P3])).roles).not.toContain('BRAND')
+    const theirs = await ok(sales, 'POST', '/sales/order-requests', { companyId: companyA, partyId: P3 }, 201)
+    const own = await ok(production, 'POST', `/sales/order-requests/${theirs.request.id}/style-draft`, { version: theirs.request.version, code: `${code}-P`, name: 'Made-up shop jacket', productType: 'JACKET', sizeScaleId: scale })
+    expect(await one('SELECT "brandPartyId" FROM "Style" WHERE id = $1', [own.styleId])).toEqual({ brandPartyId: P3 })
     // The office reads its style draft on the request; the request keeps it (office only).
     expect((await officeRequestView(office(), made.request.id)).request.styles.map((style) => style.id)).toEqual([madeStyle])
     expect((await one<{ styleIds: string[] }>('SELECT "styleIds" FROM "PortalOrderRequest" WHERE id = $1', [made.request.id])).styleIds).toEqual([madeStyle])

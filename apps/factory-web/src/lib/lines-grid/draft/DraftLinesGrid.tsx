@@ -148,6 +148,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   const own = useMemo(() => ownColumns.filter((column) => !column.closed), [ownColumns])
   const addresses = useSame(grid.addresses)
   const makesNew = !!grid.newProduct
+  // The host's own window asks a size list too.
+  const newAsks = grid.newProduct && 'open' in grid.newProduct ? 'list.newHintSizes' : 'list.newHint'
   const hasFiles = !!grid.files
   const offeredMaterials = useMemo(() => (request?.materials ?? []).map((material) => material.name), [request?.materials])
 
@@ -245,7 +247,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         alwaysShown: true,
         text: (line) => line?.product?.name ?? line?.words ?? '',
         renderer: ({ row }) => <ProductCell face={productFaceOfLine(row.line)} owner={grid.customer} />,
-        edit: { kind: 'list', options: () => productOptions, loading: () => now.current.grid.readingProducts === true, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
+        edit: { kind: 'list', options: () => productOptions, loading: () => now.current.grid.readingProducts === true, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc(newAsks) } : {}) },
         aliases: ['model', 'style', 'article', 'item', 'modello', 'articolo', 'prodotto'],
       },
       {
@@ -394,7 +396,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, severalPeople, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, severalPeople, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, newAsks, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {

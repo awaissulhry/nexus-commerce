@@ -941,7 +941,7 @@
   "bom": {
     "noRevision": {
       "title": "No version yet",
-      "body": "Start version 1 (the button at the top, or Versions): its materials, route, cost and label go into it."
+      "body": "Start version 1 in the menu with the three dots at the top: its materials, route and cost go into it."
     },
     "loading": "Reading the list of materials…",
     "failed": "Could not load the list of materials",
